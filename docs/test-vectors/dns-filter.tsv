@@ -1,0 +1,57 @@
+# Shared DNS filter decision vectors for Android (ADR-0015, DnsFilterPolicy.kt) and Windows W2 (#624, DnsFilterPolicy.cs).
+# Precedence (highest first):
+#   1. pause-internet -> SINK (paused_internet), EXCEPT the service's own API host (api_host -> FORWARD, api_exempt)
+#      so the Windows LocalSystem service can still poll resume_internet when all DNS routes through 127.0.0.1:53.
+#   2. explicit allowed domain (exact or subdomain) -> FORWARD
+#   3. explicit blocked domain or blocked category domain -> SINK (beats SafeSearch / YouTube rewrites, #825)
+#   4. enforcement host (forcesafesearch.google.com, strict.bing.com, safe.duckduckgo.com, restrict*.youtube.com) -> FORWARD
+#   5. SafeSearch / YouTube Restricted -> REWRITE
+#   6. otherwise -> FORWARD
+# Columns (tab-separated; "<empty>" means empty string; comma-separated lists; categories as domain=category):
+# case_id	paused	safe_search	youtube_mode	api_host	allowed	blocked	categories	qname	expected_action	expected_target	expected_reason
+empty_qname	false	true	strict	api.osratech.com	<empty>	<empty>	<empty>	<empty>	FORWARD	<empty>	<empty>
+plain_forward	false	false	off	api.osratech.com	<empty>	<empty>	<empty>	example.com	FORWARD	<empty>	<empty>
+pause_sinks_ordinary	true	false	off	api.osratech.com	<empty>	<empty>	<empty>	example.com	SINK	<empty>	paused_internet
+pause_beats_allowed	true	false	off	api.osratech.com	school.edu	<empty>	<empty>	school.edu	SINK	<empty>	paused_internet
+pause_exempts_api_host	true	false	off	api.osratech.com	<empty>	<empty>	<empty>	api.osratech.com	FORWARD	<empty>	api_exempt
+pause_exempts_api_host_case_dot	true	false	off	api.osratech.com	<empty>	<empty>	<empty>	API.OSRATECH.COM.	FORWARD	<empty>	api_exempt
+pause_does_not_exempt_api_lookalike	true	false	off	api.osratech.com	<empty>	<empty>	<empty>	notapi.osratech.com	SINK	<empty>	paused_internet
+allow_beats_block_exact	false	false	off	api.osratech.com	youtube.com	youtube.com	<empty>	youtube.com	FORWARD	<empty>	<empty>
+allow_beats_block_subdomain	false	false	off	api.osratech.com	khanacademy.org	org	<empty>	www.khanacademy.org	FORWARD	<empty>	<empty>
+allow_respects_label_boundary	false	false	off	api.osratech.com	good.com	notgood.com	<empty>	notgood.com	SINK	<empty>	blocked_domain:notgood.com
+block_exact	false	false	off	api.osratech.com	<empty>	bad.example	<empty>	bad.example	SINK	<empty>	blocked_domain:bad.example
+block_subdomain	false	false	off	api.osratech.com	<empty>	bad.example	<empty>	a.b.bad.example	SINK	<empty>	blocked_domain:bad.example
+block_wildcard_normalized	false	false	off	api.osratech.com	<empty>	*.bad.example	<empty>	sub.bad.example.	SINK	<empty>	blocked_domain:bad.example
+block_respects_label_boundary	false	false	off	api.osratech.com	<empty>	bad.example	<empty>	notbad.example	FORWARD	<empty>	<empty>
+category_block_exact	false	false	off	api.osratech.com	<empty>	<empty>	bet365.com=gambling	bet365.com	SINK	<empty>	category:gambling
+category_block_subdomain	false	false	off	api.osratech.com	<empty>	<empty>	bet365.com=gambling	live.bet365.com	SINK	<empty>	category:gambling
+category_respects_label_boundary	false	false	off	api.osratech.com	<empty>	<empty>	bet365.com=gambling	notbet365.com	FORWARD	<empty>	<empty>
+block_beats_youtube_rewrite_825	false	true	strict	api.osratech.com	<empty>	youtube.com	<empty>	www.youtube.com	SINK	<empty>	blocked_domain:youtube.com
+block_beats_youtube_enforcement_host_825	false	true	strict	api.osratech.com	<empty>	youtube.com	<empty>	restrict.youtube.com	SINK	<empty>	blocked_domain:youtube.com
+block_beats_google_safesearch	false	true	off	api.osratech.com	<empty>	google.com	<empty>	www.google.com	SINK	<empty>	blocked_domain:google.com
+block_beats_google_enforcement_host	false	true	off	api.osratech.com	<empty>	google.com	<empty>	forcesafesearch.google.com	SINK	<empty>	blocked_domain:google.com
+category_beats_rewrite	false	true	strict	api.osratech.com	<empty>	<empty>	youtube.com=video	www.youtube.com	SINK	<empty>	category:video
+enforcement_google_no_loop	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	forcesafesearch.google.com	FORWARD	<empty>	<empty>
+enforcement_bing_no_loop	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	strict.bing.com	FORWARD	<empty>	<empty>
+enforcement_ddg_no_loop	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	safe.duckduckgo.com	FORWARD	<empty>	<empty>
+enforcement_yt_strict_no_loop	false	false	strict	api.osratech.com	<empty>	<empty>	<empty>	restrict.youtube.com	FORWARD	<empty>	<empty>
+enforcement_yt_moderate_no_loop	false	false	moderate	api.osratech.com	<empty>	<empty>	<empty>	restrictmoderate.youtube.com	FORWARD	<empty>	<empty>
+safesearch_google_com	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	google.com	REWRITE	forcesafesearch.google.com	safesearch
+safesearch_www_google_com	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	www.google.com	REWRITE	forcesafesearch.google.com	safesearch
+safesearch_google_ae	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	google.ae	REWRITE	forcesafesearch.google.com	safesearch
+safesearch_google_co_uk	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	WWW.GOOGLE.CO.UK.	REWRITE	forcesafesearch.google.com	safesearch
+safesearch_google_mail_untouched	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	mail.google.com	FORWARD	<empty>	<empty>
+safesearch_googleapis_untouched	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	googleapis.com	FORWARD	<empty>	<empty>
+safesearch_bing	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	www.bing.com	REWRITE	strict.bing.com	safesearch
+safesearch_bing_bare	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	bing.com	REWRITE	strict.bing.com	safesearch
+safesearch_ddg	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	duckduckgo.com	REWRITE	safe.duckduckgo.com	safesearch
+safesearch_ddg_start	false	true	off	api.osratech.com	<empty>	<empty>	<empty>	start.duckduckgo.com	REWRITE	safe.duckduckgo.com	safesearch
+safesearch_off_forwards	false	false	off	api.osratech.com	<empty>	<empty>	<empty>	www.google.com	FORWARD	<empty>	<empty>
+youtube_strict_www	false	false	strict	api.osratech.com	<empty>	<empty>	<empty>	www.youtube.com	REWRITE	restrict.youtube.com	youtube_strict
+youtube_strict_mobile	false	false	strict	api.osratech.com	<empty>	<empty>	<empty>	m.youtube.com	REWRITE	restrict.youtube.com	youtube_strict
+youtube_strict_api	false	false	strict	api.osratech.com	<empty>	<empty>	<empty>	youtubei.googleapis.com	REWRITE	restrict.youtube.com	youtube_strict
+youtube_strict_nocookie	false	false	strict	api.osratech.com	<empty>	<empty>	<empty>	www.youtube-nocookie.com	REWRITE	restrict.youtube.com	youtube_strict
+youtube_moderate_www	false	false	moderate	api.osratech.com	<empty>	<empty>	<empty>	www.youtube.com	REWRITE	restrictmoderate.youtube.com	youtube_moderate
+youtube_off_forwards	false	false	off	api.osratech.com	<empty>	<empty>	<empty>	www.youtube.com	FORWARD	<empty>	<empty>
+youtube_unknown_mode_forwards	false	false	bogus	api.osratech.com	<empty>	<empty>	<empty>	www.youtube.com	FORWARD	<empty>	<empty>
+allow_beats_safesearch	false	true	strict	api.osratech.com	www.google.com	<empty>	<empty>	www.google.com	FORWARD	<empty>	<empty>
