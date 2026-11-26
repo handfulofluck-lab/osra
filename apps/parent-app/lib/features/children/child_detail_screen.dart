@@ -409,6 +409,19 @@ class _OverviewTab extends ConsumerWidget {
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),
+            const SizedBox(height: AppSpace.sm),
+            // P-10: the new Screen time screen, right after the consent card as the PR had it, so no card
+            // above moves and main's owner-only remove-child block stays last.
+            Card(
+              child: ListTile(
+                key: const ValueKey('screenTimeScreenTile'),
+                leading: const Icon(Icons.hourglass_bottom),
+                title: Text(l10n.screenTime),
+                subtitle: Text(l10n.screenTimeOpenDesc),
+                trailing: const Icon(Icons.arrow_forward, size: 18),
+                onTap: () => context.push('/child/$childId/screen-time'),
+              ),
+            ),
             // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
             // Hidden (not disabled) for co-parents and guardians; sits below a divider at the end.
             if (overview.parent.role == 'owner' && child != null) ...[
