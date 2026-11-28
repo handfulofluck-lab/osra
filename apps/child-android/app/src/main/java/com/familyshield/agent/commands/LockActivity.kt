@@ -5,13 +5,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +26,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -32,11 +41,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.AndroidPackageFacts
@@ -48,8 +63,12 @@ import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.DeviceUnlinker
 import dagger.hilt.android.EntryPointAccessors
 
-/** Launchable always-allowed app shortcut shown on [LockActivity] when the device is locked (#1183). */
-data class AlwaysAllowedShortcut(val packageId: String, val label: String)
+/** Launchable always-allowed app shortcut shown on [LockActivity] when the device is locked (#1183, #1305 item 1). */
+data class AlwaysAllowedShortcut(
+    val packageId: String,
+    val label: String,
+    val icon: ImageBitmap? = null,
+)
 
 /** Pure JVM filter/sorter for always-allowed app buttons displayed under Lock (#1183 + #1240 R3). */
 object LockAlwaysAllowedPolicy {
@@ -262,10 +281,19 @@ class LockActivity : ComponentActivity() {
                     }.getOrNull()
                 }
             },
-        )
+        ).map { shortcut ->
+            shortcut.copy(icon = loadAppIcon(shortcut.packageId))
+        }
     }
 
+    private fun loadAppIcon(packageId: String): ImageBitmap? = runCatching {
+        packageManager.getApplicationIcon(packageId)
+            .toBitmap(APP_ICON_PX, APP_ICON_PX, Bitmap.Config.ARGB_8888)
+            .asImageBitmap()
+    }.getOrNull()
+
     private fun openAllowedApp(packageId: String) {
+        if (allowedAppsState.value.none { it.packageId == packageId }) return
         val launch = packageManager.getLaunchIntentForPackage(packageId) ?: return
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { startActivity(launch) }
@@ -293,6 +321,8 @@ class LockActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val APP_ICON_PX: Int = 96
+
         /** Intent extra selecting the mode (MODE_LOCKED, MODE_PAUSED, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
         const val EXTRA_MODE: String = "mode"
 
@@ -382,14 +412,17 @@ private fun OverlayScreen(
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            alwaysAllowedApps.forEach { app ->
-                OutlinedButton(
-                    onClick = { onOpenAllowedApp(app.packageId) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
-                    border = BorderStroke(1.dp, Color(0xFF475569)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            alwaysAllowedApps.chunked(3).forEach { rowApps ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
-                    Text(text = app.label, textAlign = TextAlign.Center)
+                    rowApps.forEach { app ->
+                        AllowedAppIconTile(
+                            app = app,
+                            onClick = { onOpenAllowedApp(app.packageId) },
+                        )
+                    }
                 }
             }
         }
@@ -425,5 +458,60 @@ private fun OverlayScreen(
             color = Color(0xFF94A3B8),
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+@Composable
+private fun AllowedAppIconTile(
+    app: AlwaysAllowedShortcut,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .width(92.dp)
+            .heightIn(min = 92.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF1E222D),
+        border = BorderStroke(1.dp, Color(0xFF334155)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (app.icon != null) {
+                Image(
+                    bitmap = app.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                )
+            } else {
+                val initial = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF334155)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

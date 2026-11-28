@@ -571,7 +571,7 @@ class LockEnforcementPolicyTest {
             lockSrc.contains("createLaunchEmergencyDialerIntent"),
         )
         val overlayBody = lockSrc.substringAfter("private fun OverlayScreen(")
-        val afterAlwaysAllowed = overlayBody.substringAfter("alwaysAllowedApps.forEach")
+        val afterAlwaysAllowed = overlayBody.substringAfter("alwaysAllowedApps.chunked(3)")
             .substringAfter("        }")
         assertTrue(
             "Emergency call and Call a parent buttons must render outside if (alwaysAllowedApps.isNotEmpty())",
@@ -580,6 +580,21 @@ class LockEnforcementPolicyTest {
                 afterAlwaysAllowed.contains("onClick = onCallParent") &&
                 afterAlwaysAllowed.contains("R.string.c02_call_parent") &&
                 afterAlwaysAllowed.contains("R.string.c02_emergency_note"),
+        )
+        assertTrue(
+            "LockActivity must load real launcher icons via PackageManager.getApplicationIcon and render them in AllowedAppIconTile (#1305 item 1)",
+            lockSrc.contains("packageManager.getApplicationIcon(packageId)") &&
+                lockSrc.contains(".toBitmap(APP_ICON_PX, APP_ICON_PX") &&
+                lockSrc.contains(".asImageBitmap()") &&
+                lockSrc.contains("AllowedAppIconTile(") &&
+                lockSrc.contains("bitmap = app.icon"),
+        )
+        val openAllowedFn = lockSrc.substringAfter("private fun openAllowedApp(")
+            .substringBefore("private fun openEmergencyDialer()")
+        assertTrue(
+            "openAllowedApp must verify packageId is in allowedAppsState before launching only that package",
+            openAllowedFn.contains("allowedAppsState.value.none { it.packageId == packageId }") &&
+                openAllowedFn.contains("packageManager.getLaunchIntentForPackage(packageId)"),
         )
         for (key in listOf("lock_emergency_call", "c02_call_parent", "c02_emergency_note")) {
             assertTrue("EN strings missing $key", enStrings.contains("name=\"$key\""))
