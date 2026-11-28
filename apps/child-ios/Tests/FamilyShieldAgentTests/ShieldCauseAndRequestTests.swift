@@ -201,6 +201,31 @@ final class ShieldCauseAndRequestTests: XCTestCase {
         XCTAssertEqual(metadata?["reason"] as? String, "daily_limit")
     }
 
+    func testAConfirmationBelongsToThePairingThatAsked() {
+        // Codex's readback, case 4: a re-pair inside the same day must not inherit the previous pairing's line.
+        DailyLimitRequestStore.record(resetsAt: day, childId: "child-a")
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-a"), day)
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-b"),
+                     "the new pairing has asked for nothing")
+    }
+
+    func testALateAcceptedAnswerFromTheOldPairingDoesNotConfirmTheNewOne() {
+        // The send captures the pairing at call time; if it is accepted after the phone was re-paired, the record
+        // names the old child and the reader for the new one ignores it.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-old") { $0(true) }
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-new"))
+        XCTAssertEqual(DailyLimitRequestStore.recordedChildId(), "child-old")
+    }
+
+    func testUnpairingDropsTheConfirmationAndTheRecordedCauses() {
+        DailyLimitRequestStore.record(resetsAt: day, childId: "child-a")
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [ShieldTargetKey.make("app", "A")])
+        RuleStore.clear()
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "a new pairing must not inherit the confirmation")
+        XCTAssertNil(ShieldCauseStore.cause(for: ShieldTargetKey.make("app", "A")),
+                     "nor the cause of a shield drawn for the previous child")
+    }
+
     func testTheConfirmationStopsApplyingWhenItsOwnResetPasses() {
         DailyLimitRequestStore.record(resetsAt: day)
         DailyLimitRequestStore.clearIfStale(now: day - 60)

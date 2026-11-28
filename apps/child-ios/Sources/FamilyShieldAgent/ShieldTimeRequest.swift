@@ -13,11 +13,14 @@ public enum ShieldTimeRequest {
     /// `ask` is called with a completion the sender must invoke exactly once; `false` means nothing was recorded, so
     /// the shield keeps asking rather than claiming a request the parent never received.
     public static func send(resetsAt: Date,
+                            childId: String? = nil,
                             ask: (@escaping (Bool) -> Void) -> Void,
-                            record: @escaping (Date) -> Void = { DailyLimitRequestStore.record(resetsAt: $0) }) {
+                            record: @escaping (Date, String?) -> Void = { DailyLimitRequestStore.record(resetsAt: $0, childId: $1) }) {
         ask { accepted in
             guard accepted else { return }
-            record(resetsAt)
+            // The pairing is captured now, not read later: a late callback from a pairing that has since been
+            // replaced writes the old childId, and the reader ignores it (case 4).
+            record(resetsAt, childId)
         }
     }
 }

@@ -224,6 +224,10 @@ public enum RuleStore {
         #if os(iOS)
         if #available(iOS 17.4, *) { DailyScreenTimeMonitor.clear() }
         #endif
+        // #1279 case 4: a confirmation and a drawn shield belong to the pairing that made them. Unpairing (and a
+        // withdrawn consent) must not leave either behind for the next pairing to inherit.
+        DailyLimitRequestStore.clear()
+        ShieldCauseStore.clear()
         guard let defaults else { return }
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,

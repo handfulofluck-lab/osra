@@ -57,7 +57,8 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
                                       categoryTargets: [String?] = []) -> ShieldText {
         DailyLimitRequestStore.clearIfStale()
         let resetsAt = dailyLimitResetsAt()
-        let sent = resetsAt.flatMap { DailyLimitRequestStore.recordedResetsAt(matching: $0) }
+        let sent = resetsAt.flatMap { DailyLimitRequestStore.recordedResetsAt(matching: $0,
+                                                                              childId: AlertReporter.pairedChildId()) }
         let situation = ShieldText.resolve(bundleIdentifier: bundleIdentifier,
                                            dailyLimitResetsAt: resetsAt,
                                            requestSentResetsAt: sent)
@@ -159,7 +160,7 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
             // U105, Codex's findings: the tap follows the cause the shield was **drawn** with, not a fresh guess,
             // and a sent request is recorded against its reset so the next configuration shows the confirmation.
             if let resetsAt = ShieldCauseStore.timeRequestResetsAt(for: target) {
-                ShieldTimeRequest.send(resetsAt: resetsAt) { done in
+                ShieldTimeRequest.send(resetsAt: resetsAt, childId: AlertReporter.pairedChildId()) { done in
                     // Case 2: the key names the window it belongs to, so retries inside one day collapse on the
                     // server while tomorrow's ask is a new request and is not swallowed by today's dedupe.
                     reporter.reportTimeRequest(minutes: FamilyShieldConfigurationDataSource.dailyLimitRequestMinutes,
