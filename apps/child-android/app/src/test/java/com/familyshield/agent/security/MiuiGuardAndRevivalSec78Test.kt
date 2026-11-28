@@ -5,6 +5,7 @@ import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.recovery.ServiceRecoveryPolicy
 import com.familyshield.agent.recovery.ServiceRevivalPolicy
 import com.familyshield.agent.recovery.ServiceRevivalReceiver
+import com.familyshield.agent.setup.BatteryGrantSource
 import com.familyshield.agent.setup.MiuiAutostartPolicy
 import com.familyshield.agent.setup.MiuiAutostartState
 import com.familyshield.agent.setup.NextBatteryStep
@@ -670,6 +671,92 @@ class MiuiGuardAndRevivalSec78Test {
         assertTrue(samsungOn.isGranted)
         assertEquals(NextBatteryStep.COMPLETE, samsungOn.nextStep)
         assertFalse(samsungOn.shouldOfferConfirmation)
+
+        // 7. Grant provenance explicitly distinguishes OS-observed grants from parent-attested MIUI workarounds.
+        assertEquals(BatteryGrantSource.UNGRANTED, initialRedmi.grantSource)
+        assertEquals(BatteryGrantSource.UNGRANTED, afterAutostart.grantSource)
+        assertEquals(BatteryGrantSource.UNGRANTED, afterPowerKeeperOpened.grantSource)
+        assertEquals(BatteryGrantSource.PARENT_ATTESTED_MIUI_POWERKEEPER, afterParentConfirmed.grantSource)
+        assertEquals(BatteryGrantSource.OS_OBSERVED, whitelistTrue.grantSource)
+        assertEquals(BatteryGrantSource.UNGRANTED, samsungOff.grantSource)
+        assertEquals(BatteryGrantSource.OS_OBSERVED, samsungOn.grantSource)
+
+        val unreadableAutostartOnly = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = "POCO",
+            ignoringBatteryOptimizations = true,
+            op10008Mode = null,
+            autostartConfirmed = true,
+            batterySaverOpened = false,
+            batterySaverConfirmed = false,
+        )
+        assertTrue(unreadableAutostartOnly.isGranted)
+        assertEquals(BatteryGrantSource.PARENT_ATTESTED_MIUI_AUTOSTART, unreadableAutostartOnly.grantSource)
+
+        val unreadableBoth = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = "POCO",
+            ignoringBatteryOptimizations = false,
+            op10008Mode = null,
+            autostartConfirmed = true,
+            batterySaverOpened = true,
+            batterySaverConfirmed = true,
+        )
+        assertTrue(unreadableBoth.isGranted)
+        assertEquals(BatteryGrantSource.PARENT_ATTESTED_MIUI_BOTH, unreadableBoth.grantSource)
+    }
+
+    @Test
+    fun `shouldRecordBatterySaverOpened only marks MIUI OEM battery launches and never marks generic fallback, denied AOSP, or unresolved OEM settings`() {
+        assertTrue(
+            MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
+                manufacturer = "Redmi",
+                step = NextBatteryStep.OPEN_BATTERY_SAVER,
+                launchedMiuiOemScreen = true,
+                launchSucceeded = true,
+            ),
+        )
+        assertFalse(
+            MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
+                manufacturer = "Redmi",
+                step = NextBatteryStep.OPEN_MIUI_AUTOSTART,
+                launchedMiuiOemScreen = true,
+                launchSucceeded = true,
+            ),
+        )
+        val genericFallbackRecorded = MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
+            manufacturer = "Xiaomi",
+            step = NextBatteryStep.OPEN_BATTERY_SAVER,
+            launchedMiuiOemScreen = false,
+            launchSucceeded = true,
+        )
+        assertFalse(genericFallbackRecorded)
+        val aospDeniedAfterGenericFallback = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = "Xiaomi",
+            ignoringBatteryOptimizations = false,
+            op10008Mode = 0,
+            autostartConfirmed = false,
+            batterySaverOpened = genericFallbackRecorded,
+            batterySaverConfirmed = true,
+        )
+        assertFalse(aospDeniedAfterGenericFallback.isGranted)
+        assertFalse(aospDeniedAfterGenericFallback.shouldOfferConfirmation)
+        assertEquals(BatteryGrantSource.UNGRANTED, aospDeniedAfterGenericFallback.grantSource)
+
+        assertFalse(
+            MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
+                manufacturer = "Redmi",
+                step = NextBatteryStep.OPEN_BATTERY_SAVER,
+                launchedMiuiOemScreen = true,
+                launchSucceeded = false,
+            ),
+        )
+        assertFalse(
+            MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
+                manufacturer = "Samsung",
+                step = NextBatteryStep.OPEN_BATTERY_SAVER,
+                launchedMiuiOemScreen = true,
+                launchSucceeded = true,
+            ),
+        )
     }
 
     @Test
@@ -802,10 +889,10 @@ class MiuiGuardAndRevivalSec78Test {
         val grantSrc = stripLineComments(source("app/src/main/java/com/familyshield/agent/setup/GrantChecks.kt"))
         val isGrantedBody = methodBody(grantSrc, "fun isGranted(")
         val fixIntentBody = methodBody(grantSrc, "fun fixIntent(")
+        val planBody = methodBody(grantSrc, "fun planBatteryLaunch(")
         assertTrue(isGrantedBody.contains("MiuiAutostartPolicy.isFullBatteryStepGranted(context, batteryIgnoringOptimizations())"))
-        assertTrue(fixIntentBody.contains("MiuiAutostartPolicy.nextStepForDevice(context, batteryIgnoringOptimizations())"))
-        assertTrue(fixIntentBody.contains("MiuiAutostartPolicy.autostartIntent(context)"))
-        assertTrue(fixIntentBody.contains("MiuiAutostartPolicy.batterySaverIntent(context)"))
+        assertTrue(fixIntentBody.contains("planBatteryLaunch().primaryIntent"))
+        assertTrue(planBody.contains("MiuiAutostartPolicy.planBatteryLaunch(context, batteryIgnoringOptimizations())"))
 
         val a11ySrc = stripLineComments(source("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt"))
         val incompleteBody = methodBody(a11ySrc, "private fun requiredGrantsIncompleteForPairedDevice()")
@@ -821,7 +908,11 @@ class MiuiGuardAndRevivalSec78Test {
         assertEquals(1, Regex("""OnboardingPolicy\.rows\(""").findAll(pairingSrc).count())
         assertFalse(pairingSrc.contains("g.required") || pairingSrc.contains("it.grant.required"))
         val triggerBody = methodBody(pairingSrc, "private fun triggerGrant(")
-        assertTrue(triggerBody.contains("MiuiAutostartPolicy.recordBatterySaverOpened(this)"))
+        assertTrue(triggerBody.contains("val plan = grants.planBatteryLaunch()"))
+        assertTrue(triggerBody.contains("MiuiAutostartPolicy.shouldRecordBatterySaverOpened("))
+        assertTrue(triggerBody.contains("MiuiAutostartPolicy.recordBatterySaverOpened(this, plan.miuiOemBatteryComponent)"))
+        val stepBody = methodBody(pairingSrc, "private fun showPermissionStep(")
+        assertTrue(stepBody.contains("requirePin(TamperGuardActivity.REASON_SETTINGS)"))
         val recentsBody = methodBody(pairingSrc, "private fun syncRecentsExclusion()")
         assertTrue(recentsBody.contains("if (!MiuiBackgroundPopupPolicy.isXiaomiFamily(Build.MANUFACTURER)) return"))
         assertTrue(recentsBody.contains("RecentsExclusionPolicy.shouldExcludeFromRecents(Build.MANUFACTURER, paired, setupCompleted)"))

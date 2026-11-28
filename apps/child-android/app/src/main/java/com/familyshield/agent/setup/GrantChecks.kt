@@ -55,15 +55,18 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
             OnboardingPolicy.Grant.WEB_FILTER -> null
             OnboardingPolicy.Grant.LOCATION -> null
             OnboardingPolicy.Grant.PRIVATE_DNS -> Intent(Settings.ACTION_WIRELESS_SETTINGS)
-            OnboardingPolicy.Grant.BATTERY -> when (MiuiAutostartPolicy.nextStepForDevice(context, batteryIgnoringOptimizations())) {
-                NextBatteryStep.OPEN_MIUI_AUTOSTART -> MiuiAutostartPolicy.autostartIntent(context)
-                NextBatteryStep.OPEN_BATTERY_SAVER,
-                NextBatteryStep.COMPLETE,
-                -> MiuiAutostartPolicy.batterySaverIntent(context)
-            }
+            OnboardingPolicy.Grant.BATTERY -> planBatteryLaunch().primaryIntent
             OnboardingPolicy.Grant.USB_DEBUGGING -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
             OnboardingPolicy.Grant.NOTIFICATION_LISTENER -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         }.let { it?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+    }
+
+    /** Single-read launch plan for Grant.BATTERY tying route selection and MIUI OEM flag recording to one state read. */
+    fun planBatteryLaunch(): BatteryLaunchPlan {
+        val plan = MiuiAutostartPolicy.planBatteryLaunch(context, batteryIgnoringOptimizations())
+        plan.primaryIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        plan.fallbackIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return plan
     }
 
     private fun batteryIgnoringOptimizations(): Boolean =
