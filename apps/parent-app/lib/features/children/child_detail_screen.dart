@@ -150,7 +150,16 @@ class ChildDetailScreen extends ConsumerWidget {
         body: TabBarView(
           children: [
             _OverviewTab(childId: childId),
-            _AppsTab(childId: childId),
+            // #1220: rule snackbars belong to the Apps tab, not the detail route.
+            // A messenger and surface of its own keep them here, so switching
+            // tabs or opening the Web filter editor takes the snackbar off
+            // screen with the tab instead of re-hosting it on the next screen.
+            ScaffoldMessenger(
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: _AppsTab(childId: childId),
+              ),
+            ),
             _SocialTab(childId: childId),
             _LocationTab(childId: childId),
             _AlertsTab(childId: childId),

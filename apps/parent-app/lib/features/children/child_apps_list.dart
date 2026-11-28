@@ -141,6 +141,11 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
         content: Text(text),
+        // #1220: a rule snackbar leaves on its own clock. `persist` defaults to
+        // true whenever an action exists, so Undo alone would keep it on screen
+        // until the parent leaves the tab; both lines are needed.
+        duration: const Duration(seconds: 4),
+        persist: false,
         action: offerUndo
             ? SnackBarAction(
                 label: l10n.undo,
@@ -154,7 +159,10 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
         _optimistic = before;
         _sentTo = null;
       });
-      messenger.showSnackBar(SnackBar(content: Text(friendlyErrorText(l10n, e, () => l10n.saveFailed))));
+      messenger.showSnackBar(SnackBar(
+        content: Text(friendlyErrorText(l10n, e, () => l10n.saveFailed)),
+        duration: const Duration(seconds: 4),
+      ));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
