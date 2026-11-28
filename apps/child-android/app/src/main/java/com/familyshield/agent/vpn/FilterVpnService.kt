@@ -232,13 +232,16 @@ class FilterVpnService : VpnService() {
 
     private fun applyRules(set: com.familyshield.agent.network.dto.RuleSetDto?) {
         val wf = set?.webFilter
+        // #1305 item 5: a blocked app also blocks the domains that serve it. Derived from the app rules on every
+        // config build, so unblocking the app removes them without a second list to keep in step.
+        val appBlockedDomains = AppDomainBlockPolicy.blockedDomains(set?.appRules ?: emptyList())
         config = DnsFilterPolicy.Config(
             pausedInternet = rules.isInternetPaused(),
             siteNamesEnabled = rules.siteNamesEnabled(),
             safeSearch = wf?.safeSearchEnforced ?: false,
             youtubeMode = wf?.youtubeRestrictedMode ?: "off",
             allowedDomains = wf?.allowedDomains ?: emptyList(),
-            blockedDomains = wf?.blockedDomains ?: emptyList(),
+            blockedDomains = (wf?.blockedDomains ?: emptyList()) + appBlockedDomains,
             categoryDomains = blocklist.domains(),
             // #1079: the two facts that decide whether those domains are the whole story. Without them the
             // table cannot tell an empty pack from a family that blocks nothing (Hydrogen's #1097 review).
