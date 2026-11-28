@@ -18,34 +18,43 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
 
     /// Shield configuration shown when an application is blocked.
     public override func configuration(shielding application: Application) -> ShieldConfiguration {
-        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: application.bundleIdentifier))
+        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: application.bundleIdentifier,
+                                                  targets: [application.token.map { ShieldTargetKey.make("app", $0) }]))
     }
 
     /// Shield configuration shown when a website is blocked. The web filter is not a window, so no line.
     public override func configuration(shielding webDomain: WebDomain) -> ShieldConfiguration {
-        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: nil))
+        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: nil,
+                                                  targets: [webDomain.token.map { ShieldTargetKey.make("web", $0) }]))
     }
 
     /// ADR-0037: an app shielded through a blocked group's category gets the same OSRA shield.
     public override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration {
-        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: application.bundleIdentifier))
+        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: application.bundleIdentifier,
+                                                  targets: [application.token.map { ShieldTargetKey.make("app", $0) },
+                                                            category.token.map { ShieldTargetKey.make("category", $0) }]))
     }
 
     /// ADR-0037: a website shielded through a blocked group's category.
     public override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration {
-        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: nil))
+        Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: nil,
+                                                  targets: [webDomain.token.map { ShieldTargetKey.make("web", $0) },
+                                                            category.token.map { ShieldTargetKey.make("category", $0) }]))
     }
 
-    /// U105, Codex's first finding: resolve the cause **once**, record it for the tap, and render the text from the
-    /// same answer — so a shield reading "Blocked by Bedtime" can never send a time request.
-    private static func textAndRecord(bundleIdentifier: String?) -> ShieldText {
+    /// U105, Codex's first finding: resolve the cause **once**, record it against **this shield's** targets, and render
+    /// the text from the same answer — so a shield reading "Blocked by Bedtime" can never send a time request, and a
+    /// configuration drawn for another app cannot change what this one's tap does.
+    ///
+    /// An app configured through a category is filed under both tokens because iOS may raise the tap as either.
+    private static func textAndRecord(bundleIdentifier: String?, targets: [String?]) -> ShieldText {
         DailyLimitRequestStore.clearIfStale()
         let resetsAt = dailyLimitResetsAt()
         let sent = resetsAt.flatMap { DailyLimitRequestStore.recordedResetsAt(matching: $0) }
         let situation = ShieldText.resolve(bundleIdentifier: bundleIdentifier,
                                            dailyLimitResetsAt: resetsAt,
                                            requestSentResetsAt: sent)
-        ShieldCauseStore.record(situation)
+        ShieldCauseStore.record(situation, for: targets.compactMap { $0 })
         return ShieldText.make(situation: situation, language: ShieldText.resolvedLanguage())
     }
 
@@ -102,7 +111,7 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
         for application: ApplicationToken,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
-        respond(to: action, target: Self.target("app", application), completionHandler: completionHandler)
+        respond(to: action, target: ShieldTargetKey.make("app", application), completionHandler: completionHandler)
     }
 
     /// Handles a shield action raised for a blocked website.
@@ -111,7 +120,7 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
         for webDomain: WebDomainToken,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
-        respond(to: action, target: Self.target("web", webDomain), completionHandler: completionHandler)
+        respond(to: action, target: ShieldTargetKey.make("web", webDomain), completionHandler: completionHandler)
     }
 
     /// ADR-0037: a tap on the shield of an app blocked through a group's category; Request access works the same.
@@ -120,14 +129,7 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
         for category: ActivityCategoryToken,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
-        respond(to: action, target: Self.target("category", category), completionHandler: completionHandler)
-    }
-
-    /// An opaque local key for the shielded app, website or category (#744). Tokens are Codable; the key never
-    /// leaves the app group.
-    private static func target<T: Encodable>(_ kind: String, _ token: T) -> String {
-        let encoded = (try? JSONEncoder().encode(token))?.base64EncodedString() ?? "unknown"
-        return "\(kind):\(encoded)"
+        respond(to: action, target: ShieldTargetKey.make("category", category), completionHandler: completionHandler)
     }
 
     /// Routes the tap through `ShieldTapPolicy` (#602): Request access alerts the parent and keeps the shield;
@@ -147,10 +149,12 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
             // the parent's time-request card renders it rather than a generic access alert.
             // U105, Codex's findings: the tap follows the cause the shield was **drawn** with, not a fresh guess,
             // and a sent request is recorded against its reset so the next configuration shows the confirmation.
-            if ShieldCauseStore.lastDrawnWasDailyLimit, let resetsAt = ShieldCauseStore.lastDrawnResetsAt {
-                reporter.reportTimeRequest(minutes: FamilyShieldConfigurationDataSource.dailyLimitRequestMinutes,
-                                           childId: AlertReporter.pairedChildId())
-                DailyLimitRequestStore.record(resetsAt: resetsAt)
+            if let resetsAt = ShieldCauseStore.timeRequestResetsAt(for: target) {
+                ShieldTimeRequest.send(resetsAt: resetsAt) { done in
+                    reporter.reportTimeRequest(minutes: FamilyShieldConfigurationDataSource.dailyLimitRequestMinutes,
+                                               childId: AlertReporter.pairedChildId(),
+                                               completion: done)
+                }
             } else {
                 reporter.report(
                     category: "app_blocked",

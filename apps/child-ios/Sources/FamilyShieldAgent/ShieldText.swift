@@ -170,6 +170,13 @@ public struct ShieldText: Equatable {
                                   bedtimeStart: RuleStore.bedtimeStart(), bedtimeEnd: RuleStore.bedtimeEnd(),
                                   routines: RuleStore.routineSchedules(), blocked: RuleStore.blockedApps(),
                                   alwaysAllowed: RuleStore.alwaysAllowedApps(), allowed: RuleStore.allowedApps())
+        return resolve(window: window, dailyLimitResetsAt: dailyLimitResetsAt, requestSentResetsAt: requestSentResetsAt)
+    }
+
+    /// The same ordering, with the window supplied instead of read from the rules, so the precedence is testable
+    /// without an app group.
+    public static func resolve(window: Window?, dailyLimitResetsAt: Date?,
+                               requestSentResetsAt: Date? = nil) -> Situation {
         if let window { return .window(window) }
         guard let resetsAt = dailyLimitResetsAt else { return .window(nil) }
         // U105, Codex's second finding: a request recorded for *this* reset means the confirmation is the truth.

@@ -15,6 +15,18 @@ struct AlertReporter {
     /// stored in the shared Keychain group (`AgentIdentityStore`).
     var hmacSecret: String?
 
+    /// Where one attempt actually goes, and what it answered. The default is URLSession; tests replace it so the
+    /// accepted/rejected path of a request can be exercised without a network.
+    typealias Transport = (URLRequest, @escaping (_ statusCode: Int?, _ error: Error?) -> Void) -> Void
+
+    static let urlSessionTransport: Transport = { request, done in
+        URLSession.shared.dataTask(with: request) { _, response, error in
+            done((response as? HTTPURLResponse)?.statusCode, error)
+        }.resume()
+    }
+
+    var transport: Transport = AlertReporter.urlSessionTransport
+
     /// Creates a reporter pointing at the paired API base URL, if configured.
     init(apiBaseURL: URL? = AlertReporter.pairedApiBaseURL(), hmacSecret: String? = nil) {
         self.apiBaseURL = apiBaseURL
@@ -35,21 +47,30 @@ struct AlertReporter {
         guard let request = makeRequest(category: category, severity: severity, title: title, body: body,
                                         childId: childId, metadata: metadata, dedupeKey: dedupeKey)
         else { return }
-        Self.sendWithRetry(request: request, category: category, attemptsLeft: 3)
+        sendWithRetry(request: request, category: category, attemptsLeft: 3, completion: { _ in })
     }
 
     /// U105: the daily-limit shield's "Ask for more time". Mirrors Android's `AskParentPolicy.buildTimeRequest`
     /// exactly — same category, severity, title, body and metadata — so the parent's existing time-request card
     /// renders it, instead of a generic `app_blocked` alert. `minutes` is what the shield asks for; the iOS shield
     /// has one button and no picker, so the caller passes the value.
-    func reportTimeRequest(minutes: Int, childId: String?, token: String = "shield") {
-        report(category: "app_blocked",
-               severity: "info",
-               title: "Screen time requested",
-               body: "Child asked for \(minutes) more minutes of screen time",
-               childId: childId,
-               metadata: ["requestType": "time", "minutes": "\(minutes)", "reason": "daily_limit"],
-               dedupeKey: "child_time_request:\(token)")
+    /// U105, Codex's second finding: the caller learns whether the server **accepted** the ask, because the shield's
+    /// "request sent" confirmation must not appear on a request that was never built or was rejected. `completion`
+    /// is called once, after the last retry, with `true` only on a 2xx answer.
+    func reportTimeRequest(minutes: Int, childId: String?, token: String = "shield",
+                           completion: @escaping (Bool) -> Void) {
+        guard let request = makeRequest(category: "app_blocked",
+                                        severity: "info",
+                                        title: "Screen time requested",
+                                        body: "Child asked for \(minutes) more minutes of screen time",
+                                        childId: childId,
+                                        metadata: ["requestType": "time", "minutes": "\(minutes)", "reason": "daily_limit"],
+                                        dedupeKey: "child_time_request:\(token)")
+        else {
+            completion(false)
+            return
+        }
+        sendWithRetry(request: request, category: "app_blocked", attemptsLeft: 3, completion: completion)
     }
 
     /// Sends one alert and returns the server's status and body, once, without retrying. The same request
@@ -126,26 +147,34 @@ struct AlertReporter {
         return request
     }
 
-    private static func sendWithRetry(request: URLRequest, category: String, attemptsLeft: Int) {
-        URLSession.shared.dataTask(with: request) { _, response, error in
+    private func sendWithRetry(request: URLRequest, category: String, attemptsLeft: Int,
+                               completion: @escaping (Bool) -> Void) {
+        transport(request) { status, error in
             if let error {
                 AlertReporter.logger.error("alert '\(category)' failed: \(error.localizedDescription)")
                 if attemptsLeft > 1 {
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) {
-                        sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1)
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) { [self] in
+                        self.sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1,
+                                           completion: completion)
                     }
+                } else {
+                    completion(false)
                 }
-            } else if let http = response as? HTTPURLResponse, http.statusCode >= 300 {
-                AlertReporter.logger.error("alert '\(category)' rejected with HTTP \(http.statusCode)")
-                if http.statusCode >= 500 && attemptsLeft > 1 {
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) {
-                        sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1)
+            } else if let status, status >= 300 {
+                AlertReporter.logger.error("alert '\(category)' rejected with HTTP \(status)")
+                if status >= 500 && attemptsLeft > 1 {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) { [self] in
+                        self.sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1,
+                                           completion: completion)
                     }
+                } else {
+                    completion(false)
                 }
             } else {
                 AlertReporter.logger.info("alert '\(category)' delivered successfully")
+                completion(true)
             }
-        }.resume()
+        }
     }
 
     /// Reads the paired child id from the shared app group (written at pairing), if any.

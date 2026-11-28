@@ -94,7 +94,7 @@ final class ShieldTapPolicyTests: XCTestCase {
         // the ordering it was written for.
         let report = try XCTUnwrap(text.range(of: "reporter.report"))
         XCTAssertLessThan(gate.lowerBound, report.lowerBound, "the alert is sent only past the throttle")
-        XCTAssertEqual(text.components(separatedBy: "respond(to: action, target: Self.target(").count - 1, 3,
+        XCTAssertEqual(text.components(separatedBy: "respond(to: action, target: ShieldTargetKey.make(").count - 1, 3,
                        "apps, websites and categories each pass their own target")
     }
 }
