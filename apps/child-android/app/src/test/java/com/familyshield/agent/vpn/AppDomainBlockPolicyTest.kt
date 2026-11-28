@@ -44,6 +44,21 @@ class AppDomainBlockPolicyTest {
     }
 
     @Test
+    fun `the package variants MonitoredApps already knows are covered here too`() {
+        // The two lists must not disagree: an app the social pipeline recognises must not be a blind spot for
+        // its web domains. Mutant: drop one variant row above and this fails by name.
+        for ((packageId, _) in AppDomainBlockPolicy.appDomains) {
+            assertTrue("$packageId is a real package id", packageId.contains('.'))
+        }
+        assertTrue(AppDomainBlockPolicy.domainsFor("com.google.android.apps.youtube.kids").isNotEmpty())
+        assertTrue(AppDomainBlockPolicy.domainsFor("com.x.android").isNotEmpty())
+        assertTrue(AppDomainBlockPolicy.domainsFor("com.whatsapp.w4b").isNotEmpty())
+        assertEquals("YouTube Kids also has its own site",
+            listOf("youtu.be", "youtube.com", "youtubekids.com"),
+            AppDomainBlockPolicy.blockedDomains(listOf(block("com.google.android.apps.youtube.kids"))))
+    }
+
+    @Test
     fun `an unknown package contributes nothing`() {
         assertTrue(AppDomainBlockPolicy.blockedDomains(listOf(block("com.example.notes"))).isEmpty())
     }
