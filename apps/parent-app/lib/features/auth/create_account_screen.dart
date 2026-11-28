@@ -42,6 +42,10 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
 
   String _region = 'US';
   bool _accepted = false;
+
+  /// F1 (#1305): the separate, unticked AI-training opt-in. Not required, and only rendered when the
+  /// server serves the box and the build was compiled with the flag on.
+  bool _aiImprovement = false;
   bool _consentMissing = false;
   bool _submitting = false;
   bool _obscured = true;
@@ -108,6 +112,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           region: _region,
           consentTextVersion: copy.textVersion,
           consentLocale: Localizations.localeOf(context).languageCode,
+          aiImprovement: _aiImprovement,
         );
     if (!mounted) return;
     final error = ref.read(authProvider).error;
@@ -176,6 +181,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           ),
           data: (data) {
             final purpose = data.termsPrivacy;
+            final aiPurpose = data.purposes.where((p) => p.key == 'ai_improvement').firstOrNull;
             if (purpose == null) {
               // A copy without the required purpose is not something a parent can accept: say so and let
               // them retry, never a permission sentence that means nothing on this screen.
@@ -335,6 +341,21 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                         ),
                     ],
                   ),
+                  // F1 (#1305): a second, separate and unticked box — never bundled with the required one,
+                  // and its words come from the server's `ai_improvement` purpose, not from this file.
+                  if (shouldShowAiImprovement(
+                    compiled: kAiImprovementConsentVisible, served: aiPurpose != null)) ...[
+                    const SizedBox(height: AppSpace.md),
+                    CheckboxListTile(
+                      key: const ValueKey('consentAiImprovementTile'),
+                      value: _aiImprovement,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      onChanged: (v) => setState(() => _aiImprovement = v ?? false),
+                      title: Text(aiPurpose.plainText,
+                          key: const ValueKey('consentAiImprovementText')),
+                    ),
+                  ],
                   if (_consentMissing)
                     Semantics(
                       liveRegion: true,

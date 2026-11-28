@@ -157,6 +157,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String region,
     required String consentTextVersion,
     required String consentLocale,
+    bool aiImprovement = false,
   }) =>
       _authenticate(() => _api.raw.post('/v1/auth/register', data: {
             'email': email,
@@ -169,6 +170,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
               'textVersion': consentTextVersion,
               'locale': consentLocale,
             },
+            // F1 (#1305): only sent when the parent ticked the separate opt-in; absent means "not asked
+            // or not accepted", and the server writes no second row for it.
+            if (aiImprovement) 'aiImprovement': true,
           }));
 
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.
