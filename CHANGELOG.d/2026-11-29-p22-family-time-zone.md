@@ -8,4 +8,4 @@
   again." (the existing approved string).
 - No new user-facing strings and no new Arabic: the picker reuses the approved digest-preference labels.
 - Deliberately not included: a server-side audit entry. `PATCH /v1/family/me` has no audit call and the API
-  has no audit facility on this route; that line belongs in the server lane and is named in PR #1311.
+  has no audit facility on this route; that line belongs in the server lane and is named on #1211.
