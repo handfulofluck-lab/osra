@@ -1376,6 +1376,26 @@ class PairingActivity : ComponentActivity() {
                 if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 else requestLocationPermission()
             }
+            OnboardingPolicy.Grant.BATTERY -> {
+                val ignoring = getSystemService(android.os.PowerManager::class.java)
+                    ?.isIgnoringBatteryOptimizations(packageName) ?: true
+                val markOpened = MiuiAutostartPolicy.isXiaomiFamily(Build.MANUFACTURER) &&
+                    MiuiAutostartPolicy.nextStepForDevice(this, ignoring) == NextBatteryStep.OPEN_BATTERY_SAVER
+                val primary = grants.fixIntent(g)
+                val launched = primary != null && runCatching { startActivity(primary) }.isSuccess
+                val fallbackLaunched = if (!launched) {
+                    val generic = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:$packageName"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { startActivity(generic) }.isSuccess
+                } else {
+                    false
+                }
+                if (markOpened && (launched || fallbackLaunched)) {
+                    MiuiAutostartPolicy.recordBatterySaverOpened(this)
+                }
+            }
             else -> grants.fixIntent(g)?.let { runCatching { startActivity(it) } }
         }
     }
