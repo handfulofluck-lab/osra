@@ -170,9 +170,14 @@ struct AlertReporter {
                 } else {
                     completion(false)
                 }
-            } else {
+            } else if let status, (200..<300).contains(status) {
                 AlertReporter.logger.info("alert '\(category)' delivered successfully")
                 completion(true)
+            } else {
+                // Codex's readback, case 3: an absent or out-of-range status is not acceptance. Treating "no
+                // status" as success confirmed a request nobody had received.
+                AlertReporter.logger.error("alert '\(category)' ended without a 2xx status")
+                completion(false)
             }
         }
     }

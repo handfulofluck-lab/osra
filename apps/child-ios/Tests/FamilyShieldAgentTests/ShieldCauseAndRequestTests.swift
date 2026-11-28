@@ -83,6 +83,52 @@ final class ShieldCauseAndRequestTests: XCTestCase {
 
     // MARK: - Finding 2: confirmation follows the server
 
+    func testACategoryKeyNeverCarriesTheDailyLimit() {
+        // Codex's readback, case 1: a category is shared by every item in it. The item's key keeps the real
+        // cause; the category key is written as "no limit", so a category-only tap asks for access rather than
+        // sending a time request for whatever item happened to be configured last.
+        let appA = ShieldTargetKey.make("app", "A")
+        let appB = ShieldTargetKey.make("app", "B")
+        let category = ShieldTargetKey.make("category", "C")
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [appA])
+        ShieldCauseStore.record(.window(.bedtime(endsAt: "07:00")), for: [appB])
+        ShieldCauseStore.record(.window(nil), for: [category])
+        XCTAssertEqual(ShieldCauseStore.timeRequestResetsAt(for: appA), day)
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: appB))
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: category),
+                     "the shared category entry never says 'daily limit'")
+    }
+
+    func testTheRequestKeyNamesItsOwnWindow() {
+        // Case 2: retries inside one day collapse on the server, but tomorrow's ask is a different key.
+        var reporter = self.reporter()
+        var key: String?
+        reporter.transport = { request, done in
+            if let body = request.httpBody,
+               let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                key = json["dedupeKey"] as? String
+            }
+            done(200, nil)
+        }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1",
+                                   token: "shield:\(Int(day.timeIntervalSince1970))") { _ in }
+        XCTAssertEqual(key, "child_time_request:shield:\(Int(day.timeIntervalSince1970))")
+    }
+
+    func testAnAnswerWithoutAStatusIsNotAcceptance() {
+        // Case 3: "no status" used to fall through to success and confirm a request nobody received.
+        var reporter = self.reporter()
+        var answer: Bool?
+        reporter.transport = { _, done in done(nil, nil) }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { answer = $0 }
+        XCTAssertEqual(answer, false, "an absent status is not a 2xx")
+
+        answer = nil
+        reporter.transport = { _, done in done(199, nil) }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { answer = $0 }
+        XCTAssertEqual(answer, false, "below 200 is not a 2xx")
+    }
+
     func testTheConfirmationIsRecordedOnlyWhenTheServerAccepts() {
         ShieldTimeRequest.send(resetsAt: day, ask: { $0(false) })
         XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "a rejected ask leaves the shield asking")

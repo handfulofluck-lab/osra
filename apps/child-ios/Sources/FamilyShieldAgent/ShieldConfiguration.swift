@@ -29,17 +29,23 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
     }
 
     /// ADR-0037: an app shielded through a blocked group's category gets the same OSRA shield.
+    ///
+    /// Codex's readback, case 1: a category is shared by every item in it, so two items with different causes
+    /// would overwrite each other's entry and the last one drawn would decide the tap. The **item's** own key
+    /// carries the real cause; the **category** key is filed as "no daily limit", which makes a category-only
+    /// tap ask for access. That is the weaker of the two possible mistakes: it can under-ask for time, it can
+    /// never send a time request for a shield that was showing Bedtime.
     public override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration {
         Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: application.bundleIdentifier,
-                                                  targets: [application.token.map { ShieldTargetKey.make("app", $0) },
-                                                            category.token.map { ShieldTargetKey.make("category", $0) }]))
+                                                  targets: [application.token.map { ShieldTargetKey.make("app", $0) }],
+                                                  categoryTargets: [category.token.map { ShieldTargetKey.make("category", $0) }]))
     }
 
     /// ADR-0037: a website shielded through a blocked group's category.
     public override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration {
         Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: nil,
-                                                  targets: [webDomain.token.map { ShieldTargetKey.make("web", $0) },
-                                                            category.token.map { ShieldTargetKey.make("category", $0) }]))
+                                                  targets: [webDomain.token.map { ShieldTargetKey.make("web", $0) }],
+                                                  categoryTargets: [category.token.map { ShieldTargetKey.make("category", $0) }]))
     }
 
     /// U105, Codex's first finding: resolve the cause **once**, record it against **this shield's** targets, and render
@@ -47,7 +53,8 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
     /// configuration drawn for another app cannot change what this one's tap does.
     ///
     /// An app configured through a category is filed under both tokens because iOS may raise the tap as either.
-    private static func textAndRecord(bundleIdentifier: String?, targets: [String?]) -> ShieldText {
+    private static func textAndRecord(bundleIdentifier: String?, targets: [String?],
+                                      categoryTargets: [String?] = []) -> ShieldText {
         DailyLimitRequestStore.clearIfStale()
         let resetsAt = dailyLimitResetsAt()
         let sent = resetsAt.flatMap { DailyLimitRequestStore.recordedResetsAt(matching: $0) }
@@ -55,6 +62,8 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
                                            dailyLimitResetsAt: resetsAt,
                                            requestSentResetsAt: sent)
         ShieldCauseStore.record(situation, for: targets.compactMap { $0 })
+        // Case 1: a category key can be raised for any item in it, so it never carries "this is the daily limit".
+        ShieldCauseStore.record(.window(nil), for: categoryTargets.compactMap { $0 })
         return ShieldText.make(situation: situation, language: ShieldText.resolvedLanguage())
     }
 
@@ -151,8 +160,11 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
             // and a sent request is recorded against its reset so the next configuration shows the confirmation.
             if let resetsAt = ShieldCauseStore.timeRequestResetsAt(for: target) {
                 ShieldTimeRequest.send(resetsAt: resetsAt) { done in
+                    // Case 2: the key names the window it belongs to, so retries inside one day collapse on the
+                    // server while tomorrow's ask is a new request and is not swallowed by today's dedupe.
                     reporter.reportTimeRequest(minutes: FamilyShieldConfigurationDataSource.dailyLimitRequestMinutes,
                                                childId: AlertReporter.pairedChildId(),
+                                               token: "shield:\(Int(resetsAt.timeIntervalSince1970))",
                                                completion: done)
                 }
             } else {
