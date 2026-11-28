@@ -71,6 +71,30 @@ object LockAlwaysAllowedPolicy {
         .toList()
 }
 
+/** Pure JVM route selection for the [LockActivity] emergency-call control (osra-security#95/#97 L4). */
+object LockEmergencyDialPolicy {
+    /**
+     * Public-SDK string action for the OS emergency dialer (matches
+     * [com.familyshield.agent.enforcement.AndroidPackageFacts.EmergencyDialerIntent] and
+     * `AndroidManifest.xml` `<queries>`). Never uses `@SystemApi` or `ACTION_CALL`.
+     */
+    const val EMERGENCY_DIALER_ACTION: String = "com.android.phone.EmergencyDialer.DIAL"
+
+    enum class EmergencyRoute { SYSTEM_EMERGENCY_DIALER, DIALER_FALLBACK }
+
+    /**
+     * Selects the OS emergency dialer when a handler resolves on this device, falling back to
+     * `Intent.ACTION_DIAL` (which never places a call automatically and is exempt in
+     * [LockEnforcementPolicy]) when an OEM omits or restricts an `EmergencyDialer.DIAL` handler.
+     */
+    fun selectEmergencyRoute(hasEmergencyDialerHandler: Boolean): EmergencyRoute =
+        if (hasEmergencyDialerHandler) {
+            EmergencyRoute.SYSTEM_EMERGENCY_DIALER
+        } else {
+            EmergencyRoute.DIALER_FALLBACK
+        }
+}
+
 /**
  * Full-screen overlay used by CommandDispatcher. MODE_LOCKED shows "device locked by your
  * parent" (fallback when the app is not device owner); MODE_PAUSED shows the paused-device
@@ -197,6 +221,8 @@ class LockActivity : ComponentActivity() {
                                 mode = decision.mode,
                                 alwaysAllowedApps = allowedAppsState.value,
                                 onOpenAllowedApp = ::openAllowedApp,
+                                onEmergencyCall = ::openEmergencyDialer,
+                                onCallParent = ::openDialer,
                             )
                         }
                     }
@@ -243,6 +269,27 @@ class LockActivity : ComponentActivity() {
         val launch = packageManager.getLaunchIntentForPackage(packageId) ?: return
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { startActivity(launch) }
+    }
+
+    private fun openEmergencyDialer() {
+        val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val hasHandler = runCatching {
+            packageManager.resolveActivity(emergencyIntent, 0) != null
+        }.getOrDefault(false)
+        if (LockEmergencyDialPolicy.selectEmergencyRoute(hasHandler) ==
+            LockEmergencyDialPolicy.EmergencyRoute.SYSTEM_EMERGENCY_DIALER &&
+            runCatching { startActivity(emergencyIntent) }.isSuccess
+        ) {
+            return
+        }
+        openDialer()
+    }
+
+    private fun openDialer() {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     companion object {
@@ -293,6 +340,8 @@ private fun OverlayScreen(
     mode: String,
     alwaysAllowedApps: List<AlwaysAllowedShortcut> = emptyList(),
     onOpenAllowedApp: (String) -> Unit = {},
+    onEmergencyCall: () -> Unit = {},
+    onCallParent: () -> Unit = {},
 ) {
     val title = when (mode) {
         LockActivity.MODE_PAUSED -> R.string.lock_paused_title
@@ -344,5 +393,37 @@ private fun OverlayScreen(
                 }
             }
         }
+        // osra-security#95/#97 L4: emergency calling and calling a parent stay directly reachable
+        // under Lock/Pause even when the parent has configured no always-allowed apps.
+        Spacer(modifier = Modifier.height(28.dp))
+        OutlinedButton(
+            onClick = onEmergencyCall,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+            border = BorderStroke(1.dp, Color(0xFFEF4444)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
+        ) {
+            Text(
+                text = stringResource(R.string.lock_emergency_call),
+                textAlign = TextAlign.Center,
+            )
+        }
+        OutlinedButton(
+            onClick = onCallParent,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+            border = BorderStroke(1.dp, Color(0xFF475569)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+        ) {
+            Text(
+                text = stringResource(R.string.c02_call_parent),
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.c02_emergency_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFF94A3B8),
+            textAlign = TextAlign.Center,
+        )
     }
 }

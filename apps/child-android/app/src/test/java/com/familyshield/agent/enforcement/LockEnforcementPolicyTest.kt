@@ -501,4 +501,89 @@ class LockEnforcementPolicyTest {
                 enforceLockFn.contains("val protectedOwnScreenShowing = GuardGateState.showing"),
         )
     }
+
+    /**
+     * osra-security#95/#97 L4: LockEmergencyDialPolicy chooses the OS emergency dialer when a
+     * handler resolves and falls back to Intent.ACTION_DIAL otherwise, using only the public-SDK
+     * action string matching `AndroidPackageFacts.EmergencyDialerIntent`.
+     *
+     * Mutant that breaks this test: returning the same route for both booleans, or changing
+     * `EMERGENCY_DIALER_ACTION` away from `"com.android.phone.EmergencyDialer.DIAL"`.
+     */
+    @Test
+    fun `LockEmergencyDialPolicy selects emergency dialer when resolvable and ACTION_DIAL fallback otherwise`() {
+        assertEquals(
+            "com.android.phone.EmergencyDialer.DIAL",
+            com.familyshield.agent.commands.LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION,
+        )
+        assertEquals(
+            com.familyshield.agent.commands.LockEmergencyDialPolicy.EmergencyRoute.SYSTEM_EMERGENCY_DIALER,
+            com.familyshield.agent.commands.LockEmergencyDialPolicy.selectEmergencyRoute(hasEmergencyDialerHandler = true),
+        )
+        assertEquals(
+            com.familyshield.agent.commands.LockEmergencyDialPolicy.EmergencyRoute.DIALER_FALLBACK,
+            com.familyshield.agent.commands.LockEmergencyDialPolicy.selectEmergencyRoute(hasEmergencyDialerHandler = false),
+        )
+    }
+
+    /**
+     * osra-security#95/#97 L4: LockActivity renders Emergency call and Call a parent unconditionally
+     * (outside `if (alwaysAllowedApps.isNotEmpty())`), launches public-SDK EmergencyDialer.DIAL with
+     * ACTION_DIAL fallback (never ACTION_CALL or @SystemApi), and ships EN + AR labels.
+     *
+     * Mutant that breaks this test: moving the emergency button inside `if (alwaysAllowedApps.isNotEmpty())`,
+     * dropping the `openDialer()` fallback, using `ACTION_CALL`, or omitting EN/AR `lock_emergency_call`.
+     */
+    @Test
+    fun `LockActivity wires unconditional emergency-call and call-parent actions with public SDK intents and EN+AR copy`() {
+        val mainRoot = java.io.File("src/main").takeIf { it.isDirectory }
+            ?: java.io.File("app/src/main")
+        val lockSrc = java.io.File(mainRoot, "java/com/familyshield/agent/commands/LockActivity.kt").readText()
+        val enStrings = java.io.File(mainRoot, "res/values/strings.xml").readText()
+        val arStrings = java.io.File(mainRoot, "res/values-ar/strings.xml").readText()
+
+        assertTrue(
+            "LockActivity must wire onEmergencyCall and onCallParent into OverlayScreen",
+            lockSrc.contains("onEmergencyCall = ::openEmergencyDialer") &&
+                lockSrc.contains("onCallParent = ::openDialer"),
+        )
+        val openEmergencyFn = lockSrc.substringAfter("private fun openEmergencyDialer()")
+            .substringBefore("private fun openDialer()")
+        assertTrue(
+            "openEmergencyDialer must use LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION and fall back to openDialer()",
+            openEmergencyFn.contains("LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION") &&
+                openEmergencyFn.contains("LockEmergencyDialPolicy.selectEmergencyRoute(hasHandler)") &&
+                openEmergencyFn.contains("openDialer()"),
+        )
+        val openDialerFn = lockSrc.substringAfter("private fun openDialer()")
+            .substringBefore("companion object")
+        assertTrue(
+            "openDialer must launch Intent.ACTION_DIAL with FLAG_ACTIVITY_NEW_TASK",
+            openDialerFn.contains("Intent(Intent.ACTION_DIAL)") &&
+                openDialerFn.contains("Intent.FLAG_ACTIVITY_NEW_TASK"),
+        )
+        assertFalse(
+            "LockActivity must never use Intent.ACTION_CALL (must not place calls automatically)",
+            lockSrc.contains("Intent.ACTION_CALL") || lockSrc.contains("android.intent.action.CALL"),
+        )
+        assertFalse(
+            "LockActivity must stay on public SDK (no @SystemApi createLaunchEmergencyDialerIntent)",
+            lockSrc.contains("createLaunchEmergencyDialerIntent"),
+        )
+        val overlayBody = lockSrc.substringAfter("private fun OverlayScreen(")
+        val afterAlwaysAllowed = overlayBody.substringAfter("alwaysAllowedApps.forEach")
+            .substringAfter("        }")
+        assertTrue(
+            "Emergency call and Call a parent buttons must render outside if (alwaysAllowedApps.isNotEmpty())",
+            afterAlwaysAllowed.contains("onClick = onEmergencyCall") &&
+                afterAlwaysAllowed.contains("R.string.lock_emergency_call") &&
+                afterAlwaysAllowed.contains("onClick = onCallParent") &&
+                afterAlwaysAllowed.contains("R.string.c02_call_parent") &&
+                afterAlwaysAllowed.contains("R.string.c02_emergency_note"),
+        )
+        for (key in listOf("lock_emergency_call", "c02_call_parent", "c02_emergency_note")) {
+            assertTrue("EN strings missing $key", enStrings.contains("name=\"$key\""))
+            assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
+        }
+    }
 }
