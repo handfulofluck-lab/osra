@@ -18,8 +18,18 @@ import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
 
+/**
+ * How the parent's consent for a child was given (`ConsentRecord.method`, a plain String column).
+ *
+ * `checkbox_attestation` (#1305 F2): the parent ticks the guardian box on the add-child screen and the app
+ * shows no method picker. Karim's product decision on #1305: for the US the proof of consent is the parent's
+ * paid Play / App Store subscription plus a verified email, so the server only records the method here and
+ * applies no country rule to it. The four older values stay accepted so apps already in the field keep working.
+ */
+export const CONSENT_METHODS = ["sms_plus", "kba", "face_match", "credit_card", "checkbox_attestation"] as const;
+
 const ConsentCreateSchema = z.object({
-  method: z.enum(["sms_plus", "kba", "face_match", "credit_card"]),
+  method: z.enum(CONSENT_METHODS),
   jurisdiction: z.string().min(1),
   thirdPartySharing: z.boolean().optional(),
   expiresAt: z.string().datetime().optional(),

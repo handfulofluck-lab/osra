@@ -90,6 +90,77 @@ describe("family routes", () => {
     await app.close();
   });
 
+  it("#1305 F2: records checkbox_attestation when the parent ticks the guardian box (201)", async () => {
+    // Mutant: drop `checkbox_attestation` from CONSENT_METHODS and this answers 400 instead of 201.
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    prismaMock.child.create.mockResolvedValue({ id: "child-inline", displayName: "Sam" });
+    prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-inline", method: "checkbox_attestation" });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/family/children",
+      headers: authHeader(app),
+      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox_attestation", jurisdiction: "US" } },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ method: "checkbox_attestation", jurisdiction: "US" }) }),
+    );
+    await app.close();
+  });
+
+  it("#1305 F2: the four older methods stay accepted for apps already in the field", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    prismaMock.child.create.mockResolvedValue({ id: "child-inline", displayName: "Sam" });
+    prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-inline" });
+    for (const method of ["sms_plus", "kba", "face_match", "credit_card"]) {
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/family/children",
+        headers: authHeader(app),
+        payload: { displayName: "Sam", birthYear: 2014, consent: { method, jurisdiction: "US" } },
+      });
+      expect(res.statusCode, method).toBe(201);
+    }
+    await app.close();
+  });
+
+  it("#1305 F2: an unknown inline method is still refused and creates no child (400)", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/family/children",
+      headers: authHeader(app),
+      payload: { displayName: "Sam", birthYear: 2014, consent: { method: "checkbox", jurisdiction: "US" } },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(prismaMock.child.create).not.toHaveBeenCalled();
+    expect(prismaMock.consentRecord.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("#1305 F2: re-granting consent for an existing child accepts checkbox_attestation (201)", async () => {
+    const app = await buildApp(familyRoutes, "/v1/family");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.family.findUnique.mockResolvedValue(FAMILY);
+    prismaMock.consentRecord.create.mockResolvedValue({ id: "consent-2", method: "checkbox_attestation", jurisdiction: "US" });
+
+    const res = await app.inject({
+      method: "POST",
+      url: `/v1/family/children/${CHILD_ID}/consent`,
+      headers: authHeader(app),
+      payload: { method: "checkbox_attestation", jurisdiction: "US" },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.consentRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ method: "checkbox_attestation" }) }),
+    );
+    await app.close();
+  });
+
   it("returns the /me envelope with family, parent, children and flat devices", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
     prismaMock.family.findUnique.mockResolvedValue({

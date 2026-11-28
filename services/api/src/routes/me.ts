@@ -8,6 +8,7 @@ import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } f
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { consentCopyFor } from "../lib/consentCopy.js";
 import {
+  AI_IMPROVEMENT_PURPOSE,
   TERMS_PURPOSE,
   consentHistory,
   consentWriteFor,
@@ -99,18 +100,33 @@ export async function meRoutes(app: FastifyInstance) {
     const requested = (req.query as { locale?: unknown } | undefined)?.locale;
     const copy = consentCopyFor(typeof requested === "string" ? requested : undefined);
     const terms = current[TERMS_PURPOSE];
+    const purposes: Array<Record<string, unknown>> = [
+      {
+        key: TERMS_PURPOSE,
+        required: true,
+        granted: terms?.granted ?? false,
+        at: terms?.at ?? null,
+        textVersion: terms?.textVersion ?? null,
+        copy: copy.purposes[0],
+      },
+    ];
+    // #1305 F1: box 2 is listed only while the copy offers it (its switch is on), so Settings can show the
+    // parent's current choice and let them switch it off. It is optional: it never sets `requiresAcceptance`.
+    const aiCopy = copy.purposes.find((entry) => entry.key === AI_IMPROVEMENT_PURPOSE);
+    if (aiCopy) {
+      const ai = current[AI_IMPROVEMENT_PURPOSE];
+      purposes.push({
+        key: AI_IMPROVEMENT_PURPOSE,
+        required: false,
+        granted: ai?.granted ?? false,
+        at: ai?.at ?? null,
+        textVersion: ai?.textVersion ?? null,
+        copy: aiCopy,
+      });
+    }
     return {
       requiresAcceptance: !(terms?.granted === true && terms.textVersion === copy.textVersion),
-      purposes: [
-        {
-          key: TERMS_PURPOSE,
-          required: true,
-          granted: terms?.granted ?? false,
-          at: terms?.at ?? null,
-          textVersion: terms?.textVersion ?? null,
-          copy: copy.purposes[0],
-        },
-      ],
+      purposes,
     };
   });
 
@@ -123,6 +139,7 @@ export async function meRoutes(app: FastifyInstance) {
   /**
    * ADR-0043 D3/D5/D8: tick a purpose from the app. Withdrawing the terms is account deletion, and the two
    * parked purposes are refused while their switches are off — both by name, so the app can say why.
+   * `ai_improvement` accepts grant and withdrawal while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1).
    */
   app.put("/consents/:purpose", { preHandler: requireParent }, async (req, reply) => {
     const parsed = ConsentWriteSchema.safeParse(req.body);

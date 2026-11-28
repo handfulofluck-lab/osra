@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { consentCopyRoutes } from "../src/routes/consentCopy.js";
-import { consentCopyFor } from "../src/lib/consentCopy.js";
+import { aiImprovementVisible, consentCopyFor } from "../src/lib/consentCopy.js";
 import { buildApp } from "./helpers.js";
 
 /**
@@ -19,6 +19,10 @@ const ENGLISH_BOX =
 
 const ARABIC_BOX =
   "أُقرّ بأنني بلغت سن الرشد، وبأنني أحد والدَي كل طفل أضيفه إلى تطبيق أسرة أو وصيّه القانوني أو شخص آخر مخوّل قانونًا برعايته. وأقبل [شروط استخدام تطبيق أسرة](https://osratech.com/terms)، وقد قرأت [سياسة الخصوصية](https://osratech.com/privacy).";
+
+/** ADR-0043 box 2, the legal pack's sign-up variant (#1305 F1), pinned the same way. */
+const AI_IMPROVEMENT_BOX =
+  "Help make OSRA's safety alerts better. OSRA may keep short parts of your children's chats, at most 240 characters each, with names and other personal details replaced, for up to 24 months, to train OSRA's own safety model. The parts kept are still personal data. We keep only lines your children wrote, never what friends wrote, and never anything sexual, any image, voice note or video. We use nothing from before today. This is optional. Saying no changes nothing else in OSRA. You can switch it off at any time in Settings, and we then delete what we kept within 30 days.";
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
@@ -117,5 +121,63 @@ describe("GET /v1/consent-copy", () => {
       expect(res.statusCode).toBe(200);
       expect(res.json().locale).toBe("ar");
     }
+  });
+});
+
+describe("GET /v1/consent-copy — box 2 behind CONSENT_AI_IMPROVEMENT_VISIBLE (#1305 F1)", () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeAll(async () => {
+    app = await buildApp(consentCopyRoutes, "/v1");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is off unless the switch says exactly true", () => {
+    expect(aiImprovementVisible({})).toBe(false);
+    for (const value of ["", "0", "1", "false", "yes", "on"]) {
+      expect(aiImprovementVisible({ CONSENT_AI_IMPROVEMENT_VISIBLE: value }), value).toBe(false);
+    }
+    for (const value of ["true", "TRUE", " true "]) {
+      expect(aiImprovementVisible({ CONSENT_AI_IMPROVEMENT_VISIBLE: value }), value).toBe(true);
+    }
+  });
+
+  it("with the switch off, the copy is exactly box 1 (the default)", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
+    const body = (await app.inject({ method: "GET", url: "/v1/consent-copy?locale=en" })).json();
+    expect(body.purposes.map((purpose: { key: string }) => purpose.key)).toEqual(["terms_privacy"]);
+    expect(JSON.stringify(body)).not.toContain("ai_improvement");
+  });
+
+  it("with the switch on, box 2 follows box 1 with its own hash, and box 1 does not change", async () => {
+    // Mutant: drop the push in consentCopyFor and the second key is missing; hash the wrong string and the
+    // pinned hash fails; bump CONSENT_TEXT_VERSION and every existing parent is sent back to re-accept.
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+    const res = await app.inject({ method: "GET", url: "/v1/consent-copy?locale=en" });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.textVersion).toBe("signup-v1");
+    expect(body.purposes).toHaveLength(2);
+    const [box1, box2] = body.purposes;
+    expect(box1).toMatchObject({ key: "terms_privacy", text: ENGLISH_BOX, textHash: sha256(ENGLISH_BOX) });
+    expect(box2).toEqual({
+      key: "ai_improvement",
+      required: false,
+      locale: "en",
+      text: AI_IMPROVEMENT_BOX,
+      textHash: sha256(AI_IMPROVEMENT_BOX),
+    });
+    expect(box2.textHash).not.toBe(box1.textHash);
+  });
+
+  it("an Arabic request gets the Bureau's box 1 and English box 2, labelled en, until the Bureau issues it", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+    const body = (await app.inject({ method: "GET", url: "/v1/consent-copy?locale=ar" })).json();
+    expect(body.locale).toBe("ar");
+    expect(body.purposes[0].text).toBe(ARABIC_BOX);
+    expect(body.purposes[1]).toMatchObject({ key: "ai_improvement", locale: "en", text: AI_IMPROVEMENT_BOX });
   });
 });

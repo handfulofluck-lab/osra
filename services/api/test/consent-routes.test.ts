@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meRoutes } from "../src/routes/me.js";
 import { consentCopyFor } from "../src/lib/consentCopy.js";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
@@ -217,5 +217,114 @@ describe("/v1/me/consents", () => {
       const res = await app.inject({ method: method as "GET", url });
       expect(res.statusCode).toBe(401);
     }
+  });
+});
+
+describe("/v1/me/consents — box 2 behind CONSENT_AI_IMPROVEMENT_VISIBLE (#1305 F1)", () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeEach(async () => {
+    resetPrismaMock();
+    prismaMock.parentConsentEvent.create.mockResolvedValue({ id: "pce-1" });
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([]);
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValue(null);
+    app = await buildApp(meRoutes, "/v1/me");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const put = (granted: boolean, locale = "en") =>
+    app.inject({
+      method: "PUT",
+      url: "/v1/me/consents/ai_improvement",
+      headers: authHeader(app),
+      payload: { granted, textVersion: SERVED.textVersion, locale },
+    });
+
+  it("switch off: grant and withdrawal are both refused by name, and GET lists box 1 only", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
+    for (const granted of [true, false]) {
+      const res = await put(granted);
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toBe("consent_purpose_not_offered");
+    }
+    expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
+    const body = (await app.inject({ method: "GET", url: "/v1/me/consents", headers: authHeader(app) })).json();
+    expect(body.purposes.map((purpose: { key: string }) => purpose.key)).toEqual(["terms_privacy"]);
+  });
+
+  it("switch on: a grant writes one row with box 2's served hash and the settings surface", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+    const res = await put(true);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ purpose: "ai_improvement", granted: true, recorded: true });
+    const box2 = consentCopyFor("en").purposes.find((purpose) => purpose.key === "ai_improvement");
+    const [call] = prismaMock.parentConsentEvent.create.mock.calls as Array<[{ data: Record<string, unknown> }]>;
+    expect(call[0].data).toMatchObject({
+      parentId: "parent-1",
+      purpose: "ai_improvement",
+      action: "granted",
+      textVersion: SERVED.textVersion,
+      textHash: box2!.textHash,
+      locale: "en",
+      surface: "app_settings",
+    });
+  });
+
+  it("switch on: a withdrawal is recorded as withdrawn — unlike the terms, it is not account deletion", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValue({ action: "granted", textVersion: SERVED.textVersion, locale: "en" });
+    const res = await put(false);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ purpose: "ai_improvement", granted: false, recorded: true });
+    const [call] = prismaMock.parentConsentEvent.create.mock.calls as Array<[{ data: Record<string, unknown> }]>;
+    expect(call[0].data).toMatchObject({ purpose: "ai_improvement", action: "withdrawn" });
+  });
+
+  it("switch on: an Arabic write records the English box-2 text it was shown, labelled en", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+    expect((await put(true, "ar")).statusCode).toBe(201);
+    const box2 = consentCopyFor("en").purposes.find((purpose) => purpose.key === "ai_improvement");
+    const [call] = prismaMock.parentConsentEvent.create.mock.calls as Array<[{ data: Record<string, unknown> }]>;
+    expect(call[0].data).toMatchObject({ locale: "en", textHash: box2!.textHash });
+  });
+
+  it("switch on: marketing stays parked and a retired version is still refused", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+    const marketing = await app.inject({
+      method: "PUT",
+      url: "/v1/me/consents/marketing_email",
+      headers: authHeader(app),
+      payload: { granted: true, textVersion: SERVED.textVersion, locale: "en" },
+    });
+    expect(marketing.json().error).toBe("consent_purpose_not_offered");
+    const stale = await app.inject({
+      method: "PUT",
+      url: "/v1/me/consents/ai_improvement",
+      headers: authHeader(app),
+      payload: { granted: true, textVersion: "signup-v0", locale: "en" },
+    });
+    expect(stale.json().error).toBe("consent_text_outdated");
+    expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("switch on: GET lists box 2 with the parent's current choice, and box 2 never forces a re-accept", async () => {
+    vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
+      { purpose: "ai_improvement", action: "withdrawn", textVersion: SERVED.textVersion, createdAt: new Date("2026-11-20T06:00:00Z") },
+      { purpose: "terms_privacy", action: "granted", textVersion: SERVED.textVersion, createdAt: new Date("2026-11-17T06:00:00Z") },
+    ]);
+    const body = (await app.inject({ method: "GET", url: "/v1/me/consents", headers: authHeader(app) })).json();
+    expect(body.requiresAcceptance).toBe(false);
+    expect(body.purposes).toHaveLength(2);
+    expect(body.purposes[1]).toMatchObject({
+      key: "ai_improvement",
+      required: false,
+      granted: false,
+      textVersion: SERVED.textVersion,
+      copy: { key: "ai_improvement", locale: "en" },
+    });
   });
 });
