@@ -99,6 +99,20 @@ final class ShieldCauseAndRequestTests: XCTestCase {
                      "the shared category entry never says 'daily limit'")
     }
 
+    /// Mutant B found this gap: dropping the production write leaves the store-level row green, because the write
+    /// site is inside `#if os(iOS)` and the macOS suite never compiles it. This row reads the source instead —
+    /// the same technique the Android wiring tests use — so the wiring itself is pinned.
+    func testTheCategoryKeyIsWrittenAsNoDailyLimitInTheSource() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FamilyShieldAgent/ShieldConfiguration.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(text.contains("ShieldCauseStore.record(.window(nil), for: categoryTargets.compactMap { $0 })"),
+                      "a category key must be filed as no-limit, or a category-only tap can send a time request")
+        XCTAssertTrue(text.contains("categoryTargets: [category.token.map"),
+                      "and the category target must actually be passed in")
+    }
+
     func testTheRequestKeyNamesItsOwnWindow() {
         // Case 2: retries inside one day collapse on the server, but tomorrow's ask is a different key.
         var reporter = self.reporter()
