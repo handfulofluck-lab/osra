@@ -107,8 +107,10 @@ final class ShieldCauseAndRequestTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/FamilyShieldAgent/ShieldConfiguration.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
-        XCTAssertTrue(text.contains("ShieldCauseStore.record(.window(nil), for: categoryTargets.compactMap { $0 })"),
-                      "a category key must be filed as no-limit, or a category-only tap can send a time request")
+        XCTAssertTrue(text.contains("conservative: true"),
+                      "a category configuration must ask textAndRecord for the conservative situation")
+        XCTAssertTrue(text.contains("let situation: ShieldText.Situation = (conservative || !categoryTargets.isEmpty) ? .window(nil) : resolved"),
+                      "display and action must come from one conservative situation, not two answers")
         XCTAssertTrue(text.contains("categoryTargets: [category.token.map"),
                       "and the category target must actually be passed in")
     }
@@ -210,11 +212,34 @@ final class ShieldCauseAndRequestTests: XCTestCase {
     }
 
     func testALateAcceptedAnswerFromTheOldPairingDoesNotConfirmTheNewOne() {
-        // The send captures the pairing at call time; if it is accepted after the phone was re-paired, the record
-        // names the old child and the reader for the new one ignores it.
-        ShieldTimeRequest.send(resetsAt: day, childId: "child-old") { $0(true) }
-        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-new"))
-        XCTAssertEqual(DailyLimitRequestStore.recordedChildId(), "child-old")
+        // Codex's second-round case 4: a deferred answer must not write over a newer pairing. The one that is
+        // current when the callback lands decides; anything else is dropped, not stored.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-old",
+                               currentPairing: { ("child-new", "device-new") }) { $0(true) }
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "a stale answer writes nothing at all")
+
+        // And the same child re-paired to a new phone is a different pairing too: the child id alone is not enough.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-old",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "same child, new device is still stale")
+
+        // Matching pairing: it records, so the guard is not simply refusing everything.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-new",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-a",
+                                                              deviceId: "device-new"), day)
+    }
+
+    func testANewerConfirmationSurvivesALateAnswerFromTheOlderPairing() {
+        // The ordering case: the new pairing's ask was already accepted, then the old one's callback arrives.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-new",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        let accepted = DailyLimitRequestStore.recordedResetsAt()
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-old",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(), accepted)
+        XCTAssertEqual(DailyLimitRequestStore.recordedDeviceId(), "device-new",
+                       "the older pairing cannot take the confirmation back")
     }
 
     func testUnpairingDropsTheConfirmationAndTheRecordedCauses() {

@@ -8,6 +8,7 @@ import Foundation
 public enum DailyLimitRequestStore {
     private static let key = "u105.dailyLimitRequestResetsAt"
     private static let childKey = "u105.dailyLimitRequestChildId"
+    private static let deviceKey = "u105.dailyLimitRequestDeviceId"
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
@@ -16,18 +17,24 @@ public enum DailyLimitRequestStore {
     /// Codex's readback, case 4: a confirmation belongs to the child it was made for. A re-pair inside the same day
     /// would otherwise inherit the previous pairing's "request sent" line, and a late callback from the old pairing
     /// could write over the new one.
-    public static func record(resetsAt: Date, childId: String? = nil) {
+    public static func record(resetsAt: Date, childId: String? = nil, deviceId: String? = nil) {
         defaults?.set(resetsAt.timeIntervalSince1970, forKey: key)
-        if let childId, !childId.isEmpty {
-            defaults?.set(childId, forKey: childKey)
-        } else {
-            defaults?.removeObject(forKey: childKey)
-        }
+        store(childId, childKey)
+        store(deviceId, deviceKey)
+    }
+
+    private static func store(_ value: String?, _ key: String) {
+        if let value, !value.isEmpty { defaults?.set(value, forKey: key) }
+        else { defaults?.removeObject(forKey: key) }
     }
 
     /// The pairing the recorded ask belongs to, if any.
     public static func recordedChildId() -> String? {
         defaults?.string(forKey: childKey)
+    }
+
+    public static func recordedDeviceId() -> String? {
+        defaults?.string(forKey: deviceKey)
     }
 
     /// The reset instant a recorded ask belongs to, if any.
@@ -38,11 +45,14 @@ public enum DailyLimitRequestStore {
 
     /// The record, but only when it belongs to `resetsAt` — the same day. A second of slack covers a
     /// recomputed midnight across a DST boundary.
-    public static func recordedResetsAt(matching resetsAt: Date, childId: String? = nil) -> Date? {
+    public static func recordedResetsAt(matching resetsAt: Date, childId: String? = nil,
+                                        deviceId: String? = nil) -> Date? {
         guard let recorded = recordedResetsAt(),
               abs(recorded.timeIntervalSince(resetsAt)) < 1 else { return nil }
-        // A confirmation recorded for another child (a re-pair) is not this child's confirmation.
+        // A confirmation recorded for another child **or another device of the same child** is not this one's:
+        // Codex's readback, case 4 — re-pairing to a new phone keeps the child id, so the child alone is not enough.
         if let childId, !childId.isEmpty, recordedChildId() != childId { return nil }
+        if let deviceId, !deviceId.isEmpty, recordedDeviceId() != deviceId { return nil }
         return recorded
     }
 
@@ -56,5 +66,6 @@ public enum DailyLimitRequestStore {
     public static func clear() {
         defaults?.removeObject(forKey: key)
         defaults?.removeObject(forKey: childKey)
+        defaults?.removeObject(forKey: deviceKey)
     }
 }

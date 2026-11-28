@@ -14,13 +14,21 @@ public enum ShieldTimeRequest {
     /// the shield keeps asking rather than claiming a request the parent never received.
     public static func send(resetsAt: Date,
                             childId: String? = nil,
+                            deviceId: String? = nil,
+                            currentPairing: (() -> (childId: String?, deviceId: String?))? = nil,
                             ask: (@escaping (Bool) -> Void) -> Void,
-                            record: @escaping (Date, String?) -> Void = { DailyLimitRequestStore.record(resetsAt: $0, childId: $1) }) {
+                            record: @escaping (Date, String?, String?) -> Void = {
+                                DailyLimitRequestStore.record(resetsAt: $0, childId: $1, deviceId: $2)
+                            }) {
         ask { accepted in
             guard accepted else { return }
-            // The pairing is captured now, not read later: a late callback from a pairing that has since been
-            // replaced writes the old childId, and the reader ignores it (case 4).
-            record(resetsAt, childId)
+            // Codex's readback, case 4: a deferred answer must not write over a newer pairing. Two guards, because
+            // re-pairing to a new phone keeps the child id: the pairing captured at send time is compared with the
+            // one that is current *now*, and a mismatch means this answer is stale and is dropped, not recorded.
+            let now = (currentPairing ?? { (AlertReporter.pairedChildId(), AlertReporter.pairedDeviceId()) })()
+            if let childId, !childId.isEmpty, now.childId != childId { return }
+            if let deviceId, !deviceId.isEmpty, now.deviceId != deviceId { return }
+            record(resetsAt, childId, deviceId)
         }
     }
 }
