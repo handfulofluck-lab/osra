@@ -181,7 +181,12 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           ),
           data: (data) {
             final purpose = data.termsPrivacy;
-            final aiPurpose = data.purposes.where((p) => p.key == 'ai_improvement').firstOrNull;
+            final servedAiPurpose = data.purposes.where((p) => p.key == 'ai_improvement').firstOrNull;
+            // Both conditions in one value, so the compiler can see the purpose is non-null where it is used.
+            final aiPurpose = shouldShowAiImprovement(
+              compiled: kAiImprovementConsentVisible,
+              served: servedAiPurpose != null,
+            ) ? servedAiPurpose : null;
             if (purpose == null) {
               // A copy without the required purpose is not something a parent can accept: say so and let
               // them retry, never a permission sentence that means nothing on this screen.
@@ -343,8 +348,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                   ),
                   // F1 (#1305): a second, separate and unticked box — never bundled with the required one,
                   // and its words come from the server's `ai_improvement` purpose, not from this file.
-                  if (shouldShowAiImprovement(
-                    compiled: kAiImprovementConsentVisible, served: aiPurpose != null)) ...[
+                  if (aiPurpose != null) ...[
                     const SizedBox(height: AppSpace.md),
                     CheckboxListTile(
                       key: const ValueKey('consentAiImprovementTile'),
