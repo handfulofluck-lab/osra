@@ -90,15 +90,15 @@ void main() {
     expect(find.text('System'), findsNothing, reason: 'neither row is following the device any more');
   });
 
-  testWidgets('the time zone row is read-only and shows the family offset, never an IANA id', (tester) async {
+  testWidgets('the time zone row opens the picker and never shows a raw IANA id', (tester) async {
     await pump(tester);
     expect(find.byKey(const ValueKey('settingsRow-timeZone')), findsOneWidget);
-    // fixture family: utcOffsetMinutes 240 -> UTC+4, in Western digits
+    // fixture family: utcOffsetMinutes 240 -> UTC+4, in Western digits (no zone id is set in the fixture)
     // ltrIsolate wraps the digits in isolate marks, so the match is a contains, not an exact text.
     expect(find.textContaining('UTC+4'), findsOneWidget);
     expect(find.textContaining('/'), findsNothing, reason: 'never the raw Asia/Dubai id');
     final tile = tester.widget<ListTile>(find.byKey(const ValueKey('settingsRow-timeZone')));
-    expect(tile.onTap, isNull, reason: 'read-only until #1211: no chevron and no ripple');
+    expect(tile.onTap, isNotNull, reason: '#1211: the row edits the family zone, it is no longer read-only');
   });
 
   testWidgets('the security card is on top while two-step verification is off, and gone when it is on',
