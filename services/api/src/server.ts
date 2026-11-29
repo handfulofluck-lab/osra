@@ -29,6 +29,7 @@ import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
+import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
 import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
@@ -182,5 +183,7 @@ startPendingDeviceScheduler();
 // Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.
 startSocialAlertSummaryScheduler();
 startBlockedAttemptSummaryScheduler();
+// #1305 item 8 / ADR-0050: monthly real-user feedback training batch (default OFF until TRAINING_BATCH_ENABLED=true).
+startTrainingFeedbackBatchScheduler();
 // Issue #1305 Item 10: re-push unacknowledged SOS alerts until a parent dismisses them.
 startSosReminderScheduler();
