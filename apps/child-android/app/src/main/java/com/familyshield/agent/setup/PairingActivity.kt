@@ -608,7 +608,7 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage = null
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
-        val brand = "${getString(R.string.app_name)} · ${getString(R.string.app_name_ar)}"
+        val brand = getString(R.string.brand_header)
         val c05 = ChildUxFlags.c05FirstRunEnabled
         replaceWithCompose {
             OnboardingWelcomeScreen(
@@ -647,7 +647,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun showLoading() {
-        val brand = "${getString(R.string.app_name)} · ${getString(R.string.app_name_ar)}"
+        val brand = getString(R.string.brand_header)
         replaceWithCompose {
             OnboardingLoadingScreen(
                 brandLabel = brand,
@@ -797,7 +797,7 @@ class PairingActivity : ComponentActivity() {
         scanned: PairQrPayload? = null,
         scanError: String? = null,
     ) {
-        val brand = "${getString(R.string.app_name)} · ${getString(R.string.app_name_ar)}"
+        val brand = getString(R.string.brand_header)
         val serverField = PairingServerFieldPolicy.field(
             scannedUrl = scanned?.apiBaseUrl,
             builtInUrl = com.familyshield.agent.BuildConfig.API_BASE,
@@ -1192,7 +1192,7 @@ class PairingActivity : ComponentActivity() {
         }
         activeGuidedStage = GuidedStage.CHECKLIST
         forceChecklistView = false
-        val brand = "${getString(R.string.app_name)} · ${getString(R.string.app_name_ar)}"
+        val brand = getString(R.string.brand_header)
         val copy = ChecklistCopy(
             brandLabel = brand,
             title = getString(
@@ -1255,7 +1255,7 @@ class PairingActivity : ComponentActivity() {
         guidedFirstRun = firstRun
         activeGuidedStage = GuidedStage.PERMISSION_STEP
         val g = row.grant
-        val brand = "${getString(R.string.app_name)} · ${getString(R.string.app_name_ar)}"
+        val brand = getString(R.string.brand_header)
         val restrictedGuide = if (
             g == OnboardingPolicy.Grant.ACCESSIBILITY &&
             !row.granted &&
@@ -2217,7 +2217,7 @@ class PairingActivity : ComponentActivity() {
     private fun label(text: String): TextView = TextView(this).apply { this.text = text }
 
     private fun renderC05Agreement(rows: List<OnboardingPolicy.Row>, ruleSet: RuleSetDto?) {
-        val brand = "${getString(R.string.app_name)} · ${getString(R.string.app_name_ar)}"
+        val brand = getString(R.string.brand_header)
         val noticeRes = OnboardingPolicy.captureNoticeRes(
             BuildConfig.CAPTURE_NOTIFICATIONS,
             BuildConfig.CAPTURE_CALL_SMS,

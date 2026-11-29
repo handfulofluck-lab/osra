@@ -55,7 +55,7 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
             icon: nil,
             title: ShieldConfiguration.Label(text: text.title, color: .label),
             subtitle: text.subtitle.map { ShieldConfiguration.Label(text: $0, color: .secondaryLabel) },
-            primaryButtonLabel: ShieldConfiguration.Label(text: text.primaryButton, color: .systemBlue),
+            primaryButtonLabel: ShieldConfiguration.Label(text: text.primaryButton, color: BrandColors.primaryUIColor),
             primaryButtonBackgroundColor: nil,
             secondaryButtonLabel: ShieldConfiguration.Label(text: text.secondaryButton, color: .systemGray)
         )

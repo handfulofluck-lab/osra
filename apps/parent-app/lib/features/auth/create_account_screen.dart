@@ -42,6 +42,9 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
 
   String _region = 'US';
   bool _accepted = false;
+
+  /// F1 (#1305): the separate, unticked AI-training opt-in. Not required, and only rendered when the
+  /// server serves the box and the build was compiled with the flag on.
   bool _consentMissing = false;
   bool _submitting = false;
   bool _obscured = true;
@@ -176,6 +179,11 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           ),
           data: (data) {
             final purpose = data.termsPrivacy;
+            // F1 (#1305) is withheld, not merely off: the server refuses a saved
+            // `ai_improvement` grant at sign-up (`consent_purpose_not_offered`) because no build has
+            // shown approved wording yet, so rendering the box would offer a consent that fails
+            // account creation. The box and its gate come back with the server half (#1322) and the
+            // lawyer-approved text; the pure gate keeps its tests meanwhile.
             if (purpose == null) {
               // A copy without the required purpose is not something a parent can accept: say so and let
               // them retry, never a permission sentence that means nothing on this screen.
