@@ -228,10 +228,11 @@ void main() {
       });
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
-      // #969: the scoped labels are longer, so the internet control can sit below this surface's fold. Scroll
-      // to it as a parent would, rather than tapping a point that is off-screen (this file already does the
-      // same at the bonus-time row below).
-      final internet = find.widgetWithIcon(FilledButton, Icons.wifi_off).first;
+      // #1305 item 2: a per-device internet control now sits above this one and carries the same
+      // wifi_off icon, so the child-wide button is addressed by its key instead of being the first
+      // match in the tree.
+      final internet =
+          find.byKey(const ValueKey('deviceAction-internet-dev-1'));
       await tester.ensureVisible(internet);
       await tester.pumpAndSettle();
       await tester.tap(internet);
