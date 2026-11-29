@@ -4605,11 +4605,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get registerCheckInbox => 'تحقّق من بريدك الوارد للمتابعة.';
 
   @override
-  String get verifyEmailTitle => 'أكّد بريدك الإلكتروني';
+  String get verifyEmailTitle => 'تأكيد بريدك الإلكتروني';
 
   @override
   String verifyEmailBody(String email) {
-    return 'أرسلنا رابطًا إلى $email. افتحه لإكمال إعداد OSRA. يمكنك فتحه من أي جهاز.';
+    return 'أرسلنا رابطًا إلى $email. افتحه لإكمال إعداد تطبيق أسرة. يمكنك فتحه من أي جهاز.';
   }
 
   @override
@@ -4620,7 +4620,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.';
 
   @override
-  String get verifyEmailResend => 'أرسل رابطًا جديدًا';
+  String get verifyEmailResend => 'إرسال رابط جديد';
 
   @override
   String get verifyEmailResent =>
@@ -4628,5 +4628,5 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get verifyEmailResendFailed =>
-      'تعذّر الإرسال. تحقّق من اتصالك وحاول مرة أخرى.';
+      'تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
 }
