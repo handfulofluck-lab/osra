@@ -138,9 +138,9 @@ const verifyEmailExpiredPage = () =>
 const inviteVerifyEmailFirstPage = () =>
   page(
     h("Confirm your email first") +
-      p("To join this family, first confirm your own email address. Open the OSRA app, tap the confirmation link we sent you, then open this invitation again."),
+      p("To join this family, first confirm your own email address. Open the confirmation email we sent you and tap its link, then open this invitation again. You can ask for a new confirmation email in the OSRA app."),
     h("أكّد بريدك الإلكتروني أولًا") +
-      p("للانضمام إلى هذه العائلة، أكّد أولًا عنوان بريدك الإلكتروني. افتح تطبيق أسرة واضغط على رابط التأكيد الذي أرسلناه إليك، ثم افتح هذه الدعوة مرة أخرى."),
+      p("للانضمام إلى هذه العائلة، أكّد أولًا عنوان بريدك الإلكتروني. افتح رسالة التأكيد التي أرسلناها إليك واضغط على الرابط فيها، ثم افتح هذه الدعوة مرة أخرى. يمكنك طلب رسالة تأكيد جديدة من تطبيق أسرة."),
   );
 
 // --- MFA reset (ADR-0031): the mailbox step and the cancel link --------------------------------------
