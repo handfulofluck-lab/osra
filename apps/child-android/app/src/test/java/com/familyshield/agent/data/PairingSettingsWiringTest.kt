@@ -22,7 +22,7 @@ class PairingSettingsWiringTest {
     fun `settings exposes the current generation and listener registration`() {
         val source = File("src/main/java/com/familyshield/agent/data/AgentSettings.kt").readText()
 
-        assertTrue(source.contains("fun pairingGenerationSync(): String = pairingGeneration.current()"))
+        assertTrue(source.contains("fun pairingGenerationSync(): String? = pairingGeneration.current()"))
         assertTrue(source.contains("fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit)"))
         assertTrue(source.contains("pairingGeneration.addListener { listener(childIdCache, deviceIdCache) }"))
     }

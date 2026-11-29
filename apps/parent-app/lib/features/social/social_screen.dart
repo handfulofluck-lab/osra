@@ -616,12 +616,14 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     final contactText =
         socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
     final contact = Text(contactText, maxLines: 1, overflow: TextOverflow.ellipsis);
-    final contactWithMarker = Row(
-      children: [
-        Flexible(child: contact),
-        if (e.contactUncertain) const ChatIdentityUncertaintyMarker(),
-      ],
-    );
+    final contactWithMarker = e.contactUncertain
+        ? Row(
+            children: [
+              Flexible(child: contact),
+              const ChatIdentityUncertaintyMarker(),
+            ],
+          )
+        : contact;
     final controls = SocialVoteControls(
       eventId: e.id,
       compact: true,

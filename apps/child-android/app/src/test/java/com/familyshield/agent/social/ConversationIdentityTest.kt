@@ -41,7 +41,7 @@ class ConversationIdentityTest {
         before: Long = 0,
         after: Long = 0,
         rereadHeader: String? = "Saved Contact",
-        pairingGeneration: String = "pairing-1",
+        pairingGeneration: String? = "pairing-1",
     ) = identity.assess(
         packageId = "com.whatsapp",
         nodes = nodes,
@@ -146,6 +146,14 @@ class ConversationIdentityTest {
 
         assertNotEquals(first, renamed)
         assertNotEquals(renamed, repaired)
+    }
+
+    @Test
+    fun `missing pairing generation is uncertain and has no key`() {
+        val result = assess(identity(), pairingGeneration = null)
+
+        assertTrue(result.contactUncertain)
+        assertNull(result.verifiedChatKey)
     }
 
     private fun identity(): ConversationIdentity {

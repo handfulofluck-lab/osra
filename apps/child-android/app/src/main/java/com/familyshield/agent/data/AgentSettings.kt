@@ -440,7 +440,7 @@ class AgentSettings @Inject constructor(
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
 
-    fun pairingGenerationSync(): String = pairingGeneration.current()
+    fun pairingGenerationSync(): String? = pairingGeneration.current()
 
     fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {
         pairingGeneration.addListener { listener(childIdCache, deviceIdCache) }

@@ -40,7 +40,7 @@ internal class ConversationIdentity(
         windowGenerationBefore: Long,
         windowGenerationAfter: Long,
         rereadHeader: String?,
-        pairingGeneration: String,
+        pairingGeneration: String?,
     ): ChatAssessment = synchronized(lock) {
         if (keyGeneration != pairingGeneration) {
             keyGeneration = pairingGeneration
@@ -81,7 +81,7 @@ internal class ConversationIdentity(
             directions.isNotEmpty() &&
             directions.none { it == null } &&
             !looksLikeUnsavedNumber(contact) &&
-            pairingGeneration.isNotBlank()
+            !pairingGeneration.isNullOrBlank()
 
         val key = if (certain) {
             val bytes = keyBytes ?: randomBytes(KEY_BYTES).also { keyBytes = it }

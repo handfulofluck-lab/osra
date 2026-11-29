@@ -44,7 +44,10 @@ class SocialCapture @Inject constructor(
             )
         },
         pairingGeneration = settings::pairingGenerationSync,
-        elapsedRealtime = android.os.SystemClock::elapsedRealtime,
+        elapsedRealtime = {
+            runCatching { android.os.SystemClock.elapsedRealtime() }
+                .getOrElse { System.nanoTime() / 1_000_000L }
+        },
     )
 
     init {

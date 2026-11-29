@@ -148,7 +148,7 @@ class SocialScanQueueFlushTest {
             "whatsapp",
             "Best effort chat",
             "still scanned",
-            nowMs = 1_000L,
+            nowMs = System.currentTimeMillis(),
             source = "screen",
             occurrenceId = "screen-1",
             contactUncertain = true,
