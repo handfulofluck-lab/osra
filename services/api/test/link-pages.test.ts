@@ -772,8 +772,8 @@ describe("email verification page (ADR-0051 Task 3)", () => {
     const token = await mailedResetToken(app);
     const ok = await app.inject({ method: "POST", url: "/reset", ...form({ token, password: NEW_PASSWORD, passwordRepeat: NEW_PASSWORD }) });
     expect(ok.statusCode).toBe(200);
-    expect(prismaMock.parent.update).toHaveBeenCalledWith({
-      where: { id: PARENT.id },
+    expect(prismaMock.parent.updateMany).toHaveBeenCalledWith({
+      where: { id: PARENT.id, emailVerifiedAt: null },
       data: { emailVerifiedAt: expect.any(Date) },
     });
   });
