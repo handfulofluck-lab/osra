@@ -335,10 +335,30 @@ export async function createFamily({ baseUrl, tokenFile, log = console.error }) 
         consents: { termsPrivacy: true, textVersion: servedVersion, locale: copy.data?.locale ?? "en" },
       },
     });
-    if (registration.status !== 201 || typeof registration.data?.token !== "string") {
+    // #1305 item 12 / ADR-0051: registration answers `202 { accepted, verificationRequired }` with no token,
+    // the same for a new and an existing address. The runner signs in with the password it just chose, then
+    // marks its own address verified through the staging fixture, because a required-unverified parent sees
+    // no children and cannot pair. A server from before ADR-0051 still answers 201 with a token.
+    if (registration.status === 201 && typeof registration.data?.token === "string") {
+      token = registration.data.token;
+    } else if (registration.status === 202 && registration.data?.accepted === true) {
+      const login = await api(baseUrl, "POST", "/v1/auth/login", { body: { email, password } });
+      if (login.status !== 200 || typeof login.data?.token !== "string") {
+        throw new StepFailed(`POST /v1/auth/login answered ${brief(login)}`);
+      }
+      token = login.data.token;
+      const verified = await api(baseUrl, "POST", "/v1/staging/email-verification/verify", { token, body: {} });
+      if (verified.status !== 200 || verified.data?.emailVerified !== true) {
+        throw new StepFailed(
+          `POST /v1/staging/email-verification/verify answered ${brief(verified)}` +
+            (verified.status === 404
+              ? " (the staging email-verification fixture is off: STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED=true and OSRA_DEPLOYMENT_SCOPE=staging)"
+              : ""),
+        );
+      }
+    } else {
       throw new StepFailed(`POST /v1/auth/register answered ${brief(registration)}`);
     }
-    token = registration.data.token;
 
     const me = await api(baseUrl, "GET", "/v1/family/me", { token });
     familyId = me.data?.family?.id;

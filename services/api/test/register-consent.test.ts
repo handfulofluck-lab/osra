@@ -97,7 +97,7 @@ describe("POST /v1/auth/register — the consent record", () => {
       url: "/v1/auth/register",
       payload: body({ consents: { ...SIGNUP_CONSENTS, textHash: "0".repeat(64) } }),
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(202);
 
     const served = consentCopyFor("en").purposes[0];
     expect(prismaMock.parentConsentEvent.create).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ describe("POST /v1/auth/register — the consent record", () => {
       url: "/v1/auth/register",
       payload: body({ consents: { ...SIGNUP_CONSENTS, locale: "fr" } }),
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(202);
     const [call] = prismaMock.parentConsentEvent.create.mock.calls as Array<[{ data: Record<string, unknown> }]>;
     expect(call[0].data).toMatchObject({ locale: "en", textHash: consentCopyFor("en").purposes[0].textHash });
   });
@@ -135,7 +135,7 @@ describe("POST /v1/auth/register — the consent record", () => {
       url: "/v1/auth/register",
       payload: body({ consents: { ...SIGNUP_CONSENTS, locale: "ar" } }),
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(202);
     const [call] = prismaMock.parentConsentEvent.create.mock.calls as Array<[{ data: Record<string, unknown> }]>;
     expect(call[0].data).toMatchObject({ locale: "ar", textHash: consentCopyFor("ar").purposes[0].textHash });
     // The two languages are different proofs of different text.
@@ -158,7 +158,7 @@ describe("POST /v1/auth/register — the consent record", () => {
     prismaMock.parentConsentEvent.create.mockClear();
 
     const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: body() });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(202);
     expect(parentCreate).toHaveBeenCalledTimes(1);
     expect(consentCreate).toHaveBeenCalledTimes(1);
     // Nothing was written through the global client: the two writes share one transaction.
@@ -233,7 +233,7 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
       url: "/v1/auth/register",
       payload: body({ consents: { ...SIGNUP_CONSENTS, aiImprovement: true } }),
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(202);
     const served = consentCopyFor("en");
     const box2 = served.purposes.find((purpose) => purpose.key === "ai_improvement");
     expect(box2).toBeDefined();
@@ -257,7 +257,7 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
     for (const consents of [{ ...SIGNUP_CONSENTS, aiImprovement: false }, { ...SIGNUP_CONSENTS }]) {
       prismaMock.parentConsentEvent.create.mockClear();
       const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: body({ consents }) });
-      expect(res.statusCode).toBe(201);
+      expect(res.statusCode).toBe(202);
       expect(rows().map((row) => row.purpose)).toEqual(["terms_privacy"]);
     }
   });
@@ -282,7 +282,7 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
       url: "/v1/auth/register",
       payload: body({ consents: { ...SIGNUP_CONSENTS, locale: "ar", aiImprovement: true } }),
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(202);
     const [terms, ai] = rows();
     expect(terms).toMatchObject({ purpose: "terms_privacy", locale: "ar" });
     const arBox2 = consentCopyFor("ar").purposes.find((purpose) => purpose.key === "ai_improvement");
@@ -305,7 +305,7 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
       url: "/v1/auth/register",
       payload: body({ consents: { ...SIGNUP_CONSENTS, aiImprovement: true } }),
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(202);
     expect(consentCreate).toHaveBeenCalledTimes(2);
     expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
   });

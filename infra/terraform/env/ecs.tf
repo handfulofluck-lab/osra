@@ -78,6 +78,10 @@ resource "aws_ecs_task_definition" "api" {
           { name = "OSRA_STAGING_QA_ANALYZER_ENABLED", value = "1" },
           { name = "OSRA_STAGING_QA_ANALYZER_URL", value = "http://${local.staging_qa_dns}:8000" },
         ] : [],
+        # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
+        local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
+          { name = "STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED", value = "true" },
+        ] : [],
         local.staging_qa_pair_text,
         local.staging_qa_engine,
         local.staging_qa_armed && try(var.staging_qa_analyzer.allow_android_sources, false) ? [

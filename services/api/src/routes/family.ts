@@ -100,8 +100,20 @@ export async function familyRoutes(app: FastifyInstance) {
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
-    const parents = family.parents.map(sanitizeParent);
+    // ADR-0051 §4: each parent carries the derived verification state (never the raw timestamps' meaning
+    // guessed by the app). A required-unverified caller gets the envelope with its child and device
+    // collections withheld, before any per-child work; a legacy account gets the full envelope.
+    const parents = family.parents.map((row) => ({
+      ...(sanitizeParent(row as unknown as Record<string, unknown>) as { id: string } & Record<string, unknown>),
+      emailVerified: row.emailVerifiedAt != null,
+      emailVerificationRequired: row.emailVerificationRequiredAt != null,
+    }));
     const parent = parents.find((p) => p.id === user.sub) ?? parents[0];
+    const caller = parents.find((p) => p.id === user.sub);
+    if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
+      const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
+      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+    }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
     const children = await Promise.all(
