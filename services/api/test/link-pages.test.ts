@@ -38,6 +38,7 @@ vi.mock("../src/lib/mfaVerify.js", () => ({ verifyTotpFresh: vi.fn(async () => f
 const PARENT = {
   id: "parent-1", familyId: "fam-own", email: "invitee@example.com", displayName: "Invitee",
   role: "owner", permissions: [] as string[], passwordHash: "argon2$hash", mfaEnabled: false, mfaSecret: null as string | null, sessionVersion: 3,
+  emailVerifiedAt: new Date(0) as Date | null,
 };
 const PASSWORD = "CorrectHorseBatteryStaple!";
 const NEW_PASSWORD = "NewCorrectHorse12!";
