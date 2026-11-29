@@ -109,21 +109,52 @@ model Parent {
   // required, no authenticator bound": `/login` refuses it with 401 mfa_reenroll_required.
   mfaEnabled   Boolean         @default(false)
   mfaSecret    String?
+  /// ADR-0052 / #1305 item 13: normalized E.164 phone (not globally unique), verification timestamp,
+  /// and whether phone-code (SMS) 2FA is active. Responses expose only maskedPhone + booleans.
+  phoneNumber     String?
+  phoneVerifiedAt DateTime?
+  mfaSmsEnabled   Boolean      @default(false)
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
   createdAt    DateTime        @default(now())
+  emailVerifiedAt DateTime?
+  emailVerificationRequiredAt DateTime?
   family       Family          @relation(fields: [familyId], references: [id])
   consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
   mfaRecoveryCodes ParentMfaRecoveryCode[]
   mfaResetRequests MfaResetRequest[]
+  phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
+}
+
+/// ADR-0052 / #1305 item 13: durable single-use SMS verification challenges for phone linking,
+/// phone changes, and SMS-only 2FA login. Stores only a challenge-bound keyed HMAC-SHA256 digest
+/// (never the raw 6-digit code), locks after 5 wrong guesses, and invalidates older open challenges
+/// for the same (parentId, purpose) when a new challenge is issued.
+model PhoneVerificationChallenge {
+  id            String    @id @default(uuid())
+  parentId      String
+  purpose       String
+  targetPhone   String
+  codeDigest    String    @db.Char(64)
+  expiresAt     DateTime
+  attempts      Int       @default(0)
+  lockedAt      DateTime?
+  usedAt        DateTime?
+  invalidatedAt DateTime?
+  createdAt     DateTime  @default(now())
+  parent        Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, purpose])
+  @@index([expiresAt])
 }
 
 /// ADR-0032 / roadmap 2.7: a single-logout revocation, the durable record behind
@@ -162,6 +193,18 @@ model AccountDeletionToken {
   parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  parentId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, createdAt])
 }
 
 model ParentMfaRecoveryCode {

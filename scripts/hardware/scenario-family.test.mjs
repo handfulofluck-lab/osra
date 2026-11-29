@@ -208,8 +208,22 @@ async function stubApi({ neutral = true } = {}) {
       if (req.method === "GET" && req.url.startsWith("/v1/consent-copy")) {
         return send(200, { textVersion: "signup-v1", locale: "en", purposes: [{ key: "terms_privacy", required: true }] });
       }
+      // #1305 item 12 / ADR-0051: register answers 202 with no token; the runner signs in, then uses the
+      // staging fixture to verify its own address.
       if (req.method === "POST" && req.url === "/v1/auth/register") {
-        return send(201, { token: state.token, refreshToken: "stub-refresh", parent: { id: "parent-1", email: body.email, displayName: body.displayName } });
+        state.registered = { email: body.email, password: body.password };
+        return send(202, { accepted: true, verificationRequired: true });
+      }
+      if (req.method === "POST" && req.url === "/v1/auth/login") {
+        const ok = state.registered && body?.email === state.registered.email && body?.password === state.registered.password;
+        return ok
+          ? send(200, { token: state.token, refreshToken: "stub-refresh", parent: { id: "parent-1", email: body.email } })
+          : send(401, { error: "invalid_credentials" });
+      }
+      if (req.method === "POST" && req.url === "/v1/staging/email-verification/verify") {
+        if (req.headers.authorization !== `Bearer ${state.token}`) return send(401, { error: "unauthorized" });
+        state.verified = true;
+        return send(200, { emailVerified: true });
       }
       if (req.method === "GET" && req.url === "/v1/family/me") {
         return send(200, {
@@ -318,8 +332,20 @@ test("create sends the shapes the real routes take and prints one JSON object", 
   assert.deepEqual(patch.body.screenTime.schoolHours.days, []);
   assert.equal(patch.body.allowOverlap, true, "equal bedtime times cover the day to routes/rules.ts:116, so the opt-out is required");
 
-  // The pairing code exists only after the neutral read-back.
+  // #1305 item 12: sign in with the registered password, verify through the staging fixture, then the family.
   const order = stub.calls.map((c) => `${c.method} ${c.url}`);
+  const login = stub.calls.find((c) => c.url === "/v1/auth/login");
+  assert.equal(login.body.email, register.body.email);
+  assert.equal(login.body.password, register.body.password);
+  assert.ok(
+    order.indexOf("POST /v1/auth/register") < order.indexOf("POST /v1/auth/login") &&
+      order.indexOf("POST /v1/auth/login") < order.indexOf("POST /v1/staging/email-verification/verify") &&
+      order.indexOf("POST /v1/staging/email-verification/verify") < order.indexOf("POST /v1/family/children"),
+    `register, login and verify come before the family is used: ${order.join(", ")}`,
+  );
+  assert.equal(stub.state.verified, true);
+
+  // The pairing code exists only after the neutral read-back.
   assert.ok(order.indexOf("GET /v1/rules/child-1") < order.indexOf("POST /v1/devices/pair"), "the code is minted after the rules were verified");
 });
 

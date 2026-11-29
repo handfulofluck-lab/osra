@@ -13,7 +13,7 @@ vi.mock("ioredis", async () => {
   return { Redis: MockRedis };
 });
 
-const OWNER = { id: "parent-1", familyId: "fam-1", email: "dad@example.com", role: "owner", permissions: [] };
+const OWNER = { id: "parent-1", familyId: "fam-1", email: "dad@example.com", role: "owner", permissions: [], emailVerifiedAt: new Date(0) };
 const INVITE_ROW = {
   id: "inv-1",
   familyId: "fam-1",
@@ -191,6 +191,7 @@ describe("family invites (Feature #13)", () => {
       role: "owner",
       passwordHash: "secret",
       mfaSecret: null,
+      emailVerifiedAt: new Date(0),
     });
     prismaMock.parent.update.mockResolvedValue({ id: "parent-2", familyId: "fam-1", role: "co-parent", permissions: [] });
     prismaMock.familyInvite.update.mockResolvedValue({ ...INVITE_ROW, status: "accepted" });
