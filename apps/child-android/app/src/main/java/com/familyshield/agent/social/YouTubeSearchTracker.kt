@@ -3,15 +3,16 @@ package com.familyshield.agent.social
 /**
  * #1305 item 4: turns the YouTube app's search field into **one** search per query, not one per keystroke.
  *
- * The field changes on every key, so a text-changed reading is only a draft. A draft becomes a search when the
- * field leaves the screen (the results page replaced it, or the child left YouTube). Codex asked on #1309 for a
- * marker that tells "submitted" from "typed then abandoned"; no such marker is evidenced yet, so an abandoned draft
- * of at least [MIN_QUERY_CHARS] characters is also sent. That is the conservative side for a parental control: a
- * typed "how to buy a vape" that was not submitted still tells the parent something.
+ * The field changes on every key, so a text-changed reading is only a draft. A draft becomes a search only when it
+ * was **submitted** (Codex on osra#1331: the acceptance is "what the child searched for"): the field left the
+ * screen and the next YouTube screen shows a search/query control that echoes the draft, which is what the
+ * results page's search bar does. A draft that is abandoned (the child pressed back, cleared it, or left YouTube)
+ * is dropped and never leaves the phone.
  *
  * When the child taps a suggestion instead of pressing search, the field may still hold the typed prefix. The
  * caller passes the texts it can see on the next screen in search/query controls ([onFieldGone] `visible`), and the
- * longest reading that **starts with** the draft wins, so "footb" + tapped "football skills" sends the latter.
+ * shortest reading that equals or **starts with** the draft wins, so "footb" + tapped "football skills" sends the
+ * latter.
  *
  * Pure and clock-injected, so the JVM rows pin every rule. Not thread-safe; the accessibility thread owns it.
  */
@@ -30,8 +31,8 @@ class YouTubeSearchTracker(
     }
 
     /**
-     * The field is no longer on screen. Returns the query to send, or null (no draft, too short, or the same query
-     * was sent within [dedupeWindowMs]).
+     * The field is no longer on screen. Returns the query to send, or null (no draft, not submitted because nothing
+     * on the next screen echoes it, too short, or the same query was sent within [dedupeWindowMs]).
      */
     fun onFieldGone(nowMs: Long, visible: List<String> = emptyList()): String? {
         val typed = draft ?: return null
@@ -39,9 +40,9 @@ class YouTubeSearchTracker(
         val best = visible
             .asSequence()
             .mapNotNull { SearchQueryPolicy.normalise(it) }
-            .filter { it.length > typed.length && it.startsWith(typed, ignoreCase = true) }
+            .filter { it.startsWith(typed, ignoreCase = true) }
             .minByOrNull { it.length }
-            ?: typed
+            ?: return null
         if (best.length < MIN_QUERY_CHARS) return null
         return if (accept(best, nowMs)) best else null
     }

@@ -107,6 +107,34 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
   });
 
+  it("osra-security#105: YouTube switched off means no analysis and no write, even for a late retry", async () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { youtube: false } } });
+    for (const query of ["football skills", "how to commit suicide painlessly"]) {
+      const res = await postSearchEvent(app, { childId: CHILD.id, engine: "youtube", query });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ flagged: false, collected: false });
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("osra-security#105: the YouTube switch does not touch other engines, and absent means on", async () => {
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { youtube: false } } });
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-g", childId: CHILD.id });
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-g" });
+    const google = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to commit suicide painlessly" });
+    expect(google.statusCode).toBe(201);
+
+    prismaMock.socialEvent.create.mockClear();
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { whatsapp: false } } });
+    const yt = await postSearchEvent(app, { childId: CHILD.id, engine: "youtube", query: "football skills" });
+    expect(yt.statusCode).toBe(200);
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(1);
+  });
+
   it("#1305 item 4: a safe search on another engine is still not stored", async () => {
     await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to bake sourdough bread" });
     expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();

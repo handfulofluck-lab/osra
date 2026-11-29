@@ -23,7 +23,8 @@ import kotlinx.coroutines.launch
  * stores it for the parent's Social tab ("Searched: …") and raises the existing search alert on a concerning one.
  *
  * Gated exactly like YouTube comments: consent paused or the parent's YouTube switch off means nothing is read
- * and any draft is dropped. Text is redacted by [SearchQueryPolicy] before it leaves the phone.
+ * and any draft is dropped; a send waiting on a retry re-checks both before every attempt, and the server
+ * re-checks the switch at ingestion (osra-security#105). Text is redacted by [SearchQueryPolicy] before it leaves the phone.
  *
  * The decisions live in [SearchQueryPolicy] and [YouTubeSearchTracker] (JVM-tested); this class only reads nodes
  * and sends. Called from the accessibility thread for the window in front.
@@ -56,8 +57,8 @@ class SearchCapture @Inject constructor(
             return
         }
         if (pkg != lastPackage) {
-            // Leaving YouTube with a draft in the field: that draft is the search (see YouTubeSearchTracker).
-            if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) send(tracker.onFieldGone(nowMs))
+            // Leaving YouTube with a draft still in the field: it was never submitted, so it is dropped (osra#1331).
+            if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) tracker.clear()
             lastPackage = pkg
         }
         try {
@@ -137,7 +138,9 @@ class SearchCapture @Inject constructor(
             val dto = SearchEventDto(childId = childId, deviceId = deviceId, engine = ENGINE, query = query)
             for ((attempt, wait) in RETRY_DELAYS_MS.withIndex()) {
                 if (wait > 0) delay(wait)
-                if (consent.isPaused()) return@launch
+                // osra-security#105: a retry can run minutes later. Consent paused or the parent's YouTube switch
+                // turned off in the meantime means the query is discarded, never sent.
+                if (!collectionAllowed()) return@launch
                 try {
                     api.postSearchEvent(dto).close()
                     return@launch
@@ -155,6 +158,8 @@ class SearchCapture @Inject constructor(
             }
         }
     }
+
+    private fun collectionAllowed(): Boolean = !consent.isPaused() && rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
 
     private companion object {
         const val TAG = "SearchCapture"
