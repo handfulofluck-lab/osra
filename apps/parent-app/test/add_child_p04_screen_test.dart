@@ -1,5 +1,6 @@
 import 'package:familyshield_parent/api/models.dart' as models;
 import 'package:familyshield_parent/features/children/add_child_p04_screen.dart';
+import 'package:familyshield_parent/features/children/consent_step.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
@@ -134,7 +135,9 @@ void main() {
     expect(posts(api).single.body, {
       'displayName': 'Alex',
       'birthYear': 2014,
-      'consent': {'method': 'sms_plus', 'jurisdiction': 'EU'},
+      // F2 (#1305): adding a child attests by guardian checkbox only; the verification methods
+      // belong to the re-grant dialog, not to this screen.
+      'consent': {'method': 'checkbox_attestation', 'jurisdiction': 'EU'},
     });
   });
 
@@ -212,6 +215,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AddChildP04Form), findsOneWidget);
+    // F2 (#1305) mutant: put the shared method picker back on this screen and this row fails — the
+    // add-child attestation is the guardian checkbox, not a choice of verification method.
+    expect(find.byType(ConsentStep), findsNothing,
+        reason: 'the add-child screen must not offer the verification-method picker');
     expect(find.byKey(const ValueKey('p04ChildAge')), findsOneWidget);
     expect(find.byKey(const ValueKey('onboardingBirthYear')), findsNothing);
     expect(find.byKey(const ValueKey('onboardingJurisdiction')), findsNothing);

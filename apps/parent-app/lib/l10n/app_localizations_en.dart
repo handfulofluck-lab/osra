@@ -151,7 +151,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get appTagline => 'أسرة — parental control for your family';
+  String get appTagline => 'OSRA — parental control for your family';
 
   @override
   String get serverLabel => 'Server';

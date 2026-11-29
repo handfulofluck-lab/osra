@@ -347,7 +347,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTagline.
   ///
   /// In en, this message translates to:
-  /// **'أسرة — parental control for your family'**
+  /// **'OSRA — parental control for your family'**
   String get appTagline;
 
   /// No description provided for @serverLabel.

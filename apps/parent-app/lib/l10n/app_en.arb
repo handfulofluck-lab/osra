@@ -55,7 +55,7 @@
       }
     }
   },
-  "appTagline": "أسرة — parental control for your family",
+  "appTagline": "OSRA — parental control for your family",
   "serverLabel": "Server",
   "serverHint": "http://host:port",
   "serverShown": "Server: {url}",
