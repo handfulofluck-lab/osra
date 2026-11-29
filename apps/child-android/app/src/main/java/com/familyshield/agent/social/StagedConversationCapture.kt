@@ -2,7 +2,7 @@ package com.familyshield.agent.social
 
 internal class StagedConversationCapture(
     private val eligible: () -> Boolean,
-    private val pairingGeneration: () -> String,
+    private val pairingGeneration: () -> String?,
     private val elapsedRealtime: () -> Long,
 ) {
     private var sink: StagedChatLineSink? = null
@@ -28,7 +28,7 @@ internal class StagedConversationCapture(
             invalidateAllLocked()
             return
         }
-        val generation = pairingGeneration().takeIf { it.isNotBlank() } ?: run {
+        val generation = pairingGeneration()?.takeUnless { it.isNullOrBlank() } ?: run {
             invalidateAllLocked()
             return
         }

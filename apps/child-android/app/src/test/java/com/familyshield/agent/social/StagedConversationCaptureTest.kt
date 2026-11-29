@@ -120,10 +120,20 @@ class StagedConversationCaptureTest {
         )
     }
 
+    @Test
+    fun `missing pairing generation emits nothing`() {
+        val sink = Sink()
+        val capture = capture(sink = sink, pairingGeneration = { null })
+
+        capture.onCapture("com.whatsapp", "chat-1", Direction.INBOUND, "occ-1", "line")
+
+        assertTrue(sink.lines.isEmpty())
+    }
+
     private fun capture(
         sink: StagedChatLineSink,
         eligible: () -> Boolean = { true },
-        pairingGeneration: () -> String = { "pairing-1" },
+        pairingGeneration: () -> String? = { "pairing-1" },
         elapsedRealtime: () -> Long = { 1000L },
     ) = StagedConversationCapture(
         eligible = eligible,
