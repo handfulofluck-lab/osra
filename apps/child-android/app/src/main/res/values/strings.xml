@@ -374,6 +374,7 @@
     <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
     <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
+    <string name="lock_emergency_call">Emergency call</string>
 
     <!-- C-02 Time's up / blocked (#1179). -->
     <string name="c02_paused_title">%1$s is paused</string>
