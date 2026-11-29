@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../core/command_in_flight.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../widgets/error_retry_view.dart';
@@ -13,7 +14,6 @@ import '../../l10n/l10n.dart';
 import 'command_messages.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
-import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
 import '../rules/rules_behind_banner.dart';
 import '../../providers/world_class_provider.dart';
@@ -27,6 +27,7 @@ import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
 import '../rules/active_window.dart';
 import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
+import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
@@ -170,8 +171,6 @@ class _OverviewTab extends ConsumerWidget {
     final overview = ref.watch(familyProvider).valueOrNull;
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
     final devices = overview?.devicesFor(childId) ?? const <Device>[];
-    final internetPaused =
-        ref.watch(internetPausedProvider(childId)).valueOrNull ?? false;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
@@ -301,8 +300,9 @@ class _OverviewTab extends ConsumerWidget {
                           children: [
                             // #969: name the scope of each group, so a parent knows which commands reach one
                             // handset and which reach the family.
-                            // U59 + U60 (#650, 7119037302, 7047663129): 2-column tonal action grid with 48 dp
-                            // targets and a single server-confirmed Pause/Resume device control.
+                            // U60 (#650, 7119037302): 2-column tonal action grid with 48 dp targets. U59's
+                            // Pause/Resume pair is retired: it sent a whole-phone block under a word now
+                            // reserved for the internet (#1317 review, Claude's 12:20 ruling).
                             _ScopeLabel(
                               key: const ValueKey('scopeThisDevice'),
                               label: l10n.scopeThisDevice,
@@ -320,26 +320,9 @@ class _OverviewTab extends ConsumerWidget {
                             // which state it is in; the wording is the Arabic Language Bureau's per-device copy, not
                             // the command-history keys, which describe a delivery state rather than a device.
                             _DeviceControlLine(deviceId: d.id),
-                            const SizedBox(height: AppSpace.sm),
-                            _ScopeLabel(
-                              key: const ValueKey('scopeAllDevices'),
-                              label: l10n.scopeAllDevices,
-                            ),
-                            const SizedBox(height: AppSpace.xs),
-                            SizedBox(
-                              width: double.infinity,
-                              child: _deviceTonalButton(
-                                key: ValueKey('deviceAction-internet-${d.id}'),
-                                onPressed: () => _toggleInternet(
-                                    context, ref, childId, internetPaused, d),
-                                icon: internetPaused
-                                    ? Icons.wifi
-                                    : Icons.wifi_off,
-                                label: internetPaused
-                                    ? l10n.commandResumeInternet
-                                    : l10n.commandPauseInternet,
-                              ),
-                            ),
+                            // #1317 review (Claude's 12:20 placement ruling): the child-wide internet action
+                            // is gone from the device card. The child card on the home screen keeps it, and
+                            // this card now offers only what reaches this handset (#1305 item 2).
                           ],
                         ),
                       ),
@@ -374,40 +357,40 @@ class _OverviewTab extends ConsumerWidget {
       d.isOnline ? context.l10n.statusOnline : context.l10n.statusOffline;
 }
 
-/// U59 (#650, #50 7047663129): server-confirmed pause/resume state for a single handset.
+/// `#1305` work item 2: one handset's internet pause state, read from the same durable queue.
 @immutable
-class DevicePauseControlState {
-  /// True only when the newest acknowledged pause/resume command is `pause`.
-  final bool confirmedPaused;
+class DeviceInternetControlState {
+  /// True only when the newest acknowledged internet command on this handset is `pause_internet`.
+  final bool paused;
 
-  /// True when the newest pause/resume command overall is `pending` or `delivered`.
+  /// True when the newest internet command overall is `pending` or `delivered`.
   final bool waiting;
 
-  /// The waiting command (`'pause'` or `'resume'`) when [waiting] is true.
+  /// The waiting command (`'pause_internet'` or `'resume_internet'`) when [waiting] is true.
   final String? pendingCommand;
 
-  const DevicePauseControlState({
-    required this.confirmedPaused,
+  const DeviceInternetControlState({
+    required this.paused,
     required this.waiting,
     this.pendingCommand,
   });
 
-  /// The single action the device card exposes: `'resume'` when server-confirmed paused,
-  /// otherwise `'pause'`.
-  String get activeCommand => confirmedPaused ? 'resume' : 'pause';
+  /// The action this handset's control sends next.
+  String get activeCommand => paused ? 'resume_internet' : 'pause_internet';
 }
 
-/// Resolves the single server-confirmed Pause/Resume control state from [history] (U59).
-///
-/// Only the newest `acked` pause/resume command flips [DevicePauseControlState.confirmedPaused],
-/// and only the newest pause/resume command overall decides [DevicePauseControlState.waiting]
-/// (so an old unconfirmed row never blocks the button after a newer acked row, #969 F1).
-DevicePauseControlState resolveDevicePauseControlState(
-    List<DeviceCommand> history) {
+DeviceInternetControlState resolveDeviceInternetControlState(
+        List<DeviceCommand> history) =>
+    _resolveToggleControlState(history, 'pause_internet', 'resume_internet');
+
+/// One server-confirmed two-command toggle, read from the durable queue: only the newest `acked`
+/// command flips the label, and only the newest command overall decides waiting (the #969 F1 rule).
+DeviceInternetControlState _resolveToggleControlState(
+    List<DeviceCommand> history, String onCommand, String offCommand) {
   DeviceCommand? newest;
   DeviceCommand? newestAcked;
   for (final c in history) {
-    if (c.type != 'pause' && c.type != 'resume') continue;
+    if (c.type != onCommand && c.type != offCommand) continue;
     final after = newest?.createdAt;
     if (newest == null ||
         after == null ||
@@ -423,11 +406,11 @@ DevicePauseControlState resolveDevicePauseControlState(
       }
     }
   }
-  final confirmedPaused = newestAcked?.type == 'pause';
+  final paused = newestAcked?.type == onCommand;
   final waiting = newest != null &&
       (newest.status == 'pending' || newest.status == 'delivered');
-  return DevicePauseControlState(
-    confirmedPaused: confirmedPaused,
+  return DeviceInternetControlState(
+    paused: paused,
     waiting: waiting,
     pendingCommand: waiting ? newest.type : null,
   );
@@ -527,9 +510,9 @@ class _DeviceActionsSection extends ConsumerWidget {
     final history =
         ref.watch(deviceCommandHistoryProvider(device.id)).valueOrNull ??
             const <DeviceCommand>[];
-    final pauseState = resolveDevicePauseControlState(history);
+    final internetState = resolveDeviceInternetControlState(history);
 
-    final pauseWidget = _buildPauseControl(context, pauseState);
+    final internetWidget = _buildInternetControl(context, internetState);
     final historyButton = _deviceTonalButton(
       key: ValueKey('deviceAction-history-${device.id}'),
       onPressed: onOpenHistory,
@@ -562,52 +545,35 @@ class _DeviceActionsSection extends ConsumerWidget {
         icon: Icons.lock_open,
         label: l10n.unlock,
       ),
-      if (!pauseState.waiting) ...[
-        pauseWidget,
-        historyButton,
-      ],
+      // #1305 item 2: this handset's own internet, and the only internet control on this card.
+      internetWidget,
+      historyButton,
     ];
 
-    if (!pauseState.waiting) {
-      return _DeviceActionGrid(children: pairChildren);
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DeviceActionGrid(children: pairChildren),
-        const SizedBox(height: AppSpace.xs),
-        SizedBox(
-          key: ValueKey('deviceAction-pauseFullRow-${device.id}'),
-          width: double.infinity,
-          child: pauseWidget,
-        ),
-        const SizedBox(height: AppSpace.xs),
-        SizedBox(width: double.infinity, child: historyButton),
-      ],
-    );
+    return _DeviceActionGrid(children: pairChildren);
   }
 
-  Widget _buildPauseControl(
-      BuildContext context, DevicePauseControlState state) {
+  /// #1305 item 2: pauses or resumes the internet on this handset only, with the same
+  /// server-confirmed rule as the device pause: the label flips only on an `acked` command,
+  /// and a queued one says so instead of looking idle.
+  Widget _buildInternetControl(
+      BuildContext context, DeviceInternetControlState state) {
     final l10n = context.l10n;
     final command = state.activeCommand;
-    final label = state.waiting
-        ? (state.pendingCommand == 'resume'
-            ? l10n.commandResumingDevice
-            : l10n.commandPausingDevice)
-        : (state.confirmedPaused
-            ? l10n.commandResumeDevice
-            : l10n.commandPauseDevice);
+    // #1317 review (Codex): the waiting state keeps the internet wording and shows the pending
+    // tooltip; the generic "Pausing device…" keys read like a whole-phone lock and would misname
+    // an internet-only action.
+    final label =
+        state.paused ? l10n.commandResumeInternet : l10n.commandPauseInternet;
     final button = _deviceTonalButton(
       key: ValueKey('deviceAction-$command-${device.id}'),
       onPressed: state.waiting ? null : () => onSend(command),
-      icon: state.confirmedPaused ? Icons.play_circle : Icons.pause_circle,
+      icon: state.paused ? Icons.wifi : Icons.wifi_off,
       label: label,
     );
     if (!state.waiting) return button;
     return Tooltip(
-      key: ValueKey('controlPending-${state.pendingCommand}'),
+      key: ValueKey('internetControlPending-${state.pendingCommand}'),
       message: l10n.statusPending,
       child: button,
     );
@@ -839,8 +805,19 @@ class _WindDownCard extends ConsumerWidget {
 /// reason}` instead of queueing them — a `locate_now` the phone's last
 /// telemetry says it cannot answer. Reporting "queued" there would be the same
 /// silent failure the refusal exists to remove, so the reason is shown instead.
-Future<void> _sendCommand(
-    BuildContext context, WidgetRef ref, Device device, String command) async {
+Future<void> _sendCommand(BuildContext context, WidgetRef ref, Device device, String command) async {
+  // PA06 (#738): the same command tapped twice is one intent, so the second tap while the first POST is
+  // still outstanding sends nothing. The guard is keyed by device and command, not device alone — a fast
+  // lock then unlock is two intents and must reach the child as two.
+  if (!beginCommandSend(device.id, command)) return;
+  try {
+    await _postCommand(context, ref, device, command);
+  } finally {
+    endCommandSend(device.id, command);
+  }
+}
+
+Future<void> _postCommand(BuildContext context, WidgetRef ref, Device device, String command) async {
   final l10n = context.l10n;
   try {
     final response = await ref
@@ -888,44 +865,6 @@ Future<void> _sendCommand(
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
     commandRefusalText(l10n, command, device.model, reason);
-
-/// Pauses/resumes the internet for [childId]'s devices (Feature #11); the
-/// status flips optimistically and reverts when the POST fails. The snackbar
-/// reports a queued command, not a delivered one.
-Future<void> _toggleInternet(BuildContext context, WidgetRef ref,
-    String childId, bool paused, Device device) async {
-  final l10n = context.l10n;
-  try {
-    if (paused) {
-      await resumeInternet(ref, childId);
-    } else {
-      await pauseInternet(ref, childId);
-    }
-    ref.invalidate(deviceCommandHistoryProvider(device.id));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(l10n.netQueued(
-                paused ? l10n.resume : l10n.pause, device.model))),
-      );
-    }
-  } on ControlsRefusal catch (r) {
-    // Issue #437 A2: a refused pause/resume says why, through the same mapping every write uses.
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(l10n, r.error, () => l10n.commandFailed),
-      );
-    }
-  } catch (e) {
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(l10n, e, () => l10n.commandFailed),
-      );
-    }
-  }
-}
 
 class _AppsTab extends ConsumerWidget {
   final String childId;
@@ -1624,12 +1563,19 @@ class AlertTile extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (socialContactLine != null)
-            Text(
-              socialContactLine,
-              key: ValueKey('alert-contact-${alert.id}'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: mutedStyle,
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    socialContactLine,
+                    key: ValueKey('alert-contact-${alert.id}'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: mutedStyle,
+                  ),
+                ),
+                if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+              ],
             ),
           if (genericSubtitleText != null) Text(genericSubtitleText),
           if (socialLatestLine != null)

@@ -12,12 +12,14 @@ import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import 'alert_detail_screen.dart';
+import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
 
@@ -95,6 +97,38 @@ List<Alert> sortP14Alerts(Iterable<Alert> alerts) {
 int p14GroupCount(Alert alert) =>
     alert.isSocialAlert ? alert.socialMessageCount : alert.attemptCount;
 
+/// Formats a P-14 Alerts list day header (U92, #650):
+/// - Local today -> [AppLocalizations.p14DayToday] ("Today" / "اليوم")
+/// - Local yesterday -> [AppLocalizations.p14DayYesterday] ("Yesterday" / "أمس")
+/// - Same year -> `DateFormat.MMMEd` (no year)
+/// - Different year -> `DateFormat.yMMMEd` (with year)
+/// Always wrapped with `firstStrongIsolate(normalizeDigits(...))` so digits are
+/// Western `0-9` and Arabic RTL day/month order is preserved (never `ltrIsolate`).
+@visibleForTesting
+String formatP14DayHeader(
+  DateTime day, {
+  required AppLocalizations l10n,
+  required String localeName,
+  DateTime? now,
+}) {
+  final refLocal = (now ?? DateTime.now()).toLocal();
+  final today = DateTime(refLocal.year, refLocal.month, refLocal.day);
+  final yesterday = DateTime(refLocal.year, refLocal.month, refLocal.day - 1);
+  final target = DateTime(day.year, day.month, day.day);
+
+  if (target == today) return l10n.p14DayToday;
+  if (target == yesterday) return l10n.p14DayYesterday;
+
+  final isArabic = localeName.toLowerCase().startsWith('ar');
+  final resolvedLocale = DateFormat.localeExists(localeName)
+      ? localeName
+      : (isArabic ? 'ar' : 'en');
+  final formatted = target.year == today.year
+      ? DateFormat.MMMEd(resolvedLocale).format(target)
+      : DateFormat.yMMMEd(resolvedLocale).format(target);
+  return firstStrongIsolate(normalizeDigits(formatted));
+}
+
 /// Routes `/alerts` to [AlertsP14Screen] when `OSRA_UX_P14` is enabled, or
 /// falls back to the legacy [AlertsScreen] when switched off.
 class AlertsRouteEntry extends ConsumerWidget {
@@ -126,7 +160,10 @@ class AlertsRouteEntry extends ConsumerWidget {
 /// - Grouped rows show count + latest time and sort by `latestAt` (#1139/#1222).
 /// - Pull-to-refresh (#1214) and live refresh on `/v1/ws` updates.
 /// - Opening an alert opens P-15 (`AlertDetailScreen`) without marking it
-///   reviewed; no swipe-to-dismiss and no mark-all-read.
+///   reviewed; no swipe-to-dismiss.
+/// - A ⋮ menu on the Alerts segment: **Mark all as read** and **Dismiss all**, scoped to the
+///   current child chip and tab (epic #1305). Both are this device's marks, so Undo is exact and no
+///   `ack` is sent; a dismissed open SOS is never hidden.
 class AlertsP14Screen extends ConsumerStatefulWidget {
   const AlertsP14Screen({
     super.key,
@@ -309,11 +346,43 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     });
   }
 
+  /// "Mark all as read" (epic #1305): [targets] stop counting on the bell and lose the unreviewed
+  /// marker; every row stays in the feed. The mark lives on this device — see
+  /// `alerts_bulk_provider.dart` for why it is not `POST /v1/alerts/:id/ack`.
+  void _markAllRead(List<Alert> targets) {
+    final notifier = ref.read(alertsBulkProvider.notifier);
+    notifier.markRead(targets);
+    final ids = [for (final alert in targets) alert.id];
+    showAlertsMenuSnackBar(
+      context,
+      message: context.l10n.alertsMarkedRead(targets.length),
+      onUndo: () => notifier.restoreRead(ids),
+    );
+  }
+
+  /// "Dismiss all" (epic #1305): [targets] leave the feed and the bell until Undo. An open SOS is
+  /// never a target — the screen leaves it out of the list it hands here.
+  void _dismissAll(List<Alert> targets) {
+    final notifier = ref.read(alertsBulkProvider.notifier);
+    notifier.dismiss(targets);
+    final ids = [for (final alert in targets) alert.id];
+    showAlertsMenuSnackBar(
+      context,
+      message: context.l10n.alertsDismissed(targets.length),
+      onUndo: () => notifier.restoreDismissed(ids),
+    );
+  }
+
   String _dayLabel(BuildContext context, String key) {
     if (key == 'Unknown') return context.l10n.unknown;
     final d = DateTime.tryParse(key);
     if (d == null) return key;
-    return normalizeDigits(formatDayHeader(d, context.localeName));
+    return formatP14DayHeader(
+      d,
+      l10n: context.l10n,
+      localeName: context.localeName,
+      now: widget.nowProvider?.call(),
+    );
   }
 
   String _clockLabel(DateTime ts) {
@@ -342,6 +411,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final seen = ref.watch(alertsSeenProvider);
+    final bulk = ref.watch(alertsBulkProvider);
     final family = ref.watch(familyProvider).valueOrNull;
     final children = family?.children ?? const [];
     final childNames = <String, String>{
@@ -360,9 +430,11 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
       });
     });
 
-    final childFiltered = _selectedChildId == null
-        ? _items
-        : _items.where((a) => a.childId == _selectedChildId).toList();
+    final childFiltered = bulk.visibleAlerts(
+      _selectedChildId == null
+          ? _items
+          : _items.where((a) => a.childId == _selectedChildId),
+    );
 
     final alertItems =
         sortP14Alerts(childFiltered.where((a) => !isP14RequestAlert(a)));
@@ -374,6 +446,27 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
 
     final activeItems =
         _segment == P14Segment.alerts ? alertItems : requestItems;
+
+    // Epic #1305: both actions act on what the Alerts tab shows right now — the current child chip
+    // and the current tab. Requests are the other tab's work, so they are never targets.
+    final markReadTargets = [
+      for (final alert in alertItems)
+        if (!alert.acknowledged && !bulk.isRead(alert)) alert,
+    ];
+    final dismissTargets = [
+      for (final alert in alertItems)
+        if (!bulk.isDismissed(alert) && !alert.isOpenSos) alert,
+    ];
+    final selectedChildName = _selectedChildId == null
+        ? null
+        : children
+            .where((child) => child.id == _selectedChildId)
+            .firstOrNull
+            ?.displayName
+            .trim();
+    final scopedChildName = selectedChildName == null || selectedChildName.isEmpty
+        ? null
+        : firstStrongIsolate(selectedChildName);
 
     // Group active items by local day using effectiveTimestamp (latestAt).
     final groups = <String, List<Alert>>{};
@@ -395,7 +488,24 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     });
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.alertsTitle)),
+      appBar: AppBar(
+        title: Text(l10n.alertsTitle),
+        actions: [
+          if (_segment == P14Segment.alerts)
+            AlertsOverflowMenu(
+              markAllReadLabel: scopedChildName == null
+                  ? l10n.alertsMarkAllRead
+                  : l10n.alertsMarkAllReadFor(scopedChildName),
+              dismissAllLabel: scopedChildName == null
+                  ? l10n.alertsDismissAll
+                  : l10n.alertsDismissAllFor(scopedChildName),
+              canMarkAllRead: markReadTargets.isNotEmpty,
+              canDismissAll: alertItems.isNotEmpty,
+              onMarkAllRead: () => _markAllRead(markReadTargets),
+              onDismissAll: () => _dismissAll(dismissTargets),
+            ),
+        ],
+      ),
       body: _refused != null && _items.isEmpty
           ? Center(
               child: Padding(
@@ -563,6 +673,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
                                               newSinceCount:
                                                   computeSocialNewSinceCount(
                                                       alert, seen),
+                                              read: bulk.isRead(alert),
                                               now: widget.nowProvider?.call(),
                                               onTap: () => _openDetail(alert),
                                             ),
@@ -737,6 +848,7 @@ class _P14AlertRowCard extends ConsumerWidget {
     required this.childName,
     required this.latestClock,
     required this.newSinceCount,
+    required this.read,
     required this.now,
     required this.onTap,
   });
@@ -747,6 +859,9 @@ class _P14AlertRowCard extends ConsumerWidget {
   final String? childName;
   final String? latestClock;
   final int newSinceCount;
+
+  /// Marked read from the Alerts ⋮ menu (epic #1305). Still shown, but no longer "unreviewed".
+  final bool read;
   final DateTime? now;
   final VoidCallback onTap;
 
@@ -810,6 +925,7 @@ class _P14AlertRowCard extends ConsumerWidget {
 
     final level = p14LevelForSeverity(alert.severity);
     final unreviewed = !alert.acknowledged &&
+        !read &&
         (level == P14AlertLevel.urgent || level == P14AlertLevel.checkSoon);
 
     return Card(
@@ -836,7 +952,11 @@ class _P14AlertRowCard extends ConsumerWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: levelColor.withValues(alpha: 0.14),
+                      color: switch (level) {
+                        P14AlertLevel.urgent => context.tokens.urgentTint,
+                        P14AlertLevel.checkSoon => context.tokens.waitingTint,
+                        P14AlertLevel.info => levelColor.withValues(alpha: 0.14),
+                      },
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(
@@ -844,6 +964,7 @@ class _P14AlertRowCard extends ConsumerWidget {
                       children: [
                         if (unreviewed) ...[
                           Container(
+                            key: ValueKey('p14-unread-dot-${alert.id}'),
                             width: 7,
                             height: 7,
                             decoration: BoxDecoration(

@@ -110,5 +110,13 @@
     "reason": "Label only; the condition is unchanged and was already strengthened by #644: the check now expects the four-key shape essential,isSystem,label,packageId and pins essential:true for com.android.settings and essential:false for com.example.game. #644 added the essential key/value assertions without weakening the check (the isSystem assertion is kept). Renamed because the old label said 'package+label+system only' while the parent read also returns the display-only essential field (issue #199).",
     "acknowledgedBy": "K31",
     "date": "2026-11-12"
+  },
+  {
+    "kind": "check",
+    "name": "A3 duplicate registration rejected (409)",
+    "renamedTo": "A3 duplicate registration answers exactly like a new one (202, no token, no enumeration)",
+    "reason": "#1305 item 12 / ADR-0051 makes registration non-enumerating: a new and an already-registered address get the same 202 { accepted, verificationRequired } with no token. A 409 for a duplicate is now the defect (it tells a stranger the address has an account). The renamed check is stricter: it requires the exact accepted body, not only a status. Pending verification by Codex on the #1319 Task 6 PR.",
+    "acknowledgedBy": "Claude (pending Codex verification)",
+    "date": "2026-11-29"
   }
 ]

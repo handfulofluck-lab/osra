@@ -66,7 +66,7 @@ export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   title: string; body: string; metadata: Record<string, unknown>;
   createdAt: ISODate; acknowledged: boolean; }
 export interface ConsentRecord { id: UUID; childId: UUID; parentId: UUID;
-  method: "sms_plus"|"kba"|"face_match"|"credit_card"; jurisdiction: string;
+  method: "sms_plus"|"kba"|"face_match"|"credit_card"|"checkbox_attestation"; jurisdiction: string;
   grantedAt: ISODate; expiresAt?: ISODate; revokedAt?: ISODate; thirdPartySharing: boolean; }
 
 export * from "./world-class.js";

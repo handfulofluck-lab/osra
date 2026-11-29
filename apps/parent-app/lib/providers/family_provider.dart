@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
+import 'alerts_bulk_provider.dart';
 import 'auth_provider.dart';
 import 'social_provider.dart';
 import 'world_class_provider.dart';
@@ -377,7 +378,32 @@ int computeSocialNewSinceCount(Alert alert, AlertsSeenState seen) {
 }
 
 /// Computes how many unacknowledged alerts have not yet been viewed on `/alerts` (#936).
+///
+/// [clearedIds] are alerts this device has read or dismissed (epic #1305, work item 9); they come
+/// off the summary before the count, so the bell follows the parent's own marks as well as the
+/// server's. Passing nothing keeps the #936 behaviour byte for byte.
 int computeUnseenAlertCount(
+  UnacknowledgedAlertsSummary summary,
+  AlertsSeenState seen, {
+  Set<String> clearedIds = const {},
+}) {
+  if (clearedIds.isEmpty) return _unseenAlertCount(summary, seen);
+  final items = [
+    for (final alert in summary.items)
+      if (!clearedIds.contains(alert.id)) alert,
+  ];
+  final clearedOnPage = summary.items.length - items.length;
+  final total = summary.total - clearedOnPage;
+  return _unseenAlertCount(
+    UnacknowledgedAlertsSummary(
+      total: total < 0 ? 0 : total,
+      items: items,
+    ),
+    seen,
+  );
+}
+
+int _unseenAlertCount(
   UnacknowledgedAlertsSummary summary,
   AlertsSeenState seen,
 ) {
@@ -406,7 +432,17 @@ int computeUnseenAlertCount(
 final alertsBadgeCountProvider = Provider<AsyncValue<int>>((ref) {
   final summaryAsync = ref.watch(unacknowledgedAlertsProvider);
   final seen = ref.watch(alertsSeenProvider);
-  return summaryAsync.whenData((summary) => computeUnseenAlertCount(summary, seen));
+  final bulk = ref.watch(alertsBulkProvider);
+  return summaryAsync.whenData(
+    (summary) => computeUnseenAlertCount(
+      summary,
+      seen,
+      clearedIds: {
+        for (final alert in summary.items)
+          if (bulk.isCleared(alert)) alert.id,
+      },
+    ),
+  );
 });
 
 /// RuleSet for one child (`GET /v1/rules/:childId`).
@@ -574,8 +610,10 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   void invalidateFamily() => _ref.invalidate(familyProvider);
 
   @override
-  void invalidateSocialEvents(String childId) =>
-      _ref.invalidate(socialEventsProvider(childId));
+  void invalidateSocialEvents(String childId) {
+    _ref.invalidate(socialEventsProvider(childId));
+    _ref.invalidate(socialConcernProvider);
+  }
 
   @override
   void invalidateLocation(String childId) => _ref.invalidate(locationProvider(childId));

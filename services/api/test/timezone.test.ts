@@ -45,7 +45,7 @@ describe("family timezone source (ADR-0020)", () => {
       url: "/v1/auth/register",
       payload: { email: "parent@example.com", password: "correct-horse-battery", displayName: "A", familyName: "F", region: "OTHER", timezone: "Asia/Dubai", consents: SIGNUP_CONSENTS },
     });
-    expect(ok.statusCode).toBe(201);
+    expect(ok.statusCode).toBe(202);
     expect(familyCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({ timezone: "Asia/Dubai", timezoneSource: "device" }),
     });
@@ -57,7 +57,7 @@ describe("family timezone source (ADR-0020)", () => {
       url: "/v1/auth/register",
       payload: { email: "second@example.com", password: "correct-horse-battery", displayName: "C", familyName: "G", region: "OTHER", timezone: "Mars/Olympus_Mons", consents: SIGNUP_CONSENTS },
     });
-    expect(bad.statusCode).toBe(201);
+    expect(bad.statusCode).toBe(202);
     const createData = (familyCreate as unknown as { mock: { calls: Array<[{ data: Record<string, unknown> }]> } }).mock.calls.at(-1)?.[0]?.data ?? {};
     expect(createData.timezone).toBeUndefined();
     expect(createData.timezoneSource).toBeUndefined();

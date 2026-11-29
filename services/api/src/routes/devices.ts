@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
+import { requireVerifiedEmailWhenRequired } from "../middleware/requireVerifiedEmail.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -7,7 +8,9 @@ import { getRedis, getJson, setJson, setJsonNx } from "../redis.js";
 import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
+import { digitsSchema, normalizeDigits } from "../lib/digits.js";
 import { ackDeviceCommand, claimPendingCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, listDeviceCommands } from "../lib/deviceCommands.js";
+import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
@@ -97,7 +100,7 @@ const PairSchema = z.object({ childId: z.string().min(1) });
 // (`cleanDeviceText`), and a `model` or `osVersion` with nothing left is refused.
 const DeviceText = z.string().max(1000).transform(cleanDeviceText);
 const ClaimSchema = z.object({
-  code: z.string().regex(/^\d{6}$/),
+  code: digitsSchema(6),
   platform: PLATFORM,
   model: DeviceText.pipe(z.string().min(1)),
   osVersion: DeviceText.pipe(z.string().min(1)),
@@ -371,7 +374,7 @@ export async function deviceRoutes(app: FastifyInstance) {
    * Issue #138: a code is redeemed by the unauthenticated `/pair/claim` for a device JWT and a
    * per-device HMAC secret, so minting one is a `devices`-permission action (ADR-0014 amendment).
    */
-  app.post("/pair", { preHandler: [requireParent, requirePermission("devices")] }, async (req, reply) => {
+  app.post("/pair", { preHandler: [requireParent, requirePermission("devices"), requireVerifiedEmailWhenRequired] }, async (req, reply) => {
     const parsed = PairSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const user = req.user as AuthedUser;
@@ -452,9 +455,10 @@ export async function deviceRoutes(app: FastifyInstance) {
    */
   app.get("/pair/:code/claim", { preHandler: [requireParent, requirePermission("devices")] }, async (req, reply) => {
     const { code } = req.params as { code: string };
-    if (!/^\d{6}$/.test(code)) return reply.code(404).send({ error: "invalid_or_expired_code" });
+    const normalized = normalizeDigits(code);
+    if (normalized === null || !/^\d{6}$/.test(normalized)) return reply.code(404).send({ error: "invalid_or_expired_code" });
     const user = req.user as AuthedUser;
-    const { codeLive, familyId, claim } = await readClaimForCode(code);
+    const { codeLive, familyId, claim } = await readClaimForCode(normalized);
     if (familyId !== user.familyId || (!codeLive && !claim)) {
       return reply.code(404).send({ error: "invalid_or_expired_code" });
     }
@@ -473,7 +477,9 @@ export async function deviceRoutes(app: FastifyInstance) {
 
   /** Allow or Deny a pending claim: the parent's decision, from the screen that is showing the code. */
   for (const [action, decision] of [["approve", "approved"], ["deny", "denied"]] as const) {
-    app.post(`/pair/claims/:claimId/${action}`, { preHandler: [requireParent, requirePermission("devices")] }, async (req, reply) => {
+    // ADR-0051 §4: Allow needs verified mail on a required account; Deny (the safe direction) never does.
+    const decisionGuards = action === "approve" ? [requireParent, requirePermission("devices"), requireVerifiedEmailWhenRequired] : [requireParent, requirePermission("devices")];
+    app.post(`/pair/claims/:claimId/${action}`, { preHandler: decisionGuards }, async (req, reply) => {
       const { claimId } = req.params as { claimId: string };
       const user = req.user as AuthedUser;
       const current = await readClaim(claimId);
@@ -770,7 +776,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     // Phase 2b: the command is a durable row; the response carries its id so the parent app can
     // poll /commands/history for delivered / acked / failed instead of guessing.
-    const message = await enqueueDeviceCommand(id, parsed.data.command, parsed.data.payload ?? {}, { requestedBy: user.sub });
+    // C-04 (#1179): a client-sent `byName` is never trusted; attributed commands carry the server's own.
+    const byName = ATTRIBUTED_COMMANDS.has(parsed.data.command) ? await actingAdultName(req) : undefined;
+    const payload = withByName(parsed.data.payload ?? {}, byName);
+    const message = await enqueueDeviceCommand(id, parsed.data.command, payload, { requestedBy: user.sub });
     return { published: true, status: "pending", ...message };
   });
   /**

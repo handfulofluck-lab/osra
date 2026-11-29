@@ -25,6 +25,7 @@ import '../map/family_map_screen.dart'
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
+import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
 import 'alert_detail_p15.dart';
 import 'app_alert_presentation.dart';
@@ -565,11 +566,19 @@ class _SocialAlertDetailBodyState
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        Text(
-          senderLine,
-          key: const ValueKey('alertDetailCountSub'),
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: tokens.onSurfaceVariant),
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                senderLine,
+                key: const ValueKey('alertDetailCountSub'),
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: tokens.onSurfaceVariant),
+              ),
+            ),
+            if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+          ],
         ),
         if (countLatestLine != null) ...[
           const SizedBox(height: 2),

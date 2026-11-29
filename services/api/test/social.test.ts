@@ -486,6 +486,26 @@ describe("social routes", () => {
     await app.close();
   });
 
+  it("keeps an uncertain contact scannable and marks its event and alert", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { self_harm: 0.9 } }));
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "se-uncertain" });
+    prismaMock.alert.create.mockResolvedValue({ id: "a-uncertain" });
+
+    const res = await postScan(app, scanBody({ contact: "Best effort chat", contactUncertain: true }));
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ flagged: true });
+    expect(prismaMock.socialEvent.create.mock.calls[0][0].data).toMatchObject({
+      contact: "Best effort chat",
+      contactUncertain: true,
+    });
+    const alert = prismaMock.alert.create.mock.calls[0][0].data;
+    expect(alert.metadata).toMatchObject({ contactUncertain: true });
+    await app.close();
+  });
+
   it("a scan with no contact carries no contact param, so the app never renders a placeholder (Fable n4)", async () => {
     // The English body says "A contact"; the PARAM must not. If the producer filled the param with the
     // English placeholder, a parent reading Arabic would see an English sentence fragment inside it.
@@ -650,6 +670,20 @@ describe("social routes", () => {
     const res = await postScan(app, scanBody({ app: "discord" }));
     expect(res.statusCode).toBe(200);
     expect((prismaMock.alert.create.mock.calls[0][0] as { data: { category: string } }).data.category).toBe("gaming_chat");
+    await app.close();
+  });
+
+  it("stores a scan whose contact is null as an unknown contact instead of rejecting it (#1050)", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    vi.stubGlobal("fetch", aiOk({ flagged: true, severity: "warning", categories: { cyberbullying: 0.9 } }));
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockResolvedValue({ id: "a-1" });
+    const res = await postScan(app, scanBody({ contact: null }));
+    expect(res.statusCode).toBe(200);
+    // The capture must still reach the vault: before this fix a null contact failed schema validation and the
+    // whole message was dropped (no vault row, no alert, nothing for a parent to review).
+    const eventData = prismaMock.socialEvent.create.mock.calls[0][0] as { data: { contact: string } };
+    expect(eventData.data.contact).toBe("");
     await app.close();
   });
 
@@ -1039,6 +1073,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> = { ...initial };
       prismaMock.socialEventFeedback.findUnique.mockResolvedValue(initial);
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes('FOR UPDATE')) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row.verdict === verdict) return [];
         row = { ...row, verdict, lastChangedAt: values[7], changeCount: Number(row.changeCount) + 1 };
@@ -1073,6 +1109,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> | null = null;
       prismaMock.socialEventFeedback.findUnique.mockImplementation(async () => row);
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes('FOR UPDATE')) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row?.verdict === verdict) return [];
         row = row
@@ -1137,6 +1175,7 @@ describe("social routes", () => {
       prismaMock.socialEventFeedback.findUniqueOrThrow.mockImplementation(async ({ where }: { where: { socialEventId_parentId: { parentId: string } } }) => find(where.socialEventId_parentId.parentId));
       prismaMock.socialEventFeedback.findFirst.mockImplementation(async () => latest());
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        if (String(values[0]).includes('"Parent"') && String(values[0]).includes('FOR UPDATE')) return [{ id: values[1] }];
         const parentId = values[3] as string;
         const verdict = values[4] as string;
         const previous = find(parentId);
@@ -1233,7 +1272,7 @@ describe("social routes", () => {
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     const previewCipher = JSON.stringify(encryptForFamily("are you alone tonight?", VAULT_KEY));
     prismaMock.socialEvent.findMany.mockResolvedValue([
-      { id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", previewCipher, concernTypes: ["grooming"], createdAt: "2026-09-16T10:00:00Z",
+      { id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", contactUncertain: true, previewCipher, concernTypes: ["grooming"], createdAt: "2026-09-16T10:00:00Z",
         feedback: [
           { parentId: "parent-2", verdict: "not_concerning", parentName: "Parent Two", firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 },
           { parentId: "parent-1", verdict: "concerning", parentName: "Parent One", firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 },
@@ -1257,9 +1296,10 @@ describe("social routes", () => {
     );
     const item = res.json().items[0];
     expect(item.preview).toBe("are you alone tonight?");
-    expect(item).toMatchObject({ id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", concernTypes: ["grooming"] });
+    expect(item).toMatchObject({ id: "se-1", app: "whatsapp", contact: "c-1", severity: "critical", contactUncertain: true, concernTypes: ["grooming"] });
     expect(item.latestFeedback).toEqual({ verdict: "not_concerning", parentDisplayName: "Parent Two", firstVotedAt: "2026-09-16T10:01:00Z", lastChangedAt: "2026-09-16T10:03:00Z", changeCount: 2 });
     expect(item.ownFeedback).toEqual({ verdict: "concerning", parentDisplayName: "Parent One", firstVotedAt: "2026-09-16T10:00:00Z", lastChangedAt: "2026-09-16T10:02:00Z", changeCount: 0 });
+    expect(res.json().items[1].contactUncertain).toBe(false);
     expect(res.json().items[1].latestFeedback).toBeNull();
     expect(res.json().items[1].ownFeedback).toBeNull();
     await app.close();
