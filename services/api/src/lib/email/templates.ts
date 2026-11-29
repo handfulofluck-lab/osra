@@ -319,6 +319,17 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
   return { to, subject: "Delete your OSRA account · حذف حسابك في تطبيق أسرة", html, text };
 }
 
+function resolveValidTimeZone(tz: string | null | undefined): string {
+  const trimmed = tz?.trim();
+  if (!trimmed) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: trimmed });
+    return trimmed;
+  } catch {
+    return "UTC";
+  }
+}
+
 /**
  * #1305 Item 10: urgent bilingual SOS email sent to eligible family parents.
  * Callers must pass `location: null` for any guardian who does not hold `location` permission
@@ -329,6 +340,7 @@ export function sosAlertEmail(
   opts: {
     childName: string;
     triggeredAtIso: string;
+    timeZone?: string | null;
     location?: { lat: number; lng: number } | null;
     link: string;
   },
@@ -348,26 +360,64 @@ export function sosAlertEmail(
       }
     : "نداء استغاثة من طفلك";
 
+  const timeZone = resolveValidTimeZone(opts.timeZone);
+  const showZone = timeZone !== "UTC";
+  const parsedAt = new Date(opts.triggeredAtIso);
+  const triggeredAt = Number.isNaN(parsedAt.getTime()) ? new Date() : parsedAt;
+  const whenEn = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(triggeredAt);
+  const zoneEn = showZone ? ` (${timeZone})` : "";
+  const whenAr = new Intl.DateTimeFormat("ar-u-nu-latn", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(triggeredAt);
+  const zoneAr = showZone ? ` بتوقيت ${timeZone}` : "";
+
   const coords = opts.location ? `${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}` : null;
+  const mapUrl = opts.location
+    ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
+    : null;
+
   const enBody: TextPart[] = [
     name
       ? {
-          text: `${textName(name)} pressed the SOS button on OSRA at ${opts.triggeredAtIso}.`,
-          html: `${htmlName(name)} pressed the SOS button on OSRA at ${esc(opts.triggeredAtIso)}.`,
+          text: `${textName(name)} pressed the SOS button on OSRA at ${whenEn}${zoneEn}.`,
+          html: `${htmlName(name)} pressed the SOS button on OSRA at ${esc(whenEn + zoneEn)}.`,
         }
-      : `Your child pressed the SOS button on OSRA at ${opts.triggeredAtIso}.`,
-    ...(coords ? [`Last reported location: ${coords}.`] : []),
+      : `Your child pressed the SOS button on OSRA at ${whenEn}${zoneEn}.`,
+    ...(mapUrl && coords
+      ? [
+          {
+            text: `View location on map: ${mapUrl} (${coords})`,
+            html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">View location on map</a> (${esc(coords)})`,
+          },
+        ]
+      : []),
     "Open OSRA immediately to view the alert and dismiss it once you have checked in.",
   ];
   const arBody: TextPart[] = [
     name
       ? {
-          text: `ضغط ${textName(name)} على زر الاستغاثة في تطبيق أسرة عند الساعة ${opts.triggeredAtIso}.`,
-          html: `ضغط ${htmlName(name)} على زر الاستغاثة في تطبيق أسرة عند الساعة ${esc(opts.triggeredAtIso)}.`,
+          text: `ضغط ${textName(name)} على زر الاستغاثة في تطبيق أسرة يوم ${whenAr}${zoneAr}.`,
+          html: `ضغط ${htmlName(name)} على زر الاستغاثة في تطبيق أسرة يوم ${esc(whenAr + zoneAr)}.`,
         }
-      : `تم الضغط على زر الاستغاثة في تطبيق أسرة عند الساعة ${opts.triggeredAtIso}.`,
-    ...(coords ? [`آخر موقع مُبلغ عنه: ${coords}.`] : []),
-    "افتح تطبيق أسرة فورًا للاطلاع على التنبيه وإغلاقه بعد الاطمئنان.",
+      : `ضغط طفلك على زر الاستغاثة في تطبيق أسرة يوم ${whenAr}${zoneAr}.`,
+    ...(mapUrl && coords
+      ? [
+          {
+            text: `عرض الموقع على الخريطة: ${mapUrl} (\u2066${coords}\u2069)`,
+            html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">عرض الموقع على الخريطة</a> (<bdi>${esc(coords)}</bdi>)`,
+          },
+        ]
+      : []),
+    "افتح تطبيق أسرة فورًا لترى التنبيه، ثم أغلقه بعد الاطمئنان على طفلك.",
   ];
 
   const { html, text } = shell(
@@ -388,8 +438,8 @@ export function sosAlertEmail(
   return {
     to,
     subject: name
-      ? `OSRA SOS: ${textName(name)} needs help · نداء استغاثة من تطبيق أسرة`
-      : "OSRA SOS: your child needs help · نداء استغاثة من تطبيق أسرة",
+      ? `OSRA SOS: ${textName(name)} needs help · نداء استغاثة من ${textName(name)}`
+      : "OSRA SOS: your child needs help · نداء استغاثة من طفلك",
     html,
     text,
   };

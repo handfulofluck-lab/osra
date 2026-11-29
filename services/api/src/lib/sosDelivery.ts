@@ -156,26 +156,29 @@ export function nextSosReminderMetadata(
   };
 }
 
-function clipChildName(name: string | undefined): string {
+function clipChildName(name: string | undefined): string | null {
   const trimmed = (name ?? "").trim();
-  if (!trimmed) return "Your child";
+  if (!trimmed) return null;
   const pts = Array.from(trimmed);
   return pts.length > MAX_SMS_CHILD_NAME ? pts.slice(0, MAX_SMS_CHILD_NAME).join("") : pts.join("");
 }
 
-/** Concise transactional guardian SOS SMS body (bilingual, never includes coordinates unless permitted). */
+/** Concise transactional guardian SOS SMS body (bilingual on separate lines, map URL only when permitted). */
 export function buildSosSmsBody(opts: {
   childName?: string;
   location?: { lat: number; lng: number } | null;
 }): string {
-  const name = clipChildName(opts.childName);
-  const locEn = opts.location
-    ? ` Location: ${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}.`
-    : "";
-  const locAr = opts.location
-    ? ` الموقع: ${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}.`
-    : "";
-  return `OSRA SOS: ${name} pressed SOS.${locEn} Open OSRA now. | أسرة استغاثة: أرسل ${name} نداء استغاثة.${locAr} افتح تطبيق أسرة الآن.`;
+  const clipped = clipChildName(opts.childName);
+  const nameEn = clipped ?? "Your child";
+  const nameAr = clipped ? `\u2068${clipped}\u2069` : "طفلك";
+  const mapUrl = opts.location
+    ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
+    : null;
+  const locEn = mapUrl ? ` Location: ${mapUrl}` : "";
+  const locAr = mapUrl ? ` الموقع: ${mapUrl}` : "";
+  const en = `OSRA SOS: ${nameEn} needs help.${locEn} Open OSRA now.`;
+  const ar = `استغاثة من تطبيق أسرة: ضغط ${nameAr} على زر الاستغاثة.${locAr} افتح تطبيق أسرة الآن.`;
+  return `${en}\n${ar}`;
 }
 
 function canRecipientSeeLocation(parent: Pick<SosRecipientParent, "role" | "permissions">): boolean {
@@ -379,6 +382,11 @@ export async function dispatchSosOutOfBandChannels(
     if (!Array.isArray(parents) || parents.length === 0) return outcome;
     outcome.eligibleParents = parents.length;
 
+    const familyRow = (await prisma.family
+      .findUnique({ where: { id: familyId }, select: { timezone: true } })
+      .catch(() => null)) as { timezone?: string | null } | null;
+    const familyTimeZone = familyRow?.timezone ?? null;
+
     const alertLocation = readAlertLocation(alert.metadata);
     const triggeredAtIso =
       alert.createdAt instanceof Date
@@ -401,6 +409,7 @@ export async function dispatchSosOutOfBandChannels(
             const msg = sosAlertEmail(parent.email.trim(), {
               childName: childName ?? "",
               triggeredAtIso,
+              timeZone: familyTimeZone,
               location: scopedLocation,
               link: dashboardLink,
             });

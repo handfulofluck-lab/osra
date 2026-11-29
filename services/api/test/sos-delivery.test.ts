@@ -859,4 +859,55 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       nowSpy.mockRestore();
     }
   });
+
+  /**
+   * Mutant: emit raw ISO timestamps, bare unclickable coordinates, or inline `|` Arabic SMS ->
+   * UI/UX (7256344705) & Arabic Bureau (7256398890) regressions caught immediately.
+   */
+  it("formats SOS email in family timezone with clickable map links and exact Bureau EN/AR SMS/email copy", () => {
+    const email = sosAlertEmail("parent@example.invalid", {
+      childName: "Lina",
+      triggeredAtIso: "2026-11-29T13:05:12.000Z",
+      timeZone: "Asia/Dubai",
+      location: { lat: 25.11, lng: 55.2 },
+      link: "https://app.osratech.com/dashboard",
+    });
+
+    // Never prints raw ISO string; prints local Asia/Dubai time + zone in both EN and AR.
+    expect(email.text).not.toContain("2026-11-29T13:05:12.000Z");
+    expect(email.html).not.toContain("2026-11-29T13:05:12.000Z");
+    expect(email.text).toContain("(Asia/Dubai)");
+    expect(email.text).toContain("بتوقيت Asia/Dubai");
+    // Clickable Google Maps URL in HTML + text, with LRI/PDI isolated coordinates in Arabic fallback.
+    expect(email.html).toContain('href="https://maps.google.com/?q=25.11000,55.20000"');
+    expect(email.text).toContain("View location on map: https://maps.google.com/?q=25.11000,55.20000");
+    expect(email.text).toContain("عرض الموقع على الخريطة: https://maps.google.com/?q=25.11000,55.20000 (\u206625.11000, 55.20000\u2069)");
+    expect(email.text).toContain("افتح تطبيق أسرة فورًا لترى التنبيه، ثم أغلقه بعد الاطمئنان على طفلك.");
+    expect(email.subject).toContain("نداء استغاثة من \u2068Lina\u2069");
+
+    // Guardian without location permission gets zero map URL / coordinates.
+    const noLoc = sosAlertEmail("guardian@example.invalid", {
+      childName: "",
+      triggeredAtIso: "2026-11-29T13:05:12.000Z",
+      timeZone: "UTC",
+      location: null,
+      link: "https://app.osratech.com/dashboard",
+    });
+    expect(noLoc.text).not.toContain("maps.google.com");
+    expect(noLoc.text).not.toContain("(UTC)");
+    expect(noLoc.subject).toBe("OSRA SOS: your child needs help · نداء استغاثة من طفلك");
+
+    // SMS separates EN and AR with newline, uses map link, and uses Arabic fallback when name missing.
+    const smsWithLoc = buildSosSmsBody({ childName: "Lina", location: { lat: 25.11, lng: 55.2 } });
+    const [smsEn, smsAr] = smsWithLoc.split("\n");
+    expect(smsEn).toBe("OSRA SOS: Lina needs help. Location: https://maps.google.com/?q=25.11000,55.20000 Open OSRA now.");
+    expect(smsAr).toBe(
+      "استغاثة من تطبيق أسرة: ضغط \u2068Lina\u2069 على زر الاستغاثة. الموقع: https://maps.google.com/?q=25.11000,55.20000 افتح تطبيق أسرة الآن.",
+    );
+
+    const smsNoName = buildSosSmsBody({ childName: "   ", location: null });
+    expect(smsNoName).toBe(
+      "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من تطبيق أسرة: ضغط طفلك على زر الاستغاثة. افتح تطبيق أسرة الآن.",
+    );
+  });
 });
