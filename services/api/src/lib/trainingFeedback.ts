@@ -102,6 +102,8 @@ export interface SyncTrainingFeedbackInput {
   severity: string | null;
   childBirthYear?: number | null;
   familyRegion?: string | null;
+  /** Reset `exportedBatchId` to `null` when updating an existing row (true on verdict changes, false on unchanged re-submits). */
+  resetExportedBatch?: boolean;
   now?: Date;
 }
 
@@ -174,6 +176,22 @@ export async function syncTrainingFeedbackSample(
 
   const messageCipher = encryptSnippet(decision.text);
   const id = randomUUID();
+  const updateData: {
+    verdict: "concerning" | "not_concerning";
+    messageCipher: string;
+    consentTextVersion: string;
+    updatedAt: Date;
+    exportedBatchId?: null;
+  } = {
+    verdict: input.verdict,
+    messageCipher,
+    consentTextVersion: decision.consentTextVersion,
+    updatedAt: now,
+  };
+  if (input.resetExportedBatch !== false) {
+    // A revised verdict becomes a new unexported vote for the next training batch.
+    updateData.exportedBatchId = null;
+  }
   const row = await client.trainingFeedbackSample.upsert({
     where: {
       socialEventId_parentId: { socialEventId: input.socialEventId, parentId: input.parentId },
@@ -200,14 +218,7 @@ export async function syncTrainingFeedbackSample(
       updatedAt: now,
       exportedBatchId: null,
     },
-    update: {
-      verdict: input.verdict,
-      messageCipher,
-      consentTextVersion: decision.consentTextVersion,
-      updatedAt: now,
-      // A revised verdict becomes a new unexported vote for the next training batch.
-      exportedBatchId: null,
-    },
+    update: updateData,
   });
   return { stored: true, id: row?.id ?? id };
 }

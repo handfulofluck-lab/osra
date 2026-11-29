@@ -504,24 +504,25 @@ export async function socialRoutes(app: FastifyInstance) {
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
     const existing = await prisma.socialEventFeedback.findUnique({ where });
-    if (existing?.verdict === parsed.data.verdict) {
-      return { feedback: feedbackView(existing), latestFeedback: await latestFeedback(event.id) };
-    }
-    const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true, familyId: true } });
-    const parentName = parent?.displayName ?? "";
-    const created = await writeSocialEventFeedback({
-      socialEventId: event.id,
-      parentId,
-      parentName,
-      verdict: parsed.data.verdict,
-      modelVersion: event.modelVersion,
-      lang: event.lang,
-      topCategory: event.topCategory,
-      topScore: event.topScore,
-      cutoff: event.cutoff,
-      path: event.path,
-      severity: event.severity,
-    });
+    const verdictUnchanged = existing?.verdict === parsed.data.verdict;
+    const parent = verdictUnchanged
+      ? null
+      : await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true, familyId: true } });
+    const feedbackRow = verdictUnchanged
+      ? existing!
+      : await writeSocialEventFeedback({
+          socialEventId: event.id,
+          parentId,
+          parentName: parent?.displayName ?? "",
+          verdict: parsed.data.verdict,
+          modelVersion: event.modelVersion,
+          lang: event.lang,
+          topCategory: event.topCategory,
+          topScore: event.topScore,
+          cutoff: event.cutoff,
+          path: event.path,
+          severity: event.severity,
+        });
     const childId = event.childId ?? event.child?.id;
     const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
     if (childId && familyId && event.previewCipher) {
@@ -542,9 +543,10 @@ export async function socialRoutes(app: FastifyInstance) {
         path: event.path,
         severity: event.severity,
         childBirthYear: event.child?.birthYear,
+        resetExportedBatch: !verdictUnchanged,
       });
     }
-    return { feedback: feedbackView(created), latestFeedback: await latestFeedback(event.id) };
+    return { feedback: feedbackView(feedbackRow), latestFeedback: await latestFeedback(event.id) };
   });
 
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {

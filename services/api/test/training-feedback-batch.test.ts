@@ -249,6 +249,85 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     });
   });
 
+  it("syncs an encrypted TrainingFeedbackSample on an unchanged-verdict POST after consent becomes eligible without rewriting SocialEventFeedback or bumping changeCount", async () => {
+    // Mutant: return early on existing.verdict === parsed.data.verdict before syncTrainingFeedbackSample,
+    // or call writeSocialEventFeedback on an unchanged vote (bumping changeCount),
+    // or reset exportedBatchId to null on an unchanged-verdict update.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    const token = app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent" });
+    const event = {
+      id: "event-1",
+      childId: "child-1",
+      app: "com.whatsapp",
+      previewCipher: encryptSnippet("late-consent recovery message"),
+      concernTypes: ["cyberbullying"],
+      severity: "high",
+      modelVersion: "v9b",
+      lang: "en",
+      topCategory: "cyberbullying",
+      topScore: 0.92,
+      cutoff: 0.5,
+      path: "own",
+      child: { id: "child-1", familyId: "fam-1", birthYear: 2011 },
+    };
+    const existingVote = {
+      id: "fb-1",
+      socialEventId: "event-1",
+      parentId: "parent-1",
+      verdict: "concerning",
+      parentName: "Karim",
+      firstVotedAt: new Date("2026-11-28T00:00:00Z"),
+      lastChangedAt: new Date("2026-11-28T00:00:00Z"),
+      changeCount: 0,
+    };
+
+    prismaMock.socialEvent.findUnique.mockResolvedValue(event);
+    prismaMock.socialEventFeedback.findUnique.mockResolvedValue(existingVote);
+    prismaMock.socialEventFeedback.findFirst.mockResolvedValue(existingVote);
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1",
+      role: "owner",
+      permissions: ["social"],
+      displayName: "Karim",
+      familyId: "fam-1",
+    });
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
+      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
+    ]);
+    prismaMock.family.findUnique.mockResolvedValue({ region: "UAE" });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cr-1",
+      childId: "child-1",
+      parentId: "parent-1",
+      method: "checkbox_attestation",
+      jurisdiction: "UAE",
+      grantedAt: new Date(),
+      expiresAt: null,
+      revokedAt: null,
+      thirdPartySharing: false,
+    });
+    prismaMock.trainingFeedbackSample.upsert.mockResolvedValue({ id: "tfs-recovered" });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/social/events/event-1/feedback",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { verdict: "concerning" },
+    });
+    expect(res.statusCode).toBe(200);
+    // Ordinary feedback row is NOT rewritten and changeCount stays unchanged (0).
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(res.json().feedback.changeCount).toBe(0);
+    // Encrypted training sample IS created on consent-after-vote recovery.
+    expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
+    const upsertArg = prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0];
+    expect(upsertArg.create.verdict).toBe("concerning");
+    expect(upsertArg.create.messageCipher).not.toContain("late-consent recovery message");
+    expect(upsertArg.create.exportedBatchId).toBeNull();
+    // An unchanged re-submit does NOT reset an already-exported sample's exportedBatchId.
+    expect(upsertArg.update).not.toHaveProperty("exportedBatchId");
+  });
+
   it("never stores a TrainingFeedbackSample when ai_improvement consent is absent or child is US under-13", async () => {
     // Mutant: skip consent check or US under-13 check in syncTrainingFeedbackSample.
     prismaMock.parentConsentEvent.findMany.mockResolvedValue([]);
