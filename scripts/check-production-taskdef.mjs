@@ -134,6 +134,13 @@ const OPTIONAL = {
   PRIVACY_LOG_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 90 ? null : "server logs are kept 90 days at most (privacy policy section 11); 1 to 90"),
   PRIVACY_BACKUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 14 ? null : "backups expire after 14 days at most (privacy policy section 11); 1 to 14"),
   ROLLUP_RETENTION_DAYS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 90 && Number(v) <= 365 ? null : 'daily totals are kept 365 days at most (privacy policy); 90 to 365'),
+  // #1305 items 10 & 13: SOS multi-channel delivery & shared SMS seam.
+  APNS_CRITICAL_ALERTS_ENABLED: (v) => (['true', 'false'].includes(v) ? null : 'must be "true" or "false" (#1305 item 10)'),
+  SMS_PROVIDER: (v) => (['disabled', 'sns'].includes(v) ? null : 'must be "disabled" or "sns" (#1305 items 10/13)'),
+  SOS_SMS_HOURLY_CAP_PER_FAMILY: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 50 ? null : 'per-family hourly SOS SMS cap: a whole number 1 to 50 (#1305 item 10)'),
+  SOS_REMINDER_INTERVAL_SECONDS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 30 && Number(v) <= 600 ? null : 'SOS reminder cadence: a whole number 30 to 600 seconds (#1305 item 10)'),
+  SOS_REMINDER_MAX_WINDOW_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 180 ? null : 'SOS reminder max window: a whole number 5 to 180 minutes (#1305 item 10)'),
+  SOS_REMINDER_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'SOS reminder max attempts: a whole number 1 to 30 (#1305 item 10)'),
 };
 
 const KNOWN = new Set([
@@ -444,6 +451,12 @@ function selftest() {
     ['push-per-message switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE', 'false'), 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
+    ['SOS critical alerts flag invalid', (t) => setEnv(t, 'APNS_CRITICAL_ALERTS_ENABLED', 'yes'), 'APNS_CRITICAL_ALERTS_ENABLED: must be "true" or "false"'],
+    ['SMS provider unknown', (t) => setEnv(t, 'SMS_PROVIDER', 'twilio'), 'SMS_PROVIDER: must be "disabled" or "sns"'],
+    ['SOS SMS hourly cap out of range', (t) => setEnv(t, 'SOS_SMS_HOURLY_CAP_PER_FAMILY', '999'), 'SOS_SMS_HOURLY_CAP_PER_FAMILY: per-family hourly SOS SMS cap'],
+    ['SOS reminder interval out of range', (t) => setEnv(t, 'SOS_REMINDER_INTERVAL_SECONDS', '5'), 'SOS_REMINDER_INTERVAL_SECONDS: SOS reminder cadence'],
+    ['SOS reminder window out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_WINDOW_MINUTES', '500'), 'SOS_REMINDER_MAX_WINDOW_MINUTES: SOS reminder max window'],
+    ['SOS reminder attempts out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_ATTEMPTS', '0'), 'SOS_REMINDER_MAX_ATTEMPTS: SOS reminder max attempts'],
   ];
 
   let failed = 0;
