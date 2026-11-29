@@ -21,6 +21,8 @@ data class SocialScanDto(
     val text: String,
     /** screen | notification (plan 2.6). */
     val source: String = "screen",
+    /** True when chat identity was uncertain; the message is still scanned, never context-joined. */
+    val contactUncertain: Boolean = false,
 )
 
 /** One signed flush. The envelope names the device before the API validates each item. */

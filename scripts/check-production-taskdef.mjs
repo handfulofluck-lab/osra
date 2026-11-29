@@ -98,6 +98,10 @@ const FORBIDDEN = {
   // #830: the site-name history is off until the privacy notice (#649) and the Play data-safety form are
   // live. Turning it on means removing this line in its own reviewed change, with that evidence.
   SITE_NAMES_ENABLED: 'site names stay off until the privacy notice and the Play form are live (Karim, 2026-11-16)',
+  // #1305 F1: ADR-0043 box 2 (the AI-training opt-in at sign-up) is parked by counsel's amendment (A2/A8) until
+  // its evidence exists, so production serves box 1 only. Offering it there means removing this line in its own
+  // reviewed change, with that evidence; staging may set it to test the flow.
+  CONSENT_AI_IMPROVEMENT_VISIBLE: 'the AI-training opt-in stays parked in production until counsel clears it (ADR-0043 A2/A8, #1305)',
   // #1061: staging-only test switch. With it on, every flagged message pushes immediately instead of being
   // folded into the 10-minute window, which is how a parent is meant to be spared a push per message.
   // #1319 Task 6: lets a staging QA parent mark their own address verified without a mailbox (ADR-0051).
@@ -425,6 +429,7 @@ function selftest() {
     ['public scorer address', (t) => setEnv(t, 'AI_ENGINE_URL', 'https://api.example.com'), 'AI_ENGINE_URL: must be the private'],
     ...['OSRA_OWN_MODEL_REGION', 'OSRA_STAGING_AI_ALL_CHILDREN', 'OSRA_STAGING_AI_FAMILY_DAILY_CAP', 'OSRA_STAGING_AI_GLOBAL_DAILY_CAP']
       .map((name) => [`consented staging setting ${name} forbidden in production`, (t) => setEnv(t, name, '0'), `${name}: not allowed`]),
+    ['AI-training opt-in switch even when off', (t) => setEnv(t, 'CONSENT_AI_IMPROVEMENT_VISIBLE', 'false'), 'CONSENT_AI_IMPROVEMENT_VISIBLE: not allowed'],
     ['staging QA switch even when disabled', (t) => setEnv(t, 'OSRA_STAGING_QA_ANALYZER_ENABLED', '0'), 'OSRA_STAGING_QA_ANALYZER_ENABLED: not allowed'],
     ['staging QA Android sources', (t) => setEnv(t, 'OSRA_STAGING_QA_ANDROID_SOURCES', '1'), 'OSRA_STAGING_QA_ANDROID_SOURCES: not allowed'],
     ['staging QA provider selection', (t) => setEnv(t, 'OSRA_STAGING_QA_ENGINE', 'both'), 'OSRA_STAGING_QA_ENGINE: not allowed'],

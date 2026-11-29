@@ -15,9 +15,14 @@ import 'rules_behind_banner.dart';
 import 'rules_editor_screen.dart' show formatTime, parseTime, walletSuggestions;
 
 /// Build-time switch for the P-11 Bedtime & school redesign (#1179).
-/// Defaults to `false` so the legacy `RulesEditorScreen` remains the fallback
-/// unless `--dart-define=OSRA_UX_P11=true` or a test overrides [p11BedtimeEnabledProvider].
-const bool kP11BedtimeDefault = bool.fromEnvironment('OSRA_UX_P11', defaultValue: false);
+/// Falls back to `OSRA_UX_FINAL` so test/store builds (`--dart-define=OSRA_UX_FINAL=true`)
+/// enable P-11 without a separate flag; defaults to `false` otherwise so the legacy
+/// `RulesEditorScreen` remains the fallback unless `--dart-define=OSRA_UX_P11=true` or
+/// a test overrides [p11BedtimeEnabledProvider].
+const bool kP11BedtimeDefault = bool.fromEnvironment(
+  'OSRA_UX_P11',
+  defaultValue: bool.fromEnvironment('OSRA_UX_FINAL', defaultValue: false),
+);
 
 /// Feature switch for P-11 Bedtime & school (#1179).
 final p11BedtimeEnabledProvider = Provider<bool>((ref) => kP11BedtimeDefault);

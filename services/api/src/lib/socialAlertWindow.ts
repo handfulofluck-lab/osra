@@ -163,11 +163,16 @@ function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
  * prevents cross-child correlation across keys, and an empty/missing contact maps to a dedicated
  * unknown sentinel bucket so unknown-contact bursts coalesce without colliding with named contacts.
  */
-export function socialContactKey(childId: string, contact: string, env: NodeJS.ProcessEnv = process.env): string {
+export function socialContactKey(
+  childId: string,
+  contact: string,
+  env: NodeJS.ProcessEnv = process.env,
+  contactUncertain = false,
+): string {
   const normalized = contact.trim().toLowerCase();
   const token = normalized.length > 0 ? normalized : "\u0000unknown";
   return createHmac("sha256", getContactKeySalt(env))
-    .update(`${childId}\u0000${token}`)
+    .update(`${childId}\u0000${token}${contactUncertain ? "\u0000uncertain" : ""}`)
     .digest("hex")
     .slice(0, 32);
 }
@@ -178,9 +183,10 @@ export function socialAlertThrottleKey(
   appName: string,
   contact: string,
   env: NodeJS.ProcessEnv = process.env,
+  contactUncertain = false,
 ): string {
   const app = appName.trim().toLowerCase();
-  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env)}`;
+  return `social:alert:${childId}:${app}:${socialContactKey(childId, contact, env, contactUncertain)}`;
 }
 
 /** Per-window deferred observation queue key bound to the originating claimId (#1029, Codex 7119167276). */
@@ -427,6 +433,8 @@ export interface RecordFlaggedSocialAlertInput {
   category: "social_concern" | "gaming_chat";
   severity: SocialSeverity;
   concernTypes: string[];
+  /** Separate uncertain chats from the certain contact's alert window; scanning still proceeds. */
+  contactUncertain?: boolean;
   attribution?: Record<string, unknown>;
   now?: Date;
   /** Optional override for how long a concurrent replica polls `__pending__` before deferring via Redis. */
@@ -732,8 +740,8 @@ export async function recordFlaggedSocialAlert(
 ): Promise<RecordFlaggedSocialAlertResult> {
   const { childId, familyId, sourceEventId, childName, deviceId, appName, category, severity, concernTypes, attribution } = input;
   const contact = input.contact.trim();
-  const contactKey = socialContactKey(childId, contact);
-  const throttleKey = socialAlertThrottleKey(childId, appName, contact);
+  const contactKey = socialContactKey(childId, contact, process.env, input.contactUncertain === true);
+  const throttleKey = socialAlertThrottleKey(childId, appName, contact, process.env, input.contactUncertain === true);
   const pushEvery = pushEveryMessageEnabled();
   const waitBudgetMs =
     typeof input.pendingWaitMs === "number" && Number.isFinite(input.pendingWaitMs) && input.pendingWaitMs >= 0
@@ -796,6 +804,7 @@ export async function recordFlaggedSocialAlert(
               app: appName,
               contact,
               contactKey,
+              ...(input.contactUncertain === true && { contactUncertain: true }),
               windowClaimId: claimId,
               concernTypes,
               flaggedCount: 1,

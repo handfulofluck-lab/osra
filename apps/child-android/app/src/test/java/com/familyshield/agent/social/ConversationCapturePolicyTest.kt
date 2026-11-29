@@ -193,4 +193,45 @@ class ConversationCapturePolicyTest {
         assertEquals(listOf("first", "second", "third"), conversation?.messages)
         assertTrue(conversation?.messages?.isNotEmpty() == true)
     }
+
+    private fun measuredBubble(text: String, rowKey: String, outgoing: Boolean): List<ConversationCapturePolicy.VisibleNode> = buildList {
+        add(bubble(text).copy(conversationRowKey = rowKey))
+        add(node("18:42", "com.whatsapp:id/date").copy(conversationRowKey = rowKey))
+        if (outgoing) {
+            add(node(null, "com.whatsapp:id/status", "android.widget.ImageView").copy(conversationRowKey = rowKey))
+        }
+    }
+
+    @Test
+    fun `measured status and date ancestry assigns both directions without geometry`() {
+        val nodes = listOf(header(), row()) +
+            measuredBubble("received", "row-in", outgoing = false) +
+            measuredBubble("sent", "row-out", outgoing = true)
+
+        val parsed = ConversationCapturePolicy.parse(nodes)
+
+        assertEquals(listOf("received", "sent"), parsed?.messages)
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
+    }
+
+    @Test
+    fun `partial rows keep scoring but have no staged direction`() {
+        val nodes = listOf(header(), row()) + bubble("unverified").let { listOf(it) }
+
+        val parsed = ConversationCapturePolicy.parse(nodes)
+
+        assertEquals(listOf("unverified"), parsed?.messages)
+        assertEquals(listOf(null), parsed?.directions)
+    }
+
+    @Test
+    fun `seen tracker preserves measured direction and suppresses redraw`() {
+        val nodes = listOf(header(), row()) + measuredBubble("sent once", "row-out", outgoing = true)
+        val tracker = ConversationCapturePolicy.SeenTracker()
+
+        val first = tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!)
+
+        assertEquals(listOf(Direction.OUTBOUND), first.map { it.direction })
+        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
+    }
 }
