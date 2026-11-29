@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { recordFlaggedSocialAlert } from "../lib/socialAlertWindow.js";
 import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
-import { deleteTrainingFeedbackForVote, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
+import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
@@ -553,6 +553,7 @@ export async function socialRoutes(app: FastifyInstance) {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: { id: string } }).socialEvent;
     await prisma.$transaction(async (tx) => {
+      if (!(await lockTrainingParent(parentId, tx))) throw new Error("parent_not_found");
       await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
       await deleteTrainingFeedbackForVote(event.id, parentId, tx);
     });

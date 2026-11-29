@@ -5,7 +5,7 @@ import { prisma } from "../db.js";
 import { requireParent } from "../middleware/requireFamily.js";
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
-import { TRAINING_CONSENT_PURPOSE, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
+import { TRAINING_CONSENT_PURPOSE, lockTrainingParent, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { consentCopyFor } from "../lib/consentCopy.js";
 import {
@@ -153,6 +153,7 @@ export async function meRoutes(app: FastifyInstance) {
     const { recorded } =
       purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn"
         ? await prisma.$transaction(async (tx) => {
+            if (!(await lockTrainingParent(user.sub, tx))) throw new Error("parent_not_found");
             const res = await recordConsent(
               user.sub,
               { purpose, ...parsed.data },

@@ -5,8 +5,11 @@
   `GET /v1/consent-copy` serves a second, optional box with the legal pack's English text and its own hash;
   sign-up with `aiImprovement: true` writes a second `ParentConsentEvent` row (`ai_improvement`, `granted`,
   `app_signup`) in the same transaction as the account; `PUT /v1/me/consents/ai_improvement` records a grant or a
-  withdrawal; `GET /v1/me/consents` lists the parent's current choice. With the switch off, nothing changes and
-  the purpose is still refused by name. `aiImprovement` false or absent never writes a row.
+  withdrawal; `GET /v1/me/consents` lists the parent's current choice. With the switch off, new grants are
+  still refused by name, but an existing grant can always be withdrawn and immediately purges that parent's
+  training samples. `aiImprovement` false or absent never writes a row.
+- Sync, vote withdrawal and AI-consent withdrawal serialize on the same parent row lock; sync re-reads consent
+  after locking so an in-flight write cannot recreate a sample after withdrawal.
 - Box 2 has no Arabic text yet (the Arabic Language Bureau has not issued it): an Arabic request is served the
   English box, labelled `locale: "en"`, and the row records `en` with the English hash.
 - `CONSENT_TEXT_VERSION` stays `signup-v1`: box 1's words did not change, and bumping it would send every

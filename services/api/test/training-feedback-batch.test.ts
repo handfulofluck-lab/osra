@@ -333,7 +333,9 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     });
     expect(res.statusCode).toBe(200);
     // Ordinary feedback row is NOT rewritten and changeCount stays unchanged (0).
-    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(
+      prismaMock.$queryRaw.mock.calls.filter(([query]) => String(query).includes("SocialEventFeedback")),
+    ).toHaveLength(0);
     expect(res.json().feedback.changeCount).toBe(0);
     // Encrypted training sample IS created on consent-after-vote recovery.
     expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
@@ -457,7 +459,9 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     });
     expect(retryRes.statusCode).toBe(200);
     // Ordinary feedback row is NOT rewritten and changeCount stays 1.
-    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(
+      prismaMock.$queryRaw.mock.calls.filter(([query]) => String(query).includes("SocialEventFeedback")),
+    ).toHaveLength(0);
     expect(retryRes.json().feedback.changeCount).toBe(1);
     // Training row IS updated to B and stale exportedBatchId IS cleared to null.
     expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
@@ -482,7 +486,9 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       payload: { verdict: "not_concerning" },
     });
     expect(reconfirmRes.statusCode).toBe(200);
-    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(
+      prismaMock.$queryRaw.mock.calls.filter(([query]) => String(query).includes("SocialEventFeedback")),
+    ).toHaveLength(0);
     expect(reconfirmRes.json().feedback.changeCount).toBe(1);
     expect(prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0].update).not.toHaveProperty("exportedBatchId");
     expect(persistedSample.exportedBatchId).toBe("batch-2026-11");
