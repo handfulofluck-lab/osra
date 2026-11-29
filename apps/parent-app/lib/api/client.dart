@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'client_identity.dart';
+
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
 ///
 /// These routes authenticate with a credential in the request (a password, a
@@ -64,7 +66,7 @@ bool shouldRefreshOn401(RequestOptions options, [Response<dynamic>? response]) {
 
 class ApiClient {
   static const _base = String.fromEnvironment('API_BASE', defaultValue: '');
-  final _dio = Dio(BaseOptions(baseUrl: _base));
+  final _dio = createParentDio(_base);
   final _storage = const FlutterSecureStorage();
   Future<String?>? _refreshFuture;
 
