@@ -1580,5 +1580,93 @@
         "type": "String"
       }
     }
+  },
+  "insightsLimitRingsTitle": "حدود اليوم",
+  "insightsDailyBudgetLabel": "الحد اليومي",
+  "insightsNoDailyLimit": "بلا حد يومي",
+  "insightsBonusIncluded": "+{minutes} دقيقة إضافية",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} / {limit} دقيقة",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsRingOverLimit": "تجاوز بـ {minutes} دقيقة",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsRingLeft": "المتبقي {minutes} دقيقة",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "الوقت حسب الفئة",
+  "insightsAllCategories": "الكل",
+  "insightsCategorySocial": "التواصل الاجتماعي",
+  "insightsCategoryVideo": "الفيديو والصوت",
+  "insightsCategoryGames": "الألعاب",
+  "insightsCategoryBrowsing": "التصفّح",
+  "insightsCategoryLearning": "التعلّم",
+  "insightsCategoryCommunication": "المراسلة",
+  "insightsCategoryOther": "أخرى",
+  "insightsAppsTitle": "التطبيقات",
+  "insightsSortTime": "حسب الوقت",
+  "insightsSortCategory": "حسب الفئة",
+  "insightsTrendTitle": "الاتجاه اليومي",
+  "insightsTrendLimitLine": "الحد اليومي",
+  "insightsTrendPeakAndAvg": "الذروة {peak} دقيقة · المتوسط {avg} دقيقة/يوم",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineTitle": "الخط الزمني للنشاط",
+  "insightsTimelineEmpty": "لا يوجد نشاط حديث في هذه الفترة",
+  "insightsTimelineShowAll": "عرض الكل ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "عرض أقل",
+  "insightsTimelineBlockedSite": "موقع محظور",
+  "insightsTimelineVisitedSite": "موقع تمت زيارته",
+  "insightsTimelineSocialConcern": "تنبيه اجتماعي",
+  "insightsTimelineCall": "مكالمة هاتفية",
+  "insightsTimelineSms": "رسالة نصية",
+  "insightsTimelineLocked": "الجهاز مقفل",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
   }
 }

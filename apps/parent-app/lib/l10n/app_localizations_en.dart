@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3405,7 +3406,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -3762,7 +3766,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor kept $app blocked$timeSuffix';
   }
 
@@ -4326,5 +4333,118 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String locationP13RadiusMeters(String meters) {
     return '$meters m radius';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'Today\'s limits';
+
+  @override
+  String get insightsDailyBudgetLabel => 'Daily budget';
+
+  @override
+  String get insightsNoDailyLimit => 'No daily limit';
+
+  @override
+  String insightsBonusIncluded(int minutes) {
+    return '+$minutes min bonus';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(int used, int limit) {
+    return '$used / $limit min';
+  }
+
+  @override
+  String insightsRingOverLimit(int minutes) {
+    return 'Over by $minutes min';
+  }
+
+  @override
+  String insightsRingLeft(int minutes) {
+    return '$minutes min left';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'Time by category';
+
+  @override
+  String get insightsAllCategories => 'All';
+
+  @override
+  String get insightsCategorySocial => 'Social';
+
+  @override
+  String get insightsCategoryVideo => 'Video & audio';
+
+  @override
+  String get insightsCategoryGames => 'Games';
+
+  @override
+  String get insightsCategoryBrowsing => 'Browsing';
+
+  @override
+  String get insightsCategoryLearning => 'Learning';
+
+  @override
+  String get insightsCategoryCommunication => 'Messaging';
+
+  @override
+  String get insightsCategoryOther => 'Other';
+
+  @override
+  String get insightsAppsTitle => 'Apps';
+
+  @override
+  String get insightsSortTime => 'By time';
+
+  @override
+  String get insightsSortCategory => 'By category';
+
+  @override
+  String get insightsTrendTitle => 'Daily trend';
+
+  @override
+  String get insightsTrendLimitLine => 'Daily limit';
+
+  @override
+  String insightsTrendPeakAndAvg(int peak, int avg) {
+    return 'Peak $peak min · avg $avg min/day';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'Activity timeline';
+
+  @override
+  String get insightsTimelineEmpty => 'No recent activity in this period';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'Show less';
+
+  @override
+  String get insightsTimelineBlockedSite => 'Blocked site';
+
+  @override
+  String get insightsTimelineVisitedSite => 'Visited site';
+
+  @override
+  String get insightsTimelineSocialConcern => 'Social alert';
+
+  @override
+  String get insightsTimelineCall => 'Phone call';
+
+  @override
+  String get insightsTimelineSms => 'Text message';
+
+  @override
+  String get insightsTimelineLocked => 'Device locked';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
   }
 }

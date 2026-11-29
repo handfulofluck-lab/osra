@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3600,7 +3601,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -3997,7 +4001,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return 'بقي $app محظورًا بقرار من $actor$timeSuffix';
   }
 
@@ -4599,5 +4606,118 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String locationP13RadiusMeters(String meters) {
     return 'نطاق $meters م';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'حدود اليوم';
+
+  @override
+  String get insightsDailyBudgetLabel => 'الحد اليومي';
+
+  @override
+  String get insightsNoDailyLimit => 'بلا حد يومي';
+
+  @override
+  String insightsBonusIncluded(int minutes) {
+    return '+$minutes دقيقة إضافية';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(int used, int limit) {
+    return '$used / $limit دقيقة';
+  }
+
+  @override
+  String insightsRingOverLimit(int minutes) {
+    return 'تجاوز بـ $minutes دقيقة';
+  }
+
+  @override
+  String insightsRingLeft(int minutes) {
+    return 'المتبقي $minutes دقيقة';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'الوقت حسب الفئة';
+
+  @override
+  String get insightsAllCategories => 'الكل';
+
+  @override
+  String get insightsCategorySocial => 'التواصل الاجتماعي';
+
+  @override
+  String get insightsCategoryVideo => 'الفيديو والصوت';
+
+  @override
+  String get insightsCategoryGames => 'الألعاب';
+
+  @override
+  String get insightsCategoryBrowsing => 'التصفّح';
+
+  @override
+  String get insightsCategoryLearning => 'التعلّم';
+
+  @override
+  String get insightsCategoryCommunication => 'المراسلة';
+
+  @override
+  String get insightsCategoryOther => 'أخرى';
+
+  @override
+  String get insightsAppsTitle => 'التطبيقات';
+
+  @override
+  String get insightsSortTime => 'حسب الوقت';
+
+  @override
+  String get insightsSortCategory => 'حسب الفئة';
+
+  @override
+  String get insightsTrendTitle => 'الاتجاه اليومي';
+
+  @override
+  String get insightsTrendLimitLine => 'الحد اليومي';
+
+  @override
+  String insightsTrendPeakAndAvg(int peak, int avg) {
+    return 'الذروة $peak دقيقة · المتوسط $avg دقيقة/يوم';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'الخط الزمني للنشاط';
+
+  @override
+  String get insightsTimelineEmpty => 'لا يوجد نشاط حديث في هذه الفترة';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'عرض الكل ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'عرض أقل';
+
+  @override
+  String get insightsTimelineBlockedSite => 'موقع محظور';
+
+  @override
+  String get insightsTimelineVisitedSite => 'موقع تمت زيارته';
+
+  @override
+  String get insightsTimelineSocialConcern => 'تنبيه اجتماعي';
+
+  @override
+  String get insightsTimelineCall => 'مكالمة هاتفية';
+
+  @override
+  String get insightsTimelineSms => 'رسالة نصية';
+
+  @override
+  String get insightsTimelineLocked => 'الجهاز مقفل';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
   }
 }

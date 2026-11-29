@@ -63,7 +63,7 @@ import 'app_localizations_en.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -86,16 +86,16 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('ar'),
-    Locale('en')
+    Locale('en'),
   ];
 
   /// No description provided for @appName.
@@ -5671,7 +5671,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device} restarted {when} and was back {minutes, plural, =0{in less than a minute} =1{after 1 minute} other{after {minutes} minutes}}.'**
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes);
+    String device,
+    String when,
+    int minutes,
+  );
 
   /// No description provided for @alertDeviceRestartedBodyHours.
   ///
@@ -6110,7 +6113,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{actor} kept {app} blocked{timeSuffix}'**
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix);
+    String actor,
+    String app,
+    String timeSuffix,
+  );
 
   /// No description provided for @accessRequestAllowedByYou.
   ///
@@ -7005,6 +7011,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{meters} m radius'**
   String locationP13RadiusMeters(String meters);
+
+  /// No description provided for @insightsLimitRingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s limits'**
+  String get insightsLimitRingsTitle;
+
+  /// No description provided for @insightsDailyBudgetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily budget'**
+  String get insightsDailyBudgetLabel;
+
+  /// No description provided for @insightsNoDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit'**
+  String get insightsNoDailyLimit;
+
+  /// No description provided for @insightsBonusIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'+{minutes} min bonus'**
+  String insightsBonusIncluded(int minutes);
+
+  /// No description provided for @insightsRingUsedOfLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} / {limit} min'**
+  String insightsRingUsedOfLimit(int used, int limit);
+
+  /// No description provided for @insightsRingOverLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Over by {minutes} min'**
+  String insightsRingOverLimit(int minutes);
+
+  /// No description provided for @insightsRingLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left'**
+  String insightsRingLeft(int minutes);
+
+  /// No description provided for @insightsCategoriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Time by category'**
+  String get insightsCategoriesTitle;
+
+  /// No description provided for @insightsAllCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get insightsAllCategories;
+
+  /// No description provided for @insightsCategorySocial.
+  ///
+  /// In en, this message translates to:
+  /// **'Social'**
+  String get insightsCategorySocial;
+
+  /// No description provided for @insightsCategoryVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video & audio'**
+  String get insightsCategoryVideo;
+
+  /// No description provided for @insightsCategoryGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games'**
+  String get insightsCategoryGames;
+
+  /// No description provided for @insightsCategoryBrowsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Browsing'**
+  String get insightsCategoryBrowsing;
+
+  /// No description provided for @insightsCategoryLearning.
+  ///
+  /// In en, this message translates to:
+  /// **'Learning'**
+  String get insightsCategoryLearning;
+
+  /// No description provided for @insightsCategoryCommunication.
+  ///
+  /// In en, this message translates to:
+  /// **'Messaging'**
+  String get insightsCategoryCommunication;
+
+  /// No description provided for @insightsCategoryOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get insightsCategoryOther;
+
+  /// No description provided for @insightsAppsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get insightsAppsTitle;
+
+  /// No description provided for @insightsSortTime.
+  ///
+  /// In en, this message translates to:
+  /// **'By time'**
+  String get insightsSortTime;
+
+  /// No description provided for @insightsSortCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'By category'**
+  String get insightsSortCategory;
+
+  /// No description provided for @insightsTrendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily trend'**
+  String get insightsTrendTitle;
+
+  /// No description provided for @insightsTrendLimitLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit'**
+  String get insightsTrendLimitLine;
+
+  /// No description provided for @insightsTrendPeakAndAvg.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak {peak} min · avg {avg} min/day'**
+  String insightsTrendPeakAndAvg(int peak, int avg);
+
+  /// No description provided for @insightsTimelineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity timeline'**
+  String get insightsTimelineTitle;
+
+  /// No description provided for @insightsTimelineEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent activity in this period'**
+  String get insightsTimelineEmpty;
+
+  /// No description provided for @insightsTimelineShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all ({count})'**
+  String insightsTimelineShowAll(int count);
+
+  /// No description provided for @insightsTimelineShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get insightsTimelineShowLess;
+
+  /// No description provided for @insightsTimelineBlockedSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked site'**
+  String get insightsTimelineBlockedSite;
+
+  /// No description provided for @insightsTimelineVisitedSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visited site'**
+  String get insightsTimelineVisitedSite;
+
+  /// No description provided for @insightsTimelineSocialConcern.
+  ///
+  /// In en, this message translates to:
+  /// **'Social alert'**
+  String get insightsTimelineSocialConcern;
+
+  /// No description provided for @insightsTimelineCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone call'**
+  String get insightsTimelineCall;
+
+  /// No description provided for @insightsTimelineSms.
+  ///
+  /// In en, this message translates to:
+  /// **'Text message'**
+  String get insightsTimelineSms;
+
+  /// No description provided for @insightsTimelineLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Device locked'**
+  String get insightsTimelineLocked;
+
+  /// No description provided for @insightsSharePercent.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct}%'**
+  String insightsSharePercent(int pct);
 }
 
 class _AppLocalizationsDelegate
@@ -7034,8 +7238,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

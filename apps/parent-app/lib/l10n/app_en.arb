@@ -2760,5 +2760,93 @@
         "type": "String"
       }
     }
+  },
+  "insightsLimitRingsTitle": "Today's limits",
+  "insightsDailyBudgetLabel": "Daily budget",
+  "insightsNoDailyLimit": "No daily limit",
+  "insightsBonusIncluded": "+{minutes} min bonus",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} / {limit} min",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsRingOverLimit": "Over by {minutes} min",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsRingLeft": "{minutes} min left",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "Time by category",
+  "insightsAllCategories": "All",
+  "insightsCategorySocial": "Social",
+  "insightsCategoryVideo": "Video & audio",
+  "insightsCategoryGames": "Games",
+  "insightsCategoryBrowsing": "Browsing",
+  "insightsCategoryLearning": "Learning",
+  "insightsCategoryCommunication": "Messaging",
+  "insightsCategoryOther": "Other",
+  "insightsAppsTitle": "Apps",
+  "insightsSortTime": "By time",
+  "insightsSortCategory": "By category",
+  "insightsTrendTitle": "Daily trend",
+  "insightsTrendLimitLine": "Daily limit",
+  "insightsTrendPeakAndAvg": "Peak {peak} min · avg {avg} min/day",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineTitle": "Activity timeline",
+  "insightsTimelineEmpty": "No recent activity in this period",
+  "insightsTimelineShowAll": "Show all ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "Show less",
+  "insightsTimelineBlockedSite": "Blocked site",
+  "insightsTimelineVisitedSite": "Visited site",
+  "insightsTimelineSocialConcern": "Social alert",
+  "insightsTimelineCall": "Phone call",
+  "insightsTimelineSms": "Text message",
+  "insightsTimelineLocked": "Device locked",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
   }
 }
