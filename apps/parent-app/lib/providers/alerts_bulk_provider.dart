@@ -69,8 +69,9 @@ class AlertsBulkState {
       (dismissedVersions[alert.id] ?? 0) >= alert.attemptCount;
 
   /// True when the parent's own marks take this alert off the bell badge: it is read or dismissed, and
-  /// it is not an open SOS. An open SOS keeps ringing the bell until it is acknowledged, because the
-  /// bell is the one place an unresolved emergency cannot be read away (#1317 review, Codex).
+  /// it is not an open SOS. A bulk read or dismiss never clears an open SOS from the bell; #936's
+  /// feed-open behaviour is unchanged, so this rule applies to the marks, not to opening the feed
+  /// (#1317 review, Codex).
   bool isCleared(Alert alert) =>
       !alert.isOpenSos && (isRead(alert) || isDismissed(alert));
 

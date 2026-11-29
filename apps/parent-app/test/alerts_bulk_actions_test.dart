@@ -253,8 +253,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('3 alerts marked as read'), findsOneWidget);
-    // #1317 review (Codex): the open SOS alert a3 stays on the bell until it is acknowledged;
-    // reading it away would hide an unresolved emergency from the one place it is counted.
+    // #1317 review (Codex): the open SOS alert a3 is not cleared by the bulk read mark; #936's
+    // feed-open behaviour is unchanged, and this rule is about the marks only.
     expect(container.read(alertsBadgeCountProvider).valueOrNull, 1);
     expect(find.byKey(const ValueKey('p14-unread-dot-a3')), findsNothing);
     expect(find.byKey(const ValueKey('p14-row-a3')), findsOneWidget);
@@ -402,7 +402,7 @@ void main() {
     expect(find.text('2 alerts marked as read'), findsOneWidget);
     expect(container.read(alertsBulkProvider).isRead(sos), isTrue);
     expect(container.read(alertsBulkProvider).isCleared(sos), isFalse,
-        reason: 'an open SOS stays on the bell until it is acknowledged');
+        reason: 'a bulk read or dismiss never clears an open SOS from the bell');
     expect(container.read(alertsBulkProvider).isCleared(tamper), isTrue);
     expect(find.byKey(const ValueKey('l-sos')), findsOneWidget);
   });
@@ -439,7 +439,7 @@ void main() {
     expect(notifier.state.visibleAlerts([bumped]), [bumped]);
   });
 
-  test('an open SOS stays on the bell after it is read, and leaves once acknowledged',
+  test('a read open SOS is not cleared by the bulk marks, and a read acknowledged SOS is',
       () async {
     final notifier = AlertsBulkNotifier();
     final openSos = Alert.fromJson(
