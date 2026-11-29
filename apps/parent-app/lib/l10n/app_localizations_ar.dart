@@ -4794,4 +4794,182 @@ class AppLocalizationsAr extends AppLocalizations {
   String insightsSharePercent(int pct) {
     return '$pct%';
   }
+
+  @override
+  String get registerCheckInbox => 'تحقّق من بريدك الوارد للمتابعة.';
+
+  @override
+  String get verifyEmailTitle => 'تأكيد بريدك الإلكتروني';
+
+  @override
+  String verifyEmailBody(String email) {
+    return 'أرسلنا رابطًا إلى $email. افتحه لإكمال إعداد تطبيق أسرة. يمكنك فتحه من أي جهاز.';
+  }
+
+  @override
+  String get verifyEmailCheckButton => 'أكّدتُ بريدي';
+
+  @override
+  String get verifyEmailNotYet =>
+      'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.';
+
+  @override
+  String get verifyEmailResend => 'إرسال رابط جديد';
+
+  @override
+  String get verifyEmailResent =>
+      'إن لم تصلك الرسالة، فهناك رابط جديد في الطريق إليك. تحقّق أيضًا من مجلد الرسائل غير المرغوب فيها.';
+
+  @override
+  String get verifyEmailResendFailed =>
+      'تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get phoneSectionTitle => 'رموز الرسائل النصية';
+
+  @override
+  String get phoneSectionBody =>
+      'احصل على رمز دخول من 6 أرقام برسالة نصية. وإذا أعددت أيضًا تطبيق مصادقة، فسيطلب منك تطبيق أسرة رمزه بدلًا من ذلك.';
+
+  @override
+  String get phoneStatusNone => 'لم يُضَف رقم هاتف';
+
+  @override
+  String phoneStatusVerified(String masked) {
+    return 'رقم الهاتف المنتهي بـ $masked';
+  }
+
+  @override
+  String get smsStatusOn => 'رموز الرسائل النصية مفعّلة';
+
+  @override
+  String get smsStatusOff => 'رموز الرسائل النصية غير مفعّلة';
+
+  @override
+  String get phoneAddButton => 'إضافة رقم هاتف';
+
+  @override
+  String get phoneChangeButton => 'تغيير رقم الهاتف';
+
+  @override
+  String get smsTurnOnButton => 'تفعيل رموز الرسائل النصية';
+
+  @override
+  String get smsTurnOffButton => 'إيقاف رموز الرسائل النصية';
+
+  @override
+  String get smsSignOutNote =>
+      'تفعيل الرموز أو إيقافها أو تغيير رقمك يسجّل خروجك من كل الأجهزة، بما فيها هذا الجهاز.';
+
+  @override
+  String get phoneStatusLoadFailed =>
+      'تعذّر تحميل إعدادات هاتفك. حاول مرة أخرى.';
+
+  @override
+  String get phoneVerifyTitle => 'التحقق من رقم هاتفك';
+
+  @override
+  String get phoneChangeTitle => 'تغيير رقم هاتفك';
+
+  @override
+  String phoneNumberHelper(String example) {
+    return 'أدخِل الرقم مع رمز الدولة، مثل $example.';
+  }
+
+  @override
+  String get phoneSendCode => 'إرسال الرمز';
+
+  @override
+  String phoneCodeSent(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام إلى الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String get phoneCodeLabel => 'الرمز';
+
+  @override
+  String get phoneConfirmButton => 'تأكيد';
+
+  @override
+  String get phoneResend => 'إرسال رمز جديد';
+
+  @override
+  String phoneVerifiedDone(String masked) {
+    return 'تم التحقق من الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String get smsLoginTitle => 'أدخِل الرمز من الرسالة النصية';
+
+  @override
+  String smsLoginBody(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام إلى الهاتف المنتهي بـ $masked. تنتهي صلاحية الرمز خلال 5 دقائق.';
+  }
+
+  @override
+  String get smsLoginVerify => 'التحقق وتسجيل الدخول';
+
+  @override
+  String get smsLoginCantGetCode => 'لم يصلك الرمز؟ استخدم رمز استرداد';
+
+  @override
+  String get smsLoginStartOver => 'البدء من جديد';
+
+  @override
+  String get securitySignedOutNotice =>
+      'تغيّرت إعدادات تسجيل الدخول، فسُجّل خروجك من كل الأجهزة. سجّل الدخول مرة أخرى.';
+
+  @override
+  String phoneErrInvalidNumber(String example) {
+    return 'أدخِل الرقم كاملًا مع رمز الدولة، مثل $example.';
+  }
+
+  @override
+  String get phoneErrCountry =>
+      'رموز الرسائل النصية غير متاحة بعدُ للأرقام في هذه الدولة.';
+
+  @override
+  String get phoneErrAuthenticatorNeeded =>
+      'أدخِل الرمز الحالي من تطبيق المصادقة لتأكيد أنك صاحب الحساب.';
+
+  @override
+  String get phoneErrCooldown =>
+      'أرسلنا رمزًا للتو. انتظر دقيقة قبل طلب رمز آخر.';
+
+  @override
+  String get phoneErrDailyLimit =>
+      'طلبت رموزًا كثيرة اليوم. حاول مرة أخرى غدًا، أو استخدم رمز استرداد.';
+
+  @override
+  String get phoneErrSmsUnavailable =>
+      'لا يمكننا إرسال رسائل نصية الآن. حاول مرة أخرى بعد بضع دقائق.';
+
+  @override
+  String get phoneErrSmsDisabled => 'رموز الرسائل النصية متوقفة حاليًا.';
+
+  @override
+  String get phoneErrDeliveryFailed =>
+      'تعذّر إرسال رسالة نصية إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.';
+
+  @override
+  String get phoneErrWrongCode =>
+      'هذا الرمز غير صحيح. تحقّق من الرسالة النصية وحاول مرة أخرى.';
+
+  @override
+  String get phoneErrExpired => 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.';
+
+  @override
+  String get phoneErrTooManyWrong =>
+      'أدخلت رموزًا خاطئة كثيرة. اطلب رمزًا جديدًا، أو استخدم رمز استرداد.';
+
+  @override
+  String get phoneErrNotVerified => 'أضِف رقم هاتف وأكّده أولًا.';
+
+  @override
+  String get smsErrUnavailableAtLogin =>
+      'تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو اطلب إعادة تعيين التحقق بخطوتين.';
+
+  @override
+  String get smsErrUseAuthenticator =>
+      'استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.';
 }

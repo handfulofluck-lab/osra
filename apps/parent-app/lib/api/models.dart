@@ -93,6 +93,11 @@ class Parent {
   final bool mfaEnabled;
   final List<String> permissions;
 
+  /// #1305 item 12 (ADR-0051): server-derived. Absent on an older server, which reads as "nothing to ask",
+  /// so no banner appears against a deployment that cannot verify.
+  final bool emailVerified;
+  final bool emailVerificationRequired;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -101,7 +106,13 @@ class Parent {
     this.role = 'owner',
     this.mfaEnabled = false,
     this.permissions = const [],
+    this.emailVerified = true,
+    this.emailVerificationRequired = false,
   });
+
+  /// True while the parent must still confirm their address: the banner shows and the server holds back
+  /// child data and pairing.
+  bool get needsEmailVerification => emailVerificationRequired && !emailVerified;
 
   factory Parent.fromJson(Map<String, dynamic> json) => Parent(
         id: _str(json['id']),
@@ -111,6 +122,8 @@ class Parent {
         role: _str(json['role'], 'owner'),
         mfaEnabled: _bool(json['mfaEnabled']),
         permissions: _strList(json['permissions']),
+        emailVerified: json['emailVerified'] is bool ? json['emailVerified'] as bool : true,
+        emailVerificationRequired: json['emailVerificationRequired'] == true,
       );
 }
 
