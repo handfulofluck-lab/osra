@@ -51,27 +51,36 @@ bounded resend behavior, and no abrupt lockout of existing families.
      their existing rules.
    - User-initiated purchase mutations require verified mail. Store notifications, reconciliation and other
      server-initiated entitlement handling remain unblocked.
-   - For accounts with non-null `emailVerificationRequiredAt`, pairing-code creation, pairing approval/claim,
-     add-child, and child-data reads require verified mail. Legacy accounts have null, receive the banner and
+   - For accounts with non-null `emailVerificationRequiredAt`, pairing-code creation, the parent's Allow
+     approval, and child-data reads require verified mail. The unauthenticated phone claim and safe-direction
+     Deny remain unchanged; they cannot reveal the parent session. Add-child and direct device enrollment are
+     excluded unless the lead explicitly expands scope. Legacy accounts have null, receive the banner and
      resend option, and are not abruptly denied access to their existing children. Billing and new co-parent
      invitations still use the verified-mail rule for every account.
-   - `/v1/family/me` exposes the derived boolean, never token state. The Parent banner is non-blocking and
-     offers resend until the server reports verified.
+   - `/v1/family/me` remains the bootstrap/banner response rather than returning 403. For a
+     required-unverified account it includes the derived verification state but redacts child/device
+     collections before per-child work; legacy accounts receive the full envelope. The Parent banner is
+     non-blocking and offers resend until the server reports verified.
 
 5. **Email change and recovery prove mailbox control.**
    - Changing the address clears `emailVerifiedAt`, sets `emailVerificationRequiredAt`, retires outstanding
-     verification links, and sends a new link to the new address.
+     verification links, and sends a new link to the new address. The implementation-plan review must name
+     whether item 12 adds the currently nonexistent reauthenticated email-change endpoint/UI or only the
+     helper for a separately approved flow.
    - Password-reset/MFA-recovery mail remains available to an unverified address so its legitimate owner is
-     not stranded. A successfully spent password-reset or recovery token proves mailbox control and marks
-     that address verified. This is not parental-consent verification; that separate record is unchanged.
+     not stranded. A successfully spent password-reset token or the mailbox-proof step of MFA reset proves
+     mailbox control and marks that address verified. A recovery-code-only `/mfa/recover` flow and its
+     notification email do not verify the address. This is not parental-consent verification; that separate
+     record is unchanged.
 
 6. **Verification is tested as a security boundary.**
    - Fail-first tests cover uniform registration responses, owner notification, capture-sender link content,
      token digest at rest, log hygiene, provider failure, expiry, replay, wrong-account/address isolation,
      resend invalidation, and two concurrent resends.
    - Route tests cover unverified and verified parents, both co-parent acceptance entry points, unchanged
-     guardian behavior, user-initiated billing versus store callbacks, legacy migration behavior, pairing,
-     add-child, child-data reads, email change, and recovery-based verification.
+     guardian behavior, user-initiated billing versus store callbacks, legacy migration behavior, pairing
+     creation/Allow approval, unchanged phone claim/Deny, child-data reads, and the approved recovery-based
+     verification points. Email-change tests match the lead's endpoint-versus-helper scope ruling.
    - Parent widget tests prove the banner/resend states follow only the server value. No real email is sent
      by the test suite.
 
@@ -111,6 +120,14 @@ mailbox control.
   recovery policy; email verification does not replace it.
 - Development console output no longer provides a clickable verification link. Local and test flows use the
   capture sender or an approved development fixture instead.
+
+## Open questions before the implementation plan
+
+- Claude must choose whether the currently nonexistent email-change endpoint/UI belongs to item 12 or only
+  its reset/invalidate helper does.
+- The live QA harness needs either an approved non-production verification fixture or an external
+  test-mailbox procedure. Raw-token echo, QA-account guard exemptions and production enablement are not
+  options. This choice does not weaken the unit/route requirements above.
 
 ## Evidence
 
