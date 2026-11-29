@@ -59,32 +59,39 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(api)],
-        child: localizedTestApp(
-          RepaintBoundary(
-            key: const ValueKey('frameRoot'),
-            child: switch (surface) {
-              'card' => Scaffold(body: SingleChildScrollView(child: AlertTile(alert: alert))),
+        child: RepaintBoundary(
+          key: const ValueKey('frameRoot'),
+          child: localizedTestApp(
+            switch (surface) {
               'detail' => AlertDetailScreen(alertId: alert.id, initialAlert: alert),
-              _ => const ChatIdentityUncertaintySheet(),
+              _ => Scaffold(body: SingleChildScrollView(child: AlertTile(alert: alert))),
             },
+            locale: locale,
+            textDirection: locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+            theme: withFrameFonts(AppTheme.light),
+            darkTheme: withFrameFonts(AppTheme.dark),
+            themeMode: dark ? ThemeMode.dark : ThemeMode.light,
           ),
-          locale: locale,
-          textDirection: locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-          theme: withFrameFonts(AppTheme.light),
-          darkTheme: withFrameFonts(AppTheme.dark),
-          themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         ),
       ),
     );
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    if (surface == 'sheet') {
+      await tester.tap(find.byKey(_markerKey));
+      await tester.pumpAndSettle();
+    }
 
-    final context = tester.element(find.byKey(const ValueKey('frameRoot')));
+    final context = tester.element(find.byKey(_markerKey));
     final l10n = AppLocalizations.of(context);
-    if (surface != 'sheet') expect(find.byKey(_markerKey), findsOneWidget);
+    expect(find.byKey(_markerKey), findsOneWidget);
     expect(find.text(l10n.chatNameUncertainTitle), surface == 'sheet' ? findsOneWidget : findsNothing);
     if (surface == 'sheet') {
+      expect(find.byType(BottomSheet), findsOneWidget);
+      final sheetContext = tester.element(find.byType(ChatIdentityUncertaintySheet));
+      final bottomSheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+      expect(bottomSheet.backgroundColor, Theme.of(sheetContext).colorScheme.surfaceContainerLow);
       expect(find.text(l10n.chatNameUncertainBody), findsOneWidget);
       expect(find.text(l10n.chatNameUncertainButton), findsOneWidget);
     }
