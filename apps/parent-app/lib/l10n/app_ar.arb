@@ -1786,5 +1786,10 @@
   "phoneErrTooManyWrong": "أدخلت رموزًا خاطئة كثيرة. اطلب رمزًا جديدًا، أو استخدم رمز استرداد.",
   "phoneErrNotVerified": "أضِف رقم هاتف وأكّده أولًا.",
   "smsErrUnavailableAtLogin": "تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو اطلب إعادة تعيين التحقق بخطوتين.",
-  "smsErrUseAuthenticator": "استخدم الرمز من تطبيق المصادقة لتسجيل الدخول."
+  "smsErrUseAuthenticator": "استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.",
+  "socialContextBeforeLabel": "رسائل سابقة",
+  "socialContextFlaggedLabel": "الرسالة التي أثارت التنبيه",
+  "socialContextAfterLabel": "رسائل لاحقة",
+  "socialContextDirectionInbound": "واردة",
+  "socialContextDirectionOutbound": "مُرسَلة"
 }

@@ -107,6 +107,9 @@ const FORBIDDEN = {
   // #1319 Task 6: lets a staging QA parent mark their own address verified without a mailbox (ADR-0051).
   STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED: 'staging QA switch: marks a parent email verified without the link (#1319); staging only',
   SOCIAL_ALERT_PUSH_EVERY_MESSAGE: 'sends a push for every flagged message instead of the 10-minute window (#1061); staging test only',
+  // #1305 item 7 / ADR-0053: 3-before / 3-after conversation context around flagged messages stays off in
+  // production until legal clearance. Turning it on requires removing this line in its own reviewed change.
+  SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0053)',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
@@ -471,6 +474,7 @@ function selftest() {
     ['staging own-model switch forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_QA_OWN_MODEL_ENABLED', '1'), 'OSRA_STAGING_QA_OWN_MODEL_ENABLED: not allowed'],
     ['load-test rate limit forbidden in production', (t) => setEnv(t, 'RATE_LIMIT_GLOBAL_MAX', '1000000'), 'RATE_LIMIT_GLOBAL_MAX: not allowed'],
     ['push-per-message switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE', 'false'), 'SOCIAL_ALERT_PUSH_EVERY_MESSAGE: not allowed'],
+    ['message context switch forbidden in production, even as false', (t) => setEnv(t, 'SOCIAL_MESSAGE_CONTEXT_ENABLED', 'false'), 'SOCIAL_MESSAGE_CONTEXT_ENABLED: not allowed'],
     ['first-push budget out of range', (t) => setEnv(t, 'SOCIAL_ALERT_FIRST_PUSHES', '50'), 'SOCIAL_ALERT_FIRST_PUSHES: first pushes per child and app'],
     ['summary cadence out of range', (t) => setEnv(t, 'SOCIAL_ALERT_SUMMARY_MINUTES', '0'), 'SOCIAL_ALERT_SUMMARY_MINUTES: grouped summary every'],
     ['training batch switch not boolean string', (t) => setEnv(t, 'TRAINING_BATCH_ENABLED', '1'), 'TRAINING_BATCH_ENABLED: must be "true" or "false"'],

@@ -3073,5 +3073,10 @@
   "phoneErrTooManyWrong": "Too many wrong codes. Ask for a new code, or use a recovery code.",
   "phoneErrNotVerified": "Add and confirm a phone number first.",
   "smsErrUnavailableAtLogin": "We couldn't send a code to your phone. Use a recovery code, or reset two-step verification.",
-  "smsErrUseAuthenticator": "Use the code from your authenticator app to sign in."
+  "smsErrUseAuthenticator": "Use the code from your authenticator app to sign in.",
+  "socialContextBeforeLabel": "Earlier messages",
+  "socialContextFlaggedLabel": "Flagged message",
+  "socialContextAfterLabel": "Later messages",
+  "socialContextDirectionInbound": "Received",
+  "socialContextDirectionOutbound": "Sent"
 }
