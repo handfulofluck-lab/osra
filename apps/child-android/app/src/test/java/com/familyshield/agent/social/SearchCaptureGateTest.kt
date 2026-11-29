@@ -37,25 +37,11 @@ class SearchCaptureGateTest {
     }
 
     @Test
-    fun `a YouTube results URL in the address bar is a search`() {
-        assertEquals("minecraft house",
-            SearchCaptureGate.query(chrome, isTextChanged = true, isEditableField = true,
-                text = "https://www.youtube.com/results?search_query=minecraft+house", hint = null))
-    }
-
-    @Test
-    fun `a browser's address bar read from the hint is the same search`() {
-        assertEquals("minecraft house",
-            SearchCaptureGate.query(chrome, isTextChanged = false, isEditableField = true,
-                text = null, hint = "https://m.youtube.com/results?search_query=minecraft+house"))
-    }
-
-    @Test
-    fun `a browser on any other page yields nothing`() {
+    fun `a browser is not this gate's business at all`() {
+        // #958 owns browser capture (ADR-0039); this gate must stay silent for any browser package so the two paths
+        // can never both fire on one search. Mutant: route browsers here again and this fails.
         assertNull(SearchCaptureGate.query(chrome, isTextChanged = true, isEditableField = true,
-            text = "https://www.instagram.com/", hint = null))
-        assertNull(SearchCaptureGate.query(chrome, isTextChanged = true, isEditableField = true,
-            text = "https://www.youtube.com/watch?v=abc", hint = null))
+            text = "https://www.youtube.com/results?search_query=minecraft+house", hint = null))
     }
 
     @Test

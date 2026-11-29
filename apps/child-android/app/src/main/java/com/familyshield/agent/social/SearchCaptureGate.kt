@@ -28,10 +28,10 @@ object SearchCaptureGate {
     ): String? = when {
         SearchQueryPolicy.isYoutubeApp(packageId) ->
             if (!isTextChanged) null else SearchQueryPolicy.appQuery(packageId, isEditableField, text, hint)
-        // A browser's address bar reaches us as text or as the field's hint depending on the build, so both are read
-        // through the same URL rule. The URL rule itself rejects anything that is not a YouTube results page.
-        SearchQueryPolicy.isBrowser(packageId) ->
-            SearchQueryPolicy.browserQuery(packageId, text) ?: SearchQueryPolicy.browserQuery(packageId, hint)
+        // The browser half deliberately does not exist here: #958 already captures `youtube.com/results?search_query=`
+        // from browser address bars (`SearchCapture.kt:110-111`, Hydrogen, ADR-0039). Duplicating it would give the
+        // child two code paths for one search, so this gate is the **app path only** and the browser route stays
+        // Hydrogen's to own.
         else -> null
     }
 }

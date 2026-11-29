@@ -1,7 +1,5 @@
 package com.familyshield.agent.social
 
-import java.net.URI
-import java.net.URLDecoder
 
 /**
  * #1305 item 4: recognise a YouTube search and reduce it to the query text, before anything leaves the phone.
@@ -31,22 +29,6 @@ object SearchQueryPolicy {
     /** The YouTube app packages whose fields this reads. Keyed to [MonitoredApps]' "youtube". */
     private val youtubePackages = setOf("com.google.android.youtube", "com.google.android.apps.youtube.kids")
 
-    /** Browsers whose address bar is read. A browser not on this list is not guessed at. */
-    val browsers: Set<String> = setOf(
-        "com.android.chrome",
-        "com.chrome.beta",
-        "org.mozilla.firefox",
-        "com.sec.android.app.sbrowser",
-        "com.microsoft.emmx",
-        "com.brave.browser",
-        "com.opera.browser",
-        "com.opera.gx",
-        "com.duckduckgo.mobile.android",
-        "com.vivaldi.browser",
-    )
-
-    fun isBrowser(packageId: String): Boolean = packageId in browsers
-
     fun isYoutubeApp(packageId: String): Boolean = packageId in youtubePackages
 
     /**
@@ -64,30 +46,6 @@ object SearchQueryPolicy {
         // The field can echo its own hint as text on some builds; a value equal to the hint is not a query.
         if (hint != null && raw.equals(hint.toString().trim(), ignoreCase = true)) return null
         return normalise(raw)
-    }
-
-    /**
-     * The query in a **browser's** YouTube results URL, or null.
-     *
-     * Reads the address bar only (`search_query` on `/results` or `/search`); a watch page, a channel page or any
-     * other host yields nothing. Percent-decoding is done once, and `+` is read as a space the way the site writes it.
-     */
-    fun browserQuery(packageId: String, url: String?): String? {
-        if (!isBrowser(packageId)) return null
-        val raw = url?.trim().orEmpty()
-        if (raw.isEmpty()) return null
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return null
-        val host = uri.host?.lowercase() ?: return null
-        if (!(host == "youtube.com" || host.endsWith(".youtube.com"))) return null
-        val path = uri.path.orEmpty()
-        if (path != "/results" && path != "/search") return null
-        val param = uri.rawQuery.orEmpty()
-            .split('&')
-            .firstOrNull { it.startsWith("search_query=") }
-            ?.removePrefix("search_query=")
-            ?: return null
-        val decoded = runCatching { URLDecoder.decode(param.replace("+", "%20"), "UTF-8") }.getOrNull() ?: return null
-        return normalise(decoded)
     }
 
     /**
