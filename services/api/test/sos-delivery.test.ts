@@ -1,0 +1,913 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+
+const fakeRedisStore = new Map<string, string>();
+const fakeRedis = {
+  get: vi.fn(async (key: string) => fakeRedisStore.get(key) ?? null),
+  set: vi.fn(async (key: string, value: string, ...args: unknown[]) => {
+    const hasNx = args.includes("NX");
+    if (hasNx && fakeRedisStore.has(key)) return null;
+    fakeRedisStore.set(key, value);
+    return "OK";
+  }),
+  incr: vi.fn(async (key: string) => {
+    const next = Number(fakeRedisStore.get(key) ?? "0") + 1;
+    fakeRedisStore.set(key, String(next));
+    return next;
+  }),
+  expire: vi.fn(async (_key: string, _ttl: number) => 1),
+  del: vi.fn(async (key: string) => (fakeRedisStore.delete(key) ? 1 : 0)),
+  publish: vi.fn(async () => 1),
+};
+
+vi.mock("../src/db.js", () => ({ prisma: prismaMock }));
+vi.mock("../src/redis.js", () => ({
+  getRedis: () => fakeRedis,
+  publishJson: vi.fn(async () => undefined),
+  getJson: vi.fn(async (key: string) => {
+    const raw = fakeRedisStore.get(key);
+    return raw ? JSON.parse(raw) : null;
+  }),
+  setJson: vi.fn(async (key: string, obj: unknown) => {
+    fakeRedisStore.set(key, JSON.stringify(obj));
+  }),
+  setJsonNx: vi.fn(async (key: string, obj: unknown) => {
+    if (fakeRedisStore.has(key)) return false;
+    fakeRedisStore.set(key, JSON.stringify(obj));
+    return true;
+  }),
+}));
+vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+
+import { FcmProvider } from "../src/lib/push/fcm.js";
+import { ApnsProvider } from "../src/lib/push/apns.js";
+import {
+  SOS_THREAD_KEY,
+  buildParentAlertMessage,
+  notifyParentsOfAlert,
+  setPushProviders,
+} from "../src/lib/push/notify.js";
+import type { PushMessage, PushProvider, PushResult } from "../src/lib/push/types.js";
+import { setEmailSender, type EmailMessage, type EmailSender } from "../src/lib/email/index.js";
+import { sosAlertEmail } from "../src/lib/email/templates.js";
+import {
+  DisabledSmsSender,
+  maskPhoneNumber,
+  normalizeE164Phone,
+  setSmsSender,
+  type SmsMessage,
+  type SmsResult,
+  type SmsSender,
+} from "../src/lib/sms/index.js";
+import {
+  FALLBACK_MAX_ENTRIES,
+  applySosRealtimeEvent,
+  buildSosSmsBody,
+  createSosClientModalState,
+  dispatchSosOutOfBandChannels,
+  initialSosMetadata,
+  nextSosReminderMetadata,
+  readSosDeliveryMetadata,
+  resetSosDeliveryFallbackState,
+  setSosPhoneResolver,
+} from "../src/lib/sosDelivery.js";
+import { raiseAlertOnce } from "../src/lib/alerts.js";
+import { runSosReminderSweep } from "../src/jobs/sosReminder.js";
+import { alertsRoutes } from "../src/routes/alerts.js";
+import { signV2 } from "../src/lib/internalAuth.js";
+import { publishFamilyEvent } from "../src/realtime/gateway.js";
+
+class FakePushProvider implements PushProvider {
+  readonly platform = "android" as const;
+  sent: Array<{ token: string; message: PushMessage }> = [];
+  async send(token: string, message: PushMessage): Promise<PushResult> {
+    this.sent.push({ token, message });
+    return { ok: true, messageId: `msg-${this.sent.length}` };
+  }
+}
+
+class CaptureEmailSender implements EmailSender {
+  readonly name = "capture";
+  sent: EmailMessage[] = [];
+  async send(message: EmailMessage) {
+    this.sent.push(message);
+    return { ok: true as const, id: `em-${this.sent.length}` };
+  }
+}
+
+class CaptureSmsSender implements SmsSender {
+  readonly name = "capture-sms";
+  sent: SmsMessage[] = [];
+  constructor(private readonly respond: (msg: SmsMessage) => SmsResult = () => ({ status: "accepted", messageId: "sms-1" })) {}
+  async send(message: SmsMessage): Promise<SmsResult> {
+    this.sent.push(message);
+    return this.respond(message);
+  }
+}
+
+const VALID_UUID_1 = "11111111-1111-4111-8111-111111111111";
+const VALID_UUID_2 = "22222222-2222-4222-8222-222222222222";
+
+describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder until dismissed", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    resetSosDeliveryFallbackState();
+    fakeRedisStore.clear();
+    fakeRedis.get.mockReset();
+    fakeRedis.set.mockReset();
+    fakeRedis.incr.mockReset();
+    fakeRedis.expire.mockReset();
+    fakeRedis.get.mockImplementation(async (key: string) => fakeRedisStore.get(key) ?? null);
+    fakeRedis.set.mockImplementation(async (key: string, value: string, ...args: unknown[]) => {
+      const hasNx = args.includes("NX");
+      if (hasNx && fakeRedisStore.has(key)) return null;
+      fakeRedisStore.set(key, value);
+      return "OK";
+    });
+    fakeRedis.incr.mockImplementation(async (key: string) => {
+      const next = Number(fakeRedisStore.get(key) ?? "0") + 1;
+      fakeRedisStore.set(key, String(next));
+      return next;
+    });
+    fakeRedis.expire.mockImplementation(async (_key: string, _ttl: number) => 1);
+    vi.mocked(publishFamilyEvent).mockClear();
+    setPushProviders(null);
+    setEmailSender(null);
+    setSmsSender(null);
+    setSosPhoneResolver(null);
+    delete process.env.APNS_CRITICAL_ALERTS_ENABLED;
+    delete process.env.SOS_SMS_HOURLY_CAP_PER_FAMILY;
+    delete process.env.SOS_REMINDER_INTERVAL_SECONDS;
+    delete process.env.SOS_REMINDER_MAX_ATTEMPTS;
+    delete process.env.SOS_REMINDER_MAX_WINDOW_MINUTES;
+    process.env.INTERNAL_HMAC_SECRET = "sos-test-secret";
+  });
+
+  afterEach(() => {
+    setPushProviders(null);
+    setEmailSender(null);
+    setSmsSender(null);
+    setSosPhoneResolver(null);
+  });
+
+  /**
+   * Mutant: put `alert.id` or literal "SOS" into `data` / `apnsCollapseId`, or drop `interruption-level`
+   * -> breaks either the #410 content-free invariant or the Time-Sensitive / Critical Alerts wire check.
+   */
+  it("builds content-free SOS push payloads with time-sensitive default, critical flag toggle, and zero PII/ID leakage", () => {
+    const sosAlert = {
+      id: "alert-secret-999",
+      childId: "child-secret-777",
+      category: "sos",
+      metadata: initialSosMetadata({ lat: 25.27698, lng: 55.29624 }, "2026-11-29T00:00:00.000Z", VALID_UUID_1),
+    };
+
+    const iosDefault = buildParentAlertMessage("ios", sosAlert, {});
+    expect(iosDefault.data).toEqual({ w: "1", s: "1" });
+    expect(iosDefault.locKeys).toEqual({ titleKey: "PUSH_ALERT_TITLE", bodyKey: "PUSH_ALERT_BODY" });
+    expect(iosDefault.interruptionLevel).toBe("time-sensitive");
+    expect(iosDefault.threadId).toBe(SOS_THREAD_KEY);
+    expect(iosDefault.apnsCollapseId).toBe(VALID_UUID_1);
+
+    const fcmDefault = FcmProvider.buildMessage("tok-ios", iosDefault);
+    expect(fcmDefault.message.apns.payload.aps).toMatchObject({
+      "interruption-level": "time-sensitive",
+      sound: "default",
+      "thread-id": SOS_THREAD_KEY,
+    });
+    expect(fcmDefault.message.apns.headers["apns-collapse-id"]).toBe(VALID_UUID_1);
+    const wireDefault = JSON.stringify(fcmDefault);
+    for (const canary of ["alert-secret-999", "child-secret-777", "25.27698", "SOS"]) {
+      expect(wireDefault).not.toContain(canary);
+    }
+
+    // Once Apple approves Critical Alerts and APNS_CRITICAL_ALERTS_ENABLED=true is flipped:
+    const iosCritical = buildParentAlertMessage("ios", sosAlert, { APNS_CRITICAL_ALERTS_ENABLED: "true" });
+    expect(iosCritical.interruptionLevel).toBe("critical");
+    const fcmCritical = FcmProvider.buildMessage("tok-ios", iosCritical);
+    expect(fcmCritical.message.apns.payload.aps).toMatchObject({
+      "interruption-level": "critical",
+      sound: { critical: 1, name: "default", volume: 1.0 },
+    });
+    const apnsCritical = ApnsProvider.buildPayload(iosCritical);
+    expect(apnsCritical.aps).toMatchObject({
+      "interruption-level": "critical",
+      sound: { critical: 1, name: "default", volume: 1.0 },
+    });
+
+    // Android stays data-only with opaque `{ w: "1", s: "1" }` and separate SOS collapse key.
+    const androidMsg = buildParentAlertMessage("android", sosAlert, {});
+    expect(androidMsg.dataOnly).toBe(true);
+    expect(androidMsg.data).toEqual({ w: "1", s: "1" });
+    expect(androidMsg.collapseKey).toBe(SOS_THREAD_KEY);
+  });
+
+  /**
+   * Mutant: drop `canRecipientSeeLocation` or include unverified phone numbers or log raw phone numbers
+   * -> leaks coordinates to a location-less guardian, relays SMS to unverified phones, or leaks PII to logs.
+   */
+  it("dispatches bilingual SOS email + verified-phone SMS while enforcing guardian location permission and hourly cap", async () => {
+    const emailSender = new CaptureEmailSender();
+    const smsSender = new CaptureSmsSender();
+    setEmailSender(emailSender);
+    setSmsSender(smsSender);
+
+    const phones: Record<string, string | null> = {
+      "owner-1": "+971501112233",
+      "guard-loc": "+971504445566",
+      "guard-noloc": "+971507778899",
+      "coparent-unverified": null,
+    };
+    setSosPhoneResolver((p) => phones[p.id] ?? null);
+
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "owner-1", email: "owner@example.invalid", role: "owner", permissions: [] },
+      { id: "guard-loc", email: "guard-loc@example.invalid", role: "guardian", permissions: ["alerts", "location"] },
+      { id: "guard-noloc", email: "guard-noloc@example.invalid", role: "guardian", permissions: ["alerts"] },
+      { id: "coparent-unverified", email: "co@example.invalid", role: "co-parent", permissions: [] },
+    ]);
+
+    const logSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const outcome = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      {
+        id: "sos-alert-1",
+        childId: "child-1",
+        category: "sos",
+        createdAt: "2026-11-29T00:10:00.000Z",
+        metadata: { lat: 25.27698, lng: 55.29624 },
+      },
+      '<b>Nadia & "Co"</b>',
+      { APP_PUBLIC_URL: "https://app.osratech.com", SOS_SMS_HOURLY_CAP_PER_FAMILY: "2" },
+    );
+    logSpy.mockRestore();
+
+    // 4 eligible parents emailed; HTML escapes hostile child name with <bdi>.
+    expect(outcome.eligibleParents).toBe(4);
+    expect(outcome.emailSent).toBe(4);
+    expect(emailSender.sent).toHaveLength(4);
+
+    const ownerMail = emailSender.sent.find((m) => m.to === "owner@example.invalid")!;
+    expect(ownerMail.idempotencyKey).toBe("sos-email:sos-alert-1:owner-1");
+    expect(ownerMail.text).toContain("25.27698, 55.29624");
+    expect(ownerMail.html).toContain("&lt;b&gt;Nadia &amp; &quot;Co&quot;&lt;/b&gt;");
+    expect(ownerMail.html).not.toContain("<b>Nadia");
+
+    const guardLocMail = emailSender.sent.find((m) => m.to === "guard-loc@example.invalid")!;
+    expect(guardLocMail.text).toContain("25.27698, 55.29624");
+
+    // Guardian with `alerts` but without `location` MUST NOT receive coordinates in email or SMS.
+    const guardNoLocMail = emailSender.sent.find((m) => m.to === "guard-noloc@example.invalid")!;
+    expect(guardNoLocMail.text).not.toContain("25.27698");
+    expect(guardNoLocMail.html).not.toContain("25.27698");
+
+    // Hourly cap of 2 allows first 2 verified phones and rate-limits the 3rd; unverified skipped.
+    expect(outcome.smsAccepted).toBe(2);
+    expect(outcome.smsRateLimited).toBe(1);
+    expect(outcome.smsSkippedNoPhone).toBe(1);
+    expect(smsSender.sent).toHaveLength(2);
+    expect(smsSender.sent.every((m) => m.to.startsWith("+971") && m.body.includes("OSRA SOS:"))).toBe(true);
+
+    // No raw phone numbers or email addresses in log lines.
+    const logged = logSpy.mock.calls.flat().join(" ");
+    expect(logged).not.toContain("501112233");
+    expect(logged).not.toContain("owner@example.invalid");
+  });
+
+  /**
+   * Mutant: log `message.to` or `message.body` in DisabledSmsSender, or accept non-E.164 input.
+   */
+  it("keeps SmsSender seam distinct across accepted / temporarily_failed / permanently_failed / disabled with zero raw PII logging", async () => {
+    expect(normalizeE164Phone("+971 50-123-4567")).toBe("+971501234567");
+    expect(normalizeE164Phone("0501234567")).toBeNull();
+    expect(maskPhoneNumber("+971501234567")).toBe("***67");
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const disabled = new DisabledSmsSender();
+    const res = await disabled.send({ to: "+971501234567", body: "Secret SOS text" });
+    expect(res).toEqual({ status: "disabled", reason: "sms_disabled" });
+    const warnings = warnSpy.mock.calls.flat().join(" ");
+    expect(warnings).not.toContain("501234567");
+    expect(warnings).not.toContain("Secret SOS text");
+    warnSpy.mockRestore();
+
+    // Verify temporarily_failed, permanently_failed, and caller-owned idempotency deduplication.
+    const transientSender = new CaptureSmsSender(() => ({
+      status: "temporarily_failed",
+      reason: "throttled",
+    }));
+    setSmsSender(transientSender);
+    setEmailSender(new CaptureEmailSender());
+    setSosPhoneResolver(() => "+971501234567");
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p1", email: "p1@example.invalid", role: "owner", permissions: [] },
+    ]);
+    const out = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-2", childId: "c1", category: "sos", metadata: {} },
+      "Omar",
+    );
+    expect(out.smsTemporarilyFailed).toBe(1);
+    expect(out.smsAccepted).toBe(0);
+
+    // Second dispatch for the same (alert.id, parent.id) is deduplicated by the caller's Redis key.
+    const dup = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-2", childId: "c1", category: "sos", metadata: {} },
+      "Omar",
+    );
+    expect(dup.smsDeduplicated).toBe(1);
+    expect(transientSender.sent).toHaveLength(1);
+    expect(buildSosSmsBody({ childName: "Omar", location: null })).not.toContain("Location:");
+  });
+
+  /**
+   * Mutant: drop `bypassPrefs: true` on SOS push or skip `dispatchSosOutOfBandChannels` in `raiseAlertOnce`
+   * -> SOS would be silenced when `DigestPrefs.pushEnabled === false` or fail to send email/SMS.
+   */
+  it("raiseAlertOnce stamps opaque sosDeliveryId, bypasses pushEnabled=false mute, and sends email + SMS", async () => {
+    const push = new FakePushProvider();
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setPushProviders([push]);
+    setEmailSender(email);
+    setSmsSender(sms);
+    setSosPhoneResolver(() => "+971509998877");
+
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "sos-row-1",
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      acknowledged: false,
+      ...data,
+    }));
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", displayName: "Lina" });
+    prismaMock.digestPrefs.findUnique.mockResolvedValue({ familyId: "fam-1", pushEnabled: false });
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "mom@example.invalid", role: "owner", permissions: [], sessionVersion: 0 },
+    ]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "t-1", parentId: "p-1", token: "ios-tok", platform: "ios", sessionVersion: 0 },
+    ]);
+
+    const { alert } = await raiseAlertOnce({
+      childId: "child-1",
+      familyId: "fam-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS pressed",
+      body: "Lina pressed SOS",
+      metadata: { lat: 25.2, lng: 55.3 },
+    });
+
+    const sosMeta = readSosDeliveryMetadata(alert.metadata);
+    expect(sosMeta).not.toBeNull();
+    expect(sosMeta!.seq).toBe(1);
+    expect(push.sent).toHaveLength(1);
+    expect(push.sent[0].message.interruptionLevel).toBe("time-sensitive");
+    expect(push.sent[0].message.apnsCollapseId).toBe(sosMeta!.deliveryId);
+    expect(email.sent).toHaveLength(1);
+    expect(sms.sent).toHaveLength(1);
+  });
+
+  /**
+   * Mutant: remove Redis NX claim or conditional `updateMany(acknowledged: false)` or ack stop check
+   * -> duplicate reminders fire across replicas, or reminders continue after a parent dismisses the SOS.
+   */
+  it("re-pushes unacknowledged SOS on cadence with a fresh opaque UUID and stops immediately once acknowledged", async () => {
+    const push = new FakePushProvider();
+    setPushProviders([push]);
+
+    const initialMeta = initialSosMetadata({}, "2026-11-29T00:00:00.000Z", VALID_UUID_1);
+    const activeRow = {
+      id: "sos-active-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "SOS pressed",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      metadata: initialMeta,
+      child: { familyId: "fam-1", displayName: "Lina" },
+    };
+
+    prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "p-1", sessionVersion: 0 }]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "t-1", parentId: "p-1", token: "ios-tok", platform: "ios", sessionVersion: 0 },
+    ]);
+
+    // 1. Before interval (60s < 120s) -> does not re-push yet.
+    const early = await runSosReminderSweep(new Date("2026-11-29T00:01:00.000Z"));
+    expect(early.pushed).toHaveLength(0);
+    expect(push.sent).toHaveLength(0);
+
+    // 2. At 120s -> claims Redis NX, rotates sosDeliveryId, pushes seq 2 + publishes sos_reminder.
+    const due = await runSosReminderSweep(new Date("2026-11-29T00:02:00.000Z"));
+    expect(due.pushed).toEqual([{ alertId: "sos-active-1", childId: "child-1", seq: 2 }]);
+    expect(push.sent).toHaveLength(1);
+    expect(push.sent[0].message.apnsCollapseId).not.toBe(VALID_UUID_1);
+    expect(push.sent[0].message.interruptionLevel).toBe("time-sensitive");
+    expect(publishFamilyEvent).toHaveBeenCalledWith(
+      "fam-1",
+      expect.objectContaining({ type: "sos_reminder" }),
+    );
+
+    // 3. Second replica at the same timestamp -> blocked by Redis NX claim (zero duplicate push).
+    const dupReplica = await runSosReminderSweep(new Date("2026-11-29T00:02:05.000Z"));
+    expect(dupReplica.pushed).toHaveLength(0);
+    expect(push.sent).toHaveLength(1);
+
+    // 4. Concurrent ack race: updateMany returns count=0 -> stops without pushing.
+    const seq2Row = {
+      ...activeRow,
+      metadata: nextSosReminderMetadata(initialMeta, "2026-11-29T00:02:00.000Z", VALID_UUID_2),
+    };
+    prismaMock.alert.findMany.mockResolvedValue([seq2Row]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
+    const afterConcurrentAck = await runSosReminderSweep(new Date("2026-11-29T00:04:05.000Z"));
+    expect(afterConcurrentAck.pushed).toHaveLength(0);
+    expect(push.sent).toHaveLength(1);
+  });
+
+  /**
+   * Mutant: allow client-supplied `sosDeliveryId` through `/alerts/internal` or omit `sos_dismissed` on ack.
+   */
+  it("strips client-forged SOS metadata on /alerts/internal and emits sos_dismissed when parent acks an SOS", async () => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", displayName: "Lina" });
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "sos-route-1",
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      acknowledged: false,
+      ...data,
+    }));
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    setPushProviders([]);
+
+    const forgedId = "99999999-9999-4999-8999-999999999999";
+    const raw = JSON.stringify({
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS pressed",
+      body: "Help",
+      metadata: { sosDeliveryId: forgedId, sosDeliverySeq: 99, sosRemindedCount: 50, note: "kept" },
+    });
+    const postRes = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: {
+        "content-type": "application/json",
+        ...signV2("sos-test-secret", raw, { caller: "ai-engine" }),
+      },
+      payload: raw,
+    });
+    expect(postRes.statusCode).toBe(201);
+    const createdMeta = postRes.json().alert.metadata;
+    expect(createdMeta.sosDeliveryId).not.toBe(forgedId);
+    expect(createdMeta.sosDeliverySeq).toBe(1);
+    expect(createdMeta.sosRemindedCount).toBe(0);
+    expect(createdMeta.note).toBe("kept");
+
+    // Parent acknowledges the SOS -> atomic false->true transition publishes `sos_dismissed` once.
+    prismaMock.alert.findUnique.mockResolvedValue({
+      id: "sos-route-1",
+      category: "sos",
+      acknowledged: false,
+      heldDuringSetup: false,
+      metadata: createdMeta,
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    vi.mocked(publishFamilyEvent).mockClear();
+
+    const ackRes = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/sos-route-1/ack",
+      headers: authHeader(app),
+    });
+    expect(ackRes.statusCode).toBe(200);
+    expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
+    expect(publishFamilyEvent).toHaveBeenCalledWith(
+      "fam-1",
+      expect.objectContaining({
+        type: "sos_dismissed",
+        payload: { alertId: "sos-route-1" },
+      }),
+    );
+
+    // Replay ack when already acknowledged -> 200 idempotent, ZERO duplicate `sos_dismissed` broadcast.
+    prismaMock.alert.findUnique.mockResolvedValue({
+      id: "sos-route-1",
+      category: "sos",
+      acknowledged: true,
+      heldDuringSetup: false,
+      metadata: createdMeta,
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.alert.updateMany.mockClear();
+    vi.mocked(publishFamilyEvent).mockClear();
+
+    const replayRes = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/sos-route-1/ack",
+      headers: authHeader(app),
+    });
+    expect(replayRes.statusCode).toBe(200);
+    expect(prismaMock.alert.updateMany).not.toHaveBeenCalled();
+    expect(publishFamilyEvent).not.toHaveBeenCalled();
+
+    // Concurrent ack race (second device hits false before DB read, loses atomic updateMany count=0) -> zero duplicate broadcast.
+    prismaMock.alert.findUnique.mockResolvedValue({
+      id: "sos-route-1",
+      category: "sos",
+      acknowledged: false,
+      heldDuringSetup: false,
+      metadata: createdMeta,
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
+    const raceAckRes = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/sos-route-1/ack",
+      headers: authHeader(app),
+    });
+    expect(raceAckRes.statusCode).toBe(200);
+    expect(publishFamilyEvent).not.toHaveBeenCalled();
+
+    expect(sosAlertEmail("p@example.invalid", { childName: "Lina", triggeredAtIso: "2026-11-29T00:00:00Z", link: "https://app.osratech.com/dashboard" }).text).toContain("Lina");
+    await app.close();
+  });
+
+  /**
+   * Codex #1316 review point 3: distinguish dispatched SOS from provider-accepted SMS when the SMS
+   * sender is temporarily unavailable, and verify Redis-outage behavior (reminders fail closed; SMS
+   * uses bounded in-process cap + dedupe).
+   * Mutant: remove in-process cap fallback on Redis throw or let SMS throw abort `raiseAlertOnce`.
+   */
+  it("distinguishes dispatched SOS from unavailable SMS sender and bounds spend/reminders during Redis outage", async () => {
+    const push = new FakePushProvider();
+    const email = new CaptureEmailSender();
+    const unavailableSms: SmsSender = {
+      name: "unavailable-sms",
+      async send() {
+        return { status: "temporarily_failed", reason: "provider_unavailable" };
+      },
+    };
+    setPushProviders([push]);
+    setEmailSender(email);
+    setSmsSender(unavailableSms);
+    setSosPhoneResolver(() => "+971501112233");
+
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "sos-unavail-1",
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      acknowledged: false,
+      ...data,
+    }));
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", displayName: "Lina" });
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "mom@example.invalid", role: "owner", permissions: [], sessionVersion: 0 },
+    ]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "t-1", parentId: "p-1", token: "ios-tok", platform: "ios", sessionVersion: 0 },
+    ]);
+
+    // 1. SOS alert still commits, pushes, and emails even when SMS provider is temporarily unavailable.
+    const { alert } = await raiseAlertOnce({
+      childId: "child-1",
+      familyId: "fam-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS pressed",
+      body: "Help",
+    });
+    expect(alert.id).toBe("sos-unavail-1");
+    expect(push.sent).toHaveLength(1);
+    expect(email.sent).toHaveLength(1);
+
+    // Direct outcome call with a throwing sender proves smsAccepted=0 and smsTemporarilyFailed=1.
+    const throwingSms: SmsSender = {
+      name: "throwing-sms",
+      async send() {
+        throw new Error("ECONNRESET");
+      },
+    };
+    setSmsSender(throwingSms);
+    const out = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-throw-1", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+    );
+    expect(out.emailSent).toBe(1);
+    expect(out.smsAccepted).toBe(0);
+    expect(out.smsTemporarilyFailed).toBe(1);
+
+    // 2. Redis outage: reminders fail closed (0 pushed) and SMS stays bounded by in-process cap + dedupe.
+    fakeRedis.set.mockRejectedValue(new Error("redis_down"));
+    fakeRedis.incr.mockRejectedValue(new Error("redis_down"));
+
+    const activeRow = {
+      id: "sos-redis-down-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "SOS pressed",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      metadata: initialSosMetadata({}, "2026-11-29T00:00:00.000Z", VALID_UUID_1),
+      child: { familyId: "fam-1", displayName: "Lina" },
+    };
+    prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    const outageSweep = await runSosReminderSweep(new Date("2026-11-29T00:05:00.000Z"));
+    expect(outageSweep.pushed).toHaveLength(0);
+
+    const capture = new CaptureSmsSender();
+    setSmsSender(capture);
+    const first = await dispatchSosOutOfBandChannels(
+      "fam-outage",
+      { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+    );
+    expect(first.smsAccepted).toBe(1);
+
+    // Same alert during Redis outage -> in-process dedupe blocks duplicate SMS.
+    const dup = await dispatchSosOutOfBandChannels(
+      "fam-outage",
+      { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+    );
+    expect(dup.smsDeduplicated).toBe(1);
+
+    // Second distinct alert in same hour during Redis outage -> bounded by in-process cap=1.
+    const capped = await dispatchSosOutOfBandChannels(
+      "fam-outage",
+      { id: "sos-o2", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+    );
+    expect(capped.smsRateLimited).toBe(1);
+    expect(capture.sent).toHaveLength(1);
+  });
+
+  /**
+   * Codex #1316 review point 4 + osra-security#99: minimal `sos_reminder` payload + deterministic
+   * overlap fixture proving a delayed in-flight reminder cannot reopen a dismissed alert on another
+   * Parent client, and that an ack landing mid-sweep stops the push.
+   * Mutant: omit terminal `dismissedAlertIds` check in `applySosRealtimeEvent` or emit full alert
+   * metadata on `sos_reminder`.
+   */
+  it("emits minimal sos_reminder payload, suppresses push on mid-sweep ack, and never reopens a dismissed alert on delayed reminder", async () => {
+    const push = new FakePushProvider();
+    setPushProviders([push]);
+
+    const initialMeta = initialSosMetadata(
+      { lat: 25.27698, lng: 55.29624, deviceId: "dev-1" },
+      "2026-11-29T00:00:00.000Z",
+      VALID_UUID_1,
+    );
+    const activeRow = {
+      id: "sos-overlap-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "Sensitive body must not ride sos_reminder",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      metadata: initialMeta,
+      child: { familyId: "fam-1", displayName: "Lina" },
+    };
+
+    prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    // Simulate Parent A acknowledging AFTER updateMany and BEFORE notifyParentsOfAlert runs:
+    prismaMock.alert.findUnique.mockResolvedValue({ acknowledged: true });
+
+    const sweep = await runSosReminderSweep(new Date("2026-11-29T00:03:00.000Z"));
+    // Push was suppressed by the post-publish ack re-check.
+    expect(sweep.pushed).toHaveLength(0);
+    expect(push.sent).toHaveLength(0);
+
+    // Capture the minimal in-flight `sos_reminder` event that left before ack settled.
+    expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
+    const [, publishedEvent] = vi.mocked(publishFamilyEvent).mock.calls[0];
+    expect(publishedEvent.type).toBe("sos_reminder");
+    expect(Object.keys(publishedEvent.payload as Record<string, unknown>).sort()).toEqual([
+      "alertId",
+      "childId",
+      "seq",
+      "sosDeliveryId",
+    ]);
+    const serialized = JSON.stringify(publishedEvent.payload);
+    expect(serialized).not.toContain("25.27698");
+    expect(serialized).not.toContain("Sensitive body");
+    expect(serialized).not.toContain("Lina");
+
+    // Deterministic out-of-order overlap on Parent B: `sos_dismissed` arrives BEFORE delayed in-flight `sos_reminder`.
+    let clientB = createSosClientModalState();
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_reminder",
+      payload: { alertId: "sos-overlap-1", childId: "child-1", seq: 1, sosDeliveryId: VALID_UUID_1 },
+    });
+    expect(clientB.activeAlertIds.has("sos-overlap-1")).toBe(true);
+
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_dismissed",
+      payload: { alertId: "sos-overlap-1" },
+    });
+    expect(clientB.activeAlertIds.has("sos-overlap-1")).toBe(false);
+
+    // Delayed in-flight seq 2 reminder arrives after dismissal -> MUST NOT reopen `sos-overlap-1`.
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_reminder",
+      payload: publishedEvent.payload as { alertId: string; childId: string; seq: number; sosDeliveryId: string },
+    });
+    expect(clientB.activeAlertIds.has("sos-overlap-1")).toBe(false);
+    expect(clientB.dismissedAlertIds.has("sos-overlap-1")).toBe(true);
+
+    // A brand-new SOS alert with a distinct alertId still opens normally.
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_reminder",
+      payload: { alertId: "sos-new-2", childId: "child-1", seq: 1, sosDeliveryId: VALID_UUID_2 },
+    });
+    expect(clientB.activeAlertIds.has("sos-new-2")).toBe(true);
+  });
+
+  /**
+   * Codex #1316 review (`7249442215`): hard spend bound on local Redis-outage fallback maps.
+   * Mutant: replace expired-only pruning + fail-closed at `FALLBACK_MAX_ENTRIES` with `.clear()`
+   * -> filling 1,000 synthetic keys wipes unexpired `fam-syn-0`, letting it bypass cap=1 and letting
+   * the 1,001st family send instead of failing closed.
+   */
+  it("retains unexpired local outage fallback entries at capacity, fails closed when full, and prunes only after expiry", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    setSosPhoneResolver(() => "+971501112233");
+
+    // Simulate Redis outage throughout this test.
+    fakeRedis.set.mockRejectedValue(new Error("redis_down"));
+    fakeRedis.incr.mockRejectedValue(new Error("redis_down"));
+
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "mom@example.invalid", role: "owner", permissions: [] },
+    ]);
+
+    const t0 = Date.parse("2026-11-29T00:00:00.000Z");
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(t0);
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+
+    try {
+      // 1. Fill all FALLBACK_MAX_ENTRIES (1,000) unexpired synthetic families & alert keys at cap=1.
+      for (let i = 0; i < FALLBACK_MAX_ENTRIES; i += 1) {
+        const res = await dispatchSosOutOfBandChannels(
+          `fam-syn-${i}`,
+          { id: `sos-syn-${i}`, childId: "c-1", category: "sos", metadata: {} },
+          "Lina",
+          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        );
+        expect(res.smsAccepted).toBe(1);
+      }
+      expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES);
+
+      // 2. 1,001st unexpired synthetic key fails closed (both idempotency table and budget table full; 0 SMS sent).
+      const overflow = await dispatchSosOutOfBandChannels(
+        "fam-syn-overflow",
+        { id: "sos-syn-overflow", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(overflow.smsAccepted).toBe(0);
+      expect(overflow.smsDeduplicated + overflow.smsRateLimited).toBe(1);
+      expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES);
+
+      // 3. First unexpired family (`fam-syn-0`) is STILL retained at cap=1 (never wiped by `.clear()`).
+      // Even when idempotency table has space after 24h? First test same-hour replay with same alertId (deduped)
+      // AND verify budget retention directly by advancing 0s with a fresh test for budget-only saturation.
+      const replay0 = await dispatchSosOutOfBandChannels(
+        "fam-syn-0",
+        { id: "sos-syn-0", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(replay0.smsAccepted).toBe(0);
+      expect(replay0.smsDeduplicated).toBe(1);
+
+      // 4. Advance past 24h + 1s (both 1h budget buckets and 24h dedupe entries expired) -> expired entries prune cleanly.
+      nowSpy.mockReturnValue(t0 + 24 * 3600 * 1000 + 1000);
+      const afterExpiry = await dispatchSosOutOfBandChannels(
+        "fam-syn-overflow",
+        { id: "sos-syn-overflow-after", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(afterExpiry.smsAccepted).toBe(1);
+      expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES + 1);
+
+      // 5. Budget-only saturation check: keep dedupe keys in Redis while budget Redis fails, fill 1,000 families,
+      // then verify `fam-syn-0` is STILL rate-limited (never wiped) and `fam-syn-overflow2` fails closed.
+      resetSosDeliveryFallbackState();
+      fakeRedis.set.mockResolvedValue("OK"); // Redis idempotency works; only budget `incr` fails
+      nowSpy.mockReturnValue(t0);
+      for (let i = 0; i < FALLBACK_MAX_ENTRIES; i += 1) {
+        await dispatchSosOutOfBandChannels(
+          `fam-b-${i}`,
+          { id: `sos-b-${i}`, childId: "c-1", category: "sos", metadata: {} },
+          "Lina",
+          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        );
+      }
+      const budgetOverflow = await dispatchSosOutOfBandChannels(
+        "fam-b-overflow",
+        { id: "sos-b-overflow", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(budgetOverflow.smsAccepted).toBe(0);
+      expect(budgetOverflow.smsRateLimited).toBe(1);
+
+      const retainedFirst = await dispatchSosOutOfBandChannels(
+        "fam-b-0",
+        { id: "sos-b-0-second", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(retainedFirst.smsAccepted).toBe(0);
+      expect(retainedFirst.smsRateLimited).toBe(1);
+
+      // Advance past 1h + 1s -> expired hourly buckets prune cleanly and `fam-b-overflow` is accepted.
+      nowSpy.mockReturnValue(t0 + 3600 * 1000 + 1000);
+      const budgetAfterHour = await dispatchSosOutOfBandChannels(
+        "fam-b-overflow",
+        { id: "sos-b-overflow-after", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(budgetAfterHour.smsAccepted).toBe(1);
+    } finally {
+      infoSpy.mockRestore();
+      nowSpy.mockRestore();
+    }
+  });
+
+  /**
+   * Mutant: emit raw ISO timestamps, bare unclickable coordinates, or inline `|` Arabic SMS ->
+   * UI/UX (7256344705) & Arabic Bureau (7256398890) regressions caught immediately.
+   */
+  it("formats SOS email in family timezone with clickable map links and exact Bureau EN/AR SMS/email copy", () => {
+    const email = sosAlertEmail("parent@example.invalid", {
+      childName: "Lina",
+      triggeredAtIso: "2026-11-29T13:05:12.000Z",
+      timeZone: "Asia/Dubai",
+      location: { lat: 25.11, lng: 55.2 },
+      link: "https://app.osratech.com/dashboard",
+    });
+
+    // Never prints raw ISO string; prints local Asia/Dubai time + zone in both EN and AR.
+    expect(email.text).not.toContain("2026-11-29T13:05:12.000Z");
+    expect(email.html).not.toContain("2026-11-29T13:05:12.000Z");
+    expect(email.text).toContain("(Asia/Dubai)");
+    expect(email.text).toContain("بتوقيت Asia/Dubai");
+    // Clickable Google Maps URL in HTML + text, with LRI/PDI isolated coordinates in Arabic fallback.
+    expect(email.html).toContain('href="https://maps.google.com/?q=25.11000,55.20000"');
+    expect(email.text).toContain("View location on map: https://maps.google.com/?q=25.11000,55.20000");
+    expect(email.text).toContain("عرض الموقع على الخريطة: https://maps.google.com/?q=25.11000,55.20000 (\u206625.11000, 55.20000\u2069)");
+    expect(email.text).toContain("افتح تطبيق أسرة فورًا لترى التنبيه، ثم أغلقه بعد الاطمئنان على طفلك.");
+    expect(email.subject).toContain("نداء استغاثة من \u2068Lina\u2069");
+
+    // Guardian without location permission gets zero map URL / coordinates.
+    const noLoc = sosAlertEmail("guardian@example.invalid", {
+      childName: "",
+      triggeredAtIso: "2026-11-29T13:05:12.000Z",
+      timeZone: "UTC",
+      location: null,
+      link: "https://app.osratech.com/dashboard",
+    });
+    expect(noLoc.text).not.toContain("maps.google.com");
+    expect(noLoc.text).not.toContain("(UTC)");
+    expect(noLoc.subject).toBe("OSRA SOS: your child needs help · نداء استغاثة من طفلك");
+
+    // SMS separates EN and AR with newline, uses map link, and uses Arabic fallback when name missing.
+    const smsWithLoc = buildSosSmsBody({ childName: "Lina", location: { lat: 25.11, lng: 55.2 } });
+    const [smsEn, smsAr] = smsWithLoc.split("\n");
+    expect(smsEn).toBe("OSRA SOS: Lina needs help. Location: https://maps.google.com/?q=25.11000,55.20000 Open OSRA now.");
+    expect(smsAr).toBe(
+      "استغاثة من تطبيق أسرة: ضغط \u2068Lina\u2069 على زر الاستغاثة. الموقع: https://maps.google.com/?q=25.11000,55.20000 افتح تطبيق أسرة الآن.",
+    );
+
+    const smsNoName = buildSosSmsBody({ childName: "   ", location: null });
+    expect(smsNoName).toBe(
+      "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من تطبيق أسرة: ضغط طفلك على زر الاستغاثة. افتح تطبيق أسرة الآن.",
+    );
+  });
+});

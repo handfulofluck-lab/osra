@@ -375,6 +375,7 @@
     <string name="lock_paused_internet_body">Educational apps still work.</string>
     <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups are turned on. Open Other permissions, turn on \"Display pop-up windows while running in the background\", then confirm below.</string>
     <string name="miui_popup_confirm_button">I turned on background pop-ups</string>
+    <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
     <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
 
