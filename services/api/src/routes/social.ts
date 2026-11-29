@@ -3,12 +3,13 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { recordFlaggedSocialAlert } from "../lib/socialAlertWindow.js";
 import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
+import { deleteTrainingFeedbackForVote, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
-import { failedProviders, flaggedProviders, readProviderAnalysis, readProviderModelSnapshot, type ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
+import { failedProviders, flaggedProviders, readProviderAnalysis, readOwnScanScoreReceipt, readProviderModelSnapshot, type OwnScanScoreReceipt, type ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
 import { reserveStagingAiCall } from "../lib/stagingAiQuota.js";
 import { STAGING_QA_MODEL, STAGING_QA_REGION, stagingAiAllChildrenEnabled, stagingQaDeadline, stagingQaModel, stagingQaModelEnabled, type StagingQaModel } from "../lib/stagingQaModel.js";
 
@@ -16,7 +17,10 @@ const ScanSchema = z.object({
   childId: z.string().min(1),
   deviceId: z.string().optional(),
   app: z.string().min(1),
-  contact: z.string().default(""),
+  // Issue #1050: the agent sends `null` when its heuristic found no sender. Rejecting it dropped the whole
+  // capture (no vault row, no alert), so a message with no identifiable contact vanished. Absent, null and
+  // empty all mean "unknown contact" now.
+  contact: z.string().nullish().transform((v) => v ?? ""),
   text: z.string().min(1),
   /** Plan 2.6: where the agent captured the text — screen (accessibility) or notification. */
   source: z.enum(["screen", "notification"]).optional(),
@@ -55,7 +59,7 @@ type FlagTimeSnapshot = {
   cutoff: number | null;
   path: "own" | "hybrid_second_look" | "rules" | null;
 };
-type ScanAnalysis = { verdict: Verdict | null; attempted: boolean; providers?: ProviderReceipts; model?: FlagTimeSnapshot };
+type ScanAnalysis = { verdict: Verdict | null; attempted: boolean; providers?: ProviderReceipts; model?: FlagTimeSnapshot; ownScore?: OwnScanScoreReceipt };
 
 // NOTE: fail-open — when the AI engine is unreachable the scan falls back to a local
 // keyword/regex check so obvious self-harm language is never silently dropped.
@@ -199,7 +203,10 @@ async function analyzeStagingFixture(text: string, qa: StagingQaModel, batchDead
     if (providerMode) {
       if (qa.allChildren && scored?.region !== "eu-north-1") return failure(true, "unavailable");
       const analysis = readProviderAnalysis(scored, providerMode, qa.traceId);
-      return { ...analysis, attempted: true, model: readProviderModelSnapshot(scored, analysis.providers.own) };
+      return {
+        ...analysis, attempted: true, model: readProviderModelSnapshot(scored, analysis.providers.own),
+        ownScore: readOwnScanScoreReceipt(scored, analysis.providers.own),
+      };
     }
     if (scored?.trace_id !== qa.traceId || scored.model !== STAGING_QA_MODEL || scored.region !== STAGING_QA_REGION) {
       return failure(true, "unavailable");
@@ -348,6 +355,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     fallback: ai.verdict === null,
     modelFlagged: ai.verdict?.flagged ?? null,
     rulesFlagged: local.flagged,
+    // Ahmed's 26 Nov test: language, top score and cut-off for every scan, and the length of what was
+    // scored, so a quiet scan says whether the cut-off or the capture missed. Never the text.
+    childId,
+    textChars: text.length,
+    ...(ai.ownScore ? { own: ai.ownScore } : {}),
   };
   const receipt = ai.providers && qa ? { childId, traceId: qa.traceId, providers: ai.providers } : undefined;
   if (!verdict.flagged) {
@@ -477,6 +489,10 @@ export async function socialRoutes(app: FastifyInstance) {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: {
       id: string;
+      childId?: string;
+      app?: string;
+      previewCipher?: string;
+      concernTypes?: string[];
       severity: string;
       modelVersion: string | null;
       lang: string | null;
@@ -484,34 +500,62 @@ export async function socialRoutes(app: FastifyInstance) {
       topScore: number | null;
       cutoff: number | null;
       path: string | null;
+      child?: { id?: string; familyId?: string; birthYear?: number | null } | null;
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
     const existing = await prisma.socialEventFeedback.findUnique({ where });
-    if (existing?.verdict === parsed.data.verdict) {
-      return { feedback: feedbackView(existing), latestFeedback: await latestFeedback(event.id) };
+    const verdictUnchanged = existing?.verdict === parsed.data.verdict;
+    const parent = verdictUnchanged
+      ? null
+      : await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true, familyId: true } });
+    const feedbackRow = verdictUnchanged
+      ? existing!
+      : await writeSocialEventFeedback({
+          socialEventId: event.id,
+          parentId,
+          parentName: parent?.displayName ?? "",
+          verdict: parsed.data.verdict,
+          modelVersion: event.modelVersion,
+          lang: event.lang,
+          topCategory: event.topCategory,
+          topScore: event.topScore,
+          cutoff: event.cutoff,
+          path: event.path,
+          severity: event.severity,
+        });
+    const childId = event.childId ?? event.child?.id;
+    const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
+    if (childId && familyId && event.previewCipher) {
+      await syncTrainingFeedbackSample({
+        socialEventId: event.id,
+        parentId,
+        childId,
+        familyId,
+        verdict: parsed.data.verdict,
+        previewCipher: event.previewCipher,
+        app: event.app ?? "",
+        concernTypes: event.concernTypes ?? [],
+        modelVersion: event.modelVersion,
+        lang: event.lang,
+        topCategory: event.topCategory,
+        topScore: event.topScore,
+        cutoff: event.cutoff,
+        path: event.path,
+        severity: event.severity,
+        childBirthYear: event.child?.birthYear,
+        resetExportedBatch: !verdictUnchanged,
+      });
     }
-    const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true } });
-    const parentName = parent?.displayName ?? "";
-    const created = await writeSocialEventFeedback({
-      socialEventId: event.id,
-      parentId,
-      parentName,
-      verdict: parsed.data.verdict,
-      modelVersion: event.modelVersion,
-      lang: event.lang,
-      topCategory: event.topCategory,
-      topScore: event.topScore,
-      cutoff: event.cutoff,
-      path: event.path,
-      severity: event.severity,
-    });
-    return { feedback: feedbackView(created), latestFeedback: await latestFeedback(event.id) };
+    return { feedback: feedbackView(feedbackRow), latestFeedback: await latestFeedback(event.id) };
   });
 
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: { id: string } }).socialEvent;
-    await prisma.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
+    await prisma.$transaction(async (tx) => {
+      await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
+      await deleteTrainingFeedbackForVote(event.id, parentId, tx);
+    });
     return { feedback: null, latestFeedback: await latestFeedback(event.id) };
   });
 
