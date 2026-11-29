@@ -14,6 +14,8 @@ import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/features/social/social_vote_controls.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
@@ -662,33 +664,53 @@ void main() {
     });
 
     testWidgets(
-        '#1305 item 4: a YouTube search reads "Searched: …" with a search icon and the YouTube label',
+        '#1305 item 4: an unflagged search is a plain "YouTube" row; a flagged one stays a concern card',
         (tester) async {
-      // Mutant: dropping the search branch shows "youtube" (the engine) as if it were a sender.
-      final search = {
-        ...concernJson(
-            id: 'se-s1',
-            app: 'search:youtube',
-            contact: 'youtube',
-            severity: 'info',
-            concernTypes: const []),
-        'preview': 'football skills',
-      };
-      final api = FakeApiClient(socialRoutes(concerns: [search]));
+      // Mutants: dropping the search branch shows "youtube" as a sender; dropping the plain group puts
+      // "minecraft tips" back in a tinted card with vote buttons (UI/UX 7259025381).
+      Map<String, dynamic> search(String id, String query, String severity, List<String> types, int minutesAgo) => {
+            ...concernJson(
+                id: id,
+                app: 'search:youtube',
+                contact: 'youtube',
+                severity: severity,
+                concernTypes: types,
+                at: testNow.subtract(Duration(minutes: minutesAgo))),
+            'preview': query,
+          };
+      final api = FakeApiClient(socialRoutes(concerns: [
+        search('se-flag', 'how to buy a vape', 'warning', const ['substance_use'], 1),
+        for (var i = 0; i < 7; i++) search('se-p$i', 'query $i', 'info', const [], 2 + i),
+      ]));
       await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
       await flushFakeHttp(tester);
 
-      const row = 'Searched: “\u2068football skills\u2069”';
-      await reveal(tester, find.text(row));
-      expect(find.text(row), findsOneWidget);
+      const plain = 'Searched: “\u2068query 0\u2069”';
+      await reveal(tester, find.text(plain));
+      expect(find.text(plain), findsOneWidget);
       expect(find.text('youtube'), findsNothing);
-      expect(find.textContaining('YouTube · '), findsOneWidget);
-      final card = find.ancestor(
-          of: find.text(row),
-          matching: find.byType(Card));
-      expect(
-          find.descendant(of: card, matching: find.byIcon(Icons.search)),
-          findsOneWidget);
+      final group = find.byKey(const ValueKey('searchActivityGroup'));
+      expect(find.descendant(of: group, matching: find.text('YouTube')), findsOneWidget);
+      // Newest five only, no card, no votes.
+      expect(find.descendant(of: group, matching: find.byType(ListTile)), findsNWidgets(5));
+      expect(find.text('Searched: “\u2068query 5\u2069”'), findsNothing);
+      expect(find.ancestor(of: find.text(plain), matching: find.byType(Card)), findsNothing);
+      expect(find.descendant(of: group, matching: find.byType(SocialVoteControls)), findsNothing);
+
+      const flagged = 'Searched: “\u2068how to buy a vape\u2069”';
+      await reveal(tester, find.text(flagged));
+      final card = find.ancestor(of: find.text(flagged), matching: find.byType(Card));
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byIcon(Icons.search)), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byType(SocialVoteControls)), findsOneWidget);
+    });
+
+    test('searchRowText breaks after the label, never inside the quote marks', () {
+      final ar = lookupAppLocalizations(const Locale('ar'));
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(searchRowText(ar, 'minecraft tips', breakLine: true), 'بحث عن:\n«\u2068minecraft tips\u2069»');
+      expect(searchRowText(en, 'minecraft tips', breakLine: true), 'Searched:\n“\u2068minecraft tips\u2069”');
+      expect(searchRowText(en, 'minecraft tips', breakLine: false), 'Searched: “\u2068minecraft tips\u2069”');
     });
 
     for (final locale in const [Locale('en'), Locale('ar')]) {
@@ -726,11 +748,9 @@ void main() {
             await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api,
                 locale: locale, frameBoundary: true, dark: dark);
             await flushFakeHttp(tester);
-            final row = locale.languageCode == 'ar'
-                ? 'بحث عن: «\u2068football skills\u2069»'
-                : 'Searched: “\u2068football skills\u2069”';
-            await reveal(tester, find.text(row));
-            expect(find.text(row), findsOneWidget);
+            final row = find.byKey(const ValueKey('searchRow-se-s1'));
+            await reveal(tester, row);
+            expect(row, findsOneWidget);
             expect(tester.takeException(), isNull);
             await maybeCaptureFrame(tester, '$name.png');
           });
