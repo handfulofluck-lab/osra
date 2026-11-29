@@ -116,6 +116,13 @@ class FakeVerificationClient {
       Object.assign(row, data);
       return { ...row };
     },
+    updateMany: async ({ where, data }: { where: { id: string; emailVerifiedAt?: null }; data: Partial<ParentRow> }) => {
+      await Promise.resolve();
+      const row = this.parents.get(where.id);
+      if (!row || (where.emailVerifiedAt === null && row.emailVerifiedAt !== null)) return { count: 0 };
+      Object.assign(row, data);
+      return { count: 1 };
+    },
   };
 
   async $transaction<T>(run: (tx: unknown) => Promise<T>): Promise<T> {
@@ -413,6 +420,20 @@ describe("email verification token library", () => {
     expect(fake.tokens.filter((row) => row.parentId === "parent-1").every((row) => row.usedAt?.getTime() === NOW.getTime())).toBe(true);
     expect(fake.tokens.filter((row) => row.parentId === "parent-2").every((row) => row.usedAt === null)).toBe(true);
     expect(fake.queries.some((sql) => sql.includes('FROM "Parent"') && sql.includes("FOR UPDATE"))).toBe(true);
+  });
+
+  it("P2 recovery keeps an already-verified parent's original proof time and still retires its links", async () => {
+    // Mutant: write emailVerifiedAt unconditionally (Codex on #1337, 83904e9c).
+    const lib = await loadLibrary();
+    const fake = new FakeVerificationClient(["parent-1"]);
+    await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    const original = new Date(NOW.getTime() - 86_400_000);
+    fake.parents.get("parent-1")!.emailVerifiedAt = original;
+
+    await lib.verifyEmailFromRecovery("parent-1", asClient(fake));
+
+    expect(fake.parents.get("parent-1")?.emailVerifiedAt).toEqual(original);
+    expect(fake.tokens.every((row) => row.usedAt?.getTime() === NOW.getTime())).toBe(true);
   });
 
   it("L10 failed-send cleanup and resend serialize without deleting the replacement", async () => {

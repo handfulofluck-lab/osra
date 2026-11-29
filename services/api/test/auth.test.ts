@@ -686,6 +686,11 @@ describe("auth routes", () => {
       Object.assign(parent, data);
       return { ...parent };
     });
+    prismaMock.parent.updateMany.mockImplementation(async ({ where, data }: { where: { emailVerifiedAt?: null }; data: Record<string, unknown> }) => {
+      if (where.emailVerifiedAt === null && parent.emailVerifiedAt) return { count: 0 };
+      Object.assign(parent, data);
+      return { count: 1 };
+    });
     prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
 
     const token = await requestResetToken(app);
