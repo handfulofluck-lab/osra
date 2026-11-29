@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/features/auth/login_screen.dart';
@@ -17,7 +18,6 @@ import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
-import 'test_app.dart';
 
 /// #1305 item 13 / ADR-0052: the parent side of phone-code two-step verification, wired to the routes
 /// merged in #1323. Every API error code must read as a plain sentence (UI/UX Bureau 7256353423).
@@ -109,7 +109,7 @@ void main() {
     addTearDown(container.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
-      child: localizedTestApp(
+      child: routedTestApp(
         RepaintBoundary(key: const ValueKey('frameRoot'), child: home),
         locale: locale,
         theme: withFrameFonts(dark ? AppTheme.dark : AppTheme.light),
@@ -173,7 +173,7 @@ void main() {
       final start = api.calls('POST', '/v1/auth/phone/start').single;
       expect(start.body['phoneNumber'], '+971501234523');
       expect(start.body.containsKey('password'), isFalse, reason: 'a first number needs no proof');
-      expect(find.text(en.phoneCodeSent('⁦***23⁩')), findsOneWidget);
+      expect(find.text(en.phoneCodeSent('\u2066***23\u2069')), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '000000');
       await tapKey(tester, 'phoneConfirm');
@@ -183,7 +183,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '123456');
       await tapKey(tester, 'phoneConfirm');
       expect(find.byType(PhoneVerifyScreen), findsNothing);
-      expect(find.text(en.phoneStatusVerified('⁦***23⁩')), findsOneWidget);
+      expect(find.text(en.phoneStatusVerified('\u2066***23\u2069')), findsOneWidget);
       expect(find.byKey(const ValueKey('smsToggleButton')), findsOneWidget);
     });
 
@@ -200,6 +200,7 @@ void main() {
 
     testWidgets('changing a verified number asks for the password, then signs out when sessions end',
         (tester) async {
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-old', 'refresh': 'refresh-old'});
       // Mutant: skip the proof (the server answers reauth_required), or stay signed in on a revoked session.
       final api = FakeApiClient(routes(
         mfaStatus: status(verified: true),
@@ -215,16 +216,14 @@ void main() {
       await reauth(tester);
       expect(api.calls('POST', '/v1/auth/phone/start').single.body['password'], 'good-password');
       await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '123456');
-      // The router is not in this harness; the sign-out is what matters.
-      try {
-        await tapKey(tester, 'phoneConfirm');
-      } catch (_) {}
-      drainGoRouterErrors(tester);
+      await tapKey(tester, 'phoneConfirm');
+      expect(find.byKey(const ValueKey('routeLogin')), findsOneWidget);
       expect(container.read(loginNoticeProvider), kLoginNoticeSecurityChanged);
       expect(api.calls('POST', '/v1/auth/logout'), isNotEmpty);
     });
 
     testWidgets('turning codes on shows the new recovery codes, then signs out', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-old', 'refresh': 'refresh-old'});
       final api = FakeApiClient(routes(mfaStatus: status(verified: true)));
       final container = await pump(tester, const Scaffold(body: SingleChildScrollView(child: SmsCodesSection())), api);
       expect(find.text(en.smsTurnOnButton), findsOneWidget);
@@ -235,11 +234,13 @@ void main() {
       expect(find.text('ABCD-EFGH-JKMN-PQRS'), findsOneWidget);
       // Nothing is signed out while the codes are still on screen.
       expect(api.calls('POST', '/v1/auth/logout'), isEmpty);
-      await tester.pageBack();
-      await flush(tester);
-      drainGoRouterErrors(tester);
+      // The parent ticks "I saved them" and leaves the codes screen the only way it allows.
+      await tapKey(tester, 'recoveryCodesSavedCheck');
+      await tapKey(tester, 'recoveryCodesConfirm');
       expect(container.read(loginNoticeProvider), kLoginNoticeSecurityChanged);
       expect(api.calls('POST', '/v1/auth/logout'), isNotEmpty);
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), isNull);
+      expect(find.byKey(const ValueKey('routeLogin')), findsOneWidget);
     });
 
     testWidgets('a refused proof when turning codes off is a sentence and nothing changes', (tester) async {
@@ -286,7 +287,7 @@ void main() {
       final container = await pump(tester, const LoginScreen(), api);
       await signIn(tester);
       expect(find.byKey(const ValueKey('smsLoginStep')), findsOneWidget);
-      expect(find.text(en.smsLoginBody('⁦***23⁩')), findsOneWidget);
+      expect(find.text(en.smsLoginBody('\u2066***23\u2069')), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '111111');
       await tapKey(tester, 'smsLoginVerify');
@@ -294,10 +295,7 @@ void main() {
       expect(find.text(en.phoneErrWrongCode), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '654321');
-      try {
-        await tapKey(tester, 'smsLoginVerify');
-      } catch (_) {}
-      drainGoRouterErrors(tester);
+      await tapKey(tester, 'smsLoginVerify');
       final verify = api.calls('POST', '/v1/auth/login/sms-verify');
       expect(verify.last.body, {'challengeId': 'login-ch', 'code': '654321'});
       expect(await const FlutterSecureStorage().read(key: 'jwt'), 'jwt-sms');
@@ -348,7 +346,7 @@ void main() {
       container.read(loginNoticeProvider.notifier).state = kLoginNoticeSecurityChanged;
       await tester.pumpWidget(UncontrolledProviderScope(
         container: container,
-        child: localizedTestApp(const LoginScreen()),
+        child: routedTestApp(const LoginScreen()),
       ));
       await flush(tester);
       expect(find.byKey(const ValueKey('loginSecurityNotice')), findsOneWidget);
@@ -393,6 +391,8 @@ void main() {
             await pump(tester, const LoginScreen(), api,
                 locale: locale, dark: dark, narrow: narrow, height: narrow ? 1400 : 900);
             final l10n = lookupAppLocalizations(locale);
+            final server = find.byKey(const ValueKey('loginServerField'));
+            if (server.evaluate().isNotEmpty) await tester.enterText(server, 'https://api.staging.osratech.com');
             await tester.enterText(find.widgetWithText(TextField, l10n.emailLabel), 'qa@osratech.com');
             await tester.enterText(find.widgetWithText(TextField, l10n.passwordLabel), 'good-password');
             await tester.ensureVisible(find.byIcon(Icons.login));
@@ -409,8 +409,19 @@ void main() {
   });
 }
 
-/// The harness has no GoRouter, so `context.go('/login')` after a sign-out throws; the sign-out itself is
-/// what these tests check.
-void drainGoRouterErrors(WidgetTester tester) {
-  while (tester.takeException() != null) {}
+/// A localized MaterialApp behind a two-route GoRouter, so the screens' `context.go('/')` after a sign-in and
+/// `context.go('/login')` after a sign-out land somewhere real instead of throwing. `/login` shows a
+/// marker the tests can find.
+Widget routedTestApp(Widget home, {Locale locale = const Locale('en'), ThemeData? theme}) {
+  final router = GoRouter(routes: [
+    GoRoute(path: '/', builder: (_, __) => home),
+    GoRoute(path: '/login', builder: (_, __) => const Scaffold(body: Text('signed-out', key: ValueKey('routeLogin')))),
+  ]);
+  return MaterialApp.router(
+    routerConfig: router,
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    theme: theme,
+  );
 }

@@ -157,9 +157,6 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
               icon: const Icon(Icons.qr_code_2),
               label: Text(enabled ? l10n.mfaReplaceAuthenticator : l10n.mfaSetupAuthenticator),
             ),
-            // #1305 item 13 / ADR-0052: phone number and text-message codes, beside the authenticator.
-            const SizedBox(height: AppSpace.xl),
-            const SmsCodesSection(),
             const SizedBox(height: AppSpace.xl),
             Text(l10n.mfaRecoveryCodesTitle, style: theme.textTheme.titleMedium),
             const SizedBox(height: AppSpace.xs),
@@ -216,6 +213,10 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
               icon: const Icon(Icons.lock_reset),
               label: Text(l10n.mfaResetSettingsEntry),
             ),
+            // #1305 item 13 / ADR-0052: phone number and text-message codes, the second way to get a code.
+            // Last on the page so the authenticator, its recovery codes and the reset route keep their place.
+            const SizedBox(height: AppSpace.xl),
+            const SmsCodesSection(),
           ],
         ),
       ),
