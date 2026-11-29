@@ -4840,6 +4840,35 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get registerCheckInbox => 'تحقّق من بريدك الوارد للمتابعة.';
+
+  @override
+  String get verifyEmailTitle => 'تأكيد بريدك الإلكتروني';
+
+  @override
+  String verifyEmailBody(String email) {
+    return 'أرسلنا رابطًا إلى $email. افتحه لإكمال إعداد تطبيق أسرة. يمكنك فتحه من أي جهاز.';
+  }
+
+  @override
+  String get verifyEmailCheckButton => 'أكّدتُ بريدي';
+
+  @override
+  String get verifyEmailNotYet =>
+      'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.';
+
+  @override
+  String get verifyEmailResend => 'إرسال رابط جديد';
+
+  @override
+  String get verifyEmailResent =>
+      'إن لم تصلك الرسالة، فهناك رابط جديد في الطريق إليك. تحقّق أيضًا من مجلد الرسائل غير المرغوب فيها.';
+
+  @override
+  String get verifyEmailResendFailed =>
+      'تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
   String get phoneSectionTitle => 'رموز الرسائل النصية';
 
   @override

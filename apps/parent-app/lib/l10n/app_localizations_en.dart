@@ -4544,6 +4544,35 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get registerCheckInbox => 'Check your email inbox to continue.';
+
+  @override
+  String get verifyEmailTitle => 'Confirm your email';
+
+  @override
+  String verifyEmailBody(String email) {
+    return 'We sent a link to $email. Open it to finish setting up OSRA. You can open it on any device.';
+  }
+
+  @override
+  String get verifyEmailCheckButton => 'I\'ve confirmed it';
+
+  @override
+  String get verifyEmailNotYet =>
+      'Not confirmed yet. Open the link in the email first, then try again.';
+
+  @override
+  String get verifyEmailResend => 'Send a new link';
+
+  @override
+  String get verifyEmailResent =>
+      'If the email didn\'t arrive, a new link is on its way. Check your spam folder too.';
+
+  @override
+  String get verifyEmailResendFailed =>
+      'Couldn\'t send that. Check your connection and try again.';
+
+  @override
   String get phoneSectionTitle => 'Text-message codes';
 
   @override

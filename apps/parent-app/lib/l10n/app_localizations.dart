@@ -7330,6 +7330,54 @@ abstract class AppLocalizations {
   /// **'{pct}%'**
   String insightsSharePercent(int pct);
 
+  /// #1305 item 12: registration accepted but the typed details cannot sign in; never says whether the address is taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your email inbox to continue.'**
+  String get registerCheckInbox;
+
+  /// #1305 item 12: title of the confirm-email step for a new parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email'**
+  String get verifyEmailTitle;
+
+  /// #1305 item 12: body of the confirm-email step.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a link to {email}. Open it to finish setting up OSRA. You can open it on any device.'**
+  String verifyEmailBody(String email);
+
+  /// #1305 item 12: re-checks with the server after the parent opened the link.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve confirmed it'**
+  String get verifyEmailCheckButton;
+
+  /// #1305 item 12: the server still says unverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed yet. Open the link in the email first, then try again.'**
+  String get verifyEmailNotYet;
+
+  /// #1305 item 12: asks for a fresh verification link.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a new link'**
+  String get verifyEmailResend;
+
+  /// #1305 item 12: shown after resend; never says whether an email was actually sent.
+  ///
+  /// In en, this message translates to:
+  /// **'If the email didn\'t arrive, a new link is on its way. Check your spam folder too.'**
+  String get verifyEmailResent;
+
+  /// #1305 item 12: the resend request itself failed (network).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send that. Check your connection and try again.'**
+  String get verifyEmailResendFailed;
+
   /// No description provided for @phoneSectionTitle.
   ///
   /// In en, this message translates to:
