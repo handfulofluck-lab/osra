@@ -139,6 +139,7 @@ class SocialScanQueue @Inject constructor(
         nowMs: Long = System.currentTimeMillis(),
         source: String = ScanQueuePolicy.SOURCE_SCREEN,
         occurrenceId: String? = null,
+        contactUncertain: Boolean = false,
     ) {
         if (text.isBlank()) return
         scope.launch {
@@ -149,7 +150,7 @@ class SocialScanQueue @Inject constructor(
                 }
                 pruneLocked(nowMs)
                 val inserted = runCatching {
-                    dao.insert(com.familyshield.agent.data.db.PendingScanEntity(app = app, contact = contact, text = text, source = source, createdAt = nowMs))
+                    dao.insert(com.familyshield.agent.data.db.PendingScanEntity(app = app, contact = contact, text = text, source = source, createdAt = nowMs, contactUncertain = contactUncertain))
                 }
                 if (inserted.isSuccess) {
                     dedupe.record(app, contact, text, nowMs, source, occurrenceId)
@@ -194,7 +195,15 @@ class SocialScanQueue @Inject constructor(
             // own answer, so one bad capture never drops the others.
             val outcome = ScanBatchSender<com.familyshield.agent.data.db.PendingScanEntity>(
                 toDto = { row ->
-                    SocialScanDto(childId = childId, deviceId = deviceId, app = row.app, contact = row.contact, text = row.text, source = row.source)
+                    SocialScanDto(
+                        childId = childId,
+                        deviceId = deviceId,
+                        app = row.app,
+                        contact = row.contact,
+                        text = row.text,
+                        source = row.source,
+                        contactUncertain = row.contactUncertain,
+                    )
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },

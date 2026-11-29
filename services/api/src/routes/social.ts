@@ -37,6 +37,8 @@ const ScanSchema = z.object({
   text: z.string().min(1),
   /** Plan 2.6: where the agent captured the text — screen (accessibility) or notification. */
   source: z.enum(["screen", "notification"]).optional(),
+  /** Uncertain identity never suppresses scanning; it only suppresses verified chat context. */
+  contactUncertain: z.boolean().optional().default(false),
 });
 
 /**
@@ -300,7 +302,7 @@ async function recordScanUsage(
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain } = parsed.data;
 
   if (device) {
     if (device.childId !== childId) return { ok: false, reason: "cross_child_forbidden", status: 400 };
@@ -397,6 +399,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     childId,
     app: appName,
     contact,
+    contactUncertain,
     severity: verdict.severity,
     previewCipher,
     concernTypes: verdict.concernTypes,
@@ -426,6 +429,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     deviceId,
     appName,
     contact,
+    contactUncertain,
     category,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,
@@ -800,6 +804,7 @@ export async function socialRoutes(app: FastifyInstance) {
         id: row.id,
         app: row.app,
         contact: row.contact,
+        contactUncertain: row.contactUncertain ?? false,
         severity: row.severity,
         preview: decryptSnippet(row.previewCipher),
         ...(context.before.length > 0 ? { contextBefore: context.before } : {}),

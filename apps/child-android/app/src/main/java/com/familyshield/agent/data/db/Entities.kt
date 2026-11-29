@@ -76,4 +76,5 @@ data class PendingScanEntity(
     val source: String,
     val createdAt: Long,
     val attempts: Int = 0,
+    val contactUncertain: Boolean = false,
 )
