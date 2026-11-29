@@ -66,12 +66,19 @@ class Family {
   /// has no zone set (`timezoneSource = default`); the app then reads windows on its own clock.
   final int? utcOffsetMinutes;
 
+  /// #1211: the family's IANA zone and where it came from (`default`, `parent` or a device fill).
+  /// Null while the server omits them; P-22 then keeps the offset-only label.
+  final String? timezone;
+  final String? timezoneSource;
+
   const Family(
       {required this.id,
       required this.name,
       required this.region,
       this.createdAt,
-      this.utcOffsetMinutes});
+      this.utcOffsetMinutes,
+      this.timezone,
+      this.timezoneSource});
 
   factory Family.fromJson(Map<String, dynamic> json) => Family(
         id: _str(json['id']),
@@ -79,6 +86,8 @@ class Family {
         region: _str(json['region'], 'US'),
         createdAt: DateTime.tryParse(_str(json['createdAt'])),
         utcOffsetMinutes: _intOrNull(json['utcOffsetMinutes']),
+        timezone: _strOrNull(json['timezone']),
+        timezoneSource: _strOrNull(json['timezoneSource']),
       );
 }
 

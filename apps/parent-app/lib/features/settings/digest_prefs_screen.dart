@@ -12,6 +12,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/field_question.dart';
 import 'timezone_catalog.dart';
+import 'timezone_picker_sheet.dart';
 
 /// Feature #5: digest notification preferences — daily/weekly email and push
 /// switches, removable recipient email chips (R-ID-10), plus a dev 'send now'
@@ -114,7 +115,7 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => _TimezonePickerSheet(
+      builder: (ctx) => TimezonePickerSheet(
         title: l10n.digestPrefsTimezonePickerTitle,
         searchHint: l10n.digestPrefsTimezoneSearchHint,
         emptyText: l10n.digestPrefsTimezoneEmpty,
@@ -458,98 +459,6 @@ class _DigestPrefsScreenState extends ConsumerState<DigestPrefsScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _TimezonePickerSheet extends StatefulWidget {
-  final String title;
-  final String searchHint;
-  final String emptyText;
-  final String? currentId;
-  final List<TimezoneOption> options;
-
-  const _TimezonePickerSheet({
-    required this.title,
-    required this.searchHint,
-    required this.emptyText,
-    required this.currentId,
-    required this.options,
-  });
-
-  @override
-  State<_TimezonePickerSheet> createState() => _TimezonePickerSheetState();
-}
-
-class _TimezonePickerSheetState extends State<_TimezonePickerSheet> {
-  final _search = TextEditingController();
-  String _query = '';
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final filtered = [
-      for (final tz in widget.options)
-        if (tz.matches(_query)) tz,
-    ];
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.75;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.sm),
-              child: Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-              child: TextField(
-                key: const ValueKey('digestTimezoneSearch'),
-                controller: _search,
-                autofocus: false,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: widget.searchHint,
-                  border: const OutlineInputBorder(),
-                ),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Flexible(
-              child: filtered.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(AppSpace.xl),
-                      child: Center(child: Text(widget.emptyText)),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: filtered.length,
-                      itemBuilder: (_, index) {
-                        final opt = filtered[index];
-                        final selected = opt.id == widget.currentId;
-                        final lang = Localizations.localeOf(context).languageCode;
-                        return ListTile(
-                          title: Text(opt.labelFor(lang)),
-                          trailing: selected ? const Icon(Icons.check) : null,
-                          selected: selected,
-                          onTap: () => Navigator.of(context).pop(opt.id),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
       ),
     );
   }
