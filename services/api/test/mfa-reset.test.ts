@@ -149,6 +149,12 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
     Object.assign(p, data);
     return { ...p };
   });
+  prismaMock.parent.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; emailVerifiedAt?: null }; data: Record<string, unknown> }) => {
+    const p = parents.find((x) => x.id === where.id) as Record<string, unknown> | undefined;
+    if (!p || (where.emailVerifiedAt === null && p.emailVerifiedAt)) return { count: 0 };
+    Object.assign(p, data);
+    return { count: 1 };
+  });
   prismaMock.parent.count.mockImplementation(async ({ where }: { where: { familyId: string; id?: { not: string }; role?: { in: string[] } } }) =>
     parents.filter((p) =>
       p.familyId === where.familyId &&

@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import argon2 from "argon2";
 import { Prisma } from "@prisma/client";
 import type { MfaResetRequest as MfaResetRequestRow } from "@prisma/client";
@@ -11,13 +11,33 @@ import {
   existingOwnerNoticeEmail,
   mfaRecoveredEmail,
   passwordResetEmail,
+  phoneChangedEmail,
 } from "../lib/email/templates.js";
 import {
   EmailVerificationResendError,
+  consumeEmailVerificationToken,
   dropEmailVerificationLink,
   issueEmailVerificationLink,
   verifyEmailFromRecovery,
 } from "../lib/emailVerification.js";
+import { getSmsSender, normalizeE164Phone } from "../lib/sms/index.js";
+import {
+  LINK_CHALLENGE_TTL_MS,
+  LOGIN_CHALLENGE_TTL_MS,
+  PHONE_CHALLENGE_MAX_ATTEMPTS,
+  buildPhoneChangedNoticeSmsBody,
+  buildPhoneVerificationSmsBody,
+  claimSmsSendQuotas,
+  computePhoneChallengeDigest,
+  generateSixDigitCode,
+  isAccountAttemptBudgetExhausted,
+  isAllowedSmsCountry,
+  recordAccountFailedAttempt,
+  releaseSmsCooldown,
+  safeMaskedPhone,
+  verifyPhoneChallengeDigest,
+  type PhoneChallengePurpose,
+} from "../lib/phoneMfa.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { consentEventFor, recordSignupConsent } from "../lib/parentConsent.js";
 import {
@@ -346,10 +366,91 @@ export async function authRoutes(app: FastifyInstance) {
     // re-enrolment credential it needs, which is the same takeover this check removes, two calls
     // later. The 15-minute token from `/mfa/recover` (password + an unused code) is the only way in.
     if (parent.mfaEnabled) {
-      if (!parent.mfaSecret) return reply.code(401).send({ error: "mfa_reenroll_required" });
-      const code = (req.body as { code?: unknown })?.code;
-      if (typeof code !== "string" || !(await verifyTotpFresh(parent.id, parent.mfaSecret, code))) {
-        return reply.code(401).send({ error: "mfa_required" });
+      // ADR-0052 / Ahmed #1305#7247488442: enrolled TOTP ALWAYS takes precedence and can NEVER be
+      // downgraded or bypassed via SMS at login.
+      if (parent.mfaSecret) {
+        const code = (req.body as { code?: unknown })?.code;
+        if (typeof code !== "string" || !(await verifyTotpFresh(parent.id, parent.mfaSecret, code))) {
+          return reply.code(401).send({ error: "mfa_required" });
+        }
+      } else if (parent.mfaSmsEnabled) {
+        if (!parent.phoneVerifiedAt || !parent.phoneNumber) {
+          return reply.code(401).send({ error: "mfa_reenroll_required" });
+        }
+        const normalizedPhone = normalizeE164Phone(parent.phoneNumber);
+        if (!normalizedPhone || !isAllowedSmsCountry(normalizedPhone)) {
+          return reply.code(401).send({
+            error: "mfa_sms_unavailable",
+            deliveryStatus: "permanently_failed",
+            recoveryOptions: ["recovery_code", "mfa_reset"],
+          });
+        }
+        const quota = await claimSmsSendQuotas(parent.id, "login");
+        if (!quota.ok) {
+          return reply.code(429).send({
+            error: quota.reason,
+            recoveryOptions: ["recovery_code", "mfa_reset"],
+          });
+        }
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + LOGIN_CHALLENGE_TTL_MS);
+        const challengeId = randomUUID();
+        const otpCode = generateSixDigitCode();
+        const codeDigest = computePhoneChallengeDigest({
+          challengeId,
+          parentId: parent.id,
+          purpose: "login",
+          targetPhone: normalizedPhone,
+          code: otpCode,
+        });
+        await prisma.$transaction(async (tx) => {
+          await tx.phoneVerificationChallenge.updateMany({
+            where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
+            data: { invalidatedAt: now },
+          });
+          await tx.phoneVerificationChallenge.create({
+            data: {
+              id: challengeId,
+              parentId: parent.id,
+              purpose: "login",
+              targetPhone: normalizedPhone,
+              codeDigest,
+              expiresAt,
+            },
+          });
+        });
+        let smsStatus: "accepted" | "temporarily_failed" | "permanently_failed" | "disabled" = "temporarily_failed";
+        try {
+          const smsRes = await getSmsSender().send({
+            to: normalizedPhone,
+            body: buildPhoneVerificationSmsBody(otpCode, "login"),
+          });
+          smsStatus = smsRes.status;
+        } catch {
+          smsStatus = "temporarily_failed";
+        }
+        if (smsStatus !== "accepted") {
+          await prisma.phoneVerificationChallenge
+            .updateMany({ where: { id: challengeId }, data: { invalidatedAt: new Date() } })
+            .catch(() => undefined);
+          if (smsStatus === "temporarily_failed") {
+            await releaseSmsCooldown(parent.id, "login");
+          }
+          return reply.code(401).send({
+            error: "mfa_sms_unavailable",
+            deliveryStatus: smsStatus,
+            recoveryOptions: ["recovery_code", "mfa_reset"],
+          });
+        }
+        return reply.code(401).send({
+          error: "mfa_sms_required",
+          challengeId,
+          maskedPhone: safeMaskedPhone(normalizedPhone),
+          expiresAt: expiresAt.toISOString(),
+          recoveryOptions: ["recovery_code", "mfa_reset"],
+        });
+      } else {
+        return reply.code(401).send({ error: "mfa_reenroll_required" });
       }
     }
     // Lazy upgrade of a legacy plaintext MFA secret to the encrypted form (ADR-0014).
@@ -714,10 +815,9 @@ export async function authRoutes(app: FastifyInstance) {
       await tx.parentMfaRecoveryCode.deleteMany({
         where: { parentId: parent.id, id: { not: candidate.id } },
       });
-      // #183: only the factor goes. `mfaEnabled` is the account's second-factor policy and a recovery
-      // does not turn it off — clearing it here is what let a stolen password produce a full session
-      // on the next `/login` and made the purpose-scoped token below restrict nothing.
-      await tx.parent.update({ where: { id: parent.id }, data: { mfaSecret: null } });
+      // #183 + ADR-0052: clear the bound factor(s) (`mfaSecret` and `mfaSmsEnabled`), leaving `mfaEnabled`
+      // on so `/login` refuses password-only sign-in until deliberate re-enrolment; verified phone stays.
+      await tx.parent.update({ where: { id: parent.id }, data: { mfaSecret: null, mfaSmsEnabled: false } });
       return true;
     });
     if (!consumed) {
@@ -1190,8 +1290,8 @@ export async function authRoutes(app: FastifyInstance) {
       });
       if (claimed.count !== 1) return false;
       await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
-      // #183: only the factor goes; the policy stays on, exactly as `/mfa/recover` leaves it.
-      await tx.parent.update({ where: { id: parent.id }, data: { mfaEnabled: true, mfaSecret: null } });
+      // #183 + ADR-0052: clear TOTP secret and SMS login factor alike while retaining verified phone.
+      await tx.parent.update({ where: { id: parent.id }, data: { mfaEnabled: true, mfaSecret: null, mfaSmsEnabled: false } });
       return true;
     });
     if (!consumed) {
@@ -1430,6 +1530,25 @@ export async function authRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  /**
+   * ADR-0051 §3: spend an emailed verification link. Only an explicit POST spends it (the link page's button),
+   * never the page GET, so a mail scanner that prefetches the link changes nothing. Unknown, expired, retired,
+   * spent and malformed tokens all get the same answer. The token is never logged.
+   */
+  app.post("/email-verification/confirm", { config: RL }, async (req, reply) => {
+    const parsed = z.object({ token: z.string().min(1).max(256) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_or_expired_link" });
+    let result: "verified" | "invalid";
+    try {
+      result = await consumeEmailVerificationToken(parsed.data.token);
+    } catch {
+      req.log.error("[security] email verification confirm failed in the store; nothing was spent");
+      return reply.code(503).send({ error: "verification_unavailable" });
+    }
+    if (result !== "verified") return reply.code(400).send({ error: "invalid_or_expired_link" });
+    return reply.code(200).send({ verified: true });
+  });
+
   /** Validate a reset token, set the argon2 password and record its mailbox proof atomically. */
   app.post("/reset/confirm", { config: RL }, async (req, reply) => {
     const parsed = z.object({ token: z.string().min(1), password: z.string().min(12) }).safeParse(req.body);
@@ -1613,5 +1732,527 @@ export async function authRoutes(app: FastifyInstance) {
     const user = req.user as { sub: string };
     await revokeAllRefreshTokens(user.sub);
     return { ok: true };
+  });
+
+  // --- ADR-0052 (#1305 item 13): parent phone verification & SMS 2FA ---------------------------
+
+  /**
+   * Strict re-auth proof for phone-number changes and SMS 2FA enable/disable:
+   * - If TOTP is enrolled (`mfaEnabled && mfaSecret`), MUST prove with a fresh TOTP code (password
+   *   alone cannot bypass or weaken an enrolled authenticator — Ahmed #1305#7247488442).
+   * - Otherwise, requires the account password.
+   */
+  const provesForPhoneOrSmsChange = async (
+    req: FastifyRequest,
+    parent: { id: string; passwordHash: string; mfaEnabled: boolean; mfaSecret: string | null },
+    data: { password?: string; code?: string },
+  ): Promise<{ ok: true } | { ok: false; error: "totp_reauth_required" | "reauth_required" }> => {
+    if (parent.mfaEnabled && parent.mfaSecret) {
+      if (data.code && (await verifyTotpFresh(parent.id, parent.mfaSecret, data.code))) {
+        return { ok: true };
+      }
+      return { ok: false, error: "totp_reauth_required" };
+    }
+    if (data.password) {
+      try {
+        if (await argon2.verify(parent.passwordHash, data.password)) return { ok: true };
+      } catch (err) {
+        req.log.warn({ err }, "Phone/SMS re-auth password check failed");
+      }
+    }
+    return { ok: false, error: "reauth_required" };
+  };
+
+  /**
+   * Constant-time verification + atomic single-use spend of a durable `PhoneVerificationChallenge`.
+   * Locks the challenge after 5 wrong guesses and charges the account-wide attempt budget across
+   * resends so requesting a new code never replenishes guesses.
+   */
+  const verifyAndSpendPhoneChallenge = async (opts: {
+    challengeId: string;
+    expectedParentId?: string;
+    allowedPurposes: PhoneChallengePurpose[];
+    code: string;
+  }): Promise<
+    | { ok: true; challenge: { id: string; parentId: string; purpose: PhoneChallengePurpose; targetPhone: string } }
+    | { ok: false; statusCode: number; error: string }
+  > => {
+    const challenge = await prisma.phoneVerificationChallenge.findUnique({ where: { id: opts.challengeId } });
+    if (
+      !challenge ||
+      (opts.expectedParentId && challenge.parentId !== opts.expectedParentId) ||
+      !opts.allowedPurposes.includes(challenge.purpose as PhoneChallengePurpose)
+    ) {
+      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
+    }
+    if (await isAccountAttemptBudgetExhausted(challenge.parentId)) {
+      return { ok: false, statusCode: 429, error: "too_many_attempts" };
+    }
+    const now = new Date();
+    if (challenge.lockedAt || challenge.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS) {
+      return { ok: false, statusCode: 429, error: "challenge_locked" };
+    }
+    if (challenge.usedAt || challenge.invalidatedAt || challenge.expiresAt.getTime() <= now.getTime()) {
+      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
+    }
+
+    // Atomically claim one attempt slot BEFORE comparing the digest (Ahmed #1323 Finding 2):
+    // concurrent wrong guesses cannot exceed PHONE_CHALLENGE_MAX_ATTEMPTS comparisons.
+    const claimed = await prisma.phoneVerificationChallenge.updateMany({
+      where: {
+        id: challenge.id,
+        parentId: challenge.parentId,
+        purpose: challenge.purpose,
+        attempts: { lt: PHONE_CHALLENGE_MAX_ATTEMPTS },
+        lockedAt: null,
+        usedAt: null,
+        invalidatedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (!claimed || claimed.count !== 1) {
+      const latest = await prisma.phoneVerificationChallenge.findUnique({ where: { id: challenge.id } });
+      if (latest && (latest.lockedAt || latest.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS)) {
+        return { ok: false, statusCode: 429, error: "challenge_locked" };
+      }
+      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
+    }
+
+    const matches = verifyPhoneChallengeDigest(challenge.codeDigest, {
+      challengeId: challenge.id,
+      parentId: challenge.parentId,
+      purpose: challenge.purpose as PhoneChallengePurpose,
+      targetPhone: challenge.targetPhone,
+      code: opts.code,
+    });
+    if (!matches) {
+      const locked = await prisma.phoneVerificationChallenge.updateMany({
+        where: {
+          id: challenge.id,
+          attempts: { gte: PHONE_CHALLENGE_MAX_ATTEMPTS },
+          lockedAt: null,
+          usedAt: null,
+        },
+        data: { lockedAt: now },
+      });
+      const acct = await recordAccountFailedAttempt(challenge.parentId);
+      if (acct.exhausted) {
+        await prisma.phoneVerificationChallenge
+          .updateMany({
+            where: { parentId: challenge.parentId, usedAt: null, invalidatedAt: null },
+            data: { invalidatedAt: now },
+          })
+          .catch(() => undefined);
+      }
+      if (locked && locked.count > 0) {
+        return { ok: false, statusCode: 429, error: "challenge_locked" };
+      }
+      const post = await prisma.phoneVerificationChallenge.findUnique({ where: { id: challenge.id } });
+      if (post && (post.lockedAt || post.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS)) {
+        return { ok: false, statusCode: 429, error: "challenge_locked" };
+      }
+      if (acct.exhausted) return { ok: false, statusCode: 429, error: "too_many_attempts" };
+      return { ok: false, statusCode: 401, error: "invalid_code" };
+    }
+
+    const spent = await prisma.phoneVerificationChallenge.updateMany({
+      where: {
+        id: challenge.id,
+        usedAt: null,
+        lockedAt: null,
+        invalidatedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { usedAt: now },
+    });
+    if (!spent || spent.count !== 1) {
+      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
+    }
+
+    return {
+      ok: true,
+      challenge: {
+        id: challenge.id,
+        parentId: challenge.parentId,
+        purpose: challenge.purpose as PhoneChallengePurpose,
+        targetPhone: challenge.targetPhone,
+      },
+    };
+  };
+
+  /** Return MFA and masked phone status for the authenticated parent (never exposes raw phone). */
+  app.get("/mfa/status", { preHandler: requireJwt, config: RL }, async (req, reply) => {
+    const user = req.user as { sub: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    return {
+      mfaEnabled: Boolean(parent.mfaEnabled),
+      totpEnabled: Boolean(parent.mfaEnabled && parent.mfaSecret),
+      mfaSmsEnabled: Boolean(parent.mfaSmsEnabled),
+      phoneVerified: Boolean(parent.phoneVerifiedAt && parent.phoneNumber),
+      maskedPhone: safeMaskedPhone(parent.phoneNumber),
+    };
+  });
+
+  /** Start phone verification (first-time link or re-authenticated phone number change). */
+  app.post("/phone/start", { preHandler: requireJwt, config: RL }, async (req, reply) => {
+    const parsed = z
+      .object({
+        phoneNumber: z.string().min(4).max(32),
+        password: z.string().min(1).max(256).optional(),
+        code: digitsSchema(6).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+
+    const normalized = normalizeE164Phone(parsed.data.phoneNumber);
+    if (!normalized) return reply.code(400).send({ error: "invalid_phone_number" });
+    if (!isAllowedSmsCountry(normalized)) {
+      return reply.code(400).send({ error: "phone_country_not_allowed" });
+    }
+
+    const user = req.user as { sub: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+
+    const isChange = Boolean(parent.phoneVerifiedAt && parent.phoneNumber);
+    const purpose: PhoneChallengePurpose = isChange ? "change_phone" : "link_phone";
+    if (isChange) {
+      const proof = await provesForPhoneOrSmsChange(req, parent, parsed.data);
+      if (!proof.ok) return reply.code(401).send({ error: proof.error });
+    }
+
+    const quota = await claimSmsSendQuotas(parent.id, purpose);
+    if (!quota.ok) return reply.code(429).send({ error: quota.reason });
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + LINK_CHALLENGE_TTL_MS);
+    const challengeId = randomUUID();
+    const otpCode = generateSixDigitCode();
+    const codeDigest = computePhoneChallengeDigest({
+      challengeId,
+      parentId: parent.id,
+      purpose,
+      targetPhone: normalized,
+      code: otpCode,
+    });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.phoneVerificationChallenge.updateMany({
+        where: { parentId: parent.id, purpose, usedAt: null, invalidatedAt: null },
+        data: { invalidatedAt: now },
+      });
+      await tx.phoneVerificationChallenge.create({
+        data: {
+          id: challengeId,
+          parentId: parent.id,
+          purpose,
+          targetPhone: normalized,
+          codeDigest,
+          expiresAt,
+        },
+      });
+    });
+
+    let smsStatus: "accepted" | "temporarily_failed" | "permanently_failed" | "disabled" = "temporarily_failed";
+    try {
+      const res = await getSmsSender().send({
+        to: normalized,
+        body: buildPhoneVerificationSmsBody(otpCode, purpose),
+      });
+      smsStatus = res.status;
+    } catch {
+      smsStatus = "temporarily_failed";
+    }
+
+    if (smsStatus !== "accepted") {
+      await prisma.phoneVerificationChallenge
+        .updateMany({ where: { id: challengeId }, data: { invalidatedAt: new Date() } })
+        .catch(() => undefined);
+      if (smsStatus === "temporarily_failed") {
+        await releaseSmsCooldown(parent.id, purpose);
+        return reply.code(503).send({ error: "sms_temporarily_unavailable", deliveryStatus: smsStatus });
+      }
+      if (smsStatus === "disabled") {
+        return reply.code(503).send({ error: "sms_disabled", deliveryStatus: smsStatus });
+      }
+      return reply.code(422).send({ error: "sms_delivery_failed", deliveryStatus: smsStatus });
+    }
+
+    return {
+      challengeId,
+      purpose,
+      maskedPhone: safeMaskedPhone(normalized),
+      expiresAt: expiresAt.toISOString(),
+      deliveryStatus: "accepted" as const,
+    };
+  });
+
+  /** Confirm a phone-link or phone-change challenge. Changing a verified phone notifies old phone + email and revokes sessions. */
+  app.post("/phone/confirm", { preHandler: requireJwt, config: RL }, async (req, reply) => {
+    const parsed = z
+      .object({
+        challengeId: z.string().min(1).max(64),
+        code: digitsSchema(6),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+
+    const user = req.user as { sub: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+
+    const previousVerifiedPhone = parent.phoneVerifiedAt && parent.phoneNumber ? parent.phoneNumber : null;
+    const verification = await verifyAndSpendPhoneChallenge({
+      challengeId: parsed.data.challengeId,
+      expectedParentId: parent.id,
+      allowedPurposes: ["link_phone", "change_phone"],
+      code: parsed.data.code,
+    });
+    if (!verification.ok) {
+      return reply.code(verification.statusCode).send({ error: verification.error });
+    }
+
+    const newPhone = verification.challenge.targetPhone;
+    const maskedNewPhone = safeMaskedPhone(newPhone) ?? "***";
+    const verifiedAt = new Date();
+    const isPhoneChange = verification.challenge.purpose === "change_phone" || previousVerifiedPhone !== null;
+
+    if (isPhoneChange) {
+      // Ahmed #1305#7247488442 & #1323 Finding 1 (#1252 contract): changing a verified phone
+      // atomically updates the phone, bumps sessionVersion, deletes push tokens below the new
+      // version, invalidates open login challenges, retires refresh tokens, emits session_revoked,
+      // and notifies both the old phone number and the account email (masked new number only).
+      const priorVersion = typeof (parent as { sessionVersion?: unknown }).sessionVersion === "number"
+        ? (parent as { sessionVersion: number }).sessionVersion
+        : 0;
+      const committedCutoff = await withParentSessionLock(parent.id, async () =>
+        prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parent.id} FOR NO KEY UPDATE`;
+          const updated = await tx.parent.update({
+            where: { id: parent.id },
+            data: { phoneNumber: newPhone, phoneVerifiedAt: verifiedAt, sessionVersion: { increment: 1 } },
+          });
+          const nextVersion = typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
+            ? (updated as { sessionVersion: number }).sessionVersion
+            : priorVersion + 1;
+          await tx.parentPushToken.deleteMany({
+            where: { parentId: parent.id, sessionVersion: { lt: nextVersion } },
+          });
+          await tx.phoneVerificationChallenge.updateMany({
+            where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
+            data: { invalidatedAt: verifiedAt },
+          });
+          return nextVersion;
+        }),
+      );
+
+      await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
+      await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
+      await publishParentSessionRevoked(parent.id);
+
+      if (previousVerifiedPhone && previousVerifiedPhone !== newPhone) {
+        await getSmsSender()
+          .send({ to: previousVerifiedPhone, body: buildPhoneChangedNoticeSmsBody() })
+          .catch(() => undefined);
+      }
+      await getEmailSender()
+        .send(phoneChangedEmail(parent.email, { maskedNewPhone }))
+        .catch(() => undefined);
+    } else {
+      await prisma.parent.update({
+        where: { id: parent.id },
+        data: { phoneNumber: newPhone, phoneVerifiedAt: verifiedAt },
+      });
+    }
+
+    return {
+      ok: true,
+      phoneVerified: true,
+      maskedPhone: maskedNewPhone,
+      sessionsRevoked: isPhoneChange,
+    };
+  });
+
+  /**
+   * Enable SMS 2FA for a parent with a verified phone (ADR-0052).
+   * - Requires re-auth (valid TOTP code if TOTP is enrolled; else password).
+   * - Bumps `sessionVersion` and retires old push tokens & refresh tokens in one transaction (#1252).
+   * - Issues one-time recovery codes if the account does not already hold a live batch, guaranteeing
+   *   a supported recovery path whenever SMS delivery is unavailable.
+   */
+  app.post("/mfa/sms/enable", { preHandler: requireJwt, config: RL }, async (req, reply) => {
+    const parsed = MfaEnrollSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+
+    const user = req.user as { sub: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    if (!parent.phoneVerifiedAt || !parent.phoneNumber) {
+      return reply.code(400).send({ error: "phone_not_verified" });
+    }
+
+    const proof = await provesForPhoneOrSmsChange(req, parent, parsed.data);
+    if (!proof.ok) return reply.code(401).send({ error: proof.error });
+
+    const alreadyHasBatch = await holdsLiveRecoveryBatch(parent.id);
+    const issuedAt = new Date();
+    const freshBatch = alreadyHasBatch ? null : newRecoveryCodeRows(parent.id, issuedAt);
+    const priorVersion = typeof (parent as { sessionVersion?: unknown }).sessionVersion === "number"
+      ? (parent as { sessionVersion: number }).sessionVersion
+      : 0;
+
+    const committedCutoff = await withParentSessionLock(parent.id, async () =>
+      prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parent.id} FOR NO KEY UPDATE`;
+        const updated = await tx.parent.update({
+          where: { id: parent.id },
+          data: { mfaEnabled: true, mfaSmsEnabled: true, sessionVersion: { increment: 1 } },
+        });
+        if (freshBatch) {
+          await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
+          await tx.parentMfaRecoveryCode.createMany({ data: freshBatch.rows });
+        }
+        const nextVersion = typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
+          ? (updated as { sessionVersion: number }).sessionVersion
+          : priorVersion + 1;
+        await tx.parentPushToken.deleteMany({
+          where: { parentId: parent.id, sessionVersion: { lt: nextVersion } },
+        });
+        return nextVersion;
+      }),
+    );
+
+    await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
+    await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
+    await publishParentSessionRevoked(parent.id);
+
+    return {
+      ok: true,
+      mfaEnabled: true,
+      mfaSmsEnabled: true,
+      maskedPhone: safeMaskedPhone(parent.phoneNumber),
+      ...(freshBatch
+        ? {
+            recoveryCodes: freshBatch.codes.map(formatRecoveryCode),
+            recoveryCodesIssuedAt: issuedAt.toISOString(),
+          }
+        : {}),
+    };
+  });
+
+  /** Disable SMS 2FA (requires TOTP re-auth when TOTP is enrolled, or password otherwise; revokes sessions). */
+  app.post("/mfa/sms/disable", { preHandler: requireJwt, config: RL }, async (req, reply) => {
+    const parsed = MfaEnrollSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+
+    const user = req.user as { sub: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+
+    const proof = await provesForPhoneOrSmsChange(req, parent, parsed.data);
+    if (!proof.ok) return reply.code(401).send({ error: proof.error });
+
+    const keepMfaEnabled = Boolean(parent.mfaSecret);
+    const priorVersion = typeof (parent as { sessionVersion?: unknown }).sessionVersion === "number"
+      ? (parent as { sessionVersion: number }).sessionVersion
+      : 0;
+
+    const committedCutoff = await withParentSessionLock(parent.id, async () =>
+      prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parent.id} FOR NO KEY UPDATE`;
+        const updated = await tx.parent.update({
+          where: { id: parent.id },
+          data: {
+            mfaSmsEnabled: false,
+            mfaEnabled: keepMfaEnabled,
+            sessionVersion: { increment: 1 },
+          },
+        });
+        await tx.phoneVerificationChallenge.updateMany({
+          where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
+          data: { invalidatedAt: new Date() },
+        });
+        const nextVersion = typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
+          ? (updated as { sessionVersion: number }).sessionVersion
+          : priorVersion + 1;
+        await tx.parentPushToken.deleteMany({
+          where: { parentId: parent.id, sessionVersion: { lt: nextVersion } },
+        });
+        return nextVersion;
+      }),
+    );
+
+    await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
+    await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
+    await publishParentSessionRevoked(parent.id);
+
+    return {
+      ok: true,
+      mfaEnabled: keepMfaEnabled,
+      mfaSmsEnabled: false,
+    };
+  });
+
+  /**
+   * Complete SMS-only 2FA login by verifying the password-bound single-use login challenge.
+   * Only after atomic spend does this route mint an ordinary session (`token` + `refreshToken`).
+   */
+  app.post("/login/sms-verify", { config: RL }, async (req, reply) => {
+    const parsed = z
+      .object({
+        challengeId: z.string().min(1).max(64),
+        code: digitsSchema(6),
+        timezone: z.string().max(64).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+
+    const verification = await verifyAndSpendPhoneChallenge({
+      challengeId: parsed.data.challengeId,
+      allowedPurposes: ["login"],
+      code: parsed.data.code,
+    });
+    if (!verification.ok) {
+      return reply.code(verification.statusCode).send({ error: verification.error });
+    }
+
+    const parent = await prisma.parent.findUnique({ where: { id: verification.challenge.parentId } });
+    if (!parent || !parent.mfaEnabled || !parent.mfaSmsEnabled) {
+      return reply.code(401).send({ error: "invalid_or_expired_challenge" });
+    }
+    // No downgrade: if TOTP was enrolled while this SMS login challenge was open, refuse SMS login.
+    if (parent.mfaSecret) {
+      return reply.code(401).send({ error: "mfa_required" });
+    }
+
+    const zone = parsed.data.timezone;
+    if (zone && isValidTimeZone(zone)) {
+      await prisma.family
+        .updateMany({
+          where: { id: parent.familyId, timezoneSource: "default" },
+          data: { timezone: zone, timezoneSource: "device" },
+        })
+        .catch((err) => req.log.warn({ err }, "timezone fill failed"));
+    }
+
+    const openBeforeSignIn =
+      (await prisma.mfaResetRequest.findMany({
+        where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
+        select: { id: true },
+      })) ?? [];
+    await prisma.mfaResetRequest.updateMany({
+      where: { parentId: parent.id, state: { in: [...OPEN_RESET_STATES] } },
+      data: { state: "cancelled_by_signin", cancelledReason: "signin", outcomeAt: new Date() },
+    });
+    for (const open of openBeforeSignIn) {
+      await clearResetCodePayloads(open.id).catch((err) =>
+        req.log.warn({ err, requestId: open.id }, "[mfa-reset] could not clear the code of a cancelled request"),
+      );
+    }
+
+    const { token, jti, sv } = await signParentToken(app, parent);
+    return { token, refreshToken: await issueRefreshToken(parent.id, sv, jti) };
   });
 }
