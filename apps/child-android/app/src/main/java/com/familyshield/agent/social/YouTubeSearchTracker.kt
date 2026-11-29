@@ -37,12 +37,13 @@ class YouTubeSearchTracker(
     fun onFieldGone(nowMs: Long, visible: List<String> = emptyList()): String? {
         val typed = draft ?: return null
         draft = null
-        val best = visible
-            .asSequence()
+        val echoes = visible
             .mapNotNull { SearchQueryPolicy.normalise(it) }
             .filter { it.startsWith(typed, ignoreCase = true) }
-            .minByOrNull { it.length }
-            ?: return null
+        if (echoes.isEmpty()) return null
+        // The bar repeating the draft keeps the child's own text (and case); only a longer, tapped suggestion
+        // replaces it with the expanded query.
+        val best = if (echoes.any { it.length == typed.length }) typed else echoes.minBy { it.length }
         if (best.length < MIN_QUERY_CHARS) return null
         return if (accept(best, nowMs)) best else null
     }
