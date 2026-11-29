@@ -174,6 +174,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           'textVersion': consentTextVersion,
           'locale': consentLocale,
         },
+        // F1 (#1305): only sent when the parent ticked the separate opt-in; absent means "not asked
+        // or not accepted", and the server writes no second row for it.
       });
       final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
       if (data['token'] is String) return res; // an older server still signs in on registration

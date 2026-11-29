@@ -178,6 +178,7 @@ describe("auth routes", () => {
     redis.smembers.mockImplementation(async () => []);
     redis.expire.mockImplementation(async () => 1);
     prismaMock.emailVerificationToken.findMany.mockResolvedValue([]);
+    prismaMock.emailVerificationToken.create.mockResolvedValue({ id: "verification-1" });
   });
 
   afterEach(() => {
@@ -232,7 +233,7 @@ describe("auth routes", () => {
       .mockResolvedValueOnce({ id: "parent-1", email: registerBody.email });
     prismaMock.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
       "Unique constraint failed on Parent.email",
-      { code: "P2002", clientVersion: "5.22.0" },
+      { code: "P2002", clientVersion: "5.22.0", meta: { target: ["email"] } },
     ));
 
     const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
@@ -241,6 +242,24 @@ describe("auth routes", () => {
     expect(prismaMock.emailVerificationToken.create).not.toHaveBeenCalled();
     expect(capture.sent).toHaveLength(1);
     expect(capture.sent[0].text).toContain("already has an OSRA account");
+    await app.close();
+  });
+
+  it("a non-email P2002 is rethrown instead of reporting a rolled-back account as accepted", async () => {
+    // Mutant: handle every P2002 as Parent.email; a consent/id unique failure incorrectly returns 202.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    prismaMock.parent.findUnique.mockResolvedValue(null);
+    prismaMock.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
+      "Unique constraint failed on ParentConsentEvent.id",
+      { code: "P2002", clientVersion: "5.22.0", meta: { target: ["id"] } },
+    ));
+
+    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: "invalid_input" });
+    expect(prismaMock.parent.findUnique).toHaveBeenCalledTimes(1);
+    expect(prismaMock.emailVerificationToken.create).not.toHaveBeenCalled();
+    expect(capture.sent).toHaveLength(0);
     await app.close();
   });
 
@@ -259,7 +278,7 @@ describe("auth routes", () => {
     });
     prismaMock.emailVerificationToken.create.mockImplementationOnce(async () => {
       events.push("issue");
-      return {};
+      return { id: "verification-1" };
     });
     const send = vi.spyOn(capture, "send").mockImplementationOnce(async (message) => {
       events.push("send");
@@ -290,7 +309,7 @@ describe("auth routes", () => {
     expect(registered.statusCode).toBe(202);
     expect(registered.body).toBe('{"accepted":true,"verificationRequired":true}');
     expect(prismaMock.emailVerificationToken.deleteMany).toHaveBeenCalledWith({
-      where: { parentId: "parent-1", usedAt: null },
+      where: { id: "verification-1", parentId: "parent-1", usedAt: null },
     });
 
     prismaMock.parent.findUnique.mockResolvedValue({
@@ -650,6 +669,38 @@ describe("auth routes", () => {
     const updateArg = prismaMock.parent.update.mock.calls[0][0] as { data: { passwordHash: string } };
     expect(updateArg.data.passwordHash).not.toContain("NewCorrectHorse12!");
     expect(await argon2.verify(updateArg.data.passwordHash, "NewCorrectHorse12!")).toBe(true);
+    await app.close();
+  });
+
+  it("a spent password-reset link records mailbox proof and retires outstanding verification links", async () => {
+    // Mutant: reset only the password, or record proof without retiring the parent's old links.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    wireRedisStore();
+    const parent: Record<string, unknown> = {
+      id: "parent-1",
+      email: registerBody.email,
+      emailVerifiedAt: null,
+    };
+    prismaMock.parent.findUnique.mockImplementation(async () => ({ ...parent }));
+    prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      Object.assign(parent, data);
+      return { ...parent };
+    });
+    prismaMock.parent.updateMany.mockImplementation(async ({ where, data }: { where: { emailVerifiedAt?: null }; data: Record<string, unknown> }) => {
+      if (where.emailVerifiedAt === null && parent.emailVerifiedAt) return { count: 0 };
+      Object.assign(parent, data);
+      return { count: 1 };
+    });
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
+
+    const token = await requestResetToken(app);
+    const res = await confirmReset(app, token);
+    expect(res.statusCode).toBe(200);
+    expect(parent.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(prismaMock.emailVerificationToken.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
     await app.close();
   });
 

@@ -130,7 +130,8 @@ export async function summarizeChildActivity(
     siteNames
       ? prisma.webVisit.findMany({ where: { childId, ts: { gte: since } }, select: { domain: true, blocked: true } })
       : Promise.resolve([]),
-    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since } } }),
+    // #1305 item 4: unflagged YouTube searches are stored at `info`; they are not concerns.
+    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since }, severity: { not: "info" } } }),
   ]);
   const events = rawEvents ?? [];
   const socialConcerns = rawSocialConcerns ?? 0;
@@ -219,7 +220,8 @@ export async function computeWellbeingScore(childId: string, week: string, days 
     prisma.child.findUnique({ where: { id: childId }, include: { ruleSet: true } }),
     prisma.activityEvent.findMany({ where: { childId, ts: { gte: since } } }),
     usageSeries(childId, days, now),
-    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since } } }),
+    // #1305 item 4: unflagged YouTube searches are stored at `info`; they are not concerns.
+    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since }, severity: { not: "info" } } }),
   ]);
   const dailyLimit = child?.ruleSet?.dailyLimitMinutes ?? DEFAULT_DAILY_LIMIT_MINUTES;
   const aggregate = aggregateActivityEvents(rawEvents ?? []);

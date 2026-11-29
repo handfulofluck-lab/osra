@@ -55,7 +55,7 @@
       }
     }
   },
-  "appTagline": "أسرة — parental control for your family",
+  "appTagline": "OSRA — parental control for your family",
   "serverLabel": "Server",
   "serverHint": "http://host:port",
   "serverShown": "Server: {url}",
@@ -582,6 +582,40 @@
   "statusPending": "Pending — waiting for the device",
   "alertsTitle": "Alerts",
   "noAlertsYet": "No alerts yet",
+  "alertsMarkAllRead": "Mark all as read",
+  "alertsMarkAllReadFor": "Mark all as read for {name}",
+  "@alertsMarkAllReadFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsDismissAll": "Dismiss all",
+  "alertsDismissAllFor": "Dismiss all for {name}",
+  "@alertsDismissAllFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsMarkedRead": "{count, plural, =0{No alerts marked as read} =1{1 alert marked as read} other{{count} alerts marked as read}}",
+  "@alertsMarkedRead": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "alertsDismissed": "{count, plural, =0{No alerts dismissed} =1{1 alert dismissed} other{{count} alerts dismissed}}",
+  "@alertsDismissed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "loadMore": "Load more",
   "acknowledgeFailed": "Couldn't dismiss alert. Check your connection and try again.",
   "categoryLabel": "Category: {category}",
@@ -2114,6 +2148,15 @@
   "socialChecking": "Checking",
   "socialOff": "Off",
   "socialCommentsAndChats": "Comments and chats",
+  "socialSearchedRow": "Searched: “{query}”",
+  "@socialSearchedRow": {
+    "description": "#1305 item 4: Social tab row title for one YouTube search the child made.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
   "socialNewAppsBanner": "You can now choose YouTube, Telegram, Reddit and Messenger too.",
   "socialPrivacyLine": "OSRA only flags concerning messages. It never shows you every chat.",
   "selectAll": "Select all",
@@ -2692,6 +2735,8 @@
   "homeUnlockAllDevices": "Unlock",
   "homeNotYetAvailable": "Not yet available",
   "homeNotYetOnIphone": "Not yet available on iPhone",
+  "homeIosExtraTimeNotYet": "Extra time isn't available on iPhone yet.",
+  "homeIosAutoLiftNote": "On iPhone, Lock and Pause end by themselves after 24 hours. Lock again if you need longer.",
   "homeKeepBlocked": "Keep blocked",
   "homeNotToday": "Not today",
   "homeTimeRequestTitle": "{minutes, plural, =1{{child} asked for 1 more minute of screen time} other{{child} asked for {minutes} more minutes of screen time}}",
@@ -2758,6 +2803,105 @@
     "placeholders": {
       "meters": {
         "type": "String"
+      }
+    }
+  },
+  "hoursMinutesShort": "{hours} h {minutes} min",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsLimitRingsTitle": "Today's limits",
+  "insightsDailyBudgetLabel": "Daily budget",
+  "insightsNoDailyLimit": "No daily limit",
+  "insightsBonusIncluded": "+{minutes} bonus",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} of {limit}",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingOverLimit": "Over by {minutes}",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingLeft": "{minutes} left",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "Time by category",
+  "insightsAllCategories": "All",
+  "insightsCategorySocial": "Social",
+  "insightsCategoryVideo": "Video & audio",
+  "insightsCategoryGames": "Games",
+  "insightsCategoryBrowsing": "Browsing",
+  "insightsCategoryLearning": "Learning",
+  "insightsCategoryCommunication": "Messaging",
+  "insightsCategoryOther": "Other",
+  "insightsAppsTitle": "Apps",
+  "insightsSortTime": "By time",
+  "insightsSortCategory": "By category",
+  "insightsTrendTitle": "Daily trend",
+  "insightsTrendLimitLine": "Daily limit",
+  "insightsTrendPeakAndAvg": "Highest {peak} · Average {avg} a day",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTimelineTitle": "Activity timeline",
+  "insightsTimelineEmpty": "No recent activity in this period",
+  "insightsTimelineShowAll": "Show all ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "Show less",
+  "insightsTimelineBlockedSite": "Blocked site",
+  "insightsTimelineVisitedSite": "Visited site",
+  "insightsTimelineSocialConcern": "Message to check",
+  "insightsTimelineCall": "Phone call",
+  "insightsTimelineSms": "Text message",
+  "insightsTimelineLocked": "Device locked",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
       }
     }
   },

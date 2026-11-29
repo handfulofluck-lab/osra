@@ -35,11 +35,13 @@ type TokenRow = {
 
 type ParentRow = {
   id: string;
+  email: string;
   emailVerifiedAt: Date | null;
   emailVerificationRequiredAt: Date | null;
 };
 
 type TokenWhere = {
+  id?: string;
   parentId?: string;
   tokenHash?: string;
   usedAt?: null;
@@ -56,10 +58,11 @@ class FakeVerificationClient {
   readonly queries: string[] = [];
   private readonly locks = new Map<string, Promise<void>>();
   private nextId = 1;
+  beforeParentLock?: (parentId: string) => Promise<void>;
 
   constructor(parentIds: string[] = ["parent-1"]) {
     for (const id of parentIds) {
-      this.parents.set(id, { id, emailVerifiedAt: null, emailVerificationRequiredAt: null });
+      this.parents.set(id, { id, email: `${id}@example.invalid`, emailVerifiedAt: null, emailVerificationRequiredAt: null });
     }
   }
 
@@ -97,7 +100,9 @@ class FakeVerificationClient {
     deleteMany: async ({ where }: { where: TokenWhere }) => {
       await Promise.resolve();
       const matching = this.tokens.filter((row) =>
-        row.parentId === where.parentId && (where.usedAt !== null || row.usedAt === null));
+        row.parentId === where.parentId
+        && (!where.id || row.id === where.id)
+        && (where.usedAt !== null || row.usedAt === null));
       for (const row of matching) this.tokens.splice(this.tokens.indexOf(row), 1);
       return { count: matching.length };
     },
@@ -110,6 +115,13 @@ class FakeVerificationClient {
       if (!row) throw new Error("parent_not_found");
       Object.assign(row, data);
       return { ...row };
+    },
+    updateMany: async ({ where, data }: { where: { id: string; emailVerifiedAt?: null }; data: Partial<ParentRow> }) => {
+      await Promise.resolve();
+      const row = this.parents.get(where.id);
+      if (!row || (where.emailVerifiedAt === null && row.emailVerifiedAt !== null)) return { count: 0 };
+      Object.assign(row, data);
+      return { count: 1 };
     },
   };
 
@@ -125,6 +137,7 @@ class FakeVerificationClient {
         this.queries.push(sql);
         const parentId = String(values[0]);
         if (sql.includes("FOR UPDATE")) {
+          await this.beforeParentLock?.(parentId);
           const previous = this.locks.get(parentId) ?? Promise.resolve();
           let unlock!: () => void;
           const current = new Promise<void>((resolve) => { unlock = resolve; });
@@ -135,7 +148,8 @@ class FakeVerificationClient {
           lockedParent = parentId;
         }
         await Promise.resolve();
-        return this.parents.has(parentId) ? [{ id: parentId }] : [];
+        const parent = this.parents.get(parentId);
+        return parent ? [{ ...parent }] : [];
       },
     };
     try {
@@ -343,7 +357,7 @@ describe("email verification token library", () => {
     const lib = await loadLibrary();
     const fake = new FakeVerificationClient();
     const unsent = await lib.issueEmailVerificationLink("parent-1", asClient(fake));
-    await lib.dropEmailVerificationLink("parent-1", asClient(fake));
+    await lib.dropEmailVerificationLink("parent-1", unsent.id, asClient(fake));
     expect(fake.tokens).toEqual([]);
 
     const retry = await lib.issueEmailVerificationLink("parent-1", asClient(fake));
@@ -390,11 +404,43 @@ describe("email verification token library", () => {
     });
   });
 
+  it("P1 mailbox recovery records proof under the parent lock and retires only that parent's links", async () => {
+    // Mutant: omit the recovery proof helper, its parent lock, or its scoped retirement update.
+    const lib = await loadLibrary();
+    const fake = new FakeVerificationClient(["parent-1", "parent-2"]);
+    await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    await lib.issueEmailVerificationLink("parent-2", asClient(fake));
+    fake.queries.length = 0;
+
+    expect(lib.verifyEmailFromRecovery).toBeTypeOf("function");
+    await lib.verifyEmailFromRecovery("parent-1", asClient(fake));
+
+    expect(fake.parents.get("parent-1")?.emailVerifiedAt).toEqual(NOW);
+    expect(fake.parents.get("parent-2")?.emailVerifiedAt).toBeNull();
+    expect(fake.tokens.filter((row) => row.parentId === "parent-1").every((row) => row.usedAt?.getTime() === NOW.getTime())).toBe(true);
+    expect(fake.tokens.filter((row) => row.parentId === "parent-2").every((row) => row.usedAt === null)).toBe(true);
+    expect(fake.queries.some((sql) => sql.includes('FROM "Parent"') && sql.includes("FOR UPDATE"))).toBe(true);
+  });
+
+  it("P2 recovery keeps an already-verified parent's original proof time and still retires its links", async () => {
+    // Mutant: write emailVerifiedAt unconditionally (Codex on #1337, 83904e9c).
+    const lib = await loadLibrary();
+    const fake = new FakeVerificationClient(["parent-1"]);
+    await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    const original = new Date(NOW.getTime() - 86_400_000);
+    fake.parents.get("parent-1")!.emailVerifiedAt = original;
+
+    await lib.verifyEmailFromRecovery("parent-1", asClient(fake));
+
+    expect(fake.parents.get("parent-1")?.emailVerifiedAt).toEqual(original);
+    expect(fake.tokens.every((row) => row.usedAt?.getTime() === NOW.getTime())).toBe(true);
+  });
+
   it("L10 failed-send cleanup and resend serialize without deleting the replacement", async () => {
     // Mutant: drop without lockParent; the paused cleanup deletes the concurrently created replacement.
     const lib = await loadLibrary();
     const fake = new FakeVerificationClient();
-    await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    const unsent = await lib.issueEmailVerificationLink("parent-1", asClient(fake));
     vi.setSystemTime(new Date(NOW.getTime() + lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
     const originalDeleteMany = fake.emailVerificationToken.deleteMany;
     let dropReachedDelete!: () => void;
@@ -408,7 +454,7 @@ describe("email verification token library", () => {
     });
 
     const queriesBeforeDrop = fake.queries.length;
-    const drop = lib.dropEmailVerificationLink("parent-1", asClient(fake));
+    const drop = lib.dropEmailVerificationLink("parent-1", unsent.id, asClient(fake));
     await deleteReached;
     const replacement = lib.issueEmailVerificationLink("parent-1", asClient(fake));
     // Without drop's parent lock resend creates the replacement; with it, resend queues behind cleanup.
@@ -447,7 +493,7 @@ function wireResendRoute(parentIds: string[] = ["parent-1", "parent-2", "parent-
   setEmailSender(capture);
   prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
     const row = fake.parents.get(where.id);
-    return row ? { ...row, email: `${where.id}@example.invalid` } : null;
+    return row ? { ...row } : null;
   });
   prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fake.$transaction(fn));
   return { fake, capture };
@@ -566,6 +612,103 @@ describe("authenticated email verification resend", () => {
     expect(retry.body).toBe(RESEND_BODY);
     expect(fake.tokens).toHaveLength(1);
     expect(capture.sent).toHaveLength(1);
+    await app.close();
+  });
+
+  it("R7 confirmation winning before the issuance lock leaves no resend link or send", async () => {
+    // Mutant: retain the route's pre-lock eligibility read; confirmation commits while resend is paused,
+    // then the stale snapshot issues and sends a replacement for an already-verified parent.
+    const lib = await loadLibrary();
+    const { fake, capture } = wireResendRoute();
+    const initial = await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    vi.setSystemTime(new Date(NOW.getTime() + lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
+    const app = await buildApp(meRoutes, "/v1/me");
+    let lockEntered!: () => void;
+    const entered = new Promise<void>((resolve) => { lockEntered = resolve; });
+    let releaseLock!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseLock = resolve; });
+    fake.beforeParentLock = async (parentId) => {
+      if (parentId !== "parent-1") return;
+      fake.beforeParentLock = undefined;
+      lockEntered();
+      await gate;
+    };
+
+    const pending = resend(app);
+    await entered;
+    expect(await lib.consumeEmailVerificationToken(initial.rawToken, asClient(fake))).toBe("verified");
+    releaseLock();
+    const res = await pending;
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toBe(RESEND_BODY);
+    expect(fake.parents.get("parent-1")?.emailVerifiedAt).toEqual(new Date(NOW.getTime() + lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
+    expect(fake.tokens.filter((row) => row.usedAt === null)).toHaveLength(0);
+    expect(capture.sent).toHaveLength(0);
+    await app.close();
+  });
+
+  it("R8 address reset winning before the issuance lock sends only to the locked new address", async () => {
+    // Mutant: use the route's pre-lock recipient; reset/address change commits during the pause and the
+    // replacement link is sent to the previous address.
+    const lib = await loadLibrary();
+    const { fake, capture } = wireResendRoute();
+    const app = await buildApp(meRoutes, "/v1/me");
+    let lockEntered!: () => void;
+    const entered = new Promise<void>((resolve) => { lockEntered = resolve; });
+    let releaseLock!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseLock = resolve; });
+    fake.beforeParentLock = async (parentId) => {
+      if (parentId !== "parent-1") return;
+      fake.beforeParentLock = undefined;
+      lockEntered();
+      await gate;
+    };
+
+    const pending = resend(app);
+    await entered;
+    fake.parents.get("parent-1")!.email = "new-address@example.invalid";
+    await lib.resetEmailVerificationForAddressChange("parent-1", asClient(fake));
+    releaseLock();
+    const res = await pending;
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toBe(RESEND_BODY);
+    expect(capture.sent.map((message) => message.to)).toEqual(["new-address@example.invalid"]);
+    expect(fake.tokens.filter((row) => row.usedAt === null)).toHaveLength(1);
+    await app.close();
+  });
+
+  it("R9 deferred first-send failure cannot delete a successfully delivered replacement", async () => {
+    // Mutant: parent-wide failed-send cleanup deletes the replacement issued while the first provider call
+    // was pending; exact issued-id cleanup leaves that replacement live and verifiable.
+    const lib = await loadLibrary();
+    const { fake, capture } = wireResendRoute();
+    const app = await buildApp(meRoutes, "/v1/me");
+    let firstSendStarted!: () => void;
+    const started = new Promise<void>((resolve) => { firstSendStarted = resolve; });
+    let finishFirstSend!: () => void;
+    const firstGate = new Promise<void>((resolve) => { finishFirstSend = resolve; });
+    const send = vi.spyOn(capture, "send").mockImplementationOnce(async () => {
+      firstSendStarted();
+      await firstGate;
+      return { ok: false as const, reason: "synthetic delayed refusal", retryable: true };
+    });
+
+    const first = resend(app);
+    await started;
+    vi.setSystemTime(new Date(NOW.getTime() + lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
+    const replacementResponse = await resend(app);
+    expect(replacementResponse.statusCode).toBe(202);
+    expect(capture.sent).toHaveLength(1);
+    const replacementToken = capture.sent[0].text.match(/verify-email\?token=([a-f0-9]{64})/)?.[1];
+    expect(replacementToken).toBeTruthy();
+    finishFirstSend();
+    expect((await first).body).toBe(RESEND_BODY);
+    send.mockRestore();
+
+    const live = fake.tokens.filter((row) => row.usedAt === null);
+    expect(live).toHaveLength(1);
+    expect(live[0].tokenHash).toBe(createHash("sha256").update(replacementToken!).digest("hex"));
+    expect(await lib.consumeEmailVerificationToken(replacementToken!, asClient(fake))).toBe("verified");
     await app.close();
   });
 });

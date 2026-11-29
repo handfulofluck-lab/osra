@@ -347,7 +347,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTagline.
   ///
   /// In en, this message translates to:
-  /// **'أسرة — parental control for your family'**
+  /// **'OSRA — parental control for your family'**
   String get appTagline;
 
   /// No description provided for @serverLabel.
@@ -1777,6 +1777,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No alerts yet'**
   String get noAlertsYet;
+
+  /// No description provided for @alertsMarkAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read'**
+  String get alertsMarkAllRead;
+
+  /// No description provided for @alertsMarkAllReadFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read for {name}'**
+  String alertsMarkAllReadFor(String name);
+
+  /// No description provided for @alertsDismissAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss all'**
+  String get alertsDismissAll;
+
+  /// No description provided for @alertsDismissAllFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss all for {name}'**
+  String alertsDismissAllFor(String name);
+
+  /// No description provided for @alertsMarkedRead.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No alerts marked as read} =1{1 alert marked as read} other{{count} alerts marked as read}}'**
+  String alertsMarkedRead(int count);
+
+  /// No description provided for @alertsDismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No alerts dismissed} =1{1 alert dismissed} other{{count} alerts dismissed}}'**
+  String alertsDismissed(int count);
 
   /// No description provided for @loadMore.
   ///
@@ -5931,6 +5967,12 @@ abstract class AppLocalizations {
   /// **'Comments and chats'**
   String get socialCommentsAndChats;
 
+  /// #1305 item 4: Social tab row title for one YouTube search the child made.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched: “{query}”'**
+  String socialSearchedRow(String query);
+
   /// No description provided for @socialNewAppsBanner.
   ///
   /// In en, this message translates to:
@@ -6796,6 +6838,18 @@ abstract class AppLocalizations {
   /// **'Not yet available on iPhone'**
   String get homeNotYetOnIphone;
 
+  /// No description provided for @homeIosExtraTimeNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra time isn\'t available on iPhone yet.'**
+  String get homeIosExtraTimeNotYet;
+
+  /// No description provided for @homeIosAutoLiftNote.
+  ///
+  /// In en, this message translates to:
+  /// **'On iPhone, Lock and Pause end by themselves after 24 hours. Lock again if you need longer.'**
+  String get homeIosAutoLiftNote;
+
   /// No description provided for @homeKeepBlocked.
   ///
   /// In en, this message translates to:
@@ -7005,6 +7059,210 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{meters} m radius'**
   String locationP13RadiusMeters(String meters);
+
+  /// No description provided for @hoursMinutesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String hoursMinutesShort(int hours, int minutes);
+
+  /// No description provided for @insightsLimitRingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s limits'**
+  String get insightsLimitRingsTitle;
+
+  /// No description provided for @insightsDailyBudgetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily budget'**
+  String get insightsDailyBudgetLabel;
+
+  /// No description provided for @insightsNoDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit'**
+  String get insightsNoDailyLimit;
+
+  /// No description provided for @insightsBonusIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'+{minutes} bonus'**
+  String insightsBonusIncluded(String minutes);
+
+  /// No description provided for @insightsRingUsedOfLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {limit}'**
+  String insightsRingUsedOfLimit(String used, String limit);
+
+  /// No description provided for @insightsRingOverLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Over by {minutes}'**
+  String insightsRingOverLimit(String minutes);
+
+  /// No description provided for @insightsRingLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} left'**
+  String insightsRingLeft(String minutes);
+
+  /// No description provided for @insightsCategoriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Time by category'**
+  String get insightsCategoriesTitle;
+
+  /// No description provided for @insightsAllCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get insightsAllCategories;
+
+  /// No description provided for @insightsCategorySocial.
+  ///
+  /// In en, this message translates to:
+  /// **'Social'**
+  String get insightsCategorySocial;
+
+  /// No description provided for @insightsCategoryVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video & audio'**
+  String get insightsCategoryVideo;
+
+  /// No description provided for @insightsCategoryGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games'**
+  String get insightsCategoryGames;
+
+  /// No description provided for @insightsCategoryBrowsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Browsing'**
+  String get insightsCategoryBrowsing;
+
+  /// No description provided for @insightsCategoryLearning.
+  ///
+  /// In en, this message translates to:
+  /// **'Learning'**
+  String get insightsCategoryLearning;
+
+  /// No description provided for @insightsCategoryCommunication.
+  ///
+  /// In en, this message translates to:
+  /// **'Messaging'**
+  String get insightsCategoryCommunication;
+
+  /// No description provided for @insightsCategoryOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get insightsCategoryOther;
+
+  /// No description provided for @insightsAppsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get insightsAppsTitle;
+
+  /// No description provided for @insightsSortTime.
+  ///
+  /// In en, this message translates to:
+  /// **'By time'**
+  String get insightsSortTime;
+
+  /// No description provided for @insightsSortCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'By category'**
+  String get insightsSortCategory;
+
+  /// No description provided for @insightsTrendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily trend'**
+  String get insightsTrendTitle;
+
+  /// No description provided for @insightsTrendLimitLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit'**
+  String get insightsTrendLimitLine;
+
+  /// No description provided for @insightsTrendPeakAndAvg.
+  ///
+  /// In en, this message translates to:
+  /// **'Highest {peak} · Average {avg} a day'**
+  String insightsTrendPeakAndAvg(String peak, String avg);
+
+  /// No description provided for @insightsTimelineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity timeline'**
+  String get insightsTimelineTitle;
+
+  /// No description provided for @insightsTimelineEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent activity in this period'**
+  String get insightsTimelineEmpty;
+
+  /// No description provided for @insightsTimelineShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all ({count})'**
+  String insightsTimelineShowAll(int count);
+
+  /// No description provided for @insightsTimelineShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get insightsTimelineShowLess;
+
+  /// No description provided for @insightsTimelineBlockedSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked site'**
+  String get insightsTimelineBlockedSite;
+
+  /// No description provided for @insightsTimelineVisitedSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visited site'**
+  String get insightsTimelineVisitedSite;
+
+  /// No description provided for @insightsTimelineSocialConcern.
+  ///
+  /// In en, this message translates to:
+  /// **'Message to check'**
+  String get insightsTimelineSocialConcern;
+
+  /// No description provided for @insightsTimelineCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone call'**
+  String get insightsTimelineCall;
+
+  /// No description provided for @insightsTimelineSms.
+  ///
+  /// In en, this message translates to:
+  /// **'Text message'**
+  String get insightsTimelineSms;
+
+  /// No description provided for @insightsTimelineLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Device locked'**
+  String get insightsTimelineLocked;
+
+  /// No description provided for @insightsSharePercent.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct}%'**
+  String insightsSharePercent(int pct);
 
   /// #1305 item 12: registration accepted but the typed details cannot sign in; never says whether the address is taken.
   ///

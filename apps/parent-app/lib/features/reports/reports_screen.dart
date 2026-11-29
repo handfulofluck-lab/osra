@@ -10,10 +10,12 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import 'insights_v2_view.dart';
 
-/// Feature #4: per-child activity report — app-usage bar chart, web stats
-/// (visits + top blocked domains, with the YouTube SafeSearch NOTE #7) and
-/// social/call/SMS summary chips, over a selectable 7/30-day window.
+/// Feature #4 + Insights v2 (#1305 item 14): per-child activity & insights
+/// screen. Uses `GET /v1/reports/insights` for per-category donut, time/category
+/// sorting, daily trend line, limit rings, and chronological timeline, falling
+/// back seamlessly to `GET /v1/reports/summary` if an older server returns 404.
 class ReportsScreen extends ConsumerStatefulWidget {
   final String childId;
   const ReportsScreen({super.key, required this.childId});
@@ -24,12 +26,24 @@ class ReportsScreen extends ConsumerStatefulWidget {
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   int _days = 7;
+  bool _insightsAvailable = false;
+
+  void _refresh() {
+    ref.invalidate(childInsightsProvider((childId: widget.childId, days: _days)));
+    ref.invalidate(reportSummaryProvider((childId: widget.childId, days: _days)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final report = reportSummaryProvider((childId: widget.childId, days: _days));
-    final summary = ref.watch(report);
+    final query = (childId: widget.childId, days: _days);
+    final insightsAsync = ref.watch(childInsightsProvider(query));
+    if (insightsAsync.valueOrNull != null && !_insightsAvailable) {
+      _insightsAvailable = true;
+    }
+    final useInsights = _insightsAvailable || insightsAsync.valueOrNull != null;
+    final showLegacyBar = !useInsights && _days != 14;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.reportsTitle),
@@ -37,53 +51,82 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: l10n.refresh,
-            onPressed: () => ref.invalidate(report),
+            onPressed: _refresh,
           ),
-          // Roadmap 3.5: the summary here is top-apps only; the durable
-          // per-day trend and the browsing history live on their own screen.
+          // Roadmap 3.5: the durable per-day trend and full browsing history
+          // remain one tap away on their own screen.
           IconButton(
             key: const ValueKey('usageHistoryButton'),
             tooltip: l10n.screenTimeWebHistoryTooltip,
             icon: const Icon(Icons.show_chart),
             onPressed: () async {
               await context.push('/child/${widget.childId}/history');
-              if (mounted) ref.invalidate(report);
+              if (mounted) _refresh();
             },
           ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.sm),
-            child: SegmentedButton<int>(
-              segments: [
-                ButtonSegment(value: 7, label: Text(l10n.sevenDays)),
-                ButtonSegment(value: 30, label: Text(l10n.thirtyDays)),
-              ],
-              selected: {_days},
-              onSelectionChanged: (s) => setState(() => _days = s.first),
-            ),
-          ),
-        ),
+        bottom: showLegacyBar
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                  child: SegmentedButton<int>(
+                    segments: [
+                      ButtonSegment(value: 7, label: Text(l10n.sevenDays)),
+                      ButtonSegment(value: 30, label: Text(l10n.thirtyDays)),
+                    ],
+                    selected: {_days},
+                    onSelectionChanged: (s) => setState(() => _days = s.first),
+                  ),
+                ),
+              )
+            : null,
       ),
-      body: summary.when(
+      body: insightsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorRetryView(
           message: friendlyErrorText(l10n, e, () => l10n.reportLoadFailed),
-          onRetry: () => ref.invalidate(report),
+          onRetry: _refresh,
         ),
-        data: (data) => data.isEmpty
-            ? Center(child: Text(l10n.noActivityDays(_days)))
-            : ListView(
-                padding: const EdgeInsets.all(AppSpace.lg),
+        data: (insights) {
+          if (insights != null) {
+            return InsightsV2View(
+              insights: insights,
+              days: _days,
+              onDaysChanged: (d) => setState(() => _days = d),
+              webAndSocialFooter: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _UsageSection(summary: data, days: _days),
-                  const SizedBox(height: AppSpace.lg),
-                  _WebSection(summary: data),
-                  const SizedBox(height: AppSpace.lg),
-                  _SocialSection(summary: data),
+                  if (insights.summary.blockedDomainsVisible) ...[
+                    _WebSection(summary: insights.summary),
+                    const SizedBox(height: AppSpace.lg),
+                  ],
+                  _SocialSection(summary: insights.summary),
                 ],
               ),
+            );
+          }
+          final summary = ref.watch(reportSummaryProvider(query));
+          return summary.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => ErrorRetryView(
+              message: friendlyErrorText(l10n, e, () => l10n.reportLoadFailed),
+              onRetry: _refresh,
+            ),
+            data: (data) => data.isEmpty
+                ? Center(child: Text(l10n.noActivityDays(_days)))
+                : ListView(
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    children: [
+                      _UsageSection(summary: data, days: _days),
+                      const SizedBox(height: AppSpace.lg),
+                      _WebSection(summary: data),
+                      const SizedBox(height: AppSpace.lg),
+                      _SocialSection(summary: data),
+                    ],
+                  ),
+          );
+        },
       ),
     );
   }
