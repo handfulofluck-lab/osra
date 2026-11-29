@@ -45,7 +45,6 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
 
   /// F1 (#1305): the separate, unticked AI-training opt-in. Not required, and only rendered when the
   /// server serves the box and the build was compiled with the flag on.
-  bool _aiImprovement = false;
   bool _consentMissing = false;
   bool _submitting = false;
   bool _obscured = true;
@@ -112,7 +111,6 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           region: _region,
           consentTextVersion: copy.textVersion,
           consentLocale: Localizations.localeOf(context).languageCode,
-          aiImprovement: _aiImprovement,
         );
     if (!mounted) return;
     final error = ref.read(authProvider).error;
@@ -181,12 +179,11 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           ),
           data: (data) {
             final purpose = data.termsPrivacy;
-            final servedAiPurpose = data.purposes.where((p) => p.key == 'ai_improvement').firstOrNull;
-            // Both conditions in one value, so the compiler can see the purpose is non-null where it is used.
-            final aiPurpose = shouldShowAiImprovement(
-              compiled: kAiImprovementConsentVisible,
-              served: servedAiPurpose != null,
-            ) ? servedAiPurpose : null;
+            // F1 (#1305) is withheld, not merely off: the server refuses a saved
+            // `ai_improvement` grant at sign-up (`consent_purpose_not_offered`) because no build has
+            // shown approved wording yet, so rendering the box would offer a consent that fails
+            // account creation. The box and its gate come back with the server half (#1322) and the
+            // lawyer-approved text; the pure gate keeps its tests meanwhile.
             if (purpose == null) {
               // A copy without the required purpose is not something a parent can accept: say so and let
               // them retry, never a permission sentence that means nothing on this screen.
@@ -346,20 +343,6 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                         ),
                     ],
                   ),
-                  // F1 (#1305): a second, separate and unticked box — never bundled with the required one,
-                  // and its words come from the server's `ai_improvement` purpose, not from this file.
-                  if (aiPurpose != null) ...[
-                    const SizedBox(height: AppSpace.md),
-                    CheckboxListTile(
-                      key: const ValueKey('consentAiImprovementTile'),
-                      value: _aiImprovement,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                      onChanged: (v) => setState(() => _aiImprovement = v ?? false),
-                      title: Text(aiPurpose.plainText,
-                          key: const ValueKey('consentAiImprovementText')),
-                    ),
-                  ],
                   if (_consentMissing)
                     Semantics(
                       liveRegion: true,
