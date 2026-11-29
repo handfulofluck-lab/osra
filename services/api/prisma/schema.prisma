@@ -124,6 +124,9 @@ model Parent {
   accountDeletionTokens AccountDeletionToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
+
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([familyId])
 }
 
 /// ADR-0032 / roadmap 2.7: a single-logout revocation, the durable record behind
@@ -257,6 +260,9 @@ model Child {
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
+
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([familyId])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -346,6 +352,9 @@ model Device {
   alerts     Alert[]
   commands   DeviceCommand[]
   apps       DeviceApp[]
+
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([childId])
 }
 
 /// Roadmap 3.4: the launchable apps a child device reported, so the parent can build an AppRule from
@@ -662,6 +671,9 @@ model Geofence {
   notifyOnExit  Boolean @default(true)
   routineId     String?
   child         Child   @relation(fields: [childId], references: [id])
+
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([childId])
 }
 
 model Alert {
