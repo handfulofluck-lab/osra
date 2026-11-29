@@ -1408,6 +1408,11 @@ class Alert {
   bool get isSocialAlert =>
       category == 'social_concern' || category == 'gaming_chat';
 
+  /// An SOS the parent has not resolved yet. The server has no SOS state of its own: the row is
+  /// open until it is acknowledged, which is the app's one resolution act (`POST /v1/alerts/:id/ack`).
+  /// "Dismiss all" never hides one, and the feed filter restores it even if a mark says otherwise.
+  bool get isOpenSos => category == 'sos' && !acknowledged;
+
   static int? _positiveMetaInt(Map<String, dynamic> meta, List<String> keys) {
     for (final k in keys) {
       final v = meta[k];
@@ -1711,6 +1716,250 @@ class ReportSummary {
       socialConcerns == 0 &&
       calls == 0 &&
       sms == 0;
+}
+
+/// One app's usage and optional daily limit inside Insights v2 (#1305 item 14).
+@immutable
+class InsightsAppEntry {
+  final String packageId;
+  final String name;
+  final String category;
+  final int minutes;
+  final int todayMinutes;
+  final int? dailyLimitMinutes;
+
+  const InsightsAppEntry({
+    required this.packageId,
+    required this.name,
+    required this.category,
+    this.minutes = 0,
+    this.todayMinutes = 0,
+    this.dailyLimitMinutes,
+  });
+
+  factory InsightsAppEntry.fromJson(Map<String, dynamic> json) => InsightsAppEntry(
+        packageId: _str(json['packageId']),
+        name: _str(json['name'], _str(json['packageId'])),
+        category: _str(json['category'], 'other'),
+        minutes: _int(json['minutes']),
+        todayMinutes: _int(json['todayMinutes']),
+        dailyLimitMinutes: _intOrNull(json['dailyLimitMinutes']),
+      );
+}
+
+/// Per-category rollup powering the Insights v2 donut chart and category view.
+@immutable
+class InsightsCategoryRollup {
+  final String category;
+  final int minutes;
+  final int sharePct;
+  final int appCount;
+  final List<InsightsAppEntry> apps;
+
+  const InsightsCategoryRollup({
+    required this.category,
+    this.minutes = 0,
+    this.sharePct = 0,
+    this.appCount = 0,
+    this.apps = const [],
+  });
+
+  factory InsightsCategoryRollup.fromJson(Map<String, dynamic> json) {
+    final apps = [
+      for (final m in _mapList(json['apps'])) InsightsAppEntry.fromJson(m),
+    ];
+    return InsightsCategoryRollup(
+      category: _str(json['category'], 'other'),
+      minutes: _int(json['minutes']),
+      sharePct: _int(json['sharePct']),
+      appCount: _int(json['appCount'], apps.length),
+      apps: apps,
+    );
+  }
+}
+
+/// One day on the Insights v2 daily trend line chart.
+@immutable
+class InsightsTrendPoint {
+  final String day;
+  final int minutes;
+  final int limitMinutes;
+
+  const InsightsTrendPoint({
+    required this.day,
+    this.minutes = 0,
+    this.limitMinutes = 0,
+  });
+
+  factory InsightsTrendPoint.fromJson(Map<String, dynamic> json) => InsightsTrendPoint(
+        day: _str(json['day']),
+        minutes: _int(json['minutes']),
+        limitMinutes: _int(json['limitMinutes']),
+      );
+}
+
+/// Today's overall daily budget ring for Insights v2.
+@immutable
+class InsightsDailyLimitRing {
+  final int usedMinutes;
+  final int limitMinutes;
+  final int bonusMinutes;
+  final int effectiveLimitMinutes;
+
+  const InsightsDailyLimitRing({
+    this.usedMinutes = 0,
+    this.limitMinutes = 0,
+    this.bonusMinutes = 0,
+    this.effectiveLimitMinutes = 0,
+  });
+
+  factory InsightsDailyLimitRing.fromJson(Map<String, dynamic> json) {
+    final limit = _int(json['limitMinutes']);
+    final bonus = _int(json['bonusMinutes']);
+    return InsightsDailyLimitRing(
+      usedMinutes: _int(json['usedMinutes']),
+      limitMinutes: limit,
+      bonusMinutes: bonus,
+      effectiveLimitMinutes:
+          _int(json['effectiveLimitMinutes'], limit > 0 ? limit + bonus : 0),
+    );
+  }
+}
+
+/// Today's per-app limit ring for a `time_limit` rule in Insights v2.
+@immutable
+class InsightsAppLimitRing {
+  final String packageId;
+  final String name;
+  final String category;
+  final int usedMinutes;
+  final int limitMinutes;
+
+  const InsightsAppLimitRing({
+    required this.packageId,
+    required this.name,
+    this.category = 'other',
+    this.usedMinutes = 0,
+    this.limitMinutes = 0,
+  });
+
+  factory InsightsAppLimitRing.fromJson(Map<String, dynamic> json) => InsightsAppLimitRing(
+        packageId: _str(json['packageId']),
+        name: _str(json['name'], _str(json['packageId'])),
+        category: _str(json['category'], 'other'),
+        usedMinutes: _int(json['usedMinutes']),
+        limitMinutes: _int(json['limitMinutes']),
+      );
+}
+
+/// One chronological entry on the Insights v2 timeline.
+@immutable
+class InsightsTimelineItem {
+  final String id;
+  final DateTime? ts;
+  final String kind;
+  final String category;
+  final String title;
+  final int? minutes;
+  final bool blocked;
+  final String? severity;
+
+  const InsightsTimelineItem({
+    required this.id,
+    this.ts,
+    required this.kind,
+    this.category = 'other',
+    this.title = '',
+    this.minutes,
+    this.blocked = false,
+    this.severity,
+  });
+
+  factory InsightsTimelineItem.fromJson(Map<String, dynamic> json) => InsightsTimelineItem(
+        id: _str(json['id']),
+        ts: DateTime.tryParse(_str(json['ts'])),
+        kind: _str(json['kind'], 'app_usage'),
+        category: _str(json['category'], 'other'),
+        title: _str(json['title']),
+        minutes: _intOrNull(json['minutes']),
+        blocked: _bool(json['blocked']),
+        severity: _strOrNull(json['severity']),
+      );
+}
+
+/// Full Insights v2 payload (`GET /v1/reports/insights?childId=&days=`, #1305 item 14).
+@immutable
+class ChildInsightsV2 {
+  final String childId;
+  final int days;
+  final int totalAppMinutes;
+  final int avgDailyMinutes;
+  final List<InsightsCategoryRollup> categories;
+  final List<InsightsAppEntry> apps;
+  final List<InsightsTrendPoint> trend;
+  final InsightsDailyLimitRing dailyRing;
+  final List<InsightsAppLimitRing> appRings;
+  final List<InsightsTimelineItem> timeline;
+  final ReportSummary summary;
+
+  const ChildInsightsV2({
+    required this.childId,
+    this.days = 7,
+    this.totalAppMinutes = 0,
+    this.avgDailyMinutes = 0,
+    this.categories = const [],
+    this.apps = const [],
+    this.trend = const [],
+    this.dailyRing = const InsightsDailyLimitRing(),
+    this.appRings = const [],
+    this.timeline = const [],
+    this.summary = const ReportSummary(),
+  });
+
+  factory ChildInsightsV2.fromJson(Map<String, dynamic> json) {
+    final rings = json['limitRings'] is Map
+        ? Map<String, dynamic>.from(json['limitRings'] as Map)
+        : const <String, dynamic>{};
+    final dailyRaw = rings['daily'] is Map
+        ? Map<String, dynamic>.from(rings['daily'] as Map)
+        : const <String, dynamic>{};
+    final summaryRaw = json['summary'] is Map
+        ? Map<String, dynamic>.from(json['summary'] as Map)
+        : const <String, dynamic>{};
+    return ChildInsightsV2(
+      childId: _str(json['childId']),
+      days: _int(json['days'], 7),
+      totalAppMinutes: _int(json['totalAppMinutes']),
+      avgDailyMinutes: _int(json['avgDailyMinutes']),
+      categories: [
+        for (final m in _mapList(json['categories']))
+          InsightsCategoryRollup.fromJson(m),
+      ],
+      apps: [
+        for (final m in _mapList(json['apps'])) InsightsAppEntry.fromJson(m),
+      ],
+      trend: [
+        for (final m in _mapList(json['trend'])) InsightsTrendPoint.fromJson(m),
+      ],
+      dailyRing: InsightsDailyLimitRing.fromJson(dailyRaw),
+      appRings: [
+        for (final m in _mapList(rings['apps']))
+          InsightsAppLimitRing.fromJson(m),
+      ],
+      timeline: [
+        for (final m in _mapList(json['timeline']))
+          InsightsTimelineItem.fromJson(m),
+      ],
+      summary: ReportSummary.fromJson(summaryRaw),
+    );
+  }
+
+  bool get isEmpty =>
+      totalAppMinutes == 0 &&
+      apps.isEmpty &&
+      timeline.isEmpty &&
+      appRings.isEmpty &&
+      summary.isEmpty;
 }
 
 /// One app's minutes inside a [UsageDay] (`GET /v1/reports/usage`).

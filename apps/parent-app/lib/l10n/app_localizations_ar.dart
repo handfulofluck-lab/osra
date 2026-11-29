@@ -1012,6 +1012,52 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noAlertsYet => 'لا توجد تنبيهات بعد';
 
   @override
+  String get alertsMarkAllRead => 'تعليم الكل كمقروء';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return 'تعليم كل تنبيهات $name كمقروءة';
+  }
+
+  @override
+  String get alertsDismissAll => 'تجاهل الكل';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return 'تجاهل كل تنبيهات $name';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'تم تعليم $count تنبيه كمقروءة',
+      many: 'تم تعليم $count تنبيهًا كمقروءة',
+      few: 'تم تعليم $count تنبيهات كمقروءة',
+      two: 'تم تعليم تنبيهين كمقروءين',
+      one: 'تم تعليم تنبيه واحد كمقروء',
+      zero: 'لم يُعلَّم أي تنبيه كمقروء',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'تم تجاهل $count تنبيه',
+      many: 'تم تجاهل $count تنبيهًا',
+      few: 'تم تجاهل $count تنبيهات',
+      two: 'تم تجاهل تنبيهين',
+      one: 'تم تجاهل تنبيه واحد',
+      zero: 'لم يُتَجاهَل أي تنبيه',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get loadMore => 'تحميل المزيد';
 
   @override
@@ -3866,6 +3912,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialCommentsAndChats => 'التعليقات والمحادثات';
 
   @override
+  String socialSearchedRow(String query) {
+    return 'بحث عن: «$query»';
+  }
+
+  @override
   String get socialNewAppsBanner =>
       'يمكنك الآن أيضًا اختيار YouTube وTelegram وReddit وMessenger.';
 
@@ -4651,4 +4702,289 @@ class AppLocalizationsAr extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return 'نطاق $meters م';
   }
+
+  @override
+  String hoursMinutesShort(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ساعة',
+      many: '$hours ساعة',
+      few: '$hours ساعات',
+      two: 'ساعتان',
+      one: 'ساعة واحدة',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return '$_temp0 و$_temp1';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'حدود اليوم';
+
+  @override
+  String get insightsDailyBudgetLabel => 'الحد اليومي';
+
+  @override
+  String get insightsNoDailyLimit => 'بلا حد يومي';
+
+  @override
+  String insightsBonusIncluded(String minutes) {
+    return 'يشمل وقتًا إضافيًا: $minutes';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$used · الحد $limit';
+  }
+
+  @override
+  String insightsRingOverLimit(String minutes) {
+    return 'تجاوز الحد: $minutes';
+  }
+
+  @override
+  String insightsRingLeft(String minutes) {
+    return 'المتبقي: $minutes';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'الوقت حسب الفئة';
+
+  @override
+  String get insightsAllCategories => 'الكل';
+
+  @override
+  String get insightsCategorySocial => 'التواصل الاجتماعي';
+
+  @override
+  String get insightsCategoryVideo => 'الفيديو والصوت';
+
+  @override
+  String get insightsCategoryGames => 'الألعاب';
+
+  @override
+  String get insightsCategoryBrowsing => 'التصفّح';
+
+  @override
+  String get insightsCategoryLearning => 'التعلّم';
+
+  @override
+  String get insightsCategoryCommunication => 'المراسلة';
+
+  @override
+  String get insightsCategoryOther => 'أخرى';
+
+  @override
+  String get insightsAppsTitle => 'التطبيقات';
+
+  @override
+  String get insightsSortTime => 'حسب الوقت';
+
+  @override
+  String get insightsSortCategory => 'حسب الفئة';
+
+  @override
+  String get insightsTrendTitle => 'الاتجاه اليومي';
+
+  @override
+  String get insightsTrendLimitLine => 'الحد اليومي';
+
+  @override
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'الأعلى $peak · المتوسط $avg يوميًا';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'الخط الزمني للنشاط';
+
+  @override
+  String get insightsTimelineEmpty => 'لا يوجد نشاط حديث في هذه الفترة';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'عرض الكل ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'عرض أقل';
+
+  @override
+  String get insightsTimelineBlockedSite => 'موقع محظور';
+
+  @override
+  String get insightsTimelineVisitedSite => 'موقع تمت زيارته';
+
+  @override
+  String get insightsTimelineSocialConcern => 'رسالة تستدعي المراجعة';
+
+  @override
+  String get insightsTimelineCall => 'مكالمة هاتفية';
+
+  @override
+  String get insightsTimelineSms => 'رسالة نصية';
+
+  @override
+  String get insightsTimelineLocked => 'الجهاز مقفل';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
+  }
+
+  @override
+  String get phoneSectionTitle => 'رموز الرسائل النصية';
+
+  @override
+  String get phoneSectionBody =>
+      'احصل على رمز دخول من 6 أرقام برسالة نصية. وإذا أعددت أيضًا تطبيق مصادقة، فسيطلب منك تطبيق أسرة رمزه بدلًا من ذلك.';
+
+  @override
+  String get phoneStatusNone => 'لم يُضَف رقم هاتف';
+
+  @override
+  String phoneStatusVerified(String masked) {
+    return 'رقم الهاتف المنتهي بـ $masked';
+  }
+
+  @override
+  String get smsStatusOn => 'رموز الرسائل النصية مفعّلة';
+
+  @override
+  String get smsStatusOff => 'رموز الرسائل النصية غير مفعّلة';
+
+  @override
+  String get phoneAddButton => 'إضافة رقم هاتف';
+
+  @override
+  String get phoneChangeButton => 'تغيير رقم الهاتف';
+
+  @override
+  String get smsTurnOnButton => 'تفعيل رموز الرسائل النصية';
+
+  @override
+  String get smsTurnOffButton => 'إيقاف رموز الرسائل النصية';
+
+  @override
+  String get smsSignOutNote =>
+      'تفعيل الرموز أو إيقافها أو تغيير رقمك يسجّل خروجك من كل الأجهزة، بما فيها هذا الجهاز.';
+
+  @override
+  String get phoneStatusLoadFailed =>
+      'تعذّر تحميل إعدادات هاتفك. حاول مرة أخرى.';
+
+  @override
+  String get phoneVerifyTitle => 'التحقق من رقم هاتفك';
+
+  @override
+  String get phoneChangeTitle => 'تغيير رقم هاتفك';
+
+  @override
+  String phoneNumberHelper(String example) {
+    return 'أدخِل الرقم مع رمز الدولة، مثل $example.';
+  }
+
+  @override
+  String get phoneSendCode => 'إرسال الرمز';
+
+  @override
+  String phoneCodeSent(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام إلى الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String get phoneCodeLabel => 'الرمز';
+
+  @override
+  String get phoneConfirmButton => 'تأكيد';
+
+  @override
+  String get phoneResend => 'إرسال رمز جديد';
+
+  @override
+  String phoneVerifiedDone(String masked) {
+    return 'تم التحقق من الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String get smsLoginTitle => 'أدخِل الرمز من الرسالة النصية';
+
+  @override
+  String smsLoginBody(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام إلى الهاتف المنتهي بـ $masked. تنتهي صلاحية الرمز خلال 5 دقائق.';
+  }
+
+  @override
+  String get smsLoginVerify => 'التحقق وتسجيل الدخول';
+
+  @override
+  String get smsLoginCantGetCode => 'لم يصلك الرمز؟ استخدم رمز استرداد';
+
+  @override
+  String get smsLoginStartOver => 'البدء من جديد';
+
+  @override
+  String get securitySignedOutNotice =>
+      'تغيّرت إعدادات تسجيل الدخول، فسُجّل خروجك من كل الأجهزة. سجّل الدخول مرة أخرى.';
+
+  @override
+  String phoneErrInvalidNumber(String example) {
+    return 'أدخِل الرقم كاملًا مع رمز الدولة، مثل $example.';
+  }
+
+  @override
+  String get phoneErrCountry =>
+      'رموز الرسائل النصية غير متاحة بعدُ للأرقام في هذه الدولة.';
+
+  @override
+  String get phoneErrAuthenticatorNeeded =>
+      'أدخِل الرمز الحالي من تطبيق المصادقة لتأكيد أنك صاحب الحساب.';
+
+  @override
+  String get phoneErrCooldown =>
+      'أرسلنا رمزًا للتو. انتظر دقيقة قبل طلب رمز آخر.';
+
+  @override
+  String get phoneErrDailyLimit =>
+      'طلبت رموزًا كثيرة اليوم. حاول مرة أخرى غدًا، أو استخدم رمز استرداد.';
+
+  @override
+  String get phoneErrSmsUnavailable =>
+      'لا يمكننا إرسال رسائل نصية الآن. حاول مرة أخرى بعد بضع دقائق.';
+
+  @override
+  String get phoneErrSmsDisabled => 'رموز الرسائل النصية متوقفة حاليًا.';
+
+  @override
+  String get phoneErrDeliveryFailed =>
+      'تعذّر إرسال رسالة نصية إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.';
+
+  @override
+  String get phoneErrWrongCode =>
+      'هذا الرمز غير صحيح. تحقّق من الرسالة النصية وحاول مرة أخرى.';
+
+  @override
+  String get phoneErrExpired => 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.';
+
+  @override
+  String get phoneErrTooManyWrong =>
+      'أدخلت رموزًا خاطئة كثيرة. اطلب رمزًا جديدًا، أو استخدم رمز استرداد.';
+
+  @override
+  String get phoneErrNotVerified => 'أضِف رقم هاتف وأكّده أولًا.';
+
+  @override
+  String get smsErrUnavailableAtLogin =>
+      'تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو اطلب إعادة تعيين التحقق بخطوتين.';
+
+  @override
+  String get smsErrUseAuthenticator =>
+      'استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.';
 }

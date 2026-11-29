@@ -55,7 +55,7 @@
       }
     }
   },
-  "appTagline": "أسرة — parental control for your family",
+  "appTagline": "OSRA — parental control for your family",
   "serverLabel": "Server",
   "serverHint": "http://host:port",
   "serverShown": "Server: {url}",
@@ -582,6 +582,40 @@
   "statusPending": "Pending — waiting for the device",
   "alertsTitle": "Alerts",
   "noAlertsYet": "No alerts yet",
+  "alertsMarkAllRead": "Mark all as read",
+  "alertsMarkAllReadFor": "Mark all as read for {name}",
+  "@alertsMarkAllReadFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsDismissAll": "Dismiss all",
+  "alertsDismissAllFor": "Dismiss all for {name}",
+  "@alertsDismissAllFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsMarkedRead": "{count, plural, =0{No alerts marked as read} =1{1 alert marked as read} other{{count} alerts marked as read}}",
+  "@alertsMarkedRead": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "alertsDismissed": "{count, plural, =0{No alerts dismissed} =1{1 alert dismissed} other{{count} alerts dismissed}}",
+  "@alertsDismissed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "loadMore": "Load more",
   "acknowledgeFailed": "Couldn't dismiss alert. Check your connection and try again.",
   "categoryLabel": "Category: {category}",
@@ -2163,6 +2197,15 @@
   "socialChecking": "Checking",
   "socialOff": "Off",
   "socialCommentsAndChats": "Comments and chats",
+  "socialSearchedRow": "Searched: “{query}”",
+  "@socialSearchedRow": {
+    "description": "#1305 item 4: Social tab row title for one YouTube search the child made.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
   "socialNewAppsBanner": "You can now choose YouTube, Telegram, Reddit and Messenger too.",
   "socialPrivacyLine": "OSRA only flags concerning messages. It never shows you every chat.",
   "selectAll": "Select all",
@@ -2811,5 +2854,187 @@
         "type": "String"
       }
     }
-  }
+  },
+  "hoursMinutesShort": "{hours} h {minutes} min",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsLimitRingsTitle": "Today's limits",
+  "insightsDailyBudgetLabel": "Daily budget",
+  "insightsNoDailyLimit": "No daily limit",
+  "insightsBonusIncluded": "+{minutes} bonus",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} of {limit}",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingOverLimit": "Over by {minutes}",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingLeft": "{minutes} left",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "Time by category",
+  "insightsAllCategories": "All",
+  "insightsCategorySocial": "Social",
+  "insightsCategoryVideo": "Video & audio",
+  "insightsCategoryGames": "Games",
+  "insightsCategoryBrowsing": "Browsing",
+  "insightsCategoryLearning": "Learning",
+  "insightsCategoryCommunication": "Messaging",
+  "insightsCategoryOther": "Other",
+  "insightsAppsTitle": "Apps",
+  "insightsSortTime": "By time",
+  "insightsSortCategory": "By category",
+  "insightsTrendTitle": "Daily trend",
+  "insightsTrendLimitLine": "Daily limit",
+  "insightsTrendPeakAndAvg": "Highest {peak} · Average {avg} a day",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTimelineTitle": "Activity timeline",
+  "insightsTimelineEmpty": "No recent activity in this period",
+  "insightsTimelineShowAll": "Show all ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "Show less",
+  "insightsTimelineBlockedSite": "Blocked site",
+  "insightsTimelineVisitedSite": "Visited site",
+  "insightsTimelineSocialConcern": "Message to check",
+  "insightsTimelineCall": "Phone call",
+  "insightsTimelineSms": "Text message",
+  "insightsTimelineLocked": "Device locked",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneSectionTitle": "Text-message codes",
+  "phoneSectionBody": "Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.",
+  "phoneStatusNone": "No phone number added",
+  "phoneStatusVerified": "Phone number ending in {masked}",
+  "@phoneStatusVerified": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "smsStatusOn": "Text-message codes are on",
+  "smsStatusOff": "Text-message codes are off",
+  "phoneAddButton": "Add phone number",
+  "phoneChangeButton": "Change phone number",
+  "smsTurnOnButton": "Turn on text-message codes",
+  "smsTurnOffButton": "Turn off text-message codes",
+  "smsSignOutNote": "Turning codes on or off, or changing your number, signs you out on every device, including this one.",
+  "phoneStatusLoadFailed": "Couldn't load your phone settings. Try again.",
+  "phoneVerifyTitle": "Verify your phone number",
+  "phoneChangeTitle": "Change your phone number",
+  "phoneNumberHelper": "Include the country code, for example {example}.",
+  "@phoneNumberHelper": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneSendCode": "Send code",
+  "phoneCodeSent": "We sent a 6-digit code to the number ending in {masked}.",
+  "@phoneCodeSent": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneCodeLabel": "Code",
+  "phoneConfirmButton": "Confirm",
+  "phoneResend": "Send a new code",
+  "phoneVerifiedDone": "The number ending in {masked} is verified.",
+  "@phoneVerifiedDone": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "smsLoginTitle": "Enter the code from your text message",
+  "smsLoginBody": "We sent a 6-digit code to the phone ending in {masked}. It expires in 5 minutes.",
+  "@smsLoginBody": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "smsLoginVerify": "Verify and sign in",
+  "smsLoginCantGetCode": "Can't get the code? Use a recovery code",
+  "smsLoginStartOver": "Start again",
+  "securitySignedOutNotice": "Your sign-in settings changed, so you were signed out on every device. Sign in again.",
+  "phoneErrInvalidNumber": "Enter the full number with the country code, for example {example}.",
+  "@phoneErrInvalidNumber": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneErrCountry": "Text-message codes aren't available for numbers in that country yet.",
+  "phoneErrAuthenticatorNeeded": "Enter the current code from your authenticator app to confirm it's you.",
+  "phoneErrCooldown": "We just sent a code. Wait a minute before asking for another.",
+  "phoneErrDailyLimit": "You've asked for too many codes today. Try again tomorrow, or use a recovery code.",
+  "phoneErrSmsUnavailable": "We can't send text messages right now. Try again in a few minutes.",
+  "phoneErrSmsDisabled": "Text-message codes are switched off for now.",
+  "phoneErrDeliveryFailed": "We couldn't send a text to that number. Check it and try again.",
+  "phoneErrWrongCode": "That code isn't right. Check the text message and try again.",
+  "phoneErrExpired": "That code has expired. Ask for a new one.",
+  "phoneErrTooManyWrong": "Too many wrong codes. Ask for a new code, or use a recovery code.",
+  "phoneErrNotVerified": "Add and confirm a phone number first.",
+  "smsErrUnavailableAtLogin": "We couldn't send a code to your phone. Use a recovery code, or reset two-step verification.",
+  "smsErrUseAuthenticator": "Use the code from your authenticator app to sign in."
 }
