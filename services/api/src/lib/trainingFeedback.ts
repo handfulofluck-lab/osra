@@ -176,50 +176,71 @@ export async function syncTrainingFeedbackSample(
 
   const messageCipher = encryptSnippet(decision.text);
   const id = randomUUID();
-  const updateData: {
-    verdict: "concerning" | "not_concerning";
-    messageCipher: string;
-    consentTextVersion: string;
-    updatedAt: Date;
-    exportedBatchId?: null;
-  } = {
-    verdict: input.verdict,
-    messageCipher,
-    consentTextVersion: decision.consentTextVersion,
-    updatedAt: now,
+  const sampleWhere = {
+    socialEventId_parentId: { socialEventId: input.socialEventId, parentId: input.parentId },
   };
-  if (input.resetExportedBatch !== false) {
-    // A revised verdict becomes a new unexported vote for the next training batch.
-    updateData.exportedBatchId = null;
-  }
-  const row = await client.trainingFeedbackSample.upsert({
-    where: {
-      socialEventId_parentId: { socialEventId: input.socialEventId, parentId: input.parentId },
-    },
-    create: {
-      id,
-      socialEventId: input.socialEventId,
-      parentId: input.parentId,
-      childId: input.childId,
-      familyId: input.familyId,
+  const persistSample = async (tx: Pick<PrismaClient, "trainingFeedbackSample">) => {
+    const existingSample = await tx.trainingFeedbackSample.findUnique?.({
+      where: sampleWhere,
+      select: { id: true, verdict: true, consentTextVersion: true, exportedBatchId: true },
+    });
+    const sampleOutOfSync =
+      existingSample != null &&
+      (existingSample.verdict !== input.verdict ||
+        (existingSample.consentTextVersion !== undefined &&
+          existingSample.consentTextVersion !== decision.consentTextVersion));
+    const shouldResetExport = input.resetExportedBatch !== false || sampleOutOfSync;
+
+    const updateData: {
+      verdict: "concerning" | "not_concerning";
+      messageCipher: string;
+      consentTextVersion: string;
+      updatedAt: Date;
+      exportedBatchId?: null;
+    } = {
       verdict: input.verdict,
       messageCipher,
-      app: input.app,
-      concernTypes: input.concernTypes,
-      modelVersion: input.modelVersion,
-      lang: input.lang,
-      topCategory: input.topCategory,
-      topScore: input.topScore,
-      cutoff: input.cutoff,
-      path: input.path,
-      severity: input.severity,
       consentTextVersion: decision.consentTextVersion,
-      createdAt: now,
       updatedAt: now,
-      exportedBatchId: null,
-    },
-    update: updateData,
-  });
+    };
+    if (shouldResetExport) {
+      // A revised verdict (or unsynchronized persisted training sample) becomes unexported for the next batch.
+      updateData.exportedBatchId = null;
+    }
+    return tx.trainingFeedbackSample.upsert({
+      where: sampleWhere,
+      create: {
+        id,
+        socialEventId: input.socialEventId,
+        parentId: input.parentId,
+        childId: input.childId,
+        familyId: input.familyId,
+        verdict: input.verdict,
+        messageCipher,
+        app: input.app,
+        concernTypes: input.concernTypes,
+        modelVersion: input.modelVersion,
+        lang: input.lang,
+        topCategory: input.topCategory,
+        topScore: input.topScore,
+        cutoff: input.cutoff,
+        path: input.path,
+        severity: input.severity,
+        consentTextVersion: decision.consentTextVersion,
+        createdAt: now,
+        updatedAt: now,
+        exportedBatchId: null,
+      },
+      update: updateData,
+    });
+  };
+  const txCapable = client as TrainingDbClient & {
+    $transaction?: <T>(fn: (tx: Pick<PrismaClient, "trainingFeedbackSample">) => Promise<T>) => Promise<T>;
+  };
+  const row =
+    typeof txCapable.$transaction === "function"
+      ? await txCapable.$transaction((tx) => persistSample(tx))
+      : await persistSample(client);
   return { stored: true, id: row?.id ?? id };
 }
 

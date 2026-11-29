@@ -345,6 +345,149 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     expect(upsertArg.update).not.toHaveProperty("exportedBatchId");
   });
 
+  it("clears stale exportedBatchId when retrying a revised verdict whose first training sync failed, while preserving exportedBatchId on synchronized re-confirmation (F4)", async () => {
+    // Mutant: rely only on ordinary-vote verdictUnchanged (resetExportedBatch: false) instead of comparing
+    // against the persisted TrainingFeedbackSample.verdict; or reset exportedBatchId on a synchronized re-submit.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    const token = app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent" });
+    const event = {
+      id: "event-f4",
+      childId: "child-1",
+      app: "com.whatsapp",
+      previewCipher: encryptSnippet("f4 revision recovery message"),
+      concernTypes: ["cyberbullying"],
+      severity: "high",
+      modelVersion: "v9b",
+      lang: "en",
+      topCategory: "cyberbullying",
+      topScore: 0.9,
+      cutoff: 0.5,
+      path: "own",
+      child: { id: "child-1", familyId: "fam-1", birthYear: 2011 },
+    };
+
+    const ordinaryBefore = {
+      id: "fb-f4",
+      socialEventId: "event-f4",
+      parentId: "parent-1",
+      verdict: "concerning",
+      parentName: "Karim",
+      firstVotedAt: new Date("2026-11-01T00:00:00Z"),
+      lastChangedAt: new Date("2026-11-01T00:00:00Z"),
+      changeCount: 0,
+    };
+    const ordinaryAfterRevision = {
+      ...ordinaryBefore,
+      verdict: "not_concerning",
+      lastChangedAt: new Date("2026-11-29T00:00:00Z"),
+      changeCount: 1,
+    };
+    const persistedSample = {
+      id: "tfs-f4",
+      verdict: "concerning",
+      consentTextVersion: "signup-v1",
+      exportedBatchId: "batch-2026-10" as string | null,
+    };
+
+    prismaMock.socialEvent.findUnique.mockResolvedValue(event);
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1",
+      role: "owner",
+      permissions: ["social"],
+      displayName: "Karim",
+      familyId: "fam-1",
+    });
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
+      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
+    ]);
+    prismaMock.family.findUnique.mockResolvedValue({ region: "UAE" });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cr-f4",
+      childId: "child-1",
+      parentId: "parent-1",
+      method: "checkbox_attestation",
+      jurisdiction: "UAE",
+      grantedAt: new Date(),
+      expiresAt: null,
+      revokedAt: null,
+      thirdPartySharing: false,
+    });
+    prismaMock.trainingFeedbackSample.findUnique.mockImplementation(async () => ({ ...persistedSample }));
+
+    // Step 1: parent revises A -> B; ordinary vote commits (changeCount=1), first training sync fails.
+    prismaMock.socialEventFeedback.findUnique.mockResolvedValueOnce(ordinaryBefore);
+    prismaMock.$queryRaw.mockResolvedValueOnce([ordinaryAfterRevision]);
+    prismaMock.trainingFeedbackSample.upsert.mockRejectedValueOnce(new Error("injected_first_sync_failure"));
+
+    const failedRevision = await app.inject({
+      method: "POST",
+      url: "/v1/social/events/event-f4/feedback",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { verdict: "not_concerning" },
+    });
+    expect(failedRevision.statusCode).toBe(500);
+    // Persisted training row is still unsynchronized (verdict A, stale exportedBatchId).
+    expect(persistedSample).toEqual({
+      id: "tfs-f4",
+      verdict: "concerning",
+      consentTextVersion: "signup-v1",
+      exportedBatchId: "batch-2026-10",
+    });
+
+    // Step 2: parent retries POST verdict B. Ordinary row already holds B (changeCount=1).
+    prismaMock.$queryRaw.mockClear();
+    prismaMock.trainingFeedbackSample.upsert.mockClear();
+    prismaMock.socialEventFeedback.findUnique.mockResolvedValueOnce(ordinaryAfterRevision);
+    prismaMock.socialEventFeedback.findFirst.mockResolvedValue(ordinaryAfterRevision);
+    prismaMock.trainingFeedbackSample.upsert.mockImplementation(
+      async ({ update }: { update: { verdict: string; exportedBatchId?: string | null } }) => {
+        persistedSample.verdict = update.verdict;
+        if ("exportedBatchId" in update) {
+          persistedSample.exportedBatchId = update.exportedBatchId ?? null;
+        }
+        return { id: persistedSample.id };
+      },
+    );
+
+    const retryRes = await app.inject({
+      method: "POST",
+      url: "/v1/social/events/event-f4/feedback",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { verdict: "not_concerning" },
+    });
+    expect(retryRes.statusCode).toBe(200);
+    // Ordinary feedback row is NOT rewritten and changeCount stays 1.
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(retryRes.json().feedback.changeCount).toBe(1);
+    // Training row IS updated to B and stale exportedBatchId IS cleared to null.
+    expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
+    expect(prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0].update.verdict).toBe("not_concerning");
+    expect(prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0].update.exportedBatchId).toBeNull();
+    expect(persistedSample).toEqual({
+      id: "tfs-f4",
+      verdict: "not_concerning",
+      consentTextVersion: "signup-v1",
+      exportedBatchId: null,
+    });
+
+    // Step 3: once batch-2026-11 exports verdict B, a synchronized unchanged re-confirm preserves exportedBatchId.
+    persistedSample.exportedBatchId = "batch-2026-11";
+    prismaMock.trainingFeedbackSample.upsert.mockClear();
+    prismaMock.socialEventFeedback.findUnique.mockResolvedValueOnce(ordinaryAfterRevision);
+
+    const reconfirmRes = await app.inject({
+      method: "POST",
+      url: "/v1/social/events/event-f4/feedback",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { verdict: "not_concerning" },
+    });
+    expect(reconfirmRes.statusCode).toBe(200);
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(reconfirmRes.json().feedback.changeCount).toBe(1);
+    expect(prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0].update).not.toHaveProperty("exportedBatchId");
+    expect(persistedSample.exportedBatchId).toBe("batch-2026-11");
+  });
+
   it("never stores a TrainingFeedbackSample when ai_improvement consent is absent or child is US under-13", async () => {
     // Mutant: skip consent check or US under-13 check in syncTrainingFeedbackSample.
     prismaMock.parentConsentEvent.findMany.mockResolvedValue([]);
