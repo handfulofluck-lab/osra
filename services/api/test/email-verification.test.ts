@@ -138,6 +138,11 @@ async function loadLibrary() {
 const NOW = new Date("2026-11-29T12:00:00.000Z");
 const asClient = (fake: FakeVerificationClient) => fake as never;
 
+async function until(condition: () => boolean): Promise<boolean> {
+  for (let attempt = 0; attempt < 100 && !condition(); attempt += 1) await Promise.resolve();
+  return condition();
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -327,6 +332,76 @@ describe("email verification token library", () => {
     const retry = await lib.issueEmailVerificationLink("parent-1", asClient(fake));
     expect(await lib.consumeEmailVerificationToken(unsent.rawToken, asClient(fake))).toBe("invalid");
     expect(await lib.consumeEmailVerificationToken(retry.rawToken, asClient(fake))).toBe("verified");
+  });
+
+  it("L9 confirmation and address-change reset serialize so an old link cannot restore proof", async () => {
+    // Mutant: remove lockParent from consume; it spends and verifies while reset holds the parent lock.
+    const lib = await loadLibrary();
+    const fake = new FakeVerificationClient();
+    const issued = await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    fake.parents.get("parent-1")!.emailVerifiedAt = new Date(NOW.getTime() - 1000);
+    const originalUpdateMany = fake.emailVerificationToken.updateMany;
+    let resetReachedTokens!: () => void;
+    const tokensReached = new Promise<void>((resolve) => { resetReachedTokens = resolve; });
+    let finishReset!: () => void;
+    const resetGate = new Promise<void>((resolve) => { finishReset = resolve; });
+    vi.spyOn(fake.emailVerificationToken, "updateMany").mockImplementation(async (args) => {
+      if (args.where.parentId === "parent-1") {
+        resetReachedTokens();
+        await resetGate;
+      }
+      return originalUpdateMany(args);
+    });
+
+    const reset = lib.resetEmailVerificationForAddressChange("parent-1", asClient(fake));
+    await tokensReached;
+    expect(fake.parents.get("parent-1")?.emailVerifiedAt).toBeNull();
+    const queriesBeforeConsume = fake.queries.length;
+    const confirmation = lib.consumeEmailVerificationToken(issued.rawToken, asClient(fake));
+    // Without the parent lock confirmation finishes here; with it, the lock query queues behind reset.
+    await Promise.race([
+      confirmation,
+      until(() => fake.queries.length > queriesBeforeConsume),
+    ]);
+    finishReset();
+    await reset;
+
+    expect(await confirmation).toBe("invalid");
+    expect(fake.parents.get("parent-1")).toMatchObject({
+      emailVerifiedAt: null,
+      emailVerificationRequiredAt: NOW,
+    });
+  });
+
+  it("L10 failed-send cleanup and resend serialize without deleting the replacement", async () => {
+    // Mutant: drop without lockParent; the paused cleanup deletes the concurrently created replacement.
+    const lib = await loadLibrary();
+    const fake = new FakeVerificationClient();
+    await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    vi.setSystemTime(new Date(NOW.getTime() + lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
+    const originalDeleteMany = fake.emailVerificationToken.deleteMany;
+    let dropReachedDelete!: () => void;
+    const deleteReached = new Promise<void>((resolve) => { dropReachedDelete = resolve; });
+    let finishDrop!: () => void;
+    const dropGate = new Promise<void>((resolve) => { finishDrop = resolve; });
+    vi.spyOn(fake.emailVerificationToken, "deleteMany").mockImplementation(async (args) => {
+      dropReachedDelete();
+      await dropGate;
+      return originalDeleteMany(args);
+    });
+
+    const queriesBeforeDrop = fake.queries.length;
+    const drop = lib.dropEmailVerificationLink("parent-1", asClient(fake));
+    await deleteReached;
+    const replacement = lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    // Without drop's parent lock resend creates the replacement; with it, resend queues behind cleanup.
+    await until(() => fake.tokens.length === 2 || fake.queries.length >= queriesBeforeDrop + 2);
+    finishDrop();
+    await drop;
+    const issued = await replacement;
+
+    expect(fake.tokens.filter((row) => row.usedAt === null)).toHaveLength(1);
+    expect(await lib.consumeEmailVerificationToken(issued.rawToken, asClient(fake))).toBe("verified");
   });
 });
 

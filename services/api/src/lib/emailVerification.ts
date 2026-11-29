@@ -82,7 +82,7 @@ export async function issueEmailVerificationLink(
   });
 }
 
-/** Spend a live digest once and record mailbox proof in the same transaction. */
+/** Lock the parent before spending, matching reset's order, then record proof in the same transaction. */
 export async function consumeEmailVerificationToken(
   rawToken: string,
   client: EmailVerificationClient = prisma,
@@ -95,6 +95,7 @@ export async function consumeEmailVerificationToken(
       select: { parentId: true },
     });
     if (!row) return "invalid";
+    if (!(await lockParent(tx, row.parentId))) return "invalid";
     const spent = await tx.emailVerificationToken.updateMany({
       where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
       data: { usedAt: new Date() },
@@ -127,10 +128,13 @@ export async function resetEmailVerificationForAddressChange(
   });
 }
 
-/** Forget an unsent live link; spent rows remain for cooldown and daily-cap accounting. */
+/** Forget an unsent live link under the issuance/reset lock; spent rows remain for resend accounting. */
 export async function dropEmailVerificationLink(
   parentId: string,
   client: EmailVerificationClient = prisma,
 ): Promise<void> {
-  await client.emailVerificationToken.deleteMany({ where: { parentId, usedAt: null } });
+  await inTransaction(client, async (tx) => {
+    if (!(await lockParent(tx, parentId))) return;
+    await tx.emailVerificationToken.deleteMany({ where: { parentId, usedAt: null } });
+  });
 }
