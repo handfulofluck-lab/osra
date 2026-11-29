@@ -8,13 +8,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/api/client.dart';
 import 'package:familyshield_parent/api/permission_errors.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/features/onboarding/onboarding_messages.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/l10n/app_localizations_en.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+
+/// Subclass with distinct sentinels for [authSignInFailed] and
+/// [errorSomethingWentWrong], whose real EN/AR copy intentionally matches.
+class _DistinctFallbackL10n extends AppLocalizationsEn {
+  @override
+  String get authSignInFailed => 'SENTINEL_AUTH_SIGN_IN_FAILED';
+
+  @override
+  String get errorSomethingWentWrong => 'SENTINEL_ERROR_SOMETHING_WENT_WRONG';
+}
 
 /// Issue #763 unit & widget tests (with planted-fault mutants per AGENTS.md §3):
 ///   * M1 (no connectTimeout): removing `connectTimeout` from `ApiClient` -> breaks
@@ -25,6 +37,9 @@ import 'test_app.dart';
 ///     `showServerField` is false -> breaks `store build hides server-address hint`.
 ///   * M4 (silent stale session broken): setting `AuthState.error` on startup 401
 ///     -> breaks `stale stored session clears quietly on startup with no red error`.
+///   * M5 (wrong fallback key): returning `l10n.errorSomethingWentWrong` instead of
+///     `l10n.authSignInFailed` in `onboardingAuthError` -> breaks
+///     `onboardingAuthError fallback returns authSignInFailed key, not errorSomethingWentWrong`.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final en = lookupAppLocalizations(const Locale('en'));
@@ -72,9 +87,17 @@ void main() {
     expect(en.onboardingWrongPassword, 'The email or password is incorrect. Check it and try again.');
     expect(ar.onboardingWrongPassword, 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقق منها وحاول مجددًا.');
 
-    // Line 6: anything else
+    // Line 6: anything else (aligned across errorSomethingWentWrong and authSignInFailed)
     expect(en.errorSomethingWentWrong, 'Something went wrong. Try again.');
+    expect(en.authSignInFailed, 'Something went wrong. Try again.');
     expect(ar.errorSomethingWentWrong, 'حدث خطأ. حاول مجددًا.');
+    expect(ar.authSignInFailed, 'حدث خطأ. حاول مجددًا.');
+  });
+
+  test('onboardingAuthError fallback returns authSignInFailed key, not errorSomethingWentWrong (#763 M5)', () {
+    final spy = _DistinctFallbackL10n();
+    expect(onboardingAuthError(spy, 'unexpected_error'), 'SENTINEL_AUTH_SIGN_IN_FAILED');
+    expect(onboardingAuthError(spy, ''), 'SENTINEL_AUTH_SIGN_IN_FAILED');
   });
 
   testWidgets('debug login shows approved network line + server hint, keeps fields filled, and hides raw Dio text',

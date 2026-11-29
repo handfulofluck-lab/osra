@@ -21,7 +21,7 @@ String onboardingAuthError(AppLocalizations l10n, String raw) {
   if (raw == 'too_many_attempts') return l10n.mfaTooManyAttempts;
   if (raw == 'server_unavailable') return l10n.errorServerUnavailable;
   if (raw == 'network_error' || isNetworkMessage(lower)) return l10n.onboardingNoNetwork;
-  return l10n.errorSomethingWentWrong;
+  return l10n.authSignInFailed;
 }
 
 /// One honest sentence for a failed `POST /v1/family/children`.
