@@ -142,7 +142,21 @@ class SocialCapture @Inject constructor(
 
     /** Depth-first collection of visible text/content-desc, stopping at [MAX_CAPTURE_CHARS]. */
     internal fun collectVisibleText(node: AccessibilityNodeInfo?, budget: StringBuilder, out: MutableList<ConversationCapturePolicy.VisibleNode>) {
+        collectVisibleText(node, budget, out, conversationRowKey = null)
+    }
+
+    private fun collectVisibleText(
+        node: AccessibilityNodeInfo?,
+        budget: StringBuilder,
+        out: MutableList<ConversationCapturePolicy.VisibleNode>,
+        conversationRowKey: String?,
+    ) {
         if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
+        val currentRowKey = if (ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())) {
+            System.identityHashCode(node).toString()
+        } else {
+            conversationRowKey
+        }
         val text = node.text?.toString() ?: node.contentDescription?.toString()
         if (!text.isNullOrBlank() || ConversationCapturePolicy.isStructuralMarker(node.viewIdResourceName.orEmpty())) {
             out.add(
@@ -153,13 +167,14 @@ class SocialCapture @Inject constructor(
                     isEditable = node.isEditable,
                     isFocused = node.isFocused,
                     parentViewIdResourceName = node.parent?.viewIdResourceName.orEmpty(),
+                    conversationRowKey = currentRowKey,
                 ),
             )
             budget.append(text).append('\n')
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
-            collectVisibleText(child, budget, out)
+            collectVisibleText(child, budget, out, currentRowKey)
             child?.recycle()
             if (budget.length >= MAX_CAPTURE_CHARS) return
         }
