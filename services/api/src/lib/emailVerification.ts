@@ -195,3 +195,27 @@ export async function dropEmailVerificationLink(
     await tx.emailVerificationToken.deleteMany({ where: { id: tokenId, parentId, usedAt: null } });
   });
 }
+
+/**
+ * #1319 Task 6 (staging fixture only): mark the parent's address verified without a mailbox, and retire
+ * any live links, under the same parent lock as issuance, spending and reset. The caller is the staging
+ * route, which refuses unless `stagingEmailVerificationFixtureEnabled()` holds; nothing else may call it.
+ */
+export async function markEmailVerifiedForStagingFixture(
+  parentId: string,
+  client: EmailVerificationClient = prisma,
+): Promise<"verified" | "missing"> {
+  return inTransaction(client, async (tx) => {
+    if (!(await lockParent(tx, parentId))) return "missing";
+    const now = new Date();
+    await tx.emailVerificationToken.updateMany({
+      where: { parentId, usedAt: null },
+      data: { usedAt: now },
+    });
+    await tx.parent.update({
+      where: { id: parentId },
+      data: { emailVerifiedAt: now },
+    });
+    return "verified";
+  });
+}
