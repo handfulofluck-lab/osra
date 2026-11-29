@@ -80,6 +80,54 @@ export function passwordResetEmail(to: string, link: string, locale: Locale = "b
   return { to, subject: "Reset your OSRA password · إعادة تعيين كلمة المرور", html, text };
 }
 
+export function emailVerificationEmail(to: string, opts: { link: string }, locale: Locale = "both"): EmailMessage {
+  const { html, text } = shell(
+    {
+      en: {
+        title: "Verify your OSRA email",
+        body: [
+          "Welcome to OSRA. Confirm this email address to secure your new account.",
+          "The link works once and expires in 24 hours. If you did not create this account, you can ignore this email.",
+        ],
+        cta: { label: "Verify my email", href: opts.link },
+      },
+      ar: {
+        title: "تأكيد عنوان بريدك الإلكتروني في تطبيق أسرة",
+        body: [
+          "مرحبًا بك في تطبيق أسرة. أكّد عنوان بريدك الإلكتروني لتأمين حسابك الجديد.",
+          "الرابط صالح لمرة واحدة وتنتهي صلاحيته خلال 24 ساعة. إذا لم تنشئ هذا الحساب، فيمكنك تجاهل هذه الرسالة.",
+        ],
+        cta: { label: "تأكيد بريدي الإلكتروني", href: opts.link },
+      },
+    },
+    locale,
+  );
+  return { to, subject: "Verify your OSRA email · تأكيد بريدك الإلكتروني في تطبيق أسرة", html, text };
+}
+
+export function existingOwnerNoticeEmail(to: string, locale: Locale = "both"): EmailMessage {
+  const { html, text } = shell(
+    {
+      en: {
+        title: "Someone tried to register your email on OSRA",
+        body: [
+          "This address already has an OSRA account. Someone tried to register with it again, but no new account was created and your existing account was not changed.",
+          "If this was you, sign in to your existing account. If it was not you, no action is needed.",
+        ],
+      },
+      ar: {
+        title: "محاولة تسجيل بريدك الإلكتروني في تطبيق أسرة",
+        body: [
+          "يستخدم هذا العنوان حسابًا موجودًا في تطبيق أسرة. حاول شخص ما التسجيل به مجددًا، لكن لم يُنشأ حساب جديد ولم يتغيّر حسابك الحالي.",
+          "إذا كنت أنت من حاول ذلك، فسجّل الدخول إلى حسابك الحالي. وإذا لم تكن أنت، فلا تحتاج إلى اتخاذ أي إجراء.",
+        ],
+      },
+    },
+    locale,
+  );
+  return { to, subject: "OSRA registration attempt · محاولة تسجيل في تطبيق أسرة", html, text };
+}
+
 /**
  * ADR-0023: a recovery code was used. It states what happened and what the parent must do, and it
  * carries **no link**: the support path (Option B) is not decided, so inviting a click would promise

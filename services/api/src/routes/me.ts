@@ -8,6 +8,13 @@ import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } f
 import { TRAINING_CONSENT_PURPOSE, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { consentCopyFor } from "../lib/consentCopy.js";
+import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
+import { emailVerificationEmail } from "../lib/email/templates.js";
+import {
+  EmailVerificationResendError,
+  dropEmailVerificationLink,
+  issueEmailVerificationLink,
+} from "../lib/emailVerification.js";
 import {
   TERMS_PURPOSE,
   consentHistory,
@@ -42,6 +49,48 @@ const ConsentWriteSchema = z.object({
 });
 
 export async function meRoutes(app: FastifyInstance) {
+  app.post("/email-verification/resend", {
+    preHandler: requireParent,
+    config: { rateLimit: AUTH_RATE_LIMIT },
+  }, async (req, reply) => {
+    const accept = () => reply.code(202).send({ accepted: true, verificationRequired: true });
+    const user = req.user as AuthedUser;
+    let parent;
+    try {
+      parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    } catch {
+      req.log.warn("email verification resend account lookup failed");
+      return accept();
+    }
+    if (!parent || parent.emailVerifiedAt) return accept();
+
+    let issued;
+    try {
+      issued = await issueEmailVerificationLink(user.sub);
+    } catch (err) {
+      if (!(err instanceof EmailVerificationResendError)) {
+        req.log.warn("email verification resend issuance failed");
+      }
+      return accept();
+    }
+
+    const link = `${appPublicUrl()}/verify-email?token=${encodeURIComponent(issued.rawToken)}`;
+    let delivered = false;
+    try {
+      const sent = await getEmailSender().send(emailVerificationEmail(parent.email, { link }));
+      delivered = sent.ok;
+    } catch {
+      delivered = false;
+    }
+    if (!delivered) {
+      req.log.warn("email verification resend failed; dropping the unsent link");
+      await dropEmailVerificationLink(user.sub).catch(() => {
+        req.log.warn("unsent email verification resend cleanup failed");
+      });
+    }
+    return accept();
+  });
+
   app.post("/push-token", { preHandler: requireParent }, async (req, reply) => {
     const parsed = PushTokenSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });

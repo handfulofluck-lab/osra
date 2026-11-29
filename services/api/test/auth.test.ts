@@ -177,32 +177,132 @@ describe("auth routes", () => {
     redis.srem.mockImplementation(async () => 1);
     redis.smembers.mockImplementation(async () => []);
     redis.expire.mockImplementation(async () => 1);
+    prismaMock.emailVerificationToken.findMany.mockResolvedValue([]);
   });
 
   afterEach(() => {
     setEmailSender(null);
   });
 
-  it("registers a new parent (201) and returns a token", async () => {
+  it("new and duplicate registrations return byte-equivalent 202 bodies without credentials, and only the owner gets a notice", async () => {
+    // Mutants: restore 201/session material for a new account or 409/email_taken for a duplicate; skip the
+    // dummy-hash verification on the duplicate path; send the verification link instead of the owner notice.
     const app = await buildApp(authRoutes, "/v1/auth");
     prismaMock.parent.findUnique.mockResolvedValue(null);
     prismaMock.family.create.mockResolvedValue({ id: "fam-1" });
     prismaMock.parent.create.mockResolvedValue({ id: "parent-1", email: registerBody.email });
 
-    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
-    expect(res.statusCode).toBe(201);
-    expect(res.json().token).toBeTruthy();
-    expect(res.json().refreshToken).toBeTruthy();
+    const created = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(created.statusCode).toBe(202);
+    expect(created.body).toBe('{"accepted":true,"verificationRequired":true}');
+    expect(created.json()).not.toHaveProperty("token");
+    expect(created.json()).not.toHaveProperty("refreshToken");
+    expect(created.json()).not.toHaveProperty("parent");
+    expect(prismaMock.parent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        email: registerBody.email,
+        emailVerificationRequiredAt: expect.any(Date),
+      }),
+    });
+    expect(capture.sent).toHaveLength(1);
+    expect(capture.sent[0].text).toContain("Verify your OSRA email");
+
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", email: registerBody.email });
+    const verifyDummy = vi.spyOn(argon2, "verify");
+    const duplicate = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(duplicate.statusCode).toBe(202);
+    expect(duplicate.rawPayload.equals(created.rawPayload)).toBe(true);
+    expect(verifyDummy).toHaveBeenCalledTimes(1);
+    verifyDummy.mockRestore();
+    expect(prismaMock.parent.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.parent.update).not.toHaveBeenCalled();
+    expect(prismaMock.parentConsentEvent.create).toHaveBeenCalledTimes(1);
+    expect(capture.sent).toHaveLength(2);
+    expect(capture.sent[1].to).toBe(registerBody.email);
+    expect(capture.sent[1].text).toContain("already has an OSRA account");
+    expect(capture.sent[1].text).not.toContain(capture.sent[0].text.match(/token=([a-f0-9]{64})/)?.[1] ?? "missing-token");
     await app.close();
   });
 
-  it("rejects duplicate registration with 409", async () => {
+  it("a registration unique race returns the same 202 and sends only the existing-owner notice", async () => {
+    // Mutant: let P2002 escape or translate it to 409; the racing request then enumerates the winning account.
     const app = await buildApp(authRoutes, "/v1/auth");
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1" });
+    prismaMock.parent.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "parent-1", email: registerBody.email });
+    prismaMock.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
+      "Unique constraint failed on Parent.email",
+      { code: "P2002", clientVersion: "5.22.0" },
+    ));
 
     const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
-    expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe("email_taken");
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toBe('{"accepted":true,"verificationRequired":true}');
+    expect(prismaMock.emailVerificationToken.create).not.toHaveBeenCalled();
+    expect(capture.sent).toHaveLength(1);
+    expect(capture.sent[0].text).toContain("already has an OSRA account");
+    await app.close();
+  });
+
+  it("registration issues and sends only after the family/parent/consent transaction commits", async () => {
+    // Mutant: issue inside the transaction or send before commit; the observed order changes and a provider
+    // call can outlive a rolled-back account.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    const events: string[] = [];
+    prismaMock.parent.findUnique.mockResolvedValue(null);
+    prismaMock.family.create.mockResolvedValue({ id: "fam-1" });
+    prismaMock.parent.create.mockResolvedValue({ id: "parent-1", email: registerBody.email });
+    prismaMock.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const result = await fn(prismaMock);
+      events.push("commit");
+      return result;
+    });
+    prismaMock.emailVerificationToken.create.mockImplementationOnce(async () => {
+      events.push("issue");
+      return {};
+    });
+    const send = vi.spyOn(capture, "send").mockImplementationOnce(async (message) => {
+      events.push("send");
+      capture.sent.push(message);
+      return { ok: true };
+    });
+
+    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(res.statusCode).toBe(202);
+    expect(events).toEqual(["commit", "issue", "send"]);
+    send.mockRestore();
+    await app.close();
+  });
+
+  it("provider failure does not roll back registration, drops the unsent link, and leaves login usable", async () => {
+    // Mutants: rethrow the provider refusal, omit dropEmailVerificationLink, or gate login on verification.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    let passwordHash = "";
+    prismaMock.parent.findUnique.mockResolvedValue(null);
+    prismaMock.family.create.mockResolvedValue({ id: "fam-1" });
+    prismaMock.parent.create.mockImplementation(async ({ data }: { data: { passwordHash: string } }) => {
+      passwordHash = data.passwordHash;
+      return { id: "parent-1", email: registerBody.email };
+    });
+    capture.failNext = true;
+
+    const registered = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(registered.statusCode).toBe(202);
+    expect(registered.body).toBe('{"accepted":true,"verificationRequired":true}');
+    expect(prismaMock.emailVerificationToken.deleteMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", usedAt: null },
+    });
+
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1", familyId: "fam-1", email: registerBody.email,
+      passwordHash, role: "owner", mfaEnabled: false, mfaSecret: null,
+    });
+    const login = await app.inject({
+      method: "POST", url: "/v1/auth/login",
+      payload: { email: registerBody.email, password: PASSWORD },
+    });
+    expect(login.statusCode).toBe(200);
+    expect(login.json().token).toBeTruthy();
     await app.close();
   });
 
@@ -217,7 +317,7 @@ describe("auth routes", () => {
       url: "/v1/auth/register",
       payload: { ...registerBody, familyName: "F".repeat(81) },
     });
-    // Mutant: remove `.max(80)` from `familyName` in RegisterSchema -> 201 and the 81 characters are
+    // Mutant: remove `.max(80)` from `familyName` in RegisterSchema -> 202 and the 81 characters are
     // stored, in the digest subject of every later send.
     expect(tooLong.statusCode).toBe(400);
     expect(prismaMock.family.create).not.toHaveBeenCalled();
@@ -234,7 +334,7 @@ describe("auth routes", () => {
       url: "/v1/auth/register",
       payload: { ...registerBody, familyName: "F".repeat(80) },
     });
-    expect(atLimit.statusCode).toBe(201);
+    expect(atLimit.statusCode).toBe(202);
     expect(prismaMock.family.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ name: "F".repeat(80) }) }),
     );

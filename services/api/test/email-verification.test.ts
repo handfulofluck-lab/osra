@@ -6,7 +6,23 @@ import {
   FAMILY_SCOPED_DELETES,
   PARENT_SCOPED_DELETES,
 } from "../src/lib/accountDeletion.js";
-import { MOCKED_MODELS } from "./helpers.js";
+import { meRoutes } from "../src/routes/me.js";
+import {
+  ConsoleEmailSender,
+  setEmailSender,
+  type EmailMessage,
+  type EmailSender,
+} from "../src/lib/email/index.js";
+import { MOCKED_MODELS, authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+
+vi.mock("../src/db.js", async () => {
+  const { prismaMock } = await import("./helpers.js");
+  return { prisma: prismaMock };
+});
+vi.mock("ioredis", async () => {
+  const { MockRedis } = await import("./helpers.js");
+  return { Redis: MockRedis };
+});
 
 type TokenRow = {
   id: string;
@@ -149,6 +165,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setEmailSender(null);
   vi.useRealTimers();
 });
 
@@ -402,6 +419,204 @@ describe("email verification token library", () => {
 
     expect(fake.tokens.filter((row) => row.usedAt === null)).toHaveLength(1);
     expect(await lib.consumeEmailVerificationToken(issued.rawToken, asClient(fake))).toBe("verified");
+  });
+});
+
+class RouteCaptureSender implements EmailSender {
+  readonly name = "capture";
+  readonly sent: EmailMessage[] = [];
+  failNext = false;
+
+  async send(message: EmailMessage) {
+    await Promise.resolve();
+    if (this.failNext) {
+      this.failNext = false;
+      return { ok: false as const, reason: "synthetic provider refusal", retryable: true };
+    }
+    this.sent.push(message);
+    return { ok: true as const };
+  }
+}
+
+const RESEND_BODY = '{"accepted":true,"verificationRequired":true}';
+
+function wireResendRoute(parentIds: string[] = ["parent-1", "parent-2", "parent-verified"]) {
+  resetPrismaMock();
+  const fake = new FakeVerificationClient(parentIds);
+  const capture = new RouteCaptureSender();
+  setEmailSender(capture);
+  prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
+    const row = fake.parents.get(where.id);
+    return row ? { ...row, email: `${where.id}@example.invalid` } : null;
+  });
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fake.$transaction(fn));
+  return { fake, capture };
+}
+
+const resend = (app: Awaited<ReturnType<typeof buildApp>>, sub = "parent-1") =>
+  app.inject({
+    method: "POST",
+    url: "/v1/me/email-verification/resend",
+    headers: authHeader(app, "fam-1", sub),
+    payload: {},
+  });
+
+describe("authenticated email verification resend", () => {
+  it("R1 requires a live parent session", async () => {
+    // Mutant: omit requireParent; an anonymous request reaches account/token state instead of 401.
+    const { fake, capture } = wireResendRoute();
+    const app = await buildApp(meRoutes, "/v1/me");
+    const res = await app.inject({ method: "POST", url: "/v1/me/email-verification/resend", payload: {} });
+    expect(res.statusCode).toBe(401);
+    expect(fake.tokens).toEqual([]);
+    expect(capture.sent).toEqual([]);
+    await app.close();
+  });
+
+  it("R2 sends a 24-hour opaque link for the authenticated account and stores only its digest", async () => {
+    // Mutant: accept an address/account selector, return the token publicly, or persist it instead of its digest.
+    const { fake, capture } = wireResendRoute();
+    const app = await buildApp(meRoutes, "/v1/me");
+    const res = await resend(app);
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toBe(RESEND_BODY);
+    expect(fake.tokens).toHaveLength(1);
+    expect(capture.sent).toHaveLength(1);
+    expect(capture.sent[0].to).toBe("parent-1@example.invalid");
+    const rawToken = capture.sent[0].text.match(/verify-email\?token=([a-f0-9]{64})/)?.[1];
+    expect(rawToken).toBeTruthy();
+    expect(fake.tokens[0].tokenHash).toBe(createHash("sha256").update(rawToken!).digest("hex"));
+    expect(fake.tokens[0].expiresAt.toISOString()).toBe("2026-11-30T12:00:00.000Z");
+    expect(JSON.stringify(res.json())).not.toContain(rawToken!);
+    await app.close();
+  });
+
+  it("R3 cooldown, missing, verified and another account have one response while limits stay account-scoped", async () => {
+    // Mutants: expose EmailVerificationResendError, issue for a verified/missing parent, or key cooldown globally.
+    const { fake, capture } = wireResendRoute();
+    fake.parents.get("parent-verified")!.emailVerifiedAt = NOW;
+    const app = await buildApp(meRoutes, "/v1/me");
+    const first = await resend(app);
+    const limited = await resend(app);
+    const other = await resend(app, "parent-2");
+    const missing = await resend(app, "parent-missing");
+    const verified = await resend(app, "parent-verified");
+    for (const response of [first, limited, other, missing, verified]) {
+      expect(response.statusCode).toBe(202);
+      expect(response.body).toBe(RESEND_BODY);
+    }
+    expect(fake.tokens.filter((row) => row.parentId === "parent-1")).toHaveLength(1);
+    expect(fake.tokens.filter((row) => row.parentId === "parent-2")).toHaveLength(1);
+    expect(fake.tokens.filter((row) => row.parentId === "parent-verified")).toHaveLength(0);
+    expect(capture.sent.map((message) => message.to)).toEqual([
+      "parent-1@example.invalid",
+      "parent-2@example.invalid",
+    ]);
+    await app.close();
+  });
+
+  it("R4 the rolling daily cap is caught at the route and does not consume another account's allowance", async () => {
+    // Mutant: return 429/an error code at the cap, or count all parents in one global daily bucket.
+    const lib = await loadLibrary();
+    const { fake, capture } = wireResendRoute(["parent-1", "parent-2"]);
+    const app = await buildApp(meRoutes, "/v1/me");
+    for (let issued = 0; issued < lib.EMAIL_VERIFICATION_DAILY_CAP; issued += 1) {
+      vi.setSystemTime(new Date(NOW.getTime() + issued * lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
+      expect((await resend(app)).statusCode).toBe(202);
+    }
+    vi.setSystemTime(new Date(NOW.getTime() + lib.EMAIL_VERIFICATION_DAILY_CAP * lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
+    const limited = await resend(app);
+    const other = await resend(app, "parent-2");
+    expect(limited.body).toBe(RESEND_BODY);
+    expect(other.body).toBe(RESEND_BODY);
+    expect(fake.tokens.filter((row) => row.parentId === "parent-1")).toHaveLength(lib.EMAIL_VERIFICATION_DAILY_CAP);
+    expect(fake.tokens.filter((row) => row.parentId === "parent-2")).toHaveLength(1);
+    expect(capture.sent).toHaveLength(lib.EMAIL_VERIFICATION_DAILY_CAP + 1);
+    await app.close();
+  });
+
+  it("R5 two concurrent resends have identical responses, one send and one current link", async () => {
+    // Mutant: bypass the Task 1 serialized issuance helper; both requests create/send a current link.
+    const lib = await loadLibrary();
+    const { fake, capture } = wireResendRoute();
+    const app = await buildApp(meRoutes, "/v1/me");
+    await resend(app);
+    vi.setSystemTime(new Date(NOW.getTime() + lib.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS));
+    const responses = await Promise.all([resend(app), resend(app)]);
+    for (const response of responses) {
+      expect(response.statusCode).toBe(202);
+      expect(response.body).toBe(RESEND_BODY);
+    }
+    expect(fake.tokens.filter((row) => row.usedAt === null)).toHaveLength(1);
+    expect(capture.sent).toHaveLength(2);
+    await app.close();
+  });
+
+  it("R6 a failed resend send drops its unsent link and permits an immediate retry", async () => {
+    // Mutant: keep the failed-send row; the retry hits cooldown and the unsent raw token remains live.
+    const { fake, capture } = wireResendRoute();
+    const app = await buildApp(meRoutes, "/v1/me");
+    capture.failNext = true;
+    const failed = await resend(app);
+    expect(failed.statusCode).toBe(202);
+    expect(failed.body).toBe(RESEND_BODY);
+    expect(fake.tokens).toEqual([]);
+    const retry = await resend(app);
+    expect(retry.statusCode).toBe(202);
+    expect(retry.body).toBe(RESEND_BODY);
+    expect(fake.tokens).toHaveLength(1);
+    expect(capture.sent).toHaveLength(1);
+    await app.close();
+  });
+});
+
+describe("registration verification email templates and log hygiene", () => {
+  it("T1 verification mail is bilingual and carries the single-use 24-hour link", async () => {
+    // Mutant: omit either language, expiry/single-use guidance, or the actual capture-sender link.
+    const templates = await import("../src/lib/email/templates.js");
+    expect(templates.emailVerificationEmail).toBeTypeOf("function");
+    if (typeof templates.emailVerificationEmail !== "function") return;
+    const link = "https://app.example.invalid/verify-email?token=synthetic";
+    const message = templates.emailVerificationEmail("new@example.invalid", { link });
+    expect(message.text).toContain("Verify your OSRA email");
+    expect(message.text).toContain("تأكيد عنوان بريدك الإلكتروني");
+    expect(message.text).toContain("24 hours");
+    expect(message.text).toContain("24 ساعة");
+    expect(message.text).toContain(link);
+    expect(message.html).toContain('dir="rtl"');
+  });
+
+  it("T2 the existing-owner notice is bilingual and contains no verification link or attacker-supplied text", async () => {
+    // Mutant: send a fresh verification link to a duplicate registration instead of the security notice.
+    const templates = await import("../src/lib/email/templates.js");
+    expect(templates.existingOwnerNoticeEmail).toBeTypeOf("function");
+    if (typeof templates.existingOwnerNoticeEmail !== "function") return;
+    const message = templates.existingOwnerNoticeEmail("owner@example.invalid");
+    expect(message.text).toContain("already has an OSRA account");
+    expect(message.text).toContain("Someone tried to register");
+    expect(message.text).toContain("محاولة تسجيل");
+    expect(message.text).not.toContain("http");
+    expect(message.html).toContain('dir="rtl"');
+  });
+
+  it("T3 the development console redacts every verification link and raw token", async () => {
+    // Mutant: log message.text unchanged; both bilingual copies expose the live link and its raw token.
+    const templates = await import("../src/lib/email/templates.js");
+    expect(templates.emailVerificationEmail).toBeTypeOf("function");
+    if (typeof templates.emailVerificationEmail !== "function") return;
+    const rawToken = "a".repeat(64);
+    const link = `https://app.example.invalid/verify-email?token=${rawToken}`;
+    const message = templates.emailVerificationEmail("new@example.invalid", { link });
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      await new ConsoleEmailSender(false).send(message);
+      const output = log.mock.calls.flat().join(" ");
+      expect(output).not.toContain(rawToken);
+      expect(output).not.toContain(link);
+      expect(output).toContain("[verification link redacted]");
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 
