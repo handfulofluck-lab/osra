@@ -4840,6 +4840,35 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get registerCheckInbox => 'تحقّق من بريدك الوارد للمتابعة.';
+
+  @override
+  String get verifyEmailTitle => 'تأكيد بريدك الإلكتروني';
+
+  @override
+  String verifyEmailBody(String email) {
+    return 'أرسلنا رابطًا إلى $email. افتحه لإكمال إعداد تطبيق أسرة. يمكنك فتحه من أي جهاز.';
+  }
+
+  @override
+  String get verifyEmailCheckButton => 'أكّدتُ بريدي';
+
+  @override
+  String get verifyEmailNotYet =>
+      'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.';
+
+  @override
+  String get verifyEmailResend => 'إرسال رابط جديد';
+
+  @override
+  String get verifyEmailResent =>
+      'إن لم تصلك الرسالة، فهناك رابط جديد في الطريق إليك. تحقّق أيضًا من مجلد الرسائل غير المرغوب فيها.';
+
+  @override
+  String get verifyEmailResendFailed =>
+      'تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
   String get phoneSectionTitle => 'رموز الرسائل النصية';
 
   @override
@@ -4987,4 +5016,29 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get smsErrUseAuthenticator =>
       'استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.';
+
+  @override
+  String get socialContextBeforeLabel => 'رسائل سابقة';
+
+  @override
+  String get socialContextFlaggedLabel => 'الرسالة التي أثارت التنبيه';
+
+  @override
+  String get socialContextAfterLabel => 'رسائل لاحقة';
+
+  @override
+  String get socialContextDirectionInbound => 'واردة';
+
+  @override
+  String get socialContextDirectionOutbound => 'مُرسَلة';
+
+  @override
+  String get chatNameUncertainTitle => 'اسم المحادثة غير مؤكَّد';
+
+  @override
+  String get chatNameUncertainBody =>
+      'لم نتمكّن من معرفة المحادثة التي جاءت منها هذه الرسالة بشكل مؤكَّد. إذا كانت الرسالة تُقلقك، فمن الأفضل أن تتحدث مع طفلك وتنظرا في هاتفه معًا.';
+
+  @override
+  String get chatNameUncertainButton => 'حسنًا';
 }

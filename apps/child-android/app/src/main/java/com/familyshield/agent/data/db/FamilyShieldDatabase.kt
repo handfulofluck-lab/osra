@@ -8,7 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /** Room database for unsent location pings, usage events, comms events, pending scans and agent watermarks. */
 @Database(
     entities = [PendingPingEntity::class, UsageEventEntity::class, AgentStateEntity::class, CommsEventEntity::class, PendingScanEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class FamilyShieldDatabase : RoomDatabase() {
@@ -67,6 +67,12 @@ abstract class FamilyShieldDatabase : RoomDatabase() {
                 )
                 db.execSQL("DROP TABLE `comms_events`")
                 db.execSQL("ALTER TABLE `comms_events_new` RENAME TO `comms_events`")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `contactUncertain` INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

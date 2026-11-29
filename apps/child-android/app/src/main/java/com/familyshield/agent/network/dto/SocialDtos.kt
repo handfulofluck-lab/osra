@@ -2,7 +2,14 @@ package com.familyshield.agent.network.dto
 
 /** Wire payloads for social scanning (Feature #2/#17), call/SMS activity (Feature #6) and live activity (Feature #29). */
 
-/** Single redacted social/chat capture for POST /v1/social/scan. */
+/** #1305 item 7 (ADR-0051): one redacted before/after context line around a flagged message. */
+data class SocialContextLineDto(
+    val text: String,
+    /** inbound | outbound (from Item 6 verified direction). */
+    val direction: String,
+)
+
+/** Single redacted social/chat capture for POST /v1/social/scan (never carries context lines). */
 data class SocialScanDto(
     val childId: String,
     val deviceId: String,
@@ -14,6 +21,8 @@ data class SocialScanDto(
     val text: String,
     /** screen | notification (plan 2.6). */
     val source: String = "screen",
+    /** True when chat identity was uncertain; the message is still scanned, never context-joined. */
+    val contactUncertain: Boolean = false,
 )
 
 /** One signed flush. The envelope names the device before the API validates each item. */
@@ -22,8 +31,33 @@ data class SocialScanBatchDto(val deviceId: String, val items: List<SocialScanDt
 /** #490: the server answers each item of a batch on its own, in the order sent. */
 data class SocialScanBatchResultDto(val results: List<SocialScanItemResultDto> = emptyList())
 
-/** `ok` false carries the server's reason (`child_not_found`, `invalid_item`, …); the row is counted down. */
-data class SocialScanItemResultDto(val ok: Boolean, val reason: String? = null)
+/**
+ * `ok` false carries the server's reason (`child_not_found`, `invalid_item`, …); the row is counted down.
+ * `contextReceipt` is issued ONLY for accepted concerning verdicts when staging context is enabled;
+ * `ok` alone is never permission to send context (Codex #1305 7254047937).
+ */
+data class SocialScanItemResultDto(
+    val ok: Boolean,
+    val reason: String? = null,
+    val flagged: Boolean = false,
+    val contextReceipt: String? = null,
+)
+
+/** #1305 item 7: receipt-authorized context upload for POST /v1/social/context. */
+data class SocialContextUploadDto(
+    val deviceId: String,
+    val receipt: String,
+    val before: List<SocialContextLineDto>? = null,
+    val after: List<SocialContextLineDto>? = null,
+)
+
+/** Response from POST /v1/social/context. */
+data class SocialContextUploadResultDto(
+    val ok: Boolean = false,
+    val alertUpdated: Boolean = false,
+    val beforeCount: Int = 0,
+    val afterCount: Int = 0,
+)
 
 /** One activity event for POST /v1/devices/<id>/activity (Feature #6/#29, server ActivityEvent). */
 data class ActivityEventDto(

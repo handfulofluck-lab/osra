@@ -120,6 +120,8 @@ model Parent {
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
   createdAt    DateTime        @default(now())
+  emailVerifiedAt DateTime?
+  emailVerificationRequiredAt DateTime?
   family       Family          @relation(fields: [familyId], references: [id])
   consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
@@ -128,6 +130,7 @@ model Parent {
   mfaResetRequests MfaResetRequest[]
   phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
 }
@@ -190,6 +193,18 @@ model AccountDeletionToken {
   parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  parentId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, createdAt])
 }
 
 model ParentMfaRecoveryCode {
@@ -523,6 +538,8 @@ model SocialEvent {
   feedback      SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
+  contextCipher String?
+  contactUncertain Boolean @default(false)
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])

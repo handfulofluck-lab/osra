@@ -2954,6 +2954,43 @@
       }
     }
   },
+  "registerCheckInbox": "Check your email inbox to continue.",
+  "@registerCheckInbox": {
+    "description": "#1305 item 12: registration accepted but the typed details cannot sign in; never says whether the address is taken."
+  },
+  "verifyEmailTitle": "Confirm your email",
+  "@verifyEmailTitle": {
+    "description": "#1305 item 12: title of the confirm-email step for a new parent."
+  },
+  "verifyEmailBody": "We sent a link to {email}. Open it to finish setting up OSRA. You can open it on any device.",
+  "@verifyEmailBody": {
+    "description": "#1305 item 12: body of the confirm-email step.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "verifyEmailCheckButton": "I've confirmed it",
+  "@verifyEmailCheckButton": {
+    "description": "#1305 item 12: re-checks with the server after the parent opened the link."
+  },
+  "verifyEmailNotYet": "Not confirmed yet. Open the link in the email first, then try again.",
+  "@verifyEmailNotYet": {
+    "description": "#1305 item 12: the server still says unverified."
+  },
+  "verifyEmailResend": "Send a new link",
+  "@verifyEmailResend": {
+    "description": "#1305 item 12: asks for a fresh verification link."
+  },
+  "verifyEmailResent": "If the email didn't arrive, a new link is on its way. Check your spam folder too.",
+  "@verifyEmailResent": {
+    "description": "#1305 item 12: shown after resend; never says whether an email was actually sent."
+  },
+  "verifyEmailResendFailed": "Couldn't send that. Check your connection and try again.",
+  "@verifyEmailResendFailed": {
+    "description": "#1305 item 12: the resend request itself failed (network)."
+  },
   "phoneSectionTitle": "Text-message codes",
   "phoneSectionBody": "Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.",
   "phoneStatusNone": "No phone number added",
@@ -3036,5 +3073,13 @@
   "phoneErrTooManyWrong": "Too many wrong codes. Ask for a new code, or use a recovery code.",
   "phoneErrNotVerified": "Add and confirm a phone number first.",
   "smsErrUnavailableAtLogin": "We couldn't send a code to your phone. Use a recovery code, or reset two-step verification.",
-  "smsErrUseAuthenticator": "Use the code from your authenticator app to sign in."
+  "smsErrUseAuthenticator": "Use the code from your authenticator app to sign in.",
+  "socialContextBeforeLabel": "Earlier messages",
+  "socialContextFlaggedLabel": "Flagged message",
+  "socialContextAfterLabel": "Later messages",
+  "socialContextDirectionInbound": "Received",
+  "socialContextDirectionOutbound": "Sent",
+  "chatNameUncertainTitle": "Chat name not certain",
+  "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
+  "chatNameUncertainButton": "Got it"
 }

@@ -93,6 +93,11 @@ class Parent {
   final bool mfaEnabled;
   final List<String> permissions;
 
+  /// #1305 item 12 (ADR-0051): server-derived. Absent on an older server, which reads as "nothing to ask",
+  /// so no banner appears against a deployment that cannot verify.
+  final bool emailVerified;
+  final bool emailVerificationRequired;
+
   const Parent({
     required this.id,
     required this.familyId,
@@ -101,7 +106,13 @@ class Parent {
     this.role = 'owner',
     this.mfaEnabled = false,
     this.permissions = const [],
+    this.emailVerified = true,
+    this.emailVerificationRequired = false,
   });
+
+  /// True while the parent must still confirm their address: the banner shows and the server holds back
+  /// child data and pairing.
+  bool get needsEmailVerification => emailVerificationRequired && !emailVerified;
 
   factory Parent.fromJson(Map<String, dynamic> json) => Parent(
         id: _str(json['id']),
@@ -111,6 +122,8 @@ class Parent {
         role: _str(json['role'], 'owner'),
         mfaEnabled: _bool(json['mfaEnabled']),
         permissions: _strList(json['permissions']),
+        emailVerified: json['emailVerified'] is bool ? json['emailVerified'] as bool : true,
+        emailVerificationRequired: json['emailVerificationRequired'] == true,
       );
 }
 
@@ -942,6 +955,35 @@ class AppGroupReport {
   }
 }
 
+/// #1305 item 7 (ADR-0051): one surrounding redacted message line in a flagged concern's
+/// 3-before / 3-after conversation context (`direction`: `inbound` | `outbound`).
+@immutable
+class SocialContextLine {
+  final String text;
+  final String direction;
+
+  const SocialContextLine({
+    required this.text,
+    required this.direction,
+  });
+
+  bool get isOutbound => direction == 'outbound';
+
+  static List<SocialContextLine> listFromJson(dynamic raw) {
+    if (raw is! List) return const [];
+    final out = <SocialContextLine>[];
+    for (final entry in raw) {
+      if (entry is! Map) continue;
+      final text = _str(entry['text']).trim();
+      final direction = _str(entry['direction']).trim().toLowerCase();
+      if (text.isEmpty) continue;
+      if (direction != 'inbound' && direction != 'outbound') continue;
+      out.add(SocialContextLine(text: text, direction: direction));
+    }
+    return out;
+  }
+}
+
 /// A flagged social-monitoring event from the encrypted vault (features #2/#24).
 /// `severity` is info/warning/critical; `concernTypes` are free-form tags.
 @immutable
@@ -949,8 +991,12 @@ class SocialConcernEvent {
   final String id;
   final String app;
   final String contact;
+  final bool contactUncertain;
   final String severity;
   final String preview;
+  final String? flaggedDirection;
+  final List<SocialContextLine> contextBefore;
+  final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
   final DateTime? createdAt;
   final String? latestFeedbackVerdict;
@@ -961,12 +1007,18 @@ class SocialConcernEvent {
   final DateTime? ownFeedbackFirstVotedAt;
   final DateTime? ownFeedbackLastChangedAt;
 
+  bool get hasContext => contextBefore.isNotEmpty || contextAfter.isNotEmpty;
+
   const SocialConcernEvent({
     required this.id,
     required this.app,
     required this.contact,
+    this.contactUncertain = false,
     required this.severity,
     required this.preview,
+    this.flaggedDirection,
+    this.contextBefore = const [],
+    this.contextAfter = const [],
     this.concernTypes = const [],
     this.createdAt,
     this.latestFeedbackVerdict,
@@ -987,12 +1039,21 @@ class SocialConcernEvent {
     final ownFeedback = json['ownFeedback'];
     final own = ownFeedback is Map ? ownFeedback : const <String, dynamic>{};
     final ownVerdict = _str(own['verdict']);
+    final rawDir = _str(json['flaggedDirection'] ?? json['direction'])
+        .trim()
+        .toLowerCase();
+    final flaggedDirection =
+        (rawDir == 'inbound' || rawDir == 'outbound') ? rawDir : null;
     return SocialConcernEvent(
       id: _str(json['id']),
       app: _str(json['app']),
       contact: _str(json['contact']),
+      contactUncertain: _bool(json['contactUncertain']),
       severity: _str(json['severity'], 'info'),
       preview: _str(json['preview']),
+      flaggedDirection: flaggedDirection,
+      contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
+      contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
       createdAt: DateTime.tryParse(_str(json['createdAt'])),
       latestFeedbackVerdict: verdict.isEmpty ? null : verdict,
@@ -1449,6 +1510,8 @@ class Alert {
   /// #1029: contact display name from metadata (as the child's app shows it), or null if absent/blank.
   String? get socialContactName =>
       socialSenderDisplayName(metadata['contact']?.toString());
+
+  bool get contactUncertain => metadata['contactUncertain'] == true;
 
   /// #1029: latest flagged-message timestamp in the throttle window, if present.
   DateTime? get socialLatestAt {
