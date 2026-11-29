@@ -162,3 +162,19 @@ export async function dropEmailVerificationLink(
     await tx.emailVerificationToken.deleteMany({ where: { id: tokenId, parentId, usedAt: null } });
   });
 }
+
+/**
+ * ADR-0051 §5: a spent password-reset token or the mailbox step of an MFA reset proves control of the address,
+ * so it marks an unverified parent verified (an existing timestamp is kept). Recovery-code-only `/mfa/recover`
+ * never calls this. Best effort for the caller: the recovery itself already succeeded.
+ */
+export async function markEmailVerifiedByMailboxProof(
+  parentId: string,
+  client: EmailVerificationClient = prisma,
+): Promise<boolean> {
+  const updated = await client.parent.updateMany({
+    where: { id: parentId, emailVerifiedAt: null },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return updated.count === 1;
+}

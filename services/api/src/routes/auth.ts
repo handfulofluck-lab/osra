@@ -15,8 +15,10 @@ import {
 } from "../lib/email/templates.js";
 import {
   EmailVerificationResendError,
+  consumeEmailVerificationToken,
   dropEmailVerificationLink,
   issueEmailVerificationLink,
+  markEmailVerifiedByMailboxProof,
 } from "../lib/emailVerification.js";
 import { getSmsSender, normalizeE164Phone } from "../lib/sms/index.js";
 import {
@@ -1049,6 +1051,12 @@ export async function authRoutes(app: FastifyInstance) {
       },
     });
     if (claimed.count !== 1) return reply.code(409).send({ error: "request_not_open" });
+    // ADR-0051 §5: pressing the mailed MFA-reset confirmation proves control of the address.
+    try {
+      await markEmailVerifiedByMailboxProof(request.parentId);
+    } catch (err) {
+      req.log.warn({ err }, "email verification mark after MFA reset mailbox step failed");
+    }
 
     if (code && codeExpiresAt) {
       try {
@@ -1523,6 +1531,25 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   /** Validate a reset token and set a new password (argon2-hashed). */
+  /**
+   * ADR-0051 §3: spend an emailed verification link. Only an explicit POST spends it (the link page's button),
+   * never the page GET, so a mail scanner that prefetches the link changes nothing. Unknown, expired, retired,
+   * spent and malformed tokens all get the same answer. The token is never logged.
+   */
+  app.post("/email-verification/confirm", { config: RL }, async (req, reply) => {
+    const parsed = z.object({ token: z.string().min(1).max(256) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_or_expired_link" });
+    let result: "verified" | "invalid";
+    try {
+      result = await consumeEmailVerificationToken(parsed.data.token);
+    } catch {
+      req.log.error("[security] email verification confirm failed in the store; nothing was spent");
+      return reply.code(503).send({ error: "verification_unavailable" });
+    }
+    if (result !== "verified") return reply.code(400).send({ error: "invalid_or_expired_link" });
+    return reply.code(200).send({ verified: true });
+  });
+
   app.post("/reset/confirm", { config: RL }, async (req, reply) => {
     const parsed = z.object({ token: z.string().min(1), password: z.string().min(12) }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
@@ -1592,6 +1619,12 @@ export async function authRoutes(app: FastifyInstance) {
       await restoreResetToken(payload.sub, payload.jti, payload.exp, req);
       req.log.error({ err }, "[security] password update failed after the reset token was consumed; restored for the retry");
       return reply.code(503).send({ error: "reset_unavailable" });
+    }
+    // ADR-0051 §5: a spent password-reset link proves control of the address.
+    try {
+      await markEmailVerifiedByMailboxProof(payload.sub);
+    } catch (err) {
+      req.log.warn({ err }, "email verification mark after password reset failed");
     }
     // Handoff item 3: a password change revokes every existing session. This must not be reported as
     // success when it throws (#162/#135: a revocation that did not happen is a 5xx), and the restored

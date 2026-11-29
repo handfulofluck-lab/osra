@@ -101,6 +101,39 @@ const resetExpiredPage = () =>
     h("انتهت صلاحية هذا الرابط أو سبق استخدامه") + p("لم يتغيّر شيء. افتح تطبيق أسرة واطلب رابطًا جديدًا."),
   );
 
+// --- Email verification (ADR-0051) -------------------------------------------------------------------
+
+/** The link carries a 64-hex token. Opening the page spends nothing; only the button's POST does. */
+const EMAIL_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+
+function verifyEmailPage(token: string, error?: Copy): string {
+  const form = (en: boolean) =>
+    `<form method="post" action="/verify-email">${hidden(token)}${submit(en ? "Confirm my email" : "تأكيد بريدي الإلكتروني")}</form>`;
+  return page(
+    h("Confirm your email") +
+      err(error?.en) +
+      p("Press the button to confirm that this email address belongs to your OSRA account.") +
+      form(true),
+    h("تأكيد بريدك الإلكتروني") +
+      err(error?.ar) +
+      p("اضغط على الزر لتأكيد أن عنوان البريد الإلكتروني هذا يخص حسابك في تطبيق أسرة.") +
+      form(false),
+  );
+}
+
+const verifyEmailDonePage = () =>
+  page(
+    h("Email confirmed") + p("Thank you. Go back to the OSRA app; it updates on its own."),
+    h("تم تأكيد البريد الإلكتروني") + p("شكرًا لك. عُد إلى تطبيق أسرة، وسيتحدّث تلقائيًا."),
+  );
+
+/** Unknown, used, replaced, expired and malformed links: one page, so it says nothing about a token. */
+const verifyEmailExpiredPage = () =>
+  page(
+    h("This link has expired or was already used") + p("Open the OSRA app and ask for a new confirmation email."),
+    h("انتهت صلاحية هذا الرابط أو سبق استخدامه") + p("افتح تطبيق أسرة واطلب رسالة تأكيد جديدة."),
+  );
+
 // --- MFA reset (ADR-0031): the mailbox step and the cancel link --------------------------------------
 
 function mfaConfirmPage(token: string, error?: Copy): string {
@@ -309,6 +342,25 @@ export async function linkPageRoutes(app: FastifyInstance) {
     if (res.status >= 500) return sendPage(reply, 503, resetPage(token, RESET_ERRORS.unavailable));
     if (res.status === 400) return sendPage(reply, 400, resetPage(token, RESET_ERRORS.too_short));
     return sendPage(reply, 404, resetExpiredPage());
+  });
+
+  // --- Email verification: GET shows the button, POST spends the link ---
+
+  app.get("/verify-email", async (req, reply) => {
+    const token = queryToken(req);
+    if (!EMAIL_TOKEN_PATTERN.test(token)) return sendPage(reply, 404, verifyEmailExpiredPage());
+    return sendPage(reply, 200, verifyEmailPage(token));
+  });
+
+  app.post("/verify-email", async (req, reply) => {
+    const token = str(bodyOf(req).token) ?? "";
+    if (!EMAIL_TOKEN_PATTERN.test(token)) return sendPage(reply, 404, verifyEmailExpiredPage());
+    const res = await call(req, "/v1/auth/email-verification/confirm", { token });
+    if (res.status === 200) return sendPage(reply, 200, verifyEmailDonePage());
+    if (res.status === 429) return sendPage(reply, 429, verifyEmailPage(token, COMMON.too_many));
+    // Nothing was spent on a store failure, so the button comes back for a retry.
+    if (res.status >= 500) return sendPage(reply, 503, verifyEmailPage(token, COMMON.unavailable));
+    return sendPage(reply, 404, verifyEmailExpiredPage());
   });
 
   // --- MFA reset: the mailbox step ---
