@@ -1387,6 +1387,14 @@ notification. Check an existing contact and a separate contact so their cards an
 per-app budget are both covered. Record visible notifications and tap destinations for each
 Parent platform. Keep the raw notification content and device identifiers off the shared record.
 
+### Parent client identity header (#1305 item 16)
+
+Run `flutter test --no-pub test/client_identity_test.dart` from `apps/parent-app`. The three wire-level
+cases cover the exact Android header from `ApiClient`, the same header on the background alert wake, and
+one cached package-info read across two iOS requests. The expected values use the existing API parser's
+`parent-app/<version>+<build> (<platform>)` shape. The cache mutation is to replace `??=` with `=` in
+`createParentDio`; the cache row must then report two reads instead of one. Restore the source afterwards.
+
 ## 5k. The iOS child agent on an iPhone (roadmap 5.5)
 
 First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the decision-2B ones (#543).
