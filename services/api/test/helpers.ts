@@ -56,6 +56,7 @@ export const MOCKED_MODELS = [
   "appUsageDaily",
   "webVisit",
   "accountDeletionToken",
+  "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.
   "aiScanUsage",
 ] as const;
