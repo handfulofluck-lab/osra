@@ -1300,6 +1300,54 @@
   "onboardingDonePendingTitle": "One step left",
   "onboardingDonePendingBody": "Your child is added, but their phone is not paired yet. You can pair it any time from the dashboard.",
   "onboardingGoToDashboard": "Go to dashboard",
+  "p06ProgressTitle": "Finish setting up {childName}'s device",
+  "@p06ProgressTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ProgressCount": "{confirmed} of {total} confirmed",
+  "@p06ProgressCount": {
+    "placeholders": {
+      "confirmed": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ConfirmedOnPhone": "Confirmed",
+  "p06WaitingForPhone": "Waiting",
+  "p06ShowMeHow": "Show me how",
+  "p06GuideTitle": "Finish these steps on {childName}'s device",
+  "@p06GuideTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06GuideBody": "Open OSRA on {childName}'s device and allow each item there. This screen updates by itself as each one is confirmed.",
+  "@p06GuideBody": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06BatteryWarning": "This phone may stop OSRA to save battery. Allow OSRA to run in the background.",
+  "p06AdminWarning": "{childName}'s account on this computer is an administrator, so it can turn OSRA off. Use a standard account for full protection.",
+  "@p06AdminWarning": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06NotYetIphone": "Not yet available on iPhone",
   "onboardingFinishSetupTitle": "Finish setting up",
   "onboardingFinishSetupBody": "Pair {childName}'s phone to start protection.",
   "@onboardingFinishSetupBody": {
@@ -1847,6 +1895,7 @@
   "phoneSetupFeatureUninstallGuard": "Uninstall protection",
   "phoneSetupFeatureNotificationScan": "Notification scan",
   "phoneSetupFeatureCallSmsLog": "Calls and texts",
+  "phoneSetupFeatureChildAccountAdmin": "Standard account",
   "phoneSetupStateReady": "Ready",
   "phoneSetupStateDegraded": "Limited",
   "phoneSetupStateUnavailable": "Not available",
@@ -2905,6 +2954,43 @@
       }
     }
   },
+  "registerCheckInbox": "Check your email inbox to continue.",
+  "@registerCheckInbox": {
+    "description": "#1305 item 12: registration accepted but the typed details cannot sign in; never says whether the address is taken."
+  },
+  "verifyEmailTitle": "Confirm your email",
+  "@verifyEmailTitle": {
+    "description": "#1305 item 12: title of the confirm-email step for a new parent."
+  },
+  "verifyEmailBody": "We sent a link to {email}. Open it to finish setting up OSRA. You can open it on any device.",
+  "@verifyEmailBody": {
+    "description": "#1305 item 12: body of the confirm-email step.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "verifyEmailCheckButton": "I've confirmed it",
+  "@verifyEmailCheckButton": {
+    "description": "#1305 item 12: re-checks with the server after the parent opened the link."
+  },
+  "verifyEmailNotYet": "Not confirmed yet. Open the link in the email first, then try again.",
+  "@verifyEmailNotYet": {
+    "description": "#1305 item 12: the server still says unverified."
+  },
+  "verifyEmailResend": "Send a new link",
+  "@verifyEmailResend": {
+    "description": "#1305 item 12: asks for a fresh verification link."
+  },
+  "verifyEmailResent": "If the email didn't arrive, a new link is on its way. Check your spam folder too.",
+  "@verifyEmailResent": {
+    "description": "#1305 item 12: shown after resend; never says whether an email was actually sent."
+  },
+  "verifyEmailResendFailed": "Couldn't send that. Check your connection and try again.",
+  "@verifyEmailResendFailed": {
+    "description": "#1305 item 12: the resend request itself failed (network)."
+  },
   "phoneSectionTitle": "Text-message codes",
   "phoneSectionBody": "Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.",
   "phoneStatusNone": "No phone number added",
@@ -2987,5 +3073,10 @@
   "phoneErrTooManyWrong": "Too many wrong codes. Ask for a new code, or use a recovery code.",
   "phoneErrNotVerified": "Add and confirm a phone number first.",
   "smsErrUnavailableAtLogin": "We couldn't send a code to your phone. Use a recovery code, or reset two-step verification.",
-  "smsErrUseAuthenticator": "Use the code from your authenticator app to sign in."
+  "smsErrUseAuthenticator": "Use the code from your authenticator app to sign in.",
+  "socialContextBeforeLabel": "Earlier messages",
+  "socialContextFlaggedLabel": "Flagged message",
+  "socialContextAfterLabel": "Later messages",
+  "socialContextDirectionInbound": "Received",
+  "socialContextDirectionOutbound": "Sent"
 }

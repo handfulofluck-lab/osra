@@ -22,6 +22,7 @@ import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import 'social_app_catalog.dart';
+import 'social_context_thread.dart';
 import 'social_vote_controls.dart';
 
 export 'social_app_catalog.dart' show kSocialApps, SocialAppInfo;
@@ -796,8 +797,18 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                     AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
-                child: Text(
-                    e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview),
+                child: e.hasContext
+                    ? SocialContextThread(
+                        flaggedText: e.preview.isEmpty
+                            ? l10n.noPreviewAvailable
+                            : e.preview,
+                        severity: e.severity,
+                        flaggedDirection: e.flaggedDirection,
+                        before: e.contextBefore,
+                        after: e.contextAfter,
+                      )
+                    : Text(
+                        e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview),
               ),
             ),
             Padding(
@@ -817,6 +828,9 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     sourceLabel: socialAppLabel(searchEngine ?? e.app, l10n),
                     timestamp: e.createdAt,
                     eventId: e.id,
+                    flaggedDirection: e.flaggedDirection,
+                    contextBefore: e.contextBefore,
+                    contextAfter: e.contextAfter,
                   ),
                 ),
               ),
