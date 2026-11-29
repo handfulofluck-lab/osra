@@ -123,8 +123,8 @@ function verifyEmailPage(token: string, error?: Copy): string {
 
 const verifyEmailDonePage = () =>
   page(
-    h("Email confirmed") + p("Thank you. Go back to the OSRA app; it updates on its own."),
-    h("تم تأكيد البريد الإلكتروني") + p("شكرًا لك. عُد إلى تطبيق أسرة، وسيتحدّث تلقائيًا."),
+    h("Email confirmed") + p("Thank you. Go back to the OSRA app and tap “I've confirmed it”."),
+    h("تم تأكيد البريد الإلكتروني") + p("شكرًا لك. عُد إلى تطبيق أسرة واضغط «أكّدتُ بريدي»."),
   );
 
 /** Unknown, used, replaced, expired and malformed links: one page, so it says nothing about a token. */
