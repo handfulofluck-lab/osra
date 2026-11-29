@@ -21,7 +21,7 @@ vi.mock("argon2", () => ({
 }));
 
 const PASSWORD = "CorrectHorseBatteryStaple!";
-const OWNER = { id: "p1", familyId: "fam-1", email: "a@b.co", displayName: "A", role: "owner", permissions: [] as string[], mfaEnabled: false, mfaSecret: null, passwordHash: "h" };
+const OWNER = { id: "p1", familyId: "fam-1", email: "a@b.co", displayName: "A", role: "owner", permissions: [] as string[], mfaEnabled: false, mfaSecret: null, passwordHash: "h", emailVerifiedAt: new Date(0) };
 
 /** Back the mocked Redis with a Map so keys written by one call are read by the next. */
 function wireRedisStore() {

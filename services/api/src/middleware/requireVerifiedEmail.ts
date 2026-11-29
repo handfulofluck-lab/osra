@@ -1,0 +1,93 @@
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { prisma } from "../db.js";
+
+/**
+ * ADR-0051 §4: server-side enforcement of parent email verification. Hiding a control is not enforcement;
+ * these answer `403 email_verification_required`.
+ *
+ * - `required` is `emailVerificationRequiredAt != null` (accounts created or changed after ADR-0051). Legacy
+ *   accounts have null: they see the banner but are not cut off from children they already manage.
+ * - `verified` is `emailVerifiedAt != null`.
+ */
+export type EmailVerificationState = { verified: boolean; required: boolean };
+
+export const EMAIL_VERIFICATION_REQUIRED = { error: "email_verification_required" } as const;
+
+type Cached = { emailVerification?: EmailVerificationState | null };
+
+/** One read per request, shared by every guard on it. Null when the token names no parent row. */
+export async function loadEmailVerificationState(req: FastifyRequest): Promise<EmailVerificationState | null> {
+  const cache = req as unknown as Cached;
+  if (cache.emailVerification !== undefined) return cache.emailVerification;
+  const sub = (req.user as { sub?: string } | undefined)?.sub;
+  const row = sub
+    ? await prisma.parent.findUnique({
+        where: { id: sub },
+        select: { emailVerifiedAt: true, emailVerificationRequiredAt: true },
+      })
+    : null;
+  const state = row
+    ? { verified: row.emailVerifiedAt != null, required: row.emailVerificationRequiredAt != null }
+    : null;
+  cache.emailVerification = state;
+  return state;
+}
+
+/** True when the account is subject to enforcement and has not confirmed its address. */
+export const isRequiredUnverified = (state: EmailVerificationState | null): boolean =>
+  state !== null && state.required && !state.verified;
+
+/** preHandler (after requireParent): every account, legacy included, must have verified mail. Billing, co-parent invites. */
+export async function requireVerifiedEmail(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const state = await loadEmailVerificationState(req);
+  if (!state) {
+    await reply.code(401).send({ error: "unauthorized" });
+    return;
+  }
+  if (!state.verified) await reply.code(403).send(EMAIL_VERIFICATION_REQUIRED);
+}
+
+/** preHandler (after requireParent): only accounts with `emailVerificationRequiredAt` must be verified. Pairing, Allow. */
+export async function requireVerifiedEmailWhenRequired(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (isRequiredUnverified(await loadEmailVerificationState(req))) {
+    await reply.code(403).send(EMAIL_VERIFICATION_REQUIRED);
+  }
+}
+
+/**
+ * Child-data reads (ADR-0051 §4): GETs under these prefixes return child, device or activity data. `/v1/family/me`
+ * is not here on purpose: it stays the bootstrap/banner response and redacts its own child collections.
+ */
+export const CHILD_DATA_READ_PREFIXES = [
+  "/v1/alerts",
+  "/v1/location",
+  "/v1/reports",
+  "/v1/digests",
+  "/v1/social",
+  "/v1/insights",
+  "/v1/devices",
+  "/v1/rules",
+  "/v1/controls",
+  "/v1/content",
+  "/v1/family/children",
+  "/v1/family/export",
+] as const;
+
+export function isChildDataRead(method: string, url: string): boolean {
+  if (method !== "GET") return false;
+  const path = url.split("?")[0];
+  return CHILD_DATA_READ_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+/**
+ * Global preHandler, registered after `sessionGuardHook` (which verified the JWT): a parent token on a required,
+ * unverified account gets 403 on child-data reads. Device tokens and unauthenticated requests are untouched.
+ */
+export async function emailVerificationReadGuard(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (!isChildDataRead(req.method, req.url)) return;
+  const user = req.user as { role?: string; sub?: string } | undefined;
+  if (user?.role !== "parent" || !user.sub) return;
+  if (isRequiredUnverified(await loadEmailVerificationState(req))) {
+    await reply.code(403).send(EMAIL_VERIFICATION_REQUIRED);
+  }
+}
