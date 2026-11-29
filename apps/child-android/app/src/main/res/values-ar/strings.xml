@@ -113,6 +113,8 @@
     -->
     <!-- The `· أسرة` tail drops in Arabic: the Arabic title is already Arabic (sweep, 13 Nov). -->
     <string name="title_brand_suffix">%1$s</string>
+    <!-- Brand line at the top of the setup screens: unchanged Arabic display (OSRA · أسرة). -->
+    <string name="brand_header">OSRA · أسرة</string>
 
     <!-- U44 (#952): Arabic Language Bureau approved welcome screen copy. -->
     <string name="setup_welcome_title">لنبدأ إعداد هذا الهاتف</string>
@@ -340,6 +342,7 @@
     <string name="lock_paused_internet_body">تظل التطبيقات التعليمية تعمل.</string>
     <string name="notification_paused_internet_body">تظل التطبيقات التي لا تحتاج إلى إنترنت تعمل أثناء إيقاف الإنترنت مؤقتًا.</string>
     <string name="lock_always_allowed_heading">المسموح به دائمًا</string>
+    <string name="lock_emergency_call">مكالمة طوارئ</string>
 
     <string name="qr_permission_denied">رُفض إذن الكاميرا، لذلك لا يمكن تشغيل ماسح رمز QR. أدخل عنوان الخادم ورمز الإقران أدناه، أو اسمح بالكاميرا من الإعدادات وامسح مرة أخرى.</string>
     <string name="qr_preview_description">معاينة الكاميرا</string>

@@ -74,3 +74,11 @@ data class SmsActivityPayload(
     val number: String,
     val bodyPreview: String,
 )
+
+/** #1305 item 4: one redacted search for POST /v1/content/search-event (`engine` is "youtube" for now). */
+data class SearchEventDto(
+    val childId: String,
+    val deviceId: String,
+    val engine: String,
+    val query: String,
+)
