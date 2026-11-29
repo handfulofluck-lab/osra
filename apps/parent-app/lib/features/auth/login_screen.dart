@@ -14,6 +14,9 @@ import '../onboarding/onboarding_messages.dart';
 import 'auth_messages.dart';
 import 'create_account_screen.dart';
 import 'mfa_recovery_screen.dart';
+import '../../api/phone_mfa_api.dart';
+import '../settings/phone_mfa_messages.dart';
+import '../settings/phone_verify_screen.dart' show isolateLtr;
 
 /// Sign-in screen with an expandable registration form. Navigation after a
 /// successful login/register is handled by the router's auth redirect.
@@ -43,6 +46,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _code = TextEditingController();
+  final _smsCode = TextEditingController();
   bool _obscured = true;
   bool _serverTouched = false;
   String? _serverError;
@@ -59,6 +63,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _email.dispose();
     _password.dispose();
     _code.dispose();
+    _smsCode.dispose();
     super.dispose();
   }
 
@@ -79,6 +84,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _authErrorText(AppLocalizations l10n, String? raw) {
     if (raw == null) return null;
     if (raw.startsWith(kValidationFailedPrefix)) return authFieldError(l10n, raw);
+    // #1305 item 13: SMS sign-in failures carry the API code; each maps to one plain sentence.
+    if (raw.startsWith('sms:')) return phoneMfaErrorText(l10n, raw.substring(4), atLogin: true);
     if (raw == 'email_taken') return l10n.registerEmailTaken;
     return onboardingAuthError(l10n, raw);
   }
@@ -116,7 +123,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final tokens = context.tokens;
     final auth = ref.watch(authProvider);
     final serverUrl = ref.watch(serverUrlProvider);
-    final showMfaNotice = ref.watch(loginNoticeProvider) == kLoginNoticeMfaSessionEnded;
+    final notice = ref.watch(loginNoticeProvider);
+    final showMfaNotice = notice == kLoginNoticeMfaSessionEnded;
+    final showSecurityNotice = notice == kLoginNoticeSecurityChanged;
     final l10n = context.l10n;
     final onboarding = ref.watch(onboardingProvider);
     final canGoBack = widget.onboarding &&
@@ -151,7 +160,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 )
               : AppBar(leading: backButton))
           : null,
-      body: Center(
+      body: auth.smsChallenge != null
+          ? _smsStep(context, auth.smsChallenge!, errorText, auth.loading)
+          : Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpace.xl),
           child: ConstrainedBox(
@@ -212,6 +223,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       errorText: _serverError,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                     ),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                ],
+                if (showSecurityNotice) ...[
+                  Text(
+                    l10n.securitySignedOutNotice,
+                    key: const ValueKey('loginSecurityNotice'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
                   ),
                   const SizedBox(height: AppSpace.md),
                 ],
@@ -307,6 +327,87 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// #1305 item 13 / ADR-0052: the texted-code step of an SMS sign-in. The password was right; the server
+  /// sent a 6-digit code to the verified phone and answered with its masked ending.
+  Widget _smsStep(BuildContext context, PhoneChallenge challenge, String? errorText, bool loading) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    Future<void> verify() => _submit(
+        () => ref.read(authProvider.notifier).verifySmsLogin(normalizeDigits(_smsCode.text.trim())));
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpace.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            key: const ValueKey('smsLoginStep'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.sms_outlined, size: 56),
+              const SizedBox(height: AppSpace.md),
+              Semantics(
+                header: true,
+                child: Text(l10n.smsLoginTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                l10n.smsLoginBody(isolateLtr(challenge.maskedPhone ?? '')),
+                key: const ValueKey('smsLoginBody'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpace.lg),
+              TextField(
+                key: const ValueKey('smsLoginCode'),
+                controller: _smsCode,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                maxLength: 6,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: l10n.phoneCodeLabel,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                ),
+                onSubmitted: (_) => verify(),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(errorText,
+                    key: const ValueKey('loginError'),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: context.tokens.danger)),
+              ],
+              const SizedBox(height: AppSpace.md),
+              FilledButton.icon(
+                key: const ValueKey('smsLoginVerify'),
+                onPressed: loading ? null : verify,
+                icon: loading
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.login),
+                label: Text(l10n.smsLoginVerify),
+              ),
+              const SizedBox(height: AppSpace.xs),
+              TextButton(
+                key: const ValueKey('smsLoginRecovery'),
+                onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => const MfaRecoveryScreen(),
+                )),
+                child: Text(l10n.smsLoginCantGetCode, textAlign: TextAlign.center),
+              ),
+              TextButton(
+                key: const ValueKey('smsLoginStartOver'),
+                onPressed: () {
+                  _smsCode.clear();
+                  ref.read(authProvider.notifier).cancelSmsLogin();
+                },
+                child: Text(l10n.smsLoginStartOver),
+              ),
+            ],
           ),
         ),
       ),

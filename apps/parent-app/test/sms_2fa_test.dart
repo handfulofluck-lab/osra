@@ -1,0 +1,416 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:familyshield_parent/features/auth/login_screen.dart';
+import 'package:familyshield_parent/features/settings/mfa_settings_screen.dart';
+import 'package:familyshield_parent/features/settings/phone_mfa_messages.dart';
+import 'package:familyshield_parent/features/settings/phone_verify_screen.dart';
+import 'package:familyshield_parent/features/settings/recovery_codes_screen.dart';
+import 'package:familyshield_parent/features/settings/sms_codes_section.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/mfa_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+
+import 'fake_api_client.dart';
+import 'frame_capture.dart';
+import 'test_app.dart';
+
+/// #1305 item 13 / ADR-0052: the parent side of phone-code two-step verification, wired to the routes
+/// merged in #1323. Every API error code must read as a plain sentence (UI/UX Bureau 7256353423).
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final en = lookupAppLocalizations(const Locale('en'));
+  final ar = lookupAppLocalizations(const Locale('ar'));
+
+  setUpAll(loadFrameFonts);
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Future<void> flush(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Map<String, dynamic> status({bool verified = false, bool sms = false, bool totp = false}) => {
+        'mfaEnabled': sms || totp,
+        'totpEnabled': totp,
+        'mfaSmsEnabled': sms,
+        'phoneVerified': verified,
+        'maskedPhone': verified ? '***23' : null,
+      };
+
+  Map<String, FakeRoute> routes({
+    Map<String, dynamic>? mfaStatus,
+    FakeRoute? start,
+    FakeRoute? confirm,
+    FakeRoute? enable,
+    FakeRoute? disable,
+    FakeRoute? login,
+    FakeRoute? smsVerify,
+  }) =>
+      {
+        ...standardRoutes(),
+        'GET /v1/auth/mfa/status': (_) => mfaStatus ?? status(),
+        'POST /v1/auth/phone/start': start ??
+            (_) => {
+                  'challengeId': 'ch-1',
+                  'purpose': 'link_phone',
+                  'maskedPhone': '***23',
+                  'expiresAt': '2026-11-30T08:10:00.000Z',
+                  'deliveryStatus': 'accepted',
+                },
+        'POST /v1/auth/phone/confirm': confirm ??
+            (req) => req.body['code'] == '123456'
+                ? {'ok': true, 'phoneVerified': true, 'maskedPhone': '***23', 'sessionsRevoked': false}
+                : const FakeHttpError(401, {'error': 'invalid_code'}),
+        'POST /v1/auth/mfa/sms/enable': enable ??
+            (_) => {
+                  'ok': true,
+                  'mfaEnabled': true,
+                  'mfaSmsEnabled': true,
+                  'maskedPhone': '***23',
+                  'recoveryCodes': ['ABCD-EFGH-JKMN-PQRS', 'BCDE-FGHJ-KMNP-QRST'],
+                  'recoveryCodesIssuedAt': '2026-11-30T08:00:00.000Z',
+                },
+        'POST /v1/auth/mfa/sms/disable': disable ?? (_) => {'ok': true, 'mfaSmsEnabled': false},
+        'POST /v1/auth/logout': (_) => {'ok': true},
+        if (login != null) 'POST /v1/auth/login': login,
+        'POST /v1/auth/login/sms-verify': smsVerify ??
+            (req) => req.body['code'] == '654321'
+                ? {'token': 'jwt-sms', 'refreshToken': 'refresh-sms'}
+                : const FakeHttpError(401, {'error': 'invalid_code'}),
+      };
+
+  Future<ProviderContainer> pump(
+    WidgetTester tester,
+    Widget home,
+    FakeApiClient api, {
+    Locale locale = const Locale('en'),
+    bool dark = false,
+    bool narrow = false,
+    double height = 1400,
+  }) async {
+    tester.view.physicalSize = Size(narrow ? 320 : 390, height);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = narrow ? 2 : 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    final container = ProviderContainer(overrides: [apiClientProvider.overrideWithValue(api)]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: localizedTestApp(
+        RepaintBoundary(key: const ValueKey('frameRoot'), child: home),
+        locale: locale,
+        theme: withFrameFonts(dark ? AppTheme.dark : AppTheme.light),
+      ),
+    ));
+    await flush(tester);
+    return container;
+  }
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    final finder = find.byKey(ValueKey(key));
+    await tester.ensureVisible(finder);
+    await tester.pump();
+    await tester.tap(finder);
+    await flush(tester);
+  }
+
+  Future<void> reauth(WidgetTester tester) async {
+    await tester.enterText(find.byKey(const ValueKey('reauthPassword')), 'good-password');
+    await tester.tap(find.byKey(const ValueKey('reauthConfirm')));
+    await flush(tester);
+  }
+
+  group('error sentences', () {
+    test('every ADR-0052 error code has its own plain sentence in EN and AR', () {
+      // Mutant: drop a case, and that code falls through to the generic "That did not work".
+      for (final l10n in [en, ar]) {
+        final generic = l10n.mfaRequestFailed;
+        for (final code in kPhoneMfaErrorCodes) {
+          final text = phoneMfaErrorText(l10n, code, atLogin: true);
+          expect(text, isNot(generic), reason: '$code fell through in ${l10n.localeName}');
+          expect(text.contains('_'), isFalse, reason: '$code leaks a raw code in ${l10n.localeName}');
+        }
+        expect(phoneMfaErrorText(l10n, 'something_new'), generic);
+      }
+    });
+  });
+
+  group('settings: text-message codes', () {
+    testWidgets('no phone yet: add a number, confirm the texted code, and the status re-reads', (tester) async {
+      var verified = false;
+      final api = FakeApiClient({
+        ...routes(),
+        'GET /v1/auth/mfa/status': (_) => status(verified: verified),
+        'POST /v1/auth/phone/confirm': (req) {
+          if (req.body['code'] != '123456') return const FakeHttpError(401, {'error': 'invalid_code'});
+          verified = true;
+          return {'ok': true, 'phoneVerified': true, 'maskedPhone': '***23', 'sessionsRevoked': false};
+        },
+      });
+      await pump(tester, const MfaSettingsScreen(), api);
+      expect(find.text(en.phoneStatusNone), findsOneWidget);
+      expect(find.text(en.smsStatusOff), findsOneWidget);
+      // No toggle until a number is verified.
+      expect(find.byKey(const ValueKey('smsToggleButton')), findsNothing);
+
+      await tapKey(tester, 'smsPhoneButton');
+      expect(find.byType(PhoneVerifyScreen), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('phoneNumberField')), '+971 50 123 4523');
+      await tapKey(tester, 'phoneSendCode');
+      final start = api.calls('POST', '/v1/auth/phone/start').single;
+      expect(start.body['phoneNumber'], '+971501234523');
+      expect(start.body.containsKey('password'), isFalse, reason: 'a first number needs no proof');
+      expect(find.text(en.phoneCodeSent('⁦***23⁩')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '000000');
+      await tapKey(tester, 'phoneConfirm');
+      expect(find.text(en.phoneErrWrongCode), findsOneWidget);
+      expect(find.text('invalid_code'), findsNothing);
+
+      await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '123456');
+      await tapKey(tester, 'phoneConfirm');
+      expect(find.byType(PhoneVerifyScreen), findsNothing);
+      expect(find.text(en.phoneStatusVerified('⁦***23⁩')), findsOneWidget);
+      expect(find.byKey(const ValueKey('smsToggleButton')), findsOneWidget);
+    });
+
+    testWidgets('a refused number reads as a sentence, never as the API code', (tester) async {
+      final api = FakeApiClient(routes(
+        start: (_) => const FakeHttpError(400, {'error': 'phone_country_not_allowed'}),
+      ));
+      await pump(tester, const PhoneVerifyScreen(), api);
+      await tester.enterText(find.byKey(const ValueKey('phoneNumberField')), '+1 555 0100');
+      await tapKey(tester, 'phoneSendCode');
+      expect(find.text(en.phoneErrCountry), findsOneWidget);
+      expect(find.textContaining('phone_country'), findsNothing);
+    });
+
+    testWidgets('changing a verified number asks for the password, then signs out when sessions end',
+        (tester) async {
+      // Mutant: skip the proof (the server answers reauth_required), or stay signed in on a revoked session.
+      final api = FakeApiClient(routes(
+        mfaStatus: status(verified: true),
+        start: (req) => req.body['password'] == 'good-password'
+            ? {'challengeId': 'ch-2', 'purpose': 'change_phone', 'maskedPhone': '***99'}
+            : const FakeHttpError(401, {'error': 'reauth_required'}),
+        confirm: (_) => {'ok': true, 'phoneVerified': true, 'maskedPhone': '***99', 'sessionsRevoked': true},
+      ));
+      final container = await pump(tester, const PhoneVerifyScreen(isChange: true), api);
+      await tester.enterText(find.byKey(const ValueKey('phoneNumberField')), '+971501234599');
+      await tapKey(tester, 'phoneSendCode');
+      expect(find.byKey(const ValueKey('reauthPassword')), findsOneWidget);
+      await reauth(tester);
+      expect(api.calls('POST', '/v1/auth/phone/start').single.body['password'], 'good-password');
+      await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '123456');
+      // The router is not in this harness; the sign-out is what matters.
+      try {
+        await tapKey(tester, 'phoneConfirm');
+      } catch (_) {}
+      drainGoRouterErrors(tester);
+      expect(container.read(loginNoticeProvider), kLoginNoticeSecurityChanged);
+      expect(api.calls('POST', '/v1/auth/logout'), isNotEmpty);
+    });
+
+    testWidgets('turning codes on shows the new recovery codes, then signs out', (tester) async {
+      final api = FakeApiClient(routes(mfaStatus: status(verified: true)));
+      final container = await pump(tester, const Scaffold(body: SingleChildScrollView(child: SmsCodesSection())), api);
+      expect(find.text(en.smsTurnOnButton), findsOneWidget);
+      await tapKey(tester, 'smsToggleButton');
+      await reauth(tester);
+      expect(api.calls('POST', '/v1/auth/mfa/sms/enable').single.body['password'], 'good-password');
+      expect(find.byType(RecoveryCodesScreen), findsOneWidget);
+      expect(find.text('ABCD-EFGH-JKMN-PQRS'), findsOneWidget);
+      // Nothing is signed out while the codes are still on screen.
+      expect(api.calls('POST', '/v1/auth/logout'), isEmpty);
+      await tester.pageBack();
+      await flush(tester);
+      drainGoRouterErrors(tester);
+      expect(container.read(loginNoticeProvider), kLoginNoticeSecurityChanged);
+      expect(api.calls('POST', '/v1/auth/logout'), isNotEmpty);
+    });
+
+    testWidgets('a refused proof when turning codes off is a sentence and nothing changes', (tester) async {
+      final api = FakeApiClient(routes(
+        mfaStatus: status(verified: true, sms: true),
+        disable: (_) => const FakeHttpError(401, {'error': 'totp_reauth_required'}),
+      ));
+      final container = await pump(tester, const Scaffold(body: SingleChildScrollView(child: SmsCodesSection())), api);
+      expect(find.text(en.smsStatusOn), findsOneWidget);
+      await tapKey(tester, 'smsToggleButton');
+      await reauth(tester);
+      expect(find.text(en.phoneErrAuthenticatorNeeded), findsOneWidget);
+      expect(container.read(loginNoticeProvider), isNull);
+      expect(api.calls('POST', '/v1/auth/logout'), isEmpty);
+    });
+  });
+
+  group('sign-in with a texted code', () {
+    FakeRoute smsLogin() => (req) => req.body['password'] == 'good-password'
+        ? const FakeHttpError(401, {
+            'error': 'mfa_sms_required',
+            'challengeId': 'login-ch',
+            'maskedPhone': '***23',
+            'expiresAt': '2026-11-30T08:05:00.000Z',
+            'recoveryOptions': ['recovery_code', 'mfa_reset'],
+          })
+        : const FakeHttpError(401, {'error': 'invalid_credentials'});
+
+    Future<void> signIn(WidgetTester tester) async {
+      final server = find.byKey(const ValueKey('loginServerField'));
+      if (server.evaluate().isNotEmpty) await tester.enterText(server, 'https://api.staging.osratech.com');
+      await tester.enterText(find.widgetWithText(TextField, en.emailLabel), 'qa@osratech.com');
+      await tester.enterText(find.widgetWithText(TextField, en.passwordLabel), 'good-password');
+      await tester.ensureVisible(find.text(en.signIn));
+      await tester.pump();
+      await tester.tap(find.text(en.signIn));
+      await flush(tester);
+    }
+
+    testWidgets('the password answers with the code step; a wrong code stays on it; the right one signs in',
+        (tester) async {
+      // Mutant: treat mfa_sms_required as "Invalid authentication code" (the pre-item-13 behaviour).
+      final api = FakeApiClient(routes(login: smsLogin()));
+      final container = await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      expect(find.byKey(const ValueKey('smsLoginStep')), findsOneWidget);
+      expect(find.text(en.smsLoginBody('⁦***23⁩')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '111111');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(find.byKey(const ValueKey('smsLoginStep')), findsOneWidget);
+      expect(find.text(en.phoneErrWrongCode), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '654321');
+      try {
+        await tapKey(tester, 'smsLoginVerify');
+      } catch (_) {}
+      drainGoRouterErrors(tester);
+      final verify = api.calls('POST', '/v1/auth/login/sms-verify');
+      expect(verify.last.body, {'challengeId': 'login-ch', 'code': '654321'});
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), 'jwt-sms');
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+    });
+
+    testWidgets('an expired code drops back to the password form with a sentence', (tester) async {
+      final api = FakeApiClient(routes(
+        login: smsLogin(),
+        smsVerify: (_) => const FakeHttpError(401, {'error': 'invalid_or_expired_challenge'}),
+      ));
+      await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '654321');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(find.byKey(const ValueKey('smsLoginStep')), findsNothing);
+      expect(find.text(en.phoneErrExpired), findsOneWidget);
+    });
+
+    testWidgets('when no text can be sent, the login names the recovery routes, not "invalid code"',
+        (tester) async {
+      final api = FakeApiClient(routes(
+        login: (_) => const FakeHttpError(401, {
+          'error': 'mfa_sms_unavailable',
+          'deliveryStatus': 'temporarily_failed',
+          'recoveryOptions': ['recovery_code', 'mfa_reset'],
+        }),
+      ));
+      await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      expect(find.text(en.smsErrUnavailableAtLogin), findsOneWidget);
+      expect(find.text(en.onboardingInvalidMfaCode), findsNothing);
+    });
+
+    testWidgets('"Start again" leaves the code step', (tester) async {
+      final api = FakeApiClient(routes(login: smsLogin()));
+      await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      await tapKey(tester, 'smsLoginStartOver');
+      expect(find.byKey(const ValueKey('smsLoginStep')), findsNothing);
+      expect(find.text(en.signIn), findsOneWidget);
+    });
+
+    testWidgets('the login screen says why the parent was signed out after a security change', (tester) async {
+      final api = FakeApiClient(routes());
+      final container = ProviderContainer(overrides: [apiClientProvider.overrideWithValue(api)]);
+      addTearDown(container.dispose);
+      container.read(loginNoticeProvider.notifier).state = kLoginNoticeSecurityChanged;
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: localizedTestApp(const LoginScreen()),
+      ));
+      await flush(tester);
+      expect(find.byKey(const ValueKey('loginSecurityNotice')), findsOneWidget);
+    });
+  });
+
+  group('frames (written only with OSRA_FRAME_DIR)', () {
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      for (final dark in const [false, true]) {
+        for (final narrow in const [false, true]) {
+          final suffix = '${locale.languageCode}-${dark ? 'dark' : 'light'}-${narrow ? '320-200' : '390'}';
+          testWidgets('frame: sms-settings-$suffix', (tester) async {
+            final api = FakeApiClient(routes(mfaStatus: status(verified: true)));
+            await pump(tester, const MfaSettingsScreen(mfaEnabledOverride: false), api,
+                locale: locale, dark: dark, narrow: narrow, height: narrow ? 2600 : 1500);
+            await tester.ensureVisible(find.byKey(const ValueKey('smsCodesSection')));
+            await tester.pump();
+            expect(tester.takeException(), isNull);
+            await maybeCaptureFrame(tester, 'sms-settings-$suffix.png');
+          });
+          testWidgets('frame: phone-code-$suffix', (tester) async {
+            final api = FakeApiClient(routes(
+              confirm: (_) => const FakeHttpError(401, {'error': 'invalid_code'}),
+            ));
+            await pump(tester, const PhoneVerifyScreen(), api,
+                locale: locale, dark: dark, narrow: narrow, height: narrow ? 1400 : 900);
+            await tester.enterText(find.byKey(const ValueKey('phoneNumberField')), '+971501234523');
+            await tapKey(tester, 'phoneSendCode');
+            await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '000000');
+            await tapKey(tester, 'phoneConfirm');
+            expect(tester.takeException(), isNull);
+            await maybeCaptureFrame(tester, 'phone-code-$suffix.png');
+          });
+          testWidgets('frame: sms-login-$suffix', (tester) async {
+            final api = FakeApiClient(routes(
+              login: (_) => const FakeHttpError(401, {
+                'error': 'mfa_sms_required',
+                'challengeId': 'login-ch',
+                'maskedPhone': '***23',
+              }),
+            ));
+            await pump(tester, const LoginScreen(), api,
+                locale: locale, dark: dark, narrow: narrow, height: narrow ? 1400 : 900);
+            final l10n = lookupAppLocalizations(locale);
+            await tester.enterText(find.widgetWithText(TextField, l10n.emailLabel), 'qa@osratech.com');
+            await tester.enterText(find.widgetWithText(TextField, l10n.passwordLabel), 'good-password');
+            await tester.ensureVisible(find.byIcon(Icons.login));
+            await tester.pump();
+            await tester.tap(find.byIcon(Icons.login));
+            await flush(tester);
+            expect(find.byKey(const ValueKey('smsLoginStep')), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await maybeCaptureFrame(tester, 'sms-login-$suffix.png');
+          });
+        }
+      }
+    }
+  });
+}
+
+/// The harness has no GoRouter, so `context.go('/login')` after a sign-out throws; the sign-out itself is
+/// what these tests check.
+void drainGoRouterErrors(WidgetTester tester) {
+  while (tester.takeException() != null) {}
+}

@@ -15,6 +15,7 @@ import 'mfa_enroll_screen.dart';
 import 'mfa_messages.dart';
 import 'reauth_dialog.dart';
 import 'recovery_codes_screen.dart';
+import 'sms_codes_section.dart';
 
 /// Settings home for the second factor (roadmap 3.3): status, enrolment, and
 /// the only route to a recovery-code batch.
@@ -156,6 +157,9 @@ class _MfaSettingsScreenState extends ConsumerState<MfaSettingsScreen> {
               icon: const Icon(Icons.qr_code_2),
               label: Text(enabled ? l10n.mfaReplaceAuthenticator : l10n.mfaSetupAuthenticator),
             ),
+            // #1305 item 13 / ADR-0052: phone number and text-message codes, beside the authenticator.
+            const SizedBox(height: AppSpace.xl),
+            const SmsCodesSection(),
             const SizedBox(height: AppSpace.xl),
             Text(l10n.mfaRecoveryCodesTitle, style: theme.textTheme.titleMedium),
             const SizedBox(height: AppSpace.xs),
