@@ -5016,4 +5016,19 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get smsErrUseAuthenticator =>
       'استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.';
+
+  @override
+  String get socialContextBeforeLabel => 'رسائل سابقة';
+
+  @override
+  String get socialContextFlaggedLabel => 'الرسالة التي أثارت التنبيه';
+
+  @override
+  String get socialContextAfterLabel => 'رسائل لاحقة';
+
+  @override
+  String get socialContextDirectionInbound => 'واردة';
+
+  @override
+  String get socialContextDirectionOutbound => 'مُرسَلة';
 }

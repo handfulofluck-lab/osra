@@ -538,6 +538,7 @@ model SocialEvent {
   feedback      SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
+  contextCipher String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
