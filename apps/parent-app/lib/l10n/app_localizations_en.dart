@@ -4329,6 +4329,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String hoursMinutesShort(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
   String get insightsLimitRingsTitle => 'Today\'s limits';
 
   @override
@@ -4338,23 +4343,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get insightsNoDailyLimit => 'No daily limit';
 
   @override
-  String insightsBonusIncluded(int minutes) {
-    return '+$minutes min bonus';
+  String insightsBonusIncluded(String minutes) {
+    return '+$minutes bonus';
   }
 
   @override
-  String insightsRingUsedOfLimit(int used, int limit) {
-    return '$used / $limit min';
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$used of $limit';
   }
 
   @override
-  String insightsRingOverLimit(int minutes) {
-    return 'Over by $minutes min';
+  String insightsRingOverLimit(String minutes) {
+    return 'Over by $minutes';
   }
 
   @override
-  String insightsRingLeft(int minutes) {
-    return '$minutes min left';
+  String insightsRingLeft(String minutes) {
+    return '$minutes left';
   }
 
   @override
@@ -4400,8 +4405,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get insightsTrendLimitLine => 'Daily limit';
 
   @override
-  String insightsTrendPeakAndAvg(int peak, int avg) {
-    return 'Peak $peak min · avg $avg min/day';
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'Highest $peak · Average $avg a day';
   }
 
   @override
@@ -4425,7 +4430,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get insightsTimelineVisitedSite => 'Visited site';
 
   @override
-  String get insightsTimelineSocialConcern => 'Social alert';
+  String get insightsTimelineSocialConcern => 'Message to check';
 
   @override
   String get insightsTimelineCall => 'Phone call';

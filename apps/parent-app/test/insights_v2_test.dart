@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/reports/insights_v2_view.dart';
 import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/l10n/app_localizations_ar.dart';
+import 'package:familyshield_parent/l10n/app_localizations_en.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/theme/app_tokens.dart';
@@ -259,14 +263,75 @@ void main() {
     expect(limitRingColor(AppTokens.light, 20, 0), AppTokens.light.primary);
   });
 
+  test('formatInsightsDuration formats minutes, exact hours, and hours+minutes in EN and AR', () {
+    final en = AppLocalizationsEn();
+    final ar = AppLocalizationsAr();
+    expect(formatInsightsDuration(en, 45), '45 min');
+    expect(formatInsightsDuration(en, 60), '1 h');
+    expect(formatInsightsDuration(en, 120), '2 h');
+    expect(formatInsightsDuration(en, 165), '2 h 45 min');
+
+    expect(formatInsightsDuration(ar, 45), '45 دقيقة');
+    expect(formatInsightsDuration(ar, 60), 'ساعة واحدة');
+    expect(formatInsightsDuration(ar, 120), 'ساعتان');
+    expect(formatInsightsDuration(ar, 165), 'ساعتان و45 دقيقة');
+    expect(
+      ar.insightsRingOverLimit(formatInsightsDuration(ar, 165)),
+      'تجاوز الحد: ساعتان و45 دقيقة',
+    );
+  });
+
+  test('usageCategoryColor comes from AppTokens and keeps social purple (not red)', () {
+    expect(AppTokens.light.usageCategoryColor('video'), const Color(0xFF096A62));
+    expect(AppTokens.light.usageCategoryColor('social'), const Color(0xFF7A3E8E));
+    expect(AppTokens.light.usageCategoryColor('browsing'), const Color(0xFF3D5A2A));
+    expect(AppTokens.light.usageCategoryColor('communication'), const Color(0xFF8A4B00));
+    expect(AppTokens.dark.usageCategoryColor('social'), const Color(0xFFE6A8D0));
+    expect(AppTokens.dark.usageCategoryColor('browsing'), const Color(0xFF86D4BE));
+    expect(AppTokens.dark.usageCategoryColor('communication'), const Color(0xFFFFD9A0));
+    expect(AppTokens.light.usageCategoryColor('social'), isNot(AppTokens.light.danger));
+  });
+
+  test('insightsTimelineRoute maps social, call, and sms rows to 1-tap routes', () {
+    expect(
+      insightsTimelineRoute(
+        'child-1',
+        const InsightsTimelineItem(id: 'soc-evt-42', kind: 'social', title: 'TikTok'),
+      ),
+      '/child/child-1/social?concernId=evt-42',
+    );
+    expect(
+      insightsTimelineRoute(
+        'child-1',
+        const InsightsTimelineItem(id: 'call-1', kind: 'call', title: 'call'),
+      ),
+      '/child/child-1/social',
+    );
+    expect(
+      insightsTimelineRoute(
+        'child-1',
+        const InsightsTimelineItem(id: 'sms-1', kind: 'sms', title: 'sms'),
+      ),
+      '/child/child-1/social',
+    );
+    expect(
+      insightsTimelineRoute(
+        'child-1',
+        const InsightsTimelineItem(id: 'app-1', kind: 'app_usage', title: 'YouTube'),
+      ),
+      isNull,
+    );
+  });
+
   testWidgets('renders limit rings, category donut, time/category sorting, trend line, and timeline',
       (tester) async {
     final api = await pumpInsights(tester);
     final scrollable = find.byType(Scrollable).first;
 
-    // Daily + per-app limit rings.
+    // Daily + per-app limit rings (formatted via duration helper).
     expect(find.byKey(const ValueKey('dailyLimitRing')), findsOneWidget);
-    expect(find.text('105 / 135 min'), findsOneWidget);
+    expect(find.text('1 h 45 min of 2 h 15 min'), findsOneWidget);
+    expect(find.text('30 min left'), findsOneWidget);
     expect(find.text('+15 min bonus'), findsOneWidget);
     expect(find.byKey(const ValueKey('appLimitRing-com.roblox.client')), findsOneWidget);
     expect(find.byKey(const ValueKey('appLimitRing-com.google.android.youtube')), findsOneWidget);
@@ -389,6 +454,16 @@ void main() {
 
   testWidgets('renders cleanly in Arabic RTL at 320 px / 200 % text scale in dark mode without overflow',
       (tester) async {
+    final payload = cannedInsights();
+    payload['limitRings'] = {
+      'daily': {
+        'usedMinutes': 285,
+        'limitMinutes': 105,
+        'bonusMinutes': 15,
+        'effectiveLimitMinutes': 120,
+      },
+      'apps': (payload['limitRings'] as Map<String, dynamic>)['apps'],
+    };
     await pumpInsights(
       tester,
       platform: TargetPlatform.iOS,
@@ -396,11 +471,112 @@ void main() {
       brightness: Brightness.dark,
       width: 320,
       scale: 2.0,
+      insightsOverride: payload,
     );
 
     expect(find.text('حدود اليوم'), findsOneWidget);
+    expect(find.text('تجاوز الحد: ساعتان و45 دقيقة'), findsOneWidget);
+    expect(find.text('يشمل وقتًا إضافيًا: 15 دقيقة'), findsOneWidget);
     expect(find.textContaining('·'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('social, call, and sms timeline rows open their destination in 1 tap',
+      (tester) async {
+    final now = DateTime.utc(2026, 11, 29, 10, 0);
+    final payload = cannedInsights();
+    payload['timeline'] = [
+      {
+        'id': 'soc-c-99',
+        'ts': now.subtract(const Duration(minutes: 2)).toIso8601String(),
+        'kind': 'social',
+        'category': 'social',
+        'title': 'Instagram',
+        'minutes': null,
+        'blocked': false,
+        'severity': 'warning',
+      },
+      {
+        'id': 'call-1',
+        'ts': now.subtract(const Duration(minutes: 10)).toIso8601String(),
+        'kind': 'call',
+        'category': 'communication',
+        'title': 'call',
+        'minutes': 12,
+        'blocked': false,
+        'severity': null,
+      },
+      {
+        'id': 'sms-1',
+        'ts': now.subtract(const Duration(minutes: 15)).toIso8601String(),
+        'kind': 'sms',
+        'category': 'communication',
+        'title': 'sms',
+        'minutes': null,
+        'blocked': false,
+        'severity': null,
+      },
+    ];
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/reports/insights': (_) => payload,
+    });
+    final pushed = <String>[];
+    final router = GoRouter(
+      initialLocation: '/child/child-1/reports',
+      routes: [
+        GoRoute(
+          path: '/child/:id/reports',
+          builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/child/:id/social',
+          builder: (_, s) {
+            final uri = s.uri.toString();
+            pushed.add(uri);
+            return Scaffold(body: Text('SOCIAL:$uri'));
+          },
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp.router(
+          routerConfig: router,
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.light,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('timelineTap-soc-c-99')),
+      250,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Message to check'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('timelineTap-soc-c-99')));
+    await tester.pumpAndSettle();
+    expect(pushed.last, '/child/child-1/social?concernId=c-99');
+
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('timelineTap-call-1')));
+    await tester.pumpAndSettle();
+    expect(pushed.last, '/child/child-1/social');
+
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('timelineTap-sms-1')));
+    await tester.pumpAndSettle();
+    expect(pushed.last, '/child/child-1/social');
   });
 
   testWidgets('surfaces ErrorRetryView on 500 rather than silently hiding server errors',

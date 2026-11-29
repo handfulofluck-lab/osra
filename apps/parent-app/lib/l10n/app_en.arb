@@ -2761,41 +2761,52 @@
       }
     }
   },
+  "hoursMinutesShort": "{hours} h {minutes} min",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "insightsLimitRingsTitle": "Today's limits",
   "insightsDailyBudgetLabel": "Daily budget",
   "insightsNoDailyLimit": "No daily limit",
-  "insightsBonusIncluded": "+{minutes} min bonus",
+  "insightsBonusIncluded": "+{minutes} bonus",
   "@insightsBonusIncluded": {
     "placeholders": {
       "minutes": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
-  "insightsRingUsedOfLimit": "{used} / {limit} min",
+  "insightsRingUsedOfLimit": "{used} of {limit}",
   "@insightsRingUsedOfLimit": {
     "placeholders": {
       "used": {
-        "type": "int"
+        "type": "String"
       },
       "limit": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
-  "insightsRingOverLimit": "Over by {minutes} min",
+  "insightsRingOverLimit": "Over by {minutes}",
   "@insightsRingOverLimit": {
     "placeholders": {
       "minutes": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
-  "insightsRingLeft": "{minutes} min left",
+  "insightsRingLeft": "{minutes} left",
   "@insightsRingLeft": {
     "placeholders": {
       "minutes": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
@@ -2813,14 +2824,14 @@
   "insightsSortCategory": "By category",
   "insightsTrendTitle": "Daily trend",
   "insightsTrendLimitLine": "Daily limit",
-  "insightsTrendPeakAndAvg": "Peak {peak} min · avg {avg} min/day",
+  "insightsTrendPeakAndAvg": "Highest {peak} · Average {avg} a day",
   "@insightsTrendPeakAndAvg": {
     "placeholders": {
       "peak": {
-        "type": "int"
+        "type": "String"
       },
       "avg": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
@@ -2837,7 +2848,7 @@
   "insightsTimelineShowLess": "Show less",
   "insightsTimelineBlockedSite": "Blocked site",
   "insightsTimelineVisitedSite": "Visited site",
-  "insightsTimelineSocialConcern": "Social alert",
+  "insightsTimelineSocialConcern": "Message to check",
   "insightsTimelineCall": "Phone call",
   "insightsTimelineSms": "Text message",
   "insightsTimelineLocked": "Device locked",

@@ -1581,41 +1581,52 @@
       }
     }
   },
+  "hoursMinutesShort": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}} و{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "insightsLimitRingsTitle": "حدود اليوم",
   "insightsDailyBudgetLabel": "الحد اليومي",
   "insightsNoDailyLimit": "بلا حد يومي",
-  "insightsBonusIncluded": "+{minutes} دقيقة إضافية",
+  "insightsBonusIncluded": "يشمل وقتًا إضافيًا: {minutes}",
   "@insightsBonusIncluded": {
     "placeholders": {
       "minutes": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
-  "insightsRingUsedOfLimit": "{used} / {limit} دقيقة",
+  "insightsRingUsedOfLimit": "{used} · الحد {limit}",
   "@insightsRingUsedOfLimit": {
     "placeholders": {
       "used": {
-        "type": "int"
+        "type": "String"
       },
       "limit": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
-  "insightsRingOverLimit": "تجاوز بـ {minutes} دقيقة",
+  "insightsRingOverLimit": "تجاوز الحد: {minutes}",
   "@insightsRingOverLimit": {
     "placeholders": {
       "minutes": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
-  "insightsRingLeft": "المتبقي {minutes} دقيقة",
+  "insightsRingLeft": "المتبقي: {minutes}",
   "@insightsRingLeft": {
     "placeholders": {
       "minutes": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
@@ -1633,14 +1644,14 @@
   "insightsSortCategory": "حسب الفئة",
   "insightsTrendTitle": "الاتجاه اليومي",
   "insightsTrendLimitLine": "الحد اليومي",
-  "insightsTrendPeakAndAvg": "الذروة {peak} دقيقة · المتوسط {avg} دقيقة/يوم",
+  "insightsTrendPeakAndAvg": "الأعلى {peak} · المتوسط {avg} يوميًا",
   "@insightsTrendPeakAndAvg": {
     "placeholders": {
       "peak": {
-        "type": "int"
+        "type": "String"
       },
       "avg": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
@@ -1657,7 +1668,7 @@
   "insightsTimelineShowLess": "عرض أقل",
   "insightsTimelineBlockedSite": "موقع محظور",
   "insightsTimelineVisitedSite": "موقع تمت زيارته",
-  "insightsTimelineSocialConcern": "تنبيه اجتماعي",
+  "insightsTimelineSocialConcern": "رسالة تستدعي المراجعة",
   "insightsTimelineCall": "مكالمة هاتفية",
   "insightsTimelineSms": "رسالة نصية",
   "insightsTimelineLocked": "الجهاز مقفل",

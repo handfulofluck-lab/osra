@@ -114,6 +114,17 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color wellbeingLow;
   final Color wellbeingMid;
   final Color wellbeingHigh;
+
+  /// Usage category palette mirrored from `docs/design/tokens.json` (`usageCategory`).
+  /// Red stays reserved for over-limit / danger roles; social uses purple.
+  final Color usageCategoryVideo;
+  final Color usageCategoryGames;
+  final Color usageCategorySocial;
+  final Color usageCategoryLearning;
+  final Color usageCategoryBrowsing;
+  final Color usageCategoryCommunication;
+  final Color usageCategoryOther;
+
   final double elevationCard;
   final double elevationDialog;
 
@@ -142,6 +153,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.wellbeingLow,
     required this.wellbeingMid,
     required this.wellbeingHigh,
+    this.usageCategoryVideo = const Color(0xFF096A62),
+    this.usageCategoryGames = const Color(0xFFC96A12),
+    this.usageCategorySocial = const Color(0xFF7A3E8E),
+    this.usageCategoryLearning = const Color(0xFF1F4E9A),
+    this.usageCategoryBrowsing = const Color(0xFF3D5A2A),
+    this.usageCategoryCommunication = const Color(0xFF8A4B00),
+    this.usageCategoryOther = const Color(0xFF6B7775),
     this.elevationCard = AppElevation.card,
     this.elevationDialog = AppElevation.dialog,
   });
@@ -171,6 +189,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     wellbeingLow: Colors.red, // pinned by the wellbeing ring test
     wellbeingMid: Colors.amber, // pinned by the wellbeing ring test
     wellbeingHigh: Colors.green, // pinned by the wellbeing ring test
+    usageCategoryVideo: Color(0xFF096A62),
+    usageCategoryGames: Color(0xFFC96A12),
+    usageCategorySocial: Color(0xFF7A3E8E),
+    usageCategoryLearning: Color(0xFF1F4E9A),
+    usageCategoryBrowsing: Color(0xFF3D5A2A),
+    usageCategoryCommunication: Color(0xFF8A4B00),
+    usageCategoryOther: Color(0xFF6B7775),
   );
 
   static const AppTokens dark = AppTokens(
@@ -198,6 +223,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     wellbeingLow: Color(0xFFFF8A80),
     wellbeingMid: Color(0xFFFFD54F),
     wellbeingHigh: Color(0xFF7CDB9E),
+    usageCategoryVideo: Color(0xFF7DB4FF),
+    usageCategoryGames: Color(0xFFFFB454),
+    usageCategorySocial: Color(0xFFE6A8D0),
+    usageCategoryLearning: Color(0xFFB7D48A),
+    usageCategoryBrowsing: Color(0xFF86D4BE),
+    usageCategoryCommunication: Color(0xFFFFD9A0),
+    usageCategoryOther: Color(0xFF8A9BA3),
   );
 
   @override
@@ -226,6 +258,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? wellbeingLow,
     Color? wellbeingMid,
     Color? wellbeingHigh,
+    Color? usageCategoryVideo,
+    Color? usageCategoryGames,
+    Color? usageCategorySocial,
+    Color? usageCategoryLearning,
+    Color? usageCategoryBrowsing,
+    Color? usageCategoryCommunication,
+    Color? usageCategoryOther,
     double? elevationCard,
     double? elevationDialog,
   }) {
@@ -254,6 +293,14 @@ class AppTokens extends ThemeExtension<AppTokens> {
       wellbeingLow: wellbeingLow ?? this.wellbeingLow,
       wellbeingMid: wellbeingMid ?? this.wellbeingMid,
       wellbeingHigh: wellbeingHigh ?? this.wellbeingHigh,
+      usageCategoryVideo: usageCategoryVideo ?? this.usageCategoryVideo,
+      usageCategoryGames: usageCategoryGames ?? this.usageCategoryGames,
+      usageCategorySocial: usageCategorySocial ?? this.usageCategorySocial,
+      usageCategoryLearning: usageCategoryLearning ?? this.usageCategoryLearning,
+      usageCategoryBrowsing: usageCategoryBrowsing ?? this.usageCategoryBrowsing,
+      usageCategoryCommunication:
+          usageCategoryCommunication ?? this.usageCategoryCommunication,
+      usageCategoryOther: usageCategoryOther ?? this.usageCategoryOther,
       elevationCard: elevationCard ?? this.elevationCard,
       elevationDialog: elevationDialog ?? this.elevationDialog,
     );
@@ -289,6 +336,14 @@ class AppTokens extends ThemeExtension<AppTokens> {
       wellbeingLow: fade(wellbeingLow, other.wellbeingLow),
       wellbeingMid: fade(wellbeingMid, other.wellbeingMid),
       wellbeingHigh: fade(wellbeingHigh, other.wellbeingHigh),
+      usageCategoryVideo: fade(usageCategoryVideo, other.usageCategoryVideo),
+      usageCategoryGames: fade(usageCategoryGames, other.usageCategoryGames),
+      usageCategorySocial: fade(usageCategorySocial, other.usageCategorySocial),
+      usageCategoryLearning: fade(usageCategoryLearning, other.usageCategoryLearning),
+      usageCategoryBrowsing: fade(usageCategoryBrowsing, other.usageCategoryBrowsing),
+      usageCategoryCommunication:
+          fade(usageCategoryCommunication, other.usageCategoryCommunication),
+      usageCategoryOther: fade(usageCategoryOther, other.usageCategoryOther),
       elevationCard: mix(elevationCard, other.elevationCard),
       elevationDialog: mix(elevationDialog, other.elevationDialog),
     );
@@ -317,5 +372,16 @@ extension AppSeverityTokens on AppTokens {
         'critical' => severityCriticalText,
         'warning' => severityWarningText,
         _ => severityInfoText,
+      };
+
+  /// Category colour lookup mirrored from `docs/design/tokens.json` (`usageCategory`).
+  Color usageCategoryColor(String category) => switch (category) {
+        'video' => usageCategoryVideo,
+        'games' => usageCategoryGames,
+        'social' => usageCategorySocial,
+        'learning' => usageCategoryLearning,
+        'browsing' => usageCategoryBrowsing,
+        'communication' => usageCategoryCommunication,
+        _ => usageCategoryOther,
       };
 }

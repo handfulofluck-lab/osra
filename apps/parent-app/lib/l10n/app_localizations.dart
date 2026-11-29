@@ -7006,6 +7006,12 @@ abstract class AppLocalizations {
   /// **'{meters} m radius'**
   String locationP13RadiusMeters(String meters);
 
+  /// No description provided for @hoursMinutesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String hoursMinutesShort(int hours, int minutes);
+
   /// No description provided for @insightsLimitRingsTitle.
   ///
   /// In en, this message translates to:
@@ -7027,26 +7033,26 @@ abstract class AppLocalizations {
   /// No description provided for @insightsBonusIncluded.
   ///
   /// In en, this message translates to:
-  /// **'+{minutes} min bonus'**
-  String insightsBonusIncluded(int minutes);
+  /// **'+{minutes} bonus'**
+  String insightsBonusIncluded(String minutes);
 
   /// No description provided for @insightsRingUsedOfLimit.
   ///
   /// In en, this message translates to:
-  /// **'{used} / {limit} min'**
-  String insightsRingUsedOfLimit(int used, int limit);
+  /// **'{used} of {limit}'**
+  String insightsRingUsedOfLimit(String used, String limit);
 
   /// No description provided for @insightsRingOverLimit.
   ///
   /// In en, this message translates to:
-  /// **'Over by {minutes} min'**
-  String insightsRingOverLimit(int minutes);
+  /// **'Over by {minutes}'**
+  String insightsRingOverLimit(String minutes);
 
   /// No description provided for @insightsRingLeft.
   ///
   /// In en, this message translates to:
-  /// **'{minutes} min left'**
-  String insightsRingLeft(int minutes);
+  /// **'{minutes} left'**
+  String insightsRingLeft(String minutes);
 
   /// No description provided for @insightsCategoriesTitle.
   ///
@@ -7135,8 +7141,8 @@ abstract class AppLocalizations {
   /// No description provided for @insightsTrendPeakAndAvg.
   ///
   /// In en, this message translates to:
-  /// **'Peak {peak} min · avg {avg} min/day'**
-  String insightsTrendPeakAndAvg(int peak, int avg);
+  /// **'Highest {peak} · Average {avg} a day'**
+  String insightsTrendPeakAndAvg(String peak, String avg);
 
   /// No description provided for @insightsTimelineTitle.
   ///
@@ -7177,7 +7183,7 @@ abstract class AppLocalizations {
   /// No description provided for @insightsTimelineSocialConcern.
   ///
   /// In en, this message translates to:
-  /// **'Social alert'**
+  /// **'Message to check'**
   String get insightsTimelineSocialConcern;
 
   /// No description provided for @insightsTimelineCall.

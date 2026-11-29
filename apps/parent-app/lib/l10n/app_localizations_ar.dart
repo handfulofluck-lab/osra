@@ -4602,6 +4602,29 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String hoursMinutesShort(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ساعة',
+      many: '$hours ساعة',
+      few: '$hours ساعات',
+      two: 'ساعتان',
+      one: 'ساعة واحدة',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return '$_temp0 و$_temp1';
+  }
+
+  @override
   String get insightsLimitRingsTitle => 'حدود اليوم';
 
   @override
@@ -4611,23 +4634,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String get insightsNoDailyLimit => 'بلا حد يومي';
 
   @override
-  String insightsBonusIncluded(int minutes) {
-    return '+$minutes دقيقة إضافية';
+  String insightsBonusIncluded(String minutes) {
+    return 'يشمل وقتًا إضافيًا: $minutes';
   }
 
   @override
-  String insightsRingUsedOfLimit(int used, int limit) {
-    return '$used / $limit دقيقة';
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$used · الحد $limit';
   }
 
   @override
-  String insightsRingOverLimit(int minutes) {
-    return 'تجاوز بـ $minutes دقيقة';
+  String insightsRingOverLimit(String minutes) {
+    return 'تجاوز الحد: $minutes';
   }
 
   @override
-  String insightsRingLeft(int minutes) {
-    return 'المتبقي $minutes دقيقة';
+  String insightsRingLeft(String minutes) {
+    return 'المتبقي: $minutes';
   }
 
   @override
@@ -4673,8 +4696,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get insightsTrendLimitLine => 'الحد اليومي';
 
   @override
-  String insightsTrendPeakAndAvg(int peak, int avg) {
-    return 'الذروة $peak دقيقة · المتوسط $avg دقيقة/يوم';
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'الأعلى $peak · المتوسط $avg يوميًا';
   }
 
   @override
@@ -4698,7 +4721,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get insightsTimelineVisitedSite => 'موقع تمت زيارته';
 
   @override
-  String get insightsTimelineSocialConcern => 'تنبيه اجتماعي';
+  String get insightsTimelineSocialConcern => 'رسالة تستدعي المراجعة';
 
   @override
   String get insightsTimelineCall => 'مكالمة هاتفية';
