@@ -1,0 +1,138 @@
+{
+  "final_version": "FINAL-2026-11-29",
+  "document_date": "2026-11-29",
+  "repository": "handfulofluck-lab/osra",
+  "final_text_branch": "kimi/final-production-legal-pack-20261129",
+  "base_commit": "882231360bd1aed79a37ba7d84db45099f90a7ba",
+  "text_commit": "160dca63c9fabe5064647e1ddc6b0e1bc07c61a4",
+  "final_text_commits": {
+    "production_pack": "2dc4f48db36bf7ced539bf83f4ee3ca95b6e4e49",
+    "it_letter_evidence_register_and_initial_index": "6040db50bc5178ac59ace3cd42fb0feb85d05186",
+    "roadmap_5_14": "a06b21468a093f3569d0b52313de1651d262c501",
+    "readme_baseline_restoration_and_final_index": "160dca63c9fabe5064647e1ddc6b0e1bc07c61a4"
+  },
+  "release_manifest_self_commit": "NOT SELF-REFERENCED — the manifest cannot contain its own future commit hash; use the actual repository commit that adds this file",
+  "final_text_paths": [
+    {
+      "path": "docs/legal/final/OSRA-FINAL-PRODUCTION-IMPLEMENTATION-PACK.md",
+      "sha256": "3e73a685c332b5ebddea9fcd5417effaa55793aec70a0a125e08abc8027ac762",
+      "git_blob_sha": "98b198031d45b6e3b698edcff647440cee133a13",
+      "bytes": 167809
+    },
+    {
+      "path": "docs/legal/final/OSRA-IT-IMPLEMENTATION-AND-REPOSITORY-RELEASE-LETTER.md",
+      "sha256": "750ff072b0fedcf32048a6b43fd1acc76e332c3f1d482f889d6a3cef0a3fecc9",
+      "git_blob_sha": "0f1e510ed17d4c06ed60b679917d5a1c8cffeefc",
+      "bytes": 23349
+    },
+    {
+      "path": "docs/legal/final/TECHNICAL-EVIDENCE-MANIFEST.md",
+      "sha256": "ed15f39e1dcfefefd9d9c0e0d6ea2042614e5a212458e0553f88d7450fc79c0a",
+      "git_blob_sha": "88b5a2f6635c7a1d3c70625574b1b30bde9949c2",
+      "bytes": 12438
+    },
+    {
+      "path": "docs/README.md",
+      "sha256": "63e0ce967446240cf83e2276bac1aca5c16cb30f5f59d805a33211b0bf566e8e",
+      "git_blob_sha": "486c69ee7f96fb5530216c8ab6b92d770b1b9358",
+      "bytes": 17136
+    },
+    {
+      "path": "docs/ROADMAP.md",
+      "sha256": "6c5767a73c3d33fb13343429f80ae04c77d822afa10fe2d1ad2a66030e42d437",
+      "git_blob_sha": "81bc0da22644284d064f7a30705a4a7892b95d37",
+      "bytes": 108369
+    }
+  ],
+  "word_distribution_files": [
+    {
+      "filename": "OSRA_Final_Production_Implementation_Pack.docx",
+      "sha256": "22184306491087adaef13026b42876d428a48474f566eec524f5107856898f74",
+      "bytes": 84680,
+      "structural_validation": "PASSED — 21 parts XSD and semantic checks; generator checks clean",
+      "visual_qa": "53/53 pages rendered and inspected; no near-blank pages or content loss found"
+    },
+    {
+      "filename": "OSRA_IT_Implementation_and_Repository_Release_Letter.docx",
+      "sha256": "bf3176f362d205304cdbb08279021420d3d32bd1f789fdb2635682ab6b2d59c6",
+      "bytes": 22808,
+      "structural_validation": "PASSED — 21 parts XSD and semantic checks; generator checks clean",
+      "visual_qa": "8/8 pages rendered and inspected; no near-blank pages or content loss found"
+    }
+  ],
+  "client_launch_approval": {
+    "status": "APPROVED BY THE CLIENT ON 2026-11-29",
+    "scope": "Immediate core-app implementation and production release processing through verified repository, evidence, QA and deployment gates",
+    "not_evidence_of_completed_deployment": true,
+    "restricted_feature_activation_included": false
+  },
+  "client_reported_counsel_review": {
+    "record": "THE CLIENT STATES THAT COUNSEL HAS READ THE PACK",
+    "counsel_identity_supplied": false,
+    "us_admission_supplied": false,
+    "written_opinion_supplied": false,
+    "c22_signature_supplied": false,
+    "treated_as_signed_c22": false
+  },
+  "c22_status": "NOT SUPPLIED — OPEN / FAILED",
+  "us_chat_check_status": "OFF / NOT CLEARED",
+  "us_ai_model_learning_status": "OFF / NOT CLEARED",
+  "other_markets_status": "NO MARKET-WIDE CLEARANCE — each exact region and configuration requires its own documented legal, privacy, security and product release",
+  "core_release_decision": "PENDING APPLICABLE EVIDENCE AND VERIFIED RELEASE GATES",
+  "approval_1_required": true,
+  "approval_1_scope": "Required Service and Safety Processing Acceptance; mandatory for disclosed core service and safety processing; excludes AI model learning",
+  "approval_2_optional_unticked": true,
+  "approval_2_scope": "Optional Expanded AI Model Learning Consent; separate affirmative approval required before training intake, training copy or model run; declining or withdrawing does not block unrelated core services",
+  "approval_2_consent_button": "I consent to optional AI model learning",
+  "approval_2_decline_button": "Decline AI model learning",
+  "approval_2_replaces_coppa_or_enhanced_consent": false,
+  "third_party_ai_prohibited": true,
+  "third_party_ai_rule": "OSRA-owned models in OSRA-controlled AWS; no third-party AI model/API, external labeling provider or provider independent use; AWS remains third-party infrastructure",
+  "automatic_anonymization_validation_required": true,
+  "failed_anonymization_batch_rule": "Remains pseudonymized personal data, isolated and encrypted; use only where the lawful release permits pseudonymized training, otherwise delete; never market as anonymous",
+  "evidence_items": [
+    { "id": "E-01", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-02", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-03", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-04", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-05", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-06", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-07", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-08", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-09", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-10", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-11", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-12", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-13", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-14", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-15", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-16", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-17", "status": "NOT SUPPLIED — GATE OPEN" },
+    { "id": "E-18", "status": "NOT SUPPLIED — C22 OPEN / FAILED; US RESTRICTED FEATURES OFF" }
+  ],
+  "evidence_handover_required": true,
+  "evidence_handover_recipients": [
+    "OSRA Legal Review Team",
+    "responsible OSRA counsel"
+  ],
+  "evidence_submission_means_acceptance_or_activation": false,
+  "confidential_evidence_channel": "OSRA approved confidential legal-release evidence channel, using handfulofluck-lab/osra-security where designated for security records; public files may contain only redacted evidence IDs and non-sensitive references",
+  "verification_state": {
+    "pre_manifest_remote_verification_commit": "160dca63c9fabe5064647e1ddc6b0e1bc07c61a4",
+    "committed_bytes_match_validated_local_files": "PASS — all five final-text files",
+    "production_pack_word_to_markdown_check": "PASS — 1,087 substantive Word paragraphs checked; 0 missing",
+    "it_letter_word_to_markdown_check": "PASS — 199 substantive Word paragraphs checked; 0 missing",
+    "required_release_language_and_e01_through_e18": "PASS",
+    "secret_shape_scan": "PASS",
+    "readme_baseline_preservation": "PASS",
+    "roadmap_single_5_14_insertion": "PASS",
+    "final_document_relative_link_targets": "PASS",
+    "software_and_device_suites": "NOT RUN — NO CODE CHANGE",
+    "independent_non_author_review": "PENDING",
+    "pull_request": "NOT CREATED AT THE TEXT COMMIT — create through the repository review process",
+    "merge_to_main": "NOT PERFORMED",
+    "deployment": "NOT CLAIMED",
+    "tag_or_github_release": "NOT CREATED"
+  },
+  "final_text_not_restricted_feature_clearance": "FINAL TEXT is complete for implementation; it is not proof of implementation, counsel signature, evidence acceptance, deployment, main-branch inclusion, market-wide clearance or restricted-feature activation"
+}
