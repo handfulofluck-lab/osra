@@ -85,22 +85,10 @@ class FilterVpnService : VpnService() {
 
     private fun buildCommittedPolicySnapshot(): WebFilterConnectionReset.PolicySnapshot {
         val set = rules.cachedRules()
-        val wf = set?.webFilter
-        val dnsCfg = DnsFilterPolicy.Config(
-            pausedInternet = rules.isInternetPaused(),
-            siteNamesEnabled = rules.siteNamesEnabled(),
-            safeSearch = wf?.safeSearchEnforced ?: false,
-            youtubeMode = wf?.youtubeRestrictedMode ?: "off",
-            allowedDomains = wf?.allowedDomains ?: emptyList(),
-            blockedDomains = wf?.blockedDomains ?: emptyList(),
-            categoryDomains = blocklist.domains(),
-            packLoaded = blocklist.packStored(),
-            blockedCategories = wf?.blockedCategories ?: emptyList(),
-        )
         return WebFilterConnectionReset.PolicySnapshot(
-            dnsConfig = dnsCfg,
+            dnsConfig = configFor(set),
             alwaysAllowedApps = set?.alwaysAllowedApps.orEmpty(),
-            webFilter = wf,
+            webFilter = set?.webFilter,
         )
     }
 
@@ -272,14 +260,27 @@ class FilterVpnService : VpnService() {
     }
 
     private fun applyRules(set: com.familyshield.agent.network.dto.RuleSetDto?) {
+        config = configFor(set)
+    }
+
+    /**
+     * The **only** place a [DnsFilterPolicy.Config] is built. Kimi Code's F1 on #1307: the committed snapshot
+     * (`buildCommittedPolicySnapshot`) used to build its own config and dropped the app-derived domains, so a
+     * reset or restart silently stopped sinking a blocked app's websites while `applyRules` was correct. One
+     * builder means a third writer cannot reintroduce that divergence.
+     */
+    private fun configFor(set: com.familyshield.agent.network.dto.RuleSetDto?): DnsFilterPolicy.Config {
         val wf = set?.webFilter
-        config = DnsFilterPolicy.Config(
+        // #1305 item 5: a blocked app also blocks the domains that serve it. Derived from the app rules on every
+        // config build, so unblocking the app removes them without a second list to keep in step.
+        val appBlockedDomains = AppDomainBlockPolicy.blockedDomains(set?.appRules ?: emptyList())
+        return DnsFilterPolicy.Config(
             pausedInternet = rules.isInternetPaused(),
             siteNamesEnabled = rules.siteNamesEnabled(),
             safeSearch = wf?.safeSearchEnforced ?: false,
             youtubeMode = wf?.youtubeRestrictedMode ?: "off",
             allowedDomains = wf?.allowedDomains ?: emptyList(),
-            blockedDomains = wf?.blockedDomains ?: emptyList(),
+            blockedDomains = (wf?.blockedDomains ?: emptyList()) + appBlockedDomains,
             categoryDomains = blocklist.domains(),
             // #1079: the two facts that decide whether those domains are the whole story. Without them the
             // table cannot tell an empty pack from a family that blocks nothing (Hydrogen's #1097 review).
