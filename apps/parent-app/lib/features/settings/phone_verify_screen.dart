@@ -94,6 +94,8 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
     });
     try {
       final result = await ref.read(phoneMfaApiProvider).confirmPhone(challenge.challengeId, code);
+      // The re-auth proof can hold the password: drop it as soon as the change is done (Ahmed 7259760525).
+      _proof = null;
       if (!mounted) return;
       ref.invalidate(phoneMfaStatusProvider);
       if (result.sessionsRevoked) {
@@ -107,6 +109,8 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
       );
       Navigator.of(context).pop(true);
     } on PhoneMfaFailure catch (failure) {
+      // A challenge that ended takes its proof with it; a new code asks for the password again.
+      if (kChallengeEndedErrors.contains(failure.code)) _proof = null;
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -237,6 +241,8 @@ String phoneEnding(String? masked) {
 
 /// Codes that are about the 6-digit code itself; they show as the code field's own error, not below the
 /// buttons (UI/UX Bureau 7259617761 item 3).
+const kChallengeEndedErrors = {'invalid_or_expired_challenge', 'too_many_attempts', 'challenge_locked'};
+
 const kCodeFieldErrors = {'invalid_code', 'invalid_or_expired_challenge', 'too_many_attempts', 'challenge_locked'};
 
 /// Enabling or disabling text-message codes, and changing a verified number, end every session on the server.

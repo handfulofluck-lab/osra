@@ -249,6 +249,26 @@ void main() {
       expect(api.calls('POST', '/v1/auth/logout'), isNotEmpty);
     });
 
+    testWidgets('an ended challenge drops the password proof, so a new code asks for it again', (tester) async {
+      // Ahmed 7259760525. Mutant: keep the proof, and "Send a new code" silently resends the old password.
+      final api = FakeApiClient(routes(
+        mfaStatus: status(verified: true),
+        start: (req) => req.body['password'] == 'good-password'
+            ? {'challengeId': 'ch-3', 'purpose': 'change_phone', 'maskedPhone': '***99'}
+            : const FakeHttpError(401, {'error': 'reauth_required'}),
+        confirm: (_) => const FakeHttpError(401, {'error': 'invalid_or_expired_challenge'}),
+      ));
+      await pump(tester, const PhoneVerifyScreen(isChange: true), api);
+      await tester.enterText(find.byKey(const ValueKey('phoneNumberField')), '+971501234599');
+      await tapKey(tester, 'phoneSendCode');
+      await reauth(tester);
+      await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '123456');
+      await tapKey(tester, 'phoneConfirm');
+      expect(find.text(en.phoneErrExpired), findsOneWidget);
+      await tapKey(tester, 'phoneResend');
+      expect(find.byKey(const ValueKey('reauthPassword')), findsOneWidget);
+    });
+
     testWidgets('turning codes on shows the new recovery codes, then signs out', (tester) async {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-old', 'refresh': 'refresh-old'});
       final api = FakeApiClient(routes(mfaStatus: status(verified: true)));
