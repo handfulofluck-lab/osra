@@ -442,8 +442,8 @@ class AgentSettings @Inject constructor(
 
     fun pairingGenerationSync(): String = pairingGeneration.current()
 
-    fun addPairingListener(listener: () -> Unit) {
-        pairingGeneration.addListener(listener)
+    fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {
+        pairingGeneration.addListener { listener(childIdCache, deviceIdCache) }
     }
 
     /**

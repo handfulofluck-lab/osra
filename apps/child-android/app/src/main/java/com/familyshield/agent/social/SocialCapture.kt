@@ -61,7 +61,7 @@ class SocialCapture @Inject constructor(
                 }
             }
         }
-        settings.addPairingListener {
+        settings.addPairingListener { _, _ ->
             synchronized(lock) {
                 conversationSeen.clear()
                 staged.onPairingChanged()
