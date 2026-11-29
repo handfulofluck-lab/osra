@@ -366,3 +366,162 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
   );
   return { to, subject: "Delete your OSRA account · حذف حسابك في تطبيق أسرة", html, text };
 }
+
+function resolveValidTimeZone(tz: string | null | undefined): string {
+  const trimmed = tz?.trim();
+  if (!trimmed) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: trimmed });
+    return trimmed;
+  } catch {
+    return "UTC";
+  }
+}
+
+/**
+ * #1305 Item 10: urgent bilingual SOS email sent to eligible family parents.
+ * Callers must pass `location: null` for any guardian who does not hold `location` permission
+ * (ADR-0014 amendment, decision 3) and whenever the SOS carried no valid fix.
+ */
+export function sosAlertEmail(
+  to: string,
+  opts: {
+    childName: string;
+    triggeredAtIso: string;
+    timeZone?: string | null;
+    location?: { lat: number; lng: number } | null;
+    link: string;
+  },
+  locale: Locale = "both",
+): EmailMessage {
+  const name = optionalName(opts.childName);
+  const titleEn: TextPart = name
+    ? {
+        text: `SOS alert from ${textName(name)}`,
+        html: `SOS alert from ${htmlName(name)}`,
+      }
+    : "SOS alert from your child";
+  const titleAr: TextPart = name
+    ? {
+        text: `نداء استغاثة من ${textName(name)}`,
+        html: `نداء استغاثة من ${htmlName(name)}`,
+      }
+    : "نداء استغاثة من طفلك";
+
+  const timeZone = resolveValidTimeZone(opts.timeZone);
+  const showZone = timeZone !== "UTC";
+  const parsedAt = new Date(opts.triggeredAtIso);
+  const triggeredAt = Number.isNaN(parsedAt.getTime()) ? new Date() : parsedAt;
+  const whenEn = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(triggeredAt);
+  const zoneEn = showZone ? ` (${timeZone})` : "";
+  const whenAr = new Intl.DateTimeFormat("ar-u-nu-latn", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(triggeredAt);
+  const zoneAr = showZone ? ` بتوقيت ${timeZone}` : "";
+
+  const coords = opts.location ? `${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}` : null;
+  const mapUrl = opts.location
+    ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
+    : null;
+
+  const enBody: TextPart[] = [
+    name
+      ? {
+          text: `${textName(name)} pressed the SOS button on OSRA at ${whenEn}${zoneEn}.`,
+          html: `${htmlName(name)} pressed the SOS button on OSRA at ${esc(whenEn + zoneEn)}.`,
+        }
+      : `Your child pressed the SOS button on OSRA at ${whenEn}${zoneEn}.`,
+    ...(mapUrl && coords
+      ? [
+          {
+            text: `View location on map: ${mapUrl} (${coords})`,
+            html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">View location on map</a> (${esc(coords)})`,
+          },
+        ]
+      : []),
+    "Open OSRA immediately to view the alert and dismiss it once you have checked in.",
+  ];
+  const arBody: TextPart[] = [
+    name
+      ? {
+          text: `ضغط ${textName(name)} على زر الاستغاثة في تطبيق أسرة يوم ${whenAr}${zoneAr}.`,
+          html: `ضغط ${htmlName(name)} على زر الاستغاثة في تطبيق أسرة يوم ${esc(whenAr + zoneAr)}.`,
+        }
+      : `ضغط طفلك على زر الاستغاثة في تطبيق أسرة يوم ${whenAr}${zoneAr}.`,
+    ...(mapUrl && coords
+      ? [
+          {
+            text: `عرض الموقع على الخريطة: ${mapUrl} (\u2066${coords}\u2069)`,
+            html: `<a href="${esc(mapUrl)}" style="color:#096a62;text-decoration:underline">عرض الموقع على الخريطة</a> (<bdi>${esc(coords)}</bdi>)`,
+          },
+        ]
+      : []),
+    "افتح تطبيق أسرة فورًا لترى التنبيه، ثم أغلقه بعد الاطمئنان على طفلك.",
+  ];
+
+  const { html, text } = shell(
+    {
+      en: {
+        title: titleEn,
+        body: enBody,
+        cta: { label: "Open OSRA now", href: opts.link },
+      },
+      ar: {
+        title: titleAr,
+        body: arBody,
+        cta: { label: "افتح تطبيق أسرة الآن", href: opts.link },
+      },
+    },
+    locale,
+  );
+  return {
+    to,
+    subject: name
+      ? `OSRA SOS: ${textName(name)} needs help · نداء استغاثة من ${textName(name)}`
+      : "OSRA SOS: your child needs help · نداء استغاثة من طفلك",
+    html,
+    text,
+  };
+}
+
+/**
+ * ADR-0052 (#1305 item 13): security notice sent to the account email whenever a parent replaces
+ * an already-verified phone number. Carries ONLY the masked new number (last 2-3 digits), never the
+ * full phone number.
+ */
+export function phoneChangedEmail(
+  to: string,
+  opts: { maskedNewPhone: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const masked = opts.maskedNewPhone;
+  const { html, text } = shell(
+    {
+      en: {
+        title: "Your OSRA phone number was changed",
+        body: [
+          `The verified phone number on your OSRA account was updated to a number ending in ${masked}, and your other sessions were signed out.`,
+          "If this was you, no action is needed. If you did not make this change, reset your password immediately.",
+        ],
+      },
+      ar: {
+        title: "تم تغيير رقم هاتفك في تطبيق أسرة",
+        body: [
+          `تم تحديث رقم الهاتف الموثّق في حسابك في تطبيق أسرة إلى رقم ينتهي بـ \u2066${masked}\u2069، وسُجّل الخروج من جلساتك الأخرى.`,
+          "إذا كنت أنت من أجرى هذا التغيير، فلا يلزم أي إجراء. وإذا لم تكن أنت، فأعد تعيين كلمة المرور فورًا.",
+        ],
+      },
+    },
+    locale,
+  );
+  return { to, subject: "Your OSRA phone number was changed · تم تغيير رقم هاتفك في تطبيق أسرة", html, text };
+}

@@ -27,6 +27,7 @@ export const MOCKED_MODELS = [
   "revokedToken",
   "parentMfaRecoveryCode",
   "mfaResetRequest",
+  "phoneVerificationChallenge",
   "child",
   "device",
   "ruleSet",
