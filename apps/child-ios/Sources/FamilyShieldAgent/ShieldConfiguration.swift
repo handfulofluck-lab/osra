@@ -38,16 +38,14 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
     public override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration {
         Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: application.bundleIdentifier,
                                                   targets: [application.token.map { ShieldTargetKey.make("app", $0) }],
-                                                  categoryTargets: [category.token.map { ShieldTargetKey.make("category", $0) }],
-                                                  conservative: true))
+                                                  categoryTargets: [category.token.map { ShieldTargetKey.make("category", $0) }]))
     }
 
     /// ADR-0037: a website shielded through a blocked group's category.
     public override func configuration(shielding webDomain: WebDomain, in category: ActivityCategory) -> ShieldConfiguration {
         Self.makeConfiguration(Self.textAndRecord(bundleIdentifier: nil,
                                                   targets: [webDomain.token.map { ShieldTargetKey.make("web", $0) }],
-                                                  categoryTargets: [category.token.map { ShieldTargetKey.make("category", $0) }],
-                                                  conservative: true))
+                                                  categoryTargets: [category.token.map { ShieldTargetKey.make("category", $0) }]))
     }
 
     /// U105, Codex's first finding: resolve the cause **once**, record it against **this shield's** targets, and render
@@ -56,8 +54,7 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
     ///
     /// An app configured through a category is filed under both tokens because iOS may raise the tap as either.
     private static func textAndRecord(bundleIdentifier: String?, targets: [String?],
-                                      categoryTargets: [String?] = [],
-                                      conservative: Bool = false) -> ShieldText {
+                                      categoryTargets: [String?] = []) -> ShieldText {
         DailyLimitRequestStore.clearIfStale()
         let resetsAt = dailyLimitResetsAt()
         let sent = resetsAt.flatMap {
@@ -68,10 +65,12 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
         let resolved = ShieldText.resolve(bundleIdentifier: bundleIdentifier,
                                           dailyLimitResetsAt: resetsAt,
                                           requestSentResetsAt: sent)
-        // Codex's readback, case 1 (second round): a category can be raised for any item in it, so a category
-        // configuration must not *show* "Ask for more time" while its tap sends an access request. Display and
-        // action use one conservative situation, never two answers.
-        let situation: ShieldText.Situation = (conservative || !categoryTargets.isEmpty) ? .window(nil) : resolved
+        // Codex's readback, round 3: the category overload is also how a category-wide daily shield is configured
+        // (DailyScreenTime.swift:251–259), so forcing every category configuration to the access situation removed
+        // the time-request action from the normal daily shield and dropped the Bedtime/routine line. The situation
+        // resolved here is used for the text *and* recorded for every target of this shield, so what it says and
+        // what its tap does still come from one answer.
+        let situation = resolved
         for target in targets.compactMap({ $0 }) + categoryTargets.compactMap({ $0 }) {
             ShieldCauseStore.record(situation, for: [target])
         }

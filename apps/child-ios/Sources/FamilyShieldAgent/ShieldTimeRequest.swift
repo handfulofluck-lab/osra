@@ -16,12 +16,18 @@ public enum ShieldTimeRequest {
                             childId: String? = nil,
                             deviceId: String? = nil,
                             currentPairing: (() -> (childId: String?, deviceId: String?))? = nil,
+                            currentGeneration: (() -> Int)? = nil,
                             ask: (@escaping (Bool) -> Void) -> Void,
                             record: @escaping (Date, String?, String?) -> Void = {
                                 DailyLimitRequestStore.record(resetsAt: $0, childId: $1, deviceId: $2)
                             }) {
+        // The lifecycle that allowed the ask is captured now: a consent reset or unpair bumps the generation and
+        // any answer that arrives afterwards belongs to a state that no longer exists.
+        let generationAtSend = (currentGeneration ?? { DailyLimitRequestStore.generation })()
         ask { accepted in
             guard accepted else { return }
+            let generationNow = (currentGeneration ?? { DailyLimitRequestStore.generation })()
+            guard generationNow == generationAtSend else { return }
             // Codex's readback, case 4: a deferred answer must not write over a newer pairing. Two guards, because
             // re-pairing to a new phone keeps the child id: the pairing captured at send time is compared with the
             // one that is current *now*, and a mismatch means this answer is stale and is dropped, not recorded.

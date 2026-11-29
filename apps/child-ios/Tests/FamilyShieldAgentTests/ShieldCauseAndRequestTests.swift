@@ -99,20 +99,40 @@ final class ShieldCauseAndRequestTests: XCTestCase {
                      "the shared category entry never says 'daily limit'")
     }
 
-    /// Mutant B found this gap: dropping the production write leaves the store-level row green, because the write
-    /// site is inside `#if os(iOS)` and the macOS suite never compiles it. This row reads the source instead —
-    /// the same technique the Android wiring tests use — so the wiring itself is pinned.
-    func testTheCategoryKeyIsWrittenAsNoDailyLimitInTheSource() throws {
+    /// Round 3: the category overload is also how a category-wide daily shield is configured, so the situation is
+    /// resolved once and used for the text **and** for every target of that shield. This row pins that shape, and
+    /// the two rows below tie the copy to the action so the two cannot drift apart again.
+    func testOneSituationDrivesBothTheTextAndTheRecordedCause() throws {
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/FamilyShieldAgent/ShieldConfiguration.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
-        XCTAssertTrue(text.contains("conservative: true"),
-                      "a category configuration must ask textAndRecord for the conservative situation")
-        XCTAssertTrue(text.contains("let situation: ShieldText.Situation = (conservative || !categoryTargets.isEmpty) ? .window(nil) : resolved"),
-                      "display and action must come from one conservative situation, not two answers")
-        XCTAssertTrue(text.contains("categoryTargets: [category.token.map"),
-                      "and the category target must actually be passed in")
+        XCTAssertTrue(text.contains("let situation = resolved"),
+                      "the resolved situation is used for the text and the cause, never a second answer")
+        XCTAssertFalse(text.contains("conservative"),
+                      "no blanket override: it stripped the daily shield's time request and the window line")
+        XCTAssertTrue(text.contains("ShieldCauseStore.record(situation, for: [target])"),
+                      "every target of this shield is filed with the same cause the text shows")
+    }
+
+    func testTheDailyLimitCopyAndItsActionAgree() {
+        let text = ShieldText.make(situation: .dailyLimit(resetsAt: day), language: "en")
+        let table = ShieldText.make(situation: .window(nil), language: "en")
+        XCTAssertNotEqual(text.primaryButton, table.primaryButton,
+                          "the daily limit offers a different button from a plain block")
+        XCTAssertNotNil(ShieldCauseStore.timeRequestResetsAt(for: recordAndRead(.dailyLimit(resetsAt: day))),
+                        "and its tap is the time request, matching what the button says")
+    }
+
+    func testAWindowCopyAndItsActionAgree() {
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: recordAndRead(.window(.bedtime(endsAt: "07:00")))),
+                     "a Bedtime shield asks for access, as its copy says")
+    }
+
+    private func recordAndRead(_ situation: ShieldText.Situation) -> String {
+        let target = ShieldTargetKey.make("app", UUID().uuidString)
+        ShieldCauseStore.record(situation, for: [target])
+        return target
     }
 
     func testTheRequestKeyNamesItsOwnWindow() {
@@ -249,6 +269,28 @@ final class ShieldCauseAndRequestTests: XCTestCase {
         XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "a new pairing must not inherit the confirmation")
         XCTAssertNil(ShieldCauseStore.cause(for: ShieldTargetKey.make("app", "A")),
                      "nor the cause of a shield drawn for the previous child")
+    }
+
+    func testAConsentResetInvalidatesADeferredAnswer() {
+        // Round 3, case 2: pairing identity can stay the same across a consent reset, so the deferred answer must
+        // also respect the lifecycle that allowed it.
+        var deferred: ((Bool) -> Void)?
+        // The pairing stays identical across the reset on purpose: the generation is the only thing that changes,
+        // so this row cannot pass for the pairing guard's reason.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-a",
+                               currentPairing: { ("child-a", "device-a") },
+                               ask: { completion in deferred = completion })
+        DailyLimitRequestStore.clear()      // the reset/consent cleanup that invalidates pending state
+        deferred?(true)                     // the network's answer arrives afterwards
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "an answer from an invalidated state writes nothing")
+
+        // Control: with no reset in between, the same path does record.
+        var later: ((Bool) -> Void)?
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-a",
+                               currentPairing: { ("child-a", "device-a") },
+                               ask: { completion in later = completion })
+        later?(true)
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(), day)
     }
 
     func testTheConfirmationStopsApplyingWhenItsOwnResetPasses() {

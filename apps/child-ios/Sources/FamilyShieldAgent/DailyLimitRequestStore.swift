@@ -9,6 +9,7 @@ public enum DailyLimitRequestStore {
     private static let key = "u105.dailyLimitRequestResetsAt"
     private static let childKey = "u105.dailyLimitRequestChildId"
     private static let deviceKey = "u105.dailyLimitRequestDeviceId"
+    private static let generationKey = "u105.dailyLimitRequestGeneration"
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
@@ -35,6 +36,12 @@ public enum DailyLimitRequestStore {
 
     public static func recordedDeviceId() -> String? {
         defaults?.string(forKey: deviceKey)
+    }
+
+    /// Bumped whenever the pending state is invalidated (unpair, consent reset). A deferred answer that was sent
+    /// under an older generation must not confirm anything — Codex's readback, round 3, case 2.
+    public static var generation: Int {
+        defaults?.integer(forKey: generationKey) ?? 0
     }
 
     /// The reset instant a recorded ask belongs to, if any.
@@ -64,6 +71,7 @@ public enum DailyLimitRequestStore {
 
     /// Forget the record entirely. Used by tests and by a device that is unpaired.
     public static func clear() {
+        defaults?.set(generation + 1, forKey: generationKey)
         defaults?.removeObject(forKey: key)
         defaults?.removeObject(forKey: childKey)
         defaults?.removeObject(forKey: deviceKey)
