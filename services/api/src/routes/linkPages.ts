@@ -140,9 +140,9 @@ const inviteVerifyEmailFirstPage = () =>
     h("Confirm your email first") +
       p("To join this family, first confirm your own email address. Open the email we sent you and tap its confirmation link, then open this invitation again.") +
       p("Can't find it? In the OSRA app, tap “Send a new link”."),
-    h("أكّد بريدك الإلكتروني أولًا") +
+    h("تأكيد بريدك الإلكتروني أولًا") +
       p("للانضمام إلى هذه العائلة، أكّد أولًا عنوان بريدك الإلكتروني. افتح الرسالة التي أرسلناها إليك واضغط على رابط التأكيد فيها، ثم افتح هذه الدعوة مرة أخرى.") +
-      p("لم تجدها؟ في تطبيق أسرة، اضغط «أرسل رابطًا جديدًا»."),
+      p("لم تجدها؟ في تطبيق أسرة، اضغط «إرسال رابط جديد»."),
   );
 
 // --- MFA reset (ADR-0031): the mailbox step and the cancel link --------------------------------------
