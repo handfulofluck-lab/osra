@@ -43,7 +43,7 @@ class SocialCapture @Inject constructor(
             )
         },
         pairingGeneration = settings::pairingGenerationSync,
-        elapsedRealtime = System::elapsedRealtime,
+        elapsedRealtime = android.os.SystemClock::elapsedRealtime,
     )
 
     init {
@@ -69,7 +69,7 @@ class SocialCapture @Inject constructor(
         }
     }
 
-    fun setStagedChatLineSink(sink: StagedChatLineSink) {
+    internal fun setStagedChatLineSink(sink: StagedChatLineSink) {
         staged.setSink(sink)
     }
 

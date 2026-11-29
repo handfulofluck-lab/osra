@@ -1,7 +1,7 @@
 package com.familyshield.agent.social
 
 /** Recognised WhatsApp conversation rows and bounded occurrence tracking for visible bubbles. */
-object ConversationCapturePolicy {
+internal object ConversationCapturePolicy {
     const val MAX_MESSAGES_PER_EVENT: Int = 20
     private const val MAX_OCCURRENCE_SIGNATURES: Int = 128
 
