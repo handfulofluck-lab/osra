@@ -1053,6 +1053,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> = { ...initial };
       prismaMock.socialEventFeedback.findUnique.mockResolvedValue(initial);
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes('FOR UPDATE')) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row.verdict === verdict) return [];
         row = { ...row, verdict, lastChangedAt: values[7], changeCount: Number(row.changeCount) + 1 };
@@ -1087,6 +1089,8 @@ describe("social routes", () => {
       let row: Record<string, unknown> | null = null;
       prismaMock.socialEventFeedback.findUnique.mockImplementation(async () => row);
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        const query = String(values[0]);
+        if (query.includes('"Parent"') && query.includes('FOR UPDATE')) return [{ id: values[1] }];
         const verdict = values[4] as string;
         if (row?.verdict === verdict) return [];
         row = row
@@ -1151,6 +1155,7 @@ describe("social routes", () => {
       prismaMock.socialEventFeedback.findUniqueOrThrow.mockImplementation(async ({ where }: { where: { socialEventId_parentId: { parentId: string } } }) => find(where.socialEventId_parentId.parentId));
       prismaMock.socialEventFeedback.findFirst.mockImplementation(async () => latest());
       prismaMock.$queryRaw.mockImplementation(async (...values: unknown[]) => {
+        if (String(values[0]).includes('"Parent"') && String(values[0]).includes('FOR UPDATE')) return [{ id: values[1] }];
         const parentId = values[3] as string;
         const verdict = values[4] as string;
         const previous = find(parentId);
