@@ -340,6 +340,10 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('onboardingChildName')), 'Alex');
     await tester.enterText(find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+    // F2 (#1305): the guardian checkbox is the attestation; the wizard cannot post without it.
+    await tester.ensureVisible(find.byType(CheckboxListTile).first);
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pumpAndSettle();
     final add = find.byKey(const ValueKey('onboardingAddChild'));
     // #874: the question now sits above each dropdown and wraps, so on a 320 px screen the button is
     // below the built range; scroll to it as prb_layout_matrix_test.dart already does.
@@ -436,6 +440,9 @@ void main() {
 
       await tester.enterText(find.byKey(const ValueKey('onboardingChildName')), 'Alex');
       await tester.enterText(find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      await tester.ensureVisible(find.byType(CheckboxListTile).first);
+      await tester.tap(find.byType(CheckboxListTile).first);
+      await tester.pumpAndSettle();
       final add = find.byKey(const ValueKey('onboardingAddChild'));
       // #874: the question now sits above each dropdown and wraps, so on a 320 px screen the button is
     // below the built range; scroll to it as prb_layout_matrix_test.dart already does.
@@ -453,6 +460,56 @@ void main() {
 
       expect(find.textContaining('needs parental consent'), findsOneWidget);
       expect(currentPath(), '/setup/child');
+    });
+
+    testWidgets('the wizard attests with the guardian checkbox and sends no method picker',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+      });
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      Map<String, dynamic>? sent;
+      final routes = onboardingRoutes(
+        children: [],
+        devices: [],
+        addChild: (req) {
+          sent = Map<String, dynamic>.from(req.body);
+          return {
+            'child': childJson('child-new', 'Alex'),
+            'consent': {'id': 'consent-1'},
+          };
+        },
+      );
+      final api = FakeApiClient(routes);
+      await pumpApp(tester, api);
+      await tester.pumpAndSettle();
+
+      // Ahmed's #1318 review: a picker that can name a check that never ran (#1291) must not exist.
+      expect(find.byKey(const ValueKey('onboardingConsentMethod')), findsNothing,
+          reason: 'the verification-method picker belongs to the re-grant dialog, not to adding a child');
+
+      await tester.enterText(find.byKey(const ValueKey('onboardingChildName')), 'Alex');
+      await tester.enterText(find.byKey(const ValueKey('onboardingBirthYear')), '2014');
+      final add = find.byKey(const ValueKey('onboardingAddChild'));
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+
+      // Unticked: the tap must not create a child and must say what is missing.
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(sent, isNull, reason: "no consent record may be written without the guardian's word");
+      expect(find.byKey(const ValueKey('onboardingConsentError')), findsOneWidget);
+
+      await tester.tap(find.byType(CheckboxListTile).first);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await flush(tester);
+
+      expect(sent, isNotNull);
+      expect(sent!['consent'], {'method': 'checkbox_attestation', 'jurisdiction': 'US'},
+          reason: 'the attestation is the checkbox itself (#1291)');
+      await flush(tester);
     });
 
     testWidgets('an expired pairing code disables Continue and offers a new code', (tester) async {
