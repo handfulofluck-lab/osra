@@ -206,11 +206,15 @@ export async function rulesRoutes(app: FastifyInstance) {
     if (overlap) return reply.code(400).send(overlap);
     const { childId } = req.params as { childId: string };
     // Issue #475: the bump is part of the write statement, so a saved ruleset and its version cannot
-    // disagree even if two parents write at once.
-    const row = await prisma.ruleSet.upsert({
-      where: { childId },
-      create: toRow(parsed.data, childId),
-      update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
+    // disagree even if two parents write at once. Lock the Child row so social-monitoring opt-outs
+    // serialize with child-scoped context writes inside the same transaction boundary.
+    const row = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
+      return tx.ruleSet.upsert({
+        where: { childId },
+        create: toRow(parsed.data, childId),
+        update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
+      });
     });
     const api = toApiRuleSet(row as unknown as Record<string, unknown>);
     await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
@@ -223,41 +227,48 @@ export async function rulesRoutes(app: FastifyInstance) {
     const { childId } = req.params as { childId: string };
     const parsed = RuleSetPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const existing = await prisma.ruleSet.findUnique({ where: { childId } });
-    const current = existing
-      ? toApiRuleSet(existing as unknown as Record<string, unknown>)
-      : ({ childId, ...DEFAULT_RULESET } as Record<string, unknown>);
-    const patch = parsed.data as Record<string, unknown>;
-    const merged = {
-      screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
-      webFilter: { ...(current.webFilter as object), ...(patch.webFilter as object) },
-      appRules: patch.appRules ?? current.appRules,
-      routines: patch.routines ?? current.routines,
-      appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
-      alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
-      socialMonitoring: patch.socialMonitoring ?? current.socialMonitoring,
-      contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
-    };
-    const validated = RuleSetInputSchema.safeParse({ ...merged, allowOverlap: patch.allowOverlap });
-    if (!validated.success) return reply.code(400).send({ error: validated.error.flatten() });
-    // allowOverlap is an input-only flag (not persisted), so re-checking overlap on every
-    // patch would reject unrelated updates to a ruleset created with allowOverlap: true.
-    // Only validate when the patch actually changes a bedtime/school window.
-    const sp = parsed.data.screenTime;
-    const windowsTouched =
-      sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined;
-    if (windowsTouched) {
-      const overlap = overlapError(validated.data);
-      if (overlap) return reply.code(400).send(overlap);
-    }
-    const row = await prisma.ruleSet.upsert({
-      where: { childId },
-      create: toRow(validated.data, childId),
-      update: { ...toRow(validated.data, childId), rulesVersion: { increment: 1 } },
+    const outcome = await prisma.$transaction(async (tx) => {
+      // Serialize ruleset updates (including social-monitoring app opt-outs) with child-scoped
+      // collection writes on the same Child row lock.
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${childId} FOR UPDATE`;
+      const existing = await tx.ruleSet.findUnique({ where: { childId } });
+      const current = existing
+        ? toApiRuleSet(existing as unknown as Record<string, unknown>)
+        : ({ childId, ...DEFAULT_RULESET } as Record<string, unknown>);
+      const patch = parsed.data as Record<string, unknown>;
+      const merged = {
+        screenTime: { ...(current.screenTime as object), ...(patch.screenTime as object) },
+        webFilter: { ...(current.webFilter as object), ...(patch.webFilter as object) },
+        appRules: patch.appRules ?? current.appRules,
+        routines: patch.routines ?? current.routines,
+        appGroupRules: patch.appGroupRules ?? current.appGroupRules ?? [],
+        alwaysAllowedApps: patch.alwaysAllowedApps ?? current.alwaysAllowedApps ?? [],
+        socialMonitoring: patch.socialMonitoring ?? current.socialMonitoring,
+        contactAllowlist: patch.contactAllowlist ?? current.contactAllowlist,
+      };
+      const validated = RuleSetInputSchema.safeParse({ ...merged, allowOverlap: patch.allowOverlap });
+      if (!validated.success) return { ok: false as const, status: 400 as const, body: { error: validated.error.flatten() } };
+      // allowOverlap is an input-only flag (not persisted), so re-checking overlap on every
+      // patch would reject unrelated updates to a ruleset created with allowOverlap: true.
+      // Only validate when the patch actually changes a bedtime/school window.
+      const sp = parsed.data.screenTime;
+      const windowsTouched =
+        sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined;
+      if (windowsTouched) {
+        const overlap = overlapError(validated.data);
+        if (overlap) return { ok: false as const, status: 400 as const, body: overlap };
+      }
+      const row = await tx.ruleSet.upsert({
+        where: { childId },
+        create: toRow(validated.data, childId),
+        update: { ...toRow(validated.data, childId), rulesVersion: { increment: 1 } },
+      });
+      return { ok: true as const, row };
     });
-    const api = toApiRuleSet(row as unknown as Record<string, unknown>);
+    if (!outcome.ok) return reply.code(outcome.status).send(outcome.body);
+    const api = toApiRuleSet(outcome.row as unknown as Record<string, unknown>);
     await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
-    await notifyDevices(childId, await actingAdultName(req), (row as { rulesVersion?: unknown }).rulesVersion);
+    await notifyDevices(childId, await actingAdultName(req), (outcome.row as { rulesVersion?: unknown }).rulesVersion);
     return api;
   });
 }

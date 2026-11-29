@@ -333,7 +333,9 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     });
     expect(res.statusCode).toBe(200);
     // Ordinary feedback row is NOT rewritten and changeCount stays unchanged (0).
-    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(
+      prismaMock.$queryRaw.mock.calls.filter(([query]) => String(query).includes("SocialEventFeedback")),
+    ).toHaveLength(0);
     expect(res.json().feedback.changeCount).toBe(0);
     // Encrypted training sample IS created on consent-after-vote recovery.
     expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
@@ -457,7 +459,9 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
     });
     expect(retryRes.statusCode).toBe(200);
     // Ordinary feedback row is NOT rewritten and changeCount stays 1.
-    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(
+      prismaMock.$queryRaw.mock.calls.filter(([query]) => String(query).includes("SocialEventFeedback")),
+    ).toHaveLength(0);
     expect(retryRes.json().feedback.changeCount).toBe(1);
     // Training row IS updated to B and stale exportedBatchId IS cleared to null.
     expect(prismaMock.trainingFeedbackSample.upsert).toHaveBeenCalledTimes(1);
@@ -482,7 +486,9 @@ describe("vote capture & sync with encrypted message (#1305 item 8)", () => {
       payload: { verdict: "not_concerning" },
     });
     expect(reconfirmRes.statusCode).toBe(200);
-    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
+    expect(
+      prismaMock.$queryRaw.mock.calls.filter(([query]) => String(query).includes("SocialEventFeedback")),
+    ).toHaveLength(0);
     expect(reconfirmRes.json().feedback.changeCount).toBe(1);
     expect(prismaMock.trainingFeedbackSample.upsert.mock.calls[0][0].update).not.toHaveProperty("exportedBatchId");
     expect(persistedSample.exportedBatchId).toBe("batch-2026-11");
@@ -821,6 +827,110 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     // Ordinary vote MUST still exist because the paired training delete failed.
     expect(committedVotes).toHaveLength(1);
     expect(committedVotes[0].id).toBe("fb-1");
+  });
+
+  it("does not insert a training sample when consent withdrawal interleaves before the upsert", async () => {
+    // Mutant: leave the eligibility read outside the sample write without a serialization/retry guard.
+    let consentGranted = true;
+    let inserted = false;
+    let releaseRead: (() => void) | undefined;
+    let markRead: (() => void) | undefined;
+    const readStarted = new Promise<void>((resolve) => { markRead = resolve; });
+    const readGate = new Promise<void>((resolve) => { releaseRead = resolve; });
+
+    prismaMock.parentConsentEvent.findMany.mockImplementation(async () => [{
+      purpose: TRAINING_CONSENT_PURPOSE,
+      action: consentGranted ? "granted" : "withdrawn",
+      textVersion: "signup-v1",
+      createdAt: new Date(),
+    }]);
+    prismaMock.consentRecord.findFirst.mockImplementation(async () => {
+      markRead!();
+      await readGate;
+      return {
+        id: "cr-race",
+        childId: "child-1",
+        parentId: "parent-1",
+        method: "checkbox_attestation",
+        jurisdiction: "UAE",
+        grantedAt: new Date(),
+        expiresAt: null,
+        revokedAt: null,
+        thirdPartySharing: false,
+      };
+    });
+    prismaMock.trainingFeedbackSample.findUnique.mockResolvedValue(null);
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(prismaMock));
+    prismaMock.trainingFeedbackSample.upsert.mockImplementation(async () => {
+      inserted = true;
+      return { id: "sample-race" };
+    });
+
+    const pending = syncTrainingFeedbackSample({
+      socialEventId: "event-race",
+      parentId: "parent-1",
+      childId: "child-1",
+      familyId: "fam-1",
+      verdict: "concerning",
+      previewCipher: encryptSnippet("race-sensitive message"),
+      app: "com.whatsapp",
+      concernTypes: ["cyberbullying"],
+      modelVersion: "v9b",
+      lang: "en",
+      topCategory: "cyberbullying",
+      topScore: 0.9,
+      cutoff: 0.5,
+      path: "own",
+      severity: "high",
+      childBirthYear: 2010,
+      familyRegion: "UAE",
+    });
+    await readStarted;
+    consentGranted = false;
+    releaseRead!();
+    await pending;
+    expect(inserted).toBe(false);
+  });
+
+  it("allows ai_improvement withdrawal while the feature is off and purges training samples", async () => {
+    // Mutant: reject withdrawal while CONSENT_AI_IMPROVEMENT_VISIBLE=false.
+    const app = await buildApp(meRoutes, "/v1/me");
+    const token = app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent" });
+    const committedEvents: Array<{ action: string; textVersion: string; locale: string }> = [];
+    prismaMock.parentConsentEvent.findFirst.mockImplementation(async () => {
+      const newest = committedEvents.at(-1);
+      return newest ?? null;
+    });
+    prismaMock.parentConsentEvent.create.mockImplementation(async ({ data }: { data: { action: string; textVersion: string; locale: string } }) => {
+      committedEvents.push(data);
+      return data;
+    });
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(prismaMock));
+    prismaMock.trainingFeedbackSample.deleteMany.mockResolvedValue({ count: 1 });
+
+    try {
+      vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
+      const granted = await app.inject({
+        method: "PUT",
+        url: "/v1/me/consents/ai_improvement",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { granted: true, textVersion: "signup-v1", locale: "en" },
+      });
+      expect(granted.statusCode).toBe(201);
+
+      vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
+      const withdrawn = await app.inject({
+        method: "PUT",
+        url: "/v1/me/consents/ai_improvement",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { granted: false, textVersion: "signup-v1", locale: "en" },
+      });
+      expect(withdrawn.statusCode).toBe(201);
+      expect(committedEvents.map((event) => event.action)).toEqual(["granted", "withdrawn"]);
+      expect(prismaMock.trainingFeedbackSample.deleteMany).toHaveBeenCalledWith({ where: { parentId: "parent-1" } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("rolls back withdrawn consent event if training sample purge fails on PUT /v1/me/consents/ai_improvement", async () => {

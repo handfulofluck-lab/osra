@@ -1,0 +1,470 @@
+import { randomUUID } from "node:crypto";
+import { prisma } from "../db.js";
+import { getRedis } from "../redis.js";
+import { readAlertLocation } from "./alertLocation.js";
+import { appPublicUrl, getEmailSender } from "./email/index.js";
+import { sosAlertEmail } from "./email/templates.js";
+import { getSmsSender, normalizeE164Phone, type SmsResult } from "./sms/index.js";
+
+/**
+ * Multi-channel SOS delivery & persistent push metadata (#1305 Item 10 server).
+ *
+ * Every new (non-deduplicated, non-held) SOS alert:
+ * 1. Stamps an opaque server-issued v4 UUID (`sosDeliveryId`) + sequence (`sosDeliverySeq`)
+ *    into `alert.metadata` so push payloads stay 100% content-free (#410) while carrying
+ *    an opaque marker (`s: "1"`) and unique APNs collapse id per reminder until dismissed.
+ * 2. Sends an urgent bilingual SOS email to every eligible parent (`owner`, `co-parent`,
+ *    or `guardian` with `alerts`), omitting location coordinates for any guardian lacking
+ *    `location` permission (ADR-0014 amendment, decision 3).
+ * 3. Sends a transactional guardian SOS SMS via the shared `SmsSender` seam to every
+ *    eligible parent with a verified E.164 phone number, bounded by a per-family hourly
+ *    Redis cap to prevent SMS pumping.
+ */
+
+export const SOS_RESERVED_METADATA_FIELDS = [
+  "sosDeliveryId",
+  "sosDeliverySeq",
+  "sosLastRemindedAt",
+  "sosRemindedCount",
+] as const;
+
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DEFAULT_SOS_SMS_HOURLY_CAP = 10;
+const MIN_SOS_SMS_HOURLY_CAP = 1;
+const MAX_SOS_SMS_HOURLY_CAP = 50;
+const SMS_CAP_WINDOW_SECONDS = 3600;
+const MAX_SMS_CHILD_NAME = 40;
+
+export interface SosAlertLike {
+  id: string;
+  childId: string;
+  category: string;
+  createdAt?: Date | string;
+  metadata?: unknown;
+}
+
+export interface SosRecipientParent {
+  id: string;
+  email: string;
+  role: string;
+  permissions: string[];
+  /** Optional verified phone fields (populated once Item 13 adds them to Parent, or via resolver). */
+  phoneNumber?: string | null;
+  phoneVerifiedAt?: Date | string | null;
+}
+
+export type SosPhoneResolver = (parent: SosRecipientParent) => Promise<string | null> | string | null;
+
+export interface SosOutOfBandOutcome {
+  eligibleParents: number;
+  emailSent: number;
+  emailFailed: number;
+  smsAccepted: number;
+  smsDisabled: number;
+  smsTemporarilyFailed: number;
+  smsPermanentlyFailed: number;
+  smsRateLimited: number;
+  smsSkippedNoPhone: number;
+  smsDeduplicated: number;
+}
+
+function defaultPhoneResolver(parent: SosRecipientParent): string | null {
+  if (!parent.phoneVerifiedAt) return null;
+  return normalizeE164Phone(parent.phoneNumber);
+}
+
+let phoneResolver: SosPhoneResolver = defaultPhoneResolver;
+
+export function setSosPhoneResolver(resolver: SosPhoneResolver | null): void {
+  phoneResolver = resolver ?? defaultPhoneResolver;
+}
+
+export function sosSmsHourlyCap(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.SOS_SMS_HOURLY_CAP_PER_FAMILY);
+  if (!Number.isFinite(raw)) return DEFAULT_SOS_SMS_HOURLY_CAP;
+  return Math.max(MIN_SOS_SMS_HOURLY_CAP, Math.min(MAX_SOS_SMS_HOURLY_CAP, Math.floor(raw)));
+}
+
+export function stripReservedSosMetadata(
+  metadata: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!metadata) return metadata;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(metadata)) {
+    if (!(SOS_RESERVED_METADATA_FIELDS as readonly string[]).includes(k)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+/** Stamps initial server-owned SOS delivery fields onto a new SOS alert's metadata. */
+export function initialSosMetadata(
+  metadata: Record<string, unknown> | undefined,
+  nowIso: string = new Date().toISOString(),
+  deliveryId: string = randomUUID(),
+): Record<string, unknown> {
+  return {
+    ...(stripReservedSosMetadata(metadata) ?? {}),
+    sosDeliveryId: deliveryId,
+    sosDeliverySeq: 1,
+    sosLastRemindedAt: nowIso,
+    sosRemindedCount: 0,
+  };
+}
+
+/** Parses server-stamped SOS delivery metadata, returning null if absent or malformed. */
+export function readSosDeliveryMetadata(metadata: unknown): {
+  deliveryId: string;
+  seq: number;
+  lastRemindedAt: string | null;
+  remindedCount: number;
+} | null {
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
+  const raw = metadata as Record<string, unknown>;
+  const deliveryId = raw.sosDeliveryId;
+  const seq = raw.sosDeliverySeq;
+  if (typeof deliveryId !== "string" || deliveryId.length !== 36 || !UUID_V4_RE.test(deliveryId)) return null;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return null;
+  const lastRemindedAt = typeof raw.sosLastRemindedAt === "string" ? raw.sosLastRemindedAt : null;
+  const remindedCount =
+    typeof raw.sosRemindedCount === "number" && Number.isSafeInteger(raw.sosRemindedCount) && raw.sosRemindedCount >= 0
+      ? raw.sosRemindedCount
+      : seq - 1;
+  return { deliveryId, seq, lastRemindedAt, remindedCount };
+}
+
+/** Advances SOS delivery metadata with a fresh opaque v4 UUID for the next unacknowledged reminder push. */
+export function nextSosReminderMetadata(
+  metadata: unknown,
+  nowIso: string = new Date().toISOString(),
+  deliveryId: string = randomUUID(),
+): Record<string, unknown> {
+  const base =
+    typeof metadata === "object" && metadata !== null && !Array.isArray(metadata)
+      ? (metadata as Record<string, unknown>)
+      : {};
+  const current = readSosDeliveryMetadata(base);
+  const nextSeq = (current?.seq ?? 1) + 1;
+  const nextRemindedCount = (current?.remindedCount ?? 0) + 1;
+  return {
+    ...base,
+    sosDeliveryId: deliveryId,
+    sosDeliverySeq: nextSeq,
+    sosLastRemindedAt: nowIso,
+    sosRemindedCount: nextRemindedCount,
+  };
+}
+
+function clipChildName(name: string | undefined): string | null {
+  const trimmed = (name ?? "").trim();
+  if (!trimmed) return null;
+  const pts = Array.from(trimmed);
+  return pts.length > MAX_SMS_CHILD_NAME ? pts.slice(0, MAX_SMS_CHILD_NAME).join("") : pts.join("");
+}
+
+/** Concise transactional guardian SOS SMS body (bilingual on separate lines, map URL only when permitted). */
+export function buildSosSmsBody(opts: {
+  childName?: string;
+  location?: { lat: number; lng: number } | null;
+}): string {
+  const clipped = clipChildName(opts.childName);
+  const nameEn = clipped ?? "Your child";
+  const nameAr = clipped ? `\u2068${clipped}\u2069` : "طفلك";
+  const mapUrl = opts.location
+    ? `https://maps.google.com/?q=${opts.location.lat.toFixed(5)},${opts.location.lng.toFixed(5)}`
+    : null;
+  const locEn = mapUrl ? ` Location: ${mapUrl}` : "";
+  const locAr = mapUrl ? ` الموقع: ${mapUrl}` : "";
+  const en = `OSRA SOS: ${nameEn} needs help.${locEn} Open OSRA now.`;
+  const ar = `استغاثة من تطبيق أسرة: ضغط ${nameAr} على زر الاستغاثة.${locAr} افتح تطبيق أسرة الآن.`;
+  return `${en}\n${ar}`;
+}
+
+function canRecipientSeeLocation(parent: Pick<SosRecipientParent, "role" | "permissions">): boolean {
+  return parent.role !== "guardian" || parent.permissions.includes("location");
+}
+
+const SMS_IDEMPOTENCY_TTL_SECONDS = 24 * 3600;
+export const FALLBACK_MAX_ENTRIES = 1000;
+
+/**
+ * In-process bounded fallback when Redis is transiently unavailable:
+ * - Preserves per-replica hourly SMS spend cap (`SOS_SMS_HOURLY_CAP_PER_FAMILY`) and single-shot
+ *   `(alertId, parentId)` deduplication so a Redis outage cannot open unbounded SMS pumping.
+ * - For a steady set of `N` API replicas with retained in-process buckets, worst-case aggregate
+ *   fleet spend during a Redis outage is bounded by `N x SOS_SMS_HOURLY_CAP_PER_FAMILY` per family
+ *   per hour. Task restarts reset local in-process maps; the AWS SNS account/provider spend limit
+ *   (with `DisabledSmsSender` currently keeping provider sends off) remains the outer hard bound.
+ * - Capacity pressure NEVER clears unexpired entries: at `FALLBACK_MAX_ENTRIES`, only expired
+ *   entries are pruned first; if all `FALLBACK_MAX_ENTRIES` entries remain unexpired, new families
+ *   or alert keys fail closed (`return false`) rather than evicting or wiping active caps/dedupe.
+ * - Reminder sweeps (`jobs/sosReminder.ts`) fail closed when Redis is unavailable so multiple
+ *   replicas never amplify reminder pushes during a Redis outage.
+ * - When `SmsSender` returns `temporarily_failed` (or throws), the SOS alert row, push, and email
+ *   are already dispatched; SMS is single-shot (no automatic retry loop), and `outcome.smsAccepted`
+ *   stays 0 while `outcome.smsTemporarilyFailed` increments so dispatched SOS vs provider-accepted
+ *   SMS are always distinguishable.
+ */
+const fallbackHourlyBuckets = new Map<string, { windowStartMs: number; count: number }>();
+const fallbackSmsSentKeys = new Map<string, number>();
+
+export function resetSosDeliveryFallbackState(): void {
+  fallbackHourlyBuckets.clear();
+  fallbackSmsSentKeys.clear();
+}
+
+function pruneExpiredFallbackHourlyBuckets(nowMs: number, windowMs: number): void {
+  for (const [k, v] of fallbackHourlyBuckets) {
+    if (nowMs - v.windowStartMs >= windowMs) {
+      fallbackHourlyBuckets.delete(k);
+    }
+  }
+}
+
+function pruneExpiredFallbackSmsSentKeys(nowMs: number): void {
+  for (const [k, expiresAtMs] of fallbackSmsSentKeys) {
+    if (expiresAtMs <= nowMs) {
+      fallbackSmsSentKeys.delete(k);
+    }
+  }
+}
+
+function consumeFallbackSmsBudget(familyId: string, cap: number, nowMs: number = Date.now()): boolean {
+  const windowMs = SMS_CAP_WINDOW_SECONDS * 1000;
+  const existing = fallbackHourlyBuckets.get(familyId);
+  if (existing) {
+    if (nowMs - existing.windowStartMs >= windowMs) {
+      fallbackHourlyBuckets.set(familyId, { windowStartMs: nowMs, count: 1 });
+      return 1 <= cap;
+    }
+    existing.count += 1;
+    return existing.count <= cap;
+  }
+  if (fallbackHourlyBuckets.size >= FALLBACK_MAX_ENTRIES) {
+    pruneExpiredFallbackHourlyBuckets(nowMs, windowMs);
+    if (fallbackHourlyBuckets.size >= FALLBACK_MAX_ENTRIES) {
+      // Hard bound: never wipe unexpired buckets; fail closed when the fallback table is saturated.
+      return false;
+    }
+  }
+  fallbackHourlyBuckets.set(familyId, { windowStartMs: nowMs, count: 1 });
+  return 1 <= cap;
+}
+
+function claimFallbackSmsIdempotency(alertId: string, parentId: string, nowMs: number = Date.now()): boolean {
+  const key = `${alertId}:${parentId}`;
+  const ttlMs = SMS_IDEMPOTENCY_TTL_SECONDS * 1000;
+  const existingExpiry = fallbackSmsSentKeys.get(key);
+  if (existingExpiry !== undefined) {
+    if (existingExpiry > nowMs) return false;
+    fallbackSmsSentKeys.set(key, nowMs + ttlMs);
+    return true;
+  }
+  if (fallbackSmsSentKeys.size >= FALLBACK_MAX_ENTRIES) {
+    pruneExpiredFallbackSmsSentKeys(nowMs);
+    if (fallbackSmsSentKeys.size >= FALLBACK_MAX_ENTRIES) {
+      // Hard bound: never wipe unexpired dedupe keys; fail closed when the fallback table is saturated.
+      return false;
+    }
+  }
+  fallbackSmsSentKeys.set(key, nowMs + ttlMs);
+  return true;
+}
+
+async function consumeSosSmsBudget(familyId: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const cap = sosSmsHourlyCap(env);
+  try {
+    const redis = getRedis();
+    const key = `sos:sms:hour:${familyId}`;
+    const count = await redis.incr(key);
+    if (count === 1) {
+      await redis.expire(key, SMS_CAP_WINDOW_SECONDS);
+    }
+    return count <= cap;
+  } catch {
+    return consumeFallbackSmsBudget(familyId, cap);
+  }
+}
+
+async function claimSosSmsIdempotency(alertId: string, parentId: string): Promise<boolean> {
+  try {
+    const res = await getRedis().set(
+      `sos:sms:sent:${alertId}:${parentId}`,
+      "1",
+      "EX",
+      SMS_IDEMPOTENCY_TTL_SECONDS,
+      "NX",
+    );
+    return res === "OK";
+  } catch {
+    return claimFallbackSmsIdempotency(alertId, parentId);
+  }
+}
+
+/**
+ * Canonical monotonic Parent-client receiver contract for SOS realtime events (#1305 Item 10).
+ *
+ * Because an in-flight `sos_reminder` frame can cross on the wire with a parent's dismissal
+ * (`sos_dismissed`), every `alertId` in `dismissedAlertIds` is terminal: once dismissed (locally or
+ * via `sos_dismissed`), a delayed `sos_reminder` for the same `alertId` MUST NOT reopen the modal,
+ * while a distinct new SOS `alertId` opens normally.
+ */
+export interface SosClientModalState {
+  activeAlertIds: Set<string>;
+  dismissedAlertIds: Set<string>;
+}
+
+export type SosRealtimeEvent =
+  | { type: "sos_reminder"; payload: { alertId: string; childId: string; seq: number; sosDeliveryId: string } }
+  | { type: "sos_dismissed"; payload: { alertId: string } };
+
+export function createSosClientModalState(): SosClientModalState {
+  return { activeAlertIds: new Set(), dismissedAlertIds: new Set() };
+}
+
+export function applySosRealtimeEvent(
+  state: SosClientModalState,
+  event: SosRealtimeEvent,
+): SosClientModalState {
+  const active = new Set(state.activeAlertIds);
+  const dismissed = new Set(state.dismissedAlertIds);
+  if (event.type === "sos_dismissed") {
+    active.delete(event.payload.alertId);
+    dismissed.add(event.payload.alertId);
+    return { activeAlertIds: active, dismissedAlertIds: dismissed };
+  }
+  if (!dismissed.has(event.payload.alertId)) {
+    active.add(event.payload.alertId);
+  }
+  return { activeAlertIds: active, dismissedAlertIds: dismissed };
+}
+
+/**
+ * Fans an SOS out to eligible family parents over email and SMS. Never throws: the alert row is
+ * already committed and push/realtime run independently.
+ */
+export async function dispatchSosOutOfBandChannels(
+  familyId: string,
+  alert: SosAlertLike,
+  childName?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<SosOutOfBandOutcome> {
+  const outcome: SosOutOfBandOutcome = {
+    eligibleParents: 0,
+    emailSent: 0,
+    emailFailed: 0,
+    smsAccepted: 0,
+    smsDisabled: 0,
+    smsTemporarilyFailed: 0,
+    smsPermanentlyFailed: 0,
+    smsRateLimited: 0,
+    smsSkippedNoPhone: 0,
+    smsDeduplicated: 0,
+  };
+
+  if (!alert || alert.category !== "sos") return outcome;
+
+  try {
+    const parents = (await prisma.parent.findMany({
+      where: {
+        familyId,
+        OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        permissions: true,
+      },
+    })) as SosRecipientParent[];
+
+    if (!Array.isArray(parents) || parents.length === 0) return outcome;
+    outcome.eligibleParents = parents.length;
+
+    const familyRow = (await prisma.family
+      .findUnique({ where: { id: familyId }, select: { timezone: true } })
+      .catch(() => null)) as { timezone?: string | null } | null;
+    const familyTimeZone = familyRow?.timezone ?? null;
+
+    const alertLocation = readAlertLocation(alert.metadata);
+    const triggeredAtIso =
+      alert.createdAt instanceof Date
+        ? alert.createdAt.toISOString()
+        : typeof alert.createdAt === "string" && alert.createdAt.trim()
+          ? alert.createdAt
+          : new Date().toISOString();
+    const dashboardLink = `${appPublicUrl(env)}/dashboard`;
+    const emailSender = getEmailSender(env);
+    const smsSender = getSmsSender(env);
+
+    await Promise.all(
+      parents.map(async (parent) => {
+        const allowLocation = canRecipientSeeLocation(parent);
+        const scopedLocation = allowLocation && alertLocation ? { lat: alertLocation.lat, lng: alertLocation.lng } : null;
+
+        // 1. SOS Email (urgent — bypasses DigestPrefs daily/weekly toggles)
+        if (typeof parent.email === "string" && parent.email.trim()) {
+          try {
+            const msg = sosAlertEmail(parent.email.trim(), {
+              childName: childName ?? "",
+              triggeredAtIso,
+              timeZone: familyTimeZone,
+              location: scopedLocation,
+              link: dashboardLink,
+            });
+            msg.idempotencyKey = `sos-email:${alert.id}:${parent.id}`;
+            const res = await emailSender.send(msg);
+            if (res.ok) outcome.emailSent += 1;
+            else outcome.emailFailed += 1;
+          } catch {
+            outcome.emailFailed += 1;
+          }
+        }
+
+        // 2. SOS SMS (verified E.164 phone only; caller owns idempotency & per-family hourly cap)
+        let verifiedPhone: string | null = null;
+        try {
+          const resolved = await phoneResolver(parent);
+          verifiedPhone = normalizeE164Phone(resolved);
+        } catch {
+          verifiedPhone = null;
+        }
+        if (!verifiedPhone) {
+          outcome.smsSkippedNoPhone += 1;
+          return;
+        }
+        const claimed = await claimSosSmsIdempotency(alert.id, parent.id);
+        if (!claimed) {
+          outcome.smsDeduplicated += 1;
+          return;
+        }
+        const withinCap = await consumeSosSmsBudget(familyId, env);
+        if (!withinCap) {
+          outcome.smsRateLimited += 1;
+          return;
+        }
+        try {
+          const smsRes: SmsResult = await smsSender.send({
+            to: verifiedPhone,
+            body: buildSosSmsBody({ childName, location: scopedLocation }),
+          });
+          if (smsRes.status === "accepted") outcome.smsAccepted += 1;
+          else if (smsRes.status === "disabled") outcome.smsDisabled += 1;
+          else if (smsRes.status === "temporarily_failed") outcome.smsTemporarilyFailed += 1;
+          else outcome.smsPermanentlyFailed += 1;
+        } catch {
+          outcome.smsTemporarilyFailed += 1;
+        }
+      }),
+    );
+
+    console.info(
+      `[sos] out-of-band outcome eligible=${outcome.eligibleParents} emailSent=${outcome.emailSent} emailFailed=${outcome.emailFailed} smsAccepted=${outcome.smsAccepted} smsDisabled=${outcome.smsDisabled} smsTempFail=${outcome.smsTemporarilyFailed} smsPermFail=${outcome.smsPermanentlyFailed} smsRateLimited=${outcome.smsRateLimited} smsDeduped=${outcome.smsDeduplicated} smsNoPhone=${outcome.smsSkippedNoPhone}`,
+    );
+    return outcome;
+  } catch {
+    console.error("[sos] out-of-band dispatch failed");
+    return outcome;
+  }
+}

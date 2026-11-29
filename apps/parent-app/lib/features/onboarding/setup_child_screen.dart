@@ -25,12 +25,13 @@ class SetupChildScreen extends ConsumerStatefulWidget {
 }
 
 class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
-  static const _methods = ['sms_plus', 'kba', 'face_match', 'credit_card'];
-
   final _name = TextEditingController();
   final _birthYear = TextEditingController();
-  String _method = _methods.first;
+  final _consentFocus = FocusNode();
+  final _consentTileKey = GlobalKey();
   late String _jurisdiction;
+  bool _affirmed = false;
+  String? _consentError;
   bool _busy = false;
   String? _error;
 
@@ -44,6 +45,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   void dispose() {
     _name.dispose();
     _birthYear.dispose();
+    _consentFocus.dispose();
     super.dispose();
   }
 
@@ -65,6 +67,13 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       setState(() => _error = l10n.onboardingBirthYearInvalid);
       return;
     }
+    if (!_affirmed) {
+      setState(() => _consentError = l10n.p04GuardianRequired);
+      _consentFocus.requestFocus();
+      final tile = _consentTileKey.currentContext;
+      if (tile != null) Scrollable.ensureVisible(tile);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -73,7 +82,10 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       final res = await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': name,
         'birthYear': year,
-        'consent': {'method': _method, 'jurisdiction': _jurisdiction},
+        // F2 (#1305, Ahmed's review): the wizard is the path a new parent takes for their first
+        // child, so it attests the same way P-04 does — the guardian checkbox is the attestation
+        // and no method picker can name a check that never ran (#1291).
+        'consent': {'method': 'checkbox_attestation', 'jurisdiction': _jurisdiction},
       });
       final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
       final child = data['child'] is Map ? Map<String, dynamic>.from(data['child'] as Map) : const <String, dynamic>{};
@@ -210,20 +222,34 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         // before it can be translated; it stays English, as on the dashboard.
         Text(l10n.consentNotice, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: AppSpace.md),
-        FieldQuestion(
-          text: l10n.consentMethodLabel,
-          child: DropdownButtonFormField<String>(
-          key: const ValueKey('onboardingConsentMethod'),
-          initialValue: _method,
-          isExpanded: true,
-          // See consent_step.dart: `isDense` defaults to true here and clips a wrapped selected value
-          // at large text (#874, Arabic Language Bureau).
-          isDense: false,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
-          items: [for (final m in _methods) DropdownMenuItem(value: m, child: Text(l10n.consentMethod(m)))],
-          onChanged: _busy ? null : (v) => setState(() => _method = v ?? _methods.first),
-          ),
+        // F2 (#1305, Ahmed's review): the wizard attests like P-04 — guardian checkbox only, and no
+        // method picker that could name a check that never ran (#1291).
+        CheckboxListTile(
+          key: _consentTileKey,
+          focusNode: _consentFocus,
+          value: _affirmed,
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          onChanged: _busy
+              ? null
+              : (value) => setState(() {
+                    _affirmed = value ?? false;
+                    if (_affirmed) _consentError = null;
+                  }),
+          title: Text(l10n.p04GuardianConfirm),
         ),
+        if (_consentError != null)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Text(
+                _consentError!,
+                key: const ValueKey('onboardingConsentError'),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger),
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpace.md),
         FieldQuestion(
           text: l10n.jurisdictionLabel,

@@ -809,7 +809,13 @@ describe("SOS location on an internal alert (issue #672)", () => {
 
     expect(res.statusCode).toBe(201);
     const stored = prismaMock.alert.create.mock.calls[0][0].data.metadata as Record<string, unknown>;
-    expect(stored).toEqual({ deviceId: "dev-1" });
+    expect(stored).toEqual({
+      deviceId: "dev-1",
+      sosDeliveryId: expect.any(String),
+      sosDeliverySeq: 1,
+      sosLastRemindedAt: expect.any(String),
+      sosRemindedCount: 0,
+    });
     await app.close();
   });
 });

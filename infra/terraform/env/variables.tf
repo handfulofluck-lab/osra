@@ -420,6 +420,8 @@ variable "staging_qa_analyzer" {
     allow_android_sources     = optional(bool, false)
     own_model_task_size       = optional(bool, false)
     engine                    = optional(string, "bedrock")
+    # #1319 Task 6: lets a staging QA parent mark their own email verified (API refuses outside staging scope).
+    email_verification_fixture = optional(bool, false)
   })
   default  = null
   nullable = true

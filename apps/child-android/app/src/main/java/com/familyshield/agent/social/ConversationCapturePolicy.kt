@@ -1,7 +1,7 @@
 package com.familyshield.agent.social
 
 /** Recognised WhatsApp conversation rows and bounded occurrence tracking for visible bubbles. */
-object ConversationCapturePolicy {
+internal object ConversationCapturePolicy {
     const val MAX_MESSAGES_PER_EVENT: Int = 20
     private const val MAX_OCCURRENCE_SIGNATURES: Int = 128
 
@@ -12,25 +12,55 @@ object ConversationCapturePolicy {
         val isEditable: Boolean,
         val isFocused: Boolean,
         val parentViewIdResourceName: String = "",
+        val conversationRowKey: String? = null,
+        val windowId: Int? = null,
     )
 
-    data class Conversation(val contact: String?, val messages: List<String>)
-    data class Capture(val appKey: String, val contact: String?, val text: String, val occurrenceId: String)
+    data class Conversation(
+        val contact: String?,
+        val messages: List<String>,
+        val directions: List<Direction?> = emptyList(),
+    )
+    data class Capture(
+        val appKey: String,
+        val contact: String?,
+        val text: String,
+        val occurrenceId: String,
+        val direction: Direction? = null,
+        val verifiedChatKey: String? = null,
+        val contactUncertain: Boolean = true,
+    )
 
     fun parse(nodes: List<VisibleNode>, packageId: String = "com.whatsapp"): Conversation? {
         if (nodes.isEmpty()) return null
-        val hasHeader = nodes.any { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
         val hasMessageRow = nodes.any { matches(it.viewIdResourceName, "conversation_text_row", packageId) }
-        if (!hasHeader || !hasMessageRow) return null
+        if (!hasMessageRow) return null
         val contact = nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
             ?.text?.trim()?.takeIf { it.isNotEmpty() }
-        val messages = nodes.filter {
+        val messageRows = nodes.filter {
             matches(it.viewIdResourceName, "message_text", packageId) &&
                 matches(it.parentViewIdResourceName, "conversation_text_row", packageId) &&
                 !it.isEditable && !it.isFocused && !it.text.isNullOrBlank()
-        }.map { it.text!!.trim() }.filter { !isNoise(it) }.takeLast(MAX_MESSAGES_PER_EVENT)
-        if (messages.isEmpty()) return null
-        return Conversation(contact, messages)
+        }.map { it to it.text!!.trim() }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
+        if (messageRows.isEmpty()) return null
+        return Conversation(
+            contact = contact,
+            messages = messageRows.map { it.second },
+            directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
+        )
+    }
+
+    private fun directionFor(rowKey: String?, nodes: List<VisibleNode>, packageId: String): Direction? {
+        if (rowKey == null) return null
+        val row = nodes.filter { it.conversationRowKey == rowKey }
+        val hasDate = row.any {
+            matches(it.viewIdResourceName, "date", packageId) && !it.text.isNullOrBlank()
+        }
+        if (!hasDate) return null
+        val hasStatus = row.any {
+            matches(it.viewIdResourceName, "status", packageId) && it.className == "android.widget.ImageView"
+        }
+        return if (hasStatus) Direction.OUTBOUND else Direction.INBOUND
     }
 
     class SeenTracker(
@@ -75,7 +105,13 @@ object ConversationCapturePolicy {
                 val isNew = predecessor !in signatures &&
                     (index == conversation.messages.lastIndex || successor !in signatures)
                 if (isNew) {
-                    captures += Capture(appKey, conversation.contact, text, "$key\u0000${nextId++}")
+                    captures += Capture(
+                        appKey,
+                        conversation.contact,
+                        text,
+                        "$key\u0000${nextId++}",
+                        direction = conversation.directions.getOrNull(index),
+                    )
                 }
                 signatures += predecessor
                 signatures += successor
@@ -120,10 +156,15 @@ object ConversationCapturePolicy {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    fun isConversationRow(viewIdResourceName: String): Boolean =
+        viewIdResourceName == "com.whatsapp:id/conversation_row_text" ||
+            viewIdResourceName == "com.whatsapp.w4b:id/conversation_row_text"
+
     fun isStructuralMarker(viewIdResourceName: String): Boolean = listOf(
         "conversation_contact_name",
         "conversation_text_row",
         "message_text",
+        "status",
     ).any { base ->
         viewIdResourceName == "com.whatsapp:id/$base" || viewIdResourceName == "com.whatsapp.w4b:id/$base"
     }
