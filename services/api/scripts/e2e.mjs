@@ -180,6 +180,11 @@ const nextMessage = (channel) =>
 const login = await call("POST", "/v1/auth/login", { body: { email: "demo@osratech.com", password: "CorrectHorseBatteryStaple!" } });
 check("seeded parent login", login.status === 200 && !!login.data?.token);
 const token = login.data?.token;
+// ADR-0051 Task 4: creating a co-parent invite (section 11) needs a verified inviter. The seeded demo owner is
+// synthetic and has no inbox, so the run verifies it through the staging fixture. Fixture off (404): the
+// invite row below then answers 403, which is the guard working, not a bug.
+const demoVerify = await call("POST", "/v1/staging/email-verification/verify", { token, body: {} });
+check("seeded parent staging verify -> 200, or 404 where the fixture is off", [200, 404].includes(demoVerify.status), `got ${demoVerify.status}`);
 
 const me = await call("GET", "/v1/family/me", { token });
 check("GET /me returns family envelope", me.status === 200 && !!me.data?.family?.id && Array.isArray(me.data?.children) && Array.isArray(me.data?.devices));
