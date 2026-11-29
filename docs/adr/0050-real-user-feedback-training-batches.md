@@ -55,6 +55,34 @@ parent deletion, family deletion, and vault retention).
    - The in-process monthly scheduler is **default OFF** (`TRAINING_BATCH_ENABLED=true` required); AWS
      Frankfurt scheduled deployment (`scripts/run-training-batch.ts` + Frankfurt bucket upload) is owned
      by Codex.
+5. **Frankfurt deployment, publication, cleanup, and free-text privacy contract.**
+   - **Single run owner and serialization:** In Frankfurt (`eu-central-1`), **one dedicated scheduled ECS
+     task** running `scripts/run-training-batch.ts` owns the monthly export, with `TRAINING_BATCH_ENABLED`
+     left unset/off on the API service containers (`osra-production-api`). As defense in depth against
+     overlapping manual + scheduled invocations, `runMonthlyTrainingBatch` acquires a DB-level
+     `TrainingBatchRun.status = "running"` claim (30-minute lease, unique on `monthKey`) before evaluating
+     or writing any artifact; concurrent callers return `status = "already_running"`.
+   - **Publication lifecycle and cleanup:** Artifacts are written to local staging first, then committed
+     inside a single `db.$transaction` that re-verifies every included parent still holds `ai_improvement`
+     consent and asserts `updateMany` stamped all `exportedIds.length` rows. If the DB transaction fails or
+     any included sample or consent was revoked before commit, the transaction rolls back,
+     `BatchArtifactWriter.cleanup` immediately deletes both `.jsonl` and `.manifest.json`, and
+     `TrainingBatchRun` is marked `status = "failed"`. Only after `runMonthlyTrainingBatch` returns
+     `status = "exported"` may Codex's Frankfurt task upload the staged artifact to the restricted
+     Frankfurt training bucket. Downstream training jobs MUST read only batches recorded in
+     `TrainingBatchRun` with `status = "exported"` and verified against `artifactSha256`.
+   - **Retention and deletion owner:** Uncommitted/failed local staging files are deleted immediately by
+     `cleanup()`. Published Frankfurt training-bucket objects expire via S3 lifecycle rule at `<= 90 days`
+     (matching vault `RETENTION_DAYS`, configured by Codex in Frankfurt Terraform); post-publication
+     revocation or legal deletes are executed by Codex by deleting `TrainingBatchRun.artifactUri` and
+     updating the audit ledger.
+   - **Free-text privacy classification:** `buildTrainingFeedbackRecord` strips all structured identifiers
+     and runs deterministic direct-identifier scrubbing (`redactDirectIdentifiers`: URLs → `[URL]`, emails
+     → `[EMAIL]`, `@handles` → `[HANDLE]`, phone numbers → `[PHONE]`). Even after scrubbing, exported
+     records remain classified as **sensitive personal data**
+     (`manifest.sensitivity = "sensitive_user_text_redacted"`) because free text can still contain informal
+     names, schools, or contextual clues. Exports stay strictly inside `eu-central-1` with KMS/SSE
+     encryption, IAM least privilege, zero public access, and `<= 90`-day retention.
 
 ## Consequences and costs
 

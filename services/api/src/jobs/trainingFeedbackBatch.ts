@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -35,6 +35,8 @@ import {
 
 const TICK_MS = 60 * 60_000;
 const CLAIM_TTL_SECONDS = 32 * 24 * 3600;
+const RUNNING_LEASE_MS = 30 * 60_000;
+export const TRAINING_BATCH_SENSITIVITY = "sensitive_user_text_redacted" as const;
 
 export function trainingBatchMinVotes(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.TRAINING_BATCH_MIN_VOTES;
@@ -84,13 +86,22 @@ export interface BatchArtifactInput {
 
 export interface BatchArtifactWriter {
   write(input: BatchArtifactInput): Promise<{ uri: string }>;
+  /** Delete an uncommitted staging artifact (and sibling manifest) if the DB transaction aborts. */
+  cleanup?(uri: string): Promise<void>;
 }
 
 /**
  * Default local-directory artifact writer: writes `<outputDir>/<monthKey>/feedback-batch-<runId>.jsonl`
- * and a sibling `.manifest.json` atomically via temp file + rename. Codex's Frankfurt scheduled task
- * can mount an ephemeral/EFS directory and upload to the Frankfurt training bucket, or wrap this
- * module with a custom `BatchArtifactWriter`.
+ * and a sibling `.manifest.json` atomically via temp file + rename.
+ *
+ * Publication contract (ADR-0050):
+ * - In Frankfurt, one dedicated scheduled task (`scripts/run-training-batch.ts`) owns the monthly run
+ *   (`TRAINING_BATCH_ENABLED` stays unset/off on API containers).
+ * - Files written here are staging files until `runMonthlyTrainingBatch` commits `TrainingBatchRun`
+ *   with `status = "exported"` and stamps all included samples. If the DB transaction fails or any
+ *   sample/consent is revoked before commit, `cleanup(uri)` deletes both files immediately.
+ * - Downstream training jobs must only consume batches recorded as `status = "exported"` in
+ *   `TrainingBatchRun` and verified against `artifactSha256`.
  */
 export function createFileBatchArtifactWriter(outputDir: string): BatchArtifactWriter {
   return {
@@ -114,16 +125,28 @@ export function createFileBatchArtifactWriter(outputDir: string): BatchArtifactW
         artifactSha256: input.sha256,
         createdAt: input.createdAt.toISOString(),
         provenanceKind: "real_user_feedback",
+        sensitivity: TRAINING_BATCH_SENSITIVITY,
       };
       await writeFile(manifestTmp, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
       await rename(manifestTmp, manifestPath);
 
       return { uri: jsonlPath };
     },
+    async cleanup(uri: string): Promise<void> {
+      const manifestPath = uri.replace(/\.jsonl$/, ".manifest.json");
+      await rm(uri, { force: true });
+      if (manifestPath !== uri) {
+        await rm(manifestPath, { force: true });
+      }
+    },
   };
 }
 
-export type TrainingBatchStatus = "exported" | "skipped_below_threshold" | "already_exported";
+export type TrainingBatchStatus =
+  | "exported"
+  | "skipped_below_threshold"
+  | "already_exported"
+  | "already_running";
 
 export interface TrainingBatchResult {
   runId: string;
@@ -186,197 +209,312 @@ export async function runMonthlyTrainingBatch(
     };
   }
 
-  const pending = (await db.trainingFeedbackSample.findMany({
-    where: { exportedBatchId: null },
-    orderBy: { createdAt: "asc" },
-    include: {
-      child: {
-        select: {
-          birthYear: true,
-          family: { select: { region: true } },
-        },
-      },
-    },
-  })) as SampleWithChild[];
-
-  const parentConsentCache = new Map<string, { granted: boolean; textVersion: string | null }>();
-  const childConsentCache = new Map<string, { active: boolean; jurisdiction: string | null }>();
-  const withdrawnParents = new Set<string>();
-
-  const eligibleRows: Array<{ sample: SampleWithChild; record: TrainingFeedbackRecord }> = [];
-  let excludedCount = 0;
-
-  for (const sample of pending) {
-    let parentConsent = parentConsentCache.get(sample.parentId);
-    if (!parentConsent) {
-      const consents =
-        db === prisma
-          ? ((await currentConsents(sample.parentId)) ?? {})
-          : await readConsentsFromClient(sample.parentId, db);
-      const ai = consents[TRAINING_CONSENT_PURPOSE];
-      parentConsent = { granted: ai?.granted === true, textVersion: ai?.textVersion ?? null };
-      parentConsentCache.set(sample.parentId, parentConsent);
-    }
-    if (!parentConsent.granted) {
-      withdrawnParents.add(sample.parentId);
-      excludedCount += 1;
-      continue;
-    }
-
-    const familyRegion = sample.child?.family?.region ?? null;
-    let childConsent = childConsentCache.get(sample.childId);
-    if (!childConsent) {
-      const res = await checkActiveConsent(
-        sample.childId,
-        familyRegion ?? undefined,
-        db as unknown as Pick<PrismaClient, "consentRecord">,
-      );
-      childConsent = {
-        active: res.active,
-        jurisdiction: res.jurisdiction ?? res.consent?.jurisdiction ?? null,
-      };
-      childConsentCache.set(sample.childId, childConsent);
-    }
-
-    const record = buildTrainingFeedbackRecord(sample, monthKey);
-    const eligibility = evaluateTrainingEligibility({
-      aiConsentGranted: parentConsent.granted,
-      aiConsentTextVersion: parentConsent.textVersion ?? sample.consentTextVersion,
-      childConsentActive: childConsent.active,
-      childJurisdiction: childConsent.jurisdiction,
-      familyRegion,
-      childBirthYear: sample.child?.birthYear ?? null,
-      messageText: record?.text ?? "",
-      now,
-    });
-
-    if (!eligibility.eligible || !record) {
-      excludedCount += 1;
-      continue;
-    }
-
-    eligibleRows.push({ sample, record });
-  }
-
-  // Purge samples whose parent subsequently withdrew `ai_improvement` consent.
-  if (!dryRun && withdrawnParents.size > 0) {
-    await db.trainingFeedbackSample.deleteMany({
-      where: { parentId: { in: [...withdrawnParents] } },
-    });
-  }
-
   const runId = existing?.id ?? randomUUID();
 
-  if (eligibleRows.length < threshold) {
-    if (!dryRun) {
-      await db.trainingBatchRun.upsert({
-        where: { monthKey },
-        create: {
-          id: runId,
-          monthKey,
-          status: "skipped_below_threshold",
-          threshold,
-          eligibleCount: eligibleRows.length,
-          exportedCount: 0,
-          artifactUri: null,
-          artifactSha256: null,
-          startedAt: now,
-          completedAt: now,
-        },
-        update: {
-          status: "skipped_below_threshold",
-          threshold,
-          eligibleCount: eligibleRows.length,
-          exportedCount: 0,
-          completedAt: now,
-        },
-      });
-    }
+  // Serialize overlapping runs for the same month across scheduler and manual CLI invocations.
+  if (
+    existing?.status === "running" &&
+    existing.startedAt instanceof Date &&
+    now.getTime() - existing.startedAt.getTime() < RUNNING_LEASE_MS
+  ) {
     return {
-      runId,
+      runId: existing.id,
       monthKey,
-      status: "skipped_below_threshold",
-      threshold,
-      eligibleCount: eligibleRows.length,
-      exportedCount: 0,
-      excludedCount,
-      purgedWithdrawnParents: withdrawnParents.size,
+      status: "already_running",
+      threshold: existing.threshold,
+      eligibleCount: existing.eligibleCount,
+      exportedCount: existing.exportedCount,
+      excludedCount: 0,
+      purgedWithdrawnParents: 0,
       artifactUri: null,
       artifactSha256: null,
       dryRun,
     };
   }
 
-  const jsonl = `${eligibleRows.map((entry) => JSON.stringify(entry.record)).join("\n")}\n`;
-  const artifactSha256 = createHash("sha256").update(jsonl, "utf8").digest("hex");
-
-  let artifactUri: string | null = null;
   if (!dryRun) {
-    const outputDir = options.outputDir ?? env.TRAINING_BATCH_OUTPUT_DIR;
-    const writer =
-      options.writer ?? (outputDir ? createFileBatchArtifactWriter(outputDir) : null);
-    if (!writer) {
-      throw new Error(
-        "training_batch_writer_unconfigured: set TRAINING_BATCH_OUTPUT_DIR or provide a BatchArtifactWriter",
-      );
-    }
-    const written = await writer.write({
-      runId,
-      monthKey,
-      jsonl,
-      sha256: artifactSha256,
-      exportedCount: eligibleRows.length,
-      threshold,
-      createdAt: now,
-    });
-    artifactUri = written.uri;
-
-    const exportedIds = eligibleRows.map((entry) => entry.sample.id);
-    await db.$transaction(async (tx) => {
-      const savedRun = await tx.trainingBatchRun.upsert({
-        where: { monthKey },
-        create: {
-          id: runId,
+    if (!existing) {
+      try {
+        await db.trainingBatchRun.create?.({
+          data: {
+            id: runId,
+            monthKey,
+            status: "running",
+            threshold,
+            eligibleCount: 0,
+            exportedCount: 0,
+            artifactUri: null,
+            artifactSha256: null,
+            startedAt: now,
+            completedAt: null,
+          },
+        });
+      } catch (err) {
+        if ((err as { code?: string })?.code === "P2002") {
+          return {
+            runId,
+            monthKey,
+            status: "already_running",
+            threshold,
+            eligibleCount: 0,
+            exportedCount: 0,
+            excludedCount: 0,
+            purgedWithdrawnParents: 0,
+            artifactUri: null,
+            artifactSha256: null,
+            dryRun,
+          };
+        }
+        throw err;
+      }
+    } else {
+      const claimed = await db.trainingBatchRun.updateMany?.({
+        where: { id: existing.id, status: existing.status, startedAt: existing.startedAt },
+        data: { status: "running", threshold, startedAt: now, completedAt: null },
+      });
+      if (claimed && typeof claimed.count === "number" && claimed.count === 0) {
+        return {
+          runId: existing.id,
           monthKey,
-          status: "exported",
-          threshold,
-          eligibleCount: eligibleRows.length,
-          exportedCount: eligibleRows.length,
-          artifactUri,
-          artifactSha256,
-          startedAt: now,
-          completedAt: now,
-        },
-        update: {
-          status: "exported",
-          threshold,
-          eligibleCount: eligibleRows.length,
-          exportedCount: eligibleRows.length,
-          artifactUri,
-          artifactSha256,
-          completedAt: now,
-        },
-      });
-      await tx.trainingFeedbackSample.updateMany({
-        where: { id: { in: exportedIds }, exportedBatchId: null },
-        data: { exportedBatchId: savedRun?.id ?? runId },
-      });
-    });
+          status: "already_running",
+          threshold: existing.threshold,
+          eligibleCount: existing.eligibleCount,
+          exportedCount: existing.exportedCount,
+          excludedCount: 0,
+          purgedWithdrawnParents: 0,
+          artifactUri: null,
+          artifactSha256: null,
+          dryRun,
+        };
+      }
+    }
   }
 
-  return {
-    runId,
-    monthKey,
-    status: "exported",
-    threshold,
-    eligibleCount: eligibleRows.length,
-    exportedCount: eligibleRows.length,
-    excludedCount,
-    purgedWithdrawnParents: withdrawnParents.size,
-    artifactUri,
-    artifactSha256,
-    dryRun,
-  };
+  let activeWriter: BatchArtifactWriter | null = null;
+  let artifactUri: string | null = null;
+  try {
+    const pending = (await db.trainingFeedbackSample.findMany({
+      where: { exportedBatchId: null },
+      orderBy: { createdAt: "asc" },
+      include: {
+        child: {
+          select: {
+            birthYear: true,
+            family: { select: { region: true } },
+          },
+        },
+      },
+    })) as SampleWithChild[];
+
+    const parentConsentCache = new Map<string, { granted: boolean; textVersion: string | null }>();
+    const childConsentCache = new Map<string, { active: boolean; jurisdiction: string | null }>();
+    const withdrawnParents = new Set<string>();
+
+    const eligibleRows: Array<{ sample: SampleWithChild; record: TrainingFeedbackRecord }> = [];
+    let excludedCount = 0;
+
+    for (const sample of pending) {
+      let parentConsent = parentConsentCache.get(sample.parentId);
+      if (!parentConsent) {
+        const consents =
+          db === prisma
+            ? ((await currentConsents(sample.parentId)) ?? {})
+            : await readConsentsFromClient(sample.parentId, db);
+        const ai = consents[TRAINING_CONSENT_PURPOSE];
+        parentConsent = { granted: ai?.granted === true, textVersion: ai?.textVersion ?? null };
+        parentConsentCache.set(sample.parentId, parentConsent);
+      }
+      if (!parentConsent.granted) {
+        withdrawnParents.add(sample.parentId);
+        excludedCount += 1;
+        continue;
+      }
+
+      const familyRegion = sample.child?.family?.region ?? null;
+      let childConsent = childConsentCache.get(sample.childId);
+      if (!childConsent) {
+        const res = await checkActiveConsent(
+          sample.childId,
+          familyRegion ?? undefined,
+          db as unknown as Pick<PrismaClient, "consentRecord">,
+        );
+        childConsent = {
+          active: res.active,
+          jurisdiction: res.jurisdiction ?? res.consent?.jurisdiction ?? null,
+        };
+        childConsentCache.set(sample.childId, childConsent);
+      }
+
+      const record = buildTrainingFeedbackRecord(sample, monthKey);
+      const eligibility = evaluateTrainingEligibility({
+        aiConsentGranted: parentConsent.granted,
+        aiConsentTextVersion: parentConsent.textVersion ?? sample.consentTextVersion,
+        childConsentActive: childConsent.active,
+        childJurisdiction: childConsent.jurisdiction,
+        familyRegion,
+        childBirthYear: sample.child?.birthYear ?? null,
+        messageText: record?.text ?? "",
+        now,
+      });
+
+      if (!eligibility.eligible || !record) {
+        excludedCount += 1;
+        continue;
+      }
+
+      eligibleRows.push({ sample, record });
+    }
+
+    // Purge samples whose parent subsequently withdrew `ai_improvement` consent.
+    if (!dryRun && withdrawnParents.size > 0) {
+      await db.trainingFeedbackSample.deleteMany({
+        where: { parentId: { in: [...withdrawnParents] } },
+      });
+    }
+
+    if (eligibleRows.length < threshold) {
+      if (!dryRun) {
+        await db.trainingBatchRun.upsert({
+          where: { monthKey },
+          create: {
+            id: runId,
+            monthKey,
+            status: "skipped_below_threshold",
+            threshold,
+            eligibleCount: eligibleRows.length,
+            exportedCount: 0,
+            artifactUri: null,
+            artifactSha256: null,
+            startedAt: now,
+            completedAt: now,
+          },
+          update: {
+            status: "skipped_below_threshold",
+            threshold,
+            eligibleCount: eligibleRows.length,
+            exportedCount: 0,
+            artifactUri: null,
+            artifactSha256: null,
+            completedAt: now,
+          },
+        });
+      }
+      return {
+        runId,
+        monthKey,
+        status: "skipped_below_threshold",
+        threshold,
+        eligibleCount: eligibleRows.length,
+        exportedCount: 0,
+        excludedCount,
+        purgedWithdrawnParents: withdrawnParents.size,
+        artifactUri: null,
+        artifactSha256: null,
+        dryRun,
+      };
+    }
+
+    const jsonl = `${eligibleRows.map((entry) => JSON.stringify(entry.record)).join("\n")}\n`;
+    const artifactSha256 = createHash("sha256").update(jsonl, "utf8").digest("hex");
+
+    if (!dryRun) {
+      const outputDir = options.outputDir ?? env.TRAINING_BATCH_OUTPUT_DIR;
+      activeWriter =
+        options.writer ?? (outputDir ? createFileBatchArtifactWriter(outputDir) : null);
+      if (!activeWriter) {
+        throw new Error(
+          "training_batch_writer_unconfigured: set TRAINING_BATCH_OUTPUT_DIR or provide a BatchArtifactWriter",
+        );
+      }
+      const written = await activeWriter.write({
+        runId,
+        monthKey,
+        jsonl,
+        sha256: artifactSha256,
+        exportedCount: eligibleRows.length,
+        threshold,
+        createdAt: now,
+      });
+      artifactUri = written.uri;
+
+      const exportedIds = eligibleRows.map((entry) => entry.sample.id);
+      const eligibleParentIds = [...new Set(eligibleRows.map((entry) => entry.sample.parentId))];
+      await db.$transaction(async (tx) => {
+        // Re-verify inside the commit transaction that no included parent withdrew `ai_improvement`
+        // consent between snapshot evaluation and publication.
+        for (const pid of eligibleParentIds) {
+          const latest = await tx.parentConsentEvent.findFirst?.({
+            where: { parentId: pid, purpose: TRAINING_CONSENT_PURPOSE },
+            orderBy: { createdAt: "desc" },
+            select: { action: true },
+          });
+          if (latest && latest.action !== "granted") {
+            throw new Error("training_batch_consent_revoked_before_commit");
+          }
+        }
+
+        const savedRun = await tx.trainingBatchRun.upsert({
+          where: { monthKey },
+          create: {
+            id: runId,
+            monthKey,
+            status: "exported",
+            threshold,
+            eligibleCount: eligibleRows.length,
+            exportedCount: eligibleRows.length,
+            artifactUri,
+            artifactSha256,
+            startedAt: now,
+            completedAt: now,
+          },
+          update: {
+            status: "exported",
+            threshold,
+            eligibleCount: eligibleRows.length,
+            exportedCount: eligibleRows.length,
+            artifactUri,
+            artifactSha256,
+            completedAt: now,
+          },
+        });
+        const stamped = await tx.trainingFeedbackSample.updateMany({
+          where: { id: { in: exportedIds }, exportedBatchId: null },
+          data: { exportedBatchId: savedRun?.id ?? runId },
+        });
+        // If any included sample was revoked/deleted or already stamped concurrently, abort and clean up.
+        if (stamped && typeof stamped.count === "number" && stamped.count !== exportedIds.length) {
+          throw new Error(
+            `training_batch_samples_revoked_during_export: expected ${exportedIds.length}, stamped ${stamped.count}`,
+          );
+        }
+      });
+    }
+
+    return {
+      runId,
+      monthKey,
+      status: "exported",
+      threshold,
+      eligibleCount: eligibleRows.length,
+      exportedCount: eligibleRows.length,
+      excludedCount,
+      purgedWithdrawnParents: withdrawnParents.size,
+      artifactUri,
+      artifactSha256,
+      dryRun,
+    };
+  } catch (err) {
+    if (!dryRun) {
+      if (artifactUri) {
+        await activeWriter?.cleanup?.(artifactUri).catch(() => {});
+      }
+      await db.trainingBatchRun.updateMany?.({
+        where: { monthKey, status: "running" },
+        data: { status: "failed", artifactUri: null, artifactSha256: null, completedAt: now },
+      }).catch(() => {});
+    }
+    throw err;
+  }
 }
 
 /** Scheduler tick: runs once per UTC month on the configured day/hour when `TRAINING_BATCH_ENABLED=true`. */

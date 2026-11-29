@@ -287,15 +287,45 @@ export interface TrainingFeedbackSampleRow {
 }
 
 /**
+ * Best-effort deterministic scrubber for direct identifiers inside free-text messages before
+ * training-batch export (emails, URLs, social handles, and phone numbers in Latin or Arabic-Indic
+ * digits).
+ *
+ * IMPORTANT: even after structured IDs are dropped and direct identifiers are scrubbed, free-text
+ * messages remain classified as **sensitive user text** (`sensitive_user_text_redacted`) because
+ * free text may still contain informal names, schools, or contextual clues.
+ */
+export function redactDirectIdentifiers(text: string): string {
+  return text
+    // 1. URLs (scheme or www.) first so URL paths/numbers do not partially match handle/phone rules.
+    .replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/gi, "[URL]")
+    // 2. Email addresses before @handles so user@domain.tld is scrubbed as [EMAIL].
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[EMAIL]")
+    // 3. Social @handles (preceded by start-of-string or non-word char).
+    .replace(/(^|[^\w@])@[A-Za-z0-9_][A-Za-z0-9_.-]{1,31}\b/g, "$1[HANDLE]")
+    // 4. Phone numbers (Latin or Arabic-Indic digits, >= 7 digits with optional +, spaces, dashes, parens).
+    .replace(/(?:\+|00)?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s().-]{6,}[\d\u0660-\u0669\u06F0-\u06F9]/g, (match) => {
+      const digitCount = (match.match(/[\d\u0660-\u0669\u06F0-\u06F9]/g) ?? []).length;
+      return digitCount >= 7 ? "[PHONE]" : match;
+    });
+}
+
+/**
  * Build a de-identified JSONL record for model training. Deliberately omits every family, parent,
- * child, event, contact, and display-name identifier; hashes `sample.id` into an opaque sample id.
+ * child, event, contact, and display-name identifier; hashes `sample.id` into an opaque sample id;
+ * and scrubs direct identifiers inside free text via [redactDirectIdentifiers].
+ *
+ * Exported records remain classified as sensitive user text and must stay inside the restricted
+ * Frankfurt (`eu-central-1`) encrypted training bucket.
  */
 export function buildTrainingFeedbackRecord(
   sample: TrainingFeedbackSampleRow,
   batchMonth: string,
 ): TrainingFeedbackRecord | null {
   if (sample.verdict !== "concerning" && sample.verdict !== "not_concerning") return null;
-  const text = safeDecrypt(sample.messageCipher).trim();
+  const rawText = safeDecrypt(sample.messageCipher).trim();
+  if (!rawText) return null;
+  const text = redactDirectIdentifiers(rawText).trim();
   if (!text) return null;
   const opaqueId = createHash("sha256").update(`osra-feedback:${sample.id}`).digest("hex").slice(0, 32);
   return {

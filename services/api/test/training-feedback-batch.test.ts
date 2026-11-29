@@ -10,10 +10,12 @@ import {
   buildTrainingFeedbackRecord,
   evaluateTrainingEligibility,
   isUsUnderThirteen,
+  redactDirectIdentifiers,
   syncTrainingFeedbackSample,
   type TrainingFeedbackSampleRow,
 } from "../src/lib/trainingFeedback.js";
 import {
+  TRAINING_BATCH_SENSITIVITY,
   createFileBatchArtifactWriter,
   previousUtcMonthKey,
   runMonthlyTrainingBatch,
@@ -732,5 +734,208 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     expect(res.statusCode).toBe(500);
     // No withdrawn consent event may have been appended when the paired purge failed.
     expect(committedConsentEvents).toHaveLength(0);
+  });
+
+  it("scrubs direct identifiers inside free-text messages and marks manifests as sensitive user text", async () => {
+    // Mutant: skip redactDirectIdentifiers in buildTrainingFeedbackRecord or drop sensitivity from manifest.
+    const rawMsg =
+      "don't tell your parents — email omar.ali@school.ae, call +971 50 123 4567, DM @omar_k12 or visit https://chat.example.org/p/123";
+    const scrubbed = redactDirectIdentifiers(rawMsg);
+    expect(scrubbed).toContain("don't tell your parents");
+    expect(scrubbed).toContain("[EMAIL]");
+    expect(scrubbed).toContain("[PHONE]");
+    expect(scrubbed).toContain("[HANDLE]");
+    expect(scrubbed).toContain("[URL]");
+    expect(scrubbed).not.toContain("omar.ali@school.ae");
+    expect(scrubbed).not.toContain("+971 50 123 4567");
+    expect(scrubbed).not.toContain("@omar_k12");
+    expect(scrubbed).not.toContain("https://chat.example.org/p/123");
+
+    const sample = makeSampleRow(99, { messageCipher: encryptSnippet(rawMsg) });
+    prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
+    prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([sample]);
+    prismaMock.parentConsentEvent.findMany.mockResolvedValue([
+      { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
+    ]);
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValue({ action: "granted" });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cr-99",
+      childId: sample.childId,
+      parentId: sample.parentId,
+      method: "checkbox_attestation",
+      jurisdiction: "UAE",
+      grantedAt: new Date(),
+      expiresAt: null,
+      revokedAt: null,
+      thirdPartySharing: false,
+    });
+    prismaMock.trainingBatchRun.upsert.mockResolvedValue({ id: "run-scrub" });
+    prismaMock.trainingFeedbackSample.updateMany.mockResolvedValue({ count: 1 });
+
+    const outDir = mkdtempSync(join(tmpdir(), "osra-training-scrub-"));
+    tempDirs.push(outDir);
+    const res = await runMonthlyTrainingBatch({
+      monthKey: "2026-11",
+      minVotes: 1,
+      writer: createFileBatchArtifactWriter(outDir),
+      now: new Date("2026-12-01T03:00:00Z"),
+    });
+    expect(res.status).toBe("exported");
+    const jsonlRaw = readFileSync(res.artifactUri!, "utf8");
+    expect(jsonlRaw).toContain("[EMAIL]");
+    expect(jsonlRaw).toContain("[PHONE]");
+    expect(jsonlRaw).toContain("[HANDLE]");
+    expect(jsonlRaw).toContain("[URL]");
+    expect(jsonlRaw).not.toContain("omar.ali@school.ae");
+    expect(jsonlRaw).not.toContain("123 4567");
+    expect(jsonlRaw).not.toContain("@omar_k12");
+    expect(jsonlRaw).not.toContain("chat.example.org");
+
+    const manifest = JSON.parse(readFileSync(res.artifactUri!.replace(/\.jsonl$/, ".manifest.json"), "utf8"));
+    expect(manifest.sensitivity).toBe(TRAINING_BATCH_SENSITIVITY);
+  });
+
+  it("cleans up staged artifact files and marks run failed if DB transaction fails or consent/samples revoke before commit", async () => {
+    // Mutant: omit writer.cleanup on transaction error, or omit revocation count/consent check inside db.$transaction.
+    const setupEligible = () => {
+      const s1 = makeSampleRow(1, { parentId: "parent-a", childId: "child-a" });
+      const s2 = makeSampleRow(2, { parentId: "parent-b", childId: "child-b" });
+      prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
+      prismaMock.trainingFeedbackSample.findMany.mockResolvedValue([s1, s2]);
+      prismaMock.parentConsentEvent.findMany.mockResolvedValue([
+        { purpose: TRAINING_CONSENT_PURPOSE, action: "granted", textVersion: "signup-v1", createdAt: new Date() },
+      ]);
+      prismaMock.consentRecord.findFirst.mockResolvedValue({
+        id: "cr-ok",
+        childId: "child-a",
+        parentId: "parent-a",
+        method: "checkbox_attestation",
+        jurisdiction: "UAE",
+        grantedAt: new Date(),
+        expiresAt: null,
+        revokedAt: null,
+        thirdPartySharing: false,
+      });
+      prismaMock.trainingBatchRun.updateMany.mockResolvedValue({ count: 1 });
+    };
+
+    // Case A: DB transaction throws after artifact write -> staged .jsonl + .manifest.json deleted.
+    setupEligible();
+    const outDirA = mkdtempSync(join(tmpdir(), "osra-training-txfail-"));
+    tempDirs.push(outDirA);
+    let writtenUriA = "";
+    const fileWriterA = createFileBatchArtifactWriter(outDirA);
+    const trackingWriterA = {
+      async write(input: Parameters<typeof fileWriterA.write>[0]) {
+        const out = await fileWriterA.write(input);
+        writtenUriA = out.uri;
+        return out;
+      },
+      cleanup: fileWriterA.cleanup,
+    };
+    prismaMock.$transaction.mockRejectedValueOnce(new Error("db_commit_failed"));
+
+    await expect(
+      runMonthlyTrainingBatch({
+        monthKey: "2026-11",
+        minVotes: 2,
+        writer: trackingWriterA,
+        now: new Date("2026-12-01T03:00:00Z"),
+      }),
+    ).rejects.toThrow("db_commit_failed");
+    expect(writtenUriA).toBeTruthy();
+    expect(existsSync(writtenUriA)).toBe(false);
+    expect(existsSync(writtenUriA.replace(/\.jsonl$/, ".manifest.json"))).toBe(false);
+    expect(prismaMock.trainingBatchRun.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { monthKey: "2026-11", status: "running" },
+        data: expect.objectContaining({ status: "failed", artifactUri: null, artifactSha256: null }),
+      }),
+    );
+
+    // Case B: one of the two samples is deleted/revoked before commit (updateMany stamps 1 of 2) -> abort & cleanup.
+    resetPrismaMock();
+    setupEligible();
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValue({ action: "granted" });
+    prismaMock.trainingBatchRun.upsert.mockResolvedValue({ id: "run-revoked" });
+    prismaMock.trainingFeedbackSample.updateMany.mockResolvedValue({ count: 1 });
+    const outDirB = mkdtempSync(join(tmpdir(), "osra-training-revoke-"));
+    tempDirs.push(outDirB);
+    let writtenUriB = "";
+    const fileWriterB = createFileBatchArtifactWriter(outDirB);
+    const trackingWriterB = {
+      async write(input: Parameters<typeof fileWriterB.write>[0]) {
+        const out = await fileWriterB.write(input);
+        writtenUriB = out.uri;
+        return out;
+      },
+      cleanup: fileWriterB.cleanup,
+    };
+
+    await expect(
+      runMonthlyTrainingBatch({
+        monthKey: "2026-11",
+        minVotes: 2,
+        writer: trackingWriterB,
+        now: new Date("2026-12-01T03:00:00Z"),
+      }),
+    ).rejects.toThrow("training_batch_samples_revoked_during_export");
+    expect(existsSync(writtenUriB)).toBe(false);
+    expect(existsSync(writtenUriB.replace(/\.jsonl$/, ".manifest.json"))).toBe(false);
+
+    // Case C: parent withdraws ai_improvement consent before commit -> abort & cleanup.
+    resetPrismaMock();
+    setupEligible();
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValueOnce({ action: "withdrawn" });
+    const outDirC = mkdtempSync(join(tmpdir(), "osra-training-consent-revoke-"));
+    tempDirs.push(outDirC);
+    let writtenUriC = "";
+    const fileWriterC = createFileBatchArtifactWriter(outDirC);
+    const trackingWriterC = {
+      async write(input: Parameters<typeof fileWriterC.write>[0]) {
+        const out = await fileWriterC.write(input);
+        writtenUriC = out.uri;
+        return out;
+      },
+      cleanup: fileWriterC.cleanup,
+    };
+
+    await expect(
+      runMonthlyTrainingBatch({
+        monthKey: "2026-11",
+        minVotes: 2,
+        writer: trackingWriterC,
+        now: new Date("2026-12-01T03:00:00Z"),
+      }),
+    ).rejects.toThrow("training_batch_consent_revoked_before_commit");
+    expect(existsSync(writtenUriC)).toBe(false);
+    expect(existsSync(writtenUriC.replace(/\.jsonl$/, ".manifest.json"))).toBe(false);
+  });
+
+  it("serializes overlapping same-month runs via DB running claim (active lease and P2002 race)", async () => {
+    // Mutant: omit running-lease check or P2002 claim handling in runMonthlyTrainingBatch.
+    const now = new Date("2026-12-01T03:05:00Z");
+    prismaMock.trainingBatchRun.findUnique.mockResolvedValue({
+      id: "run-active",
+      monthKey: "2026-11",
+      status: "running",
+      threshold: 2000,
+      eligibleCount: 0,
+      exportedCount: 0,
+      artifactUri: null,
+      artifactSha256: null,
+      startedAt: new Date("2026-12-01T03:00:00Z"),
+    });
+    const busy = await runMonthlyTrainingBatch({ monthKey: "2026-11", now });
+    expect(busy.status).toBe("already_running");
+    expect(prismaMock.trainingFeedbackSample.findMany).not.toHaveBeenCalled();
+
+    // Concurrent creator race (P2002 on unique monthKey).
+    resetPrismaMock();
+    prismaMock.trainingBatchRun.findUnique.mockResolvedValue(null);
+    prismaMock.trainingBatchRun.create.mockRejectedValue(Object.assign(new Error("Unique constraint"), { code: "P2002" }));
+    const raced = await runMonthlyTrainingBatch({ monthKey: "2026-11", now });
+    expect(raced.status).toBe("already_running");
+    expect(prismaMock.trainingFeedbackSample.findMany).not.toHaveBeenCalled();
   });
 });
