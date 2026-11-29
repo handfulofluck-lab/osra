@@ -3868,6 +3868,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialCommentsAndChats => 'التعليقات والمحادثات';
 
   @override
+  String socialSearchedRow(String query) {
+    return 'بحث عن: «$query»';
+  }
+
+  @override
   String get socialNewAppsBanner =>
       'يمكنك الآن أيضًا اختيار YouTube وTelegram وReddit وMessenger.';
 
@@ -4652,6 +4657,142 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String locationP13RadiusMeters(String meters) {
     return 'نطاق $meters م';
+  }
+
+  @override
+  String hoursMinutesShort(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ساعة',
+      many: '$hours ساعة',
+      few: '$hours ساعات',
+      two: 'ساعتان',
+      one: 'ساعة واحدة',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return '$_temp0 و$_temp1';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'حدود اليوم';
+
+  @override
+  String get insightsDailyBudgetLabel => 'الحد اليومي';
+
+  @override
+  String get insightsNoDailyLimit => 'بلا حد يومي';
+
+  @override
+  String insightsBonusIncluded(String minutes) {
+    return 'يشمل وقتًا إضافيًا: $minutes';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$used · الحد $limit';
+  }
+
+  @override
+  String insightsRingOverLimit(String minutes) {
+    return 'تجاوز الحد: $minutes';
+  }
+
+  @override
+  String insightsRingLeft(String minutes) {
+    return 'المتبقي: $minutes';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'الوقت حسب الفئة';
+
+  @override
+  String get insightsAllCategories => 'الكل';
+
+  @override
+  String get insightsCategorySocial => 'التواصل الاجتماعي';
+
+  @override
+  String get insightsCategoryVideo => 'الفيديو والصوت';
+
+  @override
+  String get insightsCategoryGames => 'الألعاب';
+
+  @override
+  String get insightsCategoryBrowsing => 'التصفّح';
+
+  @override
+  String get insightsCategoryLearning => 'التعلّم';
+
+  @override
+  String get insightsCategoryCommunication => 'المراسلة';
+
+  @override
+  String get insightsCategoryOther => 'أخرى';
+
+  @override
+  String get insightsAppsTitle => 'التطبيقات';
+
+  @override
+  String get insightsSortTime => 'حسب الوقت';
+
+  @override
+  String get insightsSortCategory => 'حسب الفئة';
+
+  @override
+  String get insightsTrendTitle => 'الاتجاه اليومي';
+
+  @override
+  String get insightsTrendLimitLine => 'الحد اليومي';
+
+  @override
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'الأعلى $peak · المتوسط $avg يوميًا';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'الخط الزمني للنشاط';
+
+  @override
+  String get insightsTimelineEmpty => 'لا يوجد نشاط حديث في هذه الفترة';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'عرض الكل ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'عرض أقل';
+
+  @override
+  String get insightsTimelineBlockedSite => 'موقع محظور';
+
+  @override
+  String get insightsTimelineVisitedSite => 'موقع تمت زيارته';
+
+  @override
+  String get insightsTimelineSocialConcern => 'رسالة تستدعي المراجعة';
+
+  @override
+  String get insightsTimelineCall => 'مكالمة هاتفية';
+
+  @override
+  String get insightsTimelineSms => 'رسالة نصية';
+
+  @override
+  String get insightsTimelineLocked => 'الجهاز مقفل';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
   }
 
   @override

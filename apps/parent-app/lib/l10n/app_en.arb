@@ -2148,6 +2148,15 @@
   "socialChecking": "Checking",
   "socialOff": "Off",
   "socialCommentsAndChats": "Comments and chats",
+  "socialSearchedRow": "Searched: “{query}”",
+  "@socialSearchedRow": {
+    "description": "#1305 item 4: Social tab row title for one YouTube search the child made.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
   "socialNewAppsBanner": "You can now choose YouTube, Telegram, Reddit and Messenger too.",
   "socialPrivacyLine": "OSRA only flags concerning messages. It never shows you every chat.",
   "selectAll": "Select all",
@@ -2794,6 +2803,105 @@
     "placeholders": {
       "meters": {
         "type": "String"
+      }
+    }
+  },
+  "hoursMinutesShort": "{hours} h {minutes} min",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsLimitRingsTitle": "Today's limits",
+  "insightsDailyBudgetLabel": "Daily budget",
+  "insightsNoDailyLimit": "No daily limit",
+  "insightsBonusIncluded": "+{minutes} bonus",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} of {limit}",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingOverLimit": "Over by {minutes}",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingLeft": "{minutes} left",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "Time by category",
+  "insightsAllCategories": "All",
+  "insightsCategorySocial": "Social",
+  "insightsCategoryVideo": "Video & audio",
+  "insightsCategoryGames": "Games",
+  "insightsCategoryBrowsing": "Browsing",
+  "insightsCategoryLearning": "Learning",
+  "insightsCategoryCommunication": "Messaging",
+  "insightsCategoryOther": "Other",
+  "insightsAppsTitle": "Apps",
+  "insightsSortTime": "By time",
+  "insightsSortCategory": "By category",
+  "insightsTrendTitle": "Daily trend",
+  "insightsTrendLimitLine": "Daily limit",
+  "insightsTrendPeakAndAvg": "Highest {peak} · Average {avg} a day",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTimelineTitle": "Activity timeline",
+  "insightsTimelineEmpty": "No recent activity in this period",
+  "insightsTimelineShowAll": "Show all ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "Show less",
+  "insightsTimelineBlockedSite": "Blocked site",
+  "insightsTimelineVisitedSite": "Visited site",
+  "insightsTimelineSocialConcern": "Message to check",
+  "insightsTimelineCall": "Phone call",
+  "insightsTimelineSms": "Text message",
+  "insightsTimelineLocked": "Device locked",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
       }
     }
   },
