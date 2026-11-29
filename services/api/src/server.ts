@@ -32,7 +32,9 @@ import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
 import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
+import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
+import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
@@ -107,6 +109,8 @@ await app.register(websocket);
 // cannot be imported by a test. ADR-0032: the `Device` row and `Parent.sessionVersion` are the
 // records; the Redis keys are caches they rebuild on a miss.
 app.addHook("preHandler", sessionGuardHook);
+// ADR-0051 §4: child-data reads need verified mail on accounts that require it (after the JWT is verified above).
+app.addHook("preHandler", emailVerificationReadGuard);
 
 // ADR-0034 1b: X-OSRA-Client is parsed before the body is read (a 426 must not depend on a request
 // shape the server might not understand), every response carries X-OSRA-Update, and a device's own
@@ -191,3 +195,5 @@ startSocialAlertSummaryScheduler();
 startBlockedAttemptSummaryScheduler();
 // #1305 item 8 / ADR-0050: monthly real-user feedback training batch (default OFF until TRAINING_BATCH_ENABLED=true).
 startTrainingFeedbackBatchScheduler();
+// Issue #1305 Item 10: re-push unacknowledged SOS alerts until a parent dismisses them.
+startSosReminderScheduler();

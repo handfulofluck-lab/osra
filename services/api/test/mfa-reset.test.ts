@@ -48,6 +48,7 @@ interface ParentRow {
   permissions: string[];
   mfaEnabled: boolean;
   mfaSecret: string | null;
+  emailVerifiedAt?: Date | null;
 }
 interface ResetRow {
   id: string;
@@ -620,6 +621,21 @@ describe("MFA reset — mailbox confirmation", () => {
     expect(replay.statusCode).toBe(401);
     expect(replay.json().error).toBe("invalid_or_expired_token");
     expect([...store.keys()].filter((k) => k.startsWith("mfa:reset:confirm:"))).toHaveLength(0);
+    await app.close();
+  });
+
+  it("the actual mailbox step records parent email proof and retires outstanding verification links", async () => {
+    // Mutant: advance only the MFA request; the mailbox proof never reaches Parent/token state.
+    const { app } = await setup();
+    const requested = await request(app);
+    const confirmed = await confirm(app, confirmTokenFor(app, requested));
+
+    expect(confirmed.statusCode).toBe(200);
+    expect(subject().emailVerifiedAt).toBeInstanceOf(Date);
+    expect(prismaMock.emailVerificationToken.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
     await app.close();
   });
 
