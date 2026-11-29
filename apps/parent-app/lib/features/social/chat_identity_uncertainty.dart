@@ -21,7 +21,7 @@ class ChatIdentityUncertaintyMarker extends StatelessWidget {
       padding: const EdgeInsets.all(15),
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       color: Theme.of(context).colorScheme.onSurfaceVariant,
-      icon: const Icon(Icons.help_outline),
+      icon: const Icon(Icons.error_outline),
     );
   }
 }
@@ -56,7 +56,7 @@ class ChatIdentityUncertaintySheet extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  Icons.help_outline,
+                  Icons.error_outline,
                   color: theme.colorScheme.onSurfaceVariant,
                   size: 24,
                 ),

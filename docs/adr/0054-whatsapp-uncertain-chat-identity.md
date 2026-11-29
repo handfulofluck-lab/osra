@@ -42,7 +42,7 @@ The social contact/window key appends an uncertainty discriminator only when the
 
 ### Parent explanation
 
-The alert card, alert detail and social event row show the Bureau-approved outlined help icon beside the best-effort name, with a 48×48 semantic target and ellipsis-safe directional rows. It opens a scrollable bottom sheet with a drag handle and one closing action. The English and Arabic title/body/button are exactly the lines approved on #1328 in comments 7258795573 and 7258804596. No raw ID or phone number is used as a fallback.
+The alert card, alert detail and social event row show the Bureau-approved outlined exclamation icon beside the best-effort name, with a 48×48 semantic target and ellipsis-safe directional rows. It opens a scrollable bottom sheet with a drag handle and one closing action. The English and Arabic title/body/button are exactly the lines approved on #1328 in comments 7258795573 and 7258804596. No raw ID or phone number is used as a fallback.
 
 The binder to the item 7 sink is added with its test after #1325 merges, not assumed present merely because the interface exists.
 
