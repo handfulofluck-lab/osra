@@ -180,19 +180,21 @@ const KNOWN_PURPOSES = [TERMS_PURPOSE, AI_IMPROVEMENT_PURPOSE, "marketing_email"
  * - an unknown purpose is a caller bug, not a choice;
  * - `terms_privacy` is required to hold an account, so withdrawing it is account deletion (ADR-0043 D3),
  *   not a write this route can make;
- * - a parked purpose is refused while its switch is off, because no build offers it. `marketing_email` has
- *   no switch; `ai_improvement` is offered, for grant and withdrawal alike, while its switch is on (#1305 F1).
+ * - a parked purpose is refused for a new grant while its switch is off. `marketing_email` has no switch;
+ *   `ai_improvement` grants need its switch, but an existing AI grant must remain withdrawable after the
+ *   switch turns off so #1314's purge still runs.
  */
 export function consentWriteFor(
   input: ConsentWrite,
   env: NodeJS.ProcessEnv = process.env,
 ): { ok: true; fields: ConsentEventFields; action: "granted" | "withdrawn" } | { ok: false; reason: ConsentWriteRefusal } {
   if (!(KNOWN_PURPOSES as readonly string[]).includes(input.purpose)) return { ok: false, reason: "unknown_purpose" };
-  if (!offeredPurposes(env).includes(input.purpose)) return { ok: false, reason: "consent_purpose_not_offered" };
+  const aiWithdrawal = input.purpose === AI_IMPROVEMENT_PURPOSE && !input.granted;
+  if (!aiWithdrawal && !offeredPurposes(env).includes(input.purpose)) return { ok: false, reason: "consent_purpose_not_offered" };
   if (input.purpose === TERMS_PURPOSE && !input.granted) {
     return { ok: false, reason: "terms_withdrawal_is_account_deletion" };
   }
-  const copy = consentCopyFor(input.locale, env);
+  const copy = consentCopyFor(input.locale, aiWithdrawal ? { ...env, CONSENT_AI_IMPROVEMENT_VISIBLE: "true" } : env);
   if (input.textVersion !== CONSENT_TEXT_VERSION || copy.textVersion !== CONSENT_TEXT_VERSION) {
     return { ok: false, reason: "consent_text_outdated" };
   }

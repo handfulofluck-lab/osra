@@ -243,14 +243,19 @@ describe("/v1/me/consents — box 2 behind CONSENT_AI_IMPROVEMENT_VISIBLE (#1305
       payload: { granted, textVersion: SERVED.textVersion, locale },
     });
 
-  it("switch off: grant and withdrawal are both refused by name, and GET lists box 1 only", async () => {
+  it("switch off: new grants are refused, but an existing grant remains withdrawable", async () => {
     vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "false");
-    for (const granted of [true, false]) {
-      const res = await put(granted);
-      expect(res.statusCode).toBe(400);
-      expect(res.json().error).toBe("consent_purpose_not_offered");
-    }
+    const refused = await put(true);
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().error).toBe("consent_purpose_not_offered");
     expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
+
+    const withdrawn = await put(false);
+    expect(withdrawn.statusCode).toBe(201);
+    expect(prismaMock.parentConsentEvent.create.mock.calls[0][0].data).toMatchObject({
+      purpose: "ai_improvement",
+      action: "withdrawn",
+    });
     const body = (await app.inject({ method: "GET", url: "/v1/me/consents", headers: authHeader(app) })).json();
     expect(body.purposes.map((purpose: { key: string }) => purpose.key)).toEqual(["terms_privacy"]);
   });
