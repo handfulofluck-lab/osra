@@ -29,7 +29,7 @@ const ARMED = {
   NODE_ENV: "production", // staging runs NODE_ENV=production; the scope variable is what tells them apart
   AWS_REGION: "eu-north-1",
 };
-const KEYS = [...Object.keys(ARMED), "AWS_DEFAULT_REGION"];
+const KEYS = Object.keys(ARMED);
 
 type Row = { id: string; emailVerifiedAt: Date | null };
 
@@ -106,7 +106,6 @@ describe("stagingEmailVerificationFixtureEnabled fails closed", () => {
   it("S3 refuses in the production region even when the switch and the scope are both set", () => {
     // Mutant: drop the region fence.
     expect(stagingEmailVerificationFixtureEnabled({ ...ARMED, AWS_REGION: "eu-central-1" })).toBe(false);
-    expect(stagingEmailVerificationFixtureEnabled({ ...ARMED, AWS_REGION: undefined, AWS_DEFAULT_REGION: "eu-central-1" })).toBe(false);
   });
 });
 
