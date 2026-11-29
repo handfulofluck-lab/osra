@@ -201,6 +201,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (body is Map && body['error'] == 'mfa_sms_required') {
         final challenge = PhoneChallenge.fromJson(body);
         if (challenge != null) {
+          _smsAttempt++;
           _setState(AuthState(smsChallenge: challenge));
           return;
         }
@@ -212,38 +213,70 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  /// osra-security#106: the SMS attempt a verify response belongs to. "Start again" (or a new challenge)
+  /// moves it on, so a response that lands after the parent left that attempt changes nothing.
+  int _smsAttempt = 0;
+  bool _smsVerifying = false;
+
   /// #1305 item 13: completes an SMS sign-in with the 6-digit [code]. A wrong code keeps the challenge so the
   /// parent can retry; an expired or locked one drops it so the screen goes back to the password step.
+  /// One verify at a time; a response for an attempt the parent already left is discarded, and if it
+  /// carried a session, that session's refresh token is revoked instead of installed (osra-security#106).
   Future<void> verifySmsLogin(String code) async {
     final challenge = state.smsChallenge;
-    if (challenge == null) return;
-    await _applyServerUrl();
-    _setState(state.copyWith(loading: true, error: null));
+    if (challenge == null || _smsVerifying) return;
+    final attempt = _smsAttempt;
+    bool current() => !_disposed && attempt == _smsAttempt && identical(state.smsChallenge, challenge);
+    _smsVerifying = true;
     try {
-      final res = await _api.raw.post('/v1/auth/login/sms-verify', data: {
-        'challengeId': challenge.challengeId,
-        'code': code,
-      });
+      await _applyServerUrl();
+      if (!current()) return;
+      _setState(state.copyWith(loading: true, error: null));
+      final Response<dynamic> res;
+      try {
+        res = await _api.raw.post('/v1/auth/login/sms-verify', data: {
+          'challengeId': challenge.challengeId,
+          'code': code,
+        });
+      } on DioException catch (e) {
+        if (!current()) return;
+        logParentError(e);
+        final failure = PhoneMfaApi.failureOf(e);
+        final keep = failure.code == 'invalid_code' || failure.code == 'network';
+        _setState(AuthState(error: 'sms:${failure.code}', smsChallenge: keep ? challenge : null));
+        return;
+      }
       final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
       final token = data['token'] as String?;
+      final refresh = data['refreshToken'] as String?;
+      if (!current()) {
+        // The parent pressed "Start again" while this was in flight: never install the abandoned session.
+        if (refresh != null) {
+          try {
+            await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+          } catch (_) {}
+        }
+        return;
+      }
       if (token == null) throw const FormatException('sms-verify response missing token');
       await _storage.write(key: 'jwt', value: token);
-      final refresh = data['refreshToken'] as String?;
       if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
       await bootstrap();
-    } on DioException catch (e) {
-      logParentError(e);
-      final failure = PhoneMfaApi.failureOf(e);
-      final keep = failure.code == 'invalid_code' || failure.code == 'network';
-      _setState(AuthState(error: 'sms:${failure.code}', smsChallenge: keep ? challenge : null));
     } catch (e) {
+      if (!current()) return;
       logParentError(e);
       _setState(AuthState(error: 'sms:request_failed', smsChallenge: challenge));
+    } finally {
+      _smsVerifying = false;
     }
   }
 
-  /// Leaves the texted-code step and returns to the password form.
-  void cancelSmsLogin() => _setState(const AuthState());
+  /// Leaves the texted-code step and returns to the password form. Any verify still in flight for the
+  /// abandoned attempt is ignored when it answers (osra-security#106).
+  void cancelSmsLogin() {
+    _smsAttempt++;
+    _setState(const AuthState());
+  }
 
   /// Loads GET /v1/family/me with the stored token; clears it on 401.
   Future<void> bootstrap() async {

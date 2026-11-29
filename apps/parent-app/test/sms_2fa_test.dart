@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -325,6 +327,44 @@ void main() {
       expect(verify.last.body, {'challengeId': 'login-ch', 'code': '654321'});
       expect(await const FlutterSecureStorage().read(key: 'jwt'), 'jwt-sms');
       expect(container.read(authProvider).isAuthenticated, isTrue);
+    });
+
+    testWidgets('a success that lands after "Start again" installs nothing and revokes its session',
+        (tester) async {
+      // osra-security#106. Mutant: drop the attempt check, and the late token is saved and the parent signed in.
+      final late = Completer<Object?>();
+      final api = FakeApiClient(routes(login: smsLogin(), smsVerify: (_) => FakeDeferred(late.future)));
+      final container = await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '654321');
+      await tapKey(tester, 'smsLoginVerify');
+      // A second submit while the first runs sends nothing.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await flush(tester);
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), hasLength(1));
+
+      await tapKey(tester, 'smsLoginStartOver');
+      late.complete({'token': 'jwt-late', 'refreshToken': 'refresh-late'});
+      await flush(tester);
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), isNull);
+      expect(container.read(authProvider).isAuthenticated, isFalse);
+      expect(find.byKey(const ValueKey('smsLoginStep')), findsNothing);
+      expect(api.calls('POST', '/v1/auth/logout').single.body['refreshToken'], 'refresh-late');
+    });
+
+    testWidgets('a failure that lands after "Start again" does not bring the old code step back', (tester) async {
+      final late = Completer<Object?>();
+      final api = FakeApiClient(routes(login: smsLogin(), smsVerify: (_) => FakeDeferred(late.future)));
+      final container = await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '111111');
+      await tapKey(tester, 'smsLoginVerify');
+      await tapKey(tester, 'smsLoginStartOver');
+      late.complete(const FakeHttpError(401, {'error': 'invalid_code'}));
+      await flush(tester);
+      expect(find.byKey(const ValueKey('smsLoginStep')), findsNothing);
+      expect(container.read(authProvider).error, isNull);
+      expect(container.read(authProvider).smsChallenge, isNull);
     });
 
     testWidgets('an expired code drops back to the password form with a sentence', (tester) async {

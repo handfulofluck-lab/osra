@@ -380,7 +380,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   errorMaxLines: 3,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
-                onSubmitted: (_) => verify(),
+                onSubmitted: loading ? null : (_) => verify(),
               ),
               if (errorText != null && !onField) ...[
                 const SizedBox(height: AppSpace.sm),
