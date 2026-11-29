@@ -20,10 +20,16 @@ class ScanBatchSender<R>(
     private val post: suspend (List<SocialScanDto>) -> List<SocialScanItemResultDto>,
     private val isPermanentRejection: (Throwable) -> Boolean,
 ) {
-    data class Outcome<R>(val sent: List<R>, val rejected: List<R>, val failed: List<R>)
+    data class Outcome<R>(
+        val sent: List<R>,
+        val rejected: List<R>,
+        val failed: List<R>,
+        val sentResults: List<Pair<R, SocialScanItemResultDto>> = emptyList(),
+    )
 
     suspend fun send(rows: List<R>): Outcome<R> {
         val sent = mutableListOf<R>()
+        val sentResults = mutableListOf<Pair<R, SocialScanItemResultDto>>()
         val rejected = mutableListOf<R>()
         val failed = mutableListOf<R>()
         for (chunk in rows.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST)) {
@@ -37,12 +43,19 @@ class ScanBatchSender<R>(
             val results = answer.getOrNull()
             when {
                 results != null && results.size == chunk.size ->
-                    chunk.zip(results).forEach { (row, r) -> if (r.ok) sent += row else rejected += row }
+                    chunk.zip(results).forEach { (row, r) ->
+                        if (r.ok) {
+                            sent += row
+                            sentResults += row to r
+                        } else {
+                            rejected += row
+                        }
+                    }
                 results != null -> failed += chunk // a reply that does not line up with the request
                 isPermanentRejection(answer.exceptionOrNull()!!) -> rejected += chunk
                 else -> failed += chunk
             }
         }
-        return Outcome(sent, rejected, failed)
+        return Outcome(sent, rejected, failed, sentResults)
     }
 }

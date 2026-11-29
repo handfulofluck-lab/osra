@@ -61,6 +61,18 @@ class AgentSettings @Inject constructor(
     @Volatile private var firstRevokedLoaded: Boolean = false
     @Volatile private var unlinkPendingCache: Boolean = false
     @Volatile private var unlinkPendingLoaded: Boolean = false
+    private val pairingListeners = java.util.concurrent.CopyOnWriteArrayList<(String?, String?) -> Unit>()
+
+    /** #1305 item 7 (Claude ruling #4): notifies listeners immediately when pairing changes or clears. */
+    fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {
+        pairingListeners += listener
+    }
+
+    private fun notifyPairingChanged(childId: String?, deviceId: String?) {
+        for (listener in pairingListeners) {
+            runCatching { listener(childId, deviceId) }
+        }
+    }
 
     /** Returns the enrolled device id, or null when not yet provisioned. */
     suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
@@ -306,6 +318,7 @@ class AgentSettings @Inject constructor(
         if (hmacSecret != null) hmacCache = hmacSecret
         baseUrlLoaded = true
         tokenLoaded = true
+        notifyPairingChanged(childId, deviceId)
         return true
     }
 
@@ -355,6 +368,7 @@ class AgentSettings @Inject constructor(
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
         com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
+        notifyPairingChanged(null, null)
     }
 
     /**
