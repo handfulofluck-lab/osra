@@ -1297,6 +1297,11 @@ class PairingActivity : ComponentActivity() {
         val showMiuiAutostartConfirm = g == OnboardingPolicy.Grant.BATTERY &&
             !row.granted &&
             MiuiAutostartPolicy.needsParentConfirmation(this)
+        // #1287 finding 3: the OS can still read the switch as off after the parent turned it on. In that
+        // state the step stays open and names the second switch instead of looking idle.
+        val miuiStillOff = g == OnboardingPolicy.Grant.OVERLAY &&
+            !row.granted &&
+            MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
@@ -1320,6 +1325,7 @@ class PairingActivity : ComponentActivity() {
                 showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)
                 else -> null
             },
+            stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_still_off) else null,
             skipLabel = if (!row.required) getString(R.string.setup_skip) else null,
             checklistLabel = getString(R.string.setup_checklist_button),
         )
@@ -2232,13 +2238,13 @@ class PairingActivity : ComponentActivity() {
             BuildConfig.CAPTURE_NOTIFICATIONS,
             BuildConfig.CAPTURE_CALL_SMS,
         )
-        // #1287 finding 5: only offer the optional grant while it is actually missing. Once both dangerous
-        // permissions are held, the section is hidden rather than shown as still-needed; a named done state
-        // ("Calls and texts: on") is UI/UX copy and lands when the Bureau supplies it.
+        // #1287 finding 5: the optional grant is offered only while it is missing, and once both
+        // permissions are held the section says so with the Bureau's done line instead of disappearing.
         val callSmsGranted = COMMS_PERMISSIONS.all {
             checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
         }
         val offerCallSms = BuildConfig.CAPTURE_CALL_SMS && !callSmsGranted
+        val callSmsDone = BuildConfig.CAPTURE_CALL_SMS && callSmsGranted
         val copy = FamilyAgreementCopy(
             brandLabel = brand,
             stepBadge = getString(R.string.c05_step_badge_3),
@@ -2249,6 +2255,7 @@ class PairingActivity : ComponentActivity() {
             captureNotice = noticeRes?.let { getString(it) },
             optionalCallSmsPrompt = if (offerCallSms) getString(R.string.setup_call_sms_invite) else null,
             optionalCallSmsButton = if (offerCallSms) getString(R.string.setup_grant_call_sms) else null,
+            optionalCallSmsDone = if (callSmsDone) getString(R.string.setup_call_sms_done) else null,
             finishButton = getString(R.string.c05_agreement_finish),
         )
         replaceWithCompose {

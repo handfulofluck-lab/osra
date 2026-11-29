@@ -177,6 +177,37 @@ class MiuiBackgroundPopupPolicy1235Test {
         assertTrue(arStrings.contains("تم تفعيل النوافذ المنبثقة في الخلفية"))
     }
 
+    @Test
+    fun `follow-up copy wires the calls-and-texts done state and the still-off warning in EN and AR`() {
+        val root = findAppSrcRoot()
+        val activity = File(root, "java/com/familyshield/agent/setup/PairingActivity.kt").readText()
+        val screen = File(root, "java/com/familyshield/agent/ui/pairing/OnboardingWelcomeAndStepsScreen.kt").readText()
+        val enStrings = File(root, "res/values/strings.xml").readText()
+        val arStrings = File(root, "res/values-ar/strings.xml").readText()
+
+        // #1287 finding 5: the section names its done state instead of disappearing.
+        assertTrue(activity.contains("getString(R.string.setup_call_sms_done)"))
+        assertTrue(screen.contains("copy.optionalCallSmsDone"))
+
+        // #1287 finding 3: a readable denial after the parent's tap says why the step is still open.
+        assertTrue(activity.contains("MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED"))
+        assertTrue(activity.contains("getString(R.string.miui_popup_still_off)"))
+        assertTrue(screen.contains("copy.stillOffWarning"))
+
+        for (key in listOf("setup_call_sms_done", "miui_popup_still_off")) {
+            assertTrue("EN strings missing $key", enStrings.contains("name=\"$key\""))
+            assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
+        }
+        // Byte for byte from the Bureaus (7245961000 and the Arabic follow-up on #1301).
+        assertTrue(enStrings.contains("✓ Calls and texts: on"))
+        assertTrue(arStrings.contains("✓ المكالمات والرسائل القصيرة: مفعّلة"))
+        assertTrue(
+            arStrings.contains(
+                "لا تزال النوافذ المنبثقة في الخلفية غير مفعّلة. يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم العودة إلى هنا.",
+            ),
+        )
+    }
+
     private fun findAppSrcRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".")
         repeat(5) {

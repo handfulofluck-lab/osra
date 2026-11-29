@@ -147,6 +147,8 @@ data class FamilyAgreementCopy(
     val captureNotice: String? = null,
     val optionalCallSmsPrompt: String? = null,
     val optionalCallSmsButton: String? = null,
+    /** #1287 finding 5: the named done state ("✓ Calls and texts: on") once both grants are held. */
+    val optionalCallSmsDone: String? = null,
     val finishButton: String,
 )
 
@@ -175,6 +177,8 @@ data class PermissionStepCopy(
     val restrictedSettingsGuide: RestrictedSettingsGuideCopy? = null,
     val confirmHint: String? = null,
     val confirmButton: String? = null,
+    /** #1287 finding 3: the OS still reads the MIUI switch as off after the parent turned it on. */
+    val stillOffWarning: String? = null,
     val skipLabel: String? = null,
     val checklistLabel: String? = null,
 )
@@ -603,6 +607,19 @@ fun OnboardingPermissionStepScreen(
                     onOpenChecklist = onOpenChecklist,
                 )
             }
+        }
+
+        // #1287 finding 3: the step stays open and says why, under the action the parent just took.
+        copy.stillOffWarning?.let { warning ->
+            Text(
+                text = warning,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.warn,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -1534,6 +1551,17 @@ fun OnboardingFamilyAgreementScreen(
                     }
                 }
             }
+        }
+
+        copy.optionalCallSmsDone?.let { done ->
+            Text(
+                text = done,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.ink,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
