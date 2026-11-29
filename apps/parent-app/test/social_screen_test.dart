@@ -678,12 +678,13 @@ void main() {
       await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
       await flushFakeHttp(tester);
 
-      await reveal(tester, find.text('Searched: “football skills”'));
-      expect(find.text('Searched: “football skills”'), findsOneWidget);
+      const row = 'Searched: “\u2068football skills\u2069”';
+      await reveal(tester, find.text(row));
+      expect(find.text(row), findsOneWidget);
       expect(find.text('youtube'), findsNothing);
       expect(find.textContaining('YouTube · '), findsOneWidget);
       final card = find.ancestor(
-          of: find.text('Searched: “football skills”'),
+          of: find.text(row),
           matching: find.byType(Card));
       expect(
           find.descendant(of: card, matching: find.byIcon(Icons.search)),
@@ -726,8 +727,8 @@ void main() {
                 locale: locale, frameBoundary: true, dark: dark);
             await flushFakeHttp(tester);
             final row = locale.languageCode == 'ar'
-                ? 'بحث عن: «football skills»'
-                : 'Searched: “football skills”';
+                ? 'بحث عن: «\u2068football skills\u2069»'
+                : 'Searched: “\u2068football skills\u2069”';
             await reveal(tester, find.text(row));
             expect(find.text(row), findsOneWidget);
             expect(tester.takeException(), isNull);

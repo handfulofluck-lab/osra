@@ -622,7 +622,9 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     // #1305 item 4: a YouTube search reads "Searched: …" with the query, not a sender.
     final searchEngine = socialSearchEngine(e.app);
     final contactText = searchEngine != null
-        ? l10n.socialSearchedRow(e.preview)
+        // FSI…PDI isolates the query, so a Latin search keeps its own order and its quote marks inside an
+        // Arabic line (frames at 320 px / 200% showed «minecraft / tips» split across the marks without it).
+        ? l10n.socialSearchedRow('\u2068${e.preview}\u2069')
         : socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
     final contact = Text(contactText);
     final controls = SocialVoteControls(
