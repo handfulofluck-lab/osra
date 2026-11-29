@@ -322,4 +322,143 @@ describe("GET /v1/reports/insights", () => {
     expect(body.timeline.map((t: { kind: string }) => t.kind)).toEqual(["app_usage"]);
     await app.close();
   });
+
+  it("preserves distinct package identities and limits when two apps share the same display name (Codex #1315 finding 1)", async () => {
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.deviceApp.findMany.mockResolvedValue([
+      { packageId: "com.acme.reader.one", label: "Reader" },
+      { packageId: "com.acme.reader.two", label: "Reader" },
+    ]);
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      childId: "child-1",
+      dailyLimitMinutes: 120,
+      weekendLimitMinutes: 180,
+      bonusMinutesToday: 0,
+      appRules: [
+        { packageId: "com.acme.reader.one", appName: "Reader", action: "time_limit", dailyLimitMinutes: 15 },
+        { packageId: "com.acme.reader.two", appName: "Reader", action: "time_limit", dailyLimitMinutes: 40 },
+      ],
+    });
+    prismaMock.appUsageDaily.findMany.mockResolvedValue([
+      { day: today, app: "com.acme.reader.one", minutes: 10, deviceId: "dev-1" },
+      { day: today, app: "com.acme.reader.two", minutes: 20, deviceId: "dev-1" },
+    ]);
+    // Ambiguous legacy label "Reader" matches 2 packages so it must NOT silently merge into either package.
+    prismaMock.activityEvent.findMany.mockResolvedValue([
+      {
+        id: "legacy-ambiguous",
+        childId: "child-1",
+        type: "app_usage",
+        ts: new Date(today.getTime() + 1_800_000),
+        payload: { app: "Reader", minutes: 5 },
+      },
+    ]);
+    prismaMock.socialEvent.findMany.mockResolvedValue([]);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/reports/insights?childId=child-1&days=7",
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    // Mutant: key by lowercased display name -> collapses both packages into one 30-min entry with 40-min limit.
+    const byPkg = new Map<string, { name: string; minutes: number; dailyLimitMinutes: number | null }>(
+      body.apps.map((a: { packageId: string; name: string; minutes: number; dailyLimitMinutes: number | null }) => [a.packageId, a]),
+    );
+    expect(byPkg.get("com.acme.reader.one")).toMatchObject({
+      packageId: "com.acme.reader.one",
+      name: "Reader",
+      minutes: 10,
+      todayMinutes: 10,
+      dailyLimitMinutes: 15,
+    });
+    expect(byPkg.get("com.acme.reader.two")).toMatchObject({
+      packageId: "com.acme.reader.two",
+      name: "Reader",
+      minutes: 20,
+      todayMinutes: 20,
+      dailyLimitMinutes: 40,
+    });
+    // Ambiguous legacy label stays separate rather than corrupting either package.
+    expect(byPkg.get("Reader")).toMatchObject({
+      packageId: "Reader",
+      name: "Reader",
+      minutes: 5,
+      dailyLimitMinutes: null,
+    });
+    expect(body.limitRings.apps).toEqual([
+      {
+        packageId: "com.acme.reader.one",
+        name: "Reader",
+        category: "other",
+        usedMinutes: 10,
+        limitMinutes: 15,
+      },
+      {
+        packageId: "com.acme.reader.two",
+        name: "Reader",
+        category: "other",
+        usedMinutes: 20,
+        limitMinutes: 40,
+      },
+    ]);
+    await app.close();
+  });
+
+  it("reconciles per (app, UTC day) so disjoint rollup and ActivityEvent days sum instead of dropping a day (Codex #1315 finding 2)", async () => {
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const yesterday = new Date(today.getTime() - 86_400_000);
+
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.deviceApp.findMany.mockResolvedValue([
+      { packageId: "com.google.android.youtube", label: "YouTube" },
+    ]);
+    prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+    // Today only in AppUsageDaily (40 min); yesterday only in ActivityEvent (30 min).
+    prismaMock.appUsageDaily.findMany.mockResolvedValue([
+      { day: today, app: "com.google.android.youtube", minutes: 40, deviceId: "dev-1" },
+    ]);
+    prismaMock.activityEvent.findMany.mockResolvedValue([
+      {
+        id: "yt-yesterday",
+        childId: "child-1",
+        type: "app_usage",
+        ts: new Date(yesterday.getTime() + 3_600_000),
+        payload: { app: "YouTube", minutes: 30 },
+      },
+    ]);
+    prismaMock.socialEvent.findMany.mockResolvedValue([]);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/reports/insights?childId=child-1&days=7",
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    // Mutant: take Math.max over whole-window sums -> returns 40 min instead of 70 min.
+    expect(body.totalAppMinutes).toBe(70);
+    expect(body.apps).toEqual([
+      {
+        packageId: "com.google.android.youtube",
+        name: "YouTube",
+        category: "video",
+        minutes: 70,
+        todayMinutes: 40,
+        dailyLimitMinutes: null,
+      },
+    ]);
+    expect(body.trend[5].minutes).toBe(30);
+    expect(body.trend[6].minutes).toBe(40);
+    await app.close();
+  });
 });

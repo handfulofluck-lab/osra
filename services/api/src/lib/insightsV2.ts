@@ -353,78 +353,93 @@ export async function buildChildInsights(
   const appRules = parseAppRules(ruleSet?.appRules);
 
   // Build packageId <-> displayName lookup from DeviceApp and RuleSet.appRules.
+  // Keep canonical packageId identity; only map a legacy display label back to a
+  // packageId when that label maps uniquely to a single package.
   const labelByPackage = new Map<string, string>();
-  const packageByLowerLabel = new Map<string, string>();
+  const knownPackageByLower = new Map<string, string>();
+  const packagesByLowerLabel = new Map<string, Set<string>>();
+
+  const registerPackage = (pkg: string, lbl?: string) => {
+    if (!pkg) return;
+    const pkgLower = pkg.toLowerCase();
+    const canonicalPkg = knownPackageByLower.get(pkgLower) ?? pkg;
+    if (!knownPackageByLower.has(pkgLower)) knownPackageByLower.set(pkgLower, canonicalPkg);
+    if (lbl && lbl !== canonicalPkg) {
+      if (!labelByPackage.has(canonicalPkg)) labelByPackage.set(canonicalPkg, lbl);
+      const lblLower = lbl.toLowerCase();
+      const set = packagesByLowerLabel.get(lblLower) ?? new Set<string>();
+      set.add(canonicalPkg);
+      packagesByLowerLabel.set(lblLower, set);
+    }
+  };
+
   for (const row of (deviceApps ?? []) as Array<{ packageId?: string; label?: string }>) {
     const pkg = typeof row?.packageId === "string" ? row.packageId.trim() : "";
     const lbl = typeof row?.label === "string" ? row.label.trim() : "";
-    if (pkg && lbl) {
-      labelByPackage.set(pkg, lbl);
-      if (!packageByLowerLabel.has(lbl.toLowerCase())) {
-        packageByLowerLabel.set(lbl.toLowerCase(), pkg);
-      }
-    }
+    registerPackage(pkg, lbl);
   }
   for (const rule of appRules) {
-    if (rule.packageId && rule.appName && rule.appName !== rule.packageId) {
-      if (!labelByPackage.has(rule.packageId)) labelByPackage.set(rule.packageId, rule.appName);
-      if (!packageByLowerLabel.has(rule.appName.toLowerCase())) {
-        packageByLowerLabel.set(rule.appName.toLowerCase(), rule.packageId);
-      }
-    }
+    registerPackage(rule.packageId, rule.appName);
   }
 
   const resolveApp = (raw: string): { key: string; packageId: string; name: string } => {
     const trimmed = raw.trim() || "unknown";
-    if (labelByPackage.has(trimmed)) {
-      const name = labelByPackage.get(trimmed)!;
-      return { key: name.toLowerCase(), packageId: trimmed, name };
+    const lower = trimmed.toLowerCase();
+    const exactPkg = knownPackageByLower.get(lower);
+    if (exactPkg) {
+      const name = labelByPackage.get(exactPkg) ?? exactPkg;
+      return { key: `pkg:${exactPkg.toLowerCase()}`, packageId: exactPkg, name };
     }
-    const knownPkg = packageByLowerLabel.get(trimmed.toLowerCase());
-    if (knownPkg) {
-      const name = labelByPackage.get(knownPkg) ?? trimmed;
-      return { key: name.toLowerCase(), packageId: knownPkg, name };
+    const matchingPkgs = packagesByLowerLabel.get(lower);
+    if (matchingPkgs && matchingPkgs.size === 1) {
+      const [uniquePkg] = matchingPkgs;
+      const name = labelByPackage.get(uniquePkg) ?? trimmed;
+      return { key: `pkg:${uniquePkg.toLowerCase()}`, packageId: uniquePkg, name };
     }
-    return { key: trimmed.toLowerCase(), packageId: trimmed, name: trimmed };
+    return { key: `raw:${lower}`, packageId: trimmed, name: trimmed };
   };
 
-  // Track app metadata and reconciled window + today minutes.
+  // Track app metadata and per-(app, UTC day) minutes from both sources so
+  // overlap reconciliation runs at the (app, UTC day) boundary before summing.
   const appMeta = new Map<string, { packageId: string; name: string }>();
   const ensureMeta = (raw: string): string => {
     const resolved = resolveApp(raw);
-    const existing = appMeta.get(resolved.key);
-    if (!existing) {
-      appMeta.set(resolved.key, { packageId: resolved.packageId, name: resolved.name });
-    } else if (existing.packageId === existing.name && resolved.packageId !== resolved.name) {
+    if (!appMeta.has(resolved.key)) {
       appMeta.set(resolved.key, { packageId: resolved.packageId, name: resolved.name });
     }
     return resolved.key;
   };
 
-  // Rollup window + today minutes from AppUsageDaily series.
-  const rollupWindowApps = new Map<string, number>();
-  const rollupTodayApps = new Map<string, number>();
+  const addAppDay = (
+    target: Map<string, Map<string, number>>,
+    appKey: string,
+    dKey: string,
+    minutes: number,
+  ) => {
+    if (minutes <= 0) return;
+    let byDay = target.get(appKey);
+    if (!byDay) {
+      byDay = new Map<string, number>();
+      target.set(appKey, byDay);
+    }
+    byDay.set(dKey, (byDay.get(dKey) ?? 0) + minutes);
+  };
+
+  // Rollup per-(app, UTC day) minutes from AppUsageDaily series.
+  const rollupAppDays = new Map<string, Map<string, number>>();
   const rollupByDay = new Map<string, number>();
-  let rollupTotal = 0;
 
   for (const day of series as UsageDay[]) {
-    rollupTotal += day.minutes;
     rollupByDay.set(day.day, day.minutes);
-    const isToday = day.day === todayKey;
     for (const entry of day.apps) {
       const key = ensureMeta(entry.app);
-      rollupWindowApps.set(key, (rollupWindowApps.get(key) ?? 0) + entry.minutes);
-      if (isToday) {
-        rollupTodayApps.set(key, (rollupTodayApps.get(key) ?? 0) + entry.minutes);
-      }
+      addAppDay(rollupAppDays, key, day.day, entry.minutes);
     }
   }
 
-  // Event window + today + per-day minutes + summary counters + timeline items.
-  const eventWindowApps = new Map<string, number>();
-  const eventTodayApps = new Map<string, number>();
+  // Event per-(app, UTC day) minutes + summary counters + timeline items.
+  const eventAppDays = new Map<string, Map<string, number>>();
   const eventByDay = new Map<string, number>();
-  let eventTotalMinutes = 0;
   const visitedHosts = new Set<string>();
   const blockedDomains = new Map<string, number>();
   let calls = 0;
@@ -449,12 +464,8 @@ export async function buildChildInsights(
       const key = ensureMeta(rawApp);
       const meta = appMeta.get(key)!;
       if (minutes > 0) {
-        eventTotalMinutes += minutes;
-        eventWindowApps.set(key, (eventWindowApps.get(key) ?? 0) + minutes);
+        addAppDay(eventAppDays, key, dKey, minutes);
         eventByDay.set(dKey, (eventByDay.get(dKey) ?? 0) + minutes);
-        if (dKey === todayKey) {
-          eventTodayApps.set(key, (eventTodayApps.get(key) ?? 0) + minutes);
-        }
         timelineItems.push({
           id,
           ts: tsIso,
@@ -609,13 +620,27 @@ export async function buildChildInsights(
     limitByKey.set(key, { rule, key });
   }
 
-  // Reconcile per-app totals across the window and today.
-  const allKeys = new Set<string>([...rollupWindowApps.keys(), ...eventWindowApps.keys()]);
+  // Reconcile per-(app, UTC day) minutes across rollup and ActivityEvent, then sum days.
+  const allKeys = new Set<string>([...rollupAppDays.keys(), ...eventAppDays.keys()]);
+  const reconciledTodayByApp = new Map<string, number>();
+  const reconciledPerAppSumByDay = new Map<string, number>();
   const apps: InsightsAppEntry[] = [];
+
   for (const key of allKeys) {
-    const minutes = Math.max(rollupWindowApps.get(key) ?? 0, eventWindowApps.get(key) ?? 0);
+    const rDays = rollupAppDays.get(key);
+    const eDays = eventAppDays.get(key);
+    const appDays = new Set<string>([...(rDays?.keys() ?? []), ...(eDays?.keys() ?? [])]);
+    let minutes = 0;
+    for (const d of appDays) {
+      const dayMinutes = Math.max(rDays?.get(d) ?? 0, eDays?.get(d) ?? 0);
+      if (dayMinutes > 0) {
+        minutes += dayMinutes;
+        reconciledPerAppSumByDay.set(d, (reconciledPerAppSumByDay.get(d) ?? 0) + dayMinutes);
+      }
+    }
+    const todayMinutes = Math.max(rDays?.get(todayKey) ?? 0, eDays?.get(todayKey) ?? 0);
+    if (todayMinutes > 0) reconciledTodayByApp.set(key, todayMinutes);
     if (minutes <= 0) continue;
-    const todayMinutes = Math.max(rollupTodayApps.get(key) ?? 0, eventTodayApps.get(key) ?? 0);
     const meta = appMeta.get(key)!;
     const limit = limitByKey.get(key)?.rule.dailyLimitMinutes ?? null;
     apps.push({
@@ -627,10 +652,34 @@ export async function buildChildInsights(
       dailyLimitMinutes: limit,
     });
   }
-  apps.sort((a, b) => (b.minutes !== a.minutes ? b.minutes - a.minutes : a.name.localeCompare(b.name)));
+  apps.sort((a, b) => {
+    if (b.minutes !== a.minutes) return b.minutes - a.minutes;
+    const byName = a.name.localeCompare(b.name);
+    return byName !== 0 ? byName : a.packageId.localeCompare(b.packageId);
+  });
 
+  // Build daily trend series (oldest first) with weekday/weekend limits.
+  const weekdayLimit = ruleSet?.dailyLimitMinutes ?? DEFAULT_DAILY_LIMIT_MINUTES;
+  const weekendLimit = ruleSet?.weekendLimitMinutes ?? DEFAULT_WEEKEND_LIMIT_MINUTES;
+  const bonusMinutes = Math.max(0, ruleSet?.bonusMinutesToday ?? 0);
+
+  const dayTotalFor = (d: string) =>
+    Math.max(rollupByDay.get(d) ?? 0, eventByDay.get(d) ?? 0, reconciledPerAppSumByDay.get(d) ?? 0);
+
+  const trend: InsightsTrendPoint[] = (series as UsageDay[]).map((d) => ({
+    day: d.day,
+    minutes: dayTotalFor(d.day),
+    limitMinutes: limitForIsoDay(d.day, weekdayLimit, weekendLimit),
+  }));
+
+  const allDayKeys = new Set<string>([
+    ...(series as UsageDay[]).map((d) => d.day),
+    ...eventByDay.keys(),
+    ...reconciledPerAppSumByDay.keys(),
+  ]);
+  const reconciledWindowDailyTotal = [...allDayKeys].reduce((sum, d) => sum + dayTotalFor(d), 0);
   const mergedPerAppSum = apps.reduce((sum, a) => sum + a.minutes, 0);
-  const totalAppMinutes = Math.max(rollupTotal, eventTotalMinutes, mergedPerAppSum);
+  const totalAppMinutes = Math.max(reconciledWindowDailyTotal, mergedPerAppSum);
   const avgDailyMinutes = days > 0 ? Math.round(totalAppMinutes / days) : 0;
 
   // Build category rollups for donut & category-sorted view.
@@ -655,30 +704,16 @@ export async function buildChildInsights(
     })
     .sort((a, b) => (b.minutes !== a.minutes ? b.minutes - a.minutes : a.category.localeCompare(b.category)));
 
-  // Build daily trend series (oldest first) with weekday/weekend limits.
-  const weekdayLimit = ruleSet?.dailyLimitMinutes ?? DEFAULT_DAILY_LIMIT_MINUTES;
-  const weekendLimit = ruleSet?.weekendLimitMinutes ?? DEFAULT_WEEKEND_LIMIT_MINUTES;
-  const bonusMinutes = Math.max(0, ruleSet?.bonusMinutesToday ?? 0);
-
-  const trend: InsightsTrendPoint[] = (series as UsageDay[]).map((d) => ({
-    day: d.day,
-    minutes: Math.max(rollupByDay.get(d.day) ?? 0, eventByDay.get(d.day) ?? 0),
-    limitMinutes: limitForIsoDay(d.day, weekdayLimit, weekendLimit),
-  }));
-
   // Daily + per-app limit rings (today's reconciled usage vs configured limits).
   const todayTrendMinutes = trend.length > 0 ? trend[trend.length - 1].minutes : 0;
-  const todayPerAppSum = [...new Set([...rollupTodayApps.keys(), ...eventTodayApps.keys()])].reduce(
-    (sum, k) => sum + Math.max(rollupTodayApps.get(k) ?? 0, eventTodayApps.get(k) ?? 0),
-    0,
-  );
+  const todayPerAppSum = [...reconciledTodayByApp.values()].reduce((sum, m) => sum + m, 0);
   const todayUsedMinutes = Math.max(todayTrendMinutes, todayPerAppSum);
   const todayLimitMinutes = limitForIsoDay(todayKey, weekdayLimit, weekendLimit);
 
   const appLimitRings: InsightsAppLimitRing[] = [...limitByKey.values()]
     .map(({ rule, key }) => {
       const meta = appMeta.get(key) ?? { packageId: rule.packageId, name: rule.appName };
-      const usedMinutes = Math.max(rollupTodayApps.get(key) ?? 0, eventTodayApps.get(key) ?? 0);
+      const usedMinutes = reconciledTodayByApp.get(key) ?? 0;
       return {
         packageId: meta.packageId,
         name: meta.name,
@@ -691,7 +726,8 @@ export async function buildChildInsights(
       const ra = a.limitMinutes > 0 ? a.usedMinutes / a.limitMinutes : 0;
       const rb = b.limitMinutes > 0 ? b.usedMinutes / b.limitMinutes : 0;
       if (rb !== ra) return rb - ra;
-      return a.name.localeCompare(b.name);
+      const byName = a.name.localeCompare(b.name);
+      return byName !== 0 ? byName : a.packageId.localeCompare(b.packageId);
     });
 
   // Sort timeline newest first and bound its size.
