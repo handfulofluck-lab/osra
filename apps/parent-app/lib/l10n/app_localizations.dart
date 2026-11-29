@@ -3794,6 +3794,66 @@ abstract class AppLocalizations {
   /// **'Go to dashboard'**
   String get onboardingGoToDashboard;
 
+  /// No description provided for @p06ProgressTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish setting up {childName}\'s device'**
+  String p06ProgressTitle(String childName);
+
+  /// No description provided for @p06ProgressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{confirmed} of {total} confirmed'**
+  String p06ProgressCount(String confirmed, String total);
+
+  /// No description provided for @p06ConfirmedOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed'**
+  String get p06ConfirmedOnPhone;
+
+  /// No description provided for @p06WaitingForPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get p06WaitingForPhone;
+
+  /// No description provided for @p06ShowMeHow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show me how'**
+  String get p06ShowMeHow;
+
+  /// No description provided for @p06GuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish these steps on {childName}\'s device'**
+  String p06GuideTitle(String childName);
+
+  /// No description provided for @p06GuideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OSRA on {childName}\'s device and allow each item there. This screen updates by itself as each one is confirmed.'**
+  String p06GuideBody(String childName);
+
+  /// No description provided for @p06BatteryWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone may stop OSRA to save battery. Allow OSRA to run in the background.'**
+  String get p06BatteryWarning;
+
+  /// No description provided for @p06AdminWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s account on this computer is an administrator, so it can turn OSRA off. Use a standard account for full protection.'**
+  String p06AdminWarning(String childName);
+
+  /// No description provided for @p06NotYetIphone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet available on iPhone'**
+  String get p06NotYetIphone;
+
   /// No description provided for @onboardingFinishSetupTitle.
   ///
   /// In en, this message translates to:
@@ -5389,6 +5449,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Calls and texts'**
   String get phoneSetupFeatureCallSmsLog;
+
+  /// No description provided for @phoneSetupFeatureChildAccountAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard account'**
+  String get phoneSetupFeatureChildAccountAdmin;
 
   /// No description provided for @phoneSetupStateReady.
   ///
@@ -7264,6 +7330,54 @@ abstract class AppLocalizations {
   /// **'{pct}%'**
   String insightsSharePercent(int pct);
 
+  /// #1305 item 12: registration accepted but the typed details cannot sign in; never says whether the address is taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your email inbox to continue.'**
+  String get registerCheckInbox;
+
+  /// #1305 item 12: title of the confirm-email step for a new parent.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email'**
+  String get verifyEmailTitle;
+
+  /// #1305 item 12: body of the confirm-email step.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a link to {email}. Open it to finish setting up OSRA. You can open it on any device.'**
+  String verifyEmailBody(String email);
+
+  /// #1305 item 12: re-checks with the server after the parent opened the link.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve confirmed it'**
+  String get verifyEmailCheckButton;
+
+  /// #1305 item 12: the server still says unverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed yet. Open the link in the email first, then try again.'**
+  String get verifyEmailNotYet;
+
+  /// #1305 item 12: asks for a fresh verification link.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a new link'**
+  String get verifyEmailResend;
+
+  /// #1305 item 12: shown after resend; never says whether an email was actually sent.
+  ///
+  /// In en, this message translates to:
+  /// **'If the email didn\'t arrive, a new link is on its way. Check your spam folder too.'**
+  String get verifyEmailResent;
+
+  /// #1305 item 12: the resend request itself failed (network).
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send that. Check your connection and try again.'**
+  String get verifyEmailResendFailed;
+
   /// No description provided for @phoneSectionTitle.
   ///
   /// In en, this message translates to:
@@ -7509,6 +7623,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use the code from your authenticator app to sign in.'**
   String get smsErrUseAuthenticator;
+
+  /// No description provided for @socialContextBeforeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages'**
+  String get socialContextBeforeLabel;
+
+  /// No description provided for @socialContextFlaggedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged message'**
+  String get socialContextFlaggedLabel;
+
+  /// No description provided for @socialContextAfterLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Later messages'**
+  String get socialContextAfterLabel;
+
+  /// No description provided for @socialContextDirectionInbound.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get socialContextDirectionInbound;
+
+  /// No description provided for @socialContextDirectionOutbound.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get socialContextDirectionOutbound;
 
   /// No description provided for @chatNameUncertainTitle.
   ///
