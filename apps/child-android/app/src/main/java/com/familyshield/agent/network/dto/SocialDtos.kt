@@ -14,6 +14,10 @@ data class SocialScanDto(
     val text: String,
     /** screen | notification (plan 2.6). */
     val source: String = "screen",
+    /** #1305 item 6: true when the WhatsApp chat name could not be read with certainty (parent sees "!"). Omitted otherwise. */
+    val contactUncertain: Boolean? = null,
+    /** #1305 item 6: inbound | outbound when measured on screen; omitted when unknown. */
+    val direction: String? = null,
 )
 
 /** One signed flush. The envelope names the device before the API validates each item. */

@@ -8,7 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /** Room database for unsent location pings, usage events, comms events, pending scans and agent watermarks. */
 @Database(
     entities = [PendingPingEntity::class, UsageEventEntity::class, AgentStateEntity::class, CommsEventEntity::class, PendingScanEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class FamilyShieldDatabase : RoomDatabase() {
@@ -48,6 +48,14 @@ abstract class FamilyShieldDatabase : RoomDatabase() {
          * cannot relax `NOT NULL` in place, so the table is rebuilt around the same rows: a queued call or SMS
          * that has not been uploaded yet survives the upgrade, including its `id`.
          */
+        /** #1305 item 6: queued scans keep the "chat name not certain" flag and the measured direction. */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `contactUncertain` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `direction` TEXT")
+            }
+        }
+
         val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `comms_events` ADD COLUMN `source` TEXT")

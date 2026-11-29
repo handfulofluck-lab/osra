@@ -13,12 +13,20 @@ internal object ConversationCapturePolicy {
         val isFocused: Boolean,
         val parentViewIdResourceName: String = "",
         val conversationRowKey: String? = null,
+        /** AccessibilityNodeInfo.windowId; header and every captured row must share it (#1305 item 6). */
+        val windowId: Int = -1,
     )
 
     data class Conversation(
         val contact: String?,
         val messages: List<String>,
         val directions: List<Direction?> = emptyList(),
+        /**
+         * #1305 item 6: true only when this one snapshot names its chat unambiguously: exactly one top-bar
+         * title, every row in the header's window, no in-chat search or selection mode, and a title that is
+         * not a bare phone number. False never drops a line; it marks it "chat name not certain".
+         */
+        val identityCertain: Boolean = false,
     )
     data class Capture(
         val appKey: String,
@@ -34,19 +42,40 @@ internal object ConversationCapturePolicy {
         val hasHeader = nodes.any { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
         val hasMessageRow = nodes.any { matches(it.viewIdResourceName, "conversation_text_row", packageId) }
         if (!hasHeader || !hasMessageRow) return null
-        val contact = nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
-            ?.text?.trim()?.takeIf { it.isNotEmpty() }
+        val headers = nodes.filter { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
+        val contact = headers.firstOrNull()?.text?.trim()?.takeIf { it.isNotEmpty() }
         val messageRows = nodes.filter {
             matches(it.viewIdResourceName, "message_text", packageId) &&
                 matches(it.parentViewIdResourceName, "conversation_text_row", packageId) &&
                 !it.isEditable && !it.isFocused && !it.text.isNullOrBlank()
         }.map { it to it.text!!.trim() }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
+        val header = headers.singleOrNull()
+        val identityCertain = header != null &&
+            contact != null &&
+            !looksLikePhoneNumber(contact) &&
+            messageRows.all { (node, _) -> node.windowId == header.windowId } &&
+            nodes.none { isSearchOrSelectionMode(it) }
         return Conversation(
             contact = contact,
             messages = messageRows.map { it.second },
             directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
+            identityCertain = identityCertain,
         )
+    }
+
+    /** An unsaved number in the top bar is not a certain chat name (Karim 29 Nov). */
+    fun looksLikePhoneNumber(title: String): Boolean =
+        PHONE_TITLE.matches(title.trim()) && title.count { it.isDigit() } >= 6
+
+    private val PHONE_TITLE = Regex("^[+\\d\\s\\-().\\u200e\\u200f\\u202a-\\u202e]{6,}$")
+
+    /** In-chat search or long-press selection: the top bar no longer names the chat reliably. */
+    private fun isSearchOrSelectionMode(node: VisibleNode): Boolean {
+        val id = node.viewIdResourceName.substringAfter(":id/", "")
+        if (id.isEmpty()) return false
+        if (node.isEditable && id.contains("search")) return true
+        return id.startsWith("action_mode") || id == "search_holder" || id == "search_src_text"
     }
 
     private fun directionFor(rowKey: String?, nodes: List<VisibleNode>, packageId: String): Direction? {
@@ -164,6 +193,9 @@ internal object ConversationCapturePolicy {
         "conversation_text_row",
         "message_text",
         "status",
+        "action_mode_bar",
+        "search_src_text",
+        "search_holder",
     ).any { base ->
         viewIdResourceName == "com.whatsapp:id/$base" || viewIdResourceName == "com.whatsapp.w4b:id/$base"
     }

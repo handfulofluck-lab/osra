@@ -29,6 +29,7 @@ class SocialCapture @Inject constructor(
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
     private val conversationSeen = ConversationCapturePolicy.SeenTracker()
+    private val chatIdentity = ChatIdentity()
     private val staged = StagedConversationCapture(
         eligible = {
             StagedCaptureGate.buildEligible(
@@ -51,6 +52,7 @@ class SocialCapture @Inject constructor(
             if (paused) synchronized(lock) {
                 conversationSeen.clear()
                 staged.invalidateAll()
+                chatIdentity.reset()
             }
         }
         rules.addRulesAppliedListener {
@@ -65,6 +67,7 @@ class SocialCapture @Inject constructor(
             synchronized(lock) {
                 conversationSeen.clear()
                 staged.onPairingChanged()
+                chatIdentity.reset()
             }
         }
     }
@@ -85,22 +88,32 @@ class SocialCapture @Inject constructor(
             synchronized(lock) {
                 conversationSeen.forgetApp(appKey)
                 staged.invalidateAll()
+                chatIdentity.reset()
             }
             return
+        }
+        // #1305 item 6: every window change counts, before the debounce, so a chat switch during a walk
+        // is always seen.
+        if (appKey == "whatsapp" && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            chatIdentity.onWindowStateChanged(pkg)
         }
         synchronized(lock) {
             if (!SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) return
             lastCaptureAt[SocialHeuristics.debounceKey(appKey)] = nowMs
         }
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
+        val generationBefore = chatIdentity.generation(pkg)
+        var headerReread: List<String?> = emptyList()
         val root = event.source
         if (root != null) {
             try {
                 collectVisibleText(root, StringBuilder(), texts)
+                if (appKey == "whatsapp") headerReread = rereadHeader(root, pkg)
             } finally {
                 root.recycle()
             }
         }
+        val generationAfter = chatIdentity.generation(pkg)
         synchronized(lock) {
             if (consent.isPaused()) {
                 conversationSeen.clear()
@@ -115,11 +128,26 @@ class SocialCapture @Inject constructor(
             if (appKey == "whatsapp") {
                 val conversation = ConversationCapturePolicy.parse(texts, packageId = pkg) ?: return
                 if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
+                val certain = ChatIdentityCheck.isCertain(
+                    conversation = conversation,
+                    headerReread = headerReread,
+                    generationBefore = generationBefore,
+                    generationAfter = generationAfter,
+                )
+                // Karim 29 Nov: an uncertain chat name never drops a line. It is queued for scanning marked
+                // `contactUncertain` (the parent sees "!"), and gets no context key, so it can never be joined
+                // into another chat's context.
+                val verifiedChatKey = if (certain) {
+                    chatIdentity.keyFor(pkg, conversation.contact!!, generationAfter)
+                } else {
+                    chatIdentity.breakVisit(pkg)
+                    null
+                }
                 for (capture in conversationSeen.newCaptures(appKey, conversation, packageId = pkg)) {
                     val redacted = TextRedaction.redact(capture.text)
                     staged.onCapture(
                         appPackage = pkg,
-                        verifiedChatKey = capture.verifiedChatKey,
+                        verifiedChatKey = verifiedChatKey,
                         direction = capture.direction,
                         occurrenceId = capture.occurrenceId,
                         redactedText = redacted,
@@ -129,6 +157,8 @@ class SocialCapture @Inject constructor(
                         capture.contact,
                         redacted,
                         occurrenceId = capture.occurrenceId,
+                        contactUncertain = !certain,
+                        direction = capture.direction?.wire,
                     )
                 }
                 return
@@ -168,6 +198,7 @@ class SocialCapture @Inject constructor(
                     isFocused = node.isFocused,
                     parentViewIdResourceName = node.parent?.viewIdResourceName.orEmpty(),
                     conversationRowKey = currentRowKey,
+                    windowId = node.windowId,
                 ),
             )
             budget.append(text).append('\n')
@@ -183,6 +214,20 @@ class SocialCapture @Inject constructor(
     fun onMonitoringPaused() = synchronized(lock) {
         conversationSeen.clear()
         staged.invalidateAll()
+        chatIdentity.reset()
+    }
+
+    /** Second read of the top-bar title on the same root, after the walk (#1305 item 6 stability check). */
+    private fun rereadHeader(root: AccessibilityNodeInfo, pkg: String): List<String?> {
+        val found = runCatching { root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name") }
+            .getOrNull() ?: return emptyList()
+        return found.map { node ->
+            try {
+                node.text?.toString()?.trim()
+            } finally {
+                node.recycle()
+            }
+        }
     }
 
     companion object {

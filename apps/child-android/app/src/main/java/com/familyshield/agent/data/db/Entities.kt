@@ -76,4 +76,8 @@ data class PendingScanEntity(
     val source: String,
     val createdAt: Long,
     val attempts: Int = 0,
+    /** #1305 item 6: chat name not certain (Karim's "!" rule). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val contactUncertain: Boolean = false,
+    /** #1305 item 6: inbound | outbound, or null when unknown. */
+    val direction: String? = null,
 )
