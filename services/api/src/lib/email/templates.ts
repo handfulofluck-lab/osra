@@ -318,3 +318,79 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
   );
   return { to, subject: "Delete your OSRA account · حذف حسابك في تطبيق أسرة", html, text };
 }
+
+/**
+ * #1305 Item 10: urgent bilingual SOS email sent to eligible family parents.
+ * Callers must pass `location: null` for any guardian who does not hold `location` permission
+ * (ADR-0014 amendment, decision 3) and whenever the SOS carried no valid fix.
+ */
+export function sosAlertEmail(
+  to: string,
+  opts: {
+    childName: string;
+    triggeredAtIso: string;
+    location?: { lat: number; lng: number } | null;
+    link: string;
+  },
+  locale: Locale = "both",
+): EmailMessage {
+  const name = optionalName(opts.childName);
+  const titleEn: TextPart = name
+    ? {
+        text: `SOS alert from ${textName(name)}`,
+        html: `SOS alert from ${htmlName(name)}`,
+      }
+    : "SOS alert from your child";
+  const titleAr: TextPart = name
+    ? {
+        text: `نداء استغاثة من ${textName(name)}`,
+        html: `نداء استغاثة من ${htmlName(name)}`,
+      }
+    : "نداء استغاثة من طفلك";
+
+  const coords = opts.location ? `${opts.location.lat.toFixed(5)}, ${opts.location.lng.toFixed(5)}` : null;
+  const enBody: TextPart[] = [
+    name
+      ? {
+          text: `${textName(name)} pressed the SOS button on OSRA at ${opts.triggeredAtIso}.`,
+          html: `${htmlName(name)} pressed the SOS button on OSRA at ${esc(opts.triggeredAtIso)}.`,
+        }
+      : `Your child pressed the SOS button on OSRA at ${opts.triggeredAtIso}.`,
+    ...(coords ? [`Last reported location: ${coords}.`] : []),
+    "Open OSRA immediately to view the alert and dismiss it once you have checked in.",
+  ];
+  const arBody: TextPart[] = [
+    name
+      ? {
+          text: `ضغط ${textName(name)} على زر الاستغاثة في تطبيق أسرة عند الساعة ${opts.triggeredAtIso}.`,
+          html: `ضغط ${htmlName(name)} على زر الاستغاثة في تطبيق أسرة عند الساعة ${esc(opts.triggeredAtIso)}.`,
+        }
+      : `تم الضغط على زر الاستغاثة في تطبيق أسرة عند الساعة ${opts.triggeredAtIso}.`,
+    ...(coords ? [`آخر موقع مُبلغ عنه: ${coords}.`] : []),
+    "افتح تطبيق أسرة فورًا للاطلاع على التنبيه وإغلاقه بعد الاطمئنان.",
+  ];
+
+  const { html, text } = shell(
+    {
+      en: {
+        title: titleEn,
+        body: enBody,
+        cta: { label: "Open OSRA now", href: opts.link },
+      },
+      ar: {
+        title: titleAr,
+        body: arBody,
+        cta: { label: "افتح تطبيق أسرة الآن", href: opts.link },
+      },
+    },
+    locale,
+  );
+  return {
+    to,
+    subject: name
+      ? `OSRA SOS: ${textName(name)} needs help · نداء استغاثة من تطبيق أسرة`
+      : "OSRA SOS: your child needs help · نداء استغاثة من تطبيق أسرة",
+    html,
+    text,
+  };
+}

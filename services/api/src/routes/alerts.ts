@@ -4,6 +4,8 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
 import { raiseAlertOnce, type RaiseAlertInput } from "../lib/alerts.js";
+import { publishFamilyEvent } from "../realtime/gateway.js";
+import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
 import { incompleteDedupeKey, shouldHoldTamperDuringSetup, type SetupDevice } from "../lib/deviceSetup.js";
 import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
@@ -100,6 +102,15 @@ export async function alertsRoutes(app: FastifyInstance) {
     }
     const { id } = req.params as { id: string };
     const alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
+    // #1305 Item 10: notify all family sessions when an SOS is dismissed so persistent pop-ups clear.
+    if (alert?.category === "sos") {
+      const { familyId } = req.user as AuthedUser;
+      await publishFamilyEvent(familyId, {
+        type: "sos_dismissed",
+        payload: { alertId: alert.id },
+        ts: new Date().toISOString(),
+      }).catch(() => undefined);
+    }
     // Issue #672 review (Claude's B1b): the ack returns the row, so a guardian holding `alerts` without
     // `location` would read the place here even though the list withholds it. Same rule, same helper.
     const perms = await guardianPermissions(req);
@@ -154,8 +165,9 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliverySeq: _pushDeliverySeq,
       pushDeliveries: _pushDeliveries,
       summaryGroupedInto: _summaryGroupedInto,
-      ...metadata
+      ...rawClientMetadata
     } = parsed.data.metadata ?? {};
+    const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
 
     if (auth.device) {
       // Revocation is not checked here: sessionGuard refuses device JWTs, and an unpaired phone has no

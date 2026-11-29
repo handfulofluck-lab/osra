@@ -29,6 +29,7 @@ import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
+import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
@@ -181,3 +182,5 @@ startPendingDeviceScheduler();
 // Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.
 startSocialAlertSummaryScheduler();
 startBlockedAttemptSummaryScheduler();
+// Issue #1305 Item 10: re-push unacknowledged SOS alerts until a parent dismisses them.
+startSosReminderScheduler();
