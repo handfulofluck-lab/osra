@@ -22,6 +22,20 @@ Start here. This page is the map: what each document is for, and which one to re
 | Preparing a store release | [`test-guides/PUBLISHING-READINESS.md`](test-guides/PUBLISHING-READINESS.md) — the checklist, its owner per row, and the verification a release cites |
 | Explaining setup to a customer (download, pairing, several devices for one child) | [`customer/getting-started.html`](customer/getting-started.html) (English and Arabic in one page) — draft until [`customer/GUIDE-GAPS.md`](customer/GUIDE-GAPS.md) is closed |
 | Comparing against competitors | [`COMPETITIVE-ANALYSIS.md`](COMPETITIVE-ANALYSIS.md) |
+| Implementing the FINAL legal/production pack | [`legal/final/OSRA-FINAL-PRODUCTION-IMPLEMENTATION-PACK.md`](legal/final/OSRA-FINAL-PRODUCTION-IMPLEMENTATION-PACK.md) → [`legal/final/OSRA-IT-IMPLEMENTATION-AND-REPOSITORY-RELEASE-LETTER.md`](legal/final/OSRA-IT-IMPLEMENTATION-AND-REPOSITORY-RELEASE-LETTER.md) → [`legal/final/TECHNICAL-EVIDENCE-MANIFEST.md`](legal/final/TECHNICAL-EVIDENCE-MANIFEST.md); roadmap 5.14 |
+
+## FINAL legal and production implementation — 29 November 2026
+
+These are the reviewable source-of-truth copies of the client-approved FINAL text. The client has approved immediate core-app implementation and production release processing through verified gates. The client states that counsel has read the pack; no counsel identity, US admission, written opinion or C22 signature is supplied or assumed. **US Chat Check and US own-model AI learning remain OFF / NOT CLEARED.** Final text is not evidence of deployment, legal clearance or restricted-feature activation.
+
+| Document | Controlling contents |
+|---|---|
+| [`legal/final/OSRA-FINAL-PRODUCTION-IMPLEMENTATION-PACK.md`](legal/final/OSRA-FINAL-PRODUCTION-IMPLEMENTATION-PACK.md) | Complete FINAL Terms, Privacy Policy and Schedules 1–15: maximum lawful OSRA protection, two independent parent approvals, OSRA-owned AWS model controls, anonymization, retention, release gates and repository instructions |
+| [`legal/final/OSRA-IT-IMPLEMENTATION-AND-REPOSITORY-RELEASE-LETTER.md`](legal/final/OSRA-IT-IMPLEMENTATION-AND-REPOSITORY-RELEASE-LETTER.md) | Binding IT/developer implementation instruction; requires exact-build E-01–E-18 evidence to be produced and shared with the OSRA Legal Review Team and responsible OSRA counsel |
+| [`legal/final/TECHNICAL-EVIDENCE-MANIFEST.md`](legal/final/TECHNICAL-EVIDENCE-MANIFEST.md) | Public non-sensitive evidence index, owners, initial `NOT SUPPLIED — GATE OPEN` states, confidential handover and feature decisions; no family data, secrets or exploitable detail |
+| [`legal/final/RELEASE-MANIFEST.json`](legal/final/RELEASE-MANIFEST.json) | Version/date, base and text commits, final-text and Word-distribution SHA-256 hashes, feature states, approval requirements and verification state |
+
+Word distribution copies are named `OSRA_Final_Production_Implementation_Pack.docx` and `OSRA_IT_Implementation_and_Repository_Release_Letter.docx`; their hashes are locked in the release manifest. They are distribution copies, not substitutes for independent repository review. Sensitive evidence belongs in OSRA’s approved confidential legal-release evidence channel, using `handfulofluck-lab/osra-security` where designated for security records—not in this public repository.
 
 ## Specification
 
@@ -48,7 +62,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | [`adr/`](adr/README.md) | Architecture decision records — context, decision, reasoning, rejected alternatives, costs |
 | [Consented staging own-model scoring](adr/0046-consented-staging-own-model-scoring.md) | #1144 staging-only analyzer routing, quotas and rollout guards |
 | [Bounded Mac metadata access](adr/0043-bounded-mac-metadata-access.md) | Proposed implementation record for #893; reviewed inputs, operating limits and private evidence prerequisites |
-| [`../CHANGELOG.md`](../CHANGELOG.md) | What changed on which day, with the PR/issue that carried it, and the verification state |
+| [`../CHANGELOG.md`](../CHANGELOG.md) | What changed on which day, with the PR/issue that carried it, and the verification a release cites |
 | [`../CHANGELOG.d/`](../CHANGELOG.d/README.md) | One changelog fragment per change — where entries are written now, and why the shared `[Unreleased]` block was replaced |
 | [`../AGENTS.md`](../AGENTS.md) | Binding working agreement: the role split and the merge rule (§1), definition of done (§3), hard rules (§4), PR/review protocol (§6), device hygiene (§7) |
 | [`../.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) | The restatement-first PR contract |
