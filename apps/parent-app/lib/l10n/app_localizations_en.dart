@@ -4343,7 +4343,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get socialContextFlaggedLabel => 'Flagged message';
 
   @override
-  String get socialContextAfterLabel => 'Following messages';
+  String get socialContextAfterLabel => 'Later messages';
 
   @override
   String get socialContextDirectionInbound => 'Received';

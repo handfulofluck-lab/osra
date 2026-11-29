@@ -2765,7 +2765,7 @@
   },
   "socialContextBeforeLabel": "Earlier messages",
   "socialContextFlaggedLabel": "Flagged message",
-  "socialContextAfterLabel": "Following messages",
+  "socialContextAfterLabel": "Later messages",
   "socialContextDirectionInbound": "Received",
   "socialContextDirectionOutbound": "Sent"
 }

@@ -4612,7 +4612,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialContextBeforeLabel => 'رسائل سابقة';
 
   @override
-  String get socialContextFlaggedLabel => 'الرسالة المُبلَّغ عنها';
+  String get socialContextFlaggedLabel => 'الرسالة التي أثارت التنبيه';
 
   @override
   String get socialContextAfterLabel => 'رسائل لاحقة';

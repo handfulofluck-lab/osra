@@ -28,6 +28,7 @@ class SnippetVaultModal extends StatelessWidget {
   final String? sourceLabel;
   final DateTime? timestamp;
   final String? eventId;
+  final String? flaggedDirection;
   final List<SocialContextLine> contextBefore;
   final List<SocialContextLine> contextAfter;
 
@@ -40,6 +41,7 @@ class SnippetVaultModal extends StatelessWidget {
     this.sourceLabel,
     this.timestamp,
     this.eventId,
+    this.flaggedDirection,
     this.contextBefore = const [],
     this.contextAfter = const [],
   });
@@ -54,6 +56,7 @@ class SnippetVaultModal extends StatelessWidget {
     String? sourceLabel,
     DateTime? timestamp,
     String? eventId,
+    String? flaggedDirection,
     List<SocialContextLine> contextBefore = const [],
     List<SocialContextLine> contextAfter = const [],
   }) {
@@ -69,6 +72,7 @@ class SnippetVaultModal extends StatelessWidget {
         sourceLabel: sourceLabel,
         timestamp: timestamp,
         eventId: eventId,
+        flaggedDirection: flaggedDirection,
         contextBefore: contextBefore,
         contextAfter: contextAfter,
       ),
@@ -217,6 +221,7 @@ class SnippetVaultModal extends StatelessWidget {
                     flaggedText:
                         snippet.isEmpty ? l10n.noPreviewContent : snippet,
                     severity: severity,
+                    flaggedDirection: flaggedDirection,
                     before: contextBefore,
                     after: contextAfter,
                     selectable: true,

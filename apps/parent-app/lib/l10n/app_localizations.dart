@@ -7033,7 +7033,7 @@ abstract class AppLocalizations {
   /// No description provided for @socialContextAfterLabel.
   ///
   /// In en, this message translates to:
-  /// **'Following messages'**
+  /// **'Later messages'**
   String get socialContextAfterLabel;
 
   /// No description provided for @socialContextDirectionInbound.

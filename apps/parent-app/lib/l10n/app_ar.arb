@@ -1584,7 +1584,7 @@
     }
   },
   "socialContextBeforeLabel": "رسائل سابقة",
-  "socialContextFlaggedLabel": "الرسالة المُبلَّغ عنها",
+  "socialContextFlaggedLabel": "الرسالة التي أثارت التنبيه",
   "socialContextAfterLabel": "رسائل لاحقة",
   "socialContextDirectionInbound": "واردة",
   "socialContextDirectionOutbound": "مُرسَلة"

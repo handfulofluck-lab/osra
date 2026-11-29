@@ -705,6 +705,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                             ? l10n.noPreviewAvailable
                             : e.preview,
                         severity: e.severity,
+                        flaggedDirection: e.flaggedDirection,
                         before: e.contextBefore,
                         after: e.contextAfter,
                       )
