@@ -151,7 +151,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get appTagline => 'أسرة — parental control for your family';
+  String get appTagline => 'OSRA — parental control for your family';
 
   @override
   String get serverLabel => 'Server';
@@ -985,6 +985,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noAlertsYet => 'No alerts yet';
+
+  @override
+  String get alertsMarkAllRead => 'Mark all as read';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return 'Mark all as read for $name';
+  }
+
+  @override
+  String get alertsDismissAll => 'Dismiss all';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return 'Dismiss all for $name';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts marked as read',
+      one: '1 alert marked as read',
+      zero: 'No alerts marked as read',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts dismissed',
+      one: '1 alert dismissed',
+      zero: 'No alerts dismissed',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get loadMore => 'Load more';
@@ -3604,6 +3644,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get socialCommentsAndChats => 'Comments and chats';
 
   @override
+  String socialSearchedRow(String query) {
+    return 'Searched: “$query”';
+  }
+
+  @override
   String get socialNewAppsBanner =>
       'You can now choose YouTube, Telegram, Reddit and Messenger too.';
 
@@ -4335,4 +4380,272 @@ class AppLocalizationsEn extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return '$meters m radius';
   }
+
+  @override
+  String hoursMinutesShort(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'Today\'s limits';
+
+  @override
+  String get insightsDailyBudgetLabel => 'Daily budget';
+
+  @override
+  String get insightsNoDailyLimit => 'No daily limit';
+
+  @override
+  String insightsBonusIncluded(String minutes) {
+    return '+$minutes bonus';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$used of $limit';
+  }
+
+  @override
+  String insightsRingOverLimit(String minutes) {
+    return 'Over by $minutes';
+  }
+
+  @override
+  String insightsRingLeft(String minutes) {
+    return '$minutes left';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'Time by category';
+
+  @override
+  String get insightsAllCategories => 'All';
+
+  @override
+  String get insightsCategorySocial => 'Social';
+
+  @override
+  String get insightsCategoryVideo => 'Video & audio';
+
+  @override
+  String get insightsCategoryGames => 'Games';
+
+  @override
+  String get insightsCategoryBrowsing => 'Browsing';
+
+  @override
+  String get insightsCategoryLearning => 'Learning';
+
+  @override
+  String get insightsCategoryCommunication => 'Messaging';
+
+  @override
+  String get insightsCategoryOther => 'Other';
+
+  @override
+  String get insightsAppsTitle => 'Apps';
+
+  @override
+  String get insightsSortTime => 'By time';
+
+  @override
+  String get insightsSortCategory => 'By category';
+
+  @override
+  String get insightsTrendTitle => 'Daily trend';
+
+  @override
+  String get insightsTrendLimitLine => 'Daily limit';
+
+  @override
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'Highest $peak · Average $avg a day';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'Activity timeline';
+
+  @override
+  String get insightsTimelineEmpty => 'No recent activity in this period';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'Show less';
+
+  @override
+  String get insightsTimelineBlockedSite => 'Blocked site';
+
+  @override
+  String get insightsTimelineVisitedSite => 'Visited site';
+
+  @override
+  String get insightsTimelineSocialConcern => 'Message to check';
+
+  @override
+  String get insightsTimelineCall => 'Phone call';
+
+  @override
+  String get insightsTimelineSms => 'Text message';
+
+  @override
+  String get insightsTimelineLocked => 'Device locked';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
+  }
+
+  @override
+  String get phoneSectionTitle => 'Text-message codes';
+
+  @override
+  String get phoneSectionBody =>
+      'Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.';
+
+  @override
+  String get phoneStatusNone => 'No phone number added';
+
+  @override
+  String phoneStatusVerified(String masked) {
+    return 'Phone number ending in $masked';
+  }
+
+  @override
+  String get smsStatusOn => 'Text-message codes are on';
+
+  @override
+  String get smsStatusOff => 'Text-message codes are off';
+
+  @override
+  String get phoneAddButton => 'Add phone number';
+
+  @override
+  String get phoneChangeButton => 'Change phone number';
+
+  @override
+  String get smsTurnOnButton => 'Turn on text-message codes';
+
+  @override
+  String get smsTurnOffButton => 'Turn off text-message codes';
+
+  @override
+  String get smsSignOutNote =>
+      'Turning codes on or off, or changing your number, signs you out on every device, including this one.';
+
+  @override
+  String get phoneStatusLoadFailed =>
+      'Couldn\'t load your phone settings. Try again.';
+
+  @override
+  String get phoneVerifyTitle => 'Verify your phone number';
+
+  @override
+  String get phoneChangeTitle => 'Change your phone number';
+
+  @override
+  String phoneNumberHelper(String example) {
+    return 'Include the country code, for example $example.';
+  }
+
+  @override
+  String get phoneSendCode => 'Send code';
+
+  @override
+  String phoneCodeSent(String masked) {
+    return 'We sent a 6-digit code to the number ending in $masked.';
+  }
+
+  @override
+  String get phoneCodeLabel => 'Code';
+
+  @override
+  String get phoneConfirmButton => 'Confirm';
+
+  @override
+  String get phoneResend => 'Send a new code';
+
+  @override
+  String phoneVerifiedDone(String masked) {
+    return 'The number ending in $masked is verified.';
+  }
+
+  @override
+  String get smsLoginTitle => 'Enter the code from your text message';
+
+  @override
+  String smsLoginBody(String masked) {
+    return 'We sent a 6-digit code to the phone ending in $masked. It expires in 5 minutes.';
+  }
+
+  @override
+  String get smsLoginVerify => 'Verify and sign in';
+
+  @override
+  String get smsLoginCantGetCode => 'Can\'t get the code? Use a recovery code';
+
+  @override
+  String get smsLoginStartOver => 'Start again';
+
+  @override
+  String get securitySignedOutNotice =>
+      'Your sign-in settings changed, so you were signed out on every device. Sign in again.';
+
+  @override
+  String phoneErrInvalidNumber(String example) {
+    return 'Enter the full number with the country code, for example $example.';
+  }
+
+  @override
+  String get phoneErrCountry =>
+      'Text-message codes aren\'t available for numbers in that country yet.';
+
+  @override
+  String get phoneErrAuthenticatorNeeded =>
+      'Enter the current code from your authenticator app to confirm it\'s you.';
+
+  @override
+  String get phoneErrCooldown =>
+      'We just sent a code. Wait a minute before asking for another.';
+
+  @override
+  String get phoneErrDailyLimit =>
+      'You\'ve asked for too many codes today. Try again tomorrow, or use a recovery code.';
+
+  @override
+  String get phoneErrSmsUnavailable =>
+      'We can\'t send text messages right now. Try again in a few minutes.';
+
+  @override
+  String get phoneErrSmsDisabled =>
+      'Text-message codes are switched off for now.';
+
+  @override
+  String get phoneErrDeliveryFailed =>
+      'We couldn\'t send a text to that number. Check it and try again.';
+
+  @override
+  String get phoneErrWrongCode =>
+      'That code isn\'t right. Check the text message and try again.';
+
+  @override
+  String get phoneErrExpired => 'That code has expired. Ask for a new one.';
+
+  @override
+  String get phoneErrTooManyWrong =>
+      'Too many wrong codes. Ask for a new code, or use a recovery code.';
+
+  @override
+  String get phoneErrNotVerified => 'Add and confirm a phone number first.';
+
+  @override
+  String get smsErrUnavailableAtLogin =>
+      'We couldn\'t send a code to your phone. Use a recovery code, or reset two-step verification.';
+
+  @override
+  String get smsErrUseAuthenticator =>
+      'Use the code from your authenticator app to sign in.';
 }

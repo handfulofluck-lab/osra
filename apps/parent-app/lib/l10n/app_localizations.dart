@@ -347,7 +347,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTagline.
   ///
   /// In en, this message translates to:
-  /// **'أسرة — parental control for your family'**
+  /// **'OSRA — parental control for your family'**
   String get appTagline;
 
   /// No description provided for @serverLabel.
@@ -1777,6 +1777,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No alerts yet'**
   String get noAlertsYet;
+
+  /// No description provided for @alertsMarkAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read'**
+  String get alertsMarkAllRead;
+
+  /// No description provided for @alertsMarkAllReadFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read for {name}'**
+  String alertsMarkAllReadFor(String name);
+
+  /// No description provided for @alertsDismissAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss all'**
+  String get alertsDismissAll;
+
+  /// No description provided for @alertsDismissAllFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss all for {name}'**
+  String alertsDismissAllFor(String name);
+
+  /// No description provided for @alertsMarkedRead.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No alerts marked as read} =1{1 alert marked as read} other{{count} alerts marked as read}}'**
+  String alertsMarkedRead(int count);
+
+  /// No description provided for @alertsDismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No alerts dismissed} =1{1 alert dismissed} other{{count} alerts dismissed}}'**
+  String alertsDismissed(int count);
 
   /// No description provided for @loadMore.
   ///
@@ -5931,6 +5967,12 @@ abstract class AppLocalizations {
   /// **'Comments and chats'**
   String get socialCommentsAndChats;
 
+  /// #1305 item 4: Social tab row title for one YouTube search the child made.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched: “{query}”'**
+  String socialSearchedRow(String query);
+
   /// No description provided for @socialNewAppsBanner.
   ///
   /// In en, this message translates to:
@@ -7017,6 +7059,456 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{meters} m radius'**
   String locationP13RadiusMeters(String meters);
+
+  /// No description provided for @hoursMinutesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h {minutes} min'**
+  String hoursMinutesShort(int hours, int minutes);
+
+  /// No description provided for @insightsLimitRingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s limits'**
+  String get insightsLimitRingsTitle;
+
+  /// No description provided for @insightsDailyBudgetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily budget'**
+  String get insightsDailyBudgetLabel;
+
+  /// No description provided for @insightsNoDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit'**
+  String get insightsNoDailyLimit;
+
+  /// No description provided for @insightsBonusIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'+{minutes} bonus'**
+  String insightsBonusIncluded(String minutes);
+
+  /// No description provided for @insightsRingUsedOfLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {limit}'**
+  String insightsRingUsedOfLimit(String used, String limit);
+
+  /// No description provided for @insightsRingOverLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Over by {minutes}'**
+  String insightsRingOverLimit(String minutes);
+
+  /// No description provided for @insightsRingLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} left'**
+  String insightsRingLeft(String minutes);
+
+  /// No description provided for @insightsCategoriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Time by category'**
+  String get insightsCategoriesTitle;
+
+  /// No description provided for @insightsAllCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get insightsAllCategories;
+
+  /// No description provided for @insightsCategorySocial.
+  ///
+  /// In en, this message translates to:
+  /// **'Social'**
+  String get insightsCategorySocial;
+
+  /// No description provided for @insightsCategoryVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video & audio'**
+  String get insightsCategoryVideo;
+
+  /// No description provided for @insightsCategoryGames.
+  ///
+  /// In en, this message translates to:
+  /// **'Games'**
+  String get insightsCategoryGames;
+
+  /// No description provided for @insightsCategoryBrowsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Browsing'**
+  String get insightsCategoryBrowsing;
+
+  /// No description provided for @insightsCategoryLearning.
+  ///
+  /// In en, this message translates to:
+  /// **'Learning'**
+  String get insightsCategoryLearning;
+
+  /// No description provided for @insightsCategoryCommunication.
+  ///
+  /// In en, this message translates to:
+  /// **'Messaging'**
+  String get insightsCategoryCommunication;
+
+  /// No description provided for @insightsCategoryOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get insightsCategoryOther;
+
+  /// No description provided for @insightsAppsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get insightsAppsTitle;
+
+  /// No description provided for @insightsSortTime.
+  ///
+  /// In en, this message translates to:
+  /// **'By time'**
+  String get insightsSortTime;
+
+  /// No description provided for @insightsSortCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'By category'**
+  String get insightsSortCategory;
+
+  /// No description provided for @insightsTrendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily trend'**
+  String get insightsTrendTitle;
+
+  /// No description provided for @insightsTrendLimitLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit'**
+  String get insightsTrendLimitLine;
+
+  /// No description provided for @insightsTrendPeakAndAvg.
+  ///
+  /// In en, this message translates to:
+  /// **'Highest {peak} · Average {avg} a day'**
+  String insightsTrendPeakAndAvg(String peak, String avg);
+
+  /// No description provided for @insightsTimelineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity timeline'**
+  String get insightsTimelineTitle;
+
+  /// No description provided for @insightsTimelineEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent activity in this period'**
+  String get insightsTimelineEmpty;
+
+  /// No description provided for @insightsTimelineShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all ({count})'**
+  String insightsTimelineShowAll(int count);
+
+  /// No description provided for @insightsTimelineShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get insightsTimelineShowLess;
+
+  /// No description provided for @insightsTimelineBlockedSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked site'**
+  String get insightsTimelineBlockedSite;
+
+  /// No description provided for @insightsTimelineVisitedSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Visited site'**
+  String get insightsTimelineVisitedSite;
+
+  /// No description provided for @insightsTimelineSocialConcern.
+  ///
+  /// In en, this message translates to:
+  /// **'Message to check'**
+  String get insightsTimelineSocialConcern;
+
+  /// No description provided for @insightsTimelineCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone call'**
+  String get insightsTimelineCall;
+
+  /// No description provided for @insightsTimelineSms.
+  ///
+  /// In en, this message translates to:
+  /// **'Text message'**
+  String get insightsTimelineSms;
+
+  /// No description provided for @insightsTimelineLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Device locked'**
+  String get insightsTimelineLocked;
+
+  /// No description provided for @insightsSharePercent.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct}%'**
+  String insightsSharePercent(int pct);
+
+  /// No description provided for @phoneSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message codes'**
+  String get phoneSectionTitle;
+
+  /// No description provided for @phoneSectionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.'**
+  String get phoneSectionBody;
+
+  /// No description provided for @phoneStatusNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No phone number added'**
+  String get phoneStatusNone;
+
+  /// No description provided for @phoneStatusVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number ending in {masked}'**
+  String phoneStatusVerified(String masked);
+
+  /// No description provided for @smsStatusOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message codes are on'**
+  String get smsStatusOn;
+
+  /// No description provided for @smsStatusOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message codes are off'**
+  String get smsStatusOff;
+
+  /// No description provided for @phoneAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add phone number'**
+  String get phoneAddButton;
+
+  /// No description provided for @phoneChangeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Change phone number'**
+  String get phoneChangeButton;
+
+  /// No description provided for @smsTurnOnButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on text-message codes'**
+  String get smsTurnOnButton;
+
+  /// No description provided for @smsTurnOffButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off text-message codes'**
+  String get smsTurnOffButton;
+
+  /// No description provided for @smsSignOutNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning codes on or off, or changing your number, signs you out on every device, including this one.'**
+  String get smsSignOutNote;
+
+  /// No description provided for @phoneStatusLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your phone settings. Try again.'**
+  String get phoneStatusLoadFailed;
+
+  /// No description provided for @phoneVerifyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your phone number'**
+  String get phoneVerifyTitle;
+
+  /// No description provided for @phoneChangeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change your phone number'**
+  String get phoneChangeTitle;
+
+  /// No description provided for @phoneNumberHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Include the country code, for example {example}.'**
+  String phoneNumberHelper(String example);
+
+  /// No description provided for @phoneSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get phoneSendCode;
+
+  /// No description provided for @phoneCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code to the number ending in {masked}.'**
+  String phoneCodeSent(String masked);
+
+  /// No description provided for @phoneCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get phoneCodeLabel;
+
+  /// No description provided for @phoneConfirmButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get phoneConfirmButton;
+
+  /// No description provided for @phoneResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a new code'**
+  String get phoneResend;
+
+  /// No description provided for @phoneVerifiedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'The number ending in {masked} is verified.'**
+  String phoneVerifiedDone(String masked);
+
+  /// No description provided for @smsLoginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code from your text message'**
+  String get smsLoginTitle;
+
+  /// No description provided for @smsLoginBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code to the phone ending in {masked}. It expires in 5 minutes.'**
+  String smsLoginBody(String masked);
+
+  /// No description provided for @smsLoginVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and sign in'**
+  String get smsLoginVerify;
+
+  /// No description provided for @smsLoginCantGetCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t get the code? Use a recovery code'**
+  String get smsLoginCantGetCode;
+
+  /// No description provided for @smsLoginStartOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again'**
+  String get smsLoginStartOver;
+
+  /// No description provided for @securitySignedOutNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in settings changed, so you were signed out on every device. Sign in again.'**
+  String get securitySignedOutNotice;
+
+  /// No description provided for @phoneErrInvalidNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the full number with the country code, for example {example}.'**
+  String phoneErrInvalidNumber(String example);
+
+  /// No description provided for @phoneErrCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message codes aren\'t available for numbers in that country yet.'**
+  String get phoneErrCountry;
+
+  /// No description provided for @phoneErrAuthenticatorNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the current code from your authenticator app to confirm it\'s you.'**
+  String get phoneErrAuthenticatorNeeded;
+
+  /// No description provided for @phoneErrCooldown.
+  ///
+  /// In en, this message translates to:
+  /// **'We just sent a code. Wait a minute before asking for another.'**
+  String get phoneErrCooldown;
+
+  /// No description provided for @phoneErrDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve asked for too many codes today. Try again tomorrow, or use a recovery code.'**
+  String get phoneErrDailyLimit;
+
+  /// No description provided for @phoneErrSmsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t send text messages right now. Try again in a few minutes.'**
+  String get phoneErrSmsUnavailable;
+
+  /// No description provided for @phoneErrSmsDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message codes are switched off for now.'**
+  String get phoneErrSmsDisabled;
+
+  /// No description provided for @phoneErrDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send a text to that number. Check it and try again.'**
+  String get phoneErrDeliveryFailed;
+
+  /// No description provided for @phoneErrWrongCode.
+  ///
+  /// In en, this message translates to:
+  /// **'That code isn\'t right. Check the text message and try again.'**
+  String get phoneErrWrongCode;
+
+  /// No description provided for @phoneErrExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That code has expired. Ask for a new one.'**
+  String get phoneErrExpired;
+
+  /// No description provided for @phoneErrTooManyWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong codes. Ask for a new code, or use a recovery code.'**
+  String get phoneErrTooManyWrong;
+
+  /// No description provided for @phoneErrNotVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Add and confirm a phone number first.'**
+  String get phoneErrNotVerified;
+
+  /// No description provided for @smsErrUnavailableAtLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send a code to your phone. Use a recovery code, or reset two-step verification.'**
+  String get smsErrUnavailableAtLogin;
+
+  /// No description provided for @smsErrUseAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the code from your authenticator app to sign in.'**
+  String get smsErrUseAuthenticator;
 }
 
 class _AppLocalizationsDelegate
