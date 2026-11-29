@@ -24,6 +24,7 @@ model Family {
   children  Child[]
   purchases FamilyPurchase[]
   aiUsage   AiScanUsage[]
+  trainingFeedbackSamples TrainingFeedbackSample[]
 }
 
 /// ADR-0041 D1: the server's record of a family's finite plan. The raw store reference never reaches
@@ -108,20 +109,52 @@ model Parent {
   // required, no authenticator bound": `/login` refuses it with 401 mfa_reenroll_required.
   mfaEnabled   Boolean         @default(false)
   mfaSecret    String?
+  /// ADR-0052 / #1305 item 13: normalized E.164 phone (not globally unique), verification timestamp,
+  /// and whether phone-code (SMS) 2FA is active. Responses expose only maskedPhone + booleans.
+  phoneNumber     String?
+  phoneVerifiedAt DateTime?
+  mfaSmsEnabled   Boolean      @default(false)
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
   createdAt    DateTime        @default(now())
+  emailVerifiedAt DateTime?
+  emailVerificationRequiredAt DateTime?
   family       Family          @relation(fields: [familyId], references: [id])
   consents     ConsentRecord[]
   consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
   mfaRecoveryCodes ParentMfaRecoveryCode[]
   mfaResetRequests MfaResetRequest[]
+  phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
+  trainingFeedbackSamples TrainingFeedbackSample[]
+}
+
+/// ADR-0052 / #1305 item 13: durable single-use SMS verification challenges for phone linking,
+/// phone changes, and SMS-only 2FA login. Stores only a challenge-bound keyed HMAC-SHA256 digest
+/// (never the raw 6-digit code), locks after 5 wrong guesses, and invalidates older open challenges
+/// for the same (parentId, purpose) when a new challenge is issued.
+model PhoneVerificationChallenge {
+  id            String    @id @default(uuid())
+  parentId      String
+  purpose       String
+  targetPhone   String
+  codeDigest    String    @db.Char(64)
+  expiresAt     DateTime
+  attempts      Int       @default(0)
+  lockedAt      DateTime?
+  usedAt        DateTime?
+  invalidatedAt DateTime?
+  createdAt     DateTime  @default(now())
+  parent        Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, purpose])
+  @@index([expiresAt])
 }
 
 /// ADR-0032 / roadmap 2.7: a single-logout revocation, the durable record behind
@@ -160,6 +193,18 @@ model AccountDeletionToken {
   parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  parentId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, createdAt])
 }
 
 model ParentMfaRecoveryCode {
@@ -222,6 +267,8 @@ model ParentPushToken {
   token      String   @unique
   platform   String
   appVersion String?
+  /// Parent `sessionVersion` at registration time; delivery skips rows below `Parent.sessionVersion`.
+  sessionVersion Int  @default(0)
   /// ADR-0034 A3: the build a parent's own requests report. A parent's header must never land on the
   /// child's Device row, so it goes here, on the row that belongs to that parent's install.
   clientApp     String?
@@ -252,6 +299,7 @@ model Child {
   stagingScanOutcomes StagingScanOutcome[]
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
+  trainingFeedbackSamples TrainingFeedbackSample[]
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -488,7 +536,9 @@ model SocialEvent {
   child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
   stagingScanOutcome StagingScanOutcome?
   feedback      SocialEventFeedback[]
+  trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
+  contextCipher String?
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
@@ -515,6 +565,60 @@ model SocialEventFeedback {
 
   @@unique([socialEventId, parentId])
   @@index([parentId])
+}
+
+/// #1305 item 8 / ADR-0050: consented real-user parent votes paired with their encrypted message for
+/// monthly model-training batches. Written only when the voting parent currently holds `ai_improvement`
+/// consent, the child has an active parental consent, and the child is not excluded under US under-13
+/// (COPPA). Never stores plaintext; cascades on social-event, parent, child and family deletion.
+model TrainingFeedbackSample {
+  id                 String            @id @default(uuid())
+  socialEventId      String
+  parentId           String
+  childId            String
+  familyId           String
+  verdict            String
+  messageCipher      String
+  app                String
+  concernTypes       String[]          @default([])
+  modelVersion       String?
+  lang               String?
+  topCategory        String?
+  topScore           Float?
+  cutoff             Float?
+  path               String?
+  severity           String?
+  consentTextVersion String
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  exportedBatchId    String?
+  socialEvent        SocialEvent       @relation(fields: [socialEventId], references: [id], onDelete: Cascade)
+  parent             Parent            @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  child              Child             @relation(fields: [childId], references: [id], onDelete: Cascade)
+  family             Family            @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  exportedBatch      TrainingBatchRun? @relation(fields: [exportedBatchId], references: [id], onDelete: SetNull)
+
+  @@unique([socialEventId, parentId])
+  @@index([exportedBatchId, createdAt])
+  @@index([parentId])
+  @@index([childId])
+  @@index([familyId])
+}
+
+/// #1305 item 8 / ADR-0050: durable monthly audit ledger of real-user training batch evaluations.
+/// Counts and artifact provenance only (no family, parent, child or message data).
+model TrainingBatchRun {
+  id             String                   @id @default(uuid())
+  monthKey       String                   @unique
+  status         String
+  threshold      Int
+  eligibleCount  Int
+  exportedCount  Int                      @default(0)
+  artifactUri    String?
+  artifactSha256 String?                  @db.Char(64)
+  startedAt      DateTime                 @default(now()) @db.Timestamptz(3)
+  completedAt    DateTime?                @db.Timestamptz(3)
+  samples        TrainingFeedbackSample[]
 }
 
 /// Synthetic staging receipts. A benign or unavailable scan has no social vault event.
@@ -625,7 +729,18 @@ model Alert {
   heldDuringSetup Boolean @default(false)
   child        Child    @relation(fields: [childId], references: [id])
   device       Device?  @relation(fields: [deviceId], references: [id])
+  timeRequestResolution TimeRequestResolution?
   @@index([childId, createdAt])
+}
+
+/// G4: an alert-keyed decision written with the bonus grant and alert acknowledgement.
+model TimeRequestResolution {
+  alertId    String   @id
+  action     String
+  minutes    Int?
+  actorName  String
+  resolvedAt DateTime @default(now()) @db.Timestamptz(3)
+  alert      Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
 }
 
 /// ADR-0043 D2 / #846 part A step 2: one append-only row per consent act by an account holder.

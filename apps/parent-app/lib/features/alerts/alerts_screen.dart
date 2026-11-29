@@ -16,6 +16,7 @@ import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -24,6 +25,8 @@ import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../../widgets/error_retry_view.dart';
 import 'alert_detail_screen.dart';
+import 'alerts_overflow_menu.dart';
+import 'app_alert_presentation.dart';
 import 'sos_alert_actions.dart';
 import '../map/family_map_screen.dart'
     show FamilyMapScreen, MapFocus, mapIsAvailable;
@@ -43,7 +46,8 @@ String formatAlertDetailTime(
   final refLocal = (now ?? DateTime.now()).toLocal();
   final localDay = DateTime.utc(localTime.year, localTime.month, localTime.day);
   final today = DateTime.utc(refLocal.year, refLocal.month, refLocal.day);
-  final yesterday = DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
+  final yesterday =
+      DateTime.utc(refLocal.year, refLocal.month, refLocal.day - 1);
 
   final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(localTime));
   final isolatedClock = ltrIsolate(clock);
@@ -56,10 +60,12 @@ String formatAlertDetailTime(
   }
   final isArabic = localeName.toLowerCase().startsWith('ar');
   final sameYear = localTime.year == refLocal.year;
-  final pattern =
-      isArabic ? (sameYear ? 'd MMMM' : 'd MMMM y') : (sameYear ? 'd MMM' : 'd MMM y');
-  final resolvedLocale =
-      DateFormat.localeExists(localeName) ? localeName : (isArabic ? 'ar' : 'en');
+  final pattern = isArabic
+      ? (sameYear ? 'd MMMM' : 'd MMMM y')
+      : (sameYear ? 'd MMM' : 'd MMM y');
+  final resolvedLocale = DateFormat.localeExists(localeName)
+      ? localeName
+      : (isArabic ? 'ar' : 'en');
   final dateLabel = normalizeDigits(
     DateFormat(pattern, resolvedLocale).format(localTime),
   );
@@ -85,7 +91,6 @@ bool _isStaleSocialAggregate(Alert existing, Alert incoming) {
 /// reconciles social aggregate versions by freshness so out-of-order responses never roll
 /// a contact card backwards, and sorts descending by [Alert.effectiveTimestamp] so an alert
 /// updated in place during a throttle window moves to the top of the feed.
-@visibleForTesting
 List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   final byId = <String, Alert>{
     for (final a in existing) a.id: a,
@@ -93,10 +98,28 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   for (final a in incoming) {
     final prev = byId[a.id];
     if (prev != null && _isStaleSocialAggregate(prev, a)) continue;
-    byId[a.id] = a;
+    if (prev != null &&
+        prev.requestedScreenTimeMinutes != null &&
+        prev.acknowledged &&
+        (!a.acknowledged ||
+            (prev.timeRequestResolution != null &&
+                a.timeRequestResolution == null))) {
+      continue;
+    }
+    final earlierReceipt = prev?.timeRequestResolution;
+    final nextReceipt = a.timeRequestResolution;
+    byId[a.id] = earlierReceipt?.decidedByViewer == true &&
+            nextReceipt != null &&
+            nextReceipt.decidedByViewer == null &&
+            earlierReceipt!.resolvedAt == nextReceipt.resolvedAt
+        ? a.copyWith(timeRequestResolution: earlierReceipt)
+        : a;
   }
   final merged = byId.values.toList();
   merged.sort((a, b) {
+    final aPinned = isParentDecisionAlert(a) && !a.acknowledged;
+    final bPinned = isParentDecisionAlert(b) && !b.acknowledged;
+    if (aPinned != bPinned) return aPinned ? -1 : 1;
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
     if (ta == null && tb == null) return 0;
@@ -117,6 +140,7 @@ class AlertsScreen extends ConsumerStatefulWidget {
   });
 
   final DateTime Function()? nowProvider;
+
   /// #1029: bounded live refresh interval while the feed is open so running counts
   /// update in place without requiring a pull-to-refresh gesture.
   final Duration liveRefreshInterval;
@@ -221,7 +245,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       setState(() {
         _refused = refused;
         _error = refused == null
-            ? friendlyErrorText(context.l10n, e, () => context.l10n.alertsLoadFailed)
+            ? friendlyErrorText(
+                context.l10n, e, () => context.l10n.alertsLoadFailed)
             : null;
       });
     } finally {
@@ -242,11 +267,61 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       if (mounted) {
         showErrorSnackBar(
           context,
-          friendlyErrorText(context.l10n, e, () => context.l10n.acknowledgeFailed),
+          friendlyErrorText(
+              context.l10n, e, () => context.l10n.acknowledgeFailed),
           onRetry: () => _ack(alert, index),
         );
       }
     }
+  }
+
+  void _requestResolved(Alert alert, String resolution, DateTime at) {
+    final updated = alert.copyWith(
+      acknowledged: true,
+      updatedAt: at,
+      metadata: {
+        ...alert.metadata,
+        'resolution': resolution,
+        'resolvedAt': at.toUtc().toIso8601String(),
+      },
+    );
+    _mergeRequestResolution(updated);
+  }
+
+  void _mergeRequestResolution(Alert updated) {
+    final merged = mergeAlertsInPlace(_items, [updated]);
+    setState(() {
+      _items
+        ..clear()
+        ..addAll(merged);
+    });
+  }
+
+  /// "Mark all as read" (epic #1305): [targets] stop counting on the bell; every card stays in the
+  /// feed. The mark is this device's — see `alerts_bulk_provider.dart` for why it is not
+  /// `POST /v1/alerts/:id/ack`.
+  void _markAllRead(List<Alert> targets) {
+    final notifier = ref.read(alertsBulkProvider.notifier);
+    notifier.markRead(targets);
+    final ids = [for (final alert in targets) alert.id];
+    showAlertsMenuSnackBar(
+      context,
+      message: context.l10n.alertsMarkedRead(targets.length),
+      onUndo: () => notifier.restoreRead(ids),
+    );
+  }
+
+  /// "Dismiss all" (epic #1305): [targets] leave the feed and the bell until Undo. An open SOS and a
+  /// pending decision are never targets — the screen leaves both out of the list it hands here.
+  void _dismissAll(List<Alert> targets) {
+    final notifier = ref.read(alertsBulkProvider.notifier);
+    notifier.dismiss(targets);
+    final ids = [for (final alert in targets) alert.id];
+    showAlertsMenuSnackBar(
+      context,
+      message: context.l10n.alertsDismissed(targets.length),
+      onUndo: () => notifier.restoreDismissed(ids),
+    );
   }
 
   /// Feature #8: an install_request alert offers Block (append a block
@@ -273,6 +348,23 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       }
       return;
     }
+    if (alert.category == 'app_blocked') {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        router.push('/alerts/${Uri.encodeComponent(alert.id)}', extra: alert);
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => AlertDetailScreen(
+              alertId: alert.id,
+              initialAlert: alert,
+              nowProvider: widget.nowProvider,
+            ),
+          ),
+        );
+      }
+      return;
+    }
     // Feature #16: conversation-coach card for AI/social alert categories.
     final coachCard = coachCardFor(alert.category, _concernTypesOf(alert));
     showDialog(
@@ -281,7 +373,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         final l10n = dialogContext.l10n;
         return AlertDialog(
           scrollable: true,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           title: Row(
             children: [
               Icon(Icons.circle,
@@ -367,7 +460,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                     Text(
                       l10n.alertCallBypassNote,
                       key: const ValueKey('alert-call-bypass-note'),
-                      style: Theme.of(dialogContext).textTheme.bodyMedium?.copyWith(
+                      style: Theme.of(dialogContext)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(
                             color: Theme.of(dialogContext).colorScheme.error,
                           ),
                     ),
@@ -526,9 +622,11 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final seen = ref.watch(alertsSeenProvider);
+    final bulk = ref.watch(alertsBulkProvider);
     // #1029: when the realtime /v1/ws alert invalidation path reloads alertsProvider,
     // merge the fresh page into the open feed immediately without requiring a gesture.
-    ref.listen<AsyncValue<AlertsPage>>(alertsProvider(const AlertFilter()), (prev, next) {
+    ref.listen<AsyncValue<AlertsPage>>(alertsProvider(const AlertFilter()),
+        (prev, next) {
       if (next is! AsyncData<AlertsPage> || !mounted || _items.isEmpty) return;
       final page = next.value;
       setState(() {
@@ -538,10 +636,15 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           ..addAll(merged);
       });
     });
-    // Group by local day using effectiveTimestamp (latestAt ?? updatedAt ?? createdAt), most recent first.
+    final visible = bulk.visibleAlerts(_items);
+    final pinned = visible
+        .where((alert) => isParentDecisionAlert(alert) && !alert.acknowledged)
+        .toList();
+    // Group the remainder by local day; unanswered requests stay ahead of every day header.
     final groups = <String, List<Alert>>{};
     final order = <String>[];
-    for (final a in _items) {
+    for (final a in visible) {
+      if (pinned.any((request) => request.id == a.id)) continue;
       final ts = a.effectiveTimestamp;
       final day = ts == null ? 'Unknown' : dayKey(ts.toLocal());
       if (!groups.containsKey(day)) {
@@ -552,8 +655,59 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     }
     order.sort((a, b) => b.compareTo(a));
 
+    // Epic #1305: both actions act on what this screen shows now. Pending decisions are pinned
+    // request cards — the Requests tab's work on P-14 — so a bulk action never resolves or hides one.
+    final bulkCandidates = [
+      for (final alert in visible)
+        if (!isParentDecisionAlert(alert)) alert,
+    ];
+    final markReadTargets = [
+      for (final alert in bulkCandidates)
+        if (!alert.acknowledged && !bulk.isRead(alert)) alert,
+    ];
+    final dismissTargets = [
+      for (final alert in bulkCandidates)
+        if (!bulk.isDismissed(alert) && !alert.isOpenSos) alert,
+    ];
+
+    Widget alertCard(Alert alert) {
+      final index = _items.indexOf(alert);
+      final tile = AlertTile(
+        alert: alert,
+        newSinceCount: computeSocialNewSinceCount(alert, seen),
+        onRequestResolved: (resolution, at) =>
+            _requestResolved(alert, resolution, at),
+        onTimeRequestResolved: _mergeRequestResolution,
+        onTap: () => _showDetail(alert),
+      );
+      if (alert.requestedScreenTimeMinutes != null) return tile;
+      return Dismissible(
+        key: ValueKey(alert.id),
+        background: Container(
+          color: context.tokens.ok,
+          alignment: AlignmentDirectional.centerStart,
+          padding: const EdgeInsetsDirectional.only(start: AppSpace.xl),
+          child: Icon(Icons.check, color: context.tokens.onOk),
+        ),
+        onDismissed: (_) => _ack(alert, index),
+        child: tile,
+      );
+    }
+
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.alertsTitle)),
+      appBar: AppBar(
+        title: Text(l10n.alertsTitle),
+        actions: [
+          AlertsOverflowMenu(
+            markAllReadLabel: l10n.alertsMarkAllRead,
+            dismissAllLabel: l10n.alertsDismissAll,
+            canMarkAllRead: markReadTargets.isNotEmpty,
+            canDismissAll: visible.isNotEmpty,
+            onMarkAllRead: () => _markAllRead(markReadTargets),
+            onDismissAll: () => _dismissAll(dismissTargets),
+          ),
+        ],
+      ),
       body: _refused != null && _items.isEmpty
           ? Center(
               child: Padding(
@@ -579,11 +733,12 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                     children: [
                       // NOTE: explicit empty state — without it an empty feed was a blank screen.
                       // 200 is a deliberate vertical centring offset, not a gap on the scale.
-                      if (_items.isEmpty && !_loading)
+                      if (visible.isEmpty && !_loading)
                         Padding(
                           padding: const EdgeInsets.only(top: 200),
                           child: Center(child: Text(l10n.noAlertsYet)),
                         ),
+                      for (final alert in pinned) alertCard(alert),
                       for (final day in order)
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -599,27 +754,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                                 style: Theme.of(context).textTheme.titleSmall,
                               ),
                             ),
-                            for (var i = 0; i < groups[day]!.length; i++)
-                              Builder(builder: (_) {
-                                final alert = groups[day]![i];
-                                final index = _items.indexOf(alert);
-                                return Dismissible(
-                                  key: ValueKey(alert.id),
-                                  background: Container(
-                                    color: context.tokens.ok,
-                                    alignment: AlignmentDirectional.centerStart,
-                                    padding: const EdgeInsetsDirectional.only(
-                                        start: AppSpace.xl),
-                                    child: Icon(Icons.check,
-                                        color: context.tokens.onOk),
-                                  ),
-                                  onDismissed: (_) => _ack(alert, index),
-                                  child: AlertTile(
-                                      alert: alert,
-                                      newSinceCount: computeSocialNewSinceCount(alert, seen),
-                                      onTap: () => _showDetail(alert)),
-                                );
-                              }),
+                            for (final alert in groups[day]!) alertCard(alert),
                           ],
                         ),
                       if (_loading)

@@ -91,6 +91,12 @@ class Parent {
   final String displayName;
   final String role;
   final bool mfaEnabled;
+  final List<String> permissions;
+
+  /// #1305 item 12 (ADR-0051): server-derived. Absent on an older server, which reads as "nothing to ask",
+  /// so no banner appears against a deployment that cannot verify.
+  final bool emailVerified;
+  final bool emailVerificationRequired;
 
   const Parent({
     required this.id,
@@ -99,7 +105,14 @@ class Parent {
     required this.displayName,
     this.role = 'owner',
     this.mfaEnabled = false,
+    this.permissions = const [],
+    this.emailVerified = true,
+    this.emailVerificationRequired = false,
   });
+
+  /// True while the parent must still confirm their address: the banner shows and the server holds back
+  /// child data and pairing.
+  bool get needsEmailVerification => emailVerificationRequired && !emailVerified;
 
   factory Parent.fromJson(Map<String, dynamic> json) => Parent(
         id: _str(json['id']),
@@ -108,6 +121,9 @@ class Parent {
         displayName: _str(json['displayName']),
         role: _str(json['role'], 'owner'),
         mfaEnabled: _bool(json['mfaEnabled']),
+        permissions: _strList(json['permissions']),
+        emailVerified: json['emailVerified'] is bool ? json['emailVerified'] as bool : true,
+        emailVerificationRequired: json['emailVerificationRequired'] == true,
       );
 }
 
@@ -192,6 +208,13 @@ class Device {
   /// server *has* judged carries a setup whose [DeviceSetup.reportedAt] is the receipt time.
   final DeviceSetup? setup;
 
+  /// Raw grant states reported by the agent. Only an explicit `granted` counts as proof;
+  /// absent or malformed data is empty rather than optimistic.
+  final Map<String, String> capabilityGrants;
+
+  /// Build flavour from the same capability report; Full Android requires notification access.
+  final String capabilityFlavour;
+
   /// ADR-0047: when the server authenticated completion of required setup grants.
   final DateTime? setupCompletedAt;
 
@@ -209,6 +232,8 @@ class Device {
     this.lastSeen,
     this.pushToken,
     this.setup,
+    this.capabilityGrants = const {},
+    this.capabilityFlavour = '',
     this.setupCompletedAt,
     this.hasSetupCompletedAtField = false,
   });
@@ -229,6 +254,26 @@ class Device {
             ? DeviceSetup.fromJson(
                 Map<String, dynamic>.from(json['setup'] as Map))
             : null,
+        capabilityGrants: json['capabilities'] is Map &&
+                (json['capabilities'] as Map)['grants'] is Map
+            ? {
+                for (final entry
+                    in ((json['capabilities'] as Map)['grants'] as Map).entries)
+                  if (entry.value is String)
+                    entry.key.toString(): entry.value as String,
+              }
+            : const {},
+        capabilityFlavour: json['capabilities'] is Map &&
+                (json['capabilities'] as Map)['client'] is Map &&
+                ((json['capabilities'] as Map)['client'] as Map)['flavour']
+                    is String
+            ? switch (_str(
+                ((json['capabilities'] as Map)['client'] as Map)['flavour'])) {
+                'play' => 'play',
+                'full' => 'full',
+                _ => '',
+              }
+            : '',
       );
 
   /// The server's own online/offline judgement (`status`), never a clock rule on this phone.
@@ -355,6 +400,7 @@ class DeviceCommand {
   /// Issue #231: what the agent reported when it settled the row — `{'reason': ...}` for a
   /// device-side refusal, `{'fix': 'fresh'|'cached'}` for a locate that produced a fix. Null for
   /// rows settled before this contract or by the server (a `locate_now` refused at the POST).
+  final Map<String, dynamic>? payload;
   final Map<String, dynamic>? result;
 
   const DeviceCommand({
@@ -367,6 +413,7 @@ class DeviceCommand {
     this.deliveredAt,
     this.ackedAt,
     this.attempts = 0,
+    this.payload,
     this.result,
   });
 
@@ -380,6 +427,9 @@ class DeviceCommand {
         deliveredAt: DateTime.tryParse(_str(json['deliveredAt'])),
         ackedAt: DateTime.tryParse(_str(json['ackedAt'])),
         attempts: _int(json['attempts']),
+        payload: json['payload'] is Map
+            ? Map<String, dynamic>.from(json['payload'] as Map)
+            : null,
         result: json['result'] is Map
             ? Map<String, dynamic>.from(json['result'] as Map)
             : null,
@@ -905,6 +955,35 @@ class AppGroupReport {
   }
 }
 
+/// #1305 item 7 (ADR-0051): one surrounding redacted message line in a flagged concern's
+/// 3-before / 3-after conversation context (`direction`: `inbound` | `outbound`).
+@immutable
+class SocialContextLine {
+  final String text;
+  final String direction;
+
+  const SocialContextLine({
+    required this.text,
+    required this.direction,
+  });
+
+  bool get isOutbound => direction == 'outbound';
+
+  static List<SocialContextLine> listFromJson(dynamic raw) {
+    if (raw is! List) return const [];
+    final out = <SocialContextLine>[];
+    for (final entry in raw) {
+      if (entry is! Map) continue;
+      final text = _str(entry['text']).trim();
+      final direction = _str(entry['direction']).trim().toLowerCase();
+      if (text.isEmpty) continue;
+      if (direction != 'inbound' && direction != 'outbound') continue;
+      out.add(SocialContextLine(text: text, direction: direction));
+    }
+    return out;
+  }
+}
+
 /// A flagged social-monitoring event from the encrypted vault (features #2/#24).
 /// `severity` is info/warning/critical; `concernTypes` are free-form tags.
 @immutable
@@ -914,6 +993,9 @@ class SocialConcernEvent {
   final String contact;
   final String severity;
   final String preview;
+  final String? flaggedDirection;
+  final List<SocialContextLine> contextBefore;
+  final List<SocialContextLine> contextAfter;
   final List<String> concernTypes;
   final DateTime? createdAt;
   final String? latestFeedbackVerdict;
@@ -924,12 +1006,17 @@ class SocialConcernEvent {
   final DateTime? ownFeedbackFirstVotedAt;
   final DateTime? ownFeedbackLastChangedAt;
 
+  bool get hasContext => contextBefore.isNotEmpty || contextAfter.isNotEmpty;
+
   const SocialConcernEvent({
     required this.id,
     required this.app,
     required this.contact,
     required this.severity,
     required this.preview,
+    this.flaggedDirection,
+    this.contextBefore = const [],
+    this.contextAfter = const [],
     this.concernTypes = const [],
     this.createdAt,
     this.latestFeedbackVerdict,
@@ -950,12 +1037,20 @@ class SocialConcernEvent {
     final ownFeedback = json['ownFeedback'];
     final own = ownFeedback is Map ? ownFeedback : const <String, dynamic>{};
     final ownVerdict = _str(own['verdict']);
+    final rawDir = _str(json['flaggedDirection'] ?? json['direction'])
+        .trim()
+        .toLowerCase();
+    final flaggedDirection =
+        (rawDir == 'inbound' || rawDir == 'outbound') ? rawDir : null;
     return SocialConcernEvent(
       id: _str(json['id']),
       app: _str(json['app']),
       contact: _str(json['contact']),
       severity: _str(json['severity'], 'info'),
       preview: _str(json['preview']),
+      flaggedDirection: flaggedDirection,
+      contextBefore: SocialContextLine.listFromJson(json['contextBefore']),
+      contextAfter: SocialContextLine.listFromJson(json['contextAfter']),
       concernTypes: _strList(json['concernTypes']),
       createdAt: DateTime.tryParse(_str(json['createdAt'])),
       latestFeedbackVerdict: verdict.isEmpty ? null : verdict,
@@ -1242,6 +1337,43 @@ class AlertFix {
   }
 }
 
+/// The first decision saved by the server for a daily-limit time request.
+@immutable
+class TimeRequestResolution {
+  final int? grantedMinutes;
+  final String actorName;
+  final DateTime resolvedAt;
+  final bool? decidedByViewer;
+
+  const TimeRequestResolution({
+    required this.grantedMinutes,
+    required this.actorName,
+    required this.resolvedAt,
+    this.decidedByViewer,
+  });
+
+  static TimeRequestResolution? fromJson(Object? json,
+      {bool ownSubmission = false}) {
+    if (json is! Map) return null;
+    final minutes = json['minutes'];
+    final grantedMinutes = switch (json['action']) {
+      'grant' when minutes == 15 => 15,
+      'grant' when minutes == 30 => 30,
+      'decline' when minutes == null => null,
+      _ => -1,
+    };
+    final resolvedAt = DateTime.tryParse(_str(json['resolvedAt']));
+    if (grantedMinutes == -1 || resolvedAt == null) return null;
+    final viewer = json['decidedByViewer'];
+    return TimeRequestResolution(
+      grantedMinutes: grantedMinutes,
+      actorName: _str(json['actorName']).trim(),
+      resolvedAt: resolvedAt,
+      decidedByViewer: viewer is bool ? viewer : (ownSubmission ? true : null),
+    );
+  }
+}
+
 /// One alert as the parent app reads it. [AlertFix] is #672: the SOS's own location, when it has one.
 @immutable
 class Alert {
@@ -1257,6 +1389,7 @@ class Alert {
   final DateTime? updatedAt;
   final bool acknowledged;
   final int attemptCount;
+  final TimeRequestResolution? timeRequestResolution;
 
   const Alert({
     required this.id,
@@ -1271,6 +1404,7 @@ class Alert {
     this.updatedAt,
     this.acknowledged = false,
     this.attemptCount = 1,
+    this.timeRequestResolution,
   });
 
   factory Alert.fromJson(Map<String, dynamic> json) => Alert(
@@ -1288,11 +1422,54 @@ class Alert {
         updatedAt: DateTime.tryParse(_str(json['updatedAt'])),
         acknowledged: _bool(json['acknowledged']),
         attemptCount: _int(json['attemptCount'], 1),
+        timeRequestResolution:
+            TimeRequestResolution.fromJson(json['timeRequestResolution']),
       );
+
+  Alert copyWith({
+    Map<String, dynamic>? metadata,
+    DateTime? updatedAt,
+    bool? acknowledged,
+    TimeRequestResolution? timeRequestResolution,
+  }) =>
+      Alert(
+        id: id,
+        childId: childId,
+        deviceId: deviceId,
+        severity: severity,
+        category: category,
+        title: title,
+        body: body,
+        metadata: metadata ?? this.metadata,
+        createdAt: createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        acknowledged: acknowledged ?? this.acknowledged,
+        attemptCount: attemptCount,
+        timeRequestResolution:
+            timeRequestResolution ?? this.timeRequestResolution,
+      );
+
+  int? get requestedScreenTimeMinutes {
+    if (category != 'app_blocked' ||
+        metadata['requestType'] != 'time' ||
+        metadata['reason'] != 'daily_limit') {
+      return null;
+    }
+    return switch (metadata['minutes']) {
+      15 || '15' => 15,
+      30 || '30' => 30,
+      _ => null,
+    };
+  }
 
   /// #1029: whether this alert is a social/gaming chat concern alert.
   bool get isSocialAlert =>
       category == 'social_concern' || category == 'gaming_chat';
+
+  /// An SOS the parent has not resolved yet. The server has no SOS state of its own: the row is
+  /// open until it is acknowledged, which is the app's one resolution act (`POST /v1/alerts/:id/ack`).
+  /// "Dismiss all" never hides one, and the feed filter restores it even if a mark says otherwise.
+  bool get isOpenSos => category == 'sos' && !acknowledged;
 
   static int? _positiveMetaInt(Map<String, dynamic> meta, List<String> keys) {
     for (final k in keys) {
@@ -1561,7 +1738,16 @@ class ReportSummary {
     this.socialConcerns = 0,
     this.calls = 0,
     this.sms = 0,
+    this.blockedDomainsVisible = false,
   });
+
+  /// True when the server sent `topBlockedDomains` at all.
+  ///
+  /// The key is absent — not empty — when host names may not be shown: the
+  /// site-names flag is off (`SITE_NAMES_ENABLED`), or the reader has no
+  /// `social` permission (`services/api/src/routes/reports.ts`). P-12 must hide
+  /// the whole recently-blocked list in that case rather than say "no sites".
+  final bool blockedDomainsVisible;
 
   factory ReportSummary.fromJson(Map<String, dynamic> json) => ReportSummary(
         totalAppMinutes: _int(json['totalAppMinutes']),
@@ -1574,6 +1760,7 @@ class ReportSummary {
             BlockedDomain.fromJson(m)
         ],
         socialConcerns: _int(json['socialConcerns']),
+        blockedDomainsVisible: json.containsKey('topBlockedDomains'),
         calls: _int(json['calls']),
         sms: _int(json['sms']),
       );
@@ -1587,6 +1774,250 @@ class ReportSummary {
       socialConcerns == 0 &&
       calls == 0 &&
       sms == 0;
+}
+
+/// One app's usage and optional daily limit inside Insights v2 (#1305 item 14).
+@immutable
+class InsightsAppEntry {
+  final String packageId;
+  final String name;
+  final String category;
+  final int minutes;
+  final int todayMinutes;
+  final int? dailyLimitMinutes;
+
+  const InsightsAppEntry({
+    required this.packageId,
+    required this.name,
+    required this.category,
+    this.minutes = 0,
+    this.todayMinutes = 0,
+    this.dailyLimitMinutes,
+  });
+
+  factory InsightsAppEntry.fromJson(Map<String, dynamic> json) => InsightsAppEntry(
+        packageId: _str(json['packageId']),
+        name: _str(json['name'], _str(json['packageId'])),
+        category: _str(json['category'], 'other'),
+        minutes: _int(json['minutes']),
+        todayMinutes: _int(json['todayMinutes']),
+        dailyLimitMinutes: _intOrNull(json['dailyLimitMinutes']),
+      );
+}
+
+/// Per-category rollup powering the Insights v2 donut chart and category view.
+@immutable
+class InsightsCategoryRollup {
+  final String category;
+  final int minutes;
+  final int sharePct;
+  final int appCount;
+  final List<InsightsAppEntry> apps;
+
+  const InsightsCategoryRollup({
+    required this.category,
+    this.minutes = 0,
+    this.sharePct = 0,
+    this.appCount = 0,
+    this.apps = const [],
+  });
+
+  factory InsightsCategoryRollup.fromJson(Map<String, dynamic> json) {
+    final apps = [
+      for (final m in _mapList(json['apps'])) InsightsAppEntry.fromJson(m),
+    ];
+    return InsightsCategoryRollup(
+      category: _str(json['category'], 'other'),
+      minutes: _int(json['minutes']),
+      sharePct: _int(json['sharePct']),
+      appCount: _int(json['appCount'], apps.length),
+      apps: apps,
+    );
+  }
+}
+
+/// One day on the Insights v2 daily trend line chart.
+@immutable
+class InsightsTrendPoint {
+  final String day;
+  final int minutes;
+  final int limitMinutes;
+
+  const InsightsTrendPoint({
+    required this.day,
+    this.minutes = 0,
+    this.limitMinutes = 0,
+  });
+
+  factory InsightsTrendPoint.fromJson(Map<String, dynamic> json) => InsightsTrendPoint(
+        day: _str(json['day']),
+        minutes: _int(json['minutes']),
+        limitMinutes: _int(json['limitMinutes']),
+      );
+}
+
+/// Today's overall daily budget ring for Insights v2.
+@immutable
+class InsightsDailyLimitRing {
+  final int usedMinutes;
+  final int limitMinutes;
+  final int bonusMinutes;
+  final int effectiveLimitMinutes;
+
+  const InsightsDailyLimitRing({
+    this.usedMinutes = 0,
+    this.limitMinutes = 0,
+    this.bonusMinutes = 0,
+    this.effectiveLimitMinutes = 0,
+  });
+
+  factory InsightsDailyLimitRing.fromJson(Map<String, dynamic> json) {
+    final limit = _int(json['limitMinutes']);
+    final bonus = _int(json['bonusMinutes']);
+    return InsightsDailyLimitRing(
+      usedMinutes: _int(json['usedMinutes']),
+      limitMinutes: limit,
+      bonusMinutes: bonus,
+      effectiveLimitMinutes:
+          _int(json['effectiveLimitMinutes'], limit > 0 ? limit + bonus : 0),
+    );
+  }
+}
+
+/// Today's per-app limit ring for a `time_limit` rule in Insights v2.
+@immutable
+class InsightsAppLimitRing {
+  final String packageId;
+  final String name;
+  final String category;
+  final int usedMinutes;
+  final int limitMinutes;
+
+  const InsightsAppLimitRing({
+    required this.packageId,
+    required this.name,
+    this.category = 'other',
+    this.usedMinutes = 0,
+    this.limitMinutes = 0,
+  });
+
+  factory InsightsAppLimitRing.fromJson(Map<String, dynamic> json) => InsightsAppLimitRing(
+        packageId: _str(json['packageId']),
+        name: _str(json['name'], _str(json['packageId'])),
+        category: _str(json['category'], 'other'),
+        usedMinutes: _int(json['usedMinutes']),
+        limitMinutes: _int(json['limitMinutes']),
+      );
+}
+
+/// One chronological entry on the Insights v2 timeline.
+@immutable
+class InsightsTimelineItem {
+  final String id;
+  final DateTime? ts;
+  final String kind;
+  final String category;
+  final String title;
+  final int? minutes;
+  final bool blocked;
+  final String? severity;
+
+  const InsightsTimelineItem({
+    required this.id,
+    this.ts,
+    required this.kind,
+    this.category = 'other',
+    this.title = '',
+    this.minutes,
+    this.blocked = false,
+    this.severity,
+  });
+
+  factory InsightsTimelineItem.fromJson(Map<String, dynamic> json) => InsightsTimelineItem(
+        id: _str(json['id']),
+        ts: DateTime.tryParse(_str(json['ts'])),
+        kind: _str(json['kind'], 'app_usage'),
+        category: _str(json['category'], 'other'),
+        title: _str(json['title']),
+        minutes: _intOrNull(json['minutes']),
+        blocked: _bool(json['blocked']),
+        severity: _strOrNull(json['severity']),
+      );
+}
+
+/// Full Insights v2 payload (`GET /v1/reports/insights?childId=&days=`, #1305 item 14).
+@immutable
+class ChildInsightsV2 {
+  final String childId;
+  final int days;
+  final int totalAppMinutes;
+  final int avgDailyMinutes;
+  final List<InsightsCategoryRollup> categories;
+  final List<InsightsAppEntry> apps;
+  final List<InsightsTrendPoint> trend;
+  final InsightsDailyLimitRing dailyRing;
+  final List<InsightsAppLimitRing> appRings;
+  final List<InsightsTimelineItem> timeline;
+  final ReportSummary summary;
+
+  const ChildInsightsV2({
+    required this.childId,
+    this.days = 7,
+    this.totalAppMinutes = 0,
+    this.avgDailyMinutes = 0,
+    this.categories = const [],
+    this.apps = const [],
+    this.trend = const [],
+    this.dailyRing = const InsightsDailyLimitRing(),
+    this.appRings = const [],
+    this.timeline = const [],
+    this.summary = const ReportSummary(),
+  });
+
+  factory ChildInsightsV2.fromJson(Map<String, dynamic> json) {
+    final rings = json['limitRings'] is Map
+        ? Map<String, dynamic>.from(json['limitRings'] as Map)
+        : const <String, dynamic>{};
+    final dailyRaw = rings['daily'] is Map
+        ? Map<String, dynamic>.from(rings['daily'] as Map)
+        : const <String, dynamic>{};
+    final summaryRaw = json['summary'] is Map
+        ? Map<String, dynamic>.from(json['summary'] as Map)
+        : const <String, dynamic>{};
+    return ChildInsightsV2(
+      childId: _str(json['childId']),
+      days: _int(json['days'], 7),
+      totalAppMinutes: _int(json['totalAppMinutes']),
+      avgDailyMinutes: _int(json['avgDailyMinutes']),
+      categories: [
+        for (final m in _mapList(json['categories']))
+          InsightsCategoryRollup.fromJson(m),
+      ],
+      apps: [
+        for (final m in _mapList(json['apps'])) InsightsAppEntry.fromJson(m),
+      ],
+      trend: [
+        for (final m in _mapList(json['trend'])) InsightsTrendPoint.fromJson(m),
+      ],
+      dailyRing: InsightsDailyLimitRing.fromJson(dailyRaw),
+      appRings: [
+        for (final m in _mapList(rings['apps']))
+          InsightsAppLimitRing.fromJson(m),
+      ],
+      timeline: [
+        for (final m in _mapList(json['timeline']))
+          InsightsTimelineItem.fromJson(m),
+      ],
+      summary: ReportSummary.fromJson(summaryRaw),
+    );
+  }
+
+  bool get isEmpty =>
+      totalAppMinutes == 0 &&
+      apps.isEmpty &&
+      timeline.isEmpty &&
+      appRings.isEmpty &&
+      summary.isEmpty;
 }
 
 /// One app's minutes inside a [UsageDay] (`GET /v1/reports/usage`).

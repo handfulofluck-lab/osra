@@ -1,10 +1,20 @@
 import type { FastifyInstance } from "fastify";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requireParent } from "../middleware/requireFamily.js";
+import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
+import { TRAINING_CONSENT_PURPOSE, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { consentCopyFor } from "../lib/consentCopy.js";
+import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
+import { emailVerificationEmail } from "../lib/email/templates.js";
+import {
+  EmailVerificationResendError,
+  dropEmailVerificationLink,
+  issueEmailVerificationLinkIfUnverified,
+} from "../lib/emailVerification.js";
 import {
   TERMS_PURPOSE,
   consentHistory,
@@ -29,7 +39,7 @@ const PushTokenSchema = z.object({
   appVersion: z.string().max(40).optional(),
 });
 
-type AuthedUser = { sub: string; familyId: string };
+type AuthedUser = ParentSessionClaims & { sub: string; familyId: string };
 
 /** ADR-0043 D3: a write from the app. The version and locale are the wording the parent was shown. */
 const ConsentWriteSchema = z.object({
@@ -39,16 +49,49 @@ const ConsentWriteSchema = z.object({
 });
 
 export async function meRoutes(app: FastifyInstance) {
+  app.post("/email-verification/resend", {
+    preHandler: requireParent,
+    config: { rateLimit: AUTH_RATE_LIMIT },
+  }, async (req, reply) => {
+    const accept = () => reply.code(202).send({ accepted: true, verificationRequired: true });
+    const user = req.user as AuthedUser;
+    let issued;
+    try {
+      issued = await issueEmailVerificationLinkIfUnverified(user.sub);
+    } catch (err) {
+      if (!(err instanceof EmailVerificationResendError)) {
+        req.log.warn("email verification resend issuance failed");
+      }
+      return accept();
+    }
+    if (!issued) return accept();
+
+    const link = `${appPublicUrl()}/verify-email?token=${encodeURIComponent(issued.rawToken)}`;
+    let delivered = false;
+    try {
+      const sent = await getEmailSender().send(emailVerificationEmail(issued.recipientEmail, { link }));
+      delivered = sent.ok;
+    } catch {
+      delivered = false;
+    }
+    if (!delivered) {
+      req.log.warn("email verification resend failed; dropping the unsent link");
+      await dropEmailVerificationLink(user.sub, issued.id).catch(() => {
+        req.log.warn("unsent email verification resend cleanup failed");
+      });
+    }
+    return accept();
+  });
+
   app.post("/push-token", { preHandler: requireParent }, async (req, reply) => {
     const parsed = PushTokenSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const user = req.user as AuthedUser;
     const { token, platform, appVersion } = parsed.data;
-    const row = await prisma.parentPushToken.upsert({
-      where: { token },
-      update: { parentId: user.sub, platform, appVersion, lastSeenAt: new Date() },
-      create: { parentId: user.sub, token, platform, appVersion },
-    });
+    const row = await registerParentPushToken({ user, token, platform, appVersion });
+    if (!row) {
+      return reply.code(401).send({ error: "session_revoked" });
+    }
     return reply.code(201).send({ id: row.id, platform: row.platform, registeredAt: row.createdAt });
   });
 
@@ -63,11 +106,22 @@ export async function meRoutes(app: FastifyInstance) {
 
   app.get("/push-tokens", { preHandler: requireParent }, async (req) => {
     const user = req.user as AuthedUser;
-    const tokens = await prisma.parentPushToken.findMany({
-      where: { parentId: user.sub },
-      select: { id: true, platform: true, appVersion: true, createdAt: true, lastSeenAt: true },
-      orderBy: { lastSeenAt: "desc" },
-    });
+    const { parent, rows } = await prisma.$transaction(
+      async (tx) => {
+        const p = await tx.parent.findUnique({ where: { id: user.sub }, select: { sessionVersion: true } });
+        const list = await tx.parentPushToken.findMany({
+          where: { parentId: user.sub },
+          select: { id: true, platform: true, appVersion: true, sessionVersion: true, createdAt: true, lastSeenAt: true },
+          orderBy: { lastSeenAt: "desc" },
+        });
+        return { parent: p, rows: list };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    const minVersion = typeof parent?.sessionVersion === "number" ? parent.sessionVersion : 0;
+    const tokens = rows
+      .filter((r) => (typeof r.sessionVersion === "number" ? r.sessionVersion : 0) >= minVersion)
+      .map(({ id, platform, appVersion, createdAt, lastSeenAt }) => ({ id, platform, appVersion, createdAt, lastSeenAt }));
     return { tokens };
   });
 
@@ -120,7 +174,22 @@ export async function meRoutes(app: FastifyInstance) {
     const write = consentWriteFor({ purpose, ...parsed.data });
     if (!write.ok) return reply.code(400).send({ error: write.reason });
     const clientVersion = (req as unknown as { client?: { version?: string } }).client?.version ?? null;
-    const { recorded } = await recordConsent(user.sub, { purpose, ...parsed.data }, write.fields, write.action, SETTINGS_SURFACE, clientVersion);
+    const { recorded } =
+      purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn"
+        ? await prisma.$transaction(async (tx) => {
+            const res = await recordConsent(
+              user.sub,
+              { purpose, ...parsed.data },
+              write.fields,
+              write.action,
+              SETTINGS_SURFACE,
+              clientVersion,
+              tx,
+            );
+            await purgeTrainingFeedbackForParent(user.sub, tx);
+            return res;
+          })
+        : await recordConsent(user.sub, { purpose, ...parsed.data }, write.fields, write.action, SETTINGS_SURFACE, clientVersion);
     // 201 when a row was appended; 200 when the newest row already said exactly this (Ahmed's N1).
     return reply
       .code(recorded ? 201 : 200)

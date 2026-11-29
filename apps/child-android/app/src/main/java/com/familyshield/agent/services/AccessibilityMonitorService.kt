@@ -30,6 +30,7 @@ import com.familyshield.agent.enforcement.BlockRaisePolicy
 import com.familyshield.agent.enforcement.BypassAlertFloor
 import com.familyshield.agent.enforcement.EssentialPackages
 import com.familyshield.agent.enforcement.FilterRecoveryPolicy
+import com.familyshield.agent.enforcement.IncomingRingWindow
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.enforcement.OverlayRetryBudget
@@ -53,6 +54,7 @@ import com.familyshield.agent.security.TamperAlertWorker
 import com.familyshield.agent.security.TamperGuardActivity
 import com.familyshield.agent.security.TamperGuardTaskActivity
 import com.familyshield.agent.security.TamperScreen
+import com.familyshield.agent.security.ShadePolicy
 import com.familyshield.agent.security.TamperScreenPolicy
 import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.social.SocialCapture
@@ -69,6 +71,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     @Inject lateinit var blocker: AppBlocker
     @Inject lateinit var usage: UsageReporter
     @Inject lateinit var social: SocialCapture
+    @Inject lateinit var searches: com.familyshield.agent.social.SearchCapture
     @Inject lateinit var settings: AgentSettings
     @Inject lateinit var consentState: ConsentState
     @Inject lateinit var pinStore: ParentPinStore
@@ -76,6 +79,83 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /** Issue #83 review F1 / #165: what the OS says a package is, shared with [AppBlocker]'s overlay guard. */
     @Inject lateinit var packageFacts: PackageFacts
+
+    /** Issue #1174 & osra-security#80: live grant state + one-way completion latch so enforcement
+     *  waits ONLY until required grants finish the first time for this device id, never weakening
+     *  blocking if a grant is later revoked, and avoiding per-event IPC once latched. */
+    private val grantChecks by lazy {
+        com.familyshield.agent.setup.GrantChecks(this, deviceAdmin)
+    }
+
+    @Volatile private var latchedCompletedDeviceId: String? = null
+    private var lastIncompleteGrantCheckElapsedMs: Long = 0L
+    private var lastIncompleteMissingGrants: List<com.familyshield.agent.setup.OnboardingPolicy.Grant> = emptyList()
+
+    private fun requiredGrantsIncompleteForPairedDevice(): Boolean {
+        if (!settings.isPairedSync()) return false
+        val deviceId = settings.deviceIdSync()
+        if (deviceId != null && latchedCompletedDeviceId == deviceId) return false
+        val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(this, deviceId)
+        val alreadyCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(this, deviceId)
+        if (alreadyCompleted && !upgradeSeeded) {
+            latchedCompletedDeviceId = deviceId
+            return false
+        }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val missing: List<com.familyshield.agent.setup.OnboardingPolicy.Grant> = if (lastIncompleteGrantCheckElapsedMs != 0L &&
+            nowElapsed - lastIncompleteGrantCheckElapsedMs < com.familyshield.agent.setup.FirstRunOrderPolicy.INCOMPLETE_RECHECK_INTERVAL_MS
+        ) {
+            lastIncompleteMissingGrants
+        } else {
+            val rows = com.familyshield.agent.setup.OnboardingPolicy.rows(
+                com.familyshield.agent.BuildConfig.CAPTURE_NOTIFICATIONS,
+                Build.MANUFACTURER,
+            ) { grantChecks.isGranted(it) }
+            val computed = com.familyshield.agent.setup.OnboardingPolicy.missingRequired(rows)
+            lastIncompleteGrantCheckElapsedMs = nowElapsed
+            lastIncompleteMissingGrants = computed
+            computed
+        }
+        val ready = missing.isEmpty()
+        if (ready && deviceId != null) {
+            com.familyshield.agent.setup.SetupCompletionStore.markCompleted(this, deviceId)
+            latchedCompletedDeviceId = deviceId
+        }
+        val suppressed = com.familyshield.agent.setup.FirstRunOrderPolicy.shouldSuppressEnforcement(
+            paired = true,
+            requiredGrantsReady = ready,
+            setupCompletedOnce = alreadyCompleted || (ready && deviceId != null),
+        )
+        if (!ready && deviceId != null) {
+            val fingerprint = com.familyshield.agent.setup.FirstRunOrderPolicy.missingGrantsFingerprint(missing)
+            val lastNotified = com.familyshield.agent.setup.SetupCompletionStore.lastNotifiedMissingFingerprint(this, deviceId)
+            if (com.familyshield.agent.setup.FirstRunOrderPolicy.shouldEnqueueMissingAlert(
+                    paired = true,
+                    setupCompletedOnce = alreadyCompleted,
+                    currentFingerprint = fingerprint,
+                    lastNotifiedFingerprint = lastNotified,
+                    upgradeSeeded = upgradeSeeded,
+                )
+            ) {
+                com.familyshield.agent.setup.SetupCompletionStore.recordNotifiedMissingFingerprint(this, deviceId, fingerprint)
+                val labels = missing.map { getString(it.titleRes) }
+                runCatching {
+                    TamperAlertWorker.enqueue(
+                        this,
+                        TamperAlertWorker.TYPE_SETUP_INCOMPLETE,
+                        detail = com.familyshield.agent.setup.FirstRunOrderPolicy.missingPermissionsAlertBody(labels),
+                        app = fingerprint,
+                    )
+                }.onFailure { Log.w(TAG, "could not enqueue setup-incomplete alert (#1174)", it) }
+            }
+            if (alreadyCompleted && upgradeSeeded) {
+                // Upgraded phone reported its newly required missing grants once; cache latch in memory
+                // so future events avoid per-event IPC while keeping full protection active.
+                latchedCompletedDeviceId = deviceId
+            }
+        }
+        return suppressed
+    }
 
     private var lastLocationCheckMs = 0L
     private var lastGuardMs = 0L
@@ -145,6 +225,13 @@ class AccessibilityMonitorService : AccessibilityService() {
     private var ringRecheck: Runnable? = null
     private val ringRecheckHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
+    private enum class ShadePulse { STATE, LATE, CONTENT }
+
+    private var shadeRecheck: Runnable? = null
+    private var shadeLateRecheck: Runnable? = null
+    private var shadeContentRecheck: Runnable? = null
+    private var ringWindowExpiry: Runnable? = null
+
     /** osra-security#7: the window the gate was last opened over; a state change from any other is a new screen. */
     private var guardedWindowId = -1
     /**
@@ -184,11 +271,16 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val deferredRaise = Runnable { raiseDeferredIfDue() }
 
-    /** Issue #444: a blocked app's calls are declined, covered, hung up or reported ([CallBlockPolicy]). */
+    /** Issue #444 / osra-security#33 / osra-security#48: non-essential calls are blocked under app rules and active lock/pause; essential packages stay exempt. */
     private val calls by lazy {
         CallEnforcer(
             this,
-            isBlocked = { rules.evaluate(it) != RuleRepository.Decision.ALLOW },
+            isBlocked = {
+                isNonEssentialBlocked(
+                    isEssential = EssentialPackages.isEssential(it, packageFacts),
+                    lockedOrRuleBlocked = LockState.isActive(this) || rules.evaluate(it) != RuleRepository.Decision.ALLOW,
+                )
+            },
             isEssential = { EssentialPackages.isEssential(it, packageFacts) },
             floor = bypassFloor,
         )
@@ -199,9 +291,17 @@ class AccessibilityMonitorService : AccessibilityService() {
         android.os.Handler(android.os.Looper.getMainLooper()).post { media.onRulesChanged() }
     }
 
-    /** Issue #444 C4: a blocked app's media audio is paused, however it was started ([MediaBlockPolicy]). */
+    /** Issue #444 C4 / osra-security#33 / osra-security#48: non-essential media sessions also pause while locked or paused. */
     private val media by lazy {
-        MediaEnforcer(this, isBlocked = { rules.evaluate(it) != RuleRepository.Decision.ALLOW })
+        MediaEnforcer(
+            this,
+            isBlocked = {
+                isNonEssentialBlocked(
+                    isEssential = EssentialPackages.isEssential(it, packageFacts),
+                    lockedOrRuleBlocked = LockState.isActive(this) || rules.evaluate(it) != RuleRepository.Decision.ALLOW,
+                )
+            },
+        )
     }
 
     /** Issue #132: log a refused start once per reason, not once per 60 s accessibility event. */
@@ -238,6 +338,12 @@ class AccessibilityMonitorService : AccessibilityService() {
                     FilterVpnService.flushIfRunning(this@AccessibilityMonitorService)
                 }
                 Intent.ACTION_SCREEN_ON -> scheduleForegroundHeartbeat()
+                Intent.ACTION_USER_PRESENT -> {
+                    scheduleForegroundHeartbeat()
+                    // osra-security#95: re-arm lock enforcement after keyguard dismissal so LockActivity
+                    // appears immediately even when the revealed window is Child Home or emits no new event.
+                    onUserPresentLockCheck()
+                }
             }
         }
     }
@@ -271,6 +377,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         val screenFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         runCatching { registerReceiver(screenStateReceiver, screenFilter) }
         val interactiveNow = runCatching {
@@ -284,8 +391,32 @@ class AccessibilityMonitorService : AccessibilityService() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         refreshFilterRecovery()
+        // Issue #1174 / osra-security#80: evaluate setup completion once on connect so upgraded
+        // already-complete devices latch immediately and incomplete paired phones emit one alert.
+        requiredGrantsIncompleteForPairedDevice()
         calls.onConnected()
         media.onConnected()
+        bindRingWindowCallbacks(
+            scheduler = object : IncomingRingWindow.Scheduler {
+                override fun schedule(delayMs: Long, action: () -> Unit) {
+                    ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
+                    val task = Runnable {
+                        ringWindowExpiry = null
+                        action()
+                    }
+                    ringWindowExpiry = task
+                    ringRecheckHandler.postDelayed(task, delayMs.coerceAtLeast(0L))
+                }
+
+                override fun cancel() {
+                    ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
+                    ringWindowExpiry = null
+                }
+            },
+            onClosed = {
+                ringRecheckHandler.post { collapseShadeAfterRingEnded() }
+            },
+        )
         rules.addRulesChangedListener(rulesChanged)
     }
 
@@ -329,6 +460,15 @@ class AccessibilityMonitorService : AccessibilityService() {
         // component.
         ringRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
         ringRecheck = null
+        shadeRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeRecheck = null
+        shadeLateRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeLateRecheck = null
+        shadeContentRecheck?.let { ringRecheckHandler.removeCallbacks(it) }
+        shadeContentRecheck = null
+        ringWindowExpiry?.let { ringRecheckHandler.removeCallbacks(it) }
+        ringWindowExpiry = null
+        IncomingRingWindow.unbindCallbacks()
         calls.onDestroy()
         media.onDestroy()
         rules.removeRulesChangedListener(rulesChanged)
@@ -362,6 +502,30 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         val eventPkg = event?.packageName?.toString() ?: return
         calls.onEvent()
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            ShadePolicy.shouldCollapse(
+                locked = LockState.isActive(this),
+                packageName = eventPkg,
+                className = event.className?.toString(),
+                apiLevel = android.os.Build.VERSION.SDK_INT,
+                callRinging = calls.isRinging(),
+            )
+        ) {
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
+            scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
+        }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            ShadePolicy.shouldCollapseOnContentChange(
+                locked = LockState.isActive(this),
+                packageName = eventPkg,
+                lastKnownClass = lastClassByPkg[eventPkg],
+                apiLevel = android.os.Build.VERSION.SDK_INT,
+                callRinging = calls.isRinging(),
+            )
+        ) {
+            scheduleShadeRecheck(delayMs = SHADE_CONTENT_RECHECK_MS, slot = ShadePulse.CONTENT)
+        }
         // osra-security#7: before the own-window return below, which our gate's events take.
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             TamperScreenPolicy.mayHostProtectionScreen(eventPkg)
@@ -372,6 +536,16 @@ class AccessibilityMonitorService : AccessibilityService() {
         // the policy must recognise — and the return used to skip both.
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
+            val nextSystemUi = ShadePolicy.nextSystemUiClass(
+                current = lastClassByPkg[ShadePolicy.SHADE_PACKAGE],
+                eventPkg = eventPkg,
+                eventClass = event.className?.toString(),
+            )
+            if (nextSystemUi == null) {
+                lastClassByPkg.remove(ShadePolicy.SHADE_PACKAGE)
+            } else {
+                lastClassByPkg[ShadePolicy.SHADE_PACKAGE] = nextSystemUi
+            }
         }
         if (eventPkg == packageName) {
             // Issue #284: our own block screen is in front and this stream never records our package, so
@@ -386,6 +560,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             // is owed; until then this is a comment a reader can check, not a claim of coverage.
             specialAccessLatch = null
             restoreRingScreen(event, packageName)
+            // osra-security#95: run lock enforcement for our own non-enforcement screens (e.g. Child Home
+            // PairingActivity) before returning; LockEnforcementPolicy exempts LockActivity/PIN/Ring/SOS.
+            enforceLockState(windowSnapshot(), packageName)
             return
         }
         // Issue #175: read every visible application window once per event. The active window alone
@@ -414,6 +591,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             // #460 review: consent withdrawn inside the fallback window must not still show a block
             // screen — ADR-0008 §3 says a paused agent records, captures and enforces nothing.
             cancelDeferredRaise()
+            social.onMonitoringPaused()
             return
         }
         if (enforceFilterRecovery(snapshot, foreground)) {
@@ -425,6 +603,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (foreground != null && foreground != packageName) {
             // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
             social.onAccessibilityEvent(event)
+            // #1305 item 4: YouTube searches (app field + youtube.com results address), same gates as comments.
+            searches.onAccessibilityEvent(event, { rootInActiveWindow })
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
             usage.recordForeground(foreground, System.currentTimeMillis())
         } else if (foreground == packageName) {
@@ -443,7 +623,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     private fun refreshFilterRecovery() {
-        if (!VpnState.isFilterLost(this, settings, consentState)) {
+        // Issue #1174 (path 2): never show filter-lost recovery while initial required grants are incomplete.
+        if (requiredGrantsIncompleteForPairedDevice() || !VpnState.isFilterLost(this, settings, consentState)) {
             updateFilterRecoveryCovers(emptySet())
             return
         }
@@ -452,7 +633,8 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     private fun enforceFilterRecovery(snapshot: WindowSnapshot, foreground: String?): Boolean {
-        if (!VpnState.isFilterLost(this, settings, consentState) ||
+        if (requiredGrantsIncompleteForPairedDevice() ||
+            !VpnState.isFilterLost(this, settings, consentState) ||
             LockState.isActive(this) || Ringer.isRinging ||
             getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         ) {
@@ -512,7 +694,7 @@ class AccessibilityMonitorService : AccessibilityService() {
      * reports no event, that is the app staying blocked with no screen.
      */
     private fun raiseDeferredIfDue() {
-        if (consentState.isPaused()) {
+        if (consentState.isPaused() || requiredGrantsIncompleteForPairedDevice()) {
             cancelDeferredRaise()
             return
         }
@@ -543,6 +725,12 @@ class AccessibilityMonitorService : AccessibilityService() {
      * by [pipCover], because a PiP window stays above the block screen.
      */
     private fun enforceVisibleBlocks(snapshot: WindowSnapshot, active: String?) {
+        // Issue #1174: no app-block or routine enforcement until all required onboarding grants are done.
+        if (requiredGrantsIncompleteForPairedDevice()) {
+            pipCover.update(null)
+            cancelDeferredRaise()
+            return
+        }
         val found = VisibleBlockStep.decide(
             snapshot,
             active,
@@ -796,6 +984,31 @@ class AccessibilityMonitorService : AccessibilityService() {
         }.onFailure { Log.w(TAG, "could not bring the ring screen back (#734)", it) }
     }
 
+    private fun scheduleShadeRecheck(delayMs: Long, slot: ShadePulse) {
+        if (shadePulse(slot) != null) return
+        val task = Runnable {
+            setShadePulse(slot, null)
+            if (!ShadePolicy.shouldRecheck(LockState.isActive(this), calls.isRinging())) return@Runnable
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        }
+        setShadePulse(slot, task)
+        ringRecheckHandler.postDelayed(task, delayMs)
+    }
+
+    private fun shadePulse(slot: ShadePulse): Runnable? = when (slot) {
+        ShadePulse.STATE -> shadeRecheck
+        ShadePulse.LATE -> shadeLateRecheck
+        ShadePulse.CONTENT -> shadeContentRecheck
+    }
+
+    private fun setShadePulse(slot: ShadePulse, task: Runnable?) {
+        when (slot) {
+            ShadePulse.STATE -> shadeRecheck = task
+            ShadePulse.LATE -> shadeLateRecheck = task
+            ShadePulse.CONTENT -> shadeContentRecheck = task
+        }
+    }
+
     /** One delayed re-check at the end of the debounce; it does nothing if the ring has stopped by then. */
     private fun scheduleRingRecheck() {
         if (ringRecheck != null) return
@@ -875,6 +1088,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             )
         }
         if (!settings.isPairedSync()) return
+        // Issue #1174 (path 1): never block Settings changes while initial required grants are incomplete.
+        if (requiredGrantsIncompleteForPairedDevice()) return
+        if (!TamperScreenPolicy.mayHostProtectionScreen(pkg)) return
         val now = System.currentTimeMillis()
         // #533 review: suppress only while the gate is in front or still coming up — never while the guarded
         // screen is back in front of a gate that has gone away (Recents → Settings inside the old 1.5 s).
@@ -955,6 +1171,8 @@ class AccessibilityMonitorService : AccessibilityService() {
      */
     private fun coverSharedProtectionScreens() {
         if (!settings.isPairedSync()) return removeGuardCover()
+        // Issue #1174 (path 1): never cover shared protection screens while initial required grants are incomplete.
+        if (requiredGrantsIncompleteForPairedDevice()) return removeGuardCover()
         val now = System.currentTimeMillis()
         val guardActive = pinStore.isConfigured() && now >= TamperState.graceUntil(this)
         if (!guardActive) return removeGuardCover()
@@ -1046,14 +1264,84 @@ class AccessibilityMonitorService : AccessibilityService() {
      * case where the platform keeps that window above the overlay; the overlay activities are
      * declared `resizeableActivity="false"` so the system launches them full-screen and leaves split.
      */
+    private fun resolveOwnLockWindowClass(): String? {
+        lastClassByPkg[packageName]?.let { return it }
+        if (!com.familyshield.agent.commands.LockActivity.isShowing &&
+            !Ringer.isRinging &&
+            !GuardGateState.showing
+        ) {
+            return LockEnforcementPolicy.UNKNOWN_OWN_WINDOW_CLASS
+        }
+        return null
+    }
+
+    private fun onUserPresentLockCheck() {
+        val mode = LockState.mode(this)
+        if (!LockEnforcementPolicy.isLockingMode(mode)) return
+        if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return
+        lockRetryBudget.reset()
+        lastReraiseMs = 0L
+        val snapshot = windowSnapshot()
+        val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
+        val inCall = runCatching {
+            getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+        }.getOrDefault(false)
+        if (!LockEnforcementPolicy.shouldRaiseOnUserPresent(
+                mode = mode,
+                snapshot = snapshot,
+                ownPackage = packageName,
+                facts = packageFacts,
+                alwaysAllowedPackages = alwaysAllowed,
+                ownWindowClass = resolveOwnLockWindowClass(),
+                lockScreenShowing = com.familyshield.agent.commands.LockActivity.isShowing,
+                protectedOwnScreenShowing = GuardGateState.showing,
+                callRinging = calls.isRinging(),
+                inCall = inCall,
+                alarmRinging = Ringer.isRinging,
+            )
+        ) {
+            return
+        }
+        lastReraiseMs = System.currentTimeMillis()
+        startActivity(
+            Intent(this, com.familyshield.agent.commands.LockActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .putExtra(com.familyshield.agent.commands.LockActivity.EXTRA_MODE, mode),
+        )
+    }
+
     private fun enforceLockState(snapshot: WindowSnapshot, fallbackPackage: String?) {
         val mode = LockState.mode(this)
         if (!LockEnforcementPolicy.isLockingMode(mode)) return
-        var shouldRaise = LockEnforcementPolicy.shouldReraise(mode, snapshot, packageName, packageFacts)
+        // osra-security#95: never launch LockActivity while the system keyguard is still locked
+        // (LockActivity defers to keyguard per #87, so launching over keyguard/AOD only burns lockRetryBudget).
+        if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) return
+        // Issue #1183: parent-configured always-allowed apps stay usable while locked, while any
+        // non-allowed app (alone or alongside an allowed app in split-screen/PiP) still raises lock.
+        val alwaysAllowed = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty()
+        val ownWindowClass = resolveOwnLockWindowClass()
+        val protectedOwnScreenShowing = GuardGateState.showing
+        var shouldRaise = LockEnforcementPolicy.shouldReraise(
+            mode,
+            snapshot,
+            packageName,
+            packageFacts,
+            alwaysAllowed,
+            ownWindowClass,
+            protectedOwnScreenShowing,
+        )
         // No window list from the OS (some OEMs): keep the #165 behaviour and decide from the
         // package resolved for the event, which is a hint but better than no re-raise at all.
         if (!shouldRaise && snapshot.windows.isEmpty() && snapshot.activePackage.isNullOrBlank()) {
-            shouldRaise = LockEnforcementPolicy.shouldReraise(mode, fallbackPackage, packageName, packageFacts)
+            shouldRaise = LockEnforcementPolicy.shouldReraise(
+                mode,
+                fallbackPackage,
+                packageName,
+                packageFacts,
+                alwaysAllowed,
+                ownWindowClass,
+                protectedOwnScreenShowing,
+            )
         }
         if (!shouldRaise) return
         val now = System.currentTimeMillis()
@@ -1082,10 +1370,59 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
     }
 
+    private fun collapseShadeAfterRingEnded() {
+        collapseShadeOnRingClosed(
+            isRunning = isRunning,
+            locked = LockState.isActive(this),
+            lastSystemUiClass = lastClassByPkg[ShadePolicy.SHADE_PACKAGE],
+            apiLevel = Build.VERSION.SDK_INT,
+            callRinging = calls.isRinging(),
+        ) {
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            scheduleShadeRecheck(delayMs = SHADE_RECHECK_MS, slot = ShadePulse.STATE)
+            scheduleShadeRecheck(delayMs = SHADE_LATE_RECHECK_MS, slot = ShadePulse.LATE)
+        }
+    }
+
     override fun onInterrupt() = Unit
 
     companion object {
         private const val TAG = "AccessibilityMonitor"
+
+        internal const val SHADE_RECHECK_MS = 250L
+        internal const val SHADE_LATE_RECHECK_MS = 700L
+        internal const val SHADE_CONTENT_RECHECK_MS = 300L
+
+        internal fun isNonEssentialBlocked(isEssential: Boolean, lockedOrRuleBlocked: Boolean): Boolean =
+            !isEssential && lockedOrRuleBlocked
+
+        internal fun bindRingWindowCallbacks(
+            scheduler: IncomingRingWindow.Scheduler,
+            onClosed: () -> Unit,
+        ) {
+            IncomingRingWindow.bindCallbacks(onClosed = onClosed, expiryScheduler = scheduler)
+        }
+
+        internal fun collapseShadeOnRingClosed(
+            isRunning: Boolean,
+            locked: Boolean,
+            lastSystemUiClass: String?,
+            apiLevel: Int,
+            callRinging: Boolean,
+            onCollapse: () -> Unit,
+        ) {
+            if (!isRunning) return
+            if (ShadePolicy.shouldCollapse(
+                    locked = locked,
+                    packageName = ShadePolicy.SHADE_PACKAGE,
+                    className = lastSystemUiClass,
+                    apiLevel = apiLevel,
+                    callRinging = callRinging,
+                )
+            ) {
+                onCollapse()
+            }
+        }
 
         /**
          * Issue #231 review: true while the system holds this service bound, set from

@@ -120,17 +120,21 @@ class DeviceUnlinker @Inject constructor(
                 stopVpn = { FilterVpnService.stop(context) },
                 clearLock = {
                     LockState.clear(context)
+                    com.familyshield.agent.commands.CommandDispatcher.cancelPausedInternetNotification(context)
                     // S2 (osra-security#39): the period, not just the visible lock, or a re-paired phone
                     // uploads the previous child's open period as the new child's first lock.
                     com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
                 },
-                stopLocation = { context.stopService(Intent(context, LocationService::class.java)) },
+                stopLocation = { LocationService.stop(context) },
                 clearPairing = { settings.clearPairing() },
                 forgetRules = { rules.forgetRules() },
                 removeAdmin = { admin.removeAdmin() },
                 notify = { UnlinkedNotice.show(context) },
             ),
-            markPending = { settings.setUnlinkPending(true) },
+            markPending = {
+                settings.setUnlinkPending(true)
+                com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
+            },
             clearPending = { settings.setUnlinkPending(false) },
             isAdminActive = { admin.isAdminActive() },
         )

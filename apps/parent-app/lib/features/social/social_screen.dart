@@ -22,6 +22,7 @@ import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import 'social_app_catalog.dart';
+import 'social_context_thread.dart';
 import 'social_vote_controls.dart';
 
 export 'social_app_catalog.dart' show kSocialApps, SocialAppInfo;
@@ -123,6 +124,13 @@ String socialAppLabel(String appKey, [AppLocalizations? l10n]) {
       : appKey[0].toUpperCase() + appKey.substring(1);
 }
 
+/// #1305 item 4: the engine of a search row (`search:youtube` → `youtube`), or null for a message row.
+String? socialSearchEngine(String appKey) {
+  if (!appKey.startsWith('search:')) return null;
+  final engine = appKey.substring('search:'.length);
+  return engine.isEmpty ? null : engine;
+}
+
 String formatRelativeTime(DateTime? at, [AppLocalizations? l10n]) {
   if (at == null) return l10n?.timeUnknown ?? 'unknown time';
   final diff = DateTime.now().difference(at.toLocal());
@@ -163,7 +171,18 @@ String formatDurationMmSs(int seconds) {
   return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
-/// Section (a): per-app monitoring switches, initialized from
+/// Feature switch for UX Final Decisions **P-17** (#1179). Enable with
+/// `--dart-define=OSRA_UX_P17=true`, or override [p17SocialEnabledProvider] in tests. When it is false the
+/// section keeps the per-app switches it shipped with, which is the fallback the Bureau's build condition asks
+/// for: a screen can be turned off on the morning of a test without a revert.
+const bool kEnableUxP17Social = bool.fromEnvironment(
+  'OSRA_UX_P17',
+  defaultValue: bool.fromEnvironment('OSRA_UX_FINAL', defaultValue: false),
+);
+
+final p17SocialEnabledProvider = Provider<bool>((ref) => kEnableUxP17Social);
+
+/// Section (a): per-app monitoring rows, initialized from
 /// RuleSet.socialMonitoring (absent = ON); Save PUTs the full ruleset with
 /// the merged socialMonitoring map.
 class MonitoringTogglesSection extends ConsumerStatefulWidget {
@@ -248,7 +267,8 @@ class _MonitoringTogglesSectionState
     }
   }
 
-  Widget _appTile(SocialAppInfo app, InstalledApp? installed) {
+  /// The shape this section shipped with, kept as the switch-off fallback (`OSRA_UX_P17=false`).
+  Widget _legacyAppTile(SocialAppInfo app, InstalledApp? installed) {
     final l10n = context.l10n;
     final value = _draft![app.appKey] ?? true;
     return SwitchListTile(
@@ -266,8 +286,84 @@ class _MonitoringTogglesSectionState
           ? Icon(socialAppIcon(app.appKey))
           : AppIconBadge(app: installed, size: 32),
       value: value,
-      onChanged:
-          _saving ? null : (v) => setState(() => _draft![app.appKey] = v),
+      onChanged: _saving ? null : (v) => setState(() => _draft![app.appKey] = v),
+    );
+  }
+
+  /// P-17 (`#1179`, Bureau row): the parent reads the **device-reported state** of each app in words —
+  /// «جاهز» / «محدود» / «غير متاح» / «غير موجود في هذا الإصدار» from the capability report, and `Off` when the
+  /// parent turned that app off. There is no switch: a switch claims instant coverage the phone has not
+  /// reported. Tapping the row opens the two choices instead (on / off).
+  Widget _appTile(SocialAppInfo app, InstalledApp? installed, {required String? scanState}) {
+    final l10n = context.l10n;
+    final value = _draft![app.appKey] ?? true;
+    final state = value
+        ? switch (scanState) {
+            // Ahmed's point 1 (14:16) and Claude's ruling at 14:18: a phone that reports `ready` said so, and
+            // the changelog promises the word. "Checking" stays for a phone that has not reported at all.
+            'ready' => l10n.phoneSetupStateReady,
+            'degraded' => l10n.phoneSetupStateDegraded,
+            'unavailable' => l10n.phoneSetupStateUnavailable,
+            'not_supported' => l10n.phoneSetupStateNotSupported,
+            _ => l10n.socialChecking,
+          }
+        : l10n.socialOff;
+    return ListTile(
+      key: ValueKey('socialAppRow-${app.appKey}'),
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      horizontalTitleGap: AppSpace.sm,
+      title: Text(app.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(state, key: ValueKey('socialAppState-${app.appKey}')),
+          if (value && app.appKey == 'youtube') Text(l10n.socialCommentsAndChats),
+        ],
+      ),
+      leading: installed == null
+          ? Icon(socialAppIcon(app.appKey))
+          : AppIconBadge(app: installed, size: 32),
+      trailing: const Icon(Icons.chevron_right, size: 20),
+      enabled: !_saving,
+      onTap: _saving ? null : () => _chooseFor(app),
+    );
+  }
+
+  /// The two choices, in a sheet rather than on a switch. Nothing is saved here: the section keeps its own
+  /// Save button, so a parent can change several apps before anything reaches the phone.
+  Future<void> _chooseFor(SocialAppInfo app) async {
+    final l10n = context.l10n;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final value = _draft![app.appKey] ?? true;
+        Widget choice(String key, String label, bool selected, bool on) => ListTile(
+              key: ValueKey(key),
+              title: Text(label),
+              trailing: selected ? const Icon(Icons.check) : null,
+              onTap: () {
+                Navigator.of(ctx).pop();
+                setState(() => _draft![app.appKey] = on);
+              },
+            );
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(socialAppIcon(app.appKey)),
+                title: Text(app.label, style: Theme.of(ctx).textTheme.titleMedium),
+              ),
+              const Divider(height: 1),
+              choice('socialAppOn-${app.appKey}', l10n.socialChecking, value, true),
+              choice('socialAppOff-${app.appKey}', l10n.socialOff, !value, false),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -279,29 +375,63 @@ class _MonitoringTogglesSectionState
         kSocialApps.where((app) => installed.containsKey(app.appKey)));
     final absent = sortedSocialApps(
         kSocialApps.where((app) => !installed.containsKey(app.appKey)));
-    final child = ref
-        .read(familyProvider)
-        .valueOrNull
-        ?.children
-        .where((c) => c.id == widget.childId)
-        .firstOrNull;
+    final family = ref.watch(familyProvider).valueOrNull;
+    final devices = family?.devicesFor(widget.childId) ?? const <Device>[];
+    final child = family?.children.where((c) => c.id == widget.childId).firstOrNull;
+    // P-17 (Fix 8): an iPhone child's apps are not scanned for messages yet, and the section must say so
+    // rather than show a list of "Checking" rows nothing is checking.
+    // P-17 sits behind its own switch: off restores the rows this screen shipped with, which is the fallback
+    // the Bureau's build condition asks for.
+    final uxP17 = ref.watch(p17SocialEnabledProvider);
+    final iphoneOnly =
+        uxP17 && devices.isNotEmpty && devices.every((d) => d.platform == 'ios');
+    // The server's word for the notification access this section depends on (ADR-0034): `ready`, `degraded`,
+    // `unavailable`, `not_supported`. Absent means the phone never reported, and the row stays "Checking".
+    // With more than one phone the row shows the **weakest** reported state — never "Ready" while another of
+    // the child's phones cannot scan (Ahmed's point 2, Claude's ruling at 14:18: not_supported < unavailable <
+    // degraded < ready). A state this build does not know ranks weakest, so it can never read as Ready.
+    const stateRank = {'not_supported': 0, 'unavailable': 1, 'degraded': 2, 'ready': 3};
+    final scanState = devices
+        .map((d) => d.setup?.feature('notification_scan'))
+        .whereType<String>()
+        .fold<String?>(
+          null,
+          (worst, state) => worst == null ||
+                  (stateRank[state] ?? 0) < (stateRank[worst] ?? 0)
+              ? state
+              : worst,
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final app in present) _appTile(app, installed[app.appKey]),
-        if (absent.isNotEmpty)
-          ExpansionTile(
-            key: const ValueKey('socialNotInstalledGroup'),
-            tilePadding: EdgeInsets.zero,
-            title: Text(l10n.socialNotOnChildPhone(
-                context.localeName == 'ar'
-                    ? '\u{2068}${child?.displayName ?? l10n.unknown}\u{2069}'
-                    : child?.displayName ?? l10n.unknown,
-                absent.length)),
-            children: [
-              for (final app in absent) _appTile(app, null),
-            ],
+        if (iphoneOnly)
+          Card(
+            key: const ValueKey('socialIphoneNotYet'),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              child: Text(l10n.appsNotYetOnIphone),
+            ),
           ),
+        if (!iphoneOnly) ...[
+          for (final app in present)
+            uxP17
+                ? _appTile(app, installed[app.appKey], scanState: scanState)
+                : _legacyAppTile(app, installed[app.appKey]),
+          if (absent.isNotEmpty)
+            ExpansionTile(
+              key: const ValueKey('socialNotInstalledGroup'),
+              tilePadding: EdgeInsets.zero,
+              title: Text(l10n.socialNotOnChildPhone(
+                  context.localeName == 'ar'
+                      ? '\u{2068}${child?.displayName ?? l10n.unknown}\u{2069}'
+                      : child?.displayName ?? l10n.unknown,
+                  absent.length)),
+              children: [
+                for (final app in absent)
+                  uxP17 ? _appTile(app, null, scanState: scanState) : _legacyAppTile(app, null),
+              ],
+            ),
+        ],
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
           child: Text(l10n.socialPrivacyLine,
@@ -310,7 +440,8 @@ class _MonitoringTogglesSectionState
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: FilledButton(
-            onPressed: _saving ? null : _save,
+            key: const ValueKey('socialSaveMonitoring'),
+            onPressed: _saving || iphoneOnly ? null : _save,
             child: Text(_saving ? l10n.saving : l10n.saveMonitoring),
           ),
         ),
@@ -331,6 +462,9 @@ class _MonitoringTogglesSectionState
             key: const ValueKey('socialNewAppsBanner'),
             content: Text(l10n.socialNewAppsBanner),
             leading: const Icon(Icons.new_releases_outlined),
+            // UI/UX Bureau, 14:09: at 320 px and 200% text, an action beside the content squeezed it into a
+            // seven-line column. On its own row the text keeps its width.
+            forceActionsBelow: true,
             actions: [
               TextButton(
                 onPressed: _dismissNewAppsBanner,
@@ -429,19 +563,97 @@ class ConcernsSection extends ConsumerWidget {
             message: friendlyErrorText(l10n, e, () => l10n.rulesLoadFailed),
             onRetry: () => ref.invalidate(socialEventsProvider(childId)),
           ),
-          data: (items) => items.isEmpty && target == null
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
-                  child: Center(child: Text(l10n.noConcernsDetected)),
-                )
-              : Column(
-                  children: [
-                    for (final e in items)
-                      if (e.id != target)
-                        _ConcernCard(key: ValueKey(e.id), event: e),
-                  ],
-                ),
+          data: (items) {
+            // #1305 item 4 / UI/UX 7259025381: an unflagged search is activity, not a concern. It gets a
+            // plain row in its own group (newest 5, no tint, no votes); only flagged searches stay cards.
+            final searches = [
+              for (final e in items)
+                if (isPlainSearchRow(e) && e.id != target) e
+            ];
+            final concerns = [
+              for (final e in items)
+                if (!isPlainSearchRow(e) && e.id != target) e
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (concerns.isEmpty && target == null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+                    child: Center(child: Text(l10n.noConcernsDetected)),
+                  )
+                else
+                  for (final e in concerns)
+                    _ConcernCard(key: ValueKey(e.id), event: e),
+                if (searches.isNotEmpty)
+                  SearchActivityGroup(searches: searches.take(5).toList()),
+              ],
+            );
+          },
         ),
+      ],
+    );
+  }
+}
+
+/// #1305 item 4: a search the classifier did not flag (`severity: info`) shows as a plain activity row.
+bool isPlainSearchRow(SocialConcernEvent e) =>
+    socialSearchEngine(e.app) != null && e.severity == 'info';
+
+/// "Searched: “query”" with the label on its own line when the whole row does not fit on one line, so a
+/// narrow Arabic layout never splits the query inside its quote marks (UI/UX 7259025381).
+String searchRowText(AppLocalizations l10n, String query,
+    {required bool breakLine}) {
+  final text = l10n.socialSearchedRow('\u2068$query\u2069');
+  if (!breakLine) return text;
+  final isolate = text.indexOf('\u2068');
+  final cut = isolate <= 0 ? -1 : text.lastIndexOf(' ', isolate);
+  return cut <= 0 ? text : '${text.substring(0, cut)}\n${text.substring(cut + 1)}';
+}
+
+/// The newest unflagged searches, grouped under the engine name. No tint, no votes, no vault.
+class SearchActivityGroup extends StatelessWidget {
+  final List<SocialConcernEvent> searches;
+  const SearchActivityGroup({super.key, required this.searches});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final engine = socialSearchEngine(searches.first.app) ?? 'youtube';
+    return Column(
+      key: const ValueKey('searchActivityGroup'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpace.md),
+        Row(children: [
+          Icon(socialAppIcon(engine), size: 20, color: muted),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(socialAppLabel(engine, l10n),
+                style: theme.textTheme.titleSmall),
+          ),
+        ]),
+        for (final e in searches)
+          LayoutBuilder(builder: (context, constraints) {
+            final oneLine = searchRowText(l10n, e.preview, breakLine: false);
+            final painter = TextPainter(
+              text: TextSpan(text: oneLine, style: theme.textTheme.bodyLarge),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout();
+            // ListTile: 16 + 24 icon + 16 gap on the start side, 16 on the end side.
+            final fits = painter.width <= constraints.maxWidth - 72;
+            return ListTile(
+              key: ValueKey('searchRow-${e.id}'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.search, color: muted),
+              title: Text(searchRowText(l10n, e.preview, breakLine: !fits)),
+              subtitle: Text(formatRelativeTime(e.createdAt, l10n)),
+            );
+          }),
       ],
     );
   }
@@ -460,6 +672,13 @@ class _ConcernCard extends ConsumerStatefulWidget {
 
 class _ConcernCardState extends ConsumerState<_ConcernCard> {
   late bool _expanded = widget.initiallyExpanded;
+  bool _editingVote = false;
+
+  @override
+  void didUpdateWidget(covariant _ConcernCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.event.id != widget.event.id) _editingVote = false;
+  }
 
   double _textWidth(BuildContext context, String text) {
     final painter = TextPainter(
@@ -479,10 +698,19 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     final e = widget.event;
     final l10n = context.l10n;
     final vote = ref.watch(socialVoteProvider(e.id));
-    final contactText =
-        socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
-    final contact = Text(contactText);
-    final controls = SocialVoteControls(eventId: e.id, compact: true);
+    // #1305 item 4: a YouTube search reads "Searched: …" with the query, not a sender.
+    final searchEngine = socialSearchEngine(e.app);
+    final contactText = searchEngine != null
+        // FSI…PDI isolates the query, so a Latin search keeps its own order and its quote marks inside an
+        // Arabic line (frames at 320 px / 200% showed «minecraft / tips» split across the marks without it).
+        ? l10n.socialSearchedRow('\u2068${e.preview}\u2069')
+        : socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
+    final controls = SocialVoteControls(
+      eventId: e.id,
+      compact: true,
+      editing: _editingVote,
+      onEditingChanged: (editing) => setState(() => _editingVote = editing),
+    );
     return Card(
       color: socialSeverityColor(e.severity, context).withValues(alpha: 0.07),
       child: LayoutBuilder(builder: (context, constraints) {
@@ -490,7 +718,15 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
         final trailingRowWidth = rowWidth - 120;
         final controlsWidth = vote.isUnavailable
             ? 0.0
-            : measureCompactVoteControlWidth(context, vote.ownVerdict);
+            : measureCompactVoteControlWidth(
+                context,
+                _editingVote ? null : vote.ownVerdict,
+              );
+        // A flagged search breaks after its label when it cannot fit, like the plain rows.
+        final contact = Text(searchEngine != null &&
+                _textWidth(context, contactText) > trailingRowWidth
+            ? searchRowText(l10n, e.preview, breakLine: true)
+            : contactText);
         final stacked = controlsWidth > 0 &&
             (controlsWidth + AppSpace.sm > trailingRowWidth / 2 ||
                 _textWidth(context, contactText) + AppSpace.sm + controlsWidth >
@@ -498,8 +734,12 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
         return ExpansionTile(
           initiallyExpanded: widget.initiallyExpanded,
           leading: Icon(
-            socialAppIcon(e.app),
-            color: socialSeverityColor(e.severity, context),
+            searchEngine != null ? Icons.search : socialAppIcon(e.app),
+            // UI/UX 7259025381: the dot palette's amber is under 3:1 on the tinted card; a search icon
+            // uses the readable text pair instead.
+            color: searchEngine != null
+                ? context.tokens.severityText(e.severity)
+                : socialSeverityColor(e.severity, context),
           ),
           title: stacked
               ? Align(
@@ -532,7 +772,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                 const SizedBox(height: AppSpace.sm),
               ],
               Text(
-                  '${socialAppLabel(e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
+                  '${socialAppLabel(searchEngine ?? e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
               if (e.concernTypes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.xs),
@@ -557,8 +797,18 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                     AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
-                child: Text(
-                    e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview),
+                child: e.hasContext
+                    ? SocialContextThread(
+                        flaggedText: e.preview.isEmpty
+                            ? l10n.noPreviewAvailable
+                            : e.preview,
+                        severity: e.severity,
+                        flaggedDirection: e.flaggedDirection,
+                        before: e.contextBefore,
+                        after: e.contextAfter,
+                      )
+                    : Text(
+                        e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview),
               ),
             ),
             Padding(
@@ -575,9 +825,12 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     snippet: e.preview,
                     severity: e.severity,
                     concernTypes: e.concernTypes,
-                    sourceLabel: socialAppLabel(e.app, l10n),
+                    sourceLabel: socialAppLabel(searchEngine ?? e.app, l10n),
                     timestamp: e.createdAt,
                     eventId: e.id,
+                    flaggedDirection: e.flaggedDirection,
+                    contextBefore: e.contextBefore,
+                    contextAfter: e.contextAfter,
                   ),
                 ),
               ),

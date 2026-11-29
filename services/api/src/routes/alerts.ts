@@ -3,10 +3,15 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
-import { raiseAlertOnce } from "../lib/alerts.js";
-import { shouldHoldTamperDuringSetup, type SetupDevice } from "../lib/deviceSetup.js";
+import { raiseAlertOnce, type RaiseAlertInput } from "../lib/alerts.js";
+import { publishFamilyEvent } from "../realtime/gateway.js";
+import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
+import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
+import { incompleteDedupeKey, shouldHoldTamperDuringSetup, type SetupDevice } from "../lib/deviceSetup.js";
+import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
+import { resolveTimeRequest, timeDecisionSchema, timeRequestMinutes } from "../lib/timeRequests.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 
 const ListQuerySchema = z.object({
@@ -77,6 +82,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       orderBy: { createdAt: "desc" },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
+      include: { timeRequestResolution: true },
     });
     // Issue #672 review (Fable B1, ADR-0014 amendment decision 3): a guardian may be given `alerts`
     // without `location`. The alert is theirs to read; the child's coordinates are not, so the five keys
@@ -89,15 +95,72 @@ export async function alertsRoutes(app: FastifyInstance) {
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
-    if ((req as unknown as { alert?: { heldDuringSetup?: boolean } }).alert?.heldDuringSetup) {
-      return reply.code(404).send({ error: "not_found" });
+    const target = (
+      req as unknown as {
+        alert?: { id?: string; heldDuringSetup?: boolean; acknowledged?: boolean; category: string; metadata: unknown };
+      }
+    ).alert;
+    if (target?.heldDuringSetup) return reply.code(404).send({ error: "not_found" });
+    if (target && timeRequestMinutes(target) !== null) {
+      return reply.code(409).send({ error: "time_request_requires_decision" });
     }
     const { id } = req.params as { id: string };
-    const alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
+    // Replay of an already-acknowledged alert is idempotent: return the current row without re-writing
+    // or re-broadcasting `sos_dismissed`.
+    if (target?.acknowledged === true) {
+      const perms = await guardianPermissions(req);
+      return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target };
+    }
+    // #1305 Item 10: for SOS alerts, gate the `acknowledged: false -> true` transition atomically so
+    // concurrent dismiss taps across parent devices broadcast `sos_dismissed` at most once.
+    let alert: any;
+    let shouldBroadcastDismissal = false;
+    if (target?.category === "sos") {
+      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+      shouldBroadcastDismissal = (transitioned?.count ?? 0) > 0;
+      alert = (await prisma.alert.findUnique({ where: { id } })) ?? { ...target, id, acknowledged: true };
+    } else {
+      alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
+    }
+    if (alert?.category === "sos" && shouldBroadcastDismissal) {
+      const { familyId } = req.user as AuthedUser;
+      await publishFamilyEvent(familyId, {
+        type: "sos_dismissed",
+        payload: { alertId: alert.id },
+        ts: new Date().toISOString(),
+      }).catch(() => undefined);
+    }
     // Issue #672 review (Claude's B1b): the ack returns the row, so a guardian holding `alerts` without
     // `location` would read the place here even though the list withholds it. Same rule, same helper.
     const perms = await guardianPermissions(req);
     return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert };
+  });
+
+  /** Resolve a daily-limit request exactly once, with the bonus grant and acknowledgement together. */
+  app.post("/:id/time-decision", {
+    preHandler: [requireParent, requirePermission("alerts"), requirePermission("rules"), requireFamily({ model: "alert" })],
+  }, async (req, reply) => {
+    const decision = timeDecisionSchema.safeParse(req.body);
+    if (!decision.success) return reply.code(400).send({ error: "invalid_time_request_decision" });
+
+    const { id } = req.params as { id: string };
+    const { sub, familyId } = req.user as AuthedUser & { sub: string };
+    const result = await resolveTimeRequest(id, sub, familyId, decision.data);
+    switch (result.status) {
+      case "not_found":
+        return reply.code(404).send({ error: "not_found" });
+      case "forbidden":
+        return reply.code(403).send({ error: "forbidden" });
+      case "consent_required":
+        return reply.code(428).send({
+          error: result.reason ?? "parental_consent_required",
+          ...(result.jurisdiction ? { jurisdiction: result.jurisdiction } : {}),
+        });
+      case "already_resolved":
+        return reply.code(409).send({ error: "time_request_already_resolved", resolution: result.resolution });
+      case "resolved":
+        return { resolution: result.resolution };
+    }
   });
 
   /** HMAC-signed endpoint for device/AI-originated alerts (ai-engine, child agents). */
@@ -121,8 +184,9 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliverySeq: _pushDeliverySeq,
       pushDeliveries: _pushDeliveries,
       summaryGroupedInto: _summaryGroupedInto,
-      ...metadata
+      ...rawClientMetadata
     } = parsed.data.metadata ?? {};
+    const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
 
     if (auth.device) {
       // Revocation is not checked here: sessionGuard refuses device JWTs, and an unpaired phone has no
@@ -137,12 +201,14 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
-    const child = await prisma.child.findUnique({ where: { id: childId } });
+    const child = await prisma.child.findUnique({ where: { id: childId }, include: { family: { select: { timezone: true } } } });
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
 
     const effectiveDeviceId = deviceId ?? auth.device?.id;
+    // #1208: the phone's setup notice shares the server reminder's key (handled below, under the device lock).
+    const setupNoticeDevice = auth.device && dedupeKey === incompleteDedupeKey(auth.device.id) ? auth.device : null;
     const heldDuringSetup = auth.device
       ? shouldHoldTamperDuringSetup(
           auth.device as unknown as SetupDevice,
@@ -160,9 +226,31 @@ export async function alertsRoutes(app: FastifyInstance) {
     // producer's original key creates a new visible row instead of deduplicating the held one.
     const safeDedupeKey = redactSite ? redactedBlockedSiteKey() : heldDuringSetup && dedupeKey ? `held|${dedupeKey}` : dedupeKey;
 
+    // #1222 (Karim, 26 Nov): blocked sites and apps follow the #1139 grouped-alert rule. The first attempts
+    // push, later ones are grouped and summarised every window, a quiet window starts a new row, and the day
+    // follows the family's zone. The producer's per-UTC-day key only recognises a lost-response retry now.
+    if ((category === "web_threat" || category === "app_blocked") && !heldDuringSetup) {
+      const result = await recordBlockedAttempt({
+        childId,
+        familyId: child.familyId,
+        childName: child.displayName,
+        deviceId: effectiveDeviceId,
+        timeZone: (child as { family?: { timezone?: string | null } | null }).family?.timezone ?? null,
+        category,
+        severity,
+        title: redactSite ? "Blocked site opened" : title,
+        body: redactSite ? "Your child tried to open a blocked site." : body,
+        metadata: sanitizeAlertMetadata(safeMetadata) ?? {},
+        siteNames: !redactSite,
+        producerKey: dedupeKey ?? null,
+        producerAttemptCount: attemptCount ?? null,
+      });
+      return reply.code(result.created ? 201 : 200).send({ alert: result.alert });
+    }
+
     // Phase 2a: one path creates the row, publishes the WS event and pushes to the parents' phones.
     // Issue #225: a repeated dedupeKey is a retry, not a new alert — 200 with the existing row.
-    const { alert, deduplicated } = await raiseAlertOnce({
+    const input: RaiseAlertInput = {
       childId,
       familyId: child.familyId,
       deviceId: effectiveDeviceId,
@@ -180,7 +268,22 @@ export async function alertsRoutes(app: FastifyInstance) {
       attemptCount,
       heldDuringSetup,
       childName: child.displayName,
-    });
+    };
+
+    if (setupNoticeDevice) {
+      // Decided under the Device row lock with the server-validated grants (Codex, #1230 finding 2 and
+      // osra-security#82/#87): open setup dedupes onto the pairing's one notice; a completed pairing that the
+      // server sees missing a newly required grant gets one new notice with the latch kept; a completed pairing
+      // with every required grant is a stale retry and writes nothing. Publish and push run after commit.
+      const pairedAt = (setupNoticeDevice as unknown as SetupDevice).pairedAt;
+      const outcome = await raisePhoneSetupNotice(setupNoticeDevice.id, pairedAt, { ...input, attemptCount: undefined });
+      // Codex (osra-security#82 7204850059 point 1): the report explaining this notice may not be stored yet. A non-2xx
+      // answer keeps the phone's notice queued (its worker retries), where a 200 drop would mark it posted.
+      if (outcome === AWAIT_REPORT) return reply.code(409).header("Retry-After", "30").send({ retry: "awaiting_report" });
+      if (!outcome) return reply.code(200).send({ dropped: "setup_complete" });
+      return reply.code(outcome.deduplicated ? 200 : 201).send({ alert: outcome.alert });
+    }
+    const { alert, deduplicated } = await raiseAlertOnce(input);
     return reply.code(deduplicated ? 200 : 201).send({ alert });
   });
 

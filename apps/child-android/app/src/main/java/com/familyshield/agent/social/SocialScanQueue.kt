@@ -1,10 +1,14 @@
 package com.familyshield.agent.social
 
+import android.os.SystemClock
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.comms.Allowlist
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.network.dto.SocialContextLineDto
+import com.familyshield.agent.network.dto.SocialContextUploadDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanDto
 import java.security.MessageDigest
@@ -22,12 +26,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Feature #2/#17 social scan queue: batches redacted captures for 3 s, dedupes by content hash,
- * caps the send rate at [MAX_SENDS_PER_MINUTE] and HMAC-POSTs the batch, six captures per request
+ * Feature #2/#17 social scan queue: batches redacted captures for 3 s, dedupes repeated capture
+ * occurrences and matching cross-source lines, caps the send rate at [MAX_SENDS_PER_MINUTE] and HMAC-POSTs the batch, six captures per request
  * (#490), to POST /v1/social/scan (the server runs the AI scan and raises alerts). On 200 nothing extra happens
  * here — flagged content surfaces as server-side alerts. A numeric contact (e.g. an unsaved
  * WhatsApp number) is also checked against the Feature #27 allowlist; an unknown number raises a
  * throttled unknown_contact alert (1 per hour per number, allowlist empty = disabled).
+ *
+ * #1305 item 7 (ADR-0051): exposes [stagedContextSink] ([StagedChatLineSink]) for Item 6's staged
+ * conversation capture. Zero context ever rides on `POST /v1/social/scan`; context uploads ONLY via
+ * `POST /v1/social/context` after an accepted concerning `contextReceipt` arrives and while staging
+ * context is enabled.
  */
 @Singleton
 class SocialScanQueue @Inject constructor(
@@ -39,30 +48,116 @@ class SocialScanQueue @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val recentHashes = LinkedHashMap<String, Long>() // insertion-ordered for pruning
+    private val dedupe = ScanDedupeTracker()
     private val sendTimestamps = ArrayDeque<Long>()
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
+    private var contextExpiryJob: Job? = null
+
+    /** #1305 item 7 (ADR-0051): strictly in-memory bounded 3-before / 3-after context buffer. */
+    internal val contextBuffer = MessageContextBuffer()
+    private val contextLock = Any()
+
+    /** Staging-only switch (defaults to BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED = false in production). */
+    @Volatile
+    internal var contextEnabled: Boolean = BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED
+
+    /** Monotonic elapsed clock (overridable in JVM tests where Android SystemClock is mocked). */
+    internal var elapsedClock: () -> Long = {
+        runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
+    }
+
+    private data class PendingOccurrenceKey(val app: String, val contact: String?, val text: String, val createdAt: Long)
+
+    private val pendingOccurrences = LinkedHashMap<PendingOccurrenceKey, String>()
+
+    /**
+     * #1305 item 6 -> item 7 handoff sink (`StagedChatLine.kt`, Codex `b3ad5ab1`).
+     * Item 6 calls `onLine` for each verified visible occurrence and `onScopeInvalidated` on
+     * opt-out, consent withdrawal, or re-pair. Recording runs synchronously under [contextLock]
+     * so rapid burst lines from one accessibility event preserve strict FIFO order; only network
+     * uploads run asynchronously on [scope].
+     */
+    internal val stagedContextSink: StagedChatLineSink = object : StagedChatLineSink {
+        override fun onLine(line: StagedChatLine) {
+            if (!contextEnabled) return
+            val uploads = synchronized(contextLock) {
+                val out = contextBuffer.recordLine(line)
+                rescheduleContextExpiryLocked(line.observedAtElapsedMs)
+                out
+            }
+            if (uploads.isNotEmpty()) {
+                scope.launch {
+                    for (upload in uploads) {
+                        sendContextUpload(upload)
+                    }
+                }
+            }
+        }
+
+        override fun onScopeInvalidated(scope: ConversationScope) {
+            synchronized(contextLock) {
+                contextBuffer.onScopeInvalidated(scope)
+                rescheduleContextExpiryLocked(elapsedClock())
+            }
+        }
+    }
+
+    init {
+        settings.addPairingListener { _, _ ->
+            onAllContextInvalidated()
+        }
+        rules.addRulesAppliedListener {
+            synchronized(contextLock) {
+                contextBuffer.retainOnlyPackages { pkg ->
+                    val appKey = MonitoredApps.appKeyFor(pkg) ?: return@retainOnlyPackages false
+                    rules.socialMonitoringEnabled(appKey)
+                }
+                rescheduleContextExpiryLocked(elapsedClock())
+            }
+        }
+    }
+
+    /** Immediately drops all in-memory context buffers and pending windows (consent withdrawal / re-pair). */
+    fun onAllContextInvalidated() {
+        synchronized(contextLock) {
+            clearContextStateLocked()
+        }
+    }
 
     /**
      * Queues one capture **durably** (plan 2.6: a Room row, so a kill, a reboot or an offline stretch
      * loses nothing) and flushes after [FLUSH_DELAY_MS] of quiet. Dedupe and the send-rate cap are
-     * applied before the row is written. [source] is where the text came from (screen / notification).
+     * applied before the row is written. [source] is where the text came from (screen / notification);
+     * [occurrenceId] distinguishes a genuinely new line from a redraw with the same text; null keeps
+     * the legacy text-only same-source cooldown for callers without stable occurrence ids.
      */
-    fun enqueue(app: String, contact: String?, text: String, nowMs: Long = System.currentTimeMillis(), source: String = ScanQueuePolicy.SOURCE_SCREEN) {
+    fun enqueue(
+        app: String,
+        contact: String?,
+        text: String,
+        nowMs: Long = System.currentTimeMillis(),
+        source: String = ScanQueuePolicy.SOURCE_SCREEN,
+        occurrenceId: String? = null,
+    ) {
         if (text.isBlank()) return
-        val hash = dedupeHash(app, contact, text)
         scope.launch {
             mutex.withLock {
-                val last = recentHashes[hash]
-                if (last != null && nowMs - last < DEDUPE_WINDOW_MS) return@withLock
+                if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId)) return@withLock
                 if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
                     return@withLock // NOTE: over rate — drop; the next user action re-captures.
                 }
-                recentHashes[hash] = nowMs
                 pruneLocked(nowMs)
-                runCatching {
+                val inserted = runCatching {
                     dao.insert(com.familyshield.agent.data.db.PendingScanEntity(app = app, contact = contact, text = text, source = source, createdAt = nowMs))
+                }
+                if (inserted.isSuccess) {
+                    dedupe.record(app, contact, text, nowMs, source, occurrenceId)
+                    if (contextEnabled && !occurrenceId.isNullOrBlank()) {
+                        synchronized(contextLock) {
+                            rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
+                        }
+                    }
                 }
                 if (flushJob == null) {
                     flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
@@ -77,6 +172,7 @@ class SocialScanQueue @Inject constructor(
      * rows behind, [ScanFlushWorker] is scheduled to retry under a network constraint.
      */
     suspend fun flush() {
+        val contextUploads = mutableListOf<MessageContextBuffer.ContextUpload>()
         mutex.withLock {
             val callerJob = currentCoroutineContext()[Job]
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
@@ -90,7 +186,10 @@ class SocialScanQueue @Inject constructor(
             if (batch.isEmpty()) return@withLock
             val childId = settings.childId()
             val deviceId = settings.deviceId()
-            if (childId == null || deviceId == null) return@withLock // not paired: keep the rows for after pairing
+            if (childId == null || deviceId == null) {
+                if (contextEnabled) synchronized(contextLock) { clearContextStateLocked() }
+                return@withLock // not paired: keep the rows for after pairing
+            }
             // #490: one request per ITEMS_PER_REQUEST rows, not one per row; each row is settled by its
             // own answer, so one bad capture never drops the others.
             val outcome = ScanBatchSender<com.familyshield.agent.data.db.PendingScanEntity>(
@@ -100,22 +199,110 @@ class SocialScanQueue @Inject constructor(
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
             ).send(batch)
-            for (row in outcome.sent) {
+            val nowElapsed = elapsedClock()
+            for ((row, result) in outcome.sentResults) {
                 sendTimestamps.addLast(System.currentTimeMillis())
+                val occurrenceId = synchronized(contextLock) {
+                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                }
                 runCatching { dao.delete(row.id) }
                 row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                // Item 7 trigger (Codex 7254047937): `ok` alone is NEVER permission to send context.
+                // Context uploads ONLY with an opaque server receipt issued for a concerning verdict.
+                if (contextEnabled && result.flagged && !result.contextReceipt.isNullOrBlank() && occurrenceId != null) {
+                    val upload = synchronized(contextLock) {
+                        contextBuffer.onConcerningReceipt(
+                            occurrenceId = occurrenceId,
+                            receipt = result.contextReceipt,
+                            nowElapsedMs = nowElapsed,
+                        )
+                    }
+                    if (upload != null) contextUploads += upload
+                }
             }
             // The server will never take these: count them down to the drop.
-            for (row in outcome.rejected) runCatching { dao.bumpAttempts(row.id) }
+            for (row in outcome.rejected) {
+                synchronized(contextLock) {
+                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                }
+                runCatching { dao.bumpAttempts(row.id) }
+            }
             for (row in outcome.failed) runCatching { dao.bumpAttempts(row.id) }
+            if (contextEnabled) {
+                synchronized(contextLock) {
+                    rescheduleContextExpiryLocked(nowElapsed)
+                }
+            }
             val networkFailure = outcome.failed.isNotEmpty()
             val remaining = runCatching { dao.count() }.getOrDefault(0)
             if (ScanQueuePolicy.retryLater(networkFailure, remaining)) ScanFlushWorker.scheduleRetry(context)
+        }
+        for (upload in contextUploads) {
+            sendContextUpload(upload)
         }
     }
 
     /** Rows waiting to be sent (for the status screen and tests). */
     suspend fun pendingCount(): Int = runCatching { dao.count() }.getOrDefault(0)
+
+    private fun rememberOccurrenceLocked(key: PendingOccurrenceKey, occurrenceId: String) {
+        pendingOccurrences.remove(key)
+        pendingOccurrences[key] = occurrenceId
+        while (pendingOccurrences.size > MAX_PENDING_OCCURRENCES) {
+            val oldest = pendingOccurrences.keys.firstOrNull() ?: break
+            pendingOccurrences.remove(oldest)
+        }
+    }
+
+    private fun clearContextStateLocked() {
+        contextBuffer.onAllInvalidated()
+        pendingOccurrences.clear()
+        contextExpiryJob?.cancel()
+        contextExpiryJob = null
+    }
+
+    private fun rescheduleContextExpiryLocked(nowElapsedMs: Long) {
+        contextExpiryJob?.cancel()
+        contextExpiryJob = null
+        if (!contextEnabled) return
+        val delayMs = contextBuffer.nextExpiryDelayMs(nowElapsedMs) ?: return
+        contextExpiryJob = scope.launch {
+            delay(delayMs)
+            val expired = synchronized(contextLock) {
+                val now = elapsedClock()
+                val drained = contextBuffer.drainExpired(now)
+                rescheduleContextExpiryLocked(now)
+                drained
+            }
+            for (upload in expired) {
+                sendContextUpload(upload)
+            }
+        }
+    }
+
+    private suspend fun sendContextUpload(upload: MessageContextBuffer.ContextUpload) {
+        if (!contextEnabled || (upload.before.isEmpty() && upload.after.isEmpty())) return
+        val deviceId = settings.deviceId() ?: return
+        runCatching {
+            api.postSocialContext(
+                SocialContextUploadDto(
+                    deviceId = deviceId,
+                    receipt = upload.receipt,
+                    before = upload.before.takeIf { it.isNotEmpty() }?.map { it.toDto() },
+                    after = upload.after.takeIf { it.isNotEmpty() }?.map { it.toDto() },
+                ),
+            )
+        }
+    }
+
+    private fun MessageContextBuffer.ContextLine.toDto(): SocialContextLineDto =
+        SocialContextLineDto(
+            text = text,
+            direction = when (direction) {
+                Direction.INBOUND -> "inbound"
+                Direction.OUTBOUND -> "outbound"
+            },
+        )
 
     /** Raises at most one unknown_contact alert per hour for a numeric contact not in the allowlist. */
     private suspend fun maybeAlertUnknownContact(contact: String, app: String) {
@@ -144,10 +331,7 @@ class SocialScanQueue @Inject constructor(
     }
 
     private fun pruneLocked(nowMs: Long) {
-        val it = recentHashes.entries.iterator()
-        while (it.hasNext()) {
-            if (nowMs - it.next().value > DEDUPE_WINDOW_MS) it.remove() else break
-        }
+        dedupe.prune(nowMs)
         while (sendTimestamps.isNotEmpty() && nowMs - sendTimestamps.first() > RATE_WINDOW_MS) {
             sendTimestamps.removeFirst()
         }
@@ -168,6 +352,9 @@ class SocialScanQueue @Inject constructor(
 
         /** Min delay between unknown_contact alerts for the same number. */
         const val ALERT_THROTTLE_MS: Long = 60 * 60_000L
+
+        /** Max in-memory occurrence mappings held between enqueue and batch flush. */
+        private const val MAX_PENDING_OCCURRENCES: Int = 128
 
         /** Content hash used for dedupe (SHA-256, first 16 hex chars — collisions only drop a scan). */
         fun dedupeHash(app: String, contact: String?, text: String): String {

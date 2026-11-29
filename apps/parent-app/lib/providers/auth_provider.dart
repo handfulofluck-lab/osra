@@ -8,9 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 import '../api/client.dart';
 import '../api/models.dart';
 import '../api/permission_errors.dart';
+import '../api/phone_mfa_api.dart';
 import '../api/push_api.dart';
 import '../push/push_registration.dart';
 import '../push/fcm_push_token_source.dart';
+import '../push/notification_permission_service.dart'
+    show notificationPermissionPlatformProvider;
 import 'server_provider.dart';
 
 /// Injectable [ApiClient] source; overridden in tests with a fake.
@@ -21,6 +24,9 @@ final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
 /// turns it into a sentence naming the field; a bare "Validation failed" told a parent nothing
 /// (the 2026-10-23 setup run, where the password was under the server's 12 characters).
 const kValidationFailedPrefix = 'validation_failed:';
+
+/// #1305 item 12: registration was accepted but the details typed cannot sign in (the address is taken).
+const String kRegisterCheckInbox = 'register_check_inbox';
 
 /// Immutable authentication state for the signed-in parent.
 @immutable
@@ -35,6 +41,10 @@ class AuthState {
   /// until this is false so a resumed session does not flash the login step.
   final bool restoring;
 
+  /// #1305 item 13 / ADR-0052: a sign-in that answered `mfa_sms_required`. The login screen asks for the
+  /// texted code and completes it with [AuthNotifier.verifySmsLogin]; null otherwise.
+  final PhoneChallenge? smsChallenge;
+
   const AuthState({
     this.isAuthenticated = false,
     this.parent,
@@ -42,6 +52,7 @@ class AuthState {
     this.error,
     this.loading = false,
     this.restoring = false,
+    this.smsChallenge,
   });
 
   AuthState copyWith({
@@ -51,6 +62,7 @@ class AuthState {
     Object? error = _sentinel,
     bool? loading,
     bool? restoring,
+    Object? smsChallenge = _sentinel,
   }) {
     return AuthState(
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
@@ -59,6 +71,8 @@ class AuthState {
       error: identical(error, _sentinel) ? this.error : error as String?,
       loading: loading ?? this.loading,
       restoring: restoring ?? this.restoring,
+      smsChallenge:
+          identical(smsChallenge, _sentinel) ? this.smsChallenge : smsChallenge as PhoneChallenge?,
     );
   }
 }
@@ -98,7 +112,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
   PushRegistration get _pushRegistration =>
       _push ??= PushRegistration(api: PushApi(_api), source: defaultPushSource());
 
+  /// Synchronises push token registration when the signed-in parent has
+  /// finished onboarding or granted notifications in system settings (#1173).
+  Future<PushRegistrationOutcome> syncPushRegistration({
+    String? refreshedToken,
+  }) async {
+    if (_disposed || _loggingOut || !state.isAuthenticated) {
+      return PushRegistrationOutcome.unavailable;
+    }
+    return _pushRegistration.ensureRegistered(refreshedToken: refreshedToken);
+  }
+
   bool _disposed = false;
+  bool _loggingOut = false;
 
   @override
   void dispose() {
@@ -143,19 +169,52 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String region,
     required String consentTextVersion,
     required String consentLocale,
-  }) =>
-      _authenticate(() => _api.raw.post('/v1/auth/register', data: {
-            'email': email,
-            'password': password,
-            'displayName': displayName,
-            'familyName': familyName,
-            'region': region,
-            'consents': {
-              'termsPrivacy': true,
-              'textVersion': consentTextVersion,
-              'locale': consentLocale,
-            },
-          }));
+  }) async {
+    var accepted = false;
+    await _authenticate(() async {
+      final res = await _api.raw.post('/v1/auth/register', data: {
+        'email': email,
+        'password': password,
+        'displayName': displayName,
+        'familyName': familyName,
+        'region': region,
+        'consents': {
+          'termsPrivacy': true,
+          'textVersion': consentTextVersion,
+          'locale': consentLocale,
+        },
+        // F1 (#1305): only sent when the parent ticked the separate opt-in; absent means "not asked
+        // or not accepted", and the server writes no second row for it.
+      });
+      final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
+      if (data['token'] is String) return res; // an older server still signs in on registration
+      // #1305 item 12 (ADR-0051): registration answers 202 with no session, the same for a new and a taken
+      // address. Sign in with the details just typed; the banner then asks for the emailed link.
+      accepted = data['accepted'] == true;
+      return _api.raw.post('/v1/auth/login', data: {'email': email, 'password': password});
+    });
+    // The address belongs to someone else (or the password does not match theirs): the server has emailed
+    // that inbox, and the screen must not say which case it was.
+    if (accepted && state.error == 'invalid_credentials') {
+      _setState(const AuthState(error: kRegisterCheckInbox));
+    }
+  }
+
+  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same whether or not
+  /// one was sent (cooldown, cap, already verified), so this only reports whether the request went through.
+  Future<bool> resendEmailVerification() async {
+    try {
+      await _api.raw.post('/v1/me/email-verification/resend');
+      return true;
+    } on DioException catch (e) {
+      logParentError(e);
+      return false;
+    }
+  }
+
+  /// Re-reads /v1/family/me so a parent who just tapped the emailed link sees the banner go and the family
+  /// come back, without signing out.
+  Future<void> refreshVerification() => bootstrap();
 
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.
   Future<void> _authenticate(Future<Response<dynamic>> Function() call) async {
@@ -173,11 +232,99 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
       await bootstrap();
     } on DioException catch (e) {
+      // ADR-0052: an SMS-only account answers the password with a texted code to enter, not a failure.
+      final body = e.response?.data;
+      if (body is Map && body['error'] == 'mfa_sms_required') {
+        final challenge = PhoneChallenge.fromJson(body);
+        if (challenge != null) {
+          _smsAttempt++;
+          _setState(AuthState(smsChallenge: challenge));
+          return;
+        }
+      }
       _setState(AuthState(error: _errorMessage(e)));
     } catch (e) {
       logParentError(e);
       _setState(const AuthState(error: 'unexpected_error'));
     }
+  }
+
+  /// osra-security#106: the SMS attempt a verify response belongs to. "Start again" (or a new challenge)
+  /// moves it on, so a response that lands after the parent left that attempt changes nothing.
+  int _smsAttempt = 0;
+  bool _smsVerifying = false;
+
+  /// Set once a verified session is being installed (tokens written, then bootstrap). From then on
+  /// "Start again" is a no-op, so the parent never ends up half signed in (Codex review 4732426480).
+  bool _smsInstalling = false;
+
+  /// #1305 item 13: completes an SMS sign-in with the 6-digit [code]. A wrong code keeps the challenge so the
+  /// parent can retry; an expired or locked one drops it so the screen goes back to the password step.
+  /// One verify at a time; a response for an attempt the parent already left is discarded, and if it
+  /// carried a session, that session's refresh token is revoked instead of installed (osra-security#106).
+  Future<void> verifySmsLogin(String code) async {
+    final challenge = state.smsChallenge;
+    if (challenge == null || _smsVerifying) return;
+    // Malformed input never reaches the server: its 400 would read as a phone-number error and drop a
+    // still-valid challenge (Codex review 4732426487). The parent stays on the code step.
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      _setState(state.copyWith(error: 'sms:invalid_code', loading: false));
+      return;
+    }
+    final attempt = _smsAttempt;
+    bool current() => !_disposed && attempt == _smsAttempt && identical(state.smsChallenge, challenge);
+    _smsVerifying = true;
+    try {
+      await _applyServerUrl();
+      if (!current()) return;
+      _setState(state.copyWith(loading: true, error: null));
+      final Response<dynamic> res;
+      try {
+        res = await _api.raw.post('/v1/auth/login/sms-verify', data: {
+          'challengeId': challenge.challengeId,
+          'code': code,
+        });
+      } on DioException catch (e) {
+        if (!current()) return;
+        logParentError(e);
+        final failure = PhoneMfaApi.failureOf(e);
+        final keep = failure.code == 'invalid_code' || failure.code == 'network';
+        _setState(AuthState(error: 'sms:${failure.code}', smsChallenge: keep ? challenge : null));
+        return;
+      }
+      final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
+      final token = data['token'] as String?;
+      final refresh = data['refreshToken'] as String?;
+      if (!current()) {
+        // The parent pressed "Start again" while this was in flight: never install the abandoned session.
+        if (refresh != null) {
+          try {
+            await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+          } catch (_) {}
+        }
+        return;
+      }
+      if (token == null) throw const FormatException('sms-verify response missing token');
+      _smsInstalling = true;
+      await _storage.write(key: 'jwt', value: token);
+      if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
+      await bootstrap();
+    } catch (e) {
+      if (!current()) return;
+      logParentError(e);
+      _setState(AuthState(error: 'sms:request_failed', smsChallenge: challenge));
+    } finally {
+      _smsVerifying = false;
+      _smsInstalling = false;
+    }
+  }
+
+  /// Leaves the texted-code step and returns to the password form. Any verify still in flight for the
+  /// abandoned attempt is ignored when it answers (osra-security#106).
+  void cancelSmsLogin() {
+    if (_smsInstalling) return;
+    _smsAttempt++;
+    _setState(const AuthState());
   }
 
   /// Loads GET /v1/family/me with the stored token; clears it on 401.
@@ -202,12 +349,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final res = await _api.raw.get('/v1/family/me');
       final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
+      _loggingOut = false;
       _setState(AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family));
-      // Fire-and-forget, deliberately: a push token is never a precondition for
-      // being signed in, and `register()` returns an outcome instead of throwing
-      // on every path. With no push SDK in the build it reports `unavailable`
-      // before the permission prompt, so it issues no request.
-      unawaited(_pushRegistration.register());
+      // #1173: Notification permission prompting and token registration are
+      // coordinated by NotificationPermissionController once the parent is
+      // signed in and past first-run family setup (never during onboarding or
+      // cold start before sign-in), and re-checked on AppLifecycleState.resumed.
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
         try {
@@ -224,20 +371,58 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Deletes the stored tokens and resets to the logged-out state.
   Future<void> logout() async {
-    // Before logout: `/v1/auth/logout` revokes the access token issued with this
-    // refresh token (`services/api/src/routes/auth.ts:1442`, ADR-0014), and
-    // `DELETE /v1/me/push-token` authenticates with it — so the removal has to
-    // go first or it is a 401 and the row survives on a signed-out phone.
+    _loggingOut = true;
     try {
-      await _push?.unregister();
+      // Before logout: `/v1/auth/logout` revokes the access token issued with this
+      // refresh token (`services/api/src/routes/auth.ts:1442`, ADR-0014), and
+      // `DELETE /v1/me/push-token` authenticates with it — so the removal has to
+      // go first or it is a 401 and the row survives on a signed-out phone.
+      try {
+        await _push?.unregister();
+      } catch (_) {}
+      // Handoff item 2: revoke the refresh token server-side before clearing locally.
+      try {
+        final refresh = await _storage.read(key: 'refresh');
+        if (refresh != null) {
+          await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+        }
+      } catch (_) {}
+      try {
+        await _storage.delete(key: 'jwt');
+        await _storage.delete(key: 'refresh');
+      } catch (_) {}
+      _setState(const AuthState());
+    } finally {
+      _loggingOut = false;
+    }
+  }
+
+  /// Account-wide sign-out (P-22). **Same ordering rule as [logout]**, which Codex caught on osra-security#92:
+  /// the push registration authenticates with the session this call is about to revoke, so it must be removed
+  /// first — after the revocation a removal is a 401 and the row survives on a signed-out phone, which
+  /// means that phone keeps receiving the family notifications.
+  Future<void> logoutEverywhere() async {
+    var pushRemoved = false;
+    try {
+      // Claude / Codex on osra-security#92 (7216597155): `unregister()` returns whether it actually removed
+      // a row. Read it instead of assuming: a session that never registered a token has nothing to put back,
+      // and re-registering one after a failed revoke would create a row the parent never had.
+      pushRemoved = await _push?.unregister() ?? false;
     } catch (_) {}
-    // Handoff item 2: revoke the refresh token server-side before clearing locally.
+    // A failed revocation must NOT clear the phone: the parent still holds a live session and has to be
+    // able to retry, so the exception is left to propagate and nothing is deleted here (Claude, 11:36).
+    // The push row was already retired, so it is put back before the failure is rethrown — otherwise a parent
+    // who could not sign out has also silently stopped receiving their family's alerts (osra-security#92).
     try {
-      final refresh = await _storage.read(key: 'refresh');
-      if (refresh != null) {
-        await _api.raw.post('/v1/auth/logout', data: {'refreshToken': refresh});
+      await _api.raw.post('/v1/auth/logout-all');
+    } catch (e) {
+      if (pushRemoved) {
+        try {
+          await _push?.register();
+        } catch (_) {}
       }
-    } catch (_) {}
+      rethrow;
+    }
     try {
       await _storage.delete(key: 'jwt');
       await _storage.delete(key: 'refresh');
@@ -256,6 +441,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (err == 'mfa_reenroll_required') {
           return 'Two-step verification was reset but not finished. Open "Lost your authenticator?" if '
               'you still have the setup screen open; otherwise contact support.';
+        }
+        // #1305 item 13 / ADR-0052: the SMS sign-in failures keep their own code so the screen can name
+        // the way out (recovery code, wait, reset) instead of "invalid authentication code".
+        if (err == 'mfa_sms_unavailable' || err.startsWith('sms_') || err == 'too_many_attempts') {
+          return 'sms:$err';
         }
         final lower = err.toLowerCase();
         if (e.response?.statusCode == 401 && (lower.contains('mfa') || lower == 'invalid_code')) {
@@ -278,10 +468,25 @@ class AuthNotifier extends StateNotifier<AuthState> {
 }
 
 /// Global auth state; bootstrap() runs at creation to restore a saved session.
+/// Injectable [PushTokenSource] for [authProvider]; overridden in tests (#1173).
+final pushTokenSourceProvider = Provider<PushTokenSource>(
+  (_) => defaultPushSource(),
+);
+
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
+  final api = ref.watch(apiClientProvider);
   final notifier = AuthNotifier(
-    ref.watch(apiClientProvider),
+    api,
     serverUrl: ref.watch(serverUrlProvider.notifier),
+    push: PushRegistration(
+      api: PushApi(api),
+      source: ref.watch(pushTokenSourceProvider),
+      canPostRefreshedToken: () async =>
+          (await ref
+              .read(notificationPermissionPlatformProvider)
+              .areNotificationsEnabled()) ==
+          true,
+    ),
   );
   notifier.bootstrap();
   return notifier;

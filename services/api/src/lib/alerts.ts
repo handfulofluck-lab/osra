@@ -3,6 +3,7 @@ import { ALERT_BODY_KEYS, type AlertBodyKey, type AlertBodyParams } from "@famil
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
+import { dispatchSosOutOfBandChannels, initialSosMetadata } from "./sosDelivery.js";
 
 /**
  * The one way an alert is raised (Phase 2a). Every producer — agent-signed `/alerts/internal`,
@@ -172,7 +173,10 @@ async function applyAttemptCount(existing: Alert, input: RaiseAlertInput): Promi
 export async function raiseAlertOnce(
   input: RaiseAlertInput,
 ): Promise<{ alert: Alert; deduplicated: boolean }> {
-  const normalizedInput = { ...input, metadata: metadataWithAlertBody(input) };
+  const baseMetadata = metadataWithAlertBody(input);
+  const metadata =
+    input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
+  const normalizedInput = { ...input, metadata };
   const dedupeKey = normalizedInput.dedupeKey ?? null;
 
   if (dedupeKey) {
@@ -214,11 +218,86 @@ export async function raiseAlertOnce(
     const child = await prisma.child.findUnique({ where: { id: normalizedInput.childId }, select: { displayName: true } });
     childName = child?.displayName;
   }
-  // Fire-and-forget by contract: notifyParentsOfAlert never throws and must not delay the agent's
-  // 201. Awaited here only so tests can observe it; the cost is one in-memory fan-out.
-  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName);
+  const isSos = alert?.category === "sos";
+  // Fire-and-forget by contract: notifyParentsOfAlert & dispatchSosOutOfBandChannels never throw
+  // and must not delay the agent's 201. Awaited here so tests can observe both deterministically.
+  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+  if (isSos) {
+    await dispatchSosOutOfBandChannels(normalizedInput.familyId, alert, childName);
+  }
   return { alert, deduplicated: false };
 }
+
+/** The alert table on either the shared client or an interactive transaction's client. */
+export type AlertStore = Pick<Prisma.TransactionClient, "alert">;
+
+export interface StoredAlert {
+  alert: Alert;
+  deduplicated: boolean;
+  /** Publish and push for a new row. The caller runs it only after its transaction has committed. */
+  dispatch: () => Promise<void>;
+}
+
+const NOTHING_TO_DISPATCH = async () => undefined;
+
+/** Publish + push for a newly written row, with the same rules as raiseAlertOnce. */
+export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Promise<void> {
+  if (alert.heldDuringSetup) return NOTHING_TO_DISPATCH;
+  return async () => {
+    await publishFamilyEvent(input.familyId, { type: "alert", payload: alert, ts: new Date().toISOString() });
+    if (input.skipPush) return;
+    let childName = input.childName;
+    if (!childName) {
+      const child = await prisma.child.findUnique({ where: { id: input.childId }, select: { displayName: true } });
+      childName = child?.displayName;
+    }
+    const isSos = alert.category === "sos";
+    await notifyParentsOfAlert(input.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+    if (isSos) {
+      await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
+    }
+  };
+}
+
+/**
+ * osra-security#87: the durable half of raiseAlertOnce, on the client the caller passes (a transaction's
+ * client when the write must commit or roll back with a lock). Side effects are returned, not run, so a
+ * rolled-back write can never have published or paged. Idempotency is the dedupe key: a duplicate returns
+ * the existing row with nothing to dispatch. A unique violation is rethrown (inside a Postgres transaction
+ * it aborts the transaction); callers that hold the row lock never race on their own key. Aggregate counts
+ * (#227) are not supported here.
+ */
+export async function storeAlertOnce(input: RaiseAlertInput, db: AlertStore): Promise<StoredAlert> {
+  if (input.attemptCount != null) throw new Error("storeAlertOnce does not apply aggregate counts");
+  const baseMetadata = metadataWithAlertBody(input);
+  const metadata =
+    input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
+  const normalizedInput = { ...input, metadata };
+  const dedupeKey = normalizedInput.dedupeKey ?? null;
+  if (dedupeKey) {
+    const existing = await db.alert.findFirst({
+      where: { deviceId: normalizedInput.deviceId ?? null, category: normalizedInput.category, dedupeKey },
+    });
+    if (existing) return { alert: existing, deduplicated: true, dispatch: NOTHING_TO_DISPATCH };
+  }
+  const alert = await db.alert.create({
+    data: {
+      childId: normalizedInput.childId,
+      deviceId: normalizedInput.deviceId ?? undefined,
+      severity: normalizedInput.severity,
+      category: normalizedInput.category,
+      title: normalizedInput.title,
+      body: normalizedInput.body,
+      metadata: (normalizedInput.metadata ?? {}) as Prisma.InputJsonValue,
+      dedupeKey: dedupeKey ?? undefined,
+      attemptCount: 1,
+      heldDuringSetup: normalizedInput.heldDuringSetup ?? false,
+    },
+  });
+  return { alert, deduplicated: false, dispatch: newAlertDispatch(normalizedInput, alert) };
+}
+
+export { isUniqueViolation };
 
 /** Backwards-compatible wrapper for producers that do not use a dedupe key. */
 export async function raiseAlert(input: KeyedRaiseAlertInput) {

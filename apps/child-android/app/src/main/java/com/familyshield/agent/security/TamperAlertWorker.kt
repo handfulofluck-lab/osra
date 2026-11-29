@@ -14,6 +14,8 @@ import androidx.work.workDataOf
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.AlertDto
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Posts one `tamper` alert to the parent (ADR-0010 §4). Enqueued as expedited work by
@@ -44,6 +46,23 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val settings = entry.agentSettings()
         val childId = settings.childId() ?: return Result.success() // not paired: nobody to tell
         val deviceId = settings.deviceId()
+        com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(applicationContext, deviceId)
+        val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(applicationContext, deviceId)
+        val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.isUpgradeSeededForDevice(applicationContext, deviceId)
+        // Claude (#1208, 7202013057): drop any queued setup_incomplete notice if setup completed by send time.
+        if (type == TYPE_SETUP_INCOMPLETE &&
+            com.familyshield.agent.setup.FirstRunOrderPolicy.shouldDropSetupIncompleteAtSendTime(
+                setupCompletedOnce = setupCompleted,
+                upgradeSeededWithMissingGrants = upgradeSeeded,
+            )
+        ) {
+            return Result.success()
+        }
+        // Issue #1174 / Ahmed acceptance (7200575366): no tamper alert fires before initial setup
+        // completes once; only the deduplicated TYPE_SETUP_INCOMPLETE notice is allowed mid-setup.
+        if (type != TYPE_SETUP_INCOMPLETE && !setupCompleted) {
+            return Result.success()
+        }
         val guardWindow = guardWindow()
         val dedupeKey = dedupeKeyFor(
             type = type,
@@ -61,10 +80,12 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         )
         // The window key is stable across attempts; the local key adds the count so attempt N+1 is
         // posted and a WorkManager retry of attempt N is not.
-        val postKey = if (type == TYPE_GUARD_TRIGGERED && guardWindow != null) {
-            TamperAlertDedupe.guardPostKey(deviceId, guardWindow)
-        } else {
-            dedupeKey
+        val postKey = when {
+            type == TYPE_GUARD_TRIGGERED && guardWindow != null ->
+                TamperAlertDedupe.guardPostKey(deviceId, guardWindow)
+            type == TYPE_SETUP_INCOMPLETE && dedupeKey != null ->
+                "$dedupeKey:${app.ifBlank { detail }}"
+            else -> dedupeKey
         }
         val dispatcher = TamperAlertDispatcher(
             wasPosted = { TamperState.isTamperAlertPosted(applicationContext, it) },
@@ -79,24 +100,29 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     settings.recordTamperAlert(com.familyshield.agent.receivers.AccessibilityOffPolicy.TYPE, inputData.getLong(KEY_EVENT_AT_MS, 0L))
                 }
             }
-            dispatcher.dispatch(postKey) {
-                entry.apiService().postInternalAlert(
-                    AlertDto(
-                        childId = childId,
-                        deviceId = deviceId,
-                        severity = "critical",
-                        category = "tamper",
-                        title = TITLES[type] ?: "Protection was changed",
-                        body = bodyFor(type, detail, guardWindow),
-                        metadata = metadataFor(type, app, layout),
-                        dedupeKey = dedupeKey,
-                        attemptCount = when (type) {
-                            TYPE_GUARD_TRIGGERED -> guardWindow?.count
-                            TYPE_PIN_LOCKOUT -> inputData.getInt(KEY_ATTEMPT_COUNT, 0).takeIf { it > 0 }
-                            else -> null
-                        },
-                    ),
-                )
+            DISPATCH_MUTEX.withLock {
+                val postedNow = dispatcher.dispatch(postKey) {
+                    entry.apiService().postInternalAlert(
+                        AlertDto(
+                            childId = childId,
+                            deviceId = deviceId,
+                            severity = if (type == TYPE_SETUP_INCOMPLETE) "warning" else "critical",
+                            category = "tamper",
+                            title = TITLES[type] ?: "Protection was changed",
+                            body = bodyFor(type, detail, guardWindow),
+                            metadata = metadataFor(type, app, layout),
+                            dedupeKey = dedupeKey,
+                            attemptCount = when (type) {
+                                TYPE_GUARD_TRIGGERED -> guardWindow?.count
+                                TYPE_PIN_LOCKOUT -> inputData.getInt(KEY_ATTEMPT_COUNT, 0).takeIf { it > 0 }
+                                else -> null
+                            },
+                        ),
+                    )
+                }
+                if (postedNow) {
+                    Log.i(TAG, "tamper alert '$type' sent via expedited worker (dedupeKey=$dedupeKey)")
+                }
             }
             if (type == TYPE_ADMIN_REMOVED) TamperState.setAdminDisabledPending(applicationContext, false)
             Result.success()
@@ -153,6 +179,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         /** osra-security#29, second half: the accessibility service was unbound while paired. */
         const val TYPE_ACCESSIBILITY_OFF = "accessibility_off"
         const val TYPE_BLOCK_BYPASS = "block_bypass"
+        /** Issue #1174: paired phone has not finished required onboarding permissions yet. */
+        const val TYPE_SETUP_INCOMPLETE = "setup_incomplete_permissions"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -170,6 +198,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_ACCESSIBILITY_OFF to "Protection was disabled",
             TYPE_BLOCK_BYPASS to "A blocked app stayed on screen",
             TYPE_PIN_LOCKOUT to "Too many wrong parent-PIN tries",
+            TYPE_SETUP_INCOMPLETE to "Setup is not finished yet",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
@@ -177,12 +206,15 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_GUARD_TRIGGERED to "A protection-removal screen was opened on this device and the PIN was asked for.",
             TYPE_VPN_REVOKED to "OSRA's web filter (VPN) was disconnected on this device — another VPN app took over or it was turned off in Settings. Web filtering is off until it is reconnected.",
             TYPE_BLOCK_BYPASS to "A blocked app stayed visible in picture-in-picture or split screen after the block screen was shown twice.",
+            TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
         )
 
         /** Issue #175: a block bypass also names the app and the layout, so the parent knows what stayed on screen. */
-        internal fun metadataFor(type: String, app: String, layout: String): Map<String, String> =
-            if (type == TYPE_BLOCK_BYPASS) mapOf("type" to type, "app" to app, "layout" to layout)
-            else mapOf("type" to type)
+        internal fun metadataFor(type: String, app: String, layout: String): Map<String, String> = when (type) {
+            TYPE_BLOCK_BYPASS -> mapOf("type" to type, "app" to app, "layout" to layout)
+            TYPE_SETUP_INCOMPLETE -> mapOf("type" to type, "missingGrants" to app)
+            else -> mapOf("type" to type)
+        }
 
         /**
          * #813 review (Claude): the dedupe key as a pure function, so a test can drive it. It used to be computed
@@ -206,6 +238,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // #792 B1, landed with the #813 fold as Claude and Antigravity asked: a lockout key carries the instant
             // and the count, so the next lockout is a new key and a retry of this one is not.
             TYPE_PIN_LOCKOUT -> TamperAlertDedupe.pinLockoutKey(deviceId, eventAtMs, attemptCount)
+            TYPE_SETUP_INCOMPLETE -> deviceId?.takeIf { it.isNotBlank() }?.let { "setup_incomplete:$it" }
             else -> null
         }
 
@@ -305,6 +338,80 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 ExistingWorkPolicy.REPLACE,
                 request,
             )
+        }
+
+        private const val DIRECT_ALERT_TIMEOUT_MS = 4_000L
+        private val DISPATCH_MUTEX = kotlinx.coroutines.sync.Mutex()
+        private val directAlertScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        )
+
+        /**
+         * osra-security#78 (Ahmed review): enqueues the durable expedited [TamperAlertWorker] **and**
+         * launches an immediate bounded (`4 s`) direct HTTP POST sharing [DISPATCH_MUTEX] and
+         * [TamperAlertDedupe] (`postKey` / `dedupeKey`) so an online parent receives the alert before
+         * deactivation confirmation without risking duplicate sends or hijacking ordered-broadcast state.
+         */
+        fun enqueueAndPostGuardTriggeredImmediately(
+            context: Context,
+            detail: String,
+            window: GuardAttemptWindow.State,
+        ) {
+            val appContext = context.applicationContext
+            runCatching {
+                enqueue(
+                    appContext,
+                    TYPE_GUARD_TRIGGERED,
+                    detail = detail,
+                    windowStartMs = window.windowStartMs,
+                    attemptCount = window.count,
+                    screens = window.screens,
+                )
+            }.onFailure { Log.w(TAG, "could not enqueue expedited guard alert", it) }
+
+            directAlertScope.launch {
+                runCatching {
+                    kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
+                        val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
+                        val settings = entry.agentSettings()
+                        val childId = settings.childId() ?: return@withTimeout
+                        val deviceId = settings.deviceId()
+                        com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
+                        if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)) {
+                            return@withTimeout
+                        }
+                        val dedupeKey = TamperAlertDedupe.guardAggregateKey(deviceId, window.windowStartMs)
+                        val postKey = TamperAlertDedupe.guardPostKey(deviceId, window)
+                        val dispatcher = TamperAlertDispatcher(
+                            wasPosted = { TamperState.isTamperAlertPosted(appContext, it) },
+                            recordPosted = { TamperState.markTamperAlertPosted(appContext, it) },
+                        )
+                        DISPATCH_MUTEX.withLock {
+                            val postedNow = dispatcher.dispatch(postKey) {
+                                entry.apiService().postInternalAlert(
+                                    AlertDto(
+                                        childId = childId,
+                                        deviceId = deviceId,
+                                        severity = "critical",
+                                        category = "tamper",
+                                        title = TITLES[TYPE_GUARD_TRIGGERED] ?: "Someone tried to remove protection",
+                                        body = bodyFor(TYPE_GUARD_TRIGGERED, detail, window),
+                                        metadata = metadataFor(TYPE_GUARD_TRIGGERED, "", ""),
+                                        dedupeKey = dedupeKey,
+                                        attemptCount = window.count,
+                                    ),
+                                )
+                            }
+                            if (postedNow) {
+                                Log.i(
+                                    TAG,
+                                    "guard tamper alert sent directly (dedupeKey=$dedupeKey, count=${window.count}, detail=$detail)",
+                                )
+                            }
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "direct guard tamper alert failed; expedited worker will retry", it) }
+            }
         }
     }
 }

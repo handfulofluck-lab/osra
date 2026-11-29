@@ -221,16 +221,41 @@ const emailB = `qa-b-${stamp}@example.com`;
 const PASSWORD = "QaProbePassw0rd!";
 const SIGNUP_CONSENTS = Object.freeze({ termsPrivacy: true, textVersion: "signup-v1", locale: "en" });
 
+// #1305 item 12 / ADR-0051: registration answers `202 { accepted, verificationRequired }` for a new and an
+// existing address alike, with no token. The probe signs in with the same password, then marks its own
+// address verified through the staging fixture (`POST /v1/staging/email-verification/verify`, on only
+// where STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED=true and OSRA_DEPLOYMENT_SCOPE=staging), because a
+// required-unverified parent sees no children and cannot pair.
+const REGISTER_ACCEPTED = JSON.stringify({ accepted: true, verificationRequired: true });
+async function registerSignInVerify(body) {
+  const reg = await call("POST", "/v1/auth/register", { body });
+  const accepted = reg.status === 202 && JSON.stringify(reg.data) === REGISTER_ACCEPTED;
+  const login = accepted
+    ? await call("POST", "/v1/auth/login", { body: { email: body.email, password: body.password } })
+    : { status: 0 };
+  const token = login.status === 200 ? login.data?.token ?? null : null;
+  const verify = token
+    ? await call("POST", "/v1/staging/email-verification/verify", { token, body: {} })
+    : { status: 0 };
+  return { reg, accepted, login, token: verify.status === 200 ? token : null, verify };
+}
+
 // ── setup: two independent families ─────────────────────────────────────────
-const regA = await call("POST", "/v1/auth/register", {
-  body: { email: emailA, password: PASSWORD, displayName: "QA A", familyName: "QA Family A", region: "US", consents: SIGNUP_CONSENTS },
-});
-const regB = await call("POST", "/v1/auth/register", {
-  body: { email: emailB, password: PASSWORD, displayName: "QA B", familyName: "QA Family B", region: "EU", consents: SIGNUP_CONSENTS },
-});
-let tokenA = regA.data?.token;
-const tokenB = regB.data?.token;
-check("setup: two families registered", regA.status === 201 && regB.status === 201, `${regA.status}/${regB.status}`);
+const regA = await registerSignInVerify(
+  { email: emailA, password: PASSWORD, displayName: "QA A", familyName: "QA Family A", region: "US", consents: SIGNUP_CONSENTS },
+);
+const regB = await registerSignInVerify(
+  { email: emailB, password: PASSWORD, displayName: "QA B", familyName: "QA Family B", region: "EU", consents: SIGNUP_CONSENTS },
+);
+let tokenA = regA.token;
+const tokenB = regB.token;
+check(
+  "setup: two families registered",
+  regA.accepted && regB.accepted && !!tokenA && !!tokenB,
+  `register ${regA.reg.status}/${regB.reg.status} login ${regA.login.status}/${regB.login.status} ` +
+    `fixture ${regA.verify.status}/${regB.verify.status}` +
+    (regA.verify.status === 404 ? " (staging email-verification fixture is off on this server)" : ""),
+);
 if (!tokenA || !tokenB) {
   console.log("cannot continue without two parent tokens");
   throw new StopRun(1);
@@ -275,7 +300,11 @@ check("A2 malformed email rejected (400)", badEmail.status === 400, `got ${badEm
 const dup = await call("POST", "/v1/auth/register", {
   body: { email: emailA, password: PASSWORD, displayName: "x", familyName: "y", region: "US", consents: SIGNUP_CONSENTS },
 });
-check("A3 duplicate registration rejected (409)", dup.status === 409, `got ${dup.status}`);
+check(
+  "A3 duplicate registration answers exactly like a new one (202, no token, no enumeration)",
+  dup.status === 202 && JSON.stringify(dup.data) === REGISTER_ACCEPTED,
+  `got ${dup.status} ${JSON.stringify(dup.data ?? null)}`,
+);
 
 const wrongPw = await call("POST", "/v1/auth/login", { body: { email: emailA, password: "WrongPassword!1" } });
 const unknownUser = await call("POST", "/v1/auth/login", { body: { email: `nobody-${stamp}@example.com`, password: PASSWORD } });
@@ -789,7 +818,8 @@ console.log("\n── G2. location & rules authorization ──");
 // #1127 / ADR-0047: the server, not the phone, decides the bounded setup window. A grant-matched
 // tamper is persisted quietly, an unrelated SOS remains visible, and authenticated all-ready
 // telemetry completes setup once. The parent list is the same surface a family would read.
-const setupCapabilities = (accessibility) => ({
+// osra-security#82 / #1230: a Full build requires notification access as its eighth grant.
+const setupCapabilities = (accessibility, notificationListener = "granted") => ({
   client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
   grants: {
     accessibility,
@@ -799,6 +829,7 @@ const setupCapabilities = (accessibility) => ({
     web_filter: "granted",
     location: "granted",
     private_dns: "granted",
+    notification_listener: notificationListener,
   },
   features: {},
 });
@@ -824,6 +855,13 @@ const setupSosBody = JSON.stringify({ childId: kidA2, deviceId: d2.deviceId, sev
 const setupSos = await call("POST", "/v1/alerts/internal", { rawBody: setupSosBody, headers: signV2(d2.secret, setupSosBody) });
 const setupSosList = await call("GET", `/v1/alerts?childId=${kidA2}&category=sos`, { token: tokenA });
 check("G31 SOS remains visible during the same setup window", setupSos.status === 201 && (setupSosList.data?.items ?? []).some((row) => row.category === "sos" && row.heldDuringSetup === false), `alert=${setupSos.status} listed=${setupSosList.data?.items?.length}`);
+// The seven older grants alone no longer complete a Full build: it stays open until notification access.
+const setupSevenReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
+  token: d2.token,
+  body: { capabilities: setupCapabilities("granted", "missing") },
+});
+const setupSevenDevice = await call("GET", `/v1/devices/${d2.deviceId}`, { token: tokenA });
+check("G32a a Full report with seven grants but no notification access stays incomplete", setupSevenReport.status === 202 && setupSevenDevice.status === 200 && setupSevenDevice.data?.device != null && setupSevenDevice.data.device.setupCompletedAt === null, `telemetry=${setupSevenReport.status} read=${setupSevenDevice.status} completed=${setupSevenDevice.data?.device?.setupCompletedAt}`);
 const setupCompleteReport = await call("POST", `/v1/devices/${d2.deviceId}/telemetry`, {
   token: d2.token,
   body: { capabilities: setupCapabilities("granted") },
@@ -895,11 +933,11 @@ check("G32 authenticated all-ready telemetry completes setup with one protected 
     // guarded by requireJwt. Before the fix /mfa/enroll returned 200 (no secret yet) and
     // /logout-all revoked the account's sessions.
     const resetEmail = `qa-reset-${stamp}@example.com`;
-    const resetReg = await call("POST", "/v1/auth/register", {
-      body: { email: resetEmail, password: PASSWORD, displayName: "QA Reset", familyName: "QA Reset Family", region: "US", consents: SIGNUP_CONSENTS },
-    });
-    const resetSub = resetReg.data?.token
-      ? JSON.parse(Buffer.from(resetReg.data.token.split(".")[1], "base64url").toString()).sub
+    const resetReg = await registerSignInVerify(
+      { email: resetEmail, password: PASSWORD, displayName: "QA Reset", familyName: "QA Reset Family", region: "US", consents: SIGNUP_CONSENTS },
+    );
+    const resetSub = resetReg.token
+      ? JSON.parse(Buffer.from(resetReg.token.split(".")[1], "base64url").toString()).sub
       : null;
     const mintReset = () => {
       const mintedAt = Math.floor(Date.now() / 1000);
@@ -916,7 +954,7 @@ check("G32 authenticated all-ready telemetry completes setup with one protected 
     // The same shape must still be refused as a bearer credential: a reset token is never a session.
     const resetEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: forgedReset, body: { password: resetNewPassword } });
     const resetLogoutAll = await call("POST", "/v1/auth/logout-all", { token: forgedReset });
-    check("G19 a password-reset purpose token is refused as a reset (no store record) and as a bearer credential (/mfa/enroll and /logout-all -> 401)", resetReg.status === 201 && confirmReset.status === 401 && resetEnroll.status === 401 && resetLogoutAll.status === 401, `register=${resetReg.status} confirm=${confirmReset.status} enroll=${resetEnroll.status} logoutAll=${resetLogoutAll.status}`);
+    check("G19 a password-reset purpose token is refused as a reset (no store record) and as a bearer credential (/mfa/enroll and /logout-all -> 401)", !!resetReg.token && confirmReset.status === 401 && resetEnroll.status === 401 && resetLogoutAll.status === 401, `register=${resetReg.reg.status}/${resetReg.login.status}/${resetReg.verify.status} confirm=${confirmReset.status} enroll=${resetEnroll.status} logoutAll=${resetLogoutAll.status}`);
   } else {
     target("G18 password-reset purpose token rejected on /location/ping", "JWT_SECRET not present in the probe environment, so a reset-purpose token cannot be minted here");
   }

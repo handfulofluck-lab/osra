@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { FcmProvider, loadServiceAccountFromEnv } from "./fcm.js";
 import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
@@ -60,11 +61,40 @@ export function shouldPush(alert: Pick<AlertLike, "severity" | "category"> | nul
  *
  * The child-device wake keeps its own builder: it must never display anything, which is a different rule.
  */
+export function apnsCriticalAlertsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.APNS_CRITICAL_ALERTS_ENABLED ?? "").trim().toLowerCase() === "true";
+}
+
 export function buildParentAlertMessage(
   platform: PushPlatform,
   alert?: Pick<AlertLike, "category" | "metadata">,
+  env: NodeJS.ProcessEnv = process.env,
 ): PushMessage {
   const data = { w: "1" };
+  const sosId = sosDeliveryId(alert);
+  if (sosId) {
+    // #1305 Item 10 + #410: content-free SOS delivery carrying only opaque marker `s: "1"` and a
+    // server-issued v4 UUID collapse id (never `alert.id`, child name, or literal "SOS").
+    const sosData = { ...data, s: "1" };
+    if (platform === "ios") {
+      return {
+        data: sosData,
+        locKeys: { titleKey: "PUSH_ALERT_TITLE", bodyKey: "PUSH_ALERT_BODY" },
+        priority: "high",
+        interruptionLevel: apnsCriticalAlertsEnabled(env) ? "critical" : "time-sensitive",
+        collapseKey: SOS_THREAD_KEY,
+        threadId: SOS_THREAD_KEY,
+        apnsCollapseId: sosId,
+      };
+    }
+    return {
+      data: sosData,
+      dataOnly: true,
+      priority: "high",
+      collapseKey: SOS_THREAD_KEY,
+      threadId: SOS_THREAD_KEY,
+    };
+  }
   if (platform === "ios") {
     const deliveryId = groupedDeliveryId(alert);
     return {
@@ -77,6 +107,17 @@ export function buildParentAlertMessage(
     };
   }
   return { data, dataOnly: true, priority: "high", collapseKey: PARENT_WAKE_COLLAPSE_KEY, threadId: PARENT_WAKE_COLLAPSE_KEY };
+}
+
+function sosDeliveryId(alert: Pick<AlertLike, "category" | "metadata"> | undefined): string | undefined {
+  if (alert?.category !== "sos") return undefined;
+  const metadata = alert.metadata;
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return undefined;
+  const { sosDeliveryId: id, sosDeliverySeq: seq } = metadata as Record<string, unknown>;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) {
+    return undefined;
+  }
+  return typeof id === "string" && id.length === 36 && GROUPED_DELIVERY_ID.test(id) ? id : undefined;
 }
 
 function groupedDeliveryId(alert: Pick<AlertLike, "category" | "metadata"> | undefined): string | undefined {
@@ -95,6 +136,9 @@ function groupedDeliveryId(alert: Pick<AlertLike, "category" | "metadata"> | und
 
 /** One constant key: every unseen alert is read by the same wake, so a second pending wake is redundant. */
 export const PARENT_WAKE_COLLAPSE_KEY = "osra-wake";
+
+/** Separate thread/collapse key for persistent SOS alerts (#1305 Item 10). */
+export const SOS_THREAD_KEY = "osra-sos";
 
 /** Registry of providers keyed by platform. Built lazily from env; replaceable in tests. */
 let registry: Map<PushPlatform, PushProvider> | null = null;
@@ -257,7 +301,17 @@ function logParentAlertOutcome(summary: {
  * strings, message ids, database ids, or exception objects) and every per-recipient send writes
  * one closed-classification line (platform, provider, status, errorClass).
  */
-export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, childName?: string): Promise<NotifyOutcome> {
+export interface NotifyOptions {
+  /** True for emergency SOS pushes (#1305 Item 10) that must bypass routine DigestPrefs push mute. */
+  bypassPrefs?: boolean;
+}
+
+export async function notifyParentsOfAlert(
+  familyId: string,
+  alert: AlertLike,
+  childName?: string,
+  options?: NotifyOptions,
+): Promise<NotifyOutcome> {
   const outcome: NotifyOutcome = { recipients: 0, delivered: 0, pruned: 0, skipped: null };
   try {
     // Defensive: raiseAlert always passes the created row, but a caller with a mocked or failed
@@ -299,33 +353,76 @@ export async function notifyParentsOfAlert(familyId: string, alert: AlertLike, c
       });
       return { ...outcome, skipped: "no_providers" };
     }
-    const prefs = await prisma.digestPrefs.findUnique({ where: { familyId } });
-    if (prefs && prefs.pushEnabled === false) {
-      logParentAlertOutcome({
-        recipients: 0,
-        delivered: 0,
-        stale: 0,
-        pruned: 0,
-        failed: 0,
-        cleanup: "none",
-        skipped: "prefs",
-        category: alert.category,
-        severity: alert.severity,
-      });
-      return { ...outcome, skipped: "prefs" };
+    const bypassPrefs = options?.bypassPrefs === true || sosDeliveryId(alert) !== undefined;
+    if (!bypassPrefs) {
+      const prefs = await prisma.digestPrefs.findUnique({ where: { familyId } });
+      if (prefs && prefs.pushEnabled === false) {
+        logParentAlertOutcome({
+          recipients: 0,
+          delivered: 0,
+          stale: 0,
+          pruned: 0,
+          failed: 0,
+          cleanup: "none",
+          skipped: "prefs",
+          category: alert.category,
+          severity: alert.severity,
+        });
+        return { ...outcome, skipped: "prefs" };
+      }
     }
 
     // ADR-0014 amendment, decision 3: a guardian without `alerts` must not be pushed an alert either,
     // or the gate on `GET /v1/alerts` would be cosmetic — the push *is* the alert text on a lock
     // screen. Owners and co-parents are unaffected, which is why only guardians are filtered.
-    const parents = await prisma.parent.findMany({
-      where: {
-        familyId,
-        OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+    const { parents, rawTokens } = await prisma.$transaction(
+      async (tx) => {
+        const eligibleParents = await tx.parent.findMany({
+          where: {
+            familyId,
+            OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
+          },
+          select: { id: true, sessionVersion: true },
+        });
+        const candidateTokens = eligibleParents.length === 0
+          ? []
+          : await tx.parentPushToken.findMany({
+              where: { parentId: { in: eligibleParents.map((p) => p.id) } },
+            });
+        return { parents: eligibleParents, rawTokens: candidateTokens };
       },
-      select: { id: true },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    const minSessionVersionByParent = new Map(
+      parents.map((p) => [p.id, typeof p.sessionVersion === "number" ? p.sessionVersion : 0]),
+    );
+    const retired: Array<{ id: string; parentId: string; minVersion: number }> = [];
+    const tokens = rawTokens.filter((row) => {
+      const minVersion = minSessionVersionByParent.get(row.parentId);
+      // Exclude any row whose parent is not in the eligible snapshot (never default a missing parent to version 0).
+      if (minVersion === undefined) {
+        return false;
+      }
+      const rowVersion = typeof (row as { sessionVersion?: unknown }).sessionVersion === "number"
+        ? ((row as { sessionVersion: number }).sessionVersion)
+        : 0;
+      if (rowVersion < minVersion) {
+        retired.push({ id: row.id, parentId: row.parentId, minVersion });
+        return false;
+      }
+      return true;
     });
-    const tokens = await prisma.parentPushToken.findMany({ where: { parentId: { in: parents.map((p) => p.id) } } });
+    if (retired.length > 0) {
+      await prisma.parentPushToken.deleteMany({
+        where: {
+          OR: retired.map(({ id, parentId, minVersion }) => ({
+            id,
+            parentId,
+            sessionVersion: { lt: minVersion },
+          })),
+        },
+      }).catch(() => undefined);
+    }
     if (tokens.length === 0) {
       logParentAlertOutcome({
         recipients: 0,

@@ -16,6 +16,7 @@ import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseFamilyData } from "../lib/accountDeletion.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
+import { privacySummary } from "../lib/privacySummary.js";
 
 const ConsentCreateSchema = z.object({
   method: z.enum(["sms_plus", "kba", "face_match", "credit_card"]),
@@ -61,6 +62,12 @@ export async function familyRoutes(app: FastifyInstance) {
     return { ...plan, store_account_id: await storeAccountIdFor(parent.familyId) };
   });
 
+  /**
+   * P-23: what is kept and for how long, and where it is stored, read from the same settings the cleanup
+   * job applies. Any parent of the family may read it; it holds no family data.
+   */
+  app.get("/privacy", { preHandler: requireParent }, async () => privacySummary());
+
   /** Return the authenticated parent's family envelope: family, parents, children (with devices) and a flat device list. */
   app.get("/me", { preHandler: requireParent }, async (req, reply) => {
     const user = req.user as AuthedUser;
@@ -83,8 +90,20 @@ export async function familyRoutes(app: FastifyInstance) {
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
-    const parents = family.parents.map(sanitizeParent);
+    // ADR-0051 §4: each parent carries the derived verification state (never the raw timestamps' meaning
+    // guessed by the app). A required-unverified caller gets the envelope with its child and device
+    // collections withheld, before any per-child work; a legacy account gets the full envelope.
+    const parents = family.parents.map((row) => ({
+      ...(sanitizeParent(row as unknown as Record<string, unknown>) as { id: string } & Record<string, unknown>),
+      emailVerified: row.emailVerifiedAt != null,
+      emailVerificationRequired: row.emailVerificationRequiredAt != null,
+    }));
     const parent = parents.find((p) => p.id === user.sub) ?? parents[0];
+    const caller = parents.find((p) => p.id === user.sub);
+    if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
+      const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
+      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+    }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
     const children = await Promise.all(
@@ -348,9 +367,14 @@ export async function familyRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const user = req.user as AuthedUser;
     const now = new Date();
-    const updated = await prisma.consentRecord.updateMany({
-      where: { childId: id, revokedAt: null },
-      data: { revokedAt: now },
+    // Serialize consent withdrawal with child-scoped collection writes (e.g. POST /v1/social/context)
+    // by locking the Child row before revoking ConsentRecord rows.
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${id} FOR UPDATE`;
+      return tx.consentRecord.updateMany({
+        where: { childId: id, revokedAt: null },
+        data: { revokedAt: now },
+      });
     });
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
     for (const { id: deviceId } of devices) {

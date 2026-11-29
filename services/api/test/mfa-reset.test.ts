@@ -6,7 +6,7 @@ import { deviceRoutes } from "../src/routes/devices.js";
 import { encryptSecret } from "../src/lib/secretVault.js";
 import { totpAtCounter } from "../src/lib/totp.js";
 import { hashRecoveryCode } from "../src/lib/mfaRecovery.js";
-import { MOCKED_MODELS, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
+import { MOCKED_MODELS, authHeader, buildApp, deviceHeader, evalSessionVersionScript, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -48,6 +48,7 @@ interface ParentRow {
   permissions: string[];
   mfaEnabled: boolean;
   mfaSecret: string | null;
+  emailVerifiedAt?: Date | null;
 }
 interface ResetRow {
   id: string;
@@ -147,6 +148,12 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
     const p = parents.find((x) => x.id === where.id)!;
     Object.assign(p, data);
     return { ...p };
+  });
+  prismaMock.parent.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; emailVerifiedAt?: null }; data: Record<string, unknown> }) => {
+    const p = parents.find((x) => x.id === where.id) as Record<string, unknown> | undefined;
+    if (!p || (where.emailVerifiedAt === null && p.emailVerifiedAt)) return { count: 0 };
+    Object.assign(p, data);
+    return { count: 1 };
   });
   prismaMock.parent.count.mockImplementation(async ({ where }: { where: { familyId: string; id?: { not: string }; role?: { in: string[] } } }) =>
     parents.filter((p) =>
@@ -317,7 +324,15 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
   redis.get!.mockImplementation(async (k: string) => store.get(k) ?? null);
   redis.set!.mockImplementation(async (k: string, v: string) => { store.set(k, String(v)); return "OK"; });
   redis.del!.mockImplementation(async (...ks: string[]) => ks.reduce((n, k) => n + (store.delete(k) ? 1 : 0), 0));
-  redis.eval!.mockImplementation(async (_s: string, _n: number, key: string) => {
+  redis.eval!.mockImplementation(async (s: string, _n: number, key: string, floorArg?: string, allowCreateArg?: string) => {
+    const sv = evalSessionVersionScript(
+      redis as unknown as Pick<import("./helpers.js").MockRedis, "get" | "set" | "incrby" | "del">,
+      s,
+      key,
+      floorArg,
+      allowCreateArg,
+    );
+    if (sv !== undefined) return sv;
     const v = store.get(key) ?? null;
     if (v !== null) store.delete(key);
     return v;
@@ -612,6 +627,21 @@ describe("MFA reset — mailbox confirmation", () => {
     expect(replay.statusCode).toBe(401);
     expect(replay.json().error).toBe("invalid_or_expired_token");
     expect([...store.keys()].filter((k) => k.startsWith("mfa:reset:confirm:"))).toHaveLength(0);
+    await app.close();
+  });
+
+  it("the actual mailbox step records parent email proof and retires outstanding verification links", async () => {
+    // Mutant: advance only the MFA request; the mailbox proof never reaches Parent/token state.
+    const { app } = await setup();
+    const requested = await request(app);
+    const confirmed = await confirm(app, confirmTokenFor(app, requested));
+
+    expect(confirmed.statusCode).toBe(200);
+    expect(subject().emailVerifiedAt).toBeInstanceOf(Date);
+    expect(prismaMock.emailVerificationToken.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
     await app.close();
   });
 

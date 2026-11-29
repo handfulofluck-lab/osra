@@ -79,6 +79,21 @@
   "familyMembersMenu": "أفراد العائلة",
   "appearanceMenu": "المظهر",
   "digestPreferencesMenu": "تفضيلات الملخص",
+  "settingsTitle": "الإعدادات",
+  "settingsGroupLanguage": "اللغة والمظهر",
+  "settingsGroupSecurity": "الأمان",
+  "settingsGroupAccount": "الحساب",
+  "settingsSignOut": "تسجيل الخروج",
+  "settingsSignOutAll": "تسجيل الخروج من كل الأجهزة",
+  "settingsValueOn": "مفعّل",
+  "settingsValueOff": "غير مفعّل",
+  "settingsSignOutAllTitle": "تسجيل الخروج من كل الأجهزة؟",
+  "settingsSignOutAllBody": "سيلزم تسجيل الدخول من جديد على كل جهاز يستخدم حسابك، بما فيه هذا الجهاز.",
+  "settingsSignOutAllConfirm": "تسجيل الخروج من كل الأجهزة",
+  "settingsSecurityCardTitle": "إكمال تأمين حسابك",
+  "settingsSecurityCardLine": "التحقق بخطوتين غير مفعّل",
+  "settingsSecurityCardButton": "تفعيل",
+  "settingsTimeZone": "المنطقة الزمنية",
   "signOutTooltip": "تسجيل الخروج",
   "familyLoadFailed": "تعذّر تحميل بيانات عائلتك. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "noChildrenYet": "لا يوجد أطفال بعد — اضغط «إضافة طفل»",
@@ -123,7 +138,7 @@
   "searchSafetyTooltip": "أمان البحث والويب",
   "editRules": "تعديل القواعد",
   "bornYear": "مواليد {year}",
-  "socialMonitoringTitle": "مراقبة وسائل التواصل الاجتماعي",
+  "socialMonitoringTitle": "مراقبة التواصل",
   "devices": "الأجهزة",
   "pairADevice": "إقران جهاز",
   "noDevicesRegistered": "لا توجد أجهزة مسجّلة",
@@ -184,6 +199,22 @@
   "readErrorConsentMissing": "لم يُحفظ هذا التغيير: لا توجد موافقة سارية لهذا الطفل، لذلك المراقبة متوقفة. افتح «موافقة الوالدين» في صفحة الطفل لمعرفة السبب.",
   "readErrorConsentRegion": "لم يُحفظ هذا التغيير: أُعطيت موافقة هذا الطفل لمنطقة غير منطقة عائلتك. افتح «موافقة الوالدين» في صفحة الطفل للتفاصيل.",
   "addChildConsentRegion": "يجب أن تطابق منطقة الموافقة منطقة عائلتك ({region}). اختر {region} وحاول مرة أخرى.",
+  "p04WhatWeCollect": "البيانات التي نجمعها",
+  "p04GuardianConfirm": "أنا وليّ أمر هذا الطفل (أحد والديه أو الوصي القانوني عليه).",
+  "p04GuardianRequired": "حدّد المربع لتأكيد أنك وليّ أمر هذا الطفل.",
+  "p04AgeLabel": "العمر",
+  "p04AgeRange": "أدخل عمرًا من {min} إلى {max}.",
+  "@p04AgeRange": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "p04AddTitle": "إضافة طفل",
   "familyDone": "تم",
   "familyMembersTitle": "أفراد العائلة",
   "familyParentsHeading": "أولياء الأمور",
@@ -266,6 +297,12 @@
   "statusPending": "قيد الانتظار — في انتظار الجهاز",
   "alertsTitle": "التنبيهات",
   "noAlertsYet": "لا توجد تنبيهات بعد",
+  "alertsMarkAllRead": "تعليم الكل كمقروء",
+  "alertsMarkAllReadFor": "تعليم كل تنبيهات {name} كمقروءة",
+  "alertsDismissAll": "تجاهل الكل",
+  "alertsDismissAllFor": "تجاهل كل تنبيهات {name}",
+  "alertsMarkedRead": "{count, plural, =0{لم يُعلَّم أي تنبيه كمقروء} one{تم تعليم تنبيه واحد كمقروء} two{تم تعليم تنبيهين كمقروءين} few{تم تعليم {count} تنبيهات كمقروءة} many{تم تعليم {count} تنبيهًا كمقروءة} other{تم تعليم {count} تنبيه كمقروءة}}",
+  "alertsDismissed": "{count, plural, =0{لم يُتَجاهَل أي تنبيه} one{تم تجاهل تنبيه واحد} two{تم تجاهل تنبيهين} few{تم تجاهل {count} تنبيهات} many{تم تجاهل {count} تنبيهًا} other{تم تجاهل {count} تنبيه}}",
   "loadMore": "تحميل المزيد",
   "acknowledgeFailed": "تعذّر تأكيد استلام التنبيه. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "categoryLabel": "الفئة: {category}",
@@ -293,7 +330,7 @@
   "alertCategoryInstallRequest": "طلب تثبيت تطبيق",
   "alertCategoryUnknownContact": "جهة غير معروفة",
   "tabScreenTime": "وقت الشاشة",
-  "tabWebFilter": "تصفية الويب",
+  "tabWebFilter": "تصفية المواقع",
   "tabRoutines": "الروتين",
   "dailyLimit": "الحد اليومي: {minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
   "weekendLimit": "الحد الأقصى لوقت الشاشة في عطلة نهاية الأسبوع: {minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
@@ -331,8 +368,8 @@
   "allowedDomainsLabel": "النطاقات المسموح بها (مفصولة بفواصل)",
   "blockedDomainsLabel": "النطاقات المحظورة (مفصولة بفواصل)",
   "enforceSafeSearch": "فرض البحث الآمن",
-  "youtubeRestrictedMode": "الوضع المقيّد في يوتيوب",
-  "youtubeRestrictedDesc": "يزيل المحتوى غير المناسب المحتمل على يوتيوب عبر أجهزة الأطفال.",
+  "youtubeRestrictedMode": "الوضع المحظور في يوتيوب",
+  "youtubeRestrictedDesc": "يُخفي معظم الفيديوهات غير المناسبة، لكن تصفية يوتيوب نفسها تفوّت بعضها، فللتأكد احظر يوتيوب أو اضبط له حدًا زمنيًا في «التطبيقات».",
   "strict": "صارم",
   "moderate": "متوسط",
   "off": "إيقاف",
@@ -623,6 +660,54 @@
   "onboardingDonePendingTitle": "بقيت خطوة واحدة",
   "onboardingDonePendingBody": "تمت إضافة طفلك، لكن هاتفه غير مقرون بعد. يمكنك إقرانه في أي وقت من لوحة التحكم.",
   "onboardingGoToDashboard": "الانتقال إلى لوحة التحكم",
+  "p06ProgressTitle": "إكمال إعداد جهاز {childName}",
+  "@p06ProgressTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ProgressCount": "المؤكَّد: {confirmed} من {total}",
+  "@p06ProgressCount": {
+    "placeholders": {
+      "confirmed": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ConfirmedOnPhone": "مؤكَّد",
+  "p06WaitingForPhone": "بانتظار التأكيد",
+  "p06ShowMeHow": "عرض الخطوات",
+  "p06GuideTitle": "أكمِل هذه الخطوات على جهاز {childName}",
+  "@p06GuideTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06GuideBody": "افتح تطبيق أسرة للأطفال على جهاز {childName} واسمح بكل عنصر هناك. تتحدّث هذه الشاشة تلقائيًا عند تأكيد كل عنصر.",
+  "@p06GuideBody": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06BatteryWarning": "قد يوقف هذا الهاتف تطبيق أسرة للأطفال لتوفير البطارية. اسمح للتطبيق بالعمل في الخلفية.",
+  "p06AdminWarning": "حساب {childName} على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.",
+  "@p06AdminWarning": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06NotYetIphone": "غير متاح بعد على آيفون",
   "onboardingFinishSetupTitle": "أكمل الإعداد",
   "onboardingFinishSetupBody": "أقرن هاتف {childName} لتبدأ الحماية.",
   "@onboardingFinishSetupBody": {
@@ -1059,6 +1144,7 @@
   "phoneSetupFeatureUninstallGuard": "حماية من الإزالة",
   "phoneSetupFeatureNotificationScan": "فحص الإشعارات",
   "phoneSetupFeatureCallSmsLog": "المكالمات والرسائل",
+  "phoneSetupFeatureChildAccountAdmin": "حساب قياسي",
   "phoneSetupStateReady": "جاهز",
   "phoneSetupStateDegraded": "محدود",
   "phoneSetupStateUnavailable": "غير متاح",
@@ -1067,7 +1153,7 @@
   "grantUsageAccess": "الوصول إلى بيانات الاستخدام",
   "grantOverlay": "العرض فوق التطبيقات الأخرى",
   "grantDeviceAdmin": "مسؤول الجهاز",
-  "grantWebFilter": "تصفية المواقع (موافقة VPN)",
+  "grantWebFilter": "تصفية المواقع",
   "grantLocation": "الموقع (السماح دائمًا)",
   "grantPrivateDns": "DNS الخاص",
   "grantBattery": "البطارية: بدون قيود",
@@ -1146,6 +1232,8 @@
   "appsFilterBlocked": "المحظورة ({count})",
   "appsFilterLimited": "الحدود الزمنية ({count})",
   "appsNoMatch": "لا توجد تطبيقات مطابقة",
+  "appsSentToPhone": "أُرسلت إلى الهاتف",
+  "appsNotYetOnIphone": "غير متاح بعد على آيفون",
   "appAboutThisApp": "عن هذا التطبيق",
   "appBlockedNamedSnack": "تم حظر {app}",
   "socialCheckMessagesIn": "فحص الرسائل في هذه التطبيقات",
@@ -1153,6 +1241,7 @@
   "socialChecking": "الفحص مفعّل",
   "socialOff": "الفحص متوقف",
   "socialCommentsAndChats": "التعليقات والمحادثات",
+  "socialSearchedRow": "بحث عن: «{query}»",
   "socialNewAppsBanner": "يمكنك الآن أيضًا اختيار YouTube وTelegram وReddit وMessenger.",
   "socialPrivacyLine": "لا ينبّهك تطبيق أسرة للأطفال إلا إلى الرسائل التي تستدعي المراجعة، ولا يعرض لك كل المحادثات أبدًا.",
   "selectAll": "تحديد الكل",
@@ -1163,20 +1252,546 @@
   "socialAlertMorePush": "{count, plural, =0{لا رسائل أخرى تستدعي المراجعة لدى {child} في {app}} =1{رسالة أخرى تستدعي المراجعة لدى {child} في {app}} =2{رسالتان أخريان تستدعيان المراجعة لدى {child} في {app}} few{{count} رسائل أخرى تستدعي المراجعة لدى {child} في {app}} many{{count} رسالة أخرى تستدعي المراجعة لدى {child} في {app}} other{{count} رسالة أخرى تستدعي المراجعة لدى {child} في {app}}}",
   "socialAlertNewSince": "+{count} جديدة",
   "phoneSetupStepsLeftThisPhone": "إعداد هذا الهاتف: {count, plural, =1{تبقى خطوة واحدة} =2{تبقى خطوتان} few{تبقى {count} خطوات} many{تبقى {count} خطوة} other{تبقى {count} خطوة}}",
-  "@phoneSetupStepsLeftThisPhone": { "placeholders": { "count": { "type": "int" } } },
+  "@phoneSetupStepsLeftThisPhone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "phoneSetupProtected": "هذا الهاتف محمي.",
   "phoneSetupStepsLeft": "إعداد هاتف {childName}: {count, plural, =1{تبقى خطوة واحدة} =2{تبقى خطوتان} few{تبقى {count} خطوات} many{تبقى {count} خطوة} other{تبقى {count} خطوة}}",
-  "@phoneSetupStepsLeft": { "placeholders": { "childName": { "type": "String" }, "count": { "type": "int" } } },
+  "@phoneSetupStepsLeft": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "alertTitleSetupComplete": "الهاتف محمي",
   "alertTitleSetupIncomplete": "إعداد الهاتف يحتاج إلى متابعة",
   "alertBodySetupCompleted": "هاتف {childName} محمي.",
-  "@alertBodySetupCompleted": { "placeholders": { "childName": { "type": "String" } } },
+  "@alertBodySetupCompleted": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodySetupIncomplete": "مرّت 30 دقيقة، وتبقى {count, plural, =1{خطوة واحدة} =2{خطوتان} few{{count} خطوات} many{{count} خطوة} other{{count} خطوة}} في إعداد هاتف {childName}{steps}",
-  "@alertBodySetupIncomplete": { "placeholders": { "childName": { "type": "String" }, "count": { "type": "int" }, "steps": { "type": "String" } } },
+  "@alertBodySetupIncomplete": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "steps": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodySetupIncompleteGeneric": "مرّت 30 دقيقة، وإعداد هاتف {childName} ما زال غير مكتمل.",
-  "@alertBodySetupIncompleteGeneric": { "placeholders": { "childName": { "type": "String" } } },
+  "@alertBodySetupIncompleteGeneric": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
   "alertBodyDataCleared": "أُعيد تثبيت تطبيق أسرة للأطفال على {model}، وكانت الحماية متوقفة إلى أن أُعيد الإقران.",
-  "@alertBodyDataCleared": { "placeholders": { "model": { "type": "String" } } },
+  "@alertBodyDataCleared": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestTitle": "طلب من {child} لاستخدام {app}",
+  "accessRequestBlockedTitle": "حُظر {app} على هاتف {child}",
+  "accessRequestBody": "وصل طلب السماح من شاشة الحظر على هاتف {child}.",
+  "accessRequestBlockedBody": "جرت محاولة لفتحه على هاتف {child}. لا حاجة إلى أي إجراء منك.",
+  "accessRequestAllow": "السماح",
+  "accessRequestAllowing": "جارٍ الحفظ…",
+  "accessRequestKeepBlocked": "إبقاء الحظر",
+  "accessRequestDisclosure": "سيُسمح باستخدام {app} من الآن. وتبقى قواعد وقت النوم والساعات المدرسية والإيقاف المؤقت سارية.",
+  "accessRequestAllowFailed": "تعذّر السماح باستخدام {app}. تحقّق من اتصالك وحاول مجددًا.",
+  "accessRequestReadOnly": "لا يستطيع الرد على هذا الطلب إلا {owner}، من تطبيق أسرة.",
+  "accessRequestAllowedBy": "سُمح باستخدام {app} بقرار من {actor}{timeSuffix}",
+  "accessRequestKeptBlockedBy": "بقي {app} محظورًا بقرار من {actor}{timeSuffix}",
+  "accessRequestAllowedByYou": "سُمح باستخدام {app} بقرارك{timeSuffix}",
+  "accessRequestKeptBlockedByYou": "بقي {app} محظورًا بقرارك{timeSuffix}",
+  "accessRequestHandled": "تم التعامل مع هذا الطلب",
+  "accessRequestAllowedSnack": "سُمح باستخدام {app}",
+  "accessRequestKeptBlockedSnack": "بقي {app} محظورًا",
+  "accessRequestAllowLabel": "السماح باستخدام {app}",
+  "accessRequestKeepBlockedLabel": "إبقاء {app} محظورًا",
+  "alertsOffBannerBody": "التنبيهات متوقفة، فلن يصلك أي تنبيه عاجل.",
+  "alertsOffTurnOnAction": "تفعيل التنبيهات",
+  "pairP05Title": "ربط هاتف {child}",
+  "@pairP05Title": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05TitleGeneric": "ربط هاتف الطفل",
+  "pairP05Subtitle": "ثبّت تطبيق أسرة للأطفال على هاتف {child} ثم امسح هذا الرمز.",
+  "@pairP05Subtitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05SubtitleGeneric": "ثبّت تطبيق أسرة للأطفال على هاتف الطفل ثم امسح هذا الرمز.",
+  "pairP05OrTypeCode": "أو أدخل هذا الرمز",
+  "pairP05ValidFor": "صالح لمدة {time}",
+  "@pairP05ValidFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05CodeExpired": "انتهت صلاحية الرمز",
+  "pairP05NewCode": "رمز جديد",
+  "pairP05WaitingFor": "بانتظار هاتف {child}…",
+  "@pairP05WaitingFor": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05WaitingGeneric": "بانتظار هاتف الطفل…",
+  "pairP05ConfirmDeviceTitle": "تأكيد هذا الجهاز؟",
+  "pairP05ConfirmDeviceBody": "يطلب {model} الاتصال. أكّد الربط للمتابعة.",
+  "@pairP05ConfirmDeviceBody": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05ConfirmLink": "التأكيد والربط",
+  "pairP05Decline": "رفض",
+  "pairP05Connected": "تم ربط الهاتف.",
+  "pairP05SendInstallLink": "إرسال رابط التثبيت",
+  "pairP05InstallLinkCopied": "تم نسخ رابط التثبيت للمشاركة.",
+  "pairP05SkipForNow": "التخطي حاليًا",
+  "timeRequestTitle": "طلب من {child}: {minutes, plural, =1{دقيقة إضافية واحدة} =2{دقيقتان إضافيتان} few{{minutes} دقائق إضافية} many{{minutes} دقيقة إضافية} other{{minutes} دقيقة إضافية}} اليوم",
+  "timeRequestGrant": "+{minutes} دقيقة",
+  "timeRequestDecline": "ليس اليوم",
+  "timeRequestGrantedBy": "سبق منح وقت إضافي اليوم بقرار من {actor}: {minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "timeRequestGrantedByYou": "سبق منح وقت إضافي اليوم بقرارك: {minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "timeRequestDeclinedBy": "سبق رفض هذا الطلب بقرار من {actor}",
+  "timeRequestDeclinedByYou": "سبق رفض هذا الطلب بقرارك",
+  "timeRequestDecidedAt": "وقت القرار: {time}",
+  "p15CanBeWrong": "مصدر قلق محتمل — قد تخطئ الفحوصات التلقائية.",
+  "p15ActionsHeader": "ما يمكنك فعله",
+  "p15TalkWithChild": "التحدث مع {child}",
+  "@p15TalkWithChild": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "p15HelpChildBlockContact": "مساعدة {child} على حظر {contact}",
+  "@p15HelpChildBlockContact": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "p15HelpBlockGuideBody": "الجلوس مع {child} وفتح {app} معًا لحظر {contact} وكتم رسائله.",
+  "@p15HelpBlockGuideBody": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      },
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "p15AdjustLimits": "تعديل وقت الشاشة ووقت النوم",
+  "p15ReviewAppRules": "مراجعة قواعد التطبيقات",
+  "p15IphoneNotYet": "غير متاح بعد على آيفون",
+  "p14SegmentRequests": "الطلبات",
+  "p14LevelUrgent": "عاجل",
+  "p14LevelCheckSoon": "للمراجعة قريبًا",
+  "p14LevelInfo": "للعلم",
+  "p14FilterAll": "الكل",
+  "p14NoRequestsYet": "لا توجد طلبات بعد",
+  "p14GroupedCount": "{count, plural, =1{مرة واحدة · آخرها {time}} =2{مرتان · آخرها {time}} few{{count} مرات · آخرها {time}} many{{count} مرة · آخرها {time}} other{{count} مرة · آخرها {time}}}",
+  "p12NotBlockingYet": "لم يبدأ الحظر بعد",
+  "p12AllowSite": "السماح بالموقع",
+  "p12RecentlyBlocked": "المواقع المحظورة مؤخرًا",
+  "p12BlockSiteTitle": "حظر موقع",
+  "p12AllowSiteTitle": "السماح بموقع",
+  "privacyMenu": "الخصوصية والبيانات",
+  "privacyTitle": "الخصوصية والبيانات",
+  "privacyKeptHeader": "نحتفظ بها ثم تُحذف تلقائيًا",
+  "privacyFullDetails": "التفاصيل الكاملة (بالإنجليزية)",
+  "privacyRowExcerpts": "مقتطفات الرسائل التي أثارت تنبيهًا",
+  "privacyRowAlerts": "التنبيهات",
+  "privacyRowLocation": "سجل المواقع",
+  "privacyRowStoredIn": "مكان التخزين",
+  "privacyStorageFrankfurt": "الاتحاد الأوروبي (فرانكفورت، ألمانيا)",
+  "privacyStorageStockholm": "الاتحاد الأوروبي (ستوكهولم، السويد)",
+  "privacyStorageIreland": "الاتحاد الأوروبي (أيرلندا)",
+  "privacyDays": "{count, plural, =1{يوم واحد} =2{يومان} few{{count} أيام} many{{count} يومًا} other{{count} يوم}}",
+  "@privacyDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "privacyMonths": "{count, plural, =1{شهر واحد} =2{شهران} few{{count} أشهر} many{{count} شهرًا} other{{count} شهر}}",
+  "@privacyMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "privacyWhoCanSee": "من يمكنه رؤية البيانات",
+  "privacyWhoCanSeeDesc": "البالغون في العائلة وما يمكن لكل منهم رؤيته",
+  "privacyManage": "إدارة",
+  "privacyCopyTitle": "احصل على نسخة من بيانات عائلتك",
+  "privacyCopyDesc": "راسلنا من البريد الإلكتروني الذي تسجّل الدخول به، ونردّ خلال شهر.",
+  "privacyCopyAction": "مراسلة",
+  "privacyConsentTitle": "الموافقة لكل طفل",
+  "privacyConsentDesc": "راجِعها أو اسحبها لكل طفل على حدة",
+  "privacyOpen": "فتح",
+  "privacyChooseChild": "اختر طفلًا",
+  "privacyNoChildren": "لم تُضِف أي طفل بعد.",
+  "privacyDeleteFamilyTitle": "حذف حساب العائلة",
+  "privacyDeleteFamilyDesc": "يحذف العائلة كلها، ومعها بيانات كل طفل، فورًا. ويلزم إدخال كلمة المرور لذلك.",
+  "privacyDeleteSelfTitle": "حذف حسابي",
+  "privacyDeleteSelfDesc": "يحذف حسابك أنت فقط، وتبقى العائلة كما هي.",
+  "privacyDeleteAction": "حذف…",
+  "privacyLoadFailed": "تعذّر تحميل مدد الاحتفاظ. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
+  "privacyLoadFailedServer": "تعذّر التحميل الآن. حاول مرة أخرى بعد قليل.",
+  "privacyRetry": "إعادة المحاولة",
+  "p15PreviewLoadFailed": "تعذّر تحميل المعاينة. تحقّق من الاتصال ثم حاول مرة أخرى.",
+  "homeTabHome": "الرئيسية",
+  "homeTabFamily": "العائلة",
+  "homeTabSettings": "الإعدادات",
+  "homeFilterAll": "الكل",
+  "homeNeedsYou": "يحتاج إليك",
+  "homeSafetyAlertsToReview": "{count, plural, =1{تنبيه سلامة واحد للمراجعة} =2{تنبيها سلامة للمراجعة} few{{count} تنبيهات سلامة للمراجعة} many{{count} تنبيه سلامة للمراجعة} other{{count} تنبيه سلامة للمراجعة}}",
+  "@homeSafetyAlertsToReview": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeDurationHoursMinutes": "{hours} و{minutes}",
+  "@homeDurationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTimeLeft": "المتبقي {duration}",
+  "@homeTimeLeft": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeOfLimit": "من {limit}",
+  "@homeOfLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSeenJustNow": "آخر ظهور الآن",
+  "homeSeenAgo": "آخر ظهور قبل {duration}",
+  "@homeSeenAgo": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeOfflineFor": "غير متصل منذ {duration}",
+  "@homeOfflineFor": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStateAtSchool": "في المدرسة",
+  "homeStateBedtime": "وقت النوم",
+  "homeStateFreeTime": "وقت حر",
+  "homeStateHomework": "الواجبات",
+  "homeStatePaused": "موقوف مؤقتًا",
+  "homeBatteryPct": "البطارية {pct}",
+  "@homeBatteryPct": {
+    "placeholders": {
+      "pct": {
+        "type": "String"
+      }
+    }
+  },
+  "homeBonusPlus15": "+15 دقيقة",
+  "homeBonusPlus30": "+30 دقيقة",
+  "homePauseInternet": "إيقاف الإنترنت مؤقتًا",
+  "homeResumeInternet": "استئناف الإنترنت",
+  "homeLockAllDevices": "قفل كل الأجهزة",
+  "homeUnlockAllDevices": "إلغاء القفل",
+  "homeNotYetAvailable": "غير متاح بعد",
+  "homeNotYetOnIphone": "غير متاح بعد على آيفون",
+  "homeIosExtraTimeNotYet": "الوقت الإضافي غير متاح بعد على آيفون.",
+  "homeIosAutoLiftNote": "على هاتف آيفون، ينتهي القفل وإيقاف الإنترنت تلقائيًا بعد أربع وعشرين ساعة. أعِد تفعيلهما إذا احتجت إلى مدة أطول.",
+  "homeKeepBlocked": "إبقاء الحظر",
+  "homeNotToday": "ليس اليوم",
+  "homeTimeRequestTitle": "{minutes, plural, =1{طلب من {child}: دقيقة إضافية من وقت الشاشة} =2{طلب من {child}: دقيقتان إضافيتان من وقت الشاشة} few{طلب من {child}: {minutes} دقائق إضافية من وقت الشاشة} many{طلب من {child}: {minutes} دقيقة إضافية من وقت الشاشة} other{طلب من {child}: {minutes} دقيقة إضافية من وقت الشاشة}}",
+  "@homeTimeRequestTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeAccessRequestTitle": "طلب من {child}: السماح بتطبيق {app}",
+  "@homeAccessRequestTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSentToPhone": "تم الإرسال إلى الهاتف",
+  "homeSendingBonusSnack": "إضافة {duration} لليوم",
+  "@homeSendingBonusSnack": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeExampleBadge": "مثال",
+  "p01WelcomeSubtitle": "صورة أوضح ليوم عائلتك الرقمي.",
+  "p01ExampleBadge": "مثال",
+  "p01NoAdsLine": "بلا إعلانات. لا تُباع بيانات عائلتك أبدًا.",
+  "p01PreviewScreenTimeValue": "المتبقي ساعة و20 دقيقة",
+  "p01PreviewBedtimeValue": "من 21:30 إلى 07:00",
+  "p01PreviewAppsValue": "تطبيقان محظوران",
+  "p01PreviewLocationValue": "في المدرسة",
+  "appsFilterAllowed": "مسموح ({count})",
+  "appsLimitSheetTitle": "الحد اليومي لتطبيق {app}",
+  "appsNoLimit": "بلا حد",
+  "appsIphoneNoAppList": "لا يرسل هاتف آيفون قائمة التطبيقات بعد.",
+  "p14DayToday": "اليوم",
+  "p14DayYesterday": "أمس",
+  "locationP13AllChildren": "الكل",
+  "locationP13Refresh": "تحديث",
+  "locationP13Refreshing": "جارٍ التحقق…",
+  "locationP13Directions": "الاتجاهات",
+  "locationP13EarlierToday": "في وقت سابق اليوم",
+  "locationP13EarlierTodayEmpty": "لا توجد أماكن سابقة مسجّلة اليوم.",
+  "locationP13SavedPlacesTitle": "الأماكن المحفوظة",
+  "locationP13AddPlace": "إضافة مكان",
+  "locationP13AlertsEnterLeave": "تنبيه عند الوصول والمغادرة",
+  "locationP13AlertsEnterOnly": "تنبيه عند الوصول",
+  "locationP13AlertsLeaveOnly": "تنبيه عند المغادرة",
+  "locationP13AlertsOff": "التنبيهات متوقفة",
+  "locationP13NoLocationYet": "لم يصل موقع بعد.",
+  "locationP13RingNotYetOnIphone": "غير متاح بعد على آيفون",
+  "locationP13RadiusMeters": "نطاق {meters} م",
+  "@locationP13RadiusMeters": {
+    "placeholders": {
+      "meters": {
+        "type": "String"
+      }
+    }
+  },
+  "hoursMinutesShort": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}} و{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsLimitRingsTitle": "حدود اليوم",
+  "insightsDailyBudgetLabel": "الحد اليومي",
+  "insightsNoDailyLimit": "بلا حد يومي",
+  "insightsBonusIncluded": "يشمل وقتًا إضافيًا: {minutes}",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} · الحد {limit}",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingOverLimit": "تجاوز الحد: {minutes}",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingLeft": "المتبقي: {minutes}",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "الوقت حسب الفئة",
+  "insightsAllCategories": "الكل",
+  "insightsCategorySocial": "التواصل الاجتماعي",
+  "insightsCategoryVideo": "الفيديو والصوت",
+  "insightsCategoryGames": "الألعاب",
+  "insightsCategoryBrowsing": "التصفّح",
+  "insightsCategoryLearning": "التعلّم",
+  "insightsCategoryCommunication": "المراسلة",
+  "insightsCategoryOther": "أخرى",
+  "insightsAppsTitle": "التطبيقات",
+  "insightsSortTime": "حسب الوقت",
+  "insightsSortCategory": "حسب الفئة",
+  "insightsTrendTitle": "الاتجاه اليومي",
+  "insightsTrendLimitLine": "الحد اليومي",
+  "insightsTrendPeakAndAvg": "الأعلى {peak} · المتوسط {avg} يوميًا",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTimelineTitle": "الخط الزمني للنشاط",
+  "insightsTimelineEmpty": "لا يوجد نشاط حديث في هذه الفترة",
+  "insightsTimelineShowAll": "عرض الكل ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "عرض أقل",
+  "insightsTimelineBlockedSite": "موقع محظور",
+  "insightsTimelineVisitedSite": "موقع تمت زيارته",
+  "insightsTimelineSocialConcern": "رسالة تستدعي المراجعة",
+  "insightsTimelineCall": "مكالمة هاتفية",
+  "insightsTimelineSms": "رسالة نصية",
+  "insightsTimelineLocked": "الجهاز مقفل",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "registerCheckInbox": "تحقّق من بريدك الوارد للمتابعة.",
+  "verifyEmailTitle": "تأكيد بريدك الإلكتروني",
+  "verifyEmailBody": "أرسلنا رابطًا إلى {email}. افتحه لإكمال إعداد تطبيق أسرة. يمكنك فتحه من أي جهاز.",
+  "verifyEmailCheckButton": "أكّدتُ بريدي",
+  "verifyEmailNotYet": "لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.",
+  "verifyEmailResend": "إرسال رابط جديد",
+  "verifyEmailResent": "إن لم تصلك الرسالة، فهناك رابط جديد في الطريق إليك. تحقّق أيضًا من مجلد الرسائل غير المرغوب فيها.",
+  "verifyEmailResendFailed": "تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
+  "phoneSectionTitle": "رموز الرسائل النصية",
+  "phoneSectionBody": "احصل على رمز دخول من 6 أرقام برسالة نصية. وإذا أعددت أيضًا تطبيق مصادقة، فسيطلب منك تطبيق أسرة رمزه بدلًا من ذلك.",
+  "phoneStatusNone": "لم يُضَف رقم هاتف",
+  "phoneStatusVerified": "رقم الهاتف المنتهي بـ {masked}",
+  "smsStatusOn": "رموز الرسائل النصية مفعّلة",
+  "smsStatusOff": "رموز الرسائل النصية غير مفعّلة",
+  "phoneAddButton": "إضافة رقم هاتف",
+  "phoneChangeButton": "تغيير رقم الهاتف",
+  "smsTurnOnButton": "تفعيل رموز الرسائل النصية",
+  "smsTurnOffButton": "إيقاف رموز الرسائل النصية",
+  "smsSignOutNote": "تفعيل الرموز أو إيقافها أو تغيير رقمك يسجّل خروجك من كل الأجهزة، بما فيها هذا الجهاز.",
+  "phoneStatusLoadFailed": "تعذّر تحميل إعدادات هاتفك. حاول مرة أخرى.",
+  "phoneVerifyTitle": "التحقق من رقم هاتفك",
+  "phoneChangeTitle": "تغيير رقم هاتفك",
+  "phoneNumberHelper": "أدخِل الرقم مع رمز الدولة، مثل {example}.",
+  "phoneSendCode": "إرسال الرمز",
+  "phoneCodeSent": "أرسلنا رمزًا من 6 أرقام إلى الرقم المنتهي بـ {masked}.",
+  "phoneCodeLabel": "الرمز",
+  "phoneConfirmButton": "تأكيد",
+  "phoneResend": "إرسال رمز جديد",
+  "phoneVerifiedDone": "تم التحقق من الرقم المنتهي بـ {masked}.",
+  "smsLoginTitle": "أدخِل الرمز من الرسالة النصية",
+  "smsLoginBody": "أرسلنا رمزًا من 6 أرقام إلى الهاتف المنتهي بـ {masked}. تنتهي صلاحية الرمز خلال 5 دقائق.",
+  "smsLoginVerify": "التحقق وتسجيل الدخول",
+  "smsLoginCantGetCode": "لم يصلك الرمز؟ استخدم رمز استرداد",
+  "smsLoginStartOver": "البدء من جديد",
+  "securitySignedOutNotice": "تغيّرت إعدادات تسجيل الدخول، فسُجّل خروجك من كل الأجهزة. سجّل الدخول مرة أخرى.",
+  "phoneErrInvalidNumber": "أدخِل الرقم كاملًا مع رمز الدولة، مثل {example}.",
+  "phoneErrCountry": "رموز الرسائل النصية غير متاحة بعدُ للأرقام في هذه الدولة.",
+  "phoneErrAuthenticatorNeeded": "أدخِل الرمز الحالي من تطبيق المصادقة لتأكيد أنك صاحب الحساب.",
+  "phoneErrCooldown": "أرسلنا رمزًا للتو. انتظر دقيقة قبل طلب رمز آخر.",
+  "phoneErrDailyLimit": "طلبت رموزًا كثيرة اليوم. حاول مرة أخرى غدًا، أو استخدم رمز استرداد.",
+  "phoneErrSmsUnavailable": "لا يمكننا إرسال رسائل نصية الآن. حاول مرة أخرى بعد بضع دقائق.",
+  "phoneErrSmsDisabled": "رموز الرسائل النصية متوقفة حاليًا.",
+  "phoneErrDeliveryFailed": "تعذّر إرسال رسالة نصية إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.",
+  "phoneErrWrongCode": "هذا الرمز غير صحيح. تحقّق من الرسالة النصية وحاول مرة أخرى.",
+  "phoneErrExpired": "انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.",
+  "phoneErrTooManyWrong": "أدخلت رموزًا خاطئة كثيرة. اطلب رمزًا جديدًا، أو استخدم رمز استرداد.",
+  "phoneErrNotVerified": "أضِف رقم هاتف وأكّده أولًا.",
+  "smsErrUnavailableAtLogin": "تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو اطلب إعادة تعيين التحقق بخطوتين.",
+  "smsErrUseAuthenticator": "استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.",
+  "socialContextBeforeLabel": "رسائل سابقة",
+  "socialContextFlaggedLabel": "الرسالة التي أثارت التنبيه",
+  "socialContextAfterLabel": "رسائل لاحقة",
+  "socialContextDirectionInbound": "واردة",
+  "socialContextDirectionOutbound": "مُرسَلة",
   "p11Title": "وقت النوم والمدرسة",
   "p11BedtimeEveryNight": "كل ليلة",
   "p11ScheduleOff": "متوقف",
