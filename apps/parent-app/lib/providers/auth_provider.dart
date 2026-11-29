@@ -226,6 +226,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
               'textVersion': consentTextVersion,
               'locale': consentLocale,
             },
+            // F1 (#1305): only sent when the parent ticked the separate opt-in; absent means "not asked
+            // or not accepted", and the server writes no second row for it.
           }));
 
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.

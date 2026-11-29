@@ -1012,6 +1012,52 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noAlertsYet => 'لا توجد تنبيهات بعد';
 
   @override
+  String get alertsMarkAllRead => 'تعليم الكل كمقروء';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return 'تعليم كل تنبيهات $name كمقروءة';
+  }
+
+  @override
+  String get alertsDismissAll => 'تجاهل الكل';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return 'تجاهل كل تنبيهات $name';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'تم تعليم $count تنبيه كمقروءة',
+      many: 'تم تعليم $count تنبيهًا كمقروءة',
+      few: 'تم تعليم $count تنبيهات كمقروءة',
+      two: 'تم تعليم تنبيهين كمقروءين',
+      one: 'تم تعليم تنبيه واحد كمقروء',
+      zero: 'لم يُعلَّم أي تنبيه كمقروء',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'تم تجاهل $count تنبيه',
+      many: 'تم تجاهل $count تنبيهًا',
+      few: 'تم تجاهل $count تنبيهات',
+      two: 'تم تجاهل تنبيهين',
+      one: 'تم تجاهل تنبيه واحد',
+      zero: 'لم يُتَجاهَل أي تنبيه',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get loadMore => 'تحميل المزيد';
 
   @override
