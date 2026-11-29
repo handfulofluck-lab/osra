@@ -26,8 +26,15 @@ object SearchQueryPolicy {
     /** Placeholders the app puts in the field before the child types. Never a query. */
     private val placeholders = setOf("search youtube", "search", "search youtube…", "search youtube...", "بحث")
 
-    /** The YouTube app packages whose fields this reads. Keyed to [MonitoredApps]' "youtube". */
-    private val youtubePackages = setOf("com.google.android.youtube", "com.google.android.apps.youtube.kids")
+    /**
+     * The YouTube app packages whose fields this reads. Keyed to [MonitoredApps]' "youtube".
+     *
+     * YouTube **Kids** is deliberately absent: the device evidence that produced the main app's selector
+     * (`com.google.android.youtube:id/search_edit_text`, Kimi Code's read-only Flip4 dump) did not cover Kids, and
+     * Kids was not installed on that handset. Adding it on a guess is the one thing this policy must not do, so a
+     * Kids selector has to be evidenced separately before its package appears here.
+     */
+    private val youtubePackages = setOf("com.google.android.youtube")
 
     fun isYoutubeApp(packageId: String): Boolean = packageId in youtubePackages
 

@@ -33,10 +33,10 @@ class SearchQueryPolicyTest {
     }
 
     @Test
-    fun `the YouTube Kids field is read too`() {
-        assertEquals("peppa pig",
-            SearchQueryPolicy.appQuery("com.google.android.apps.youtube.kids", isEditableField = true,
-                text = "peppa pig", hint = null))
+    fun `YouTube Kids is not read until its own selector is evidenced`() {
+        // Mutant: add the Kids package back and this fails. Kimi Code's Flip4 dump covered the main app only.
+        assertNull(SearchQueryPolicy.appQuery("com.google.android.apps.youtube.kids", isEditableField = true,
+            text = "peppa pig", hint = null))
     }
 
     @Test
