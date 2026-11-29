@@ -38,6 +38,7 @@ class SocialCaptureTest {
         Mockito.mock(SocialScanQueue::class.java),
         Mockito.mock(ConsentState::class.java),
         Mockito.mock(Context::class.java),
+        Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
     )
 
     @Test
@@ -102,7 +103,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
-        val capture = SocialCapture(rules, queue, realConsent(), context)
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
         val root = node(null, "com.whatsapp.w4b:id/conversation_text_row", children = listOf(
             node("Alex", "com.whatsapp.w4b:id/conversation_contact_name"),
             node("business bubble", "com.whatsapp.w4b:id/message_text"),
@@ -125,7 +126,7 @@ class SocialCaptureTest {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
         val consent = realConsent()
-        val capture = SocialCapture(rules, queue, consent, context)
+        val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
         fire(capture, "com.whatsapp", node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
             node("Alex", "com.whatsapp:id/conversation_contact_name"),
             node("repeat", "com.whatsapp:id/message_text"),
@@ -151,7 +152,7 @@ class SocialCaptureTest {
         Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
         val context = Mockito.mock(Context::class.java)
         val consent = realConsent()
-        val capture = SocialCapture(rules, queue, consent, context)
+        val capture = SocialCapture(rules, queue, consent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
         val entered = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         Mockito.doAnswer {
@@ -197,7 +198,7 @@ class SocialCaptureTest {
             null
         }.`when`(rules).addRulesAppliedListener(Mockito.any<() -> Unit>() ?: {})
         val context = Mockito.mock(Context::class.java)
-        val capture = SocialCapture(rules, queue, realConsent(), context)
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
         val entered = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         Mockito.doAnswer {

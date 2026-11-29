@@ -45,6 +45,7 @@ class AgentSettings @Inject constructor(
         getString = { key -> secure.getString(key) },
     )
 
+    private val pairingGeneration = PairingGeneration()
     @Volatile private var deviceIdCache: String? = null
     @Volatile private var deviceIdLoaded: Boolean = false
     @Volatile private var childIdCache: String? = null
@@ -286,6 +287,7 @@ class AgentSettings @Inject constructor(
         if (hmacSecret != null) hmacCache = hmacSecret
         baseUrlLoaded = true
         tokenLoaded = true
+        pairingGeneration.advance()
         return true
     }
 
@@ -333,6 +335,7 @@ class AgentSettings @Inject constructor(
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        pairingGeneration.advance()
     }
 
     /**
@@ -414,6 +417,12 @@ class AgentSettings @Inject constructor(
 
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
+
+    fun pairingGenerationSync(): String = pairingGeneration.current()
+
+    fun addPairingListener(listener: () -> Unit) {
+        pairingGeneration.addListener(listener)
+    }
 
     /**
      * Persists the pause flag with the withdrawal counter and the re-grant time (issue #257 review), so
