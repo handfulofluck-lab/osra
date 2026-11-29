@@ -44,9 +44,11 @@ Start here. This page is the map: what each document is for, and which one to re
 | [`test-guides/CI-SECRETS.md`](test-guides/CI-SECRETS.md) | Every secret CI and deployment read from the environment, and what happens when one is missing |
 | [`ROADMAP.md`](ROADMAP.md) | The KCL plan (Phases 0–5, five gates, 20 weeks) item by item with acceptance lines and current status; mirrored on issue #50 |
 | [`superpowers/plans/2026-11-13-windows-w1-service-tray.md`](superpowers/plans/2026-11-13-windows-w1-service-tray.md) | Approved Windows W1 implementation plan (#623): two hosts, session supervision, the typed pipe, configuration, pairing and capability boundaries, tests and unsigned artifact |
+| [`superpowers/plans/2026-11-29-parent-email-verification.md`](superpowers/plans/2026-11-29-parent-email-verification.md) | #1305 item 12 implementation plan: durable tokens, non-enumerating registration, confirmation/recovery, enforcement, Parent UI and the staging-only QA fixture |
 | [`ops/ci-cost-2026-11.md`](ops/ci-cost-2026-11.md) | Measured 31-day GitHub Actions usage and the 2026 USD cost model behind the cheaper-CI workflow changes (#613) |
 | [`adr/`](adr/README.md) | Architecture decision records — context, decision, reasoning, rejected alternatives, costs |
 | [Consented staging own-model scoring](adr/0046-consented-staging-own-model-scoring.md) | #1144 staging-only analyzer routing, quotas and rollout guards |
+| [Parent email verification](adr/0051-parent-email-verification.md) | #1305 item 12: uniform registration, durable single-use links, legacy migration, recovery and server-side verification guards |
 | [Bounded Mac metadata access](adr/0043-bounded-mac-metadata-access.md) | Proposed implementation record for #893; reviewed inputs, operating limits and private evidence prerequisites |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | What changed on which day, with the PR/issue that carried it, and the verification state |
 | [`../CHANGELOG.d/`](../CHANGELOG.d/README.md) | One changelog fragment per change — where entries are written now, and why the shared `[Unreleased]` block was replaced |

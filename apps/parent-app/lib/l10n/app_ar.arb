@@ -660,6 +660,54 @@
   "onboardingDonePendingTitle": "بقيت خطوة واحدة",
   "onboardingDonePendingBody": "تمت إضافة طفلك، لكن هاتفه غير مقرون بعد. يمكنك إقرانه في أي وقت من لوحة التحكم.",
   "onboardingGoToDashboard": "الانتقال إلى لوحة التحكم",
+  "p06ProgressTitle": "إكمال إعداد جهاز {childName}",
+  "@p06ProgressTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ProgressCount": "المؤكَّد: {confirmed} من {total}",
+  "@p06ProgressCount": {
+    "placeholders": {
+      "confirmed": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ConfirmedOnPhone": "مؤكَّد",
+  "p06WaitingForPhone": "بانتظار التأكيد",
+  "p06ShowMeHow": "عرض الخطوات",
+  "p06GuideTitle": "أكمِل هذه الخطوات على جهاز {childName}",
+  "@p06GuideTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06GuideBody": "افتح تطبيق أسرة للأطفال على جهاز {childName} واسمح بكل عنصر هناك. تتحدّث هذه الشاشة تلقائيًا عند تأكيد كل عنصر.",
+  "@p06GuideBody": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06BatteryWarning": "قد يوقف هذا الهاتف تطبيق أسرة للأطفال لتوفير البطارية. اسمح للتطبيق بالعمل في الخلفية.",
+  "p06AdminWarning": "حساب {childName} على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.",
+  "@p06AdminWarning": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06NotYetIphone": "غير متاح بعد على آيفون",
   "onboardingFinishSetupTitle": "أكمل الإعداد",
   "onboardingFinishSetupBody": "أقرن هاتف {childName} لتبدأ الحماية.",
   "@onboardingFinishSetupBody": {
@@ -1096,6 +1144,7 @@
   "phoneSetupFeatureUninstallGuard": "حماية من الإزالة",
   "phoneSetupFeatureNotificationScan": "فحص الإشعارات",
   "phoneSetupFeatureCallSmsLog": "المكالمات والرسائل",
+  "phoneSetupFeatureChildAccountAdmin": "حساب قياسي",
   "phoneSetupStateReady": "جاهز",
   "phoneSetupStateDegraded": "محدود",
   "phoneSetupStateUnavailable": "غير متاح",
@@ -1689,6 +1738,14 @@
       }
     }
   },
+  "registerCheckInbox": "تحقّق من بريدك الوارد للمتابعة.",
+  "verifyEmailTitle": "تأكيد بريدك الإلكتروني",
+  "verifyEmailBody": "أرسلنا رابطًا إلى {email}. افتحه لإكمال إعداد تطبيق أسرة. يمكنك فتحه من أي جهاز.",
+  "verifyEmailCheckButton": "أكّدتُ بريدي",
+  "verifyEmailNotYet": "لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.",
+  "verifyEmailResend": "إرسال رابط جديد",
+  "verifyEmailResent": "إن لم تصلك الرسالة، فهناك رابط جديد في الطريق إليك. تحقّق أيضًا من مجلد الرسائل غير المرغوب فيها.",
+  "verifyEmailResendFailed": "تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "phoneSectionTitle": "رموز الرسائل النصية",
   "phoneSectionBody": "احصل على رمز دخول من 6 أرقام برسالة نصية. وإذا أعددت أيضًا تطبيق مصادقة، فسيطلب منك تطبيق أسرة رمزه بدلًا من ذلك.",
   "phoneStatusNone": "لم يُضَف رقم هاتف",
@@ -1730,6 +1787,11 @@
   "phoneErrNotVerified": "أضِف رقم هاتف وأكّده أولًا.",
   "smsErrUnavailableAtLogin": "تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو اطلب إعادة تعيين التحقق بخطوتين.",
   "smsErrUseAuthenticator": "استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.",
+  "socialContextBeforeLabel": "رسائل سابقة",
+  "socialContextFlaggedLabel": "الرسالة التي أثارت التنبيه",
+  "socialContextAfterLabel": "رسائل لاحقة",
+  "socialContextDirectionInbound": "واردة",
+  "socialContextDirectionOutbound": "مُرسَلة",
   "chatNameUncertainTitle": "اسم المحادثة غير مؤكَّد",
   "chatNameUncertainBody": "لم نتمكّن من معرفة المحادثة التي جاءت منها هذه الرسالة بشكل مؤكَّد. إذا كانت الرسالة تُقلقك، فمن الأفضل أن تتحدث مع طفلك وتنظرا في هاتفه معًا.",
   "chatNameUncertainButton": "حسنًا"

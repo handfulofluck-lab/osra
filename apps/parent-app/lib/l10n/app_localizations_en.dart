@@ -2263,6 +2263,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingGoToDashboard => 'Go to dashboard';
 
   @override
+  String p06ProgressTitle(String childName) {
+    return 'Finish setting up $childName\'s device';
+  }
+
+  @override
+  String p06ProgressCount(String confirmed, String total) {
+    return '$confirmed of $total confirmed';
+  }
+
+  @override
+  String get p06ConfirmedOnPhone => 'Confirmed';
+
+  @override
+  String get p06WaitingForPhone => 'Waiting';
+
+  @override
+  String get p06ShowMeHow => 'Show me how';
+
+  @override
+  String p06GuideTitle(String childName) {
+    return 'Finish these steps on $childName\'s device';
+  }
+
+  @override
+  String p06GuideBody(String childName) {
+    return 'Open OSRA on $childName\'s device and allow each item there. This screen updates by itself as each one is confirmed.';
+  }
+
+  @override
+  String get p06BatteryWarning =>
+      'This phone may stop OSRA to save battery. Allow OSRA to run in the background.';
+
+  @override
+  String p06AdminWarning(String childName) {
+    return '$childName\'s account on this computer is an administrator, so it can turn OSRA off. Use a standard account for full protection.';
+  }
+
+  @override
+  String get p06NotYetIphone => 'Not yet available on iPhone';
+
+  @override
   String get onboardingFinishSetupTitle => 'Finish setting up';
 
   @override
@@ -3246,6 +3287,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phoneSetupFeatureCallSmsLog => 'Calls and texts';
+
+  @override
+  String get phoneSetupFeatureChildAccountAdmin => 'Standard account';
 
   @override
   String get phoneSetupStateReady => 'Ready';
@@ -4500,6 +4544,35 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get registerCheckInbox => 'Check your email inbox to continue.';
+
+  @override
+  String get verifyEmailTitle => 'Confirm your email';
+
+  @override
+  String verifyEmailBody(String email) {
+    return 'We sent a link to $email. Open it to finish setting up OSRA. You can open it on any device.';
+  }
+
+  @override
+  String get verifyEmailCheckButton => 'I\'ve confirmed it';
+
+  @override
+  String get verifyEmailNotYet =>
+      'Not confirmed yet. Open the link in the email first, then try again.';
+
+  @override
+  String get verifyEmailResend => 'Send a new link';
+
+  @override
+  String get verifyEmailResent =>
+      'If the email didn\'t arrive, a new link is on its way. Check your spam folder too.';
+
+  @override
+  String get verifyEmailResendFailed =>
+      'Couldn\'t send that. Check your connection and try again.';
+
+  @override
   String get phoneSectionTitle => 'Text-message codes';
 
   @override
@@ -4648,6 +4721,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get smsErrUseAuthenticator =>
       'Use the code from your authenticator app to sign in.';
+
+  @override
+  String get socialContextBeforeLabel => 'Earlier messages';
+
+  @override
+  String get socialContextFlaggedLabel => 'Flagged message';
+
+  @override
+  String get socialContextAfterLabel => 'Later messages';
+
+  @override
+  String get socialContextDirectionInbound => 'Received';
+
+  @override
+  String get socialContextDirectionOutbound => 'Sent';
 
   @override
   String get chatNameUncertainTitle => 'Chat name not certain';

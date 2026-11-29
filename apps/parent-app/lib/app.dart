@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'features/auth/verify_email_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/children/child_detail_screen.dart';
@@ -43,12 +44,14 @@ import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
 
-const _setupRoutes = {'/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
+  // #1305 item 12: a new parent confirms their email before anything else (ADR-0051).
+  GoRoute(path: '/verify-email', builder: (_, __) => const VerifyEmailScreen()),
   GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
   GoRoute(path: '/sign-in', builder: (_, __) => const LoginScreen(onboarding: true)),
   GoRoute(path: '/create-account', builder: (_, __) => const CreateAccountScreen(onboarding: true)),
@@ -172,6 +175,13 @@ final router = GoRouter(
     // flashes the wrong step.
     if (!onboarding.loaded || auth.restoring) {
       return location == '/starting' ? null : '/starting';
+    }
+
+    // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
+    // confirm step. The server holds back child data and pairing anyway; this keeps the app from showing an
+    // empty family. An older server sends neither flag, so this never fires against it.
+    if (auth.isAuthenticated && (auth.parent?.needsEmailVerification ?? false)) {
+      return location == '/verify-email' ? null : '/verify-email';
     }
 
     if (onboarding.complete) {
