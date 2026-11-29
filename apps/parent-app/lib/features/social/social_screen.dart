@@ -730,6 +730,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     sourceLabel: socialAppLabel(e.app, l10n),
                     timestamp: e.createdAt,
                     eventId: e.id,
+                    flaggedDirection: e.flaggedDirection,
                     contextBefore: e.contextBefore,
                     contextAfter: e.contextAfter,
                   ),
