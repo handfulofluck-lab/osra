@@ -1,0 +1,339 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { PrismaClient } from "@prisma/client";
+import { prisma } from "../db.js";
+import { checkActiveConsent } from "./consent.js";
+import { currentConsents } from "./parentConsent.js";
+import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
+
+/**
+ * #1305 item 8 / ADR-0050: consented real-user parent feedback stored with its encrypted message for
+ * monthly model-training batches.
+ *
+ * Hard invariants:
+ * 1. A sample is stored and exported ONLY when the voting parent currently holds `ai_improvement`
+ *    consent (`ParentConsentEvent`), the child has an active `ConsentRecord`, and the child is NOT
+ *    US under-13 (conservative year-only COPPA bound: `year - birthYear <= 13`).
+ * 2. Message text is encrypted at rest via `encryptSnippet(...)` (never plaintext in Postgres, Redis
+ *    or logs).
+ * 3. Vote withdrawal (`DELETE /v1/social/events/:id/feedback`), `ai_improvement` consent withdrawal
+ *    (`PUT /v1/me/consents/ai_improvement`), child erasure, parent erasure, and family erasure all
+ *    delete the corresponding `TrainingFeedbackSample` rows.
+ * 4. Changing a vote resets `exportedBatchId` to `null` so the updated verdict enters the next batch.
+ */
+
+export const TRAINING_CONSENT_PURPOSE = "ai_improvement";
+export const TRAINING_BATCH_MIN_VOTES_DEFAULT = 2000;
+export const US_COPPA_MIN_AGE = 13;
+
+export type TrainingIneligibilityReason =
+  | "ai_consent_not_granted"
+  | "child_consent_inactive"
+  | "us_under_13_excluded"
+  | "empty_message";
+
+export type TrainingEligibilityResult =
+  | { eligible: true; consentTextVersion: string; text: string }
+  | { eligible: false; reason: TrainingIneligibilityReason };
+
+/**
+ * Conservative COPPA guard: because OSRA stores only `Child.birthYear` (no birth month/day), any US
+ * child with `year - birthYear <= 13` could still be under 13 and is therefore excluded from training.
+ * Missing or invalid `birthYear` fails closed for US families.
+ */
+export function isUsUnderThirteen(
+  jurisdictionOrRegion: string | null | undefined,
+  birthYear: number | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const normalized = jurisdictionOrRegion?.trim().toUpperCase();
+  if (normalized !== "US") return false;
+  if (typeof birthYear !== "number" || !Number.isInteger(birthYear) || birthYear <= 0) return true;
+  return now.getUTCFullYear() - birthYear <= US_COPPA_MIN_AGE;
+}
+
+export interface TrainingEligibilityInput {
+  aiConsentGranted: boolean;
+  aiConsentTextVersion: string | null;
+  childConsentActive: boolean;
+  childJurisdiction: string | null | undefined;
+  familyRegion: string | null | undefined;
+  childBirthYear: number | null | undefined;
+  messageText: string;
+  now?: Date;
+}
+
+/** Pure, unit-tested gate shared by vote capture and monthly batch export. */
+export function evaluateTrainingEligibility(input: TrainingEligibilityInput): TrainingEligibilityResult {
+  if (!input.aiConsentGranted || !input.aiConsentTextVersion?.trim()) {
+    return { eligible: false, reason: "ai_consent_not_granted" };
+  }
+  if (!input.childConsentActive) {
+    return { eligible: false, reason: "child_consent_inactive" };
+  }
+  const now = input.now ?? new Date();
+  if (
+    isUsUnderThirteen(input.childJurisdiction, input.childBirthYear, now) ||
+    isUsUnderThirteen(input.familyRegion, input.childBirthYear, now)
+  ) {
+    return { eligible: false, reason: "us_under_13_excluded" };
+  }
+  const trimmed = input.messageText.trim();
+  if (trimmed.length === 0) {
+    return { eligible: false, reason: "empty_message" };
+  }
+  return { eligible: true, consentTextVersion: input.aiConsentTextVersion.trim(), text: trimmed };
+}
+
+export interface SyncTrainingFeedbackInput {
+  socialEventId: string;
+  parentId: string;
+  childId: string;
+  familyId: string;
+  verdict: "concerning" | "not_concerning";
+  previewCipher: string;
+  app: string;
+  concernTypes: string[];
+  modelVersion: string | null;
+  lang: string | null;
+  topCategory: string | null;
+  topScore: number | null;
+  cutoff: number | null;
+  path: string | null;
+  severity: string | null;
+  childBirthYear?: number | null;
+  familyRegion?: string | null;
+  now?: Date;
+}
+
+export type SyncTrainingFeedbackOutcome =
+  | { stored: true; id: string }
+  | { stored: false; reason: TrainingIneligibilityReason };
+
+type TrainingDbClient = Pick<
+  PrismaClient,
+  "parentConsentEvent" | "consentRecord" | "child" | "family" | "trainingFeedbackSample"
+>;
+
+/**
+ * Sync a parent's current vote with `TrainingFeedbackSample`.
+ *
+ * Safe to invoke on every vote write: if the parent has not granted `ai_improvement`, if child
+ * consent is inactive, or if the child is US under-13, no sample is stored (and any stale sample
+ * for `(socialEventId, parentId)` is removed).
+ */
+export async function syncTrainingFeedbackSample(
+  input: SyncTrainingFeedbackInput,
+  client: TrainingDbClient = prisma,
+): Promise<SyncTrainingFeedbackOutcome> {
+  const now = input.now ?? new Date();
+  const consents = await readCurrentConsents(input.parentId, client);
+  const aiConsent = consents[TRAINING_CONSENT_PURPOSE];
+  if (!aiConsent?.granted) {
+    await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, client);
+    return { stored: false, reason: "ai_consent_not_granted" };
+  }
+
+  let childBirthYear = input.childBirthYear;
+  let familyRegion = input.familyRegion;
+  if (childBirthYear === undefined) {
+    const child = await client.child.findUnique?.({
+      where: { id: input.childId },
+      select: { birthYear: true, familyId: true },
+    });
+    childBirthYear = child?.birthYear ?? null;
+  }
+  if (familyRegion === undefined) {
+    const family = await client.family.findUnique?.({
+      where: { id: input.familyId },
+      select: { region: true },
+    });
+    familyRegion = family?.region ?? null;
+  }
+
+  const activeConsent = await checkActiveConsent(
+    input.childId,
+    familyRegion ?? undefined,
+    client as unknown as Pick<PrismaClient, "consentRecord">,
+  );
+  const plainText = safeDecrypt(input.previewCipher);
+  const decision = evaluateTrainingEligibility({
+    aiConsentGranted: aiConsent.granted,
+    aiConsentTextVersion: aiConsent.textVersion,
+    childConsentActive: activeConsent.active,
+    childJurisdiction: activeConsent.jurisdiction ?? activeConsent.consent?.jurisdiction ?? null,
+    familyRegion: familyRegion ?? null,
+    childBirthYear: childBirthYear ?? null,
+    messageText: plainText,
+    now,
+  });
+
+  if (!decision.eligible) {
+    await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, client);
+    return { stored: false, reason: decision.reason };
+  }
+
+  const messageCipher = encryptSnippet(decision.text);
+  const id = randomUUID();
+  const row = await client.trainingFeedbackSample.upsert({
+    where: {
+      socialEventId_parentId: { socialEventId: input.socialEventId, parentId: input.parentId },
+    },
+    create: {
+      id,
+      socialEventId: input.socialEventId,
+      parentId: input.parentId,
+      childId: input.childId,
+      familyId: input.familyId,
+      verdict: input.verdict,
+      messageCipher,
+      app: input.app,
+      concernTypes: input.concernTypes,
+      modelVersion: input.modelVersion,
+      lang: input.lang,
+      topCategory: input.topCategory,
+      topScore: input.topScore,
+      cutoff: input.cutoff,
+      path: input.path,
+      severity: input.severity,
+      consentTextVersion: decision.consentTextVersion,
+      createdAt: now,
+      updatedAt: now,
+      exportedBatchId: null,
+    },
+    update: {
+      verdict: input.verdict,
+      messageCipher,
+      consentTextVersion: decision.consentTextVersion,
+      updatedAt: now,
+      // A revised verdict becomes a new unexported vote for the next training batch.
+      exportedBatchId: null,
+    },
+  });
+  return { stored: true, id: row?.id ?? id };
+}
+
+/** Remove the real-user training sample when a parent withdraws their vote. */
+export async function deleteTrainingFeedbackForVote(
+  socialEventId: string,
+  parentId: string,
+  client: Pick<PrismaClient, "trainingFeedbackSample"> = prisma,
+): Promise<number> {
+  const res = await client.trainingFeedbackSample.deleteMany?.({
+    where: { socialEventId, parentId },
+  });
+  return res?.count ?? 0;
+}
+
+/** Purge all stored training samples for a parent when they withdraw `ai_improvement` consent. */
+export async function purgeTrainingFeedbackForParent(
+  parentId: string,
+  client: Pick<PrismaClient, "trainingFeedbackSample"> = prisma,
+): Promise<number> {
+  const res = await client.trainingFeedbackSample.deleteMany?.({
+    where: { parentId },
+  });
+  return res?.count ?? 0;
+}
+
+export interface TrainingFeedbackRecord {
+  id: string;
+  text: string;
+  label: "concerning" | "not_concerning";
+  top_category: string | null;
+  concern_types: string[];
+  lang: string | null;
+  app: string;
+  model_version: string | null;
+  top_score: number | null;
+  cutoff: number | null;
+  path: string | null;
+  severity: string | null;
+  provenance: {
+    kind: "real_user_feedback";
+    batch_month: string;
+    consent_text_version: string;
+  };
+}
+
+export interface TrainingFeedbackSampleRow {
+  id: string;
+  socialEventId: string;
+  parentId: string;
+  childId: string;
+  familyId: string;
+  verdict: string;
+  messageCipher: string;
+  app: string;
+  concernTypes: string[];
+  modelVersion: string | null;
+  lang: string | null;
+  topCategory: string | null;
+  topScore: number | null;
+  cutoff: number | null;
+  path: string | null;
+  severity: string | null;
+  consentTextVersion: string;
+}
+
+/**
+ * Build a de-identified JSONL record for model training. Deliberately omits every family, parent,
+ * child, event, contact, and display-name identifier; hashes `sample.id` into an opaque sample id.
+ */
+export function buildTrainingFeedbackRecord(
+  sample: TrainingFeedbackSampleRow,
+  batchMonth: string,
+): TrainingFeedbackRecord | null {
+  if (sample.verdict !== "concerning" && sample.verdict !== "not_concerning") return null;
+  const text = safeDecrypt(sample.messageCipher).trim();
+  if (!text) return null;
+  const opaqueId = createHash("sha256").update(`osra-feedback:${sample.id}`).digest("hex").slice(0, 32);
+  return {
+    id: opaqueId,
+    text,
+    label: sample.verdict,
+    top_category: sample.topCategory,
+    concern_types: sample.concernTypes ?? [],
+    lang: sample.lang,
+    app: sample.app,
+    model_version: sample.modelVersion,
+    top_score: sample.topScore,
+    cutoff: sample.cutoff,
+    path: sample.path,
+    severity: sample.severity,
+    provenance: {
+      kind: "real_user_feedback",
+      batch_month: batchMonth,
+      consent_text_version: sample.consentTextVersion,
+    },
+  };
+}
+
+function safeDecrypt(cipher: string | null | undefined): string {
+  if (!cipher) return "";
+  try {
+    return decryptSnippet(cipher);
+  } catch {
+    return "";
+  }
+}
+
+async function readCurrentConsents(
+  parentId: string,
+  client: Pick<PrismaClient, "parentConsentEvent">,
+): Promise<Record<string, { granted: boolean; at: Date; textVersion: string }>> {
+  if (client === prisma) {
+    return (await currentConsents(parentId)) ?? {};
+  }
+  const rows =
+    (await client.parentConsentEvent.findMany?.({
+      where: { parentId },
+      orderBy: { createdAt: "desc" },
+      select: { purpose: true, action: true, textVersion: true, createdAt: true },
+    })) ?? [];
+  const out: Record<string, { granted: boolean; at: Date; textVersion: string }> = {};
+  for (const row of rows) {
+    if (out[row.purpose]) continue;
+    out[row.purpose] = { granted: row.action === "granted", at: row.createdAt, textVersion: row.textVersion };
+  }
+  return out;
+}

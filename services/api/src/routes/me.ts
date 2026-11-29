@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { requireParent } from "../middleware/requireFamily.js";
 import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessions.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
+import { TRAINING_CONSENT_PURPOSE, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { consentCopyFor } from "../lib/consentCopy.js";
 import {
@@ -133,6 +134,9 @@ export async function meRoutes(app: FastifyInstance) {
     if (!write.ok) return reply.code(400).send({ error: write.reason });
     const clientVersion = (req as unknown as { client?: { version?: string } }).client?.version ?? null;
     const { recorded } = await recordConsent(user.sub, { purpose, ...parsed.data }, write.fields, write.action, SETTINGS_SURFACE, clientVersion);
+    if (purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn") {
+      await purgeTrainingFeedbackForParent(user.sub);
+    }
     // 201 when a row was appended; 200 when the newest row already said exactly this (Ahmed's N1).
     return reply
       .code(recorded ? 201 : 200)
