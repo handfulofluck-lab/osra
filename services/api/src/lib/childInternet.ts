@@ -54,7 +54,9 @@ export async function requestChildInternet(childId: string, paused: boolean, byN
       update: operation,
     });
     return rows;
-  });
+  // Prisma's default 2 s wait for a connection failed ~15% of pause/resume calls under load (29 Nov 2026
+  // load test); a parent's pause is worth waiting a little longer for. A miss still ends as a retryable 503.
+  }, { maxWait: 5000, timeout: 10000 });
   if (commands === null) return false;
   for (const row of commands) void wakeForDeviceCommand(toMessage(row)).catch(() => undefined);
   return true;

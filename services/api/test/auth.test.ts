@@ -910,8 +910,9 @@ describe("auth routes", () => {
     const app = await buildApp(async (a) => {
       a.get("/boom", async () => {
         throw new Prisma.PrismaClientKnownRequestError(
-          "\nInvalid `prisma.parent.update()` invocation:\n\nCan't reach database server",
-          { code: "P1001", clientVersion: "5.14.0" },
+          "\nInvalid `prisma.parent.update()` invocation:\n\nUnique constraint failed on the fields: (`email`)",
+          // P2002, not a connection code: P1001/P2028 are transient and answer 503 (error-handler-transient-db.test.ts).
+          { code: "P2002", clientVersion: "5.14.0" },
         );
       });
     }, "/v1/test");

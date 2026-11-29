@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import Fastify from "fastify";
+import { Prisma } from "@prisma/client";
+import { isTransientDbError, registerErrorHandler } from "../src/lib/errorHandler.js";
+
+// 29 Nov 2026 load test: P2028 on pause/resume came back as 400, so clients never retried.
+async function replyFor(err: Error) {
+  const app = Fastify();
+  registerErrorHandler(app);
+  app.get("/x", async () => { throw err; });
+  const res = await app.inject({ method: "GET", url: "/x" });
+  await app.close();
+  return { status: res.statusCode, body: res.json() };
+}
+const known = (code: string) =>
+  new Prisma.PrismaClientKnownRequestError(`prisma error ${code}`, { code, clientVersion: "test" });
+
+describe("transient database errors answer 503 so clients retry", () => {
+  for (const code of ["P2028", "P2024", "P1001", "P1002", "P1008", "P1017"]) {
+    it(`${code} -> 503 temporarily_unavailable`, async () => {
+      expect(await replyFor(known(code))).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
+    });
+  }
+
+  it("an initialization error (database unreachable at connect) -> 503", async () => {
+    const err = new Prisma.PrismaClientInitializationError("Can't reach database server", "test");
+    expect(await replyFor(err)).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
+  });
+
+  it("a real input error stays 400 invalid_input", async () => {
+    expect(await replyFor(known("P2002"))).toEqual({ status: 400, body: { error: "invalid_input" } });
+  });
+
+  it("isTransientDbError ignores unrelated errors", () => {
+    expect(isTransientDbError(new Error("boom"))).toBe(false);
+    expect(isTransientDbError(null)).toBe(false);
+  });
+});
