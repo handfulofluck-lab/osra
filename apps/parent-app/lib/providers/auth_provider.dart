@@ -24,6 +24,9 @@ final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
 /// (the 2026-10-23 setup run, where the password was under the server's 12 characters).
 const kValidationFailedPrefix = 'validation_failed:';
 
+/// #1305 item 12: registration was accepted but the details typed cannot sign in (the address is taken).
+const String kRegisterCheckInbox = 'register_check_inbox';
+
 /// Immutable authentication state for the signed-in parent.
 @immutable
 class AuthState {
@@ -157,19 +160,50 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String region,
     required String consentTextVersion,
     required String consentLocale,
-  }) =>
-      _authenticate(() => _api.raw.post('/v1/auth/register', data: {
-            'email': email,
-            'password': password,
-            'displayName': displayName,
-            'familyName': familyName,
-            'region': region,
-            'consents': {
-              'termsPrivacy': true,
-              'textVersion': consentTextVersion,
-              'locale': consentLocale,
-            },
-          }));
+  }) async {
+    var accepted = false;
+    await _authenticate(() async {
+      final res = await _api.raw.post('/v1/auth/register', data: {
+        'email': email,
+        'password': password,
+        'displayName': displayName,
+        'familyName': familyName,
+        'region': region,
+        'consents': {
+          'termsPrivacy': true,
+          'textVersion': consentTextVersion,
+          'locale': consentLocale,
+        },
+      });
+      final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
+      if (data['token'] is String) return res; // an older server still signs in on registration
+      // #1305 item 12 (ADR-0051): registration answers 202 with no session, the same for a new and a taken
+      // address. Sign in with the details just typed; the banner then asks for the emailed link.
+      accepted = data['accepted'] == true;
+      return _api.raw.post('/v1/auth/login', data: {'email': email, 'password': password});
+    });
+    // The address belongs to someone else (or the password does not match theirs): the server has emailed
+    // that inbox, and the screen must not say which case it was.
+    if (accepted && state.error == 'invalid_credentials') {
+      _setState(const AuthState(error: kRegisterCheckInbox));
+    }
+  }
+
+  /// #1305 item 12: asks the server for a fresh verification link. The server answers the same whether or not
+  /// one was sent (cooldown, cap, already verified), so this only reports whether the request went through.
+  Future<bool> resendEmailVerification() async {
+    try {
+      await _api.raw.post('/v1/me/email-verification/resend');
+      return true;
+    } on DioException catch (e) {
+      logParentError(e);
+      return false;
+    }
+  }
+
+  /// Re-reads /v1/family/me so a parent who just tapped the emailed link sees the banner go and the family
+  /// come back, without signing out.
+  Future<void> refreshVerification() => bootstrap();
 
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.
   Future<void> _authenticate(Future<Response<dynamic>> Function() call) async {
