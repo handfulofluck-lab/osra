@@ -690,6 +690,53 @@ void main() {
           findsOneWidget);
     });
 
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      for (final dark in const [false, true]) {
+        for (final narrow in const [false, true]) {
+          final name =
+              'social-search-${locale.languageCode}-${dark ? 'dark' : 'light'}-${narrow ? '320-200' : '390'}';
+          testWidgets('#1305 item 4 frame: $name', (tester) async {
+            tester.view.physicalSize = Size(narrow ? 320 : 390, 1400);
+            tester.view.devicePixelRatio = 1.0;
+            tester.platformDispatcher.textScaleFactorTestValue = narrow ? 2 : 1;
+            addTearDown(() {
+              tester.view.resetPhysicalSize();
+              tester.view.resetDevicePixelRatio();
+              tester.platformDispatcher.clearTextScaleFactorTestValue();
+            });
+            Map<String, dynamic> search(String id, String query, String severity,
+                    List<String> types, int minutesAgo) =>
+                {
+                  ...concernJson(
+                      id: id,
+                      app: 'search:youtube',
+                      contact: 'youtube',
+                      severity: severity,
+                      concernTypes: types,
+                      at: testNow.subtract(Duration(minutes: minutesAgo))),
+                  'preview': query,
+                };
+            final api = FakeApiClient(socialRoutes(concerns: [
+              search('se-s3', 'how to buy a vape without id', 'warning',
+                  const ['substance_use'], 2),
+              search('se-s2', 'minecraft tips', 'info', const [], 5),
+              search('se-s1', 'football skills', 'info', const [], 8),
+            ]));
+            await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api,
+                locale: locale, frameBoundary: true, dark: dark);
+            await flushFakeHttp(tester);
+            final row = locale.languageCode == 'ar'
+                ? 'بحث عن: «football skills»'
+                : 'Searched: “football skills”';
+            await reveal(tester, find.text(row));
+            expect(find.text(row), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await maybeCaptureFrame(tester, '$name.png');
+          });
+        }
+      }
+    }
+
     test('socialSearchEngine reads only search rows', () {
       expect(socialSearchEngine('search:youtube'), 'youtube');
       expect(socialSearchEngine('youtube'), isNull);
