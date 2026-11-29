@@ -555,9 +555,12 @@ void main() {
       final api = pausedApi(startPaused: false);
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
-      await tester.ensureVisible(find.text('Pause internet'));
+      // #1305 item 2: "Pause internet" also labels the per-device control now, so the
+      // child-wide button is addressed by its key.
+      final childWide = find.byKey(const ValueKey('deviceAction-internet-dev-1'));
+      await tester.ensureVisible(childWide);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pause internet'));
+      await tester.tap(childWide);
       await flushFakeHttp(tester);
 
       expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));

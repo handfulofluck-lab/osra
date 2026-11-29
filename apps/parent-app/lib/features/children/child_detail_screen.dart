@@ -404,11 +404,50 @@ class DevicePauseControlState {
 /// and only the newest pause/resume command overall decides [DevicePauseControlState.waiting]
 /// (so an old unconfirmed row never blocks the button after a newer acked row, #969 F1).
 DevicePauseControlState resolveDevicePauseControlState(
+        List<DeviceCommand> history) =>
+    _resolveToggleControlState(history, 'pause', 'resume');
+
+/// `#1305` work item 2: one handset's internet pause state, read from the same durable queue,
+/// so a second device's internet can be paused without reaching this one.
+@immutable
+class DeviceInternetControlState {
+  /// True only when the newest acknowledged internet command on this handset is `pause_internet`.
+  final bool paused;
+
+  /// True when the newest internet command overall is `pending` or `delivered`.
+  final bool waiting;
+
+  /// The waiting command (`'pause_internet'` or `'resume_internet'`) when [waiting] is true.
+  final String? pendingCommand;
+
+  const DeviceInternetControlState({
+    required this.paused,
+    required this.waiting,
+    this.pendingCommand,
+  });
+
+  /// The action this handset's control sends next.
+  String get activeCommand => paused ? 'resume_internet' : 'pause_internet';
+}
+
+DeviceInternetControlState resolveDeviceInternetControlState(
     List<DeviceCommand> history) {
+  final state =
+      _resolveToggleControlState(history, 'pause_internet', 'resume_internet');
+  return DeviceInternetControlState(
+    paused: state.confirmedPaused,
+    waiting: state.waiting,
+    pendingCommand: state.pendingCommand,
+  );
+}
+
+/// The shared rule behind both per-device two-command toggles.
+DevicePauseControlState _resolveToggleControlState(
+    List<DeviceCommand> history, String onCommand, String offCommand) {
   DeviceCommand? newest;
   DeviceCommand? newestAcked;
   for (final c in history) {
-    if (c.type != 'pause' && c.type != 'resume') continue;
+    if (c.type != onCommand && c.type != offCommand) continue;
     final after = newest?.createdAt;
     if (newest == null ||
         after == null ||
@@ -424,7 +463,7 @@ DevicePauseControlState resolveDevicePauseControlState(
       }
     }
   }
-  final confirmedPaused = newestAcked?.type == 'pause';
+  final confirmedPaused = newestAcked?.type == onCommand;
   final waiting = newest != null &&
       (newest.status == 'pending' || newest.status == 'delivered');
   return DevicePauseControlState(
@@ -529,8 +568,10 @@ class _DeviceActionsSection extends ConsumerWidget {
         ref.watch(deviceCommandHistoryProvider(device.id)).valueOrNull ??
             const <DeviceCommand>[];
     final pauseState = resolveDevicePauseControlState(history);
+    final internetState = resolveDeviceInternetControlState(history);
 
     final pauseWidget = _buildPauseControl(context, pauseState);
+    final internetWidget = _buildInternetControl(context, internetState);
     final historyButton = _deviceTonalButton(
       key: ValueKey('deviceAction-history-${device.id}'),
       onPressed: onOpenHistory,
@@ -563,6 +604,8 @@ class _DeviceActionsSection extends ConsumerWidget {
         icon: Icons.lock_open,
         label: l10n.unlock,
       ),
+      // #1305 item 2: this handset's own internet, beside the child-wide control below.
+      internetWidget,
       if (!pauseState.waiting) ...[
         pauseWidget,
         historyButton,
@@ -609,6 +652,34 @@ class _DeviceActionsSection extends ConsumerWidget {
     if (!state.waiting) return button;
     return Tooltip(
       key: ValueKey('controlPending-${state.pendingCommand}'),
+      message: l10n.statusPending,
+      child: button,
+    );
+  }
+
+  /// #1305 item 2: pauses or resumes the internet on this handset only, with the same
+  /// server-confirmed rule as the device pause: the label flips only on an `acked` command,
+  /// and a queued one says so instead of looking idle.
+  Widget _buildInternetControl(
+      BuildContext context, DeviceInternetControlState state) {
+    final l10n = context.l10n;
+    final command = state.activeCommand;
+    final label = state.waiting
+        ? (state.pendingCommand == 'resume_internet'
+            ? l10n.commandResumingDevice
+            : l10n.commandPausingDevice)
+        : (state.paused
+            ? l10n.commandResumeInternet
+            : l10n.commandPauseInternet);
+    final button = _deviceTonalButton(
+      key: ValueKey('deviceAction-$command-${device.id}'),
+      onPressed: state.waiting ? null : () => onSend(command),
+      icon: state.paused ? Icons.wifi : Icons.wifi_off,
+      label: label,
+    );
+    if (!state.waiting) return button;
+    return Tooltip(
+      key: ValueKey('internetControlPending-${state.pendingCommand}'),
       message: l10n.statusPending,
       child: button,
     );

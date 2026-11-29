@@ -84,7 +84,14 @@ void main() {
 
     expect(find.text('Pause device'), findsOneWidget, reason: 'the per-handset pause names its scope');
     expect(find.text('Resume device'), findsNothing, reason: 'U59: never show both Pause and Resume at once');
-    expect(find.text('Pause internet'), findsOneWidget, reason: 'the child-wide pause names its scope');
+    // #1305 item 2: the same wording now names two controls with different scope, so the
+    // child-wide one is pinned by its key instead of by a text that is no longer unique.
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('deviceAction-internet-dev-1')),
+            matching: find.text('Pause internet')),
+        findsOneWidget,
+        reason: 'the child-wide pause names its scope');
     expect(find.text('Pause net'), findsNothing, reason: 'the ambiguous label is gone');
     expect(find.text('Resume net'), findsNothing);
   });
