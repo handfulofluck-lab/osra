@@ -182,6 +182,50 @@ function canRecipientSeeLocation(parent: Pick<SosRecipientParent, "role" | "perm
   return parent.role !== "guardian" || parent.permissions.includes("location");
 }
 
+const SMS_IDEMPOTENCY_TTL_SECONDS = 24 * 3600;
+const FALLBACK_MAX_ENTRIES = 1000;
+
+/**
+ * In-process bounded fallback when Redis is transiently unavailable:
+ * - Preserves per-replica hourly SMS spend cap (`SOS_SMS_HOURLY_CAP_PER_FAMILY`) so a Redis outage
+ *   can never open unbounded SMS pumping.
+ * - Preserves per-replica single-shot `(alertId, parentId)` SMS deduplication so retries do not
+ *   re-bill the same alert.
+ * - Reminder sweeps (`jobs/sosReminder.ts`) fail closed when Redis is unavailable so multiple
+ *   replicas never amplify reminder pushes during a Redis outage.
+ * - When `SmsSender` returns `temporarily_failed` (or throws), the SOS alert row, push, and email
+ *   are already dispatched; SMS is single-shot (no automatic retry loop), and `outcome.smsAccepted`
+ *   stays 0 while `outcome.smsTemporarilyFailed` increments so dispatched SOS vs provider-accepted
+ *   SMS are always distinguishable.
+ */
+const fallbackHourlyBuckets = new Map<string, { windowStartMs: number; count: number }>();
+const fallbackSmsSentKeys = new Set<string>();
+
+export function resetSosDeliveryFallbackState(): void {
+  fallbackHourlyBuckets.clear();
+  fallbackSmsSentKeys.clear();
+}
+
+function consumeFallbackSmsBudget(familyId: string, cap: number, nowMs: number = Date.now()): boolean {
+  const windowMs = SMS_CAP_WINDOW_SECONDS * 1000;
+  const existing = fallbackHourlyBuckets.get(familyId);
+  if (!existing || nowMs - existing.windowStartMs >= windowMs) {
+    if (fallbackHourlyBuckets.size >= FALLBACK_MAX_ENTRIES) fallbackHourlyBuckets.clear();
+    fallbackHourlyBuckets.set(familyId, { windowStartMs: nowMs, count: 1 });
+    return 1 <= cap;
+  }
+  existing.count += 1;
+  return existing.count <= cap;
+}
+
+function claimFallbackSmsIdempotency(alertId: string, parentId: string): boolean {
+  const key = `${alertId}:${parentId}`;
+  if (fallbackSmsSentKeys.has(key)) return false;
+  if (fallbackSmsSentKeys.size >= FALLBACK_MAX_ENTRIES) fallbackSmsSentKeys.clear();
+  fallbackSmsSentKeys.add(key);
+  return true;
+}
+
 async function consumeSosSmsBudget(familyId: string, env: NodeJS.ProcessEnv): Promise<boolean> {
   const cap = sosSmsHourlyCap(env);
   try {
@@ -193,12 +237,9 @@ async function consumeSosSmsBudget(familyId: string, env: NodeJS.ProcessEnv): Pr
     }
     return count <= cap;
   } catch {
-    // Fail open for child-safety SOS when Redis is transiently unavailable; per-alert idempotency still applies.
-    return true;
+    return consumeFallbackSmsBudget(familyId, cap);
   }
 }
-
-const SMS_IDEMPOTENCY_TTL_SECONDS = 24 * 3600;
 
 async function claimSosSmsIdempotency(alertId: string, parentId: string): Promise<boolean> {
   try {
@@ -211,9 +252,46 @@ async function claimSosSmsIdempotency(alertId: string, parentId: string): Promis
     );
     return res === "OK";
   } catch {
-    // Fail open for child-safety SOS when Redis is transiently unavailable.
-    return true;
+    return claimFallbackSmsIdempotency(alertId, parentId);
   }
+}
+
+/**
+ * Canonical monotonic Parent-client receiver contract for SOS realtime events (#1305 Item 10).
+ *
+ * Because an in-flight `sos_reminder` frame can cross on the wire with a parent's dismissal
+ * (`sos_dismissed`), every `alertId` in `dismissedAlertIds` is terminal: once dismissed (locally or
+ * via `sos_dismissed`), a delayed `sos_reminder` for the same `alertId` MUST NOT reopen the modal,
+ * while a distinct new SOS `alertId` opens normally.
+ */
+export interface SosClientModalState {
+  activeAlertIds: Set<string>;
+  dismissedAlertIds: Set<string>;
+}
+
+export type SosRealtimeEvent =
+  | { type: "sos_reminder"; payload: { alertId: string; childId: string; seq: number; sosDeliveryId: string } }
+  | { type: "sos_dismissed"; payload: { alertId: string } };
+
+export function createSosClientModalState(): SosClientModalState {
+  return { activeAlertIds: new Set(), dismissedAlertIds: new Set() };
+}
+
+export function applySosRealtimeEvent(
+  state: SosClientModalState,
+  event: SosRealtimeEvent,
+): SosClientModalState {
+  const active = new Set(state.activeAlertIds);
+  const dismissed = new Set(state.dismissedAlertIds);
+  if (event.type === "sos_dismissed") {
+    active.delete(event.payload.alertId);
+    dismissed.add(event.payload.alertId);
+    return { activeAlertIds: active, dismissedAlertIds: dismissed };
+  }
+  if (!dismissed.has(event.payload.alertId)) {
+    active.add(event.payload.alertId);
+  }
+  return { activeAlertIds: active, dismissedAlertIds: dismissed };
 }
 
 /**

@@ -12,11 +12,19 @@ import { nextSosReminderMetadata, readSosDeliveryMetadata } from "../lib/sosDeli
  * `heldDuringSetup: false`) on a bounded cadence until any parent acknowledges/dismisses the alert
  * (`POST /v1/alerts/:id/ack`) or the active SOS window / attempt cap expires.
  *
- * Multi-replica safety:
+ * Multi-replica safety & outage behavior:
  * - Atomic Redis NX claim `jobs:sos-reminder:<alertId>:<nextSeq>` guarantees at most one push per
- *   reminder step across Fargate replicas.
- * - Conditional DB update `updateMany({ where: { id, acknowledged: false } })` ensures a concurrent
- *   parent dismissal stops the reminder before any push is emitted.
+ *   reminder step across Fargate replicas. When Redis is unavailable, `redis.set(... "NX")` rejects
+ *   and is caught to `null`, so reminders **fail closed** (no sweep push is sent while Redis is down,
+ *   preventing multi-replica push storms; the initial SOS push and email already ran on alert creation).
+ * - Conditional DB update `updateMany({ where: { id, acknowledged: false } })` plus a pre-push ack
+ *   re-check prevents dispatching after a prior dismissal. If a dismissal still races an already
+ *   in-flight `sos_reminder` frame, Parent clients enforce the terminal dismissal rule
+ *   (`applySosRealtimeEvent` in `lib/sosDelivery.ts`): once `alertId` is dismissed, a delayed
+ *   reminder for the same `alertId` never reopens the pop-up.
+ * - `sos_reminder` publishes only minimal typed identifiers `{ alertId, childId, seq, sosDeliveryId }`
+ *   (never the full alert row or coordinates) and is gated by `EVENT_PERMISSION.sos_reminder = "alerts"`
+ *   in `realtime/gateway.ts` (osra-security#99).
  * - Each reminder mints a fresh opaque v4 UUID `sosDeliveryId` (never `alert.id`), so APNs/FCM
  *   deliver a fresh Time-Sensitive (or Critical once enabled) alert without leaking PII (#410).
  *
@@ -131,11 +139,24 @@ export async function runSosReminderSweep(
       metadata: nextMetadata,
     };
 
+    // Minimal typed payload (osra-security#99): never publish full alert rows or coordinates on
+    // `sos_reminder`; clients fetch authoritative alert details over authenticated HTTP if needed.
     await publishFamilyEvent(familyId, {
       type: "sos_reminder",
-      payload: updatedAlert,
+      payload: {
+        alertId: row.id,
+        childId: row.childId,
+        seq: nextSeq,
+        sosDeliveryId: String(nextMetadata.sosDeliveryId),
+      },
       ts: nowIso,
     }).catch(() => undefined);
+
+    // Narrow the in-flight window if a parent dismissed while the realtime publish was running.
+    const latest = await Promise.resolve(
+      prisma.alert.findUnique({ where: { id: row.id }, select: { acknowledged: true } }),
+    ).catch(() => null);
+    if (latest?.acknowledged === true) continue;
 
     await notifyParentsOfAlert(familyId, updatedAlert, childInfo?.displayName ?? undefined, {
       bypassPrefs: true,

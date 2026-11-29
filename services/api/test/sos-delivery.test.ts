@@ -60,11 +60,14 @@ import {
   type SmsSender,
 } from "../src/lib/sms/index.js";
 import {
+  applySosRealtimeEvent,
   buildSosSmsBody,
+  createSosClientModalState,
   dispatchSosOutOfBandChannels,
   initialSosMetadata,
   nextSosReminderMetadata,
   readSosDeliveryMetadata,
+  resetSosDeliveryFallbackState,
   setSosPhoneResolver,
 } from "../src/lib/sosDelivery.js";
 import { raiseAlertOnce } from "../src/lib/alerts.js";
@@ -107,11 +110,25 @@ const VALID_UUID_2 = "22222222-2222-4222-8222-222222222222";
 describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder until dismissed", () => {
   beforeEach(() => {
     resetPrismaMock();
+    resetSosDeliveryFallbackState();
     fakeRedisStore.clear();
-    fakeRedis.get.mockClear();
-    fakeRedis.set.mockClear();
-    fakeRedis.incr.mockClear();
-    fakeRedis.expire.mockClear();
+    fakeRedis.get.mockReset();
+    fakeRedis.set.mockReset();
+    fakeRedis.incr.mockReset();
+    fakeRedis.expire.mockReset();
+    fakeRedis.get.mockImplementation(async (key: string) => fakeRedisStore.get(key) ?? null);
+    fakeRedis.set.mockImplementation(async (key: string, value: string, ...args: unknown[]) => {
+      const hasNx = args.includes("NX");
+      if (hasNx && fakeRedisStore.has(key)) return null;
+      fakeRedisStore.set(key, value);
+      return "OK";
+    });
+    fakeRedis.incr.mockImplementation(async (key: string) => {
+      const next = Number(fakeRedisStore.get(key) ?? "0") + 1;
+      fakeRedisStore.set(key, String(next));
+      return next;
+    });
+    fakeRedis.expire.mockImplementation(async (_key: string, _ttl: number) => 1);
     vi.mocked(publishFamilyEvent).mockClear();
     setPushProviders(null);
     setEmailSender(null);
@@ -454,20 +471,16 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(createdMeta.sosRemindedCount).toBe(0);
     expect(createdMeta.note).toBe("kept");
 
-    // Parent acknowledges the SOS -> publishes `sos_dismissed` so other parent devices clear pop-ups.
+    // Parent acknowledges the SOS -> atomic false->true transition publishes `sos_dismissed` once.
     prismaMock.alert.findUnique.mockResolvedValue({
       id: "sos-route-1",
       category: "sos",
+      acknowledged: false,
       heldDuringSetup: false,
       metadata: createdMeta,
       child: { familyId: "fam-1" },
     });
-    prismaMock.alert.update.mockResolvedValue({
-      id: "sos-route-1",
-      category: "sos",
-      acknowledged: true,
-      metadata: createdMeta,
-    });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
     vi.mocked(publishFamilyEvent).mockClear();
 
     const ackRes = await app.inject({
@@ -476,6 +489,7 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       headers: authHeader(app),
     });
     expect(ackRes.statusCode).toBe(200);
+    expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
     expect(publishFamilyEvent).toHaveBeenCalledWith(
       "fam-1",
       expect.objectContaining({
@@ -484,7 +498,246 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       }),
     );
 
+    // Replay ack when already acknowledged -> 200 idempotent, ZERO duplicate `sos_dismissed` broadcast.
+    prismaMock.alert.findUnique.mockResolvedValue({
+      id: "sos-route-1",
+      category: "sos",
+      acknowledged: true,
+      heldDuringSetup: false,
+      metadata: createdMeta,
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.alert.updateMany.mockClear();
+    vi.mocked(publishFamilyEvent).mockClear();
+
+    const replayRes = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/sos-route-1/ack",
+      headers: authHeader(app),
+    });
+    expect(replayRes.statusCode).toBe(200);
+    expect(prismaMock.alert.updateMany).not.toHaveBeenCalled();
+    expect(publishFamilyEvent).not.toHaveBeenCalled();
+
+    // Concurrent ack race (second device hits false before DB read, loses atomic updateMany count=0) -> zero duplicate broadcast.
+    prismaMock.alert.findUnique.mockResolvedValue({
+      id: "sos-route-1",
+      category: "sos",
+      acknowledged: false,
+      heldDuringSetup: false,
+      metadata: createdMeta,
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 0 });
+    const raceAckRes = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/sos-route-1/ack",
+      headers: authHeader(app),
+    });
+    expect(raceAckRes.statusCode).toBe(200);
+    expect(publishFamilyEvent).not.toHaveBeenCalled();
+
     expect(sosAlertEmail("p@example.invalid", { childName: "Lina", triggeredAtIso: "2026-11-29T00:00:00Z", link: "https://app.osratech.com/dashboard" }).text).toContain("Lina");
     await app.close();
+  });
+
+  /**
+   * Codex #1316 review point 3: distinguish dispatched SOS from provider-accepted SMS when the SMS
+   * sender is temporarily unavailable, and verify Redis-outage behavior (reminders fail closed; SMS
+   * uses bounded in-process cap + dedupe).
+   * Mutant: remove in-process cap fallback on Redis throw or let SMS throw abort `raiseAlertOnce`.
+   */
+  it("distinguishes dispatched SOS from unavailable SMS sender and bounds spend/reminders during Redis outage", async () => {
+    const push = new FakePushProvider();
+    const email = new CaptureEmailSender();
+    const unavailableSms: SmsSender = {
+      name: "unavailable-sms",
+      async send() {
+        return { status: "temporarily_failed", reason: "provider_unavailable" };
+      },
+    };
+    setPushProviders([push]);
+    setEmailSender(email);
+    setSmsSender(unavailableSms);
+    setSosPhoneResolver(() => "+971501112233");
+
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "sos-unavail-1",
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      acknowledged: false,
+      ...data,
+    }));
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", displayName: "Lina" });
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "mom@example.invalid", role: "owner", permissions: [], sessionVersion: 0 },
+    ]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "t-1", parentId: "p-1", token: "ios-tok", platform: "ios", sessionVersion: 0 },
+    ]);
+
+    // 1. SOS alert still commits, pushes, and emails even when SMS provider is temporarily unavailable.
+    const { alert } = await raiseAlertOnce({
+      childId: "child-1",
+      familyId: "fam-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS pressed",
+      body: "Help",
+    });
+    expect(alert.id).toBe("sos-unavail-1");
+    expect(push.sent).toHaveLength(1);
+    expect(email.sent).toHaveLength(1);
+
+    // Direct outcome call with a throwing sender proves smsAccepted=0 and smsTemporarilyFailed=1.
+    const throwingSms: SmsSender = {
+      name: "throwing-sms",
+      async send() {
+        throw new Error("ECONNRESET");
+      },
+    };
+    setSmsSender(throwingSms);
+    const out = await dispatchSosOutOfBandChannels(
+      "fam-1",
+      { id: "sos-throw-1", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+    );
+    expect(out.emailSent).toBe(1);
+    expect(out.smsAccepted).toBe(0);
+    expect(out.smsTemporarilyFailed).toBe(1);
+
+    // 2. Redis outage: reminders fail closed (0 pushed) and SMS stays bounded by in-process cap + dedupe.
+    fakeRedis.set.mockRejectedValue(new Error("redis_down"));
+    fakeRedis.incr.mockRejectedValue(new Error("redis_down"));
+
+    const activeRow = {
+      id: "sos-redis-down-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "SOS pressed",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      metadata: initialSosMetadata({}, "2026-11-29T00:00:00.000Z", VALID_UUID_1),
+      child: { familyId: "fam-1", displayName: "Lina" },
+    };
+    prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    const outageSweep = await runSosReminderSweep(new Date("2026-11-29T00:05:00.000Z"));
+    expect(outageSweep.pushed).toHaveLength(0);
+
+    const capture = new CaptureSmsSender();
+    setSmsSender(capture);
+    const first = await dispatchSosOutOfBandChannels(
+      "fam-outage",
+      { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+    );
+    expect(first.smsAccepted).toBe(1);
+
+    // Same alert during Redis outage -> in-process dedupe blocks duplicate SMS.
+    const dup = await dispatchSosOutOfBandChannels(
+      "fam-outage",
+      { id: "sos-o1", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+    );
+    expect(dup.smsDeduplicated).toBe(1);
+
+    // Second distinct alert in same hour during Redis outage -> bounded by in-process cap=1.
+    const capped = await dispatchSosOutOfBandChannels(
+      "fam-outage",
+      { id: "sos-o2", childId: "child-1", category: "sos", metadata: {} },
+      "Lina",
+      { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+    );
+    expect(capped.smsRateLimited).toBe(1);
+    expect(capture.sent).toHaveLength(1);
+  });
+
+  /**
+   * Codex #1316 review point 4 + osra-security#99: minimal `sos_reminder` payload + deterministic
+   * overlap fixture proving a delayed in-flight reminder cannot reopen a dismissed alert on another
+   * Parent client, and that an ack landing mid-sweep stops the push.
+   * Mutant: omit terminal `dismissedAlertIds` check in `applySosRealtimeEvent` or emit full alert
+   * metadata on `sos_reminder`.
+   */
+  it("emits minimal sos_reminder payload, suppresses push on mid-sweep ack, and never reopens a dismissed alert on delayed reminder", async () => {
+    const push = new FakePushProvider();
+    setPushProviders([push]);
+
+    const initialMeta = initialSosMetadata(
+      { lat: 25.27698, lng: 55.29624, deviceId: "dev-1" },
+      "2026-11-29T00:00:00.000Z",
+      VALID_UUID_1,
+    );
+    const activeRow = {
+      id: "sos-overlap-1",
+      childId: "child-1",
+      severity: "critical",
+      category: "sos",
+      title: "SOS",
+      body: "Sensitive body must not ride sos_reminder",
+      acknowledged: false,
+      heldDuringSetup: false,
+      createdAt: new Date("2026-11-29T00:00:00.000Z"),
+      metadata: initialMeta,
+      child: { familyId: "fam-1", displayName: "Lina" },
+    };
+
+    prismaMock.alert.findMany.mockResolvedValue([activeRow]);
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    // Simulate Parent A acknowledging AFTER updateMany and BEFORE notifyParentsOfAlert runs:
+    prismaMock.alert.findUnique.mockResolvedValue({ acknowledged: true });
+
+    const sweep = await runSosReminderSweep(new Date("2026-11-29T00:03:00.000Z"));
+    // Push was suppressed by the post-publish ack re-check.
+    expect(sweep.pushed).toHaveLength(0);
+    expect(push.sent).toHaveLength(0);
+
+    // Capture the minimal in-flight `sos_reminder` event that left before ack settled.
+    expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
+    const [, publishedEvent] = vi.mocked(publishFamilyEvent).mock.calls[0];
+    expect(publishedEvent.type).toBe("sos_reminder");
+    expect(Object.keys(publishedEvent.payload as Record<string, unknown>).sort()).toEqual([
+      "alertId",
+      "childId",
+      "seq",
+      "sosDeliveryId",
+    ]);
+    const serialized = JSON.stringify(publishedEvent.payload);
+    expect(serialized).not.toContain("25.27698");
+    expect(serialized).not.toContain("Sensitive body");
+    expect(serialized).not.toContain("Lina");
+
+    // Deterministic out-of-order overlap on Parent B: `sos_dismissed` arrives BEFORE delayed in-flight `sos_reminder`.
+    let clientB = createSosClientModalState();
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_reminder",
+      payload: { alertId: "sos-overlap-1", childId: "child-1", seq: 1, sosDeliveryId: VALID_UUID_1 },
+    });
+    expect(clientB.activeAlertIds.has("sos-overlap-1")).toBe(true);
+
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_dismissed",
+      payload: { alertId: "sos-overlap-1" },
+    });
+    expect(clientB.activeAlertIds.has("sos-overlap-1")).toBe(false);
+
+    // Delayed in-flight seq 2 reminder arrives after dismissal -> MUST NOT reopen `sos-overlap-1`.
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_reminder",
+      payload: publishedEvent.payload as { alertId: string; childId: string; seq: number; sosDeliveryId: string },
+    });
+    expect(clientB.activeAlertIds.has("sos-overlap-1")).toBe(false);
+    expect(clientB.dismissedAlertIds.has("sos-overlap-1")).toBe(true);
+
+    // A brand-new SOS alert with a distinct alertId still opens normally.
+    clientB = applySosRealtimeEvent(clientB, {
+      type: "sos_reminder",
+      payload: { alertId: "sos-new-2", childId: "child-1", seq: 1, sosDeliveryId: VALID_UUID_2 },
+    });
+    expect(clientB.activeAlertIds.has("sos-new-2")).toBe(true);
   });
 });

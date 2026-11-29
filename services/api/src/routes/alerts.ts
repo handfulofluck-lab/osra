@@ -95,15 +95,34 @@ export async function alertsRoutes(app: FastifyInstance) {
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
-    const target = (req as unknown as { alert?: { heldDuringSetup?: boolean; category: string; metadata: unknown } }).alert;
+    const target = (
+      req as unknown as {
+        alert?: { id?: string; heldDuringSetup?: boolean; acknowledged?: boolean; category: string; metadata: unknown };
+      }
+    ).alert;
     if (target?.heldDuringSetup) return reply.code(404).send({ error: "not_found" });
     if (target && timeRequestMinutes(target) !== null) {
       return reply.code(409).send({ error: "time_request_requires_decision" });
     }
     const { id } = req.params as { id: string };
-    const alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
-    // #1305 Item 10: notify all family sessions when an SOS is dismissed so persistent pop-ups clear.
-    if (alert?.category === "sos") {
+    // Replay of an already-acknowledged alert is idempotent: return the current row without re-writing
+    // or re-broadcasting `sos_dismissed`.
+    if (target?.acknowledged === true) {
+      const perms = await guardianPermissions(req);
+      return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target };
+    }
+    // #1305 Item 10: for SOS alerts, gate the `acknowledged: false -> true` transition atomically so
+    // concurrent dismiss taps across parent devices broadcast `sos_dismissed` at most once.
+    let alert: any;
+    let shouldBroadcastDismissal = false;
+    if (target?.category === "sos") {
+      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+      shouldBroadcastDismissal = (transitioned?.count ?? 0) > 0;
+      alert = (await prisma.alert.findUnique({ where: { id } })) ?? { ...target, id, acknowledged: true };
+    } else {
+      alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
+    }
+    if (alert?.category === "sos" && shouldBroadcastDismissal) {
       const { familyId } = req.user as AuthedUser;
       await publishFamilyEvent(familyId, {
         type: "sos_dismissed",
