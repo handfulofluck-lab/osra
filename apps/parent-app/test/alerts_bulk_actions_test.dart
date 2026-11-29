@@ -253,7 +253,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('3 alerts marked as read'), findsOneWidget);
-    expect(container.read(alertsBadgeCountProvider).valueOrNull, 0);
+    // #1317 review (Codex): the open SOS alert a3 stays on the bell until it is acknowledged;
+    // reading it away would hide an unresolved emergency from the one place it is counted.
+    expect(container.read(alertsBadgeCountProvider).valueOrNull, 1);
     expect(find.byKey(const ValueKey('p14-unread-dot-a3')), findsNothing);
     expect(find.byKey(const ValueKey('p14-row-a3')), findsOneWidget);
 
@@ -355,6 +357,56 @@ void main() {
     expect(find.byKey(const ValueKey('r-access')), findsOneWidget);
   });
 
+  // #1317 review (Codex): the same rule on the legacy layout — reading an open SOS marks it read but
+  // does not clear it from the bell, while an ordinary alert is cleared.
+  testWidgets('the legacy feed reads an open SOS without clearing it from the bell',
+      (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(familyMe: _familyJson()),
+      ..._alertRoutes([
+        _alert(id: 'l-tamper', createdAt: '2026-11-27T09:00:00Z'),
+        _alert(
+          id: 'l-sos',
+          severity: 'critical',
+          category: 'sos',
+          createdAt: '2026-11-27T09:30:00Z',
+        ),
+      ]),
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          theme: AppTheme.light,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const AlertsScreen(liveRefreshInterval: Duration.zero),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _openMenu(tester);
+    await tester.tap(find.byKey(const ValueKey('alerts-menu-mark-all-read')));
+    await tester.pumpAndSettle();
+
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(AlertsScreen)));
+    final sos = Alert.fromJson(
+      _alert(id: 'l-sos', severity: 'critical', category: 'sos'),
+    );
+    final tamper = Alert.fromJson(_alert(id: 'l-tamper'));
+
+    expect(find.text('2 alerts marked as read'), findsOneWidget);
+    expect(container.read(alertsBulkProvider).isRead(sos), isTrue);
+    expect(container.read(alertsBulkProvider).isCleared(sos), isFalse,
+        reason: 'an open SOS stays on the bell until it is acknowledged');
+    expect(container.read(alertsBulkProvider).isCleared(tamper), isTrue);
+    expect(find.byKey(const ValueKey('l-sos')), findsOneWidget);
+  });
+
   test('read and dismissed marks survive a reload and skip an open SOS', () async {
     final notifier = AlertsBulkNotifier();
     final tamper = Alert.fromJson(_alert(id: 'a1'));
@@ -385,6 +437,27 @@ void main() {
     expect(notifier.state.isRead(bumped), isFalse);
     expect(notifier.state.isDismissed(bumped), isFalse);
     expect(notifier.state.visibleAlerts([bumped]), [bumped]);
+  });
+
+  test('an open SOS stays on the bell after it is read, and leaves once acknowledged',
+      () async {
+    final notifier = AlertsBulkNotifier();
+    final openSos = Alert.fromJson(
+      _alert(id: 'a-sos', severity: 'critical', category: 'sos'),
+    );
+    final ackedSos = Alert.fromJson(
+      _alert(id: 'a-sos-2', severity: 'critical', category: 'sos', acknowledged: true),
+    );
+    final tamper = Alert.fromJson(_alert(id: 'a1'));
+
+    await notifier.markRead([openSos, ackedSos, tamper]);
+
+    // #1317 review (Codex): reading does not clear an open SOS from the bell — the bell is where an
+    // unresolved emergency stays counted until the API records it acknowledged.
+    expect(notifier.state.isRead(openSos), isTrue);
+    expect(notifier.state.isCleared(openSos), isFalse);
+    expect(notifier.state.isCleared(ackedSos), isTrue);
+    expect(notifier.state.isCleared(tamper), isTrue);
   });
 
   test('cleared ids come off the bell summary', () {

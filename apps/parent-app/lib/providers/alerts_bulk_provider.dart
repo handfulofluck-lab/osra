@@ -68,10 +68,11 @@ class AlertsBulkState {
   bool isDismissed(Alert alert) =>
       (dismissedVersions[alert.id] ?? 0) >= alert.attemptCount;
 
-  /// True when the parent's own marks take this alert off the bell badge: it is read, or dismissed
-  /// and not an open SOS (an open SOS keeps ringing the bell until it is acknowledged).
+  /// True when the parent's own marks take this alert off the bell badge: it is read or dismissed, and
+  /// it is not an open SOS. An open SOS keeps ringing the bell until it is acknowledged, because the
+  /// bell is the one place an unresolved emergency cannot be read away (#1317 review, Codex).
   bool isCleared(Alert alert) =>
-      isRead(alert) || (isDismissed(alert) && !alert.isOpenSos);
+      !alert.isOpenSos && (isRead(alert) || isDismissed(alert));
 
   /// [alerts] minus the ones the parent dismissed. An open SOS is never hidden, whatever the marks
   /// say — a dismissal recorded before it turned open must not swallow it.
