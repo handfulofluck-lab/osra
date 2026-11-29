@@ -477,6 +477,20 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     expect(offTick).toBeNull();
   });
 
+  it("enforces the 2,000-vote floor in production and releases the Redis claim if a batch run throws", async () => {
+    // Mutant: drop NODE_ENV === "production" floor in trainingBatchMinVotes or omit redis.del on error.
+    expect(trainingBatchMinVotes({ NODE_ENV: "production", TRAINING_BATCH_MIN_VOTES: "50" })).toBe(2000);
+    expect(trainingBatchMinVotes({ NODE_ENV: "production", TRAINING_BATCH_MIN_VOTES: "2500" })).toBe(2500);
+    expect(trainingBatchMinVotes({ NODE_ENV: "test", TRAINING_BATCH_MIN_VOTES: "50" })).toBe(50);
+
+    prismaMock.trainingBatchRun.findUnique.mockRejectedValueOnce(new Error("transient_db_error"));
+    await expect(
+      runMonthlyTrainingBatchDue(new Date("2026-12-01T03:00:00Z"), { TRAINING_BATCH_ENABLED: "true" }),
+    ).rejects.toThrow("transient_db_error");
+    const redis = getRedis() as unknown as MockRedis;
+    expect(redis.del).toHaveBeenCalledWith("jobs:training-feedback-batch:2026-11");
+  });
+
   it("de-identifies single records cleanly and erases TrainingFeedbackSample on child, parent, and family deletion", async () => {
     // Mutant: omit trainingFeedbackSample from eraseChildData, eraseParentAccount, or eraseFamilyData.
     const rec = buildTrainingFeedbackRecord(makeSampleRow(7), "2026-11");

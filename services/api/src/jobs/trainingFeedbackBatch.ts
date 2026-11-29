@@ -40,7 +40,8 @@ export function trainingBatchMinVotes(env: NodeJS.ProcessEnv = process.env): num
   const raw = env.TRAINING_BATCH_MIN_VOTES;
   if (raw === undefined || raw.trim() === "") return TRAINING_BATCH_MIN_VOTES_DEFAULT;
   const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : TRAINING_BATCH_MIN_VOTES_DEFAULT;
+  const minFloor = env.NODE_ENV === "production" ? TRAINING_BATCH_MIN_VOTES_DEFAULT : 1;
+  return Number.isInteger(parsed) && parsed >= minFloor ? parsed : TRAINING_BATCH_MIN_VOTES_DEFAULT;
 }
 
 export function trainingBatchDayOfMonthUtc(env: NodeJS.ProcessEnv = process.env): number {
@@ -388,15 +389,21 @@ export async function runMonthlyTrainingBatchDue(
   if (now.getUTCDate() !== trainingBatchDayOfMonthUtc(env)) return null;
   if (now.getUTCHours() !== trainingBatchHourUtc(env)) return null;
   const monthKey = previousUtcMonthKey(now);
+  const claimKey = `jobs:training-feedback-batch:${monthKey}`;
   const claim = await getRedis()
-    .set(`jobs:training-feedback-batch:${monthKey}`, now.toISOString(), "EX", CLAIM_TTL_SECONDS, "NX")
+    .set(claimKey, now.toISOString(), "EX", CLAIM_TTL_SECONDS, "NX")
     .catch(() => null);
   if (claim !== "OK") return null;
-  const result = await runMonthlyTrainingBatch({ monthKey, now, env, writer });
-  console.log(
-    `[training-batch] ${result.monthKey}: status=${result.status} eligible=${result.eligibleCount} exported=${result.exportedCount} threshold=${result.threshold} excluded=${result.excludedCount}`,
-  );
-  return result;
+  try {
+    const result = await runMonthlyTrainingBatch({ monthKey, now, env, writer });
+    console.log(
+      `[training-batch] ${result.monthKey}: status=${result.status} eligible=${result.eligibleCount} exported=${result.exportedCount} threshold=${result.threshold} excluded=${result.excludedCount}`,
+    );
+    return result;
+  } catch (err) {
+    await getRedis().del(claimKey).catch(() => {});
+    throw err;
+  }
 }
 
 let timer: NodeJS.Timeout | null = null;
