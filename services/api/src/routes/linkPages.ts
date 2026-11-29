@@ -136,6 +136,17 @@ const verifyEmailExpiredPage = () =>
     h("انتهت صلاحية هذا الرابط أو سبق استخدامه") + p("افتح تطبيق أسرة واطلب رسالة تأكيد جديدة."),
   );
 
+/** ADR-0051 §4: a co-parent invitation is accepted only by a parent whose own address is confirmed. */
+const inviteVerifyEmailFirstPage = () =>
+  page(
+    h("Confirm your email first") +
+      p("To join this family, first confirm your own email address. Open the email we sent you and tap its confirmation link, then open this invitation again.") +
+      p("Can't find it? In the OSRA app, tap “Send a new link”."),
+    h("تأكيد بريدك الإلكتروني أولًا") +
+      p("للانضمام إلى هذه العائلة، أكّد أولًا عنوان بريدك الإلكتروني. افتح الرسالة التي أرسلناها إليك واضغط على رابط التأكيد فيها، ثم افتح هذه الدعوة مرة أخرى.") +
+      p("لم تجدها؟ في تطبيق أسرة، اضغط «إرسال رابط جديد»."),
+  );
+
 // --- MFA reset (ADR-0031): the mailbox step and the cancel link --------------------------------------
 
 function mfaConfirmPage(token: string, error?: Copy): string {
@@ -470,6 +481,7 @@ export async function linkPageRoutes(app: FastifyInstance) {
     if (refused || !parent) return sendPage(reply, 401, invitePage(token, "reauth_failed"));
 
     const result = await acceptInvite(found.id, parent);
+    if (!result.ok && result.error === "email_verification_required") return sendPage(reply, 403, inviteVerifyEmailFirstPage());
     if (!result.ok) return sendPage(reply, 404, inviteExpiredPage());
     return sendPage(reply, 200, inviteDonePage());
   });

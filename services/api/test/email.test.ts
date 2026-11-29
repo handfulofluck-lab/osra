@@ -299,7 +299,7 @@ describe("routes use the email sender", () => {
 
   it("invite emails the accept link; the token is echoed only without a provider", async () => {
     const app = await buildApp(inviteRoutes, "/v1/family");
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", displayName: "Sara" });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", displayName: "Sara", emailVerifiedAt: new Date(0) });
     prismaMock.family.findUnique.mockResolvedValue({ id: "fam-1", name: "Haddad", region: "US" });
     prismaMock.familyInvite.create.mockResolvedValue({ id: "inv-1", familyId: "fam-1", email: "co@example.com", role: "co-parent", permissions: [], status: "pending" });
 
@@ -321,7 +321,7 @@ describe("routes use the email sender", () => {
 
   it("does not invent an inviter or family name when the rows are missing", async () => {
     const app = await buildApp(inviteRoutes, "/v1/family");
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [], displayName: null });
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", familyId: "fam-1", role: "owner", permissions: [], displayName: null, emailVerifiedAt: new Date(0) });
     prismaMock.family.findUnique.mockResolvedValue(null);
     prismaMock.familyInvite.create.mockResolvedValue({ id: "inv-1", familyId: "fam-1", email: "co@example.com", role: "co-parent", permissions: [], status: "pending" });
 
