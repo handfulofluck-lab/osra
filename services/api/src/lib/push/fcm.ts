@@ -124,10 +124,21 @@ export class FcmProvider implements PushProvider {
                 ? {
                     alert: { "title-loc-key": message.locKeys.titleKey, "loc-key": message.locKeys.bodyKey },
                     "content-available": 1,
-                    sound: "default",
+                    sound:
+                      message.interruptionLevel === "critical"
+                        ? { critical: 1, name: "default", volume: 1.0 }
+                        : "default",
+                    ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),
                     ...(thread ? { "thread-id": thread } : {}),
                   }
-                : { sound: "default", ...(thread ? { "thread-id": thread } : {}) },
+                : {
+                    sound:
+                      message.interruptionLevel === "critical"
+                        ? { critical: 1, name: "default", volume: 1.0 }
+                        : "default",
+                    ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),
+                    ...(thread ? { "thread-id": thread } : {}),
+                  },
           },
         },
       },
