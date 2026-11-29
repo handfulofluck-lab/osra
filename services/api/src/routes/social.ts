@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { recordFlaggedSocialAlert } from "../lib/socialAlertWindow.js";
 import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
+import { deleteTrainingFeedbackForVote, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
@@ -488,6 +489,10 @@ export async function socialRoutes(app: FastifyInstance) {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: {
       id: string;
+      childId?: string;
+      app?: string;
+      previewCipher?: string;
+      concernTypes?: string[];
       severity: string;
       modelVersion: string | null;
       lang: string | null;
@@ -495,34 +500,62 @@ export async function socialRoutes(app: FastifyInstance) {
       topScore: number | null;
       cutoff: number | null;
       path: string | null;
+      child?: { id?: string; familyId?: string; birthYear?: number | null } | null;
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
     const existing = await prisma.socialEventFeedback.findUnique({ where });
-    if (existing?.verdict === parsed.data.verdict) {
-      return { feedback: feedbackView(existing), latestFeedback: await latestFeedback(event.id) };
+    const verdictUnchanged = existing?.verdict === parsed.data.verdict;
+    const parent = verdictUnchanged
+      ? null
+      : await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true, familyId: true } });
+    const feedbackRow = verdictUnchanged
+      ? existing!
+      : await writeSocialEventFeedback({
+          socialEventId: event.id,
+          parentId,
+          parentName: parent?.displayName ?? "",
+          verdict: parsed.data.verdict,
+          modelVersion: event.modelVersion,
+          lang: event.lang,
+          topCategory: event.topCategory,
+          topScore: event.topScore,
+          cutoff: event.cutoff,
+          path: event.path,
+          severity: event.severity,
+        });
+    const childId = event.childId ?? event.child?.id;
+    const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
+    if (childId && familyId && event.previewCipher) {
+      await syncTrainingFeedbackSample({
+        socialEventId: event.id,
+        parentId,
+        childId,
+        familyId,
+        verdict: parsed.data.verdict,
+        previewCipher: event.previewCipher,
+        app: event.app ?? "",
+        concernTypes: event.concernTypes ?? [],
+        modelVersion: event.modelVersion,
+        lang: event.lang,
+        topCategory: event.topCategory,
+        topScore: event.topScore,
+        cutoff: event.cutoff,
+        path: event.path,
+        severity: event.severity,
+        childBirthYear: event.child?.birthYear,
+        resetExportedBatch: !verdictUnchanged,
+      });
     }
-    const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true } });
-    const parentName = parent?.displayName ?? "";
-    const created = await writeSocialEventFeedback({
-      socialEventId: event.id,
-      parentId,
-      parentName,
-      verdict: parsed.data.verdict,
-      modelVersion: event.modelVersion,
-      lang: event.lang,
-      topCategory: event.topCategory,
-      topScore: event.topScore,
-      cutoff: event.cutoff,
-      path: event.path,
-      severity: event.severity,
-    });
-    return { feedback: feedbackView(created), latestFeedback: await latestFeedback(event.id) };
+    return { feedback: feedbackView(feedbackRow), latestFeedback: await latestFeedback(event.id) };
   });
 
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: { id: string } }).socialEvent;
-    await prisma.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
+    await prisma.$transaction(async (tx) => {
+      await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
+      await deleteTrainingFeedbackForVote(event.id, parentId, tx);
+    });
     return { feedback: null, latestFeedback: await latestFeedback(event.id) };
   });
 
