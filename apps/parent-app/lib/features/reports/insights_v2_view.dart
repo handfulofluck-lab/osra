@@ -741,6 +741,9 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
       l10n,
       selected != null ? selected.minutes : totalMinutes,
     );
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final holeRadius = isIos ? 54.0 : 50.0;
+    final innerReadoutBox = holeRadius * 2 * 0.65;
 
     return _InsightsSurfaceCard(
       isIos: isIos,
@@ -762,7 +765,7 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
                 children: [
                   PieChart(
                     PieChartData(
-                      centerSpaceRadius: isIos ? 54 : 50,
+                      centerSpaceRadius: holeRadius,
                       sectionsSpace: isIos ? 3 : 2,
                       pieTouchData: PieTouchData(
                         enabled: true,
@@ -787,40 +790,65 @@ class _InsightsCategoryDonutCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  SizedBox(
-                    width: 96,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            centerValue,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                            textAlign: TextAlign.center,
-                          ),
+                  if (!largeText)
+                    SizedBox(
+                      width: innerReadoutBox,
+                      height: innerReadoutBox,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              centerValue,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                              textAlign: TextAlign.center,
+                            ),
+                            Text(
+                              centerTitle,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(color: tokens.onSurfaceVariant),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
                         ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            centerTitle,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(color: tokens.onSurfaceVariant),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
           ),
+          if (largeText) ...[
+            const SizedBox(height: AppSpace.sm),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    centerValue,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                    textAlign: TextAlign.center,
+                  ),
+                  Text(
+                    centerTitle,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: tokens.onSurfaceVariant),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpace.md),
           Wrap(
             spacing: AppSpace.sm,
@@ -1284,129 +1312,134 @@ class _InsightsTrendCard extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final axisWidth = _axisWidth(context, maxY, constraints.maxWidth);
-              return SizedBox(
-                key: const ValueKey('insightsTrendLineChart'),
-                height: 180,
-                child: LineChart(
-                  LineChartData(
-                    minY: 0,
-                    maxY: maxY,
-                    minX: 0,
-                    maxX: math.max(1, trend.length - 1).toDouble(),
-                    lineTouchData: LineTouchData(
-                      enabled: true,
-                      touchTooltipData: LineTouchTooltipData(
-                        getTooltipColor: (_) => tokens.surface,
-                        getTooltipItems: (spots) => [
-                          for (final spot in spots)
-                            LineTooltipItem(
-                              '${shortDay(trend[spot.x.toInt().clamp(0, trend.length - 1)].day)}\n${formatInsightsDuration(l10n, spot.y.round())}',
-                              AppType.chartTick.copyWith(color: tokens.onSurface),
+              return Padding(
+                padding: const EdgeInsets.only(right: AppSpace.md),
+                child: SizedBox(
+                  key: const ValueKey('insightsTrendLineChart'),
+                  height: 180,
+                  child: LineChart(
+                    LineChartData(
+                      minY: 0,
+                      maxY: maxY,
+                      minX: 0,
+                      maxX: math.max(1, trend.length - 1).toDouble(),
+                      lineTouchData: LineTouchData(
+                        enabled: true,
+                        touchTooltipData: LineTouchTooltipData(
+                          getTooltipColor: (_) => tokens.surface,
+                          getTooltipItems: (spots) => [
+                            for (final spot in spots)
+                              LineTooltipItem(
+                                '${shortDay(trend[spot.x.toInt().clamp(0, trend.length - 1)].day)}\n${formatInsightsDuration(l10n, spot.y.round())}',
+                                AppType.chartTick.copyWith(color: tokens.onSurface),
+                              ),
+                          ],
+                        ),
+                      ),
+                      extraLinesData: ExtraLinesData(
+                        horizontalLines: [
+                          if (refLimit > 0)
+                            HorizontalLine(
+                              y: refLimit.toDouble(),
+                              color: tokens.warn,
+                              strokeWidth: 1.5,
+                              dashArray: const [6, 4],
                             ),
                         ],
                       ),
-                    ),
-                    extraLinesData: ExtraLinesData(
-                      horizontalLines: [
-                        if (refLimit > 0)
-                          HorizontalLine(
-                            y: refLimit.toDouble(),
-                            color: tokens.warn,
-                            strokeWidth: 1.5,
-                            dashArray: const [6, 4],
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: [
+                            for (var i = 0; i < trend.length; i++)
+                              FlSpot(i.toDouble(), trend[i].minutes.toDouble()),
+                          ],
+                          isCurved: isIos,
+                          preventCurveOverShooting: true,
+                          color: tokens.primary,
+                          barWidth: isIos ? 3 : 2.5,
+                          dotData: FlDotData(show: trend.length <= 14),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            gradient: isIos
+                                ? LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      tokens.primary.withValues(alpha: 0.28),
+                                      tokens.primary.withValues(alpha: 0.02),
+                                    ],
+                                  )
+                                : null,
+                            color: isIos
+                                ? null
+                                : tokens.primary.withValues(alpha: 0.12),
                           ),
-                      ],
-                    ),
-                    lineBarsData: [
-                      LineChartBarData(
-                        spots: [
-                          for (var i = 0; i < trend.length; i++)
-                            FlSpot(i.toDouble(), trend[i].minutes.toDouble()),
-                        ],
-                        isCurved: isIos,
-                        preventCurveOverShooting: true,
-                        color: tokens.primary,
-                        barWidth: isIos ? 3 : 2.5,
-                        dotData: FlDotData(show: trend.length <= 14),
-                        belowBarData: BarAreaData(
-                          show: true,
-                          gradient: isIos
-                              ? LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    tokens.primary.withValues(alpha: 0.28),
-                                    tokens.primary.withValues(alpha: 0.02),
-                                  ],
-                                )
-                              : null,
-                          color: isIos
-                              ? null
-                              : tokens.primary.withValues(alpha: 0.12),
                         ),
+                      ],
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: interval,
                       ),
-                    ],
-                    gridData: FlGridData(
-                      show: true,
-                      drawVerticalLine: false,
-                      horizontalInterval: interval,
-                    ),
-                    borderData: FlBorderData(show: false),
-                    titlesData: FlTitlesData(
-                      topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                      rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                      leftTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: axisWidth,
-                          interval: interval,
-                          getTitlesWidget: (value, _) => value <= 0
-                              ? const SizedBox.shrink()
-                              : Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    end: AppSpace.xs,
-                                  ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: Text(
-                                      formatInsightsDuration(
-                                        l10n,
-                                        value.round(),
+                      borderData: FlBorderData(show: false),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: axisWidth,
+                            interval: interval,
+                            getTitlesWidget: (value, _) => value <= 0
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      end: AppSpace.xs,
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        formatInsightsDuration(
+                                          l10n,
+                                          value.round(),
+                                        ),
+                                        style: AppType.chartTick,
                                       ),
-                                      style: AppType.chartTick,
                                     ),
                                   ),
-                                ),
+                          ),
                         ),
-                      ),
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: bottomReserved,
-                          interval: 1,
-                          getTitlesWidget: (value, _) {
-                            final idx = value.round();
-                            if (!bottomIndices.contains(idx) ||
-                                idx < 0 ||
-                                idx >= trend.length) {
-                              return const SizedBox.shrink();
-                            }
-                            return Padding(
-                              padding: const EdgeInsets.only(top: AppSpace.xs),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: bottomReserved,
+                            interval: 1,
+                            getTitlesWidget: (value, meta) {
+                              final idx = value.round();
+                              if (!bottomIndices.contains(idx) ||
+                                  idx < 0 ||
+                                  idx >= trend.length) {
+                                return const SizedBox.shrink();
+                              }
+                              return SideTitleWidget(
+                                axisSide: meta.axisSide,
+                                space: AppSpace.xs,
+                                fitInside: SideTitleFitInsideData.fromTitleMeta(
+                                  meta,
+                                  distanceFromEdge: 0,
+                                ),
                                 child: Text(
                                   shortDay(trend[idx].day),
                                   style: AppType.chartTick,
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),
