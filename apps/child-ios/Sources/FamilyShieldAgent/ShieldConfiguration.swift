@@ -124,6 +124,14 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
 
     private let reporter = AlertReporter(hmacSecret: AlertReporter.pairedHmacSecret())
 
+    /// DEBUG only: which handler iOS actually raised the tap on, and what the store knows for that target.
+    ///
+    /// Codex's round-4 readback, case 1, has one question left that source cannot answer: for a category-wide daily
+    /// shield, does the tap arrive with an application token or a category token? One handset minute settles it if
+    /// the device says which one it used, so this logs exactly that and nothing else — no query, no contact, no
+    /// identifier beyond the target's own kind.
+    private static let logger = Logger(subsystem: "com.osratech.child", category: "ShieldAction")
+
     /// Handles a shield action raised for a blocked application.
     public override func handle(
         action: ShieldAction,
@@ -161,6 +169,12 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
         default: tap = .other
         }
         let outcome = ShieldTapPolicy.outcome(tap)
+        #if DEBUG
+        // #1279 device row: which handler fired ('app'/'web'/'category'), and whether a cause was recorded for it.
+        let kind = String(target.prefix(while: { $0 != ":" }))
+        let hasTimeCause = ShieldCauseStore.timeRequestResetsAt(for: target) != nil
+        Self.logger.debug("shield_tap handler=\(kind, privacy: .public) action=\(String(describing: action), privacy: .public) timeCause=\(hasTimeCause, privacy: .public)")
+        #endif
         // #744: one request per target every few minutes; further taps keep the shield and send nothing.
         if outcome.alertsParent,
            ShieldTapPolicy.shouldSendRequest(target: target, defaults: UserDefaults(suiteName: AgentIdentityStore.suiteName)) {
