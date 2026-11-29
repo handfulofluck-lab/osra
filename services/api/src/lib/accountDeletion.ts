@@ -73,6 +73,7 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   // nobody decided about.
   aiScanUsage: (s) => ({ familyId: s.familyId }),
   mfaResetRequest: (s) => ({ parentId: { in: s.parentIds } }),
+  phoneVerificationChallenge: (s) => ({ parentId: { in: s.parentIds } }),
   parentPushToken: (s) => ({ parentId: { in: s.parentIds } }),
   parentMfaRecoveryCode: (s) => ({ parentId: { in: s.parentIds } }),
   accountDeletionToken: (s) => ({ parentId: { in: s.parentIds } }),
@@ -89,6 +90,7 @@ type ParentScope = { parentId: string; familyId: string; email: string };
  */
 export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> = {
   mfaResetRequest: (s) => ({ parentId: s.parentId }),
+  phoneVerificationChallenge: (s) => ({ parentId: s.parentId }),
   parentPushToken: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),

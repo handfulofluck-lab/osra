@@ -1,0 +1,397 @@
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { getRedis } from "../redis.js";
+import { maskPhoneNumber, normalizeE164Phone } from "./sms/index.js";
+
+/**
+ * Parent phone verification & SMS 2FA domain logic (ADR-0052 / #1305 item 13).
+ *
+ * Security invariants:
+ * - Raw 6-digit codes NEVER enter logs, responses, or the database.
+ * - Stored `codeDigest` is a challenge-bound keyed HMAC-SHA256 digest using a server secret
+ *   separate from the challenge DB (`SMS_CODE_HMAC_SECRET`, with domain-separated fallback for
+ *   non-production/test when unset).
+ * - Verification uses `crypto.timingSafeEqual`.
+ * - Each challenge locks after `PHONE_CHALLENGE_MAX_ATTEMPTS` (5) wrong codes, AND an account-wide
+ *   attempt budget across resends (`SMS_2FA_ACCOUNT_MAX_ATTEMPTS`, default 10 / 15 min) ensures
+ *   replacing a code never replenishes login guesses (Codex #1305#7247653046).
+ * - SMS-pumping defenses (Ahmed #1305#7247488442): E.164 country allow-list, 60s per-parent
+ *   cooldown, per-parent daily send cap (counting link, change, AND login challenges), global daily
+ *   send cap, and a 15-minute spike alert log without raw phone numbers or codes.
+ * - During a Redis outage, local in-process fallback maps prune ONLY expired entries and fail closed
+ *   at `PHONE_MFA_FALLBACK_MAX_ENTRIES` so unexpired caps/cooldowns/attempt budgets are never wiped.
+ */
+
+export type PhoneChallengePurpose = "link_phone" | "change_phone" | "login";
+
+export const PHONE_CHALLENGE_MAX_ATTEMPTS = 5;
+export const LINK_CHALLENGE_TTL_MS = 10 * 60 * 1000;
+export const LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+export const RESEND_COOLDOWN_SECONDS = 60;
+export const ACCOUNT_ATTEMPT_WINDOW_SECONDS = 15 * 60;
+export const SPIKE_WINDOW_SECONDS = 15 * 60;
+export const PHONE_MFA_FALLBACK_MAX_ENTRIES = 1000;
+
+const DEFAULT_PARENT_DAILY_CAP = 10;
+const DEFAULT_GLOBAL_DAILY_CAP = 500;
+const DEFAULT_SPIKE_THRESHOLD = 50;
+const DEFAULT_ACCOUNT_MAX_ATTEMPTS = 10;
+
+/** Country ISO code -> E.164 calling code prefix (no leading '+'). */
+const COUNTRY_CALLING_CODES: Record<string, string> = {
+  AE: "971",
+  SA: "966",
+  QA: "974",
+  KW: "965",
+  BH: "973",
+  OM: "968",
+  JO: "962",
+  EG: "20",
+  US: "1",
+  CA: "1",
+  GB: "44",
+  DE: "49",
+  FR: "33",
+  NL: "31",
+  IE: "353",
+  ES: "34",
+  IT: "39",
+  SE: "46",
+  AU: "61",
+};
+
+const DEFAULT_ALLOWED_COUNTRIES = "AE,SA,QA,KW,BH,OM,US,CA,GB,DE,FR,NL,IE,ES,IT,SE,AU";
+
+export function allowedSmsCountries(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = (env.SMS_ALLOWED_COUNTRIES ?? DEFAULT_ALLOWED_COUNTRIES)
+    .split(",")
+    .map((s) => s.trim().toUpperCase())
+    .filter((code) => code in COUNTRY_CALLING_CODES);
+  return raw.length > 0 ? raw : DEFAULT_ALLOWED_COUNTRIES.split(",");
+}
+
+export function isAllowedSmsCountry(e164: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const normalized = normalizeE164Phone(e164);
+  if (!normalized) return false;
+  const digits = normalized.slice(1);
+  const prefixes = allowedSmsCountries(env)
+    .map((iso) => COUNTRY_CALLING_CODES[iso])
+    .filter(Boolean);
+  return prefixes.some((prefix) => digits.startsWith(prefix));
+}
+
+export function smsParentDailyCap(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.SMS_2FA_PARENT_DAILY_CAP);
+  if (!Number.isFinite(raw)) return DEFAULT_PARENT_DAILY_CAP;
+  return Math.max(1, Math.min(30, Math.floor(raw)));
+}
+
+export function smsGlobalDailyCap(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.SMS_2FA_GLOBAL_DAILY_CAP);
+  if (!Number.isFinite(raw)) return DEFAULT_GLOBAL_DAILY_CAP;
+  return Math.max(1, Math.min(10_000, Math.floor(raw)));
+}
+
+export function smsSpikeThreshold(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.SMS_2FA_SPIKE_THRESHOLD);
+  if (!Number.isFinite(raw)) return DEFAULT_SPIKE_THRESHOLD;
+  return Math.max(5, Math.min(1_000, Math.floor(raw)));
+}
+
+export function smsAccountMaxAttempts(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.SMS_2FA_ACCOUNT_MAX_ATTEMPTS);
+  if (!Number.isFinite(raw)) return DEFAULT_ACCOUNT_MAX_ATTEMPTS;
+  return Math.max(5, Math.min(30, Math.floor(raw)));
+}
+
+/** Generate a cryptographically random 6-digit numeric verification code. */
+export function generateSixDigitCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, "0");
+}
+
+function hmacSecretKey(env: NodeJS.ProcessEnv = process.env): Buffer {
+  const explicit = env.SMS_CODE_HMAC_SECRET?.trim();
+  if (explicit) return createHmac("sha256", explicit).update("osra:sms-code-digest:v1").digest();
+  if (env.NODE_ENV === "production") {
+    throw new Error("SMS_CODE_HMAC_SECRET is required in production");
+  }
+  // Domain-separated fallback key for local dev/test only (never shared with the challenge DB).
+  const fallbackMaterial = env.VAULT_KEY ?? env.JWT_SECRET ?? "osra-dev-sms-hmac-key";
+  return createHmac("sha256", fallbackMaterial).update("osra:sms-code-digest:dev-fallback:v1").digest();
+}
+
+/**
+ * Challenge-bound keyed HMAC-SHA256 digest (64 hex chars). Binding challengeId, parentId, purpose,
+ * and targetPhone guarantees a digest cannot be replayed across challenges, accounts, or numbers.
+ */
+export function computePhoneChallengeDigest(
+  params: {
+    challengeId: string;
+    parentId: string;
+    purpose: PhoneChallengePurpose;
+    targetPhone: string;
+    code: string;
+  },
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const key = hmacSecretKey(env);
+  const payload = `v1:${params.challengeId}:${params.parentId}:${params.purpose}:${params.targetPhone}:${params.code}`;
+  return createHmac("sha256", key).update(payload).digest("hex");
+}
+
+/** Constant-time verification of a 6-digit candidate against a stored challenge-bound keyed digest. */
+export function verifyPhoneChallengeDigest(
+  expectedHex: string,
+  params: {
+    challengeId: string;
+    parentId: string;
+    purpose: PhoneChallengePurpose;
+    targetPhone: string;
+    code: string;
+  },
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!/^[0-9a-f]{64}$/i.test(expectedHex)) return false;
+  const actualHex = computePhoneChallengeDigest(params, env);
+  const expectedBuf = Buffer.from(expectedHex.toLowerCase(), "hex");
+  const actualBuf = Buffer.from(actualHex.toLowerCase(), "hex");
+  if (expectedBuf.length !== actualBuf.length) return false;
+  return timingSafeEqual(expectedBuf, actualBuf);
+}
+
+/** Bilingual verification SMS body (raw code is embedded ONLY in the outbound SMS, never logged). */
+export function buildPhoneVerificationSmsBody(code: string, purpose: PhoneChallengePurpose): string {
+  if (purpose === "login") {
+    return `OSRA sign-in code: ${code}. Expires in 5 minutes. Never share this code. | رمز دخول أسرة: ${code}. ينتهي خلال 5 دقائق. لا تشاركه مع أحد.`;
+  }
+  return `OSRA phone verification code: ${code}. Expires in 10 minutes. Never share this code. | رمز التحقق من رقم هاتفك في أسرة: ${code}. ينتهي خلال 10 دقائق. لا تشاركه مع أحد.`;
+}
+
+/** Bilingual security notice sent to the OLD verified phone when a parent changes their phone number. */
+export function buildPhoneChangedNoticeSmsBody(): string {
+  return `OSRA security notice: Your account phone number was changed and other sessions were signed out. If this was not you, reset your password now. | تنبيه أمان من أسرة: تم تغيير رقم الهاتف المرتبط بحسابك وتسجيل الخروج من الجلسات الأخرى.`;
+}
+
+// --- Fail-closed in-process fallback stores during Redis outage ---
+
+interface CounterEntry {
+  count: number;
+  expiresAtMs: number;
+}
+
+const fallbackCooldowns = new Map<string, number>();
+const fallbackCounters = new Map<string, CounterEntry>();
+const fallbackSpikeAlerted = new Map<string, number>();
+
+export function resetPhoneMfaFallbackState(): void {
+  fallbackCooldowns.clear();
+  fallbackCounters.clear();
+  fallbackSpikeAlerted.clear();
+}
+
+function pruneExpiredTimestamps(map: Map<string, number>, nowMs: number): void {
+  for (const [k, exp] of map) {
+    if (exp <= nowMs) map.delete(k);
+  }
+}
+
+function pruneExpiredCounters(map: Map<string, CounterEntry>, nowMs: number): void {
+  for (const [k, entry] of map) {
+    if (entry.expiresAtMs <= nowMs) map.delete(k);
+  }
+}
+
+function fallbackClaimNx(key: string, ttlSeconds: number, nowMs: number = Date.now()): boolean {
+  const existing = fallbackCooldowns.get(key);
+  if (existing !== undefined && existing > nowMs) return false;
+  if (existing === undefined && fallbackCooldowns.size >= PHONE_MFA_FALLBACK_MAX_ENTRIES) {
+    pruneExpiredTimestamps(fallbackCooldowns, nowMs);
+    if (fallbackCooldowns.size >= PHONE_MFA_FALLBACK_MAX_ENTRIES) return false;
+  }
+  fallbackCooldowns.set(key, nowMs + ttlSeconds * 1000);
+  return true;
+}
+
+function fallbackIncr(key: string, ttlSeconds: number, nowMs: number = Date.now()): number | null {
+  const existing = fallbackCounters.get(key);
+  if (existing && existing.expiresAtMs > nowMs) {
+    existing.count += 1;
+    return existing.count;
+  }
+  if (!existing && fallbackCounters.size >= PHONE_MFA_FALLBACK_MAX_ENTRIES) {
+    pruneExpiredCounters(fallbackCounters, nowMs);
+    if (fallbackCounters.size >= PHONE_MFA_FALLBACK_MAX_ENTRIES) return null;
+  }
+  fallbackCounters.set(key, { count: 1, expiresAtMs: nowMs + ttlSeconds * 1000 });
+  return 1;
+}
+
+function fallbackGetCount(key: string, nowMs: number = Date.now()): number {
+  const existing = fallbackCounters.get(key);
+  if (!existing || existing.expiresAtMs <= nowMs) return 0;
+  return existing.count;
+}
+
+function utcDayKey(nowMs: number = Date.now()): string {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+function spikeBucketKey(nowMs: number = Date.now()): string {
+  return String(Math.floor(nowMs / (SPIKE_WINDOW_SECONDS * 1000)));
+}
+
+export type SmsQuotaRejection =
+  | "sms_cooldown_active"
+  | "sms_daily_limit_reached"
+  | "sms_global_limit_reached"
+  | "too_many_attempts";
+
+/** Check if the account-wide failed-attempt budget across resends is already exhausted. */
+export async function isAccountAttemptBudgetExhausted(
+  parentId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<boolean> {
+  const limit = smsAccountMaxAttempts(env);
+  const key = `sms:2fa:acct-attempts:${parentId}`;
+  try {
+    const raw = await getRedis().get(key);
+    const count = raw ? Number(raw) : 0;
+    return Number.isFinite(count) && count >= limit;
+  } catch {
+    return fallbackGetCount(key) >= limit;
+  }
+}
+
+/** Increment the account-wide failed-attempt counter across resends; returns true if now exhausted. */
+export async function recordAccountFailedAttempt(
+  parentId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ count: number; exhausted: boolean }> {
+  const limit = smsAccountMaxAttempts(env);
+  const key = `sms:2fa:acct-attempts:${parentId}`;
+  try {
+    const redis = getRedis();
+    const count = await redis.incr(key);
+    if (count === 1) {
+      await redis.expire(key, ACCOUNT_ATTEMPT_WINDOW_SECONDS);
+    }
+    return { count, exhausted: count >= limit };
+  } catch {
+    const count = fallbackIncr(key, ACCOUNT_ATTEMPT_WINDOW_SECONDS);
+    if (count === null) return { count: limit, exhausted: true };
+    return { count, exhausted: count >= limit };
+  }
+}
+
+/**
+ * Enforce all outbound SMS-pumping guards before creating/sending a challenge:
+ * 1. Account-wide failed-attempt budget (refuse issuing fresh codes while locked out).
+ * 2. Per-parent 60 s resend cooldown.
+ * 3. Per-parent daily send cap (counts link_phone, change_phone, AND login challenges).
+ * 4. Global daily send cap.
+ * 5. Rolling 15-minute spike alert log (`[security:sms-spike]`, zero PII).
+ */
+export async function claimSmsSendQuotas(
+  parentId: string,
+  purpose: PhoneChallengePurpose,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ ok: true; spikeAlerted: boolean } | { ok: false; reason: SmsQuotaRejection }> {
+  if (await isAccountAttemptBudgetExhausted(parentId, env)) {
+    return { ok: false, reason: "too_many_attempts" };
+  }
+
+  const nowMs = Date.now();
+  const day = utcDayKey(nowMs);
+  const cooldownKey = `sms:2fa:cooldown:${parentId}:${purpose}`;
+  const parentDayKey = `sms:2fa:parent-day:${parentId}:${day}`;
+  const globalDayKey = `sms:2fa:global-day:${day}`;
+  const bucket = spikeBucketKey(nowMs);
+  const spikeCountKey = `sms:2fa:spike:${bucket}`;
+  const spikeWarnedKey = `sms:2fa:spike-warned:${bucket}`;
+
+  const parentCap = smsParentDailyCap(env);
+  const globalCap = smsGlobalDailyCap(env);
+  const spikeThreshold = smsSpikeThreshold(env);
+  const dayTtlSeconds = 26 * 3600;
+
+  // 1. Cooldown check (60s NX)
+  let cooldownOk = false;
+  try {
+    const res = await getRedis().set(cooldownKey, "1", "EX", RESEND_COOLDOWN_SECONDS, "NX");
+    cooldownOk = res === "OK";
+  } catch {
+    cooldownOk = fallbackClaimNx(cooldownKey, RESEND_COOLDOWN_SECONDS, nowMs);
+  }
+  if (!cooldownOk) return { ok: false, reason: "sms_cooldown_active" };
+
+  // 2. Per-parent daily cap
+  let parentCount: number | null = null;
+  try {
+    const redis = getRedis();
+    parentCount = await redis.incr(parentDayKey);
+    if (parentCount === 1) await redis.expire(parentDayKey, dayTtlSeconds);
+  } catch {
+    parentCount = fallbackIncr(parentDayKey, dayTtlSeconds, nowMs);
+  }
+  if (parentCount === null || parentCount > parentCap) {
+    return { ok: false, reason: "sms_daily_limit_reached" };
+  }
+
+  // 3. Global daily cap
+  let globalCount: number | null = null;
+  try {
+    const redis = getRedis();
+    globalCount = await redis.incr(globalDayKey);
+    if (globalCount === 1) await redis.expire(globalDayKey, dayTtlSeconds);
+  } catch {
+    globalCount = fallbackIncr(globalDayKey, dayTtlSeconds, nowMs);
+  }
+  if (globalCount === null || globalCount > globalCap) {
+    return { ok: false, reason: "sms_global_limit_reached" };
+  }
+
+  // 4. Rolling 15-minute spike alert (best-effort single warning per bucket; zero phone/code PII)
+  let spikeAlerted = false;
+  try {
+    const redis = getRedis();
+    const spikeCount = await redis.incr(spikeCountKey);
+    if (spikeCount === 1) await redis.expire(spikeCountKey, SPIKE_WINDOW_SECONDS * 2);
+    if (spikeCount >= spikeThreshold) {
+      const firstWarn = await redis.set(spikeWarnedKey, "1", "EX", SPIKE_WINDOW_SECONDS * 2, "NX");
+      if (firstWarn === "OK") {
+        spikeAlerted = true;
+        console.warn(`[security:sms-spike] window=${bucket} count=${spikeCount} threshold=${spikeThreshold}`);
+      }
+    }
+  } catch {
+    const spikeCount = fallbackIncr(spikeCountKey, SPIKE_WINDOW_SECONDS * 2, nowMs);
+    if (spikeCount !== null && spikeCount >= spikeThreshold) {
+      const firstWarn = !fallbackSpikeAlerted.has(spikeWarnedKey) || (fallbackSpikeAlerted.get(spikeWarnedKey)! <= nowMs);
+      if (firstWarn) {
+        pruneExpiredTimestamps(fallbackSpikeAlerted, nowMs);
+        if (fallbackSpikeAlerted.size < PHONE_MFA_FALLBACK_MAX_ENTRIES) {
+          fallbackSpikeAlerted.set(spikeWarnedKey, nowMs + SPIKE_WINDOW_SECONDS * 2000);
+        }
+        spikeAlerted = true;
+        console.warn(`[security:sms-spike] window=${bucket} count=${spikeCount} threshold=${spikeThreshold}`);
+      }
+    }
+  }
+
+  return { ok: true, spikeAlerted };
+}
+
+/** Release the 60s resend cooldown when an outbound send fails transiently so the parent can retry. */
+export async function releaseSmsCooldown(parentId: string, purpose: PhoneChallengePurpose): Promise<void> {
+  const cooldownKey = `sms:2fa:cooldown:${parentId}:${purpose}`;
+  try {
+    await getRedis().del(cooldownKey);
+  } catch {
+    fallbackCooldowns.delete(cooldownKey);
+  }
+}
+
+export function safeMaskedPhone(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const masked = maskPhoneNumber(phone);
+  return masked === "***" ? null : masked;
+}
