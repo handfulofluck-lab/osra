@@ -7159,7 +7159,7 @@ abstract class AppLocalizations {
   /// No description provided for @phoneCodeLabel.
   ///
   /// In en, this message translates to:
-  /// **'6-digit code'**
+  /// **'Code'**
   String get phoneCodeLabel;
 
   /// No description provided for @phoneConfirmButton.

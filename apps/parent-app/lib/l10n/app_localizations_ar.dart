@@ -4662,7 +4662,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'احصل على رمز دخول من 6 أرقام برسالة نصية. وإذا أعددت أيضًا تطبيق مصادقة، فسيطلب منك تطبيق أسرة رمزه بدلًا من ذلك.';
 
   @override
-  String get phoneStatusNone => 'لم تُضِف رقم هاتف';
+  String get phoneStatusNone => 'لم يُضَف رقم هاتف';
 
   @override
   String phoneStatusVerified(String masked) {
@@ -4673,7 +4673,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get smsStatusOn => 'رموز الرسائل النصية مفعّلة';
 
   @override
-  String get smsStatusOff => 'رموز الرسائل النصية متوقفة';
+  String get smsStatusOff => 'رموز الرسائل النصية غير مفعّلة';
 
   @override
   String get phoneAddButton => 'إضافة رقم هاتف';
@@ -4689,21 +4689,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get smsSignOutNote =>
-      'تفعيل الرموز أو إيقافها أو تغيير رقمك يسجّل خروجك من كل الأجهزة، ومنها هذا الجهاز.';
+      'تفعيل الرموز أو إيقافها أو تغيير رقمك يسجّل خروجك من كل الأجهزة، بما فيها هذا الجهاز.';
 
   @override
   String get phoneStatusLoadFailed =>
       'تعذّر تحميل إعدادات هاتفك. حاول مرة أخرى.';
 
   @override
-  String get phoneVerifyTitle => 'تحقّق من رقم هاتفك';
+  String get phoneVerifyTitle => 'التحقق من رقم هاتفك';
 
   @override
-  String get phoneChangeTitle => 'غيّر رقم هاتفك';
+  String get phoneChangeTitle => 'تغيير رقم هاتفك';
 
   @override
   String phoneNumberHelper(String example) {
-    return 'أدخِل رمز الدولة، مثل $example.';
+    return 'أدخِل الرقم مع رمز الدولة، مثل $example.';
   }
 
   @override
@@ -4715,7 +4715,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get phoneCodeLabel => 'الرمز المكوّن من 6 أرقام';
+  String get phoneCodeLabel => 'الرمز';
 
   @override
   String get phoneConfirmButton => 'تأكيد';
@@ -4733,11 +4733,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String smsLoginBody(String masked) {
-    return 'أرسلنا رمزًا من 6 أرقام إلى الهاتف المنتهي بـ $masked. ينتهي خلال 5 دقائق.';
+    return 'أرسلنا رمزًا من 6 أرقام إلى الهاتف المنتهي بـ $masked. تنتهي صلاحية الرمز خلال 5 دقائق.';
   }
 
   @override
-  String get smsLoginVerify => 'تحقّق وسجّل الدخول';
+  String get smsLoginVerify => 'التحقق وتسجيل الدخول';
 
   @override
   String get smsLoginCantGetCode => 'لم يصلك الرمز؟ استخدم رمز استرداد';
@@ -4747,7 +4747,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get securitySignedOutNotice =>
-      'تغيّرت إعدادات الدخول، فسُجّل خروجك من كل الأجهزة. سجّل الدخول مرة أخرى.';
+      'تغيّرت إعدادات تسجيل الدخول، فسُجّل خروجك من كل الأجهزة. سجّل الدخول مرة أخرى.';
 
   @override
   String phoneErrInvalidNumber(String example) {
@@ -4797,7 +4797,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get smsErrUnavailableAtLogin =>
-      'تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو أعِد ضبط التحقق بخطوتين.';
+      'تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو اطلب إعادة تعيين التحقق بخطوتين.';
 
   @override
   String get smsErrUseAuthenticator =>

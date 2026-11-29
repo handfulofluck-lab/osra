@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/phone_mfa_api.dart';
 import '../../core/digits.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/mfa_provider.dart';
@@ -102,7 +103,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
       }
       final l10n = context.l10n;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(l10n.phoneVerifiedDone(isolateLtr(result.maskedPhone ?? challenge.maskedPhone ?? '')))),
+        SnackBar(content: Text(l10n.phoneVerifiedDone(phoneEnding(result.maskedPhone ?? challenge.maskedPhone)))),
       );
       Navigator.of(context).pop(true);
     } on PhoneMfaFailure catch (failure) {
@@ -153,7 +154,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
               )
             else ...[
               Text(
-                l10n.phoneCodeSent(isolateLtr(challenge.maskedPhone ?? '')),
+                l10n.phoneCodeSent(phoneEnding(challenge.maskedPhone)),
                 key: const ValueKey('phoneCodeSent'),
                 style: theme.textTheme.bodyMedium,
               ),
@@ -168,6 +169,9 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
                 textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
                   labelText: l10n.phoneCodeLabel,
+                  counterText: '',
+                  errorText: error != null && kCodeFieldErrors.contains(error) ? phoneMfaErrorText(l10n, error) : null,
+                  errorMaxLines: 3,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
                 onSubmitted: (_) => _confirm(),
@@ -185,7 +189,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
                 child: Text(l10n.phoneResend),
               ),
             ],
-            if (error != null) ...[
+            if (error != null && !(challenge != null && kCodeFieldErrors.contains(error))) ...[
               const SizedBox(height: AppSpace.md),
               Text(
                 phoneMfaErrorText(l10n, error),
@@ -218,8 +222,22 @@ class _Spinner extends StatelessWidget {
 /// The example number in the helper and the error, isolated so it reads left to right in Arabic.
 const kPhoneExample = '+971 50 123 4567';
 
-/// The masked ending (`***23`) inside an Arabic sentence keeps its own order (Arabic Bureau 7256399067).
-String isolateLtr(String value) => '\u2066$value\u2069';
+/// A number inside an Arabic sentence keeps its own left-to-right order (Arabic Bureau 7256399067).
+/// The app's one LRI/PDI helper (`lib/core/ltr_isolate.dart`, Arabic Bureau 7259626020). Checked with a
+/// TextPainter in an RTL paragraph on 29 Nov: the `+` lays out left of the last digits, so the example stays
+/// one left-to-right run.
+String isolateLtr(String value) => ltrIsolate(value);
+
+/// Only the trailing digits of the server's mask (`***23` → `23`), isolated, so a sentence reads
+/// "ending in 23" instead of "ending in ***23" (UI/UX Bureau 7259617761 item 1).
+String phoneEnding(String? masked) {
+  final digits = RegExp(r'\d+$').firstMatch(masked ?? '')?.group(0) ?? '';
+  return isolateLtr(digits);
+}
+
+/// Codes that are about the 6-digit code itself; they show as the code field's own error, not below the
+/// buttons (UI/UX Bureau 7259617761 item 3).
+const kCodeFieldErrors = {'invalid_code', 'invalid_or_expired_challenge', 'too_many_attempts', 'challenge_locked'};
 
 /// Enabling or disabling text-message codes, and changing a verified number, end every session on the server.
 /// The app signs out locally and tells the login screen why, instead of failing on the next tap.

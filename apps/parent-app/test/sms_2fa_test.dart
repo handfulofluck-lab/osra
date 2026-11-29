@@ -148,6 +148,27 @@ void main() {
     });
   });
 
+  test('a masked number shows only its trailing digits, kept left to right (UI/UX 7259617761)', () {
+    // Mutant: pass the server's '***23' straight into the sentence.
+    expect(phoneEnding('***23'), isolateLtr('23'));
+    expect(phoneEnding(null), isolateLtr(''));
+    expect(en.phoneStatusVerified(phoneEnding('***23')).contains('*'), isFalse);
+  });
+
+  test('in Arabic the example number lays out as one left-to-right run (UI/UX 7259617761 item 2)', () {
+    // Mutant: drop the isolate, and "+971 50 123 4567" splits into right-to-left pieces ("4567 … 971+").
+    for (final text in [
+      ar.phoneNumberHelper(isolateLtr(kPhoneExample)),
+      phoneMfaErrorText(ar, 'invalid_phone_number'),
+    ]) {
+      final painter = TextPainter(text: TextSpan(text: text), textDirection: TextDirection.rtl)..layout();
+      double x(int at) =>
+          painter.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1)).first.left;
+      expect(x(text.indexOf('+')), lessThan(x(text.indexOf('4567'))), reason: text);
+      painter.dispose();
+    }
+  });
+
   group('settings: text-message codes', () {
     testWidgets('no phone yet: add a number, confirm the texted code, and the status re-reads', (tester) async {
       var verified = false;
@@ -173,17 +194,21 @@ void main() {
       final start = api.calls('POST', '/v1/auth/phone/start').single;
       expect(start.body['phoneNumber'], '+971501234523');
       expect(start.body.containsKey('password'), isFalse, reason: 'a first number needs no proof');
-      expect(find.text(en.phoneCodeSent('\u2066***23\u2069')), findsOneWidget);
+      expect(find.text(en.phoneCodeSent(phoneEnding('***23'))), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '000000');
       await tapKey(tester, 'phoneConfirm');
       expect(find.text(en.phoneErrWrongCode), findsOneWidget);
+      // On the code field itself, not below the buttons (UI/UX 7259617761 item 3).
+      expect(find.byKey(const ValueKey('phoneError')), findsNothing);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('phoneCodeField'))).decoration?.errorText,
+          en.phoneErrWrongCode);
       expect(find.text('invalid_code'), findsNothing);
 
       await tester.enterText(find.byKey(const ValueKey('phoneCodeField')), '123456');
       await tapKey(tester, 'phoneConfirm');
       expect(find.byType(PhoneVerifyScreen), findsNothing);
-      expect(find.text(en.phoneStatusVerified('\u2066***23\u2069')), findsOneWidget);
+      expect(find.text(en.phoneStatusVerified(phoneEnding('***23'))), findsOneWidget);
       expect(find.byKey(const ValueKey('smsToggleButton')), findsOneWidget);
     });
 
@@ -287,7 +312,7 @@ void main() {
       final container = await pump(tester, const LoginScreen(), api);
       await signIn(tester);
       expect(find.byKey(const ValueKey('smsLoginStep')), findsOneWidget);
-      expect(find.text(en.smsLoginBody('\u2066***23\u2069')), findsOneWidget);
+      expect(find.text(en.smsLoginBody(phoneEnding('***23'))), findsOneWidget);
 
       await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '111111');
       await tapKey(tester, 'smsLoginVerify');

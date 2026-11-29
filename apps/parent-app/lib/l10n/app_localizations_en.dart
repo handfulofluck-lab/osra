@@ -4437,7 +4437,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get phoneCodeLabel => '6-digit code';
+  String get phoneCodeLabel => 'Code';
 
   @override
   String get phoneConfirmButton => 'Confirm';

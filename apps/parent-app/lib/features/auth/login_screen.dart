@@ -16,7 +16,7 @@ import 'create_account_screen.dart';
 import 'mfa_recovery_screen.dart';
 import '../../api/phone_mfa_api.dart';
 import '../settings/phone_mfa_messages.dart';
-import '../settings/phone_verify_screen.dart' show isolateLtr;
+import '../settings/phone_verify_screen.dart' show kCodeFieldErrors, phoneEnding;
 
 /// Sign-in screen with an expandable registration form. Navigation after a
 /// successful login/register is handled by the router's auth redirect.
@@ -338,6 +338,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget _smsStep(BuildContext context, PhoneChallenge challenge, String? errorText, bool loading) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    // A wrong, expired or locked code is the code field's own error (UI/UX Bureau 7259617761 item 3).
+    final raw = ref.read(authProvider).error;
+    final onField = raw != null && raw.startsWith('sms:') && kCodeFieldErrors.contains(raw.substring(4));
     Future<void> verify() => _submit(
         () => ref.read(authProvider.notifier).verifySmsLogin(normalizeDigits(_smsCode.text.trim())));
     return Center(
@@ -357,7 +360,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: AppSpace.sm),
               Text(
-                l10n.smsLoginBody(isolateLtr(challenge.maskedPhone ?? '')),
+                l10n.smsLoginBody(phoneEnding(challenge.maskedPhone)),
                 key: const ValueKey('smsLoginBody'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
@@ -372,11 +375,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
                   labelText: l10n.phoneCodeLabel,
+                  counterText: '',
+                  errorText: onField ? errorText : null,
+                  errorMaxLines: 3,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
                 onSubmitted: (_) => verify(),
               ),
-              if (errorText != null) ...[
+              if (errorText != null && !onField) ...[
                 const SizedBox(height: AppSpace.sm),
                 Text(errorText,
                     key: const ValueKey('loginError'),

@@ -118,7 +118,7 @@ class _SmsCodesSectionState extends ConsumerState<SmsCodesSection> {
               key: const ValueKey('smsPhoneRow'),
               leading: Icon(Icons.phone_iphone, color: context.tokens.onSurfaceVariant),
               title: Text(s.phoneVerified && masked != null
-                  ? l10n.phoneStatusVerified(isolateLtr(masked))
+                  ? l10n.phoneStatusVerified(phoneEnding(masked))
                   : l10n.phoneStatusNone),
             ),
             ListTile(

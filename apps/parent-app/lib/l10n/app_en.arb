@@ -2835,7 +2835,7 @@
       }
     }
   },
-  "phoneCodeLabel": "6-digit code",
+  "phoneCodeLabel": "Code",
   "phoneConfirmButton": "Confirm",
   "phoneResend": "Send a new code",
   "phoneVerifiedDone": "The number ending in {masked} is verified.",
