@@ -952,7 +952,11 @@ class _P14AlertRowCard extends ConsumerWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: levelColor.withValues(alpha: 0.14),
+                      color: switch (level) {
+                        P14AlertLevel.urgent => context.tokens.urgentTint,
+                        P14AlertLevel.checkSoon => context.tokens.waitingTint,
+                        P14AlertLevel.info => levelColor.withValues(alpha: 0.14),
+                      },
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(
