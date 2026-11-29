@@ -664,13 +664,11 @@ class _DeviceActionsSection extends ConsumerWidget {
       BuildContext context, DeviceInternetControlState state) {
     final l10n = context.l10n;
     final command = state.activeCommand;
-    final label = state.waiting
-        ? (state.pendingCommand == 'resume_internet'
-            ? l10n.commandResumingDevice
-            : l10n.commandPausingDevice)
-        : (state.paused
-            ? l10n.commandResumeInternet
-            : l10n.commandPauseInternet);
+    // #1317 review (Codex): the waiting state keeps the internet wording and shows the pending
+    // tooltip; the generic "Pausing device…" keys read like a whole-phone lock and would misname
+    // an internet-only action.
+    final label =
+        state.paused ? l10n.commandResumeInternet : l10n.commandPauseInternet;
     final button = _deviceTonalButton(
       key: ValueKey('deviceAction-$command-${device.id}'),
       onPressed: state.waiting ? null : () => onSend(command),

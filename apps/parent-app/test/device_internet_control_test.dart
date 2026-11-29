@@ -94,6 +94,14 @@ void main() {
         reason: 'the POST only queued the command; the phone has not confirmed it');
 
     final button = find.byKey(const ValueKey('deviceAction-pause_internet-dev-1'));
+    // #1317 review (Codex): the waiting control keeps the internet wording; "Pausing device…"
+    // would misname an internet-only action as a whole-phone lock.
+    expect(find.descendant(of: button, matching: find.text('Pause internet')),
+        findsOneWidget);
+    expect(find.text('Pausing…'), findsNothing,
+        reason: 'the generic device-pause wording would misname an internet-only action');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull,
+        reason: 'a waiting command disables the control instead of queueing a second one');
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();
     await tester.tap(button);
