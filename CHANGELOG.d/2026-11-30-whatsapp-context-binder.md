@@ -1,0 +1,4 @@
+### Child Android — verified WhatsApp visit lines reach staged context (#1305 item 6 follow-up)
+
+- Connects the existing certain-identity `SocialCapture` producer to the merged item 7 `SocialScanQueue.stagedContextSink`. Only a line with a verified continuous-visit key and measured direction enters the in-memory context buffer. Uncertain rows still queue for scanning without a context key. Pairing, consent, app opt-out and service-pause invalidation stay in place. This does not enable context in production and changes no API or Parent behavior.
+- Fail-before evidence on current main: the real-queue `SocialCaptureTest` run completed 12 tests with only `constructed capture binds the real queue context sink` failing, `expected:<1> but was:<0>`. The green run, standard Full + Play Android gates and counts-only Flip4 safe-chat row are pending at draft; exact results are recorded on the follow-up PR before readiness.

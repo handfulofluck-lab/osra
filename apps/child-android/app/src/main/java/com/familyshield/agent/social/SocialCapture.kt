@@ -51,6 +51,7 @@ class SocialCapture @Inject constructor(
     )
 
     init {
+        setStagedChatLineSink(queue.stagedContextSink)
         consent.addListener { paused ->
             if (paused) synchronized(lock) {
                 conversationSeen.clear()
