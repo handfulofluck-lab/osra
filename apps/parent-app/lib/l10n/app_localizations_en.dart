@@ -151,7 +151,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get appTagline => 'أسرة — parental control for your family';
+  String get appTagline => 'OSRA — parental control for your family';
 
   @override
   String get serverLabel => 'Server';
@@ -985,6 +985,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noAlertsYet => 'No alerts yet';
+
+  @override
+  String get alertsMarkAllRead => 'Mark all as read';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return 'Mark all as read for $name';
+  }
+
+  @override
+  String get alertsDismissAll => 'Dismiss all';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return 'Dismiss all for $name';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts marked as read',
+      one: '1 alert marked as read',
+      zero: 'No alerts marked as read',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts dismissed',
+      one: '1 alert dismissed',
+      zero: 'No alerts dismissed',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get loadMore => 'Load more';
@@ -4201,6 +4241,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeNotYetOnIphone => 'Not yet available on iPhone';
+
+  @override
+  String get homeIosExtraTimeNotYet =>
+      'Extra time isn\'t available on iPhone yet.';
+
+  @override
+  String get homeIosAutoLiftNote =>
+      'On iPhone, Lock and Pause end by themselves after 24 hours. Lock again if you need longer.';
 
   @override
   String get homeKeepBlocked => 'Keep blocked';

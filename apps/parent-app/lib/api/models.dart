@@ -1379,6 +1379,11 @@ class Alert {
   bool get isSocialAlert =>
       category == 'social_concern' || category == 'gaming_chat';
 
+  /// An SOS the parent has not resolved yet. The server has no SOS state of its own: the row is
+  /// open until it is acknowledged, which is the app's one resolution act (`POST /v1/alerts/:id/ack`).
+  /// "Dismiss all" never hides one, and the feed filter restores it even if a mark says otherwise.
+  bool get isOpenSos => category == 'sos' && !acknowledged;
+
   static int? _positiveMetaInt(Map<String, dynamic> meta, List<String> keys) {
     for (final k in keys) {
       final v = meta[k];

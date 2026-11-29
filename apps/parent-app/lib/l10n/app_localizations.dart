@@ -347,7 +347,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTagline.
   ///
   /// In en, this message translates to:
-  /// **'أسرة — parental control for your family'**
+  /// **'OSRA — parental control for your family'**
   String get appTagline;
 
   /// No description provided for @serverLabel.
@@ -1777,6 +1777,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No alerts yet'**
   String get noAlertsYet;
+
+  /// No description provided for @alertsMarkAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read'**
+  String get alertsMarkAllRead;
+
+  /// No description provided for @alertsMarkAllReadFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read for {name}'**
+  String alertsMarkAllReadFor(String name);
+
+  /// No description provided for @alertsDismissAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss all'**
+  String get alertsDismissAll;
+
+  /// No description provided for @alertsDismissAllFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss all for {name}'**
+  String alertsDismissAllFor(String name);
+
+  /// No description provided for @alertsMarkedRead.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No alerts marked as read} =1{1 alert marked as read} other{{count} alerts marked as read}}'**
+  String alertsMarkedRead(int count);
+
+  /// No description provided for @alertsDismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No alerts dismissed} =1{1 alert dismissed} other{{count} alerts dismissed}}'**
+  String alertsDismissed(int count);
 
   /// No description provided for @loadMore.
   ///
@@ -6795,6 +6831,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not yet available on iPhone'**
   String get homeNotYetOnIphone;
+
+  /// No description provided for @homeIosExtraTimeNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra time isn\'t available on iPhone yet.'**
+  String get homeIosExtraTimeNotYet;
+
+  /// No description provided for @homeIosAutoLiftNote.
+  ///
+  /// In en, this message translates to:
+  /// **'On iPhone, Lock and Pause end by themselves after 24 hours. Lock again if you need longer.'**
+  String get homeIosAutoLiftNote;
 
   /// No description provided for @homeKeepBlocked.
   ///
