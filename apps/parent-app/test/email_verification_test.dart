@@ -154,7 +154,7 @@ void main() {
 
     testWidgets('names the address the link went to', (tester) async {
       await pump(tester, familyMeSequence: [familyMe(verified: false, required: true)]);
-      expect(find.text(en.verifyEmailBody('\u2068qa@osratech.com\u2069')), findsOneWidget);
+      expect(find.text(en.verifyEmailBody('\u2066qa@osratech.com\u2069')), findsOneWidget);
     });
 
     testWidgets('"I\'ve confirmed it" re-reads the server and says "not yet" while still unverified',

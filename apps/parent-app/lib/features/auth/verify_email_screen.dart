@@ -77,7 +77,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             const SizedBox(height: AppSpace.lg),
             Text(
               // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
-              l10n.verifyEmailBody('\u2068$email\u2069'),
+              l10n.verifyEmailBody('\u2066$email\u2069'),
               key: const ValueKey('verifyEmailBody'),
               style: theme.textTheme.bodyLarge,
             ),
