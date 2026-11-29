@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { disconnect } = vi.hoisted(() => ({ disconnect: vi.fn(async () => undefined) }));
+vi.mock("../src/db.js", async () => {
+  const actual = await vi.importActual<typeof import("../src/db.js")>("../src/db.js");
+  actual.prisma.$disconnect = disconnect as never;
+  return actual;
+});
 import Fastify from "fastify";
 import { Prisma } from "@prisma/client";
 import { isTransientDbError, registerErrorHandler } from "../src/lib/errorHandler.js";
+import { _resetPoolThrottleForTests, resetPrismaPool } from "../src/db.js";
+
+beforeEach(() => { disconnect.mockClear(); _resetPoolThrottleForTests(); });
 
 // 29 Nov 2026 load test: P2028 on pause/resume came back as 400, so clients never retried.
 async function replyFor(err: Error) {
@@ -34,5 +44,27 @@ describe("transient database errors answer 503 so clients retry", () => {
   it("isTransientDbError ignores unrelated errors", () => {
     expect(isTransientDbError(new Error("boom"))).toBe(false);
     expect(isTransientDbError(null)).toBe(false);
+  });
+});
+
+describe("a dead connection pool is dropped so it can heal (chaos B, 29 Nov 2026)", () => {
+  it("a transient error resets the pool once, however many follow", async () => {
+    for (let i = 0; i < 5; i++) await replyFor(known("P2024"));
+    await vi.waitFor(() => expect(disconnect).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("a real input error does not touch the pool", async () => {
+    await replyFor(known("P2002"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it("resets again after the throttle window", () => {
+    expect(resetPrismaPool(1_000_000)).toBe(true);
+    expect(resetPrismaPool(1_005_000)).toBe(false);
+    expect(resetPrismaPool(1_016_000)).toBe(true);
+    expect(disconnect).toHaveBeenCalledTimes(2);
   });
 });

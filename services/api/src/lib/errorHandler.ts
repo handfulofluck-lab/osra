@@ -33,6 +33,15 @@ export function registerErrorHandler(app: FastifyInstance): void {
     // Checked first: these are Prisma-shaped too, but a retry can succeed, so they must be a 5xx.
     if (isTransientDbError(error)) {
       req.log.error(error);
+      // A pool stuck on dead sockets (e.g. after a database failover) never heals by itself: drop it.
+      // Imported lazily: test helpers import this file while mocking db.js, and a static import would cycle.
+      void import("../db.js")
+        .then((db) => {
+          if (typeof db.resetPrismaPool === "function" && db.resetPrismaPool()) {
+            req.log.warn("transient database error: Prisma connection pool reset");
+          }
+        })
+        .catch(() => undefined);
       return reply.code(503).send({ error: "temporarily_unavailable" });
     }
     const errStr = String(error?.message ?? "") + String(error?.stack ?? "");

@@ -1,3 +1,4 @@
 ### API — a briefly busy database answers 503, not 400, so apps retry
 - The global error handler maps transient Prisma errors (P2028 could not start a transaction in time, P2024 pool timeout, P1001/P1002/P1008/P1017 connection loss, and initialization errors) to `503 temporarily_unavailable`. The 29 Nov 2026 load test found 14–16% of parent pause/resume calls failing as `400 invalid_input` under load, which the parent app does not retry (#162) and the ALB 5xx alarm never saw.
 - Parent pause/resume (`requestChildInternet`) waits up to 5 s for a connection instead of Prisma's default 2 s.
+- After a transient database error the API drops its Prisma connection pool (at most once per 15 s), so a pool left holding sockets to a failed-over primary reconnects instead of timing out every query until the task is restarted. The 29 Nov load test (chaos B) found the API down for 55+ minutes after an RDS Multi-AZ failover until a redeploy.
