@@ -56,6 +56,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0047](0047-server-owned-setup-window.md) | Initial Android setup is server-owned: exact grant-linked tamper events are audit-only for at most 30 minutes, authenticated capabilities complete setup once, and data-clear/reinstall stays visible | accepted |
 | [0048](0048-access-request-alerts.md) | Access requests use additive app metadata and existing rules + ACK: Allow writes `appRules: allow` before ACK, Keep blocked ACKs only, routines/Pause still apply; no new request backend | accepted |
 | [0049](0049-time-request-resolution.md) | Resolve a daily-limit request once by alert ID, with the grant, durable commands, decision receipt and acknowledgement in one database transaction (#1179) | accepted |
+| [0051](0051-parent-email-verification.md) | Durable, single-use parent email verification with uniform registration, bounded resend, legacy migration and server-side enforcement; 0050 is reserved by the training-feedback lane | proposed |
 
 ## Writing a new ADR
 
