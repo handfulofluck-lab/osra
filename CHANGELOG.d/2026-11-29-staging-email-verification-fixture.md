@@ -11,3 +11,6 @@
 - `qa-probe.mjs` and `e2e.mjs` follow the non-enumerating registration: `register` → `202 { accepted, verificationRequired }` with no
   token, then `login`, then the staging fixture. Probe check A3 now requires a duplicate registration to answer exactly like a new one
   (acknowledged rename in `scripts/probe-gate-acks.json`). To run the probe locally, start the API with the two staging variables set.
+- `scripts/hardware/scenario-family.mjs` (the hardware-test family runner) follows the same flow: `202` → `login` → staging
+  fixture, and still accepts a pre-ADR-0051 server's `201` with a token. The CI API container in `api-image.yml` arms the
+  fixture the way staging does, so the live create-and-erase case keeps running.
