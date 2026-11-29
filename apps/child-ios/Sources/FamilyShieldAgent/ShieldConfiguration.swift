@@ -6,6 +6,17 @@ import ManagedSettings
 import ManagedSettingsUI
 import os
 
+private func primaryShieldTap() -> ShieldTapPolicy.Tap {
+    if #available(iOS 26.5, *) {
+        let shield = ShieldSet.lock.store.shield
+        return ShieldTapPolicy.primaryTap(
+            commandLockActive: shield.applicationCategories != nil && shield.webDomainCategories != nil,
+            supportsOpeningOSRA: true
+        )
+    }
+    return .requestAccess
+}
+
 /// Shield appearance for FamilyShield block screens (spec §6.3): the title, the window line (#511) and the
 /// "Request access" / "Exit to Home screen" buttons, in English or Arabic.
 ///
@@ -40,6 +51,9 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
     /// sit in the shared app group, so the extension can name the window holding the app and when it ends; with
     /// no window it shows the title alone.
     private static func makeConfiguration(_ text: ShieldText) -> ShieldConfiguration {
+        let primaryButton = primaryShieldTap() == .openOSRA
+            ? ShieldText.openOSRAButton(language: ShieldText.resolvedLanguage())
+            : text.primaryButton
         #if DEBUG
         // #654 device row: what the extension process is told about languages, to confirm the cause.
         let preferred = ShieldText.freshPreferredLanguages().joined(separator: ",")
@@ -55,7 +69,7 @@ open class FamilyShieldConfigurationDataSource: ShieldConfigurationDataSource {
             icon: nil,
             title: ShieldConfiguration.Label(text: text.title, color: .label),
             subtitle: text.subtitle.map { ShieldConfiguration.Label(text: $0, color: .secondaryLabel) },
-            primaryButtonLabel: ShieldConfiguration.Label(text: text.primaryButton, color: .systemBlue),
+            primaryButtonLabel: ShieldConfiguration.Label(text: primaryButton, color: .systemBlue),
             primaryButtonBackgroundColor: nil,
             secondaryButtonLabel: ShieldConfiguration.Label(text: text.secondaryButton, color: .systemGray)
         )
@@ -109,9 +123,13 @@ open class FamilyShieldShieldActionDelegate: ShieldActionDelegate {
     private func respond(to action: ShieldAction, target: String, completionHandler: (ShieldActionResponse) -> Void) {
         let tap: ShieldTapPolicy.Tap
         switch action {
-        case .primaryButtonPressed: tap = .requestAccess
+        case .primaryButtonPressed: tap = primaryShieldTap()
         case .secondaryButtonPressed: tap = .exitHome
         default: tap = .other
+        }
+        if #available(iOS 26.5, *), tap == .openOSRA {
+            completionHandler(.openParentalControlsApp)
+            return
         }
         let outcome = ShieldTapPolicy.outcome(tap)
         // #744: one request per target every few minutes; further taps keep the shield and send nothing.
