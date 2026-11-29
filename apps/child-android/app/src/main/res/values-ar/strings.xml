@@ -113,6 +113,8 @@
     -->
     <!-- The `· أسرة` tail drops in Arabic: the Arabic title is already Arabic (sweep, 13 Nov). -->
     <string name="title_brand_suffix">%1$s</string>
+    <!-- Brand line at the top of the setup screens: unchanged Arabic display (OSRA · أسرة). -->
+    <string name="brand_header">OSRA · أسرة</string>
 
     <!-- U44 (#952): Arabic Language Bureau approved welcome screen copy. -->
     <string name="setup_welcome_title">لنبدأ إعداد هذا الهاتف</string>

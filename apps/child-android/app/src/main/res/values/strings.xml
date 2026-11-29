@@ -2,6 +2,9 @@
     <!-- NOTE: app_name_ar is the Arabic brand name (أسرة, "family") shown alongside OSRA. -->
     <string name="app_name">OSRA</string>
     <string name="app_name_ar">أسرة</string>
+    <!-- The brand line at the top of the setup screens. English shows OSRA only (Karim, 28 Nov 2026); the Arabic
+         line in values-ar keeps the Arabic name beside it. -->
+    <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA accessibility</string>
     <string name="accessibility_description">OSRA monitors app usage to enforce your parent\'s screen-time rules.</string>
@@ -99,9 +102,10 @@
          on #605) and lives in `values-ar`; `ChildScreenStringsTest` pins that every key below that the sweep
          covers has one. Keys the sweep does not cover stay English-only and are named in that test. -->
 
-    <!-- The `· أسرة` tail on a title. The sweep (13 Nov) says an Arabic title drops it, because the Arabic
-         title is already Arabic. -->
-    <string name="title_brand_suffix">%1$s · أسرة</string>
+    <!-- Was the `· أسرة` tail on a title. Karim, 28 Nov 2026: English screens never show the Arabic word, and
+         the sweep (13 Nov) already dropped it from Arabic titles, so both languages now print the title alone.
+         Kept as a format string so callers do not change. -->
+    <string name="title_brand_suffix">%1$s</string>
 
     <!-- U44 (#952): branded Compose welcome screen before setup steps. -->
     <string name="setup_welcome_title">Let\'s set up this phone</string>
@@ -193,7 +197,7 @@
     <string name="c05_grant_notification_button">Allow notification access</string>
 
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
-    <string name="setup_protect_title">Protect this device · أسرة</string>
+    <string name="setup_protect_title">Protect this device</string>
     <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, protection is alert-only.</string>
     <string name="setup_activate_admin">Activate device admin</string>
     <string name="setup_skip">Skip for now</string>
@@ -205,7 +209,7 @@
     <string name="setup_grant_call_sms">Allow calls and texts</string>
     <string name="setup_open_status">Open status</string>
     <string name="setup_checklist_first_title">Finish protecting this device</string>
-    <string name="setup_checklist_title">Protection checklist · أسرة</string>
+    <string name="setup_checklist_title">Protection checklist</string>
     <string name="setup_checklist_button">Protection checklist</string>
     <string name="setup_checklist_intro">Each item below opens the one screen that grants it. Come back here after each one; the list re-checks itself.</string>
     <string name="setup_back">Back</string>
@@ -217,7 +221,7 @@
     <string name="setup_web_filter_connected">✓ Web filter: connected (SafeSearch, blocked sites, pause-internet)</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filter: not connected</string>
     <string name="setup_web_filter_reconnect">Reconnect web filter</string>
-    <string name="status_paired_title">This device is paired · أسرة</string>
+    <string name="status_paired_title">This device is paired</string>
     <string name="status_identity">Child: %1$s\nDevice: %2$s\nServer: %3$s</string>
     <string name="status_protection_owner">✓ Protection: device owner (uninstall blocked by the OS)</string>
     <string name="status_protection_admin">✓ Protection: device admin (uninstall needs the parent PIN)</string>
@@ -294,7 +298,7 @@
     <string name="admin_stale_action">Open device admin settings</string>
 
     <!-- TamperGuardActivity: the parent-PIN gate, read by the child. -->
-    <string name="pin_gate_title">Protected by OSRA · أسرة</string>
+    <string name="pin_gate_title">Protected by OSRA</string>
     <string name="pin_gate_hint">Parent PIN</string>
     <string name="pin_gate_continue">Continue</string>
     <string name="pin_gate_back">Go back</string>
@@ -361,14 +365,14 @@
     <string name="notification_content_filter_active">Content filter active</string>
 
     <!-- LockActivity: the lock and pause overlays. #725's Bureau section 9 supplied the Arabic (which drops
-         the `· أسرة` tail). U85 (#650) dropped `· أسرة` from `lock_locked_body` in English too; the paused
-         bodies currently retain it. -->
+         the `· أسرة` tail). U85 (#650) dropped `· أسرة` from `lock_locked_body` in English too, and Karim's
+         28 Nov 2026 review dropped it from the paused bodies: English screens never show the Arabic word. -->
     <string name="lock_locked_title">This device is locked by your parent</string>
     <string name="lock_locked_body">It will unlock when your parent allows it.</string>
     <string name="lock_paused_title">Device paused by your parent</string>
-    <string name="lock_paused_body">Your parent will resume it shortly. · أسرة</string>
+    <string name="lock_paused_body">Your parent will resume it shortly.</string>
     <string name="lock_paused_internet_title">Internet paused by your parent</string>
-    <string name="lock_paused_internet_body">Educational apps still work. · أسرة</string>
+    <string name="lock_paused_internet_body">Educational apps still work.</string>
     <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups are turned on. Open Other permissions, turn on \"Display pop-up windows while running in the background\", then confirm below.</string>
     <string name="miui_popup_confirm_button">I turned on background pop-ups</string>
     <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
