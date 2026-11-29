@@ -218,6 +218,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   int _smsAttempt = 0;
   bool _smsVerifying = false;
 
+  /// Set once a verified session is being installed (tokens written, then bootstrap). From then on
+  /// "Start again" is a no-op, so the parent never ends up half signed in (Codex review 4732426480).
+  bool _smsInstalling = false;
+
   /// #1305 item 13: completes an SMS sign-in with the 6-digit [code]. A wrong code keeps the challenge so the
   /// parent can retry; an expired or locked one drops it so the screen goes back to the password step.
   /// One verify at a time; a response for an attempt the parent already left is discarded, and if it
@@ -225,6 +229,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> verifySmsLogin(String code) async {
     final challenge = state.smsChallenge;
     if (challenge == null || _smsVerifying) return;
+    // Malformed input never reaches the server: its 400 would read as a phone-number error and drop a
+    // still-valid challenge (Codex review 4732426487). The parent stays on the code step.
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      _setState(state.copyWith(error: 'sms:invalid_code', loading: false));
+      return;
+    }
     final attempt = _smsAttempt;
     bool current() => !_disposed && attempt == _smsAttempt && identical(state.smsChallenge, challenge);
     _smsVerifying = true;
@@ -259,6 +269,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return;
       }
       if (token == null) throw const FormatException('sms-verify response missing token');
+      _smsInstalling = true;
       await _storage.write(key: 'jwt', value: token);
       if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
       await bootstrap();
@@ -268,12 +279,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
       _setState(AuthState(error: 'sms:request_failed', smsChallenge: challenge));
     } finally {
       _smsVerifying = false;
+      _smsInstalling = false;
     }
   }
 
   /// Leaves the texted-code step and returns to the password form. Any verify still in flight for the
   /// abandoned attempt is ignored when it answers (osra-security#106).
   void cancelSmsLogin() {
+    if (_smsInstalling) return;
     _smsAttempt++;
     _setState(const AuthState());
   }

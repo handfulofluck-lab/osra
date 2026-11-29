@@ -352,6 +352,42 @@ void main() {
       expect(api.calls('POST', '/v1/auth/logout').single.body['refreshToken'], 'refresh-late');
     });
 
+    testWidgets('an empty or short code stays on the code step and sends nothing', (tester) async {
+      // Codex review 4732426487. Mutant: post it, get the 400, and land on the password form.
+      final api = FakeApiClient(routes(login: smsLogin()));
+      await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      for (final code in ['', '123']) {
+        await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), code);
+        await tapKey(tester, 'smsLoginVerify');
+        expect(find.byKey(const ValueKey('smsLoginStep')), findsOneWidget);
+        expect(find.text(en.phoneErrWrongCode), findsOneWidget);
+      }
+      expect(api.calls('POST', '/v1/auth/login/sms-verify'), isEmpty);
+    });
+
+    testWidgets('"Start again" while the verified session is loading cannot leave it half installed',
+        (tester) async {
+      // Codex review 4732426480. Mutant: let cancel run during bootstrap, and the parent ends up both
+      // "cancelled" and signed in (or with a token on disk and a signed-out screen).
+      final family = Completer<Object?>();
+      final api = FakeApiClient({
+        ...routes(login: smsLogin()),
+        'GET /v1/family/me': (_) => FakeDeferred(family.future),
+      });
+      final container = await pump(tester, const LoginScreen(), api);
+      await signIn(tester);
+      await tester.enterText(find.byKey(const ValueKey('smsLoginCode')), '654321');
+      await tapKey(tester, 'smsLoginVerify');
+      expect(api.calls('GET', '/v1/family/me'), isNotEmpty);
+      container.read(authProvider.notifier).cancelSmsLogin();
+      expect(container.read(authProvider).smsChallenge, isNotNull, reason: 'cancel is a no-op once installing');
+      family.complete(familyMeTwoChildren());
+      await flush(tester);
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), 'jwt-sms');
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+    });
+
     testWidgets('a failure that lands after "Start again" does not bring the old code step back', (tester) async {
       final late = Completer<Object?>();
       final api = FakeApiClient(routes(login: smsLogin(), smsVerify: (_) => FakeDeferred(late.future)));
