@@ -102,8 +102,42 @@ function expectPageHeaders(res: { headers: Record<string, unknown> }) {
 
 let store: Map<string, string>;
 
+type VerificationTokenRow = {
+  tokenHash: string;
+  parentId: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+};
+
+let verificationTokens: VerificationTokenRow[];
+
+function seedVerificationToken(rawToken: string, overrides: Partial<VerificationTokenRow> = {}) {
+  verificationTokens.push({
+    tokenHash: createHash("sha256").update(rawToken).digest("hex"),
+    parentId: PARENT.id,
+    expiresAt: new Date(Date.now() + 60_000),
+    usedAt: null,
+    ...overrides,
+  });
+}
+
 beforeEach(() => {
   resetPrismaMock();
+  verificationTokens = [];
+  prismaMock.emailVerificationToken.findUnique.mockImplementation(async ({ where }: { where: { tokenHash: string } }) => {
+    const row = verificationTokens.find((candidate) => candidate.tokenHash === where.tokenHash);
+    return row ? { ...row } : null;
+  });
+  prismaMock.emailVerificationToken.updateMany.mockImplementation(async ({ where, data }: {
+    where: { tokenHash: string; usedAt: null; expiresAt: { gt: Date } };
+    data: { usedAt: Date };
+  }) => {
+    const matching = verificationTokens.filter((row) =>
+      row.tokenHash === where.tokenHash && row.usedAt === null && row.expiresAt > where.expiresAt.gt,
+    );
+    for (const row of matching) row.usedAt = data.usedAt;
+    return { count: matching.length };
+  });
   sent.length = 0;
   setEmailSender({ name: "capture", send: async (m) => (sent.push(m), { ok: true as const }) });
   store = wireRedis();
@@ -124,6 +158,74 @@ async function mailedResetToken(app: FastifyInstance): Promise<string> {
   expect(match).toBeTruthy();
   return decodeURIComponent(match![2]);
 }
+
+describe("email verification page", () => {
+  it("V1 GET only renders the explicit form; POST verifies once and replay gets the dead-link page", async () => {
+    // Mutants: consume on GET, answer success without consuming, or allow the replay to verify again.
+    const rawToken = "a".repeat(64);
+    seedVerificationToken(rawToken);
+    const app = await realApp();
+
+    const get = await app.inject({ method: "GET", url: `/verify-email?token=${rawToken}` });
+    expect(get.statusCode).toBe(200);
+    expectPageHeaders(get);
+    expect(get.body).toContain('<form method="post" action="/verify-email">');
+    expect(get.body).toContain(`name="token" value="${rawToken}"`);
+    expect(get.body).toContain("تأكيد البريد الإلكتروني");
+    expect(verificationTokens[0].usedAt).toBeNull();
+    expect(prismaMock.emailVerificationToken.updateMany).not.toHaveBeenCalled();
+    expectNoWrites();
+
+    const post = await app.inject({ method: "POST", url: "/verify-email", ...form({ token: rawToken }) });
+    expect(post.statusCode).toBe(200);
+    expectPageHeaders(post);
+    expect(post.body).toContain("Email verified");
+    expect(verificationTokens[0].usedAt).toBeInstanceOf(Date);
+    expect(prismaMock.parent.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.parent.update).toHaveBeenCalledWith({
+      where: { id: PARENT.id },
+      data: { emailVerifiedAt: expect.any(Date) },
+    });
+
+    const replay = await app.inject({ method: "POST", url: "/verify-email", ...form({ token: rawToken }) });
+    expect(replay.statusCode).toBe(404);
+    expect(replay.body).toContain("verification link is invalid or has expired");
+    expect(prismaMock.parent.update).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it("V2 malformed, unknown, expired, retired and spent links render one public result and never write", async () => {
+    // Mutants: differentiate a dead-token branch, echo its input, or spend/write while rendering it.
+    const expired = "b".repeat(64);
+    const retired = "c".repeat(64);
+    const spent = "d".repeat(64);
+    seedVerificationToken(expired, { expiresAt: new Date(Date.now() - 1) });
+    seedVerificationToken(retired, { usedAt: new Date(Date.now() - 2_000) });
+    seedVerificationToken(spent, { usedAt: new Date(Date.now() - 1_000) });
+    const app = await realApp();
+    const bodies = new Set<string>();
+    const usedAtBefore = verificationTokens.map((row) => row.usedAt);
+
+    for (const token of ['"><script>alert(1)</script>', "0".repeat(64), expired, retired, spent]) {
+      const get = await app.inject({ method: "GET", url: `/verify-email?token=${encodeURIComponent(token)}` });
+      expect(get.statusCode).toBe(404);
+      expectPageHeaders(get);
+      expect(get.body).not.toContain("<script");
+      bodies.add(get.body);
+
+      const post = await app.inject({ method: "POST", url: "/verify-email", ...form({ token }) });
+      expect(post.statusCode).toBe(404);
+      expectPageHeaders(post);
+      expect(post.body).not.toContain("<script");
+      bodies.add(post.body);
+    }
+    expect(bodies.size).toBe(1);
+    expect([...bodies][0]).toContain("verification link is invalid or has expired");
+    expect(verificationTokens.map((row) => row.usedAt)).toEqual(usedAtBefore);
+    expectNoWrites();
+    await app.close();
+  });
+});
 
 describe("password reset page", () => {
   it("L1 the mailed link opens a form that posts to /reset, and opening it spends nothing", async () => {
@@ -597,10 +699,10 @@ describe("dashboard page and wiring", () => {
     const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
     const sources = ["../src/routes/auth.ts", "../src/routes/invites.ts", "../src/jobs/digestScheduler.ts"].map(read).join("\n");
     const mailed = new Set<string>();
-    for (const m of sources.matchAll(/\$\{appPublicUrl\(\)\}(\/[a-z/]+)/g)) mailed.add(m[1]);
+    for (const m of sources.matchAll(/\$\{appPublicUrl\(\)\}(\/[a-z/-]+)/g)) mailed.add(m[1]);
     // auth.ts builds the two MFA links from one base.
     if (mailed.delete("/mfa/reset")) for (const tail of ["/confirm", "/cancel"]) mailed.add(`/mfa/reset${tail}`);
-    expect([...mailed].sort()).toEqual(["/dashboard", "/invite/accept", "/mfa/reset/cancel", "/mfa/reset/confirm", "/reset"]);
+    expect([...mailed].sort()).toEqual(["/dashboard", "/invite/accept", "/mfa/reset/cancel", "/mfa/reset/confirm", "/reset", "/verify-email"]);
     const pages = read("../src/routes/linkPages.ts");
     for (const path of mailed) expect(pages).toContain(`app.get("${path}"`);
     expect(read("../src/server.ts")).toContain("await app.register(linkPageRoutes);");

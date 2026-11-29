@@ -397,6 +397,24 @@ describe("email verification token library", () => {
     });
   });
 
+  it("P1 mailbox recovery records proof under the parent lock and retires only that parent's links", async () => {
+    // Mutant: omit the recovery proof helper, its parent lock, or its scoped retirement update.
+    const lib = await loadLibrary();
+    const fake = new FakeVerificationClient(["parent-1", "parent-2"]);
+    await lib.issueEmailVerificationLink("parent-1", asClient(fake));
+    await lib.issueEmailVerificationLink("parent-2", asClient(fake));
+    fake.queries.length = 0;
+
+    expect(lib.verifyEmailFromRecovery).toBeTypeOf("function");
+    await lib.verifyEmailFromRecovery("parent-1", asClient(fake));
+
+    expect(fake.parents.get("parent-1")?.emailVerifiedAt).toEqual(NOW);
+    expect(fake.parents.get("parent-2")?.emailVerifiedAt).toBeNull();
+    expect(fake.tokens.filter((row) => row.parentId === "parent-1").every((row) => row.usedAt?.getTime() === NOW.getTime())).toBe(true);
+    expect(fake.tokens.filter((row) => row.parentId === "parent-2").every((row) => row.usedAt === null)).toBe(true);
+    expect(fake.queries.some((sql) => sql.includes('FROM "Parent"') && sql.includes("FOR UPDATE"))).toBe(true);
+  });
+
   it("L10 failed-send cleanup and resend serialize without deleting the replacement", async () => {
     // Mutant: drop without lockParent; the paused cleanup deletes the concurrently created replacement.
     const lib = await loadLibrary();

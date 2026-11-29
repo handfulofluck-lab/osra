@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { checkReauth } from "../lib/accountDeletion.js";
 import { BUTTON, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
+import { consumeEmailVerificationToken, isEmailVerificationTokenLive } from "../lib/emailVerification.js";
 import { acceptInvite, findOpenInvite, inviteIdForSecret } from "./invites.js";
 
 /**
@@ -12,6 +13,7 @@ import { acceptInvite, findOpenInvite, inviteIdForSecret } from "./invites.js";
  * in production that address is the API itself, so the API serves the page, as it already does for
  * account deletion (`routes/account.ts`) and the digest confirmation (`routes/digests.ts`).
  *
+ *  - `GET /verify-email?token=`       one button                   → `POST /verify-email`
  *  - `GET /reset?token=`              the new-password form        → `POST /reset`
  *  - `GET /mfa/reset/confirm?token=`  one button                   → `POST /mfa/reset/confirm`
  *  - `GET /mfa/reset/cancel?token=`   one button                   → `POST /mfa/reset/cancel`
@@ -60,6 +62,28 @@ const COMMON = {
     ar: "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.",
   },
 } satisfies Record<string, Copy>;
+
+// --- Email verification ------------------------------------------------------------------------------
+
+function verifyEmailPage(token: string): string {
+  const form = (en: boolean) => `<form method="post" action="/verify-email">${hidden(token)}${submit(en ? "Verify my email" : "تأكيد بريدي الإلكتروني")}</form>`;
+  return page(
+    h("Verify your email") + p("Press the button to confirm that you received this link at your email address.") + form(true),
+    h("تأكيد البريد الإلكتروني") + p("اضغط على الزر لتأكيد أنك تلقيت هذا الرابط على عنوان بريدك الإلكتروني.") + form(false),
+  );
+}
+
+const verifyEmailDonePage = () =>
+  page(
+    h("Email verified") + p("Your email address is verified. You can return to the OSRA app."),
+    h("تم تأكيد البريد الإلكتروني") + p("تم تأكيد عنوان بريدك الإلكتروني. يمكنك العودة إلى تطبيق أسرة."),
+  );
+
+const verifyEmailExpiredPage = () =>
+  page(
+    h("This verification link is invalid or has expired") + p("Nothing was changed. Open the OSRA app and ask for a new verification link."),
+    h("رابط تأكيد البريد غير صالح أو انتهت صلاحيته") + p("لم يتغيّر شيء. افتح تطبيق أسرة واطلب رابط تأكيد جديدًا."),
+  );
 
 // --- Password reset ----------------------------------------------------------------------------------
 
@@ -282,6 +306,22 @@ export async function linkPageRoutes(app: FastifyInstance) {
       return false;
     }
   };
+
+  // --- email verification ---
+
+  app.get("/verify-email", async (req, reply) => {
+    const token = queryToken(req);
+    if (!(await isEmailVerificationTokenLive(token))) return sendPage(reply, 404, verifyEmailExpiredPage());
+    return sendPage(reply, 200, verifyEmailPage(token));
+  });
+
+  app.post("/verify-email", async (req, reply) => {
+    const token = str(bodyOf(req).token) ?? "";
+    const result = await consumeEmailVerificationToken(token);
+    return result === "verified"
+      ? sendPage(reply, 200, verifyEmailDonePage())
+      : sendPage(reply, 404, verifyEmailExpiredPage());
+  });
 
   // --- password reset ---
 
