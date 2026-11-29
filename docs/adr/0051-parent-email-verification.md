@@ -1,6 +1,6 @@
 # ADR-0051: Parent email verification without an account lockout
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -63,24 +63,31 @@ bounded resend behavior, and no abrupt lockout of existing families.
      non-blocking and offers resend until the server reports verified.
 
 5. **Email change and recovery prove mailbox control.**
-   - Changing the address clears `emailVerifiedAt`, sets `emailVerificationRequiredAt`, retires outstanding
-     verification links, and sends a new link to the new address. The implementation-plan review must name
-     whether item 12 adds the currently nonexistent reauthenticated email-change endpoint/UI or only the
-     helper for a separately approved flow.
+   - This build supplies a reset/invalidate helper for a future approved email-change flow: changing an
+     address must clear `emailVerifiedAt`, set `emailVerificationRequiredAt`, retire outstanding verification
+     links, and send a new link to the new address. No email-change endpoint or Parent UI is added now.
    - Password-reset/MFA-recovery mail remains available to an unverified address so its legitimate owner is
      not stranded. A successfully spent password-reset token or the mailbox-proof step of MFA reset proves
      mailbox control and marks that address verified. A recovery-code-only `/mfa/recover` flow and its
      notification email do not verify the address. This is not parental-consent verification; that separate
      record is unchanged.
 
-6. **Verification is tested as a security boundary.**
+6. **Live QA uses an explicit non-production fixture.**
+   - An authenticated, staging-only operator route behind a server switch can mark a named test account
+     verified or return its current link to that operator. The switch is classified FORBIDDEN in production
+     by `scripts/check-production-taskdef.mjs`; no real path has a QA-account exemption.
+   - Raw tokens still never enter logs. The fixture is disabled unless explicitly enabled outside production.
+     Monday family testers use their real inbox through the existing sender instead.
+
+7. **Verification is tested as a security boundary.**
    - Fail-first tests cover uniform registration responses, owner notification, capture-sender link content,
      token digest at rest, log hygiene, provider failure, expiry, replay, wrong-account/address isolation,
      resend invalidation, and two concurrent resends.
    - Route tests cover unverified and verified parents, both co-parent acceptance entry points, unchanged
      guardian behavior, user-initiated billing versus store callbacks, legacy migration behavior, pairing
      creation/Allow approval, unchanged phone claim/Deny, child-data reads, and the approved recovery-based
-     verification points. Email-change tests match the lead's endpoint-versus-helper scope ruling.
+     verification points. Email-change tests exercise the helper only. Fixture tests cover disabled,
+     production-forbidden, unauthenticated and operator-authorized behavior.
    - Parent widget tests prove the banner/resend states follow only the server value. No real email is sent
      by the test suite.
 
@@ -121,13 +128,11 @@ mailbox control.
 - Development console output no longer provides a clickable verification link. Local and test flows use the
   capture sender or an approved development fixture instead.
 
-## Open questions before the implementation plan
+## Architecture signoff
 
-- Claude must choose whether the currently nonexistent email-change endpoint/UI belongs to item 12 or only
-  its reset/invalidate helper does.
-- The live QA harness needs either an approved non-production verification fixture or an external
-  test-mailbox procedure. Raw-token echo, QA-account guard exemptions and production enablement are not
-  options. This choice does not weaken the unit/route requirements above.
+Claude settled helper-only email change, the pairing approval boundary, and the authenticated staging-only
+verification fixture in the #1319 review on 2026-11-29. No architecture question remains open for the
+implementation plan.
 
 ## Evidence
 
