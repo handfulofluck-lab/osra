@@ -10,6 +10,7 @@ public enum DailyLimitRequestStore {
     private static let childKey = "u105.dailyLimitRequestChildId"
     private static let deviceKey = "u105.dailyLimitRequestDeviceId"
     private static let generationKey = "u105.dailyLimitRequestGeneration"
+    private static let recordGenerationKey = "u105.dailyLimitRequestRecordGeneration"
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AgentIdentityStore.suiteName) }
 
@@ -18,10 +19,15 @@ public enum DailyLimitRequestStore {
     /// Codex's readback, case 4: a confirmation belongs to the child it was made for. A re-pair inside the same day
     /// would otherwise inherit the previous pairing's "request sent" line, and a late callback from the old pairing
     /// could write over the new one.
-    public static func record(resetsAt: Date, childId: String? = nil, deviceId: String? = nil) {
+    public static func record(resetsAt: Date, childId: String? = nil, deviceId: String? = nil,
+                              generation: Int? = nil) {
         defaults?.set(resetsAt.timeIntervalSince1970, forKey: key)
         store(childId, childKey)
         store(deviceId, deviceKey)
+        // Codex's round-4 point 2: the record is bound to the generation it was written under. If a cleanup runs
+        // between the callback's check and its write, the generation has moved and this record is already void —
+        // so the check and the write do not have to be serialised.
+        defaults?.set(generation ?? self.generation, forKey: recordGenerationKey)
     }
 
     private static func store(_ value: String?, _ key: String) {
@@ -56,6 +62,8 @@ public enum DailyLimitRequestStore {
                                         deviceId: String? = nil) -> Date? {
         guard let recorded = recordedResetsAt(),
               abs(recorded.timeIntervalSince(resetsAt)) < 1 else { return nil }
+        // A record written under an older generation belongs to a state that has been invalidated.
+        guard (defaults?.integer(forKey: recordGenerationKey) ?? 0) == generation else { return nil }
         // A confirmation recorded for another child **or another device of the same child** is not this one's:
         // Codex's readback, case 4 — re-pairing to a new phone keeps the child id, so the child alone is not enough.
         if let childId, !childId.isEmpty, recordedChildId() != childId { return nil }

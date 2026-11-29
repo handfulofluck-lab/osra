@@ -293,6 +293,18 @@ final class ShieldCauseAndRequestTests: XCTestCase {
         XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(), day)
     }
 
+    func testARecordWrittenUnderAnOlderGenerationIsRejected() {
+        // Round 4, point 2: the check and the write can overlap with a cleanup. The record is bound to the
+        // generation it was written under, so a write that lands after the reset is already void on read.
+        let generationBeforeReset = DailyLimitRequestStore.generation
+        DailyLimitRequestStore.clear()
+        DailyLimitRequestStore.record(resetsAt: day, childId: "child-a", deviceId: "device-a",
+                                      generation: generationBeforeReset)
+        XCTAssertNotNil(DailyLimitRequestStore.recordedResetsAt(), "the record physically exists")
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(matching: day),
+                     "but it belongs to an invalidated state and is not read")
+    }
+
     func testTheConfirmationStopsApplyingWhenItsOwnResetPasses() {
         DailyLimitRequestStore.record(resetsAt: day)
         DailyLimitRequestStore.clearIfStale(now: day - 60)

@@ -18,8 +18,9 @@ public enum ShieldTimeRequest {
                             currentPairing: (() -> (childId: String?, deviceId: String?))? = nil,
                             currentGeneration: (() -> Int)? = nil,
                             ask: (@escaping (Bool) -> Void) -> Void,
-                            record: @escaping (Date, String?, String?) -> Void = {
-                                DailyLimitRequestStore.record(resetsAt: $0, childId: $1, deviceId: $2)
+                            record: @escaping (Date, String?, String?, Int) -> Void = {
+                                DailyLimitRequestStore.record(resetsAt: $0, childId: $1, deviceId: $2,
+                                                              generation: $3)
                             }) {
         // The lifecycle that allowed the ask is captured now: a consent reset or unpair bumps the generation and
         // any answer that arrives afterwards belongs to a state that no longer exists.
@@ -34,7 +35,7 @@ public enum ShieldTimeRequest {
             let now = (currentPairing ?? { (AlertReporter.pairedChildId(), AlertReporter.pairedDeviceId()) })()
             if let childId, !childId.isEmpty, now.childId != childId { return }
             if let deviceId, !deviceId.isEmpty, now.deviceId != deviceId { return }
-            record(resetsAt, childId, deviceId)
+            record(resetsAt, childId, deviceId, generationAtSend)
         }
     }
 }
