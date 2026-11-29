@@ -183,14 +183,19 @@ function canRecipientSeeLocation(parent: Pick<SosRecipientParent, "role" | "perm
 }
 
 const SMS_IDEMPOTENCY_TTL_SECONDS = 24 * 3600;
-const FALLBACK_MAX_ENTRIES = 1000;
+export const FALLBACK_MAX_ENTRIES = 1000;
 
 /**
  * In-process bounded fallback when Redis is transiently unavailable:
- * - Preserves per-replica hourly SMS spend cap (`SOS_SMS_HOURLY_CAP_PER_FAMILY`) so a Redis outage
- *   can never open unbounded SMS pumping.
- * - Preserves per-replica single-shot `(alertId, parentId)` SMS deduplication so retries do not
- *   re-bill the same alert.
+ * - Preserves per-replica hourly SMS spend cap (`SOS_SMS_HOURLY_CAP_PER_FAMILY`) and single-shot
+ *   `(alertId, parentId)` deduplication so a Redis outage cannot open unbounded SMS pumping.
+ * - For a steady set of `N` API replicas with retained in-process buckets, worst-case aggregate
+ *   fleet spend during a Redis outage is bounded by `N x SOS_SMS_HOURLY_CAP_PER_FAMILY` per family
+ *   per hour. Task restarts reset local in-process maps; the AWS SNS account/provider spend limit
+ *   (with `DisabledSmsSender` currently keeping provider sends off) remains the outer hard bound.
+ * - Capacity pressure NEVER clears unexpired entries: at `FALLBACK_MAX_ENTRIES`, only expired
+ *   entries are pruned first; if all `FALLBACK_MAX_ENTRIES` entries remain unexpired, new families
+ *   or alert keys fail closed (`return false`) rather than evicting or wiping active caps/dedupe.
  * - Reminder sweeps (`jobs/sosReminder.ts`) fail closed when Redis is unavailable so multiple
  *   replicas never amplify reminder pushes during a Redis outage.
  * - When `SmsSender` returns `temporarily_failed` (or throws), the SOS alert row, push, and email
@@ -199,30 +204,68 @@ const FALLBACK_MAX_ENTRIES = 1000;
  *   SMS are always distinguishable.
  */
 const fallbackHourlyBuckets = new Map<string, { windowStartMs: number; count: number }>();
-const fallbackSmsSentKeys = new Set<string>();
+const fallbackSmsSentKeys = new Map<string, number>();
 
 export function resetSosDeliveryFallbackState(): void {
   fallbackHourlyBuckets.clear();
   fallbackSmsSentKeys.clear();
 }
 
+function pruneExpiredFallbackHourlyBuckets(nowMs: number, windowMs: number): void {
+  for (const [k, v] of fallbackHourlyBuckets) {
+    if (nowMs - v.windowStartMs >= windowMs) {
+      fallbackHourlyBuckets.delete(k);
+    }
+  }
+}
+
+function pruneExpiredFallbackSmsSentKeys(nowMs: number): void {
+  for (const [k, expiresAtMs] of fallbackSmsSentKeys) {
+    if (expiresAtMs <= nowMs) {
+      fallbackSmsSentKeys.delete(k);
+    }
+  }
+}
+
 function consumeFallbackSmsBudget(familyId: string, cap: number, nowMs: number = Date.now()): boolean {
   const windowMs = SMS_CAP_WINDOW_SECONDS * 1000;
   const existing = fallbackHourlyBuckets.get(familyId);
-  if (!existing || nowMs - existing.windowStartMs >= windowMs) {
-    if (fallbackHourlyBuckets.size >= FALLBACK_MAX_ENTRIES) fallbackHourlyBuckets.clear();
-    fallbackHourlyBuckets.set(familyId, { windowStartMs: nowMs, count: 1 });
-    return 1 <= cap;
+  if (existing) {
+    if (nowMs - existing.windowStartMs >= windowMs) {
+      fallbackHourlyBuckets.set(familyId, { windowStartMs: nowMs, count: 1 });
+      return 1 <= cap;
+    }
+    existing.count += 1;
+    return existing.count <= cap;
   }
-  existing.count += 1;
-  return existing.count <= cap;
+  if (fallbackHourlyBuckets.size >= FALLBACK_MAX_ENTRIES) {
+    pruneExpiredFallbackHourlyBuckets(nowMs, windowMs);
+    if (fallbackHourlyBuckets.size >= FALLBACK_MAX_ENTRIES) {
+      // Hard bound: never wipe unexpired buckets; fail closed when the fallback table is saturated.
+      return false;
+    }
+  }
+  fallbackHourlyBuckets.set(familyId, { windowStartMs: nowMs, count: 1 });
+  return 1 <= cap;
 }
 
-function claimFallbackSmsIdempotency(alertId: string, parentId: string): boolean {
+function claimFallbackSmsIdempotency(alertId: string, parentId: string, nowMs: number = Date.now()): boolean {
   const key = `${alertId}:${parentId}`;
-  if (fallbackSmsSentKeys.has(key)) return false;
-  if (fallbackSmsSentKeys.size >= FALLBACK_MAX_ENTRIES) fallbackSmsSentKeys.clear();
-  fallbackSmsSentKeys.add(key);
+  const ttlMs = SMS_IDEMPOTENCY_TTL_SECONDS * 1000;
+  const existingExpiry = fallbackSmsSentKeys.get(key);
+  if (existingExpiry !== undefined) {
+    if (existingExpiry > nowMs) return false;
+    fallbackSmsSentKeys.set(key, nowMs + ttlMs);
+    return true;
+  }
+  if (fallbackSmsSentKeys.size >= FALLBACK_MAX_ENTRIES) {
+    pruneExpiredFallbackSmsSentKeys(nowMs);
+    if (fallbackSmsSentKeys.size >= FALLBACK_MAX_ENTRIES) {
+      // Hard bound: never wipe unexpired dedupe keys; fail closed when the fallback table is saturated.
+      return false;
+    }
+  }
+  fallbackSmsSentKeys.set(key, nowMs + ttlMs);
   return true;
 }
 

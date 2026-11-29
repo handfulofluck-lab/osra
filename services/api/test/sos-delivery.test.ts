@@ -60,6 +60,7 @@ import {
   type SmsSender,
 } from "../src/lib/sms/index.js";
 import {
+  FALLBACK_MAX_ENTRIES,
   applySosRealtimeEvent,
   buildSosSmsBody,
   createSosClientModalState,
@@ -739,5 +740,123 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
       payload: { alertId: "sos-new-2", childId: "child-1", seq: 1, sosDeliveryId: VALID_UUID_2 },
     });
     expect(clientB.activeAlertIds.has("sos-new-2")).toBe(true);
+  });
+
+  /**
+   * Codex #1316 review (`7249442215`): hard spend bound on local Redis-outage fallback maps.
+   * Mutant: replace expired-only pruning + fail-closed at `FALLBACK_MAX_ENTRIES` with `.clear()`
+   * -> filling 1,000 synthetic keys wipes unexpired `fam-syn-0`, letting it bypass cap=1 and letting
+   * the 1,001st family send instead of failing closed.
+   */
+  it("retains unexpired local outage fallback entries at capacity, fails closed when full, and prunes only after expiry", async () => {
+    const email = new CaptureEmailSender();
+    const sms = new CaptureSmsSender();
+    setEmailSender(email);
+    setSmsSender(sms);
+    setSosPhoneResolver(() => "+971501112233");
+
+    // Simulate Redis outage throughout this test.
+    fakeRedis.set.mockRejectedValue(new Error("redis_down"));
+    fakeRedis.incr.mockRejectedValue(new Error("redis_down"));
+
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "p-1", email: "mom@example.invalid", role: "owner", permissions: [] },
+    ]);
+
+    const t0 = Date.parse("2026-11-29T00:00:00.000Z");
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(t0);
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+
+    try {
+      // 1. Fill all FALLBACK_MAX_ENTRIES (1,000) unexpired synthetic families & alert keys at cap=1.
+      for (let i = 0; i < FALLBACK_MAX_ENTRIES; i += 1) {
+        const res = await dispatchSosOutOfBandChannels(
+          `fam-syn-${i}`,
+          { id: `sos-syn-${i}`, childId: "c-1", category: "sos", metadata: {} },
+          "Lina",
+          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        );
+        expect(res.smsAccepted).toBe(1);
+      }
+      expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES);
+
+      // 2. 1,001st unexpired synthetic key fails closed (both idempotency table and budget table full; 0 SMS sent).
+      const overflow = await dispatchSosOutOfBandChannels(
+        "fam-syn-overflow",
+        { id: "sos-syn-overflow", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(overflow.smsAccepted).toBe(0);
+      expect(overflow.smsDeduplicated + overflow.smsRateLimited).toBe(1);
+      expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES);
+
+      // 3. First unexpired family (`fam-syn-0`) is STILL retained at cap=1 (never wiped by `.clear()`).
+      // Even when idempotency table has space after 24h? First test same-hour replay with same alertId (deduped)
+      // AND verify budget retention directly by advancing 0s with a fresh test for budget-only saturation.
+      const replay0 = await dispatchSosOutOfBandChannels(
+        "fam-syn-0",
+        { id: "sos-syn-0", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(replay0.smsAccepted).toBe(0);
+      expect(replay0.smsDeduplicated).toBe(1);
+
+      // 4. Advance past 24h + 1s (both 1h budget buckets and 24h dedupe entries expired) -> expired entries prune cleanly.
+      nowSpy.mockReturnValue(t0 + 24 * 3600 * 1000 + 1000);
+      const afterExpiry = await dispatchSosOutOfBandChannels(
+        "fam-syn-overflow",
+        { id: "sos-syn-overflow-after", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(afterExpiry.smsAccepted).toBe(1);
+      expect(sms.sent).toHaveLength(FALLBACK_MAX_ENTRIES + 1);
+
+      // 5. Budget-only saturation check: keep dedupe keys in Redis while budget Redis fails, fill 1,000 families,
+      // then verify `fam-syn-0` is STILL rate-limited (never wiped) and `fam-syn-overflow2` fails closed.
+      resetSosDeliveryFallbackState();
+      fakeRedis.set.mockResolvedValue("OK"); // Redis idempotency works; only budget `incr` fails
+      nowSpy.mockReturnValue(t0);
+      for (let i = 0; i < FALLBACK_MAX_ENTRIES; i += 1) {
+        await dispatchSosOutOfBandChannels(
+          `fam-b-${i}`,
+          { id: `sos-b-${i}`, childId: "c-1", category: "sos", metadata: {} },
+          "Lina",
+          { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+        );
+      }
+      const budgetOverflow = await dispatchSosOutOfBandChannels(
+        "fam-b-overflow",
+        { id: "sos-b-overflow", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(budgetOverflow.smsAccepted).toBe(0);
+      expect(budgetOverflow.smsRateLimited).toBe(1);
+
+      const retainedFirst = await dispatchSosOutOfBandChannels(
+        "fam-b-0",
+        { id: "sos-b-0-second", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(retainedFirst.smsAccepted).toBe(0);
+      expect(retainedFirst.smsRateLimited).toBe(1);
+
+      // Advance past 1h + 1s -> expired hourly buckets prune cleanly and `fam-b-overflow` is accepted.
+      nowSpy.mockReturnValue(t0 + 3600 * 1000 + 1000);
+      const budgetAfterHour = await dispatchSosOutOfBandChannels(
+        "fam-b-overflow",
+        { id: "sos-b-overflow-after", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { SOS_SMS_HOURLY_CAP_PER_FAMILY: "1" },
+      );
+      expect(budgetAfterHour.smsAccepted).toBe(1);
+    } finally {
+      infoSpy.mockRestore();
+      nowSpy.mockRestore();
+    }
   });
 });
