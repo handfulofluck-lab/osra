@@ -16,6 +16,7 @@ export class EmailVerificationResendError extends Error {
 }
 
 export interface IssuedEmailVerificationLink {
+  id: string;
   rawToken: string;
   expiresAt: Date;
 }
@@ -43,6 +44,41 @@ async function lockParent(tx: VerificationTransaction, parentId: string): Promis
   return parent !== undefined;
 }
 
+async function issueWithLockedParent(
+  tx: VerificationTransaction,
+  parentId: string,
+): Promise<IssuedEmailVerificationLink> {
+  const now = new Date();
+  const recent = await tx.emailVerificationToken.findMany({
+    where: { parentId, createdAt: { gte: new Date(now.getTime() - EMAIL_VERIFICATION_TTL_MS) } },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  const latest = recent[0];
+  if (latest && now.getTime() - latest.createdAt.getTime() < EMAIL_VERIFICATION_RESEND_COOLDOWN_MS) {
+    throw new EmailVerificationResendError("email_verification_cooldown");
+  }
+  if (recent.length >= EMAIL_VERIFICATION_DAILY_CAP) {
+    throw new EmailVerificationResendError("email_verification_daily_cap");
+  }
+
+  await tx.emailVerificationToken.updateMany({
+    where: { parentId, usedAt: null },
+    data: { usedAt: now },
+  });
+  const rawToken = randomBytes(32).toString("hex");
+  const expiresAt = new Date(now.getTime() + EMAIL_VERIFICATION_TTL_MS);
+  const created = await tx.emailVerificationToken.create({
+    data: {
+      parentId,
+      tokenHash: hashEmailVerificationToken(rawToken),
+      expiresAt,
+      createdAt: now,
+    },
+  });
+  return { id: created.id, rawToken, expiresAt };
+}
+
 /** Issue one current link. The parent lock makes cooldown, cap and supersession one serialized decision. */
 export async function issueEmailVerificationLink(
   parentId: string,
@@ -50,35 +86,22 @@ export async function issueEmailVerificationLink(
 ): Promise<IssuedEmailVerificationLink> {
   return inTransaction(client, async (tx) => {
     if (!(await lockParent(tx, parentId))) throw new Error("parent_not_found");
-    const now = new Date();
-    const recent = await tx.emailVerificationToken.findMany({
-      where: { parentId, createdAt: { gte: new Date(now.getTime() - EMAIL_VERIFICATION_TTL_MS) } },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
-    });
-    const latest = recent[0];
-    if (latest && now.getTime() - latest.createdAt.getTime() < EMAIL_VERIFICATION_RESEND_COOLDOWN_MS) {
-      throw new EmailVerificationResendError("email_verification_cooldown");
-    }
-    if (recent.length >= EMAIL_VERIFICATION_DAILY_CAP) {
-      throw new EmailVerificationResendError("email_verification_daily_cap");
-    }
+    return issueWithLockedParent(tx, parentId);
+  });
+}
 
-    await tx.emailVerificationToken.updateMany({
-      where: { parentId, usedAt: null },
-      data: { usedAt: now },
-    });
-    const rawToken = randomBytes(32).toString("hex");
-    const expiresAt = new Date(now.getTime() + EMAIL_VERIFICATION_TTL_MS);
-    await tx.emailVerificationToken.create({
-      data: {
-        parentId,
-        tokenHash: hashEmailVerificationToken(rawToken),
-        expiresAt,
-        createdAt: now,
-      },
-    });
-    return { rawToken, expiresAt };
+/** Lock eligibility and recipient together with issuance; the route sends this snapshot only after commit. */
+export async function issueEmailVerificationLinkIfUnverified(
+  parentId: string,
+  client: EmailVerificationClient = prisma,
+): Promise<(IssuedEmailVerificationLink & { recipientEmail: string }) | null> {
+  return inTransaction(client, async (tx) => {
+    const [parent] = await tx.$queryRaw<Array<{ id: string; email: string; emailVerifiedAt: Date | null }>>`
+      SELECT id, email, "emailVerifiedAt" FROM "Parent" WHERE id = ${parentId} FOR UPDATE
+    `;
+    if (!parent || parent.emailVerifiedAt) return null;
+    const issued = await issueWithLockedParent(tx, parentId);
+    return { ...issued, recipientEmail: parent.email };
   });
 }
 
@@ -128,13 +151,14 @@ export async function resetEmailVerificationForAddressChange(
   });
 }
 
-/** Forget an unsent live link under the issuance/reset lock; spent rows remain for resend accounting. */
+/** Forget only the unsent issued link under the parent lock; a later replacement is a different row. */
 export async function dropEmailVerificationLink(
   parentId: string,
+  tokenId: string,
   client: EmailVerificationClient = prisma,
 ): Promise<void> {
   await inTransaction(client, async (tx) => {
     if (!(await lockParent(tx, parentId))) return;
-    await tx.emailVerificationToken.deleteMany({ where: { parentId, usedAt: null } });
+    await tx.emailVerificationToken.deleteMany({ where: { id: tokenId, parentId, usedAt: null } });
   });
 }

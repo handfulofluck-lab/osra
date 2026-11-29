@@ -264,7 +264,7 @@ export async function authRoutes(app: FastifyInstance) {
     }
     if (delivered) return;
     req.log.warn("registration verification email failed; dropping the unsent link");
-    await dropEmailVerificationLink(parentId).catch(() => {
+    await dropEmailVerificationLink(parentId, issued.id).catch(() => {
       req.log.warn("unsent email verification link cleanup failed");
     });
   };
@@ -313,6 +313,10 @@ export async function authRoutes(app: FastifyInstance) {
       });
     } catch (err) {
       if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") throw err;
+      const target = err.meta?.target;
+      if (target !== "Parent.email" && !(Array.isArray(target) && target.length === 1 && target[0] === "email")) {
+        throw err;
+      }
       // Another request won the email unique race. Its account is now the existing owner; this request
       // has no committed family, consent or token to clean up and must have the same public outcome.
       const owner = await prisma.parent.findUnique({ where: { email } }).catch(() => null);
