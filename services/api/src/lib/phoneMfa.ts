@@ -161,14 +161,14 @@ export function verifyPhoneChallengeDigest(
 /** Bilingual verification SMS body (raw code is embedded ONLY in the outbound SMS, never logged). */
 export function buildPhoneVerificationSmsBody(code: string, purpose: PhoneChallengePurpose): string {
   if (purpose === "login") {
-    return `OSRA sign-in code: ${code}. Expires in 5 minutes. Never share this code. | رمز دخول أسرة: ${code}. ينتهي خلال 5 دقائق. لا تشاركه مع أحد.`;
+    return `OSRA sign-in code: ${code}. Expires in 5 minutes. Never share this code. | رمز الدخول إلى تطبيق أسرة: ${code}. ينتهي خلال 5 دقائق. لا تشاركه مع أحد.`;
   }
-  return `OSRA phone verification code: ${code}. Expires in 10 minutes. Never share this code. | رمز التحقق من رقم هاتفك في أسرة: ${code}. ينتهي خلال 10 دقائق. لا تشاركه مع أحد.`;
+  return `OSRA phone verification code: ${code}. Expires in 10 minutes. Never share this code. | رمز التحقق من رقم هاتفك في تطبيق أسرة: ${code}. ينتهي خلال 10 دقائق. لا تشاركه مع أحد.`;
 }
 
 /** Bilingual security notice sent to the OLD verified phone when a parent changes their phone number. */
 export function buildPhoneChangedNoticeSmsBody(): string {
-  return `OSRA security notice: Your account phone number was changed and other sessions were signed out. If this was not you, reset your password now. | تنبيه أمان من أسرة: تم تغيير رقم الهاتف المرتبط بحسابك وتسجيل الخروج من الجلسات الأخرى.`;
+  return `OSRA security notice: Your account phone number was changed and other sessions were signed out. If this was not you, reset your password now. | تنبيه أمان من تطبيق أسرة: تم تغيير رقم الهاتف المرتبط بحسابك، وسُجّل الخروج من الجلسات الأخرى. إذا لم تكن أنت من أجرى هذا التغيير، فأعد تعيين كلمة المرور فورًا.`;
 }
 
 // --- Fail-closed in-process fallback stores during Redis outage ---
