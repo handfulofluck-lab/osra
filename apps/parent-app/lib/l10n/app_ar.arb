@@ -660,6 +660,54 @@
   "onboardingDonePendingTitle": "بقيت خطوة واحدة",
   "onboardingDonePendingBody": "تمت إضافة طفلك، لكن هاتفه غير مقرون بعد. يمكنك إقرانه في أي وقت من لوحة التحكم.",
   "onboardingGoToDashboard": "الانتقال إلى لوحة التحكم",
+  "p06ProgressTitle": "إكمال إعداد جهاز {childName}",
+  "@p06ProgressTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ProgressCount": "المؤكَّد: {confirmed} من {total}",
+  "@p06ProgressCount": {
+    "placeholders": {
+      "confirmed": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ConfirmedOnPhone": "مؤكَّد",
+  "p06WaitingForPhone": "بانتظار التأكيد",
+  "p06ShowMeHow": "عرض الخطوات",
+  "p06GuideTitle": "أكمِل هذه الخطوات على جهاز {childName}",
+  "@p06GuideTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06GuideBody": "افتح تطبيق أسرة للأطفال على جهاز {childName} واسمح بكل عنصر هناك. تتحدّث هذه الشاشة تلقائيًا عند تأكيد كل عنصر.",
+  "@p06GuideBody": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06BatteryWarning": "قد يوقف هذا الهاتف تطبيق أسرة للأطفال لتوفير البطارية. اسمح للتطبيق بالعمل في الخلفية.",
+  "p06AdminWarning": "حساب {childName} على هذا الكمبيوتر حساب مسؤول، لذا يمكنه إيقاف تطبيق أسرة للأطفال. استخدم حسابًا قياسيًا لحماية كاملة.",
+  "@p06AdminWarning": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06NotYetIphone": "غير متاح بعد على آيفون",
   "onboardingFinishSetupTitle": "أكمل الإعداد",
   "onboardingFinishSetupBody": "أقرن هاتف {childName} لتبدأ الحماية.",
   "@onboardingFinishSetupBody": {
@@ -1096,6 +1144,7 @@
   "phoneSetupFeatureUninstallGuard": "حماية من الإزالة",
   "phoneSetupFeatureNotificationScan": "فحص الإشعارات",
   "phoneSetupFeatureCallSmsLog": "المكالمات والرسائل",
+  "phoneSetupFeatureChildAccountAdmin": "حساب قياسي",
   "phoneSetupStateReady": "جاهز",
   "phoneSetupStateDegraded": "محدود",
   "phoneSetupStateUnavailable": "غير متاح",
@@ -1192,6 +1241,7 @@
   "socialChecking": "الفحص مفعّل",
   "socialOff": "الفحص متوقف",
   "socialCommentsAndChats": "التعليقات والمحادثات",
+  "socialSearchedRow": "بحث عن: «{query}»",
   "socialNewAppsBanner": "يمكنك الآن أيضًا اختيار YouTube وTelegram وReddit وMessenger.",
   "socialPrivacyLine": "لا ينبّهك تطبيق أسرة للأطفال إلا إلى الرسائل التي تستدعي المراجعة، ولا يعرض لك كل المحادثات أبدًا.",
   "selectAll": "تحديد الكل",
@@ -1589,6 +1639,154 @@
       }
     }
   },
+  "hoursMinutesShort": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}} و{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsLimitRingsTitle": "حدود اليوم",
+  "insightsDailyBudgetLabel": "الحد اليومي",
+  "insightsNoDailyLimit": "بلا حد يومي",
+  "insightsBonusIncluded": "يشمل وقتًا إضافيًا: {minutes}",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} · الحد {limit}",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingOverLimit": "تجاوز الحد: {minutes}",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingLeft": "المتبقي: {minutes}",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "الوقت حسب الفئة",
+  "insightsAllCategories": "الكل",
+  "insightsCategorySocial": "التواصل الاجتماعي",
+  "insightsCategoryVideo": "الفيديو والصوت",
+  "insightsCategoryGames": "الألعاب",
+  "insightsCategoryBrowsing": "التصفّح",
+  "insightsCategoryLearning": "التعلّم",
+  "insightsCategoryCommunication": "المراسلة",
+  "insightsCategoryOther": "أخرى",
+  "insightsAppsTitle": "التطبيقات",
+  "insightsSortTime": "حسب الوقت",
+  "insightsSortCategory": "حسب الفئة",
+  "insightsTrendTitle": "الاتجاه اليومي",
+  "insightsTrendLimitLine": "الحد اليومي",
+  "insightsTrendPeakAndAvg": "الأعلى {peak} · المتوسط {avg} يوميًا",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTimelineTitle": "الخط الزمني للنشاط",
+  "insightsTimelineEmpty": "لا يوجد نشاط حديث في هذه الفترة",
+  "insightsTimelineShowAll": "عرض الكل ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "عرض أقل",
+  "insightsTimelineBlockedSite": "موقع محظور",
+  "insightsTimelineVisitedSite": "موقع تمت زيارته",
+  "insightsTimelineSocialConcern": "رسالة تستدعي المراجعة",
+  "insightsTimelineCall": "مكالمة هاتفية",
+  "insightsTimelineSms": "رسالة نصية",
+  "insightsTimelineLocked": "الجهاز مقفل",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "registerCheckInbox": "تحقّق من بريدك الوارد للمتابعة.",
+  "verifyEmailTitle": "تأكيد بريدك الإلكتروني",
+  "verifyEmailBody": "أرسلنا رابطًا إلى {email}. افتحه لإكمال إعداد تطبيق أسرة. يمكنك فتحه من أي جهاز.",
+  "verifyEmailCheckButton": "أكّدتُ بريدي",
+  "verifyEmailNotYet": "لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.",
+  "verifyEmailResend": "إرسال رابط جديد",
+  "verifyEmailResent": "إن لم تصلك الرسالة، فهناك رابط جديد في الطريق إليك. تحقّق أيضًا من مجلد الرسائل غير المرغوب فيها.",
+  "verifyEmailResendFailed": "تعذّر إرسال الرابط. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
+  "phoneSectionTitle": "رموز الرسائل النصية",
+  "phoneSectionBody": "احصل على رمز دخول من 6 أرقام برسالة نصية. وإذا أعددت أيضًا تطبيق مصادقة، فسيطلب منك تطبيق أسرة رمزه بدلًا من ذلك.",
+  "phoneStatusNone": "لم يُضَف رقم هاتف",
+  "phoneStatusVerified": "رقم الهاتف المنتهي بـ {masked}",
+  "smsStatusOn": "رموز الرسائل النصية مفعّلة",
+  "smsStatusOff": "رموز الرسائل النصية غير مفعّلة",
+  "phoneAddButton": "إضافة رقم هاتف",
+  "phoneChangeButton": "تغيير رقم الهاتف",
+  "smsTurnOnButton": "تفعيل رموز الرسائل النصية",
+  "smsTurnOffButton": "إيقاف رموز الرسائل النصية",
+  "smsSignOutNote": "تفعيل الرموز أو إيقافها أو تغيير رقمك يسجّل خروجك من كل الأجهزة، بما فيها هذا الجهاز.",
+  "phoneStatusLoadFailed": "تعذّر تحميل إعدادات هاتفك. حاول مرة أخرى.",
+  "phoneVerifyTitle": "التحقق من رقم هاتفك",
+  "phoneChangeTitle": "تغيير رقم هاتفك",
+  "phoneNumberHelper": "أدخِل الرقم مع رمز الدولة، مثل {example}.",
+  "phoneSendCode": "إرسال الرمز",
+  "phoneCodeSent": "أرسلنا رمزًا من 6 أرقام إلى الرقم المنتهي بـ {masked}.",
+  "phoneCodeLabel": "الرمز",
+  "phoneConfirmButton": "تأكيد",
+  "phoneResend": "إرسال رمز جديد",
+  "phoneVerifiedDone": "تم التحقق من الرقم المنتهي بـ {masked}.",
+  "smsLoginTitle": "أدخِل الرمز من الرسالة النصية",
+  "smsLoginBody": "أرسلنا رمزًا من 6 أرقام إلى الهاتف المنتهي بـ {masked}. تنتهي صلاحية الرمز خلال 5 دقائق.",
+  "smsLoginVerify": "التحقق وتسجيل الدخول",
+  "smsLoginCantGetCode": "لم يصلك الرمز؟ استخدم رمز استرداد",
+  "smsLoginStartOver": "البدء من جديد",
+  "securitySignedOutNotice": "تغيّرت إعدادات تسجيل الدخول، فسُجّل خروجك من كل الأجهزة. سجّل الدخول مرة أخرى.",
+  "phoneErrInvalidNumber": "أدخِل الرقم كاملًا مع رمز الدولة، مثل {example}.",
+  "phoneErrCountry": "رموز الرسائل النصية غير متاحة بعدُ للأرقام في هذه الدولة.",
+  "phoneErrAuthenticatorNeeded": "أدخِل الرمز الحالي من تطبيق المصادقة لتأكيد أنك صاحب الحساب.",
+  "phoneErrCooldown": "أرسلنا رمزًا للتو. انتظر دقيقة قبل طلب رمز آخر.",
+  "phoneErrDailyLimit": "طلبت رموزًا كثيرة اليوم. حاول مرة أخرى غدًا، أو استخدم رمز استرداد.",
+  "phoneErrSmsUnavailable": "لا يمكننا إرسال رسائل نصية الآن. حاول مرة أخرى بعد بضع دقائق.",
+  "phoneErrSmsDisabled": "رموز الرسائل النصية متوقفة حاليًا.",
+  "phoneErrDeliveryFailed": "تعذّر إرسال رسالة نصية إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.",
+  "phoneErrWrongCode": "هذا الرمز غير صحيح. تحقّق من الرسالة النصية وحاول مرة أخرى.",
+  "phoneErrExpired": "انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.",
+  "phoneErrTooManyWrong": "أدخلت رموزًا خاطئة كثيرة. اطلب رمزًا جديدًا، أو استخدم رمز استرداد.",
+  "phoneErrNotVerified": "أضِف رقم هاتف وأكّده أولًا.",
+  "smsErrUnavailableAtLogin": "تعذّر إرسال رمز إلى هاتفك. استخدم رمز استرداد، أو اطلب إعادة تعيين التحقق بخطوتين.",
+  "smsErrUseAuthenticator": "استخدم الرمز من تطبيق المصادقة لتسجيل الدخول.",
   "socialContextBeforeLabel": "رسائل سابقة",
   "socialContextFlaggedLabel": "الرسالة التي أثارت التنبيه",
   "socialContextAfterLabel": "رسائل لاحقة",

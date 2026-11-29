@@ -71,6 +71,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     @Inject lateinit var blocker: AppBlocker
     @Inject lateinit var usage: UsageReporter
     @Inject lateinit var social: SocialCapture
+    @Inject lateinit var searches: com.familyshield.agent.social.SearchCapture
     @Inject lateinit var settings: AgentSettings
     @Inject lateinit var consentState: ConsentState
     @Inject lateinit var pinStore: ParentPinStore
@@ -602,6 +603,8 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (foreground != null && foreground != packageName) {
             // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
             social.onAccessibilityEvent(event)
+            // #1305 item 4: YouTube searches (app field + youtube.com results address), same gates as comments.
+            searches.onAccessibilityEvent(event, { rootInActiveWindow })
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
             usage.recordForeground(foreground, System.currentTimeMillis())
         } else if (foreground == packageName) {
