@@ -72,6 +72,7 @@ import {
   type SmsResult,
   type SmsSender,
 } from "../src/lib/sms/index.js";
+import * as phoneMfaLib from "../src/lib/phoneMfa.js";
 import {
   claimSmsSendQuotas,
   computePhoneChallengeDigest,
@@ -170,9 +171,16 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
           if (where.usedAt === null && row.usedAt !== null) continue;
           if (where.lockedAt === null && row.lockedAt !== null) continue;
           if (where.invalidatedAt === null && row.invalidatedAt !== null) continue;
+          const attemptsFilter = where.attempts as { lt?: number; gte?: number } | undefined;
+          if (attemptsFilter?.lt !== undefined && !(row.attempts < attemptsFilter.lt)) continue;
+          if (attemptsFilter?.gte !== undefined && !(row.attempts >= attemptsFilter.gte)) continue;
           if ((where.expiresAt as { gt?: Date } | undefined)?.gt && row.expiresAt <= (where.expiresAt as { gt: Date }).gt) {
             continue;
           }
+          if ((data.attempts as { increment?: number } | undefined)?.increment) {
+            row.attempts += (data.attempts as { increment: number }).increment;
+          }
+          if ("lockedAt" in data) row.lockedAt = data.lockedAt as Date | null;
           if ("usedAt" in data) row.usedAt = data.usedAt as Date | null;
           if ("invalidatedAt" in data) row.invalidatedAt = data.invalidatedAt as Date | null;
           count += 1;
@@ -452,10 +460,20 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     expect(email.sent[0].to).toBe("mom@example.invalid");
     expect(email.sent[0].text).toContain("***77");
     expect(email.sent[0].text).not.toContain("509998877");
+    expect(prismaMock.parentPushToken.deleteMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", sessionVersion: { lt: 1 } },
+    });
     expect(publishFamilyEvent).toHaveBeenCalledWith(
       "fam-1",
       expect.objectContaining({ type: "session_revoked" }),
     );
+    // Existing pre-change access token (sv=0) is rejected immediately after /phone/confirm (#1252).
+    const staleTokenCheck = await app.inject({
+      method: "GET",
+      url: "/v1/auth/mfa/status",
+      headers: authHeader(app),
+    });
+    expect(staleTokenCheck.statusCode).toBe(401);
 
     await app.close();
   });
@@ -986,6 +1004,86 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
         return next;
       });
       fakeRedis.del.mockImplementation(async (key: string) => (fakeRedisStore.delete(key) ? 1 : 0));
+    }
+  });
+
+  /**
+   * Mutant: read `challenge.attempts` before incrementing instead of atomically claiming an attempt
+   * slot via conditional `updateMany` -> N parallel wrong guesses execute >5 digest comparisons.
+   */
+  it("caps parallel wrong codes at 5 comparisons atomically via claim-first updateMany (Ahmed #1323 Finding 2)", async () => {
+    const app = await buildApp(authRoutes, "/v1/auth");
+    const sms = new CaptureSmsSender();
+    setSmsSender(sms);
+
+    const parentRow = {
+      id: "parent-race",
+      familyId: "fam-1",
+      email: "race@example.invalid",
+      passwordHash,
+      displayName: "Parent",
+      role: "owner",
+      mfaEnabled: true,
+      mfaSecret: null,
+      phoneNumber: "+971501112233",
+      phoneVerifiedAt: new Date("2026-11-28T00:00:00Z"),
+      mfaSmsEnabled: true,
+      sessionVersion: 0,
+    };
+    prismaMock.parent.findUnique.mockResolvedValue(parentRow);
+
+    const loginRes = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      payload: { email: "race@example.invalid", password: "CorrectHorseBatteryStaple1!" },
+    });
+    expect(loginRes.statusCode).toBe(401);
+    const challengeId = loginRes.json().challengeId as string;
+    const realCode = extractSixDigitCode(sms.sent[0].body);
+    const wrongCode = realCode === "000000" ? "999999" : "000000";
+
+    // Make findUnique yield once before updateMany so all 12 concurrent requests observe attempts=0
+    // on their initial read, simulating the exact parallel race Ahmed flagged.
+    const baseFindUnique = prismaMock.phoneVerificationChallenge.findUnique.getMockImplementation()!;
+    prismaMock.phoneVerificationChallenge.findUnique.mockImplementation(async (args: { where: { id: string } }) => {
+      const row = await baseFindUnique(args);
+      await new Promise((r) => setImmediate(r));
+      return row ? { ...row } : null;
+    });
+
+    const verifySpy = vi.spyOn(phoneMfaLib, "verifyPhoneChallengeDigest");
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: 12 }, () =>
+          app.inject({
+            method: "POST",
+            url: "/v1/auth/login/sms-verify",
+            payload: { challengeId, code: wrongCode },
+          }),
+        ),
+      );
+
+      // Every single parallel request must be rejected (401 or 429) — never 200.
+      for (const r of responses) {
+        expect([401, 429]).toContain(r.statusCode);
+      }
+      // At most 5 digest comparisons are permitted across all 12 parallel requests.
+      expect(verifySpy).toHaveBeenCalledTimes(5);
+      // Persisted attempt count is capped at 5 and challenge is locked.
+      const finalRow = challenges.get(challengeId)!;
+      expect(finalRow.attempts).toBe(5);
+      expect(finalRow.lockedAt).toBeInstanceOf(Date);
+      // Even submitting the REAL code afterward is refused with 429 challenge_locked.
+      const afterLock = await app.inject({
+        method: "POST",
+        url: "/v1/auth/login/sms-verify",
+        payload: { challengeId, code: realCode },
+      });
+      expect(afterLock.statusCode).toBe(429);
+      expect(afterLock.json().error).toBe("challenge_locked");
+    } finally {
+      verifySpy.mockRestore();
+      await app.close();
     }
   });
 });

@@ -1694,6 +1694,29 @@ export async function authRoutes(app: FastifyInstance) {
       return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
     }
 
+    // Atomically claim one attempt slot BEFORE comparing the digest (Ahmed #1323 Finding 2):
+    // concurrent wrong guesses cannot exceed PHONE_CHALLENGE_MAX_ATTEMPTS comparisons.
+    const claimed = await prisma.phoneVerificationChallenge.updateMany({
+      where: {
+        id: challenge.id,
+        parentId: challenge.parentId,
+        purpose: challenge.purpose,
+        attempts: { lt: PHONE_CHALLENGE_MAX_ATTEMPTS },
+        lockedAt: null,
+        usedAt: null,
+        invalidatedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (!claimed || claimed.count !== 1) {
+      const latest = await prisma.phoneVerificationChallenge.findUnique({ where: { id: challenge.id } });
+      if (latest && (latest.lockedAt || latest.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS)) {
+        return { ok: false, statusCode: 429, error: "challenge_locked" };
+      }
+      return { ok: false, statusCode: 401, error: "invalid_or_expired_challenge" };
+    }
+
     const matches = verifyPhoneChallengeDigest(challenge.codeDigest, {
       challengeId: challenge.id,
       parentId: challenge.parentId,
@@ -1702,14 +1725,31 @@ export async function authRoutes(app: FastifyInstance) {
       code: opts.code,
     });
     if (!matches) {
-      const nextAttempts = challenge.attempts + 1;
-      const shouldLock = nextAttempts >= PHONE_CHALLENGE_MAX_ATTEMPTS;
-      await prisma.phoneVerificationChallenge.update({
-        where: { id: challenge.id },
-        data: { attempts: { increment: 1 }, ...(shouldLock ? { lockedAt: now } : {}) },
+      const locked = await prisma.phoneVerificationChallenge.updateMany({
+        where: {
+          id: challenge.id,
+          attempts: { gte: PHONE_CHALLENGE_MAX_ATTEMPTS },
+          lockedAt: null,
+          usedAt: null,
+        },
+        data: { lockedAt: now },
       });
       const acct = await recordAccountFailedAttempt(challenge.parentId);
-      if (shouldLock) return { ok: false, statusCode: 429, error: "challenge_locked" };
+      if (acct.exhausted) {
+        await prisma.phoneVerificationChallenge
+          .updateMany({
+            where: { parentId: challenge.parentId, usedAt: null, invalidatedAt: null },
+            data: { invalidatedAt: now },
+          })
+          .catch(() => undefined);
+      }
+      if (locked && locked.count > 0) {
+        return { ok: false, statusCode: 429, error: "challenge_locked" };
+      }
+      const post = await prisma.phoneVerificationChallenge.findUnique({ where: { id: challenge.id } });
+      if (post && (post.lockedAt || post.attempts >= PHONE_CHALLENGE_MAX_ATTEMPTS)) {
+        return { ok: false, statusCode: 429, error: "challenge_locked" };
+      }
       if (acct.exhausted) return { ok: false, statusCode: 429, error: "too_many_attempts" };
       return { ok: false, statusCode: 401, error: "invalid_code" };
     }
@@ -1877,15 +1917,39 @@ export async function authRoutes(app: FastifyInstance) {
     const verifiedAt = new Date();
     const isPhoneChange = verification.challenge.purpose === "change_phone" || previousVerifiedPhone !== null;
 
-    await prisma.parent.update({
-      where: { id: parent.id },
-      data: { phoneNumber: newPhone, phoneVerifiedAt: verifiedAt },
-    });
-
     if (isPhoneChange) {
-      // Ahmed #1305#7247488442: changing a verified phone revokes other sessions and notifies both the
-      // old phone number and the account email (masked new number only).
-      await revokeAllRefreshTokens(parent.id);
+      // Ahmed #1305#7247488442 & #1323 Finding 1 (#1252 contract): changing a verified phone
+      // atomically updates the phone, bumps sessionVersion, deletes push tokens below the new
+      // version, invalidates open login challenges, retires refresh tokens, emits session_revoked,
+      // and notifies both the old phone number and the account email (masked new number only).
+      const priorVersion = typeof (parent as { sessionVersion?: unknown }).sessionVersion === "number"
+        ? (parent as { sessionVersion: number }).sessionVersion
+        : 0;
+      const committedCutoff = await withParentSessionLock(parent.id, async () =>
+        prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parent.id} FOR NO KEY UPDATE`;
+          const updated = await tx.parent.update({
+            where: { id: parent.id },
+            data: { phoneNumber: newPhone, phoneVerifiedAt: verifiedAt, sessionVersion: { increment: 1 } },
+          });
+          const nextVersion = typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
+            ? (updated as { sessionVersion: number }).sessionVersion
+            : priorVersion + 1;
+          await tx.parentPushToken.deleteMany({
+            where: { parentId: parent.id, sessionVersion: { lt: nextVersion } },
+          });
+          await tx.phoneVerificationChallenge.updateMany({
+            where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
+            data: { invalidatedAt: verifiedAt },
+          });
+          return nextVersion;
+        }),
+      );
+
+      await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
+      await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
+      await publishParentSessionRevoked(parent.id);
+
       if (previousVerifiedPhone && previousVerifiedPhone !== newPhone) {
         await getSmsSender()
           .send({ to: previousVerifiedPhone, body: buildPhoneChangedNoticeSmsBody() })
@@ -1894,6 +1958,11 @@ export async function authRoutes(app: FastifyInstance) {
       await getEmailSender()
         .send(phoneChangedEmail(parent.email, { maskedNewPhone }))
         .catch(() => undefined);
+    } else {
+      await prisma.parent.update({
+        where: { id: parent.id },
+        data: { phoneNumber: newPhone, phoneVerifiedAt: verifiedAt },
+      });
     }
 
     return {
@@ -1943,16 +2012,17 @@ export async function authRoutes(app: FastifyInstance) {
           await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
           await tx.parentMfaRecoveryCode.createMany({ data: freshBatch.rows });
         }
-        return typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
+        const nextVersion = typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
           ? (updated as { sessionVersion: number }).sessionVersion
           : priorVersion + 1;
+        await tx.parentPushToken.deleteMany({
+          where: { parentId: parent.id, sessionVersion: { lt: nextVersion } },
+        });
+        return nextVersion;
       }),
     );
 
     await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
-    await prisma.parentPushToken
-      .deleteMany({ where: { parentId: parent.id, sessionVersion: { lt: committedCutoff } } })
-      .catch(() => undefined);
     await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
     await publishParentSessionRevoked(parent.id);
 
@@ -2002,16 +2072,17 @@ export async function authRoutes(app: FastifyInstance) {
           where: { parentId: parent.id, purpose: "login", usedAt: null, invalidatedAt: null },
           data: { invalidatedAt: new Date() },
         });
-        return typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
+        const nextVersion = typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
           ? (updated as { sessionVersion: number }).sessionVersion
           : priorVersion + 1;
+        await tx.parentPushToken.deleteMany({
+          where: { parentId: parent.id, sessionVersion: { lt: nextVersion } },
+        });
+        return nextVersion;
       }),
     );
 
     await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
-    await prisma.parentPushToken
-      .deleteMany({ where: { parentId: parent.id, sessionVersion: { lt: committedCutoff } } })
-      .catch(() => undefined);
     await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
     await publishParentSessionRevoked(parent.id);
 
