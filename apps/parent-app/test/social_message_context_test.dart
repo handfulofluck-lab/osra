@@ -8,7 +8,6 @@ import 'package:familyshield_parent/features/social/social_context_thread.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/social_provider.dart';
-import 'package:familyshield_parent/providers/social_vote_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 Widget _harness({
@@ -126,10 +125,6 @@ void main() {
               .overrideWith((_) async => [withContext]),
           socialEventsProvider('child-1')
               .overrideWith((_) async => [withContext, withoutContext]),
-          socialVoteProvider('se-ctx')
-              .overrideWith((_) => SocialVoteNotifier.seeded(const SocialVoteState())),
-          socialVoteProvider('se-plain')
-              .overrideWith((_) => SocialVoteNotifier.seeded(const SocialVoteState())),
         ],
       ));
       await tester.pumpAndSettle();
