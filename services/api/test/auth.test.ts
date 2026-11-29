@@ -672,6 +672,33 @@ describe("auth routes", () => {
     await app.close();
   });
 
+  it("a spent password-reset link records mailbox proof and retires outstanding verification links", async () => {
+    // Mutant: reset only the password, or record proof without retiring the parent's old links.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    wireRedisStore();
+    const parent: Record<string, unknown> = {
+      id: "parent-1",
+      email: registerBody.email,
+      emailVerifiedAt: null,
+    };
+    prismaMock.parent.findUnique.mockImplementation(async () => ({ ...parent }));
+    prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      Object.assign(parent, data);
+      return { ...parent };
+    });
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
+
+    const token = await requestResetToken(app);
+    const res = await confirmReset(app, token);
+    expect(res.statusCode).toBe(200);
+    expect(parent.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(prismaMock.emailVerificationToken.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
+    await app.close();
+  });
+
   // #146: the reset link is not a bearer credential. The exact chain from the issue: an attacker
   // with the mailbox resets the password, mints a second reset token (live after the epoch moved),
   // and used it on /mfa/enroll with the password it just set — then replaced the second factor.

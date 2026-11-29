@@ -5,6 +5,7 @@ import { prisma } from "../db.js";
 import { checkReauth } from "../lib/accountDeletion.js";
 import { BUTTON, INPUT, PRIMARY, err, esc, h, p, page, sendPage } from "../lib/htmlPage.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
+import { isEmailVerificationTokenLive } from "../lib/emailVerification.js";
 import { acceptInvite, findOpenInvite, inviteIdForSecret } from "./invites.js";
 
 /**
@@ -12,6 +13,7 @@ import { acceptInvite, findOpenInvite, inviteIdForSecret } from "./invites.js";
  * in production that address is the API itself, so the API serves the page, as it already does for
  * account deletion (`routes/account.ts`) and the digest confirmation (`routes/digests.ts`).
  *
+ *  - `GET /verify-email?token=`       one button                   → `POST /verify-email`
  *  - `GET /reset?token=`              the new-password form        → `POST /reset`
  *  - `GET /mfa/reset/confirm?token=`  one button                   → `POST /mfa/reset/confirm`
  *  - `GET /mfa/reset/cancel?token=`   one button                   → `POST /mfa/reset/cancel`
@@ -359,7 +361,8 @@ export async function linkPageRoutes(app: FastifyInstance) {
 
   app.get("/verify-email", async (req, reply) => {
     const token = queryToken(req);
-    if (!EMAIL_TOKEN_PATTERN.test(token)) return sendPage(reply, 404, verifyEmailExpiredPage());
+    // Read-only: a spent, replaced or expired link gets the expired page straight away; nothing is spent here.
+    if (!(await isEmailVerificationTokenLive(token))) return sendPage(reply, 404, verifyEmailExpiredPage());
     return sendPage(reply, 200, verifyEmailPage(token));
   });
 
