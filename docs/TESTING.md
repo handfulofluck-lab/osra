@@ -540,6 +540,10 @@ off, the read route still answers but returns `counting: false` and `withinBudge
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
 
+The API image check runs `node dist/scripts/run-training-batch.js --help` from
+`/app/services/api` with networking disabled. The command must print usage and
+exit successfully without creating a training batch.
+
 The verified-gate policy self-test checks Neon’s `neon/` author prefix and `— Neon` ordinary signature.
 It covers both directions of the cross-family restriction with Antigravity and Hydrogen, preserves their
 existing cross-family pairing, and checks that Neon cannot supply an R3 security key. The signer-fixture
