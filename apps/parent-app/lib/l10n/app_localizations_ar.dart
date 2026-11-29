@@ -3868,6 +3868,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get socialCommentsAndChats => 'التعليقات والمحادثات';
 
   @override
+  String socialSearchedRow(String query) {
+    return 'بحث عن: «$query»';
+  }
+
+  @override
   String get socialNewAppsBanner =>
       'يمكنك الآن أيضًا اختيار YouTube وTelegram وReddit وMessenger.';
 
