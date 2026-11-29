@@ -21,10 +21,24 @@ import {
   trainingBatchMinVotes,
 } from "../src/jobs/trainingFeedbackBatch.js";
 import { socialRoutes } from "../src/routes/social.js";
+import { meRoutes } from "../src/routes/me.js";
 import { eraseFamilyData, eraseParentAccount } from "../src/lib/accountDeletion.js";
 import { eraseChildData } from "../src/lib/usageModel.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+
+let consentWriteForOverride:
+  | ((input: unknown) => { ok: true; fields: { textVersion: string; textHash: string; locale: string; documentVersion: string | null }; action: "granted" | "withdrawn" })
+  | null = null;
+
+vi.mock("../src/lib/parentConsent.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/parentConsent.js")>();
+  return {
+    ...actual,
+    consentWriteFor: (...args: Parameters<typeof actual.consentWriteFor>) =>
+      consentWriteForOverride ? consentWriteForOverride(args[0]) : actual.consentWriteFor(...args),
+  };
+});
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -46,6 +60,7 @@ const tempDirs: string[] = [];
 
 beforeEach(() => {
   resetPrismaMock();
+  consentWriteForOverride = null;
   const redis = getRedis() as unknown as MockRedis;
   redis.set.mockResolvedValue("OK");
   redis.del.mockResolvedValue(1);
@@ -599,6 +614,123 @@ describe("monthly training batch job & 2,000-vote threshold (#1305 item 8)", () 
     const meSrc = readFileSync(fileURLToPath(new URL("../src/routes/me.ts", import.meta.url)), "utf8");
     const putConsents = meSrc.substring(meSrc.indexOf('app.put("/consents/:purpose"'));
     expect(putConsents).toContain('purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn"');
-    expect(putConsents).toContain("await purgeTrainingFeedbackForParent(user.sub)");
+    expect(putConsents).toContain("await purgeTrainingFeedbackForParent(user.sub, tx)");
+  });
+
+  it("rolls back ordinary vote deletion if training sample deletion fails on DELETE /v1/social/events/:id/feedback", async () => {
+    // Mutant: run socialEventFeedback.deleteMany and deleteTrainingFeedbackForVote outside one prisma.$transaction.
+    const app = await buildApp(socialRoutes, "/v1/social");
+    const token = app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent" });
+    let committedVotes = [{ id: "fb-1", socialEventId: "event-1", parentId: "parent-1", verdict: "concerning" }];
+
+    prismaMock.socialEvent.findUnique.mockResolvedValue({
+      id: "event-1",
+      childId: "child-1",
+      child: { id: "child-1", familyId: "fam-1", birthYear: 2011 },
+    });
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1",
+      role: "owner",
+      permissions: ["social"],
+      familyId: "fam-1",
+    });
+
+    // Autocommit (non-transactional) mocks mutate committedVotes immediately.
+    prismaMock.socialEventFeedback.deleteMany.mockImplementation(async ({ where }: { where: { socialEventId: string; parentId: string } }) => {
+      const before = committedVotes.length;
+      committedVotes = committedVotes.filter(
+        (v) => !(v.socialEventId === where.socialEventId && v.parentId === where.parentId),
+      );
+      return { count: before - committedVotes.length };
+    });
+    prismaMock.trainingFeedbackSample.deleteMany.mockRejectedValue(new Error("injected_training_delete_failure"));
+
+    // Transactional mock stages mutations and commits ONLY if the callback resolves.
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      let stagedVotes = [...committedVotes];
+      const tx = {
+        socialEventFeedback: {
+          deleteMany: vi.fn(async ({ where }: { where: { socialEventId: string; parentId: string } }) => {
+            const before = stagedVotes.length;
+            stagedVotes = stagedVotes.filter(
+              (v) => !(v.socialEventId === where.socialEventId && v.parentId === where.parentId),
+            );
+            return { count: before - stagedVotes.length };
+          }),
+        },
+        trainingFeedbackSample: {
+          deleteMany: vi.fn().mockRejectedValue(new Error("injected_training_delete_failure")),
+        },
+      };
+      const out = await fn(tx);
+      committedVotes = stagedVotes;
+      return out;
+    });
+
+    const res = await app.inject({
+      method: "DELETE",
+      url: "/v1/social/events/event-1/feedback",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(res.statusCode).toBe(500);
+    // Ordinary vote MUST still exist because the paired training delete failed.
+    expect(committedVotes).toHaveLength(1);
+    expect(committedVotes[0].id).toBe("fb-1");
+  });
+
+  it("rolls back withdrawn consent event if training sample purge fails on PUT /v1/me/consents/ai_improvement", async () => {
+    // Mutant: commit recordConsent before purgeTrainingFeedbackForParent outside one prisma.$transaction.
+    const app = await buildApp(meRoutes, "/v1/me");
+    const token = app.jwt.sign({ sub: "parent-1", familyId: "fam-1", role: "parent" });
+    let committedConsentEvents: Array<{ parentId: string; purpose: string; action: string }> = [];
+
+    consentWriteForOverride = () => ({
+      ok: true,
+      action: "withdrawn",
+      fields: {
+        textVersion: "signup-v1",
+        textHash: "hash-ai-v1",
+        locale: "en",
+        documentVersion: null,
+      },
+    });
+
+    // Autocommit (non-transactional) mocks mutate committedConsentEvents immediately.
+    prismaMock.parentConsentEvent.findFirst.mockResolvedValue(null);
+    prismaMock.parentConsentEvent.create.mockImplementation(async ({ data }: { data: { parentId: string; purpose: string; action: string } }) => {
+      committedConsentEvents.push({ parentId: data.parentId, purpose: data.purpose, action: data.action });
+      return data;
+    });
+    prismaMock.trainingFeedbackSample.deleteMany.mockRejectedValue(new Error("injected_training_purge_failure"));
+
+    // Transactional mock stages mutations and commits ONLY if the callback resolves.
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const stagedEvents = [...committedConsentEvents];
+      const tx = {
+        parentConsentEvent: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn(async ({ data }: { data: { parentId: string; purpose: string; action: string } }) => {
+            stagedEvents.push({ parentId: data.parentId, purpose: data.purpose, action: data.action });
+            return data;
+          }),
+        },
+        trainingFeedbackSample: {
+          deleteMany: vi.fn().mockRejectedValue(new Error("injected_training_purge_failure")),
+        },
+      };
+      const out = await fn(tx);
+      committedConsentEvents = stagedEvents;
+      return out;
+    });
+
+    const res = await app.inject({
+      method: "PUT",
+      url: "/v1/me/consents/ai_improvement",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { granted: false, textVersion: "signup-v1", locale: "en" },
+    });
+    expect(res.statusCode).toBe(500);
+    // No withdrawn consent event may have been appended when the paired purge failed.
+    expect(committedConsentEvents).toHaveLength(0);
   });
 });

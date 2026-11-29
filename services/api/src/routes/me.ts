@@ -133,10 +133,22 @@ export async function meRoutes(app: FastifyInstance) {
     const write = consentWriteFor({ purpose, ...parsed.data });
     if (!write.ok) return reply.code(400).send({ error: write.reason });
     const clientVersion = (req as unknown as { client?: { version?: string } }).client?.version ?? null;
-    const { recorded } = await recordConsent(user.sub, { purpose, ...parsed.data }, write.fields, write.action, SETTINGS_SURFACE, clientVersion);
-    if (purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn") {
-      await purgeTrainingFeedbackForParent(user.sub);
-    }
+    const { recorded } =
+      purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn"
+        ? await prisma.$transaction(async (tx) => {
+            const res = await recordConsent(
+              user.sub,
+              { purpose, ...parsed.data },
+              write.fields,
+              write.action,
+              SETTINGS_SURFACE,
+              clientVersion,
+              tx,
+            );
+            await purgeTrainingFeedbackForParent(user.sub, tx);
+            return res;
+          })
+        : await recordConsent(user.sub, { purpose, ...parsed.data }, write.fields, write.action, SETTINGS_SURFACE, clientVersion);
     // 201 when a row was appended; 200 when the newest row already said exactly this (Ahmed's N1).
     return reply
       .code(recorded ? 201 : 200)

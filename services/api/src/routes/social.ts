@@ -552,8 +552,10 @@ export async function socialRoutes(app: FastifyInstance) {
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: { id: string } }).socialEvent;
-    await prisma.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
-    await deleteTrainingFeedbackForVote(event.id, parentId);
+    await prisma.$transaction(async (tx) => {
+      await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
+      await deleteTrainingFeedbackForVote(event.id, parentId, tx);
+    });
     return { feedback: null, latestFeedback: await latestFeedback(event.id) };
   });
 
