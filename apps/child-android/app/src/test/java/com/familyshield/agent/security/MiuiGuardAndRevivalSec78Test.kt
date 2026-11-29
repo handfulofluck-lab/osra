@@ -924,6 +924,83 @@ class MiuiGuardAndRevivalSec78Test {
         assertTrue(guardSrc.contains("openManagementScreen(this)"))
     }
 
+    /**
+     * Codex osra-security#97 (7247342472) + UI/UX Bureau (7256350169) + Arabic Bureau (7256404630):
+     * 1. Legacy upgrade fixture: bare Booleans without an allowed MIUI OEM component or positive
+     *    attestation timestamp stay unconfirmed (`UNGRANTED`, `shouldOfferConfirmation = false`).
+     * 2. Fresh valid MIUI OEM launch (`HiddenAppsConfigActivity` / `PowerDetailActivity`) + positive
+     *    attestation timestamp satisfies PowerKeeper as `PARENT_ATTESTED_MIUI_POWERKEEPER`.
+     * 3. Separately observed OS grant (`ignoringBatteryOptimizations = true`, `op10008 = ALLOWED`)
+     *    passes as `OS_OBSERVED` regardless of legacy/invalid prefs.
+     * 4. Autostart confirmation UI removes duplicate `confirmHint` and uses EN/AR `miui_autostart_confirm_button`.
+     *
+     * Mutant: trust bare Boolean without OEM component/timestamp, or keep duplicate `oemHint`/`setup_done`.
+     */
+    @Test
+    fun `legacy candidate Booleans stay unconfirmed while valid OEM launch and OS grants hold, and Bureau autostart copy is wired`() {
+        // 1. Legacy upgrade: bare Booleans with missing/unknown component and zero timestamp fail closed.
+        assertFalse(MiuiAutostartPolicy.isValidatedBatterySaverLaunch(openedFlag = true, oemComponent = null))
+        assertFalse(MiuiAutostartPolicy.isValidatedBatterySaverLaunch(openedFlag = true, oemComponent = "com.android.settings/.Fallback"))
+        assertFalse(MiuiAutostartPolicy.isValidatedAutostartConfirmation(confirmedFlag = true, attestedAtMs = 0L))
+        assertFalse(
+            MiuiAutostartPolicy.isValidatedBatterySaverConfirmation(
+                confirmedFlag = true,
+                attestedAtMs = 0L,
+                openedFlag = true,
+                oemComponent = null,
+            ),
+        )
+        val legacyEval = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = "Xiaomi",
+            ignoringBatteryOptimizations = false,
+            op10008Mode = MiuiAutostartPolicy.MODE_ALLOWED,
+            autostartConfirmed = MiuiAutostartPolicy.isValidatedAutostartConfirmation(true, 0L),
+            batterySaverOpened = MiuiAutostartPolicy.isValidatedBatterySaverLaunch(true, null),
+            batterySaverConfirmed = MiuiAutostartPolicy.isValidatedBatterySaverConfirmation(true, 0L, true, null),
+        )
+        assertFalse(legacyEval.isGranted)
+        assertFalse(legacyEval.shouldOfferConfirmation)
+        assertEquals(BatteryGrantSource.UNGRANTED, legacyEval.grantSource)
+        assertEquals(NextBatteryStep.OPEN_BATTERY_SAVER, legacyEval.nextStep)
+
+        // 2. Fresh valid MIUI OEM launch + timestamped attestation passes cleanly.
+        val validComponent = "com.miui.powerkeeper/com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
+        assertTrue(MiuiAutostartPolicy.isValidatedBatterySaverLaunch(openedFlag = true, oemComponent = validComponent))
+        val freshEval = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = "Xiaomi",
+            ignoringBatteryOptimizations = false,
+            op10008Mode = MiuiAutostartPolicy.MODE_ALLOWED,
+            autostartConfirmed = false,
+            batterySaverOpened = MiuiAutostartPolicy.isValidatedBatterySaverLaunch(true, validComponent),
+            batterySaverConfirmed = MiuiAutostartPolicy.isValidatedBatterySaverConfirmation(true, 1_764_400_000_000L, true, validComponent),
+        )
+        assertTrue(freshEval.isGranted)
+        assertEquals(BatteryGrantSource.PARENT_ATTESTED_MIUI_POWERKEEPER, freshEval.grantSource)
+        assertEquals(NextBatteryStep.COMPLETE, freshEval.nextStep)
+
+        // 3. Separately observed OS grant passes as OS_OBSERVED even when legacy prefs are invalid.
+        val osEval = MiuiAutostartPolicy.evaluateBatteryStep(
+            manufacturer = "Xiaomi",
+            ignoringBatteryOptimizations = true,
+            op10008Mode = MiuiAutostartPolicy.MODE_ALLOWED,
+            autostartConfirmed = MiuiAutostartPolicy.isValidatedAutostartConfirmation(true, 0L),
+            batterySaverOpened = MiuiAutostartPolicy.isValidatedBatterySaverLaunch(true, null),
+            batterySaverConfirmed = MiuiAutostartPolicy.isValidatedBatterySaverConfirmation(true, 0L, true, null),
+        )
+        assertTrue(osEval.isGranted)
+        assertEquals(BatteryGrantSource.OS_OBSERVED, osEval.grantSource)
+
+        // 4. UI/UX & Arabic Bureau autostart confirmation wiring + strings.
+        val pairingSrc = stripLineComments(source("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt"))
+        val stepBody = methodBody(pairingSrc, "private fun showPermissionStep(")
+        assertTrue(stepBody.contains("showMiuiAutostartConfirm -> null"))
+        assertTrue(stepBody.contains("showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)"))
+        val enXml = source("app/src/main/res/values/strings.xml")
+        val arXml = source("app/src/main/res/values-ar/strings.xml")
+        assertTrue(enXml.contains("""<string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>"""))
+        assertTrue(arXml.contains("""<string name="miui_autostart_confirm_button">تم تفعيل التشغيل التلقائي واختيار «بدون قيود»</string>"""))
+    }
+
     private fun stripLineComments(text: String): String =
         text.lineSequence().joinToString("\n") { line ->
             val idx = line.indexOf("//")

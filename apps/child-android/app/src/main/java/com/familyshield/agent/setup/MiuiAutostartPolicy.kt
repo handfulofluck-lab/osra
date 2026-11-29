@@ -243,17 +243,56 @@ object MiuiAutostartPolicy {
         batterySaverConfirmed = batterySaverConfirmed,
     ).shouldOfferConfirmation
 
-    fun isParentConfirmed(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_PARENT_CONFIRMED, false)
+    /** Allow-list of explicit MIUI OEM battery-saver activities that qualify as launch provenance. */
+    val ALLOWED_MIUI_OEM_BATTERY_COMPONENTS: Set<String> = setOf(
+        "com.miui.powerkeeper/com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
+        "com.miui.securitycenter/com.miui.powercenter.legacypowerrank.PowerDetailActivity",
+    )
 
-    fun hasBatterySaverBeenOpened(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BATTERY_SAVER_OPENED, false)
+    /** Pure provenance validator (Codex osra-security#97): rejects bare legacy Booleans without an allowed OEM component. */
+    fun isValidatedBatterySaverLaunch(openedFlag: Boolean, oemComponent: String?): Boolean =
+        openedFlag && oemComponent != null && oemComponent in ALLOWED_MIUI_OEM_BATTERY_COMPONENTS
+
+    /** Pure provenance validator: rejects bare legacy Autostart Booleans without an attestation timestamp. */
+    fun isValidatedAutostartConfirmation(confirmedFlag: Boolean, attestedAtMs: Long): Boolean =
+        confirmedFlag && attestedAtMs > 0L
+
+    /** Pure provenance validator: PowerKeeper confirmation requires both a positive timestamp and validated OEM launch provenance. */
+    fun isValidatedBatterySaverConfirmation(
+        confirmedFlag: Boolean,
+        attestedAtMs: Long,
+        openedFlag: Boolean,
+        oemComponent: String?,
+    ): Boolean = confirmedFlag && attestedAtMs > 0L && isValidatedBatterySaverLaunch(openedFlag, oemComponent)
+
+    fun isParentConfirmed(context: Context): Boolean {
+        val p = prefs(context)
+        return isValidatedAutostartConfirmation(
+            confirmedFlag = p.getBoolean(KEY_PARENT_CONFIRMED, false),
+            attestedAtMs = p.getLong(KEY_AUTOSTART_ATTESTED_AT_MS, 0L),
+        )
+    }
+
+    fun hasBatterySaverBeenOpened(context: Context): Boolean {
+        val p = prefs(context)
+        return isValidatedBatterySaverLaunch(
+            openedFlag = p.getBoolean(KEY_BATTERY_SAVER_OPENED, false),
+            oemComponent = p.getString(KEY_BATTERY_SAVER_OPENED_COMPONENT, null),
+        )
+    }
 
     fun batterySaverOpenedComponent(context: Context): String? =
         prefs(context).getString(KEY_BATTERY_SAVER_OPENED_COMPONENT, null)
 
-    fun isBatterySaverConfirmed(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BATTERY_SAVER_CONFIRMED, false)
+    fun isBatterySaverConfirmed(context: Context): Boolean {
+        val p = prefs(context)
+        return isValidatedBatterySaverConfirmation(
+            confirmedFlag = p.getBoolean(KEY_BATTERY_SAVER_CONFIRMED, false),
+            attestedAtMs = p.getLong(KEY_BATTERY_SAVER_ATTESTED_AT_MS, 0L),
+            openedFlag = p.getBoolean(KEY_BATTERY_SAVER_OPENED, false),
+            oemComponent = p.getString(KEY_BATTERY_SAVER_OPENED_COMPONENT, null),
+        )
+    }
 
     fun autostartAttestedAtMs(context: Context): Long =
         prefs(context).getLong(KEY_AUTOSTART_ATTESTED_AT_MS, 0L)
@@ -262,11 +301,11 @@ object MiuiAutostartPolicy {
         prefs(context).getLong(KEY_BATTERY_SAVER_ATTESTED_AT_MS, 0L)
 
     fun recordBatterySaverOpened(context: Context, oemComponent: String? = null) {
-        val editor = prefs(context).edit().putBoolean(KEY_BATTERY_SAVER_OPENED, true)
-        if (!oemComponent.isNullOrBlank()) {
-            editor.putString(KEY_BATTERY_SAVER_OPENED_COMPONENT, oemComponent)
-        }
-        editor.apply()
+        if (oemComponent == null || oemComponent !in ALLOWED_MIUI_OEM_BATTERY_COMPONENTS) return
+        prefs(context).edit()
+            .putBoolean(KEY_BATTERY_SAVER_OPENED, true)
+            .putString(KEY_BATTERY_SAVER_OPENED_COMPONENT, oemComponent)
+            .apply()
     }
 
     /**

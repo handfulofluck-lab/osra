@@ -1302,12 +1302,12 @@ class PairingActivity : ComponentActivity() {
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)
-                showMiuiAutostartConfirm -> OnboardingPolicy.oemHint(g, Build.MANUFACTURER)
+                showMiuiAutostartConfirm -> null
                 else -> null
             },
             confirmButton = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_button)
-                showMiuiAutostartConfirm -> getString(R.string.setup_done)
+                showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)
                 else -> null
             },
             skipLabel = if (!row.required) getString(R.string.setup_skip) else null,
