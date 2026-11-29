@@ -14,6 +14,8 @@ import '../onboarding/onboarding_messages.dart';
 import 'auth_messages.dart';
 import 'create_account_screen.dart';
 import 'mfa_recovery_screen.dart';
+import 'mfa_reset_request_screen.dart';
+import 'sms_login_verify_screen.dart';
 
 /// Sign-in screen with an expandable registration form. Navigation after a
 /// successful login/register is handled by the router's auth redirect.
@@ -85,7 +87,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _submit(Future<void> Function() action) async {
     await action();
-    if (mounted && ref.read(authProvider).isAuthenticated) {
+    if (!mounted) return;
+    final state = ref.read(authProvider);
+    if (state.isAuthenticated) {
       if (widget.onboarding) {
         // Save the next step before navigating so a kill here resumes at the
         // child step rather than replaying sign-in.
@@ -93,6 +97,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
       ref.read(loginNoticeProvider.notifier).state = null;
       context.go('/');
+      return;
+    }
+    if (state.pendingSmsChallenge != null) {
+      final signedIn = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => SmsLoginVerifyScreen(
+          email: _email.text.trim(),
+          password: _password.text,
+          onboarding: widget.onboarding,
+        ),
+      ));
+      if (!mounted) return;
+      if (signedIn == true || ref.read(authProvider).isAuthenticated) {
+        if (widget.onboarding) {
+          ref.read(onboardingProvider.notifier).signedIn();
+        }
+        ref.read(loginNoticeProvider.notifier).state = null;
+        context.go('/');
+      }
     }
   }
 
@@ -269,6 +291,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Text(errorText,
                       key: const ValueKey('loginError'),
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
+                ],
+                if (auth.smsUnavailable) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  OutlinedButton(
+                    key: const ValueKey('loginSmsUnavailableRecovery'),
+                    onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (_) => const MfaRecoveryScreen(),
+                    )),
+                    child: Text(l10n.phoneMfaUseRecoveryCode),
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  TextButton(
+                    key: const ValueKey('loginSmsUnavailableReset'),
+                    onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (_) => const MfaResetRequestScreen(),
+                    )),
+                    child: Text(l10n.mfaResetSettingsEntry),
+                  ),
                 ],
                 const SizedBox(height: AppSpace.lg),
                 FilledButton.icon(

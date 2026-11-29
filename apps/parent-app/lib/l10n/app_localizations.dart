@@ -7017,6 +7017,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{meters} m radius'**
   String locationP13RadiusMeters(String meters);
+
+  /// No description provided for @phoneMfaSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number & text-message codes'**
+  String get phoneMfaSectionTitle;
+
+  /// No description provided for @phoneMfaSectionExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your phone number to receive sign-in codes by text message when an authenticator app is not set up.'**
+  String get phoneMfaSectionExplanation;
+
+  /// No description provided for @phoneMfaVerifiedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified phone:'**
+  String get phoneMfaVerifiedLabel;
+
+  /// No description provided for @phoneMfaNoNumberVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'No phone number verified yet'**
+  String get phoneMfaNoNumberVerified;
+
+  /// No description provided for @phoneMfaSmsStatusOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message sign-in codes are on.'**
+  String get phoneMfaSmsStatusOn;
+
+  /// No description provided for @phoneMfaSmsStatusOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message sign-in codes are off.'**
+  String get phoneMfaSmsStatusOff;
+
+  /// No description provided for @phoneMfaTotpPriorityNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your authenticator app stays the primary sign-in check while it is turned on.'**
+  String get phoneMfaTotpPriorityNote;
+
+  /// No description provided for @phoneMfaVerifyButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify phone number'**
+  String get phoneMfaVerifyButton;
+
+  /// No description provided for @phoneMfaChangeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Change phone number'**
+  String get phoneMfaChangeButton;
+
+  /// No description provided for @phoneMfaEnableSmsButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on text-message codes'**
+  String get phoneMfaEnableSmsButton;
+
+  /// No description provided for @phoneMfaDisableSmsButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off text-message codes'**
+  String get phoneMfaDisableSmsButton;
+
+  /// No description provided for @phoneMfaVerifyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify phone number'**
+  String get phoneMfaVerifyTitle;
+
+  /// No description provided for @phoneMfaChangeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change phone number'**
+  String get phoneMfaChangeTitle;
+
+  /// No description provided for @phoneMfaCurrentNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current verified number:'**
+  String get phoneMfaCurrentNumberLabel;
+
+  /// No description provided for @phoneMfaChangeWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing your verified phone number signs out all other sessions and notifies your old number and email.'**
+  String get phoneMfaChangeWarning;
+
+  /// No description provided for @phoneMfaEnterNumberIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your mobile number in international format. OSRA will send a six-digit code by text message.'**
+  String get phoneMfaEnterNumberIntro;
+
+  /// No description provided for @phoneMfaNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number'**
+  String get phoneMfaNumberLabel;
+
+  /// No description provided for @phoneMfaNumberHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Include your country code, for example +971501234567.'**
+  String get phoneMfaNumberHelper;
+
+  /// No description provided for @phoneMfaSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get phoneMfaSendCode;
+
+  /// No description provided for @phoneMfaSentToLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code sent to'**
+  String get phoneMfaSentToLabel;
+
+  /// No description provided for @phoneMfaCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Six-digit text code'**
+  String get phoneMfaCodeLabel;
+
+  /// No description provided for @phoneMfaVerifyCodeHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code sent by text message. It expires in 10 minutes.'**
+  String get phoneMfaVerifyCodeHelper;
+
+  /// No description provided for @phoneMfaConfirmNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm phone number'**
+  String get phoneMfaConfirmNumber;
+
+  /// No description provided for @phoneMfaResendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a new code'**
+  String get phoneMfaResendCode;
+
+  /// No description provided for @phoneMfaUseDifferentNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a different number'**
+  String get phoneMfaUseDifferentNumber;
+
+  /// No description provided for @phoneMfaVerifiedSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number verified.'**
+  String get phoneMfaVerifiedSuccess;
+
+  /// No description provided for @phoneMfaLoginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter text-message code'**
+  String get phoneMfaLoginTitle;
+
+  /// No description provided for @phoneMfaLoginSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the six-digit sign-in code sent to your verified phone number.'**
+  String get phoneMfaLoginSubtitle;
+
+  /// No description provided for @phoneMfaLoginCodeHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'The code expires in 5 minutes. Never share it with anyone.'**
+  String get phoneMfaLoginCodeHelper;
+
+  /// No description provided for @phoneMfaVerifyAndSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and sign in'**
+  String get phoneMfaVerifyAndSignIn;
+
+  /// No description provided for @phoneMfaNoAccessHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t receive text messages right now?'**
+  String get phoneMfaNoAccessHeading;
+
+  /// No description provided for @phoneMfaUseRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code'**
+  String get phoneMfaUseRecoveryCode;
+
+  /// No description provided for @phoneMfaInvalidNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid phone number with country code, for example +971501234567.'**
+  String get phoneMfaInvalidNumber;
+
+  /// No description provided for @phoneMfaCountryNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message verification is not available for that country code yet.'**
+  String get phoneMfaCountryNotAllowed;
+
+  /// No description provided for @phoneMfaVerifyFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your phone number before turning on text-message codes.'**
+  String get phoneMfaVerifyFirst;
+
+  /// No description provided for @phoneMfaInvalidCode.
+  ///
+  /// In en, this message translates to:
+  /// **'That six-digit code did not match. Check the message and try again.'**
+  String get phoneMfaInvalidCode;
+
+  /// No description provided for @phoneMfaChallengeExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That code has expired or was replaced. Request a new code and try again.'**
+  String get phoneMfaChallengeExpired;
+
+  /// No description provided for @phoneMfaChallengeLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong codes for this message. Request a new code to try again.'**
+  String get phoneMfaChallengeLocked;
+
+  /// No description provided for @phoneMfaTooManyAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many failed attempts. Wait 15 minutes before trying again, or use a recovery code.'**
+  String get phoneMfaTooManyAttempts;
+
+  /// No description provided for @phoneMfaCooldownActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait a minute before requesting another text message.'**
+  String get phoneMfaCooldownActive;
+
+  /// No description provided for @phoneMfaDailyLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'You have reached today\'s text-message limit. Try again tomorrow or use a recovery code.'**
+  String get phoneMfaDailyLimitReached;
+
+  /// No description provided for @phoneMfaServiceBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message codes are temporarily at capacity. Try again later or use a recovery code.'**
+  String get phoneMfaServiceBusy;
+
+  /// No description provided for @phoneMfaTemporarilyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send a text message right now. Please try again in a moment.'**
+  String get phoneMfaTemporarilyUnavailable;
+
+  /// No description provided for @phoneMfaDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message verification is not enabled on this server yet.'**
+  String get phoneMfaDisabled;
+
+  /// No description provided for @phoneMfaDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The text message could not be delivered to this phone number. Check the number and try again.'**
+  String get phoneMfaDeliveryFailed;
+
+  /// No description provided for @phoneMfaLoginUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Text-message sign-in codes are unavailable right now. Use a recovery code or start a two-step verification reset.'**
+  String get phoneMfaLoginUnavailable;
 }
 
 class _AppLocalizationsDelegate

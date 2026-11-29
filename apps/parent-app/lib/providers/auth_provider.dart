@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 import '../api/client.dart';
 import '../api/models.dart';
 import '../api/permission_errors.dart';
+import '../api/phone_mfa_api.dart';
 import '../api/push_api.dart';
 import '../push/push_registration.dart';
 import '../push/fcm_push_token_source.dart';
@@ -37,6 +38,13 @@ class AuthState {
   /// until this is false so a resumed session does not flash the login step.
   final bool restoring;
 
+  /// Active SMS 2FA sign-in challenge returned by `POST /v1/auth/login` (`401 mfa_sms_required`).
+  final SmsLoginChallenge? pendingSmsChallenge;
+
+  /// True when `POST /v1/auth/login` answered `401 mfa_sms_unavailable` so the
+  /// sign-in screen can present recovery options directly alongside the notice.
+  final bool smsUnavailable;
+
   const AuthState({
     this.isAuthenticated = false,
     this.parent,
@@ -44,6 +52,8 @@ class AuthState {
     this.error,
     this.loading = false,
     this.restoring = false,
+    this.pendingSmsChallenge,
+    this.smsUnavailable = false,
   });
 
   AuthState copyWith({
@@ -53,6 +63,8 @@ class AuthState {
     Object? error = _sentinel,
     bool? loading,
     bool? restoring,
+    Object? pendingSmsChallenge = _sentinel,
+    bool? smsUnavailable,
   }) {
     return AuthState(
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
@@ -61,6 +73,10 @@ class AuthState {
       error: identical(error, _sentinel) ? this.error : error as String?,
       loading: loading ?? this.loading,
       restoring: restoring ?? this.restoring,
+      pendingSmsChallenge: identical(pendingSmsChallenge, _sentinel)
+          ? this.pendingSmsChallenge
+          : pendingSmsChallenge as SmsLoginChallenge?,
+      smsUnavailable: smsUnavailable ?? this.smsUnavailable,
     );
   }
 }
@@ -136,7 +152,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// POSTs /v1/auth/login then bootstraps the family session. When [code] is
   /// non-empty (MFA) it is included in the request body as `code`.
   /// Drops the last auth error, so a screen opened after a failed sign-in does not inherit its message.
-  void clearError() => _setState(state.copyWith(error: null));
+  void clearError() => _setState(state.copyWith(error: null, smsUnavailable: false));
+
+  /// Clears any pending SMS login challenge so the parent can return to the email/password step.
+  void clearPendingSmsChallenge() => _setState(
+        state.copyWith(pendingSmsChallenge: null, error: null, smsUnavailable: false),
+      );
 
   Future<void> login(String email, String password, [String? code]) => _authenticate(() {
         final body = <String, dynamic>{'email': email, 'password': password};
@@ -144,6 +165,42 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (trimmed != null && trimmed.isNotEmpty) body['code'] = trimmed;
         return _api.raw.post('/v1/auth/login', data: body);
       });
+
+  /// Completes SMS-only 2FA sign-in via `POST /v1/auth/login/sms-verify` (`#1323`).
+  Future<void> verifySmsLogin({
+    required String challengeId,
+    required String code,
+  }) async {
+    final activeChallenge = state.pendingSmsChallenge;
+    await _applyServerUrl();
+    _setState(state.copyWith(loading: true, error: null, restoring: false, smsUnavailable: false));
+    try {
+      final res = await _api.raw.post('/v1/auth/login/sms-verify', data: {
+        'challengeId': challengeId,
+        'code': code.trim(),
+      });
+      final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
+      final token = data['token'] as String?;
+      if (token == null) {
+        throw const FormatException('auth response missing token');
+      }
+      await _storage.write(key: 'jwt', value: token);
+      final refresh = data['refreshToken'] as String?;
+      if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
+      await bootstrap();
+    } on DioException catch (e) {
+      _setState(AuthState(
+        error: _errorMessage(e),
+        pendingSmsChallenge: activeChallenge,
+      ));
+    } catch (e) {
+      logParentError(e);
+      _setState(AuthState(
+        error: 'unexpected_error',
+        pendingSmsChallenge: activeChallenge,
+      ));
+    }
+  }
 
   /// POSTs /v1/auth/register (creates family + owner parent) then bootstraps.
   ///
@@ -187,6 +244,37 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
       await bootstrap();
     } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.response?.statusCode == 401 && data is Map) {
+        final err = data['error'];
+        if (err == 'mfa_sms_required') {
+          final challengeId = data['challengeId'];
+          if (challengeId is String && challengeId.isNotEmpty) {
+            final masked = data['maskedPhone'];
+            final expiresRaw = data['expiresAt'];
+            final rawOpts = data['recoveryOptions'];
+            final recoveryOptions = rawOpts is List
+                ? rawOpts.whereType<String>().toList()
+                : const ['recovery_code', 'mfa_reset'];
+            _setState(AuthState(
+              pendingSmsChallenge: SmsLoginChallenge(
+                challengeId: challengeId,
+                maskedPhone: masked is String && masked.trim().isNotEmpty ? masked.trim() : '***',
+                expiresAt: expiresRaw is String ? DateTime.tryParse(expiresRaw) : null,
+                recoveryOptions: recoveryOptions,
+              ),
+            ));
+            return;
+          }
+        }
+        if (err == 'mfa_sms_unavailable') {
+          _setState(const AuthState(
+            error: 'mfa_sms_unavailable',
+            smsUnavailable: true,
+          ));
+          return;
+        }
+      }
       _setState(AuthState(error: _errorMessage(e)));
     } catch (e) {
       logParentError(e);
@@ -308,6 +396,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (err == 'mfa_reenroll_required') {
           return 'Two-step verification was reset but not finished. Open "Lost your authenticator?" if '
               'you still have the setup screen open; otherwise contact support.';
+        }
+        if (err == 'mfa_sms_unavailable' ||
+            err == 'challenge_locked' ||
+            err == 'too_many_attempts' ||
+            err == 'invalid_or_expired_challenge' ||
+            err == 'sms_cooldown_active' ||
+            err == 'sms_daily_limit_reached' ||
+            err == 'sms_global_limit_reached') {
+          return err;
         }
         final lower = err.toLowerCase();
         if (e.response?.statusCode == 401 && (lower.contains('mfa') || lower == 'invalid_code')) {

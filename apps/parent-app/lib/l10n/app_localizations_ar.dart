@@ -4607,4 +4607,164 @@ class AppLocalizationsAr extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return 'نطاق $meters م';
   }
+
+  @override
+  String get phoneMfaSectionTitle => 'رقم الهاتف ورموز الرسائل النصية';
+
+  @override
+  String get phoneMfaSectionExplanation =>
+      'وثّق رقم هاتفك لتلقي رموز تسجيل الدخول عبر رسالة نصية عندما لا يكون تطبيق المصادقة مفعّلًا.';
+
+  @override
+  String get phoneMfaVerifiedLabel => 'الهاتف الموثّق:';
+
+  @override
+  String get phoneMfaNoNumberVerified => 'لم يتم توثيق رقم هاتف بعد';
+
+  @override
+  String get phoneMfaSmsStatusOn =>
+      'رموز تسجيل الدخول عبر الرسائل النصية مفعّلة.';
+
+  @override
+  String get phoneMfaSmsStatusOff =>
+      'رموز تسجيل الدخول عبر الرسائل النصية متوقفة.';
+
+  @override
+  String get phoneMfaTotpPriorityNote =>
+      'يبقى تطبيق المصادقة وسيلة التحقق الأساسية عند تسجيل الدخول ما دام مفعّلًا.';
+
+  @override
+  String get phoneMfaVerifyButton => 'توثيق رقم الهاتف';
+
+  @override
+  String get phoneMfaChangeButton => 'تغيير رقم الهاتف';
+
+  @override
+  String get phoneMfaEnableSmsButton => 'تفعيل رموز الرسائل النصية';
+
+  @override
+  String get phoneMfaDisableSmsButton => 'إيقاف رموز الرسائل النصية';
+
+  @override
+  String get phoneMfaVerifyTitle => 'توثيق رقم الهاتف';
+
+  @override
+  String get phoneMfaChangeTitle => 'تغيير رقم الهاتف';
+
+  @override
+  String get phoneMfaCurrentNumberLabel => 'الرقم الموثّق الحالي:';
+
+  @override
+  String get phoneMfaChangeWarning =>
+      'يؤدي تغيير رقم الهاتف الموثّق إلى تسجيل الخروج من جميع الجلسات الأخرى وإرسال تنبيه إلى رقمك القديم وبريدك الإلكتروني.';
+
+  @override
+  String get phoneMfaEnterNumberIntro =>
+      'أدخل رقم هاتفك بالصيغة الدولية. سيرسل تطبيق أسرة رمزًا من 6 أرقام عبر رسالة نصية.';
+
+  @override
+  String get phoneMfaNumberLabel => 'رقم الهاتف';
+
+  @override
+  String get phoneMfaNumberHelper => 'أدرج رمز الدولة، مثل ⁦+971501234567⁩.';
+
+  @override
+  String get phoneMfaSendCode => 'إرسال الرمز';
+
+  @override
+  String get phoneMfaSentToLabel => 'تم إرسال الرمز إلى';
+
+  @override
+  String get phoneMfaCodeLabel => 'رمز الرسالة النصية (6 أرقام)';
+
+  @override
+  String get phoneMfaVerifyCodeHelper =>
+      'أدخل الرمز المكوّن من 6 أرقام الذي وصلك في رسالة نصية. ينتهي خلال 10 دقائق.';
+
+  @override
+  String get phoneMfaConfirmNumber => 'تأكيد رقم الهاتف';
+
+  @override
+  String get phoneMfaResendCode => 'إرسال رمز جديد';
+
+  @override
+  String get phoneMfaUseDifferentNumber => 'استخدام رقم آخر';
+
+  @override
+  String get phoneMfaVerifiedSuccess => 'تم توثيق رقم الهاتف.';
+
+  @override
+  String get phoneMfaLoginTitle => 'أدخل رمز الرسالة النصية';
+
+  @override
+  String get phoneMfaLoginSubtitle =>
+      'أدخل رمز الدخول المكوّن من 6 أرقام المُرسَل إلى رقم هاتفك الموثّق.';
+
+  @override
+  String get phoneMfaLoginCodeHelper =>
+      'ينتهي الرمز خلال 5 دقائق. لا تشاركه مع أحد.';
+
+  @override
+  String get phoneMfaVerifyAndSignIn => 'التحقق وتسجيل الدخول';
+
+  @override
+  String get phoneMfaNoAccessHeading => 'لا يمكنك تلقي الرسائل النصية الآن؟';
+
+  @override
+  String get phoneMfaUseRecoveryCode => 'استخدام رمز استرداد';
+
+  @override
+  String get phoneMfaInvalidNumber =>
+      'أدخل رقم هاتف صحيحًا مع رمز الدولة، مثل ⁦+971501234567⁩.';
+
+  @override
+  String get phoneMfaCountryNotAllowed =>
+      'التحقق عبر الرسائل النصية غير متاح لرمز هذه الدولة حاليًا.';
+
+  @override
+  String get phoneMfaVerifyFirst =>
+      'وثّق رقم هاتفك أولًا قبل تفعيل رموز الرسائل النصية.';
+
+  @override
+  String get phoneMfaInvalidCode =>
+      'رمز التحقق غير صحيح. راجع الرسالة وحاول مرة أخرى.';
+
+  @override
+  String get phoneMfaChallengeExpired =>
+      'انتهت صلاحية هذا الرمز أو تم استبداله. اطلب رمزًا جديدًا وحاول مرة أخرى.';
+
+  @override
+  String get phoneMfaChallengeLocked =>
+      'تم إدخال رموز خاطئة أكثر من المسموح لهذه الرسالة. اطلب رمزًا جديدًا للمحاولة.';
+
+  @override
+  String get phoneMfaTooManyAttempts =>
+      'تجاوزت الحد المسموح للمحاولات. انتظر 15 دقيقة قبل المحاولة مجددًا، أو استخدم رمز استرداد.';
+
+  @override
+  String get phoneMfaCooldownActive => 'انتظر دقيقة قبل طلب رسالة نصية جديدة.';
+
+  @override
+  String get phoneMfaDailyLimitReached =>
+      'وصلت إلى الحد اليومي للرسائل النصية. حاول غدًا أو استخدم رمز استرداد.';
+
+  @override
+  String get phoneMfaServiceBusy =>
+      'خدمة الرسائل النصية مشغولة مؤقتًا. حاول لاحقًا أو استخدم رمز استرداد.';
+
+  @override
+  String get phoneMfaTemporarilyUnavailable =>
+      'تعذّر إرسال الرسالة النصية الآن. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get phoneMfaDisabled =>
+      'التحقق عبر الرسائل النصية غير مفعّل على هذا الخادم بعد.';
+
+  @override
+  String get phoneMfaDeliveryFailed =>
+      'تعذّر تسليم الرسالة النصية إلى هذا الرقم. تحقّق من الرقم وحاول مجددًا.';
+
+  @override
+  String get phoneMfaLoginUnavailable =>
+      'رموز تسجيل الدخول عبر الرسائل النصية غير متاحة الآن. استخدم رمز استرداد أو ابدأ إعادة تعيين التحقق بخطوتين.';
 }

@@ -4335,4 +4335,165 @@ class AppLocalizationsEn extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return '$meters m radius';
   }
+
+  @override
+  String get phoneMfaSectionTitle => 'Phone number & text-message codes';
+
+  @override
+  String get phoneMfaSectionExplanation =>
+      'Verify your phone number to receive sign-in codes by text message when an authenticator app is not set up.';
+
+  @override
+  String get phoneMfaVerifiedLabel => 'Verified phone:';
+
+  @override
+  String get phoneMfaNoNumberVerified => 'No phone number verified yet';
+
+  @override
+  String get phoneMfaSmsStatusOn => 'Text-message sign-in codes are on.';
+
+  @override
+  String get phoneMfaSmsStatusOff => 'Text-message sign-in codes are off.';
+
+  @override
+  String get phoneMfaTotpPriorityNote =>
+      'Your authenticator app stays the primary sign-in check while it is turned on.';
+
+  @override
+  String get phoneMfaVerifyButton => 'Verify phone number';
+
+  @override
+  String get phoneMfaChangeButton => 'Change phone number';
+
+  @override
+  String get phoneMfaEnableSmsButton => 'Turn on text-message codes';
+
+  @override
+  String get phoneMfaDisableSmsButton => 'Turn off text-message codes';
+
+  @override
+  String get phoneMfaVerifyTitle => 'Verify phone number';
+
+  @override
+  String get phoneMfaChangeTitle => 'Change phone number';
+
+  @override
+  String get phoneMfaCurrentNumberLabel => 'Current verified number:';
+
+  @override
+  String get phoneMfaChangeWarning =>
+      'Changing your verified phone number signs out all other sessions and notifies your old number and email.';
+
+  @override
+  String get phoneMfaEnterNumberIntro =>
+      'Enter your mobile number in international format. OSRA will send a six-digit code by text message.';
+
+  @override
+  String get phoneMfaNumberLabel => 'Phone number';
+
+  @override
+  String get phoneMfaNumberHelper =>
+      'Include your country code, for example +971501234567.';
+
+  @override
+  String get phoneMfaSendCode => 'Send code';
+
+  @override
+  String get phoneMfaSentToLabel => 'Code sent to';
+
+  @override
+  String get phoneMfaCodeLabel => 'Six-digit text code';
+
+  @override
+  String get phoneMfaVerifyCodeHelper =>
+      'Enter the 6-digit code sent by text message. It expires in 10 minutes.';
+
+  @override
+  String get phoneMfaConfirmNumber => 'Confirm phone number';
+
+  @override
+  String get phoneMfaResendCode => 'Send a new code';
+
+  @override
+  String get phoneMfaUseDifferentNumber => 'Use a different number';
+
+  @override
+  String get phoneMfaVerifiedSuccess => 'Phone number verified.';
+
+  @override
+  String get phoneMfaLoginTitle => 'Enter text-message code';
+
+  @override
+  String get phoneMfaLoginSubtitle =>
+      'Enter the six-digit sign-in code sent to your verified phone number.';
+
+  @override
+  String get phoneMfaLoginCodeHelper =>
+      'The code expires in 5 minutes. Never share it with anyone.';
+
+  @override
+  String get phoneMfaVerifyAndSignIn => 'Verify and sign in';
+
+  @override
+  String get phoneMfaNoAccessHeading =>
+      'Can\'t receive text messages right now?';
+
+  @override
+  String get phoneMfaUseRecoveryCode => 'Use a recovery code';
+
+  @override
+  String get phoneMfaInvalidNumber =>
+      'Enter a valid phone number with country code, for example +971501234567.';
+
+  @override
+  String get phoneMfaCountryNotAllowed =>
+      'Text-message verification is not available for that country code yet.';
+
+  @override
+  String get phoneMfaVerifyFirst =>
+      'Verify your phone number before turning on text-message codes.';
+
+  @override
+  String get phoneMfaInvalidCode =>
+      'That six-digit code did not match. Check the message and try again.';
+
+  @override
+  String get phoneMfaChallengeExpired =>
+      'That code has expired or was replaced. Request a new code and try again.';
+
+  @override
+  String get phoneMfaChallengeLocked =>
+      'Too many wrong codes for this message. Request a new code to try again.';
+
+  @override
+  String get phoneMfaTooManyAttempts =>
+      'Too many failed attempts. Wait 15 minutes before trying again, or use a recovery code.';
+
+  @override
+  String get phoneMfaCooldownActive =>
+      'Please wait a minute before requesting another text message.';
+
+  @override
+  String get phoneMfaDailyLimitReached =>
+      'You have reached today\'s text-message limit. Try again tomorrow or use a recovery code.';
+
+  @override
+  String get phoneMfaServiceBusy =>
+      'Text-message codes are temporarily at capacity. Try again later or use a recovery code.';
+
+  @override
+  String get phoneMfaTemporarilyUnavailable =>
+      'We couldn\'t send a text message right now. Please try again in a moment.';
+
+  @override
+  String get phoneMfaDisabled =>
+      'Text-message verification is not enabled on this server yet.';
+
+  @override
+  String get phoneMfaDeliveryFailed =>
+      'The text message could not be delivered to this phone number. Check the number and try again.';
+
+  @override
+  String get phoneMfaLoginUnavailable =>
+      'Text-message sign-in codes are unavailable right now. Use a recovery code or start a two-step verification reset.';
 }

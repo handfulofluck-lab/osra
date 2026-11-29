@@ -4,8 +4,34 @@ import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 
 /// Turns an auth error token into a localized sentence the parent can act on (R-ID-1).
+/// Never exposes raw server error codes (`mfa_required`, `invalid_code`, `challenge_locked`,
+/// `too_many_attempts`, `mfa_sms_unavailable`, etc.) on screen.
 String onboardingAuthError(AppLocalizations l10n, String raw) {
   final lower = raw.toLowerCase();
+  if (lower == 'mfa_sms_unavailable') {
+    return l10n.phoneMfaLoginUnavailable;
+  }
+  if (lower == 'challenge_locked') {
+    return l10n.phoneMfaChallengeLocked;
+  }
+  if (lower == 'too_many_attempts') {
+    return l10n.phoneMfaTooManyAttempts;
+  }
+  if (lower == 'invalid_or_expired_challenge') {
+    return l10n.phoneMfaChallengeExpired;
+  }
+  if (lower == 'sms_cooldown_active') {
+    return l10n.phoneMfaCooldownActive;
+  }
+  if (lower == 'sms_daily_limit_reached') {
+    return l10n.phoneMfaDailyLimitReached;
+  }
+  if (lower == 'sms_global_limit_reached') {
+    return l10n.phoneMfaServiceBusy;
+  }
+  if (lower == 'mfa_required') {
+    return l10n.onboardingInvalidMfaCode;
+  }
   if (lower.contains('invalid_credentials') ||
       lower.contains('invalid credential') ||
       lower.contains('incorrect password') ||
