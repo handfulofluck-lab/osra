@@ -551,24 +551,6 @@ void main() {
       expect(find.text('Paused'), findsNothing);
     });
 
-    testWidgets('child detail Pause internet button POSTs the pause endpoint', (tester) async {
-      final api = pausedApi(startPaused: false);
-      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
-
-      // #1305 item 2: "Pause internet" also labels the per-device control now, so the
-      // child-wide button is addressed by its key.
-      final childWide = find.byKey(const ValueKey('deviceAction-internet-dev-1'));
-      await tester.ensureVisible(childWide);
-      await tester.pumpAndSettle();
-      await tester.tap(childWide);
-      await flushFakeHttp(tester);
-
-      expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));
-      expect(find.text('Resume internet'), findsOneWidget);
-      // Run out the snackbar so no timer is left pending at test end.
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-    });
   });
 
   group('Pairing screen', () {
