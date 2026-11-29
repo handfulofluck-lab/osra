@@ -6,6 +6,7 @@ import { recordFlaggedSocialAlert } from "../lib/socialAlertWindow.js";
 import {
   decryptSocialContext,
   encryptSocialContext,
+  isSocialMonitoringAppEnabled,
   issueContextReceipt,
   isWithinPostContextWindow,
   mergeSocialContext,
@@ -309,11 +310,12 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // The family's zone rides the lookup the route already does, so the day key costs no second query.
   const allChildren = stagingAiAllChildrenEnabled();
   const crossAppQa = allChildren || (stagingQaModelEnabled() && process.env.OSRA_STAGING_QA_ANDROID_SOURCES === "1");
+  const contextEnabled = socialMessageContextEnabled();
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
       family: { select: { timezone: true, ...(allChildren && { region: true }) } },
-      ruleSet: crossAppQa && { select: { socialMonitoring: true } },
+      ruleSet: (crossAppQa || contextEnabled) && { select: { socialMonitoring: true } },
     },
   });
   if (!child) return { ok: false, reason: "child_not_found", status: 404 };
@@ -433,7 +435,10 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const throttled = alertOutcome.throttled;
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
   const boundDeviceId = device?.id;
-  const contextReceipt = socialMessageContextEnabled() && event?.id && boundDeviceId
+  const contextReceipt = contextEnabled &&
+      isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, appName) &&
+      event?.id &&
+      boundDeviceId
     ? issueContextReceipt({ eventId: event.id, childId, deviceId: boundDeviceId })
     : undefined;
   return {
@@ -553,39 +558,63 @@ export async function socialRoutes(app: FastifyInstance) {
       return reply.code(403).send({ error: "context_receipt_device_mismatch" });
     }
 
-    const consent = await checkActiveConsent(childId);
-    if (!consent.active) {
-      const reason = consent.reason ?? "parental_consent_required";
-      return reply.code(428).send({ error: reason, childId });
-    }
-
+    type LockedChildRow = {
+      id: string;
+      familyId: string | null;
+      region: string | null;
+    };
     type LockedSocialEventRow = {
       id: string;
       childId: string;
+      app: string;
       contextCipher: string | null;
       createdAt: Date | string;
-      familyId: string | null;
     };
     type TxOutcome =
       | { status: 404; error: "social_event_not_found" }
-      | { status: 403; error: "cross_child_forbidden" }
+      | { status: 403; error: "cross_child_forbidden" | "social_monitoring_disabled" }
       | { status: 409; error: "context_window_closed" }
+      | { status: 428; error: string; childId: string }
       | { status: 200; eventId: string; childId: string; familyId: string | null; merged: { before: unknown[]; after: unknown[] } };
 
-    // Ahmed #1325 review finding #3: lock the SocialEvent row with FOR UPDATE inside one
-    // transaction so concurrent before-sweep and first after-line uploads serialize cleanly
-    // instead of losing one write to read-modify-write races.
+    // Lock the Child row first (shared boundary with consent withdrawal and ruleset updates), then
+    // lock the SocialEvent row (serializing concurrent before-sweep / after-line uploads without
+    // deadlock risk). Recheck active consent and per-app socialMonitoring inside the transaction
+    // so a queued write becomes a complete no-op if withdrawal or app opt-out wins.
     const txOutcome: TxOutcome = await prisma.$transaction(async (tx) => {
+      const childRows = await tx.$queryRaw<LockedChildRow[]>`
+        SELECT c."id", c."familyId", f."region"
+        FROM "Child" c
+        LEFT JOIN "Family" f ON f."id" = c."familyId"
+        WHERE c."id" = ${childId}
+        FOR UPDATE OF c
+      `;
+      const lockedChild = Array.isArray(childRows) ? childRows[0] : undefined;
+      if (!lockedChild) return { status: 404, error: "social_event_not_found" };
+
       const lockedRows = await tx.$queryRaw<LockedSocialEventRow[]>`
-        SELECT se."id", se."childId", se."contextCipher", se."createdAt", c."familyId"
+        SELECT se."id", se."childId", se."app", se."contextCipher", se."createdAt"
         FROM "SocialEvent" se
-        LEFT JOIN "Child" c ON c."id" = se."childId"
         WHERE se."id" = ${eventId}
         FOR UPDATE OF se
       `;
       const event = Array.isArray(lockedRows) ? lockedRows[0] : undefined;
       if (!event) return { status: 404, error: "social_event_not_found" };
       if (event.childId !== childId) return { status: 403, error: "cross_child_forbidden" };
+
+      const consent = await checkActiveConsent(childId, lockedChild.region ?? undefined, tx);
+      if (!consent.active) {
+        return { status: 428, error: consent.reason ?? "parental_consent_required", childId };
+      }
+
+      const ruleSet = await tx.ruleSet.findUnique({
+        where: { childId },
+        select: { socialMonitoring: true },
+      });
+      if (!isSocialMonitoringAppEnabled(ruleSet?.socialMonitoring, event.app)) {
+        return { status: 403, error: "social_monitoring_disabled" };
+      }
+
       if (!isWithinPostContextWindow(event.createdAt)) {
         return { status: 409, error: "context_window_closed" };
       }
@@ -597,10 +626,13 @@ export async function socialRoutes(app: FastifyInstance) {
         where: { id: event.id },
         data: { contextCipher },
       });
-      return { status: 200, eventId: event.id, childId: event.childId, familyId: event.familyId, merged };
+      return { status: 200, eventId: event.id, childId: event.childId, familyId: lockedChild.familyId, merged };
     });
 
     if (txOutcome.status !== 200) {
+      if (txOutcome.status === 428) {
+        return reply.code(428).send({ error: txOutcome.error, childId: txOutcome.childId });
+      }
       return reply.code(txOutcome.status).send({ error: txOutcome.error });
     }
     const { merged, familyId } = txOutcome;

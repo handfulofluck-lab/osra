@@ -355,9 +355,14 @@ export async function familyRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const user = req.user as AuthedUser;
     const now = new Date();
-    const updated = await prisma.consentRecord.updateMany({
-      where: { childId: id, revokedAt: null },
-      data: { revokedAt: now },
+    // Serialize consent withdrawal with child-scoped collection writes (e.g. POST /v1/social/context)
+    // by locking the Child row before revoking ConsentRecord rows.
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${id} FOR UPDATE`;
+      return tx.consentRecord.updateMany({
+        where: { childId: id, revokedAt: null },
+        data: { revokedAt: now },
+      });
     });
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
     for (const { id: deviceId } of devices) {

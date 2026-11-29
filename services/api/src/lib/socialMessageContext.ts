@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { normalizeSocialMonitoring } from "./ruleSync.js";
 import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
 
 /**
@@ -50,11 +51,36 @@ export const SocialContextUploadSchema = z
   });
 
 /**
- * Staging-only switch (`SOCIAL_MESSAGE_CONTEXT_ENABLED === "true"`). Default OFF everywhere.
- * Production forbids this variable in `scripts/check-production-taskdef.mjs`.
+ * Staging-only dual gate: requires BOTH an explicit verified staging deployment scope
+ * (`OSRA_DEPLOYMENT_SCOPE === "staging"`) AND `SOCIAL_MESSAGE_CONTEXT_ENABLED === "true"`.
+ * Missing, unknown, or production deployment scope fails closed (default OFF everywhere).
+ * Both variables are forbidden on production task definitions in `scripts/check-production-taskdef.mjs`.
  */
 export function socialMessageContextEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.SOCIAL_MESSAGE_CONTEXT_ENABLED === "true";
+  return env.OSRA_DEPLOYMENT_SCOPE === "staging" && env.SOCIAL_MESSAGE_CONTEXT_ENABLED === "true";
+}
+
+/**
+ * Server-side fail-closed check for whether social monitoring is currently enabled for `appName`.
+ * Normalizes legacy `"x"` -> `"twitter"` (giving `"twitter"` precedence when both exist) and
+ * case-folds keys. Missing, null, empty, or `false` entries deny context receipt issuance and writes.
+ */
+export function isSocialMonitoringAppEnabled(socialMonitoring: unknown, appName: string): boolean {
+  const trimmed = appName.trim().toLowerCase();
+  const normalizedKey = trimmed === "x" ? "twitter" : trimmed;
+  if (!normalizedKey) return false;
+  const rawMap = normalizeSocialMonitoring(socialMonitoring);
+  const lowerMap: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(rawMap)) {
+    if (typeof v !== "boolean") continue;
+    const ck = k.trim().toLowerCase();
+    if (ck === "x") {
+      if (!Object.hasOwn(lowerMap, "twitter")) lowerMap.twitter = v;
+    } else {
+      lowerMap[ck] = v;
+    }
+  }
+  return Object.hasOwn(lowerMap, normalizedKey) && lowerMap[normalizedKey] === true;
 }
 
 function receiptSigningKey(env: NodeJS.ProcessEnv = process.env): Buffer {

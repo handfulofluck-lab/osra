@@ -10,14 +10,14 @@ Single-line concern alerts often miss conversational context — a joke, a quote
 
 ## Decision
 
-1. **Staging-only switch, forbidden in production until legal clearance.**
-   - API gate: `SOCIAL_MESSAGE_CONTEXT_ENABLED=true` (default OFF). `scripts/check-production-taskdef.mjs` classifies `SOCIAL_MESSAGE_CONTEXT_ENABLED` as `FORBIDDEN` (failing production task definitions even when set to `"false"`).
-   - Android gate: `BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED` (default `false`; staging builds opt in via `OSRA_SOCIAL_MESSAGE_CONTEXT=true` / `-Posra.socialMessageContext=true`).
-   - When OFF, `POST /v1/social/scan` returns the exact existing response shape with no `contextReceipt`, and `POST /v1/social/context` refuses writes with `403 message_context_disabled`.
+1. **Staging-only dual gate, forbidden in production until legal clearance.**
+   - API gate: requires BOTH an explicit verified staging deployment scope (`OSRA_DEPLOYMENT_SCOPE=staging`, matching `stagingQaModelEnabled`) AND `SOCIAL_MESSAGE_CONTEXT_ENABLED=true` (default OFF). Missing, unknown, or production deployment scope fails closed even if `SOCIAL_MESSAGE_CONTEXT_ENABLED=true`. `scripts/check-production-taskdef.mjs` classifies both `OSRA_DEPLOYMENT_SCOPE` and `SOCIAL_MESSAGE_CONTEXT_ENABLED` as `FORBIDDEN` (failing production task definitions even when set to `"false"`).
+   - Android gate: `BuildConfig.SOCIAL_MESSAGE_CONTEXT_ENABLED` (default `false`; `release` hard-pins `false` unless `OSRA_API_BASE` points to staging; staging builds opt in via `OSRA_SOCIAL_MESSAGE_CONTEXT=true` / `-Posra.socialMessageContext=true`).
+   - When OFF (or outside verified staging scope), `POST /v1/social/scan` returns the exact existing response shape with no `contextReceipt`, and `POST /v1/social/context` refuses writes with `403 message_context_disabled`.
 
 2. **Zero context leaves the phone until an opaque, device-bound concerning receipt arrives.**
    - `POST /v1/social/scan` carries **no** context lines and scores only the candidate `text`.
-   - ONLY when `SOCIAL_MESSAGE_CONTEXT_ENABLED=true` AND the server accepts a **concerning** verdict (`flagged: true`) from an authenticated device does the server mint and return an opaque, HMAC-SHA256-signed, device-bound `contextReceipt` (`v1.<base64url({eid,cid,did,exp})>.<hexmac>`, valid for 10 minutes + 60 s flush grace).
+   - ONLY when `socialMessageContextEnabled()` is true AND social monitoring is enabled for the event's app in `RuleSet.socialMonitoring` AND the server accepts a **concerning** verdict (`flagged: true`) from an authenticated device does the server mint and return an opaque, HMAC-SHA256-signed, device-bound `contextReceipt` (`v1.<base64url({eid,cid,did,exp})>.<hexmac>`, valid for 10 minutes + 60 s flush grace).
    - Benign scans (`flagged: false`) NEVER receive a receipt, and `ok` alone is NEVER permission to upload context.
 
 3. **Bounded in-memory buffer implementing Codex's `StagedChatLineSink` contract (`b3ad5ab1`).**
@@ -27,9 +27,10 @@ Single-line concern alerts often miss conversational context — a joke, a quote
    - Missing or expired receipts discard silently.
    - **Immediate drop triggers (Claude ruling #4):** `onScopeInvalidated(scope)`, rule-driven app opt-out (`retainOnlyPackages`), consent withdrawal, or pairing change / unpair (`AgentSettings.addPairingListener`) immediately drop all buffered context and open post-context windows.
 
-4. **Receipt-verified upload, encrypted storage, and counts-only Alert update.**
-   - `POST /v1/social/context` (`{ deviceId, receipt, before?, after? }`) enforces: per-device HMAC v2 auth, `SOCIAL_MESSAGE_CONTEXT_ENABLED=true`, timing-safe receipt HMAC verification, receipt expiry (`409`), strict device & child binding (`403`), active parental consent (`428`), and the 10-minute + 60 s post-context window (`409`).
-   - Up to 3 before + 3 after lines (each trimmed and capped at 240 chars, carrying `direction: "inbound" | "outbound"`) are merged idempotently inside a single database transaction locking the `SocialEvent` row with `SELECT … FOR UPDATE OF se` (preventing concurrent before-sweep / first-after-line lost updates) and encrypted via `encryptSnippet` into nullable `SocialEvent.contextCipher` (`0051_social_event_context`) — zero plaintext in Postgres, Redis, or logs.
+4. **Receipt-verified upload, transactional authority recheck, encrypted storage, and counts-only Alert update.**
+   - `POST /v1/social/context` (`{ deviceId, receipt, before?, after? }`) enforces: per-device HMAC v2 auth, dual staging gate (`OSRA_DEPLOYMENT_SCOPE=staging` + `SOCIAL_MESSAGE_CONTEXT_ENABLED=true`), timing-safe receipt HMAC verification, receipt expiry (`409`), and strict device & child binding (`403`).
+   - Inside a single database transaction, `POST /v1/social/context` locks the `"Child"` row FIRST (`SELECT … FROM "Child" … FOR UPDATE OF c`) — the exact same per-child lock taken by `POST /v1/family/children/:id/consent/revoke` and `PUT|PATCH /v1/rules/:childId` — and then locks `"SocialEvent"` (`FOR UPDATE OF se`), eliminating deadlocks while strictly serializing context commits against consent withdrawals and per-app social-monitoring opt-outs.
+   - Under that lock, the transaction re-checks active jurisdiction-matching parental consent (`checkActiveConsent(childId, familyRegion, tx)` -> `428`), verifies `RuleSet.socialMonitoring` still enables the event's app (`isSocialMonitoringAppEnabled` -> `403 social_monitoring_disabled`), verifies the 10-minute + 60 s post-context window (`409`), and only then merges up to 3 before + 3 after lines (each trimmed and capped at 240 chars, carrying `direction: "inbound" | "outbound"`) and encrypts via `encryptSnippet` into nullable `SocialEvent.contextCipher` (`0051_social_event_context`) — zero plaintext in Postgres, Redis, or logs. If withdrawal or app opt-out wins the lock, the queued write becomes a complete no-op (zero `SocialEvent` or `Alert` writes).
    - The existing linked `Alert` is updated in place with **counts-only** metadata (`contextBeforeCount`, `contextAfterCount`, `contextUpdatedAt` — never message text) and a silent realtime `alert` refresh is published to the family channel (no extra push notification).
    - `GET /v1/social/events` decrypts `SocialEvent.contextCipher` into `contextBefore` and `contextAfter` for authorized parents (`social` permission), rendered inside the Social concerns vault (`ConcernsSection` and `SnippetVaultModal`). `AlertDetailScreen` / `AlertDetailP15Body` keep OSRA's vault privacy boundary (no raw message text on alert detail).
 
