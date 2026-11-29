@@ -318,3 +318,36 @@ export function accountDeletionEmail(to: string, opts: { link: string }, locale:
   );
   return { to, subject: "Delete your OSRA account · حذف حسابك في تطبيق أسرة", html, text };
 }
+
+/**
+ * ADR-0052 (#1305 item 13): security notice sent to the account email whenever a parent replaces
+ * an already-verified phone number. Carries ONLY the masked new number (last 2-3 digits), never the
+ * full phone number.
+ */
+export function phoneChangedEmail(
+  to: string,
+  opts: { maskedNewPhone: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const masked = opts.maskedNewPhone;
+  const { html, text } = shell(
+    {
+      en: {
+        title: "Your OSRA phone number was changed",
+        body: [
+          `The verified phone number on your OSRA account was updated to a number ending in ${masked}, and your other sessions were signed out.`,
+          "If this was you, no action is needed. If you did not make this change, reset your password immediately.",
+        ],
+      },
+      ar: {
+        title: "تم تغيير رقم هاتفك في تطبيق أسرة",
+        body: [
+          `تم تحديث رقم الهاتف الموثّق في حسابك في تطبيق أسرة إلى رقم ينتهي بـ \u2066${masked}\u2069، وسُجّل الخروج من جلساتك الأخرى.`,
+          "إذا كنت أنت من أجرى هذا التغيير، فلا يلزم أي إجراء. وإذا لم تكن أنت، فأعد تعيين كلمة المرور فورًا.",
+        ],
+      },
+    },
+    locale,
+  );
+  return { to, subject: "Your OSRA phone number was changed · تم تغيير رقم هاتفك في تطبيق أسرة", html, text };
+}
