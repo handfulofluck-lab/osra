@@ -76,7 +76,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             Icon(Icons.mark_email_unread_outlined, size: 56, color: theme.colorScheme.primary),
             const SizedBox(height: AppSpace.lg),
             Text(
-              l10n.verifyEmailBody(email),
+              // FSI…PDI keeps the address and its full stop in order inside an Arabic sentence.
+              l10n.verifyEmailBody('\u2068$email\u2069'),
               key: const ValueKey('verifyEmailBody'),
               style: theme.textTheme.bodyLarge,
             ),
