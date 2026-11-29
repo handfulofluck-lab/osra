@@ -4,6 +4,21 @@ import XCTest
 /// #602 item 1: "Exit to Home screen" no longer alerts the parent on every tap; it is counted instead.
 final class ShieldTapPolicyTests: XCTestCase {
 
+    // A predicate that omits either the command lock or the OS check fails this matrix.
+    func testOpenOSRAIsAvailableOnlyForACommandLockOnSupportedSystems() {
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: true, supportsOpeningOSRA: true), .openOSRA)
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: true, supportsOpeningOSRA: false), .requestAccess)
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: false, supportsOpeningOSRA: true), .requestAccess)
+        XCTAssertEqual(ShieldTapPolicy.primaryTap(commandLockActive: false, supportsOpeningOSRA: false), .requestAccess)
+        XCTAssertEqual(ShieldTapPolicy.outcome(.openOSRA),
+                       .init(alertsParent: false, closesApp: false, countsDismissal: false))
+    }
+
+    func testTheOpenOSRAActionUsesLocalizedButtonCopy() {
+        XCTAssertEqual(ShieldText.openOSRAButton(language: "en"), "Open OSRA Kids")
+        XCTAssertEqual(ShieldText.openOSRAButton(language: "ar"), "افتح أسرة للأطفال")
+    }
+
     func testRequestAccessAlertsTheParentAndKeepsTheShield() {
         XCTAssertEqual(ShieldTapPolicy.outcome(.requestAccess),
                        .init(alertsParent: true, closesApp: false, countsDismissal: false))
