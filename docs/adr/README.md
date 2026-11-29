@@ -57,6 +57,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0048](0048-access-request-alerts.md) | Access requests use additive app metadata and existing rules + ACK: Allow writes `appRules: allow` before ACK, Keep blocked ACKs only, routines/Pause still apply; no new request backend | accepted |
 | [0049](0049-time-request-resolution.md) | Resolve a daily-limit request once by alert ID, with the grant, durable commands, decision receipt and acknowledgement in one database transaction (#1179) | accepted |
 | [0050](0050-real-user-feedback-training-batches.md) | Store consented real-user parent feedback votes with encrypted messages (`TrainingFeedbackSample`) gated on `ai_improvement` consent + US under-13 COPPA exclusion, and export monthly de-identified JSONL batches only when ≥ 2,000 new votes exist (#1305 item 8) | accepted |
+| [0051](0051-flagged-message-context-window.md) | Bounded 3-before / 3-after encrypted conversation context around flagged messages, staging-only (`SOCIAL_MESSAGE_CONTEXT_ENABLED`, forbidden in production until legal clearance), in-memory Android rolling/post-context buffer wiped on disable/consent/re-pair (#1305 item 7) | proposed |
 
 ## Writing a new ADR
 

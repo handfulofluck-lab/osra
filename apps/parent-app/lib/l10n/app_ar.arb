@@ -1580,5 +1580,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "socialContextBeforeLabel": "رسائل سابقة",
+  "socialContextFlaggedLabel": "الرسالة المُبلَّغ عنها",
+  "socialContextAfterLabel": "رسائل لاحقة",
+  "socialContextDirectionInbound": "واردة",
+  "socialContextDirectionOutbound": "مُرسَلة"
 }

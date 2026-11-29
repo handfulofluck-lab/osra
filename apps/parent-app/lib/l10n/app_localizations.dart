@@ -7005,6 +7005,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{meters} m radius'**
   String locationP13RadiusMeters(String meters);
+
+  /// No description provided for @socialContextBeforeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages'**
+  String get socialContextBeforeLabel;
+
+  /// No description provided for @socialContextFlaggedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged message'**
+  String get socialContextFlaggedLabel;
+
+  /// No description provided for @socialContextAfterLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Following messages'**
+  String get socialContextAfterLabel;
+
+  /// No description provided for @socialContextDirectionInbound.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get socialContextDirectionInbound;
+
+  /// No description provided for @socialContextDirectionOutbound.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get socialContextDirectionOutbound;
 }
 
 class _AppLocalizationsDelegate

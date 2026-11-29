@@ -2760,5 +2760,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "socialContextBeforeLabel": "Earlier messages",
+  "socialContextFlaggedLabel": "Flagged message",
+  "socialContextAfterLabel": "Following messages",
+  "socialContextDirectionInbound": "Received",
+  "socialContextDirectionOutbound": "Sent"
 }

@@ -8,6 +8,8 @@ import com.familyshield.agent.network.dto.InstalledAppsDto
 import com.familyshield.agent.network.dto.LocationPingBatchDto
 import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.network.dto.SocialContextUploadDto
+import com.familyshield.agent.network.dto.SocialContextUploadResultDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanDto
@@ -110,6 +112,10 @@ interface ApiService {
     /** #490: scans a whole flush in one request; each item is answered on its own, in order. */
     @POST("v1/social/scan")
     suspend fun postSocialScanBatch(@Body batch: SocialScanBatchDto): SocialScanBatchResultDto
+
+    /** #1305 item 7 (ADR-0051): uploads receipt-authorized 3-before / 3-after context (HMAC-signed). */
+    @POST("v1/social/context")
+    suspend fun postSocialContext(@Body body: SocialContextUploadDto): SocialContextUploadResultDto
 
     /** Uploads a batch of call/SMS (Feature #6) or app_usage live-activity (Feature #29) events (device JWT). */
     @POST("v1/devices/{id}/activity")

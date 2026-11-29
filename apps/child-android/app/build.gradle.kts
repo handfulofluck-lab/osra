@@ -112,6 +112,18 @@ android {
         // G4 of the customer guide. Declared here so every variant has the field; the real value is set on
         // `release` only (below), because a debug APK is what a tester points at a LAN server.
         buildConfigField("String", "API_BASE", "\"\"")
+        // #1305 item 7 / ADR-0051: 3-before / 3-after flagged message context stays OFF by default
+        // (and off in production releases) until legal clearance; staging builds opt in explicitly.
+        val socialMessageContextEnabled = (
+            System.getenv("OSRA_SOCIAL_MESSAGE_CONTEXT")
+                ?: project.findProperty("osra.socialMessageContext")
+                ?: "false"
+            ).toString().trim().equals("true", ignoreCase = true)
+        buildConfigField(
+            "boolean",
+            "SOCIAL_MESSAGE_CONTEXT_ENABLED",
+            socialMessageContextEnabled.toString(),
+        )
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never

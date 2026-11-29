@@ -4327,4 +4327,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return '$meters m radius';
   }
+
+  @override
+  String get socialContextBeforeLabel => 'Earlier messages';
+
+  @override
+  String get socialContextFlaggedLabel => 'Flagged message';
+
+  @override
+  String get socialContextAfterLabel => 'Following messages';
+
+  @override
+  String get socialContextDirectionInbound => 'Received';
+
+  @override
+  String get socialContextDirectionOutbound => 'Sent';
 }

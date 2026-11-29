@@ -574,8 +574,10 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   void invalidateFamily() => _ref.invalidate(familyProvider);
 
   @override
-  void invalidateSocialEvents(String childId) =>
-      _ref.invalidate(socialEventsProvider(childId));
+  void invalidateSocialEvents(String childId) {
+    _ref.invalidate(socialEventsProvider(childId));
+    _ref.invalidate(socialConcernProvider);
+  }
 
   @override
   void invalidateLocation(String childId) => _ref.invalidate(locationProvider(childId));

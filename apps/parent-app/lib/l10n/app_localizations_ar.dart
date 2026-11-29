@@ -4600,4 +4600,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return 'نطاق $meters م';
   }
+
+  @override
+  String get socialContextBeforeLabel => 'رسائل سابقة';
+
+  @override
+  String get socialContextFlaggedLabel => 'الرسالة المُبلَّغ عنها';
+
+  @override
+  String get socialContextAfterLabel => 'رسائل لاحقة';
+
+  @override
+  String get socialContextDirectionInbound => 'واردة';
+
+  @override
+  String get socialContextDirectionOutbound => 'مُرسَلة';
 }
