@@ -36,10 +36,21 @@ import {
   normaliseRecoveryCode,
 } from "../lib/mfaRecovery.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
-import { currentSessionVersion, invalidateSessionsBefore, isBearerSession, isParentSessionLive, newJti, revokeTokenOnce, signParentToken } from "../lib/sessions.js";
+import {
+  currentSessionVersion,
+  invalidateSessionsBefore,
+  isBearerSession,
+  isParentSessionLive,
+  newJti,
+  reconcileSessionVersionCacheAfterCommit,
+  revokeTokenOnce,
+  signParentToken,
+  withParentSessionLock,
+} from "../lib/sessions.js";
 import { encryptSecret, isEncryptedSecret } from "../lib/secretVault.js";
 import { verifyTotpFresh } from "../lib/mfaVerify.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
+import { digitsSchema } from "../lib/digits.js";
 
 const RegisterSchema = z.object({
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
@@ -79,7 +90,7 @@ const LoginSchema = z.object({
  */
 const MfaEnrollSchema = z.object({
   password: z.string().min(1).optional(),
-  code: z.string().regex(/^\d{6}$/).optional(),
+  code: digitsSchema(6).optional(),
 });
 
 /**
@@ -153,29 +164,62 @@ export async function authRoutes(app: FastifyInstance) {
     if (parentId) await redis.srem(indexKey(parentId), hash);
   };
 
-  /** Revoke every refresh token of a parent (password reset / MFA enable / logout-all / theft). */
-  const revokeAllRefreshTokens = async (parentId: string): Promise<void> => {
+  const retireParentRefreshIndexBeforeCutoff = async (parentId: string, cutoffVersion: number | null): Promise<void> => {
+    if (cutoffVersion === null) return;
     const redis = getRedis();
     const hashes = await redis.smembers(indexKey(parentId)).catch(() => [] as string[]);
     for (const hash of hashes) {
+      const raw = await redis.get(liveKey(hash));
+      if (raw !== null) {
+        try {
+          const rec = JSON.parse(raw) as { sv?: unknown };
+          if (typeof rec?.sv === "number" && rec.sv >= cutoffVersion) {
+            // Refresh credential issued at or after the revocation cutoff: preserve it.
+            continue;
+          }
+        } catch {
+          // Retire unreadable entries below.
+        }
+      }
       await redis.del(liveKey(hash));
       await redis.set(usedKey(hash), "1", "EX", Math.floor(REFRESH_TTL_MS / 1000));
+      await redis.srem(indexKey(parentId), hash);
     }
-    await redis.del(indexKey(parentId));
-    // ADR-0014 / ADR-0025: the live access tokens die with the sessions, not 7 days later. The
-    // counter bump also covers a token minted in this same second (#117).
-    await invalidateSessionsBefore(parentId);
-    // osra-security#4 item 3: every path that ends a parent's sessions (logout-all, password reset, MFA
-    // enable / recover / reset, refresh-token theft) also closes that parent's open sockets now, instead of
-    // after the gateway's five-second session cache. The gateway closes them on receipt and never forwards
-    // the signal. Best effort: the per-frame check is the backstop, so a failed publish never fails the
-    // revocation that has already happened.
+  };
+
+  const publishParentSessionRevoked = async (parentId: string): Promise<void> => {
     try {
       const row = await prisma.parent.findUnique({ where: { id: parentId }, select: { familyId: true } });
       if (row?.familyId) await publishFamilyEvent(row.familyId, { type: "session_revoked", payload: { parentId } });
     } catch (err) {
       app.log.warn({ err, parentId }, "session_revoked signal not published; the per-frame check closes the sockets");
     }
+  };
+
+  /** Revoke every refresh token of a parent (password reset / MFA recover / MFA reset / logout-all / theft). */
+  const revokeAllRefreshTokens = async (parentId: string): Promise<void> => {
+    let durableCommitted = false;
+    let committedCutoff: number | null = null;
+    try {
+      // ADR-0014 / ADR-0025 / ADR-0032: commit the `Parent.sessionVersion` increment and conditional
+      // `ParentPushToken` retirement (`sessionVersion < cutoff`) atomically in one transaction before mutating
+      // Redis refresh keys, so a failed DB write rolls back without invalidating the caller's retry session.
+      committedCutoff = await invalidateSessionsBefore(parentId, undefined, {
+        retirePushTokens: true,
+        onDurableCommit: (ver) => {
+          durableCommitted = true;
+          committedCutoff = ver;
+        },
+      });
+      await retireParentRefreshIndexBeforeCutoff(parentId, committedCutoff);
+    } catch (err) {
+      if (durableCommitted) {
+        await retireParentRefreshIndexBeforeCutoff(parentId, committedCutoff).catch(() => {});
+        await publishParentSessionRevoked(parentId);
+      }
+      throw err;
+    }
+    await publishParentSessionRevoked(parentId);
   };
 
   app.post("/register", { config: RL }, async (req, reply) => {
@@ -440,7 +484,7 @@ export async function authRoutes(app: FastifyInstance) {
    * destructive overwrite.
    */
   app.post("/mfa/verify", { preHandler: requireParentOrMfaRecovery, config: RL }, async (req, reply) => {
-    const parsed = z.object({ code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
+    const parsed = z.object({ code: digitsSchema(6) }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const user = req.user as { sub: string; purpose?: string; jti?: string };
     const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
@@ -454,19 +498,42 @@ export async function authRoutes(app: FastifyInstance) {
     }
     const issuedAt = new Date();
     const { codes, rows } = newRecoveryCodeRows(parent.id, issuedAt);
-    await prisma.$transaction(async (tx) => {
-      await tx.parent.update({ where: { id: parent.id }, data: { mfaEnabled: true } });
-      // The previous batch belonged to the previous secret: it goes, even on a re-enrolment.
-      await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
-      await tx.parentMfaRecoveryCode.createMany({ data: rows });
-    });
+    const priorVersion = typeof (parent as { sessionVersion?: unknown }).sessionVersion === "number"
+      ? (parent as { sessionVersion: number }).sessionVersion
+      : 0;
+    // Commit MFA enablement, the replacement recovery-code hashes, and the `Parent.sessionVersion` bump
+    // together in one transaction: a pre-commit failure throws 5xx without touching recovery tokens, refresh
+    // credentials, or push rows, whereas once committed, downstream cleanup failures never discard `codes`.
+    const committedCutoff = await withParentSessionLock(parent.id, async () =>
+      prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Parent" WHERE "id" = ${parent.id} FOR NO KEY UPDATE`;
+        const updated = await tx.parent.update({
+          where: { id: parent.id },
+          data: { mfaEnabled: true, sessionVersion: { increment: 1 } },
+        });
+        // The previous batch belonged to the previous secret: it goes, even on a re-enrolment.
+        await tx.parentMfaRecoveryCode.deleteMany({ where: { parentId: parent.id } });
+        await tx.parentMfaRecoveryCode.createMany({ data: rows });
+        return typeof (updated as { sessionVersion?: unknown } | null)?.sessionVersion === "number"
+          ? (updated as { sessionVersion: number }).sessionVersion
+          : priorVersion + 1;
+      }),
+    );
     // The recovery token has done its job. The batch check above already refuses it once a new batch
     // exists, so the token is dead twice over and a failed delete only shortens the window.
     if (user.purpose === "mfa_recovery" && user.jti) {
       await getRedis().del(recoveryKey(user.jti)).catch(() => undefined);
     }
-    // Handoff item 3: enabling MFA revokes all existing sessions.
-    await revokeAllRefreshTokens(parent.id);
+    await reconcileSessionVersionCacheAfterCommit(parent.id, committedCutoff);
+    await prisma.parentPushToken.deleteMany({
+      where: { parentId: parent.id, sessionVersion: { lt: committedCutoff } },
+    }).catch((err) => {
+      app.log.warn({ err, parentId: parent.id }, "push-token cleanup deferred after MFA sessionVersion commit; delivery fence active");
+    });
+    await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch((err) => {
+      app.log.warn({ err, parentId: parent.id }, "refresh-index cleanup failed after MFA sessionVersion commit");
+    });
+    await publishParentSessionRevoked(parent.id);
     return {
       ok: true,
       mfaEnabled: true,
@@ -852,7 +919,7 @@ export async function authRoutes(app: FastifyInstance) {
    */
   app.post("/mfa/reset/witness", { config: RL }, async (req, reply) => {
     const parsed = z
-      .object({ requestId: z.string().min(1).max(64), code: z.string().regex(/^\d{8}$/) })
+      .object({ requestId: z.string().min(1).max(64), code: digitsSchema(8) })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const request = await prisma.mfaResetRequest.findUnique({ where: { id: parsed.data.requestId } });
