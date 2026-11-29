@@ -13,10 +13,16 @@ const socketsByFamily = new Map<string, Set<any>>();
 
 /**
  * The permission each family event type needs from a **guardian** (ADR-0014 amendment, decision 3).
- * Owners and co-parents are unaffected, so only these two are listed; an event type absent here is
- * never withheld.
+ * Owners and co-parents are unaffected, so only these are listed; an event type absent here is
+ * never withheld. Both `sos_reminder` and `sos_dismissed` are alert-family lifecycle events and
+ * require `alerts` (osra-security#99).
  */
-const EVENT_PERMISSION: Record<string, "alerts" | "location"> = { alert: "alerts", location: "location" };
+const EVENT_PERMISSION: Record<string, "alerts" | "location"> = {
+  alert: "alerts",
+  sos_reminder: "alerts",
+  sos_dismissed: "alerts",
+  location: "location",
+};
 
 /**
  * Who one socket belongs to, settled at connect. `open` means an owner or co-parent: their reads are
@@ -325,8 +331,10 @@ export function registerRealtime(app: FastifyInstance) {
     // Issue #672 review (Fable B1): an `alert` frame needs `alerts` to read and `location` to keep the
     // child's place in it. A guardian with `alerts` and not `location` receives the same event with the
     // five keys removed — withholding the whole frame would hide an SOS from the person given the alerts.
-    // Built once per frame, and only when the payload actually carries a location.
-    const withoutLocation = type === "alert" ? strippedAlertFrame(message) : null;
+    // Built once per frame, and only when the payload actually carries a location. Defense-in-depth:
+    // `sos_reminder` publishes a minimal identifier-only payload, and is also stripped here if any
+    // caller ever includes location metadata (osra-security#99).
+    const withoutLocation = type === "alert" || type === "sos_reminder" ? strippedAlertFrame(message) : null;
     let checked = 0;
     for (const ws of set) {
       if (ws.readyState !== 1) continue;

@@ -30,6 +30,7 @@ import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
 import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
+import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
@@ -184,3 +185,5 @@ startSocialAlertSummaryScheduler();
 startBlockedAttemptSummaryScheduler();
 // #1305 item 8 / ADR-0050: monthly real-user feedback training batch (default OFF until TRAINING_BATCH_ENABLED=true).
 startTrainingFeedbackBatchScheduler();
+// Issue #1305 Item 10: re-push unacknowledged SOS alerts until a parent dismisses them.
+startSosReminderScheduler();

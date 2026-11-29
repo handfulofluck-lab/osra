@@ -153,7 +153,13 @@ export class ApnsProvider implements PushProvider {
         alert: message.locKeys
           ? { "title-loc-key": message.locKeys.titleKey, "loc-key": message.locKeys.bodyKey }
           : { title: message.title, body: message.body },
-        sound: message.priority === "high" ? "default" : undefined,
+        sound:
+          message.interruptionLevel === "critical"
+            ? { critical: 1, name: "default", volume: 1.0 }
+            : message.priority === "high"
+              ? "default"
+              : undefined,
+        ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),
         ...(message.threadId ? { "thread-id": message.threadId } : {}),
         "mutable-content": 1,
       },
