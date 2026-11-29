@@ -662,6 +662,41 @@ void main() {
     });
 
     testWidgets(
+        '#1305 item 4: a YouTube search reads "Searched: …" with a search icon and the YouTube label',
+        (tester) async {
+      // Mutant: dropping the search branch shows "youtube" (the engine) as if it were a sender.
+      final search = {
+        ...concernJson(
+            id: 'se-s1',
+            app: 'search:youtube',
+            contact: 'youtube',
+            severity: 'info',
+            concernTypes: const []),
+        'preview': 'football skills',
+      };
+      final api = FakeApiClient(socialRoutes(concerns: [search]));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+
+      await reveal(tester, find.text('Searched: “football skills”'));
+      expect(find.text('Searched: “football skills”'), findsOneWidget);
+      expect(find.text('youtube'), findsNothing);
+      expect(find.textContaining('YouTube · '), findsOneWidget);
+      final card = find.ancestor(
+          of: find.text('Searched: “football skills”'),
+          matching: find.byType(Card));
+      expect(
+          find.descendant(of: card, matching: find.byIcon(Icons.search)),
+          findsOneWidget);
+    });
+
+    test('socialSearchEngine reads only search rows', () {
+      expect(socialSearchEngine('search:youtube'), 'youtube');
+      expect(socialSearchEngine('youtube'), isNull);
+      expect(socialSearchEngine('search:'), isNull);
+    });
+
+    testWidgets(
         'list vote POSTs once and the vault reuses the selected event vote',
         (tester) async {
       // Mutant: omitting eventId from the vault or posting to the alert id leaves

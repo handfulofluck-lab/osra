@@ -131,13 +131,21 @@ export async function contentRoutes(app: FastifyInstance) {
       : undefined;
 
     const verdict = (await analyzeContentWithAi(query, "search", childAge)) ?? localSearchCheck(query);
+    const appKey = `search:${engine.toLowerCase()}`;
+    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     if (!verdict.flagged) {
+      // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
+      // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
+      // raises no alert. Other engines keep the flagged-only rule until a plan asks for them.
+      if (engine.toLowerCase() === "youtube") {
+        await prisma.socialEvent.create({
+          data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
+        });
+      }
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }
 
     // Encrypt flagged query in snippet vault
-    const appKey = `search:${engine.toLowerCase()}`;
-    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     await prisma.socialEvent.create({
       data: {
         childId,
@@ -271,6 +279,8 @@ export async function contentRoutes(app: FastifyInstance) {
         where: {
           childId: q.childId,
           app: { startsWith: "search:" },
+          // #1305 item 4: unflagged YouTube searches are stored for the Social tab; this list stays the flagged one.
+          severity: { not: "info" },
         },
         orderBy: { createdAt: "desc" },
         take: q.limit,

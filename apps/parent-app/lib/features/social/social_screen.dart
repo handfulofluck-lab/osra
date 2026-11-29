@@ -123,6 +123,13 @@ String socialAppLabel(String appKey, [AppLocalizations? l10n]) {
       : appKey[0].toUpperCase() + appKey.substring(1);
 }
 
+/// #1305 item 4: the engine of a search row (`search:youtube` → `youtube`), or null for a message row.
+String? socialSearchEngine(String appKey) {
+  if (!appKey.startsWith('search:')) return null;
+  final engine = appKey.substring('search:'.length);
+  return engine.isEmpty ? null : engine;
+}
+
 String formatRelativeTime(DateTime? at, [AppLocalizations? l10n]) {
   if (at == null) return l10n?.timeUnknown ?? 'unknown time';
   final diff = DateTime.now().difference(at.toLocal());
@@ -612,8 +619,11 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     final e = widget.event;
     final l10n = context.l10n;
     final vote = ref.watch(socialVoteProvider(e.id));
-    final contactText =
-        socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
+    // #1305 item 4: a YouTube search reads "Searched: …" with the query, not a sender.
+    final searchEngine = socialSearchEngine(e.app);
+    final contactText = searchEngine != null
+        ? l10n.socialSearchedRow(e.preview)
+        : socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
     final contact = Text(contactText);
     final controls = SocialVoteControls(
       eventId: e.id,
@@ -639,7 +649,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
         return ExpansionTile(
           initiallyExpanded: widget.initiallyExpanded,
           leading: Icon(
-            socialAppIcon(e.app),
+            searchEngine != null ? Icons.search : socialAppIcon(e.app),
             color: socialSeverityColor(e.severity, context),
           ),
           title: stacked
@@ -673,7 +683,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                 const SizedBox(height: AppSpace.sm),
               ],
               Text(
-                  '${socialAppLabel(e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
+                  '${socialAppLabel(searchEngine ?? e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
               if (e.concernTypes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.xs),
@@ -716,7 +726,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     snippet: e.preview,
                     severity: e.severity,
                     concernTypes: e.concernTypes,
-                    sourceLabel: socialAppLabel(e.app, l10n),
+                    sourceLabel: socialAppLabel(searchEngine ?? e.app, l10n),
                     timestamp: e.createdAt,
                     eventId: e.id,
                   ),

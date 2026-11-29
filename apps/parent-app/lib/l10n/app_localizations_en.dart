@@ -3604,6 +3604,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get socialCommentsAndChats => 'Comments and chats';
 
   @override
+  String socialSearchedRow(String query) {
+    return 'Searched: “$query”';
+  }
+
+  @override
   String get socialNewAppsBanner =>
       'You can now choose YouTube, Telegram, Reddit and Messenger too.';
 

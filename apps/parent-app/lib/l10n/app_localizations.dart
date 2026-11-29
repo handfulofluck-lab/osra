@@ -5931,6 +5931,12 @@ abstract class AppLocalizations {
   /// **'Comments and chats'**
   String get socialCommentsAndChats;
 
+  /// #1305 item 4: Social tab row title for one YouTube search the child made.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched: “{query}”'**
+  String socialSearchedRow(String query);
+
   /// No description provided for @socialNewAppsBanner.
   ///
   /// In en, this message translates to:
