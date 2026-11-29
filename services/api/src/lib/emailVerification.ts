@@ -145,7 +145,11 @@ export async function consumeEmailVerificationToken(
   });
 }
 
-/** A spent recovery mailbox link proves the current parent address; retire separate verification links too. */
+/**
+ * A spent recovery mailbox link (password reset, or the MFA-reset mailbox step) proves the current parent
+ * address (ADR-0051 §5): mark an unverified parent verified and retire separate verification links, in the
+ * caller's transaction. An existing proof time is kept, so the record says when the address was first proved.
+ */
 export async function verifyEmailFromRecovery(
   parentId: string,
   client: EmailVerificationClient = prisma,
@@ -153,7 +157,7 @@ export async function verifyEmailFromRecovery(
   await inTransaction(client, async (tx) => {
     if (!(await lockParent(tx, parentId))) return;
     const now = new Date();
-    await tx.parent.update({ where: { id: parentId }, data: { emailVerifiedAt: now } });
+    await tx.parent.updateMany({ where: { id: parentId, emailVerifiedAt: null }, data: { emailVerifiedAt: now } });
     await tx.emailVerificationToken.updateMany({
       where: { parentId, usedAt: null },
       data: { usedAt: now },
