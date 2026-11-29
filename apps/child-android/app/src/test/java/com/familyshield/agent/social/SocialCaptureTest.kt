@@ -297,4 +297,78 @@ class SocialCaptureTest {
         assertEquals(listOf("received", "sent"), parsed?.messages)
         assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
     }
+
+    @Test
+    fun `stable saved chat stages a keyed line and queues a certain scan`() {
+        val queue = Mockito.mock(SocialScanQueue::class.java)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
+        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val lines = mutableListOf<StagedChatLine>()
+        capture.setStagedChatLineSink(object : StagedChatLineSink {
+            override fun onLine(line: StagedChatLine) { lines += line }
+            override fun onScopeInvalidated(scope: ConversationScope) {}
+        })
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
+        val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
+            node("hello", "com.whatsapp:id/message_text"), date,
+        ))
+        val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
+        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, outer))
+        Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+            .thenReturn(listOf(header))
+
+        fire(capture, "com.whatsapp", root)
+
+        val args = Mockito.mockingDetails(queue).invocations.single().arguments
+        assertEquals(false, args[6])
+        assertEquals(1, lines.size)
+        assertEquals(Direction.INBOUND, lines.single().direction)
+        assertEquals(22, lines.single().scope.verifiedChatKey.length)
+        assertTrue(!lines.single().scope.verifiedChatKey.contains("Saved Peer"))
+    }
+
+    @Test
+    fun `changing header still queues uncertain scan without a staged line`() {
+        val queue = Mockito.mock(SocialScanQueue::class.java)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
+        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val lines = mutableListOf<StagedChatLine>()
+        capture.setStagedChatLineSink(object : StagedChatLineSink {
+            override fun onLine(line: StagedChatLine) { lines += line }
+            override fun onScopeInvalidated(scope: ConversationScope) {}
+        })
+        val header = node("Original Peer", "com.whatsapp:id/conversation_contact_name")
+        val changed = node("Changed Peer", "com.whatsapp:id/conversation_contact_name")
+        val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
+        val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
+            node("still scanned", "com.whatsapp:id/message_text"), date,
+        ))
+        val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
+        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, outer))
+        Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+            .thenReturn(listOf(changed))
+
+        fire(capture, "com.whatsapp", root)
+
+        val args = Mockito.mockingDetails(queue).invocations.single().arguments
+        assertEquals(true, args[6])
+        assertTrue(lines.isEmpty())
+    }
 }

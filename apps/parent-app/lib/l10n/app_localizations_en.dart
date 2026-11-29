@@ -4375,4 +4375,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return '$meters m radius';
   }
+
+  @override
+  String get chatNameUncertainTitle => 'Chat name not certain';
+
+  @override
+  String get chatNameUncertainBody =>
+      'We couldn\'t tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.';
+
+  @override
+  String get chatNameUncertainButton => 'Got it';
 }

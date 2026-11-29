@@ -13,6 +13,7 @@ internal object ConversationCapturePolicy {
         val isFocused: Boolean,
         val parentViewIdResourceName: String = "",
         val conversationRowKey: String? = null,
+        val windowId: Int? = null,
     )
 
     data class Conversation(
@@ -27,13 +28,13 @@ internal object ConversationCapturePolicy {
         val occurrenceId: String,
         val direction: Direction? = null,
         val verifiedChatKey: String? = null,
+        val contactUncertain: Boolean = true,
     )
 
     fun parse(nodes: List<VisibleNode>, packageId: String = "com.whatsapp"): Conversation? {
         if (nodes.isEmpty()) return null
-        val hasHeader = nodes.any { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
         val hasMessageRow = nodes.any { matches(it.viewIdResourceName, "conversation_text_row", packageId) }
-        if (!hasHeader || !hasMessageRow) return null
+        if (!hasMessageRow) return null
         val contact = nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
             ?.text?.trim()?.takeIf { it.isNotEmpty() }
         val messageRows = nodes.filter {

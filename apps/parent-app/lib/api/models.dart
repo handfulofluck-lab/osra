@@ -920,6 +920,7 @@ class SocialConcernEvent {
   final String id;
   final String app;
   final String contact;
+  final bool contactUncertain;
   final String severity;
   final String preview;
   final List<String> concernTypes;
@@ -936,6 +937,7 @@ class SocialConcernEvent {
     required this.id,
     required this.app,
     required this.contact,
+    this.contactUncertain = false,
     required this.severity,
     required this.preview,
     this.concernTypes = const [],
@@ -962,6 +964,7 @@ class SocialConcernEvent {
       id: _str(json['id']),
       app: _str(json['app']),
       contact: _str(json['contact']),
+      contactUncertain: _bool(json['contactUncertain']),
       severity: _str(json['severity'], 'info'),
       preview: _str(json['preview']),
       concernTypes: _strList(json['concernTypes']),
@@ -1420,6 +1423,8 @@ class Alert {
   /// #1029: contact display name from metadata (as the child's app shows it), or null if absent/blank.
   String? get socialContactName =>
       socialSenderDisplayName(metadata['contact']?.toString());
+
+  bool get contactUncertain => metadata['contactUncertain'] == true;
 
   /// #1029: latest flagged-message timestamp in the throttle window, if present.
   DateTime? get socialLatestAt {

@@ -58,6 +58,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0049](0049-time-request-resolution.md) | Resolve a daily-limit request once by alert ID, with the grant, durable commands, decision receipt and acknowledgement in one database transaction (#1179) | accepted |
 | [0050](0050-real-user-feedback-training-batches.md) | Store consented real-user parent feedback votes with encrypted messages (`TrainingFeedbackSample`) gated on `ai_improvement` consent + US under-13 COPPA exclusion, and export monthly de-identified JSONL batches only when ≥ 2,000 new votes exist (#1305 item 8) | accepted |
 | [0052](0052-phone-code-2fa.md) | Parent phone-code 2FA: additive phone verification & `PhoneVerificationChallenge` with challenge-bound keyed digest, account-wide attempt budget, no TOTP downgrade, session revocation on factor/phone changes, SMS-down recovery path, pumping caps & country allow-list behind shared `SmsSender` seam (#1305 item 13; 0051 reserved by #1319) | accepted |
+| [0054](0054-whatsapp-uncertain-chat-identity.md) | WhatsApp open-chat capture uses a same-snapshot, HMAC-keyed continuous-visit identity; uncertain messages still scan with `contactUncertain`, never join verified context or a certain contact's alert window, and show the approved parent explanation (#1305 item 6) | accepted |
 
 ## Writing a new ADR
 

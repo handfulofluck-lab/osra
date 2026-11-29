@@ -29,6 +29,7 @@ class SocialCapture @Inject constructor(
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
     private val conversationSeen = ConversationCapturePolicy.SeenTracker()
+    private val identity = ConversationIdentity()
     private val staged = StagedConversationCapture(
         eligible = {
             StagedCaptureGate.buildEligible(
@@ -81,6 +82,9 @@ class SocialCapture @Inject constructor(
         }
         val pkg = event.packageName?.toString() ?: return
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
+        if (appKey == "whatsapp" && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            identity.onWindowStateChanged(pkg)
+        }
         if (!rules.socialMonitoringEnabled(appKey)) {
             synchronized(lock) {
                 conversationSeen.forgetApp(appKey)
@@ -92,15 +96,25 @@ class SocialCapture @Inject constructor(
             if (!SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) return
             lastCaptureAt[SocialHeuristics.debounceKey(appKey)] = nowMs
         }
+        val generationBefore = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
+        var rereadHeader: String? = null
         val root = event.source
         if (root != null) {
             try {
                 collectVisibleText(root, StringBuilder(), texts)
+                if (appKey == "whatsapp") {
+                    val headers = runCatching {
+                        root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
+                    }.getOrDefault(emptyList())
+                    rereadHeader = headers.singleOrNull()?.text?.toString()?.trim()
+                    headers.forEach { it.recycle() }
+                }
             } finally {
                 root.recycle()
             }
         }
+        val generationAfter = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
         synchronized(lock) {
             if (consent.isPaused()) {
                 conversationSeen.clear()
@@ -114,8 +128,23 @@ class SocialCapture @Inject constructor(
             }
             if (appKey == "whatsapp") {
                 val conversation = ConversationCapturePolicy.parse(texts, packageId = pkg) ?: return
+                val assessment = identity.assess(
+                    packageId = pkg,
+                    nodes = texts,
+                    directions = conversation.directions,
+                    windowGenerationBefore = generationBefore,
+                    windowGenerationAfter = generationAfter,
+                    rereadHeader = rereadHeader,
+                    pairingGeneration = settings.pairingGenerationSync(),
+                )
                 if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
-                for (capture in conversationSeen.newCaptures(appKey, conversation, packageId = pkg)) {
+                val captures = conversationSeen.newCaptures(appKey, conversation, packageId = pkg).map {
+                    it.copy(
+                        verifiedChatKey = assessment.verifiedChatKey,
+                        contactUncertain = assessment.contactUncertain,
+                    )
+                }
+                for (capture in captures) {
                     val redacted = TextRedaction.redact(capture.text)
                     staged.onCapture(
                         appPackage = pkg,
@@ -129,6 +158,7 @@ class SocialCapture @Inject constructor(
                         capture.contact,
                         redacted,
                         occurrenceId = capture.occurrenceId,
+                        contactUncertain = capture.contactUncertain,
                     )
                 }
                 return
@@ -168,6 +198,7 @@ class SocialCapture @Inject constructor(
                     isFocused = node.isFocused,
                     parentViewIdResourceName = node.parent?.viewIdResourceName.orEmpty(),
                     conversationRowKey = currentRowKey,
+                    windowId = node.windowId,
                 ),
             )
             budget.append(text).append('\n')

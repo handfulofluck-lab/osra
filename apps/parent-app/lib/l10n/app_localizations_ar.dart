@@ -4653,4 +4653,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String locationP13RadiusMeters(String meters) {
     return 'نطاق $meters م';
   }
+
+  @override
+  String get chatNameUncertainTitle => 'اسم المحادثة غير مؤكَّد';
+
+  @override
+  String get chatNameUncertainBody =>
+      'لم نتمكّن من معرفة المحادثة التي جاءت منها هذه الرسالة بشكل مؤكَّد. إذا كانت الرسالة تُقلقك، فمن الأفضل أن تتحدث مع طفلك وتنظرا في هاتفه معًا.';
+
+  @override
+  String get chatNameUncertainButton => 'حسنًا';
 }

@@ -22,6 +22,7 @@ import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import 'social_app_catalog.dart';
+import 'chat_identity_uncertainty.dart';
 import 'social_vote_controls.dart';
 
 export 'social_app_catalog.dart' show kSocialApps, SocialAppInfo;
@@ -614,7 +615,13 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     final vote = ref.watch(socialVoteProvider(e.id));
     final contactText =
         socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
-    final contact = Text(contactText);
+    final contact = Text(contactText, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final contactWithMarker = Row(
+      children: [
+        Flexible(child: contact),
+        if (e.contactUncertain) const ChatIdentityUncertaintyMarker(),
+      ],
+    );
     final controls = SocialVoteControls(
       eventId: e.id,
       compact: true,
@@ -634,7 +641,8 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
               );
         final stacked = controlsWidth > 0 &&
             (controlsWidth + AppSpace.sm > trailingRowWidth / 2 ||
-                _textWidth(context, contactText) + AppSpace.sm + controlsWidth >
+                _textWidth(context, contactText) + AppSpace.sm + controlsWidth +
+                        (e.contactUncertain ? 48 : 0) >
                     trailingRowWidth);
         return ExpansionTile(
           initiallyExpanded: widget.initiallyExpanded,
@@ -654,7 +662,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: contact),
+                    Expanded(child: contactWithMarker),
                     const SizedBox(width: AppSpace.sm),
                     controls,
                   ],
@@ -667,7 +675,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (stacked) ...[
-                contact,
+                contactWithMarker,
                 const SizedBox(height: AppSpace.sm),
                 controls,
                 const SizedBox(height: AppSpace.sm),

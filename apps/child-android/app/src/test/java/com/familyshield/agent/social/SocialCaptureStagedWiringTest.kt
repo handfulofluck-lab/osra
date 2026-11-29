@@ -10,7 +10,7 @@ class SocialCaptureStagedWiringTest {
 
     @Test
     fun `producer runs before scan enqueue with the same capture occurrence ID`() {
-        val loop = source.substringAfter("for (capture in conversationSeen.newCaptures").substringBefore("return")
+        val loop = source.substringAfter("val captures = conversationSeen.newCaptures").substringBefore("return")
         val staged = loop.indexOf("staged.onCapture(")
         val enqueue = loop.indexOf("queue.enqueue(")
 
