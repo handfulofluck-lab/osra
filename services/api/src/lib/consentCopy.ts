@@ -41,16 +41,18 @@ const COPY: Record<CopyLocale, CopyEntry> = {
 
 /**
  * ADR-0043 box 2, the AI-training opt-in, sign-up variant from the legal pack (#1305 F1), byte for byte.
- *
- * English only. TODO(Arabic Language Bureau): the Bureau has not issued the Arabic line for this box; until it
- * does, an Arabic request is served this English text and the entry says `locale: "en"`, so the row recorded
- * against it carries the English hash and the English locale. Do not machine-translate it here.
+ * The Arabic text is the Arabic Language Bureau's approved translation (#1322, comment 7259775795), not
+ * counsel-approved legal copy; any English change requires a fresh Bureau translation before serving Arabic.
  */
 const AI_IMPROVEMENT_TEXT_EN =
   "Help make OSRA's safety alerts better. OSRA may keep short parts of your children's chats, at most 240 characters each, with names and other personal details replaced, for up to 24 months, to train OSRA's own safety model. The parts kept are still personal data. We keep only lines your children wrote, never what friends wrote, and never anything sexual, any image, voice note or video. We use nothing from before today. This is optional. Saying no changes nothing else in OSRA. You can switch it off at any time in Settings, and we then delete what we kept within 30 days.";
 
+const AI_IMPROVEMENT_TEXT_AR =
+  "المساعدة في تحسين تنبيهات السلامة. قد يحتفظ تطبيق أسرة بأجزاء قصيرة من محادثات أطفالك، لا يتجاوز كل جزء منها 240 حرفًا، بعد استبدال الأسماء وغيرها من البيانات الشخصية فيها، لمدة تصل إلى 24 شهرًا، لتدريب نموذج السلامة الخاص بتطبيق أسرة. وتظل الأجزاء المحفوظة بيانات شخصية. ولا نحتفظ إلا بالأسطر التي كتبها أطفالك أنفسهم، ولا نحتفظ أبدًا بما كتبه أصدقاؤهم، ولا بأي محتوى جنسي أو صورة أو رسالة صوتية أو فيديو. ولا نستخدم شيئًا يعود إلى ما قبل اليوم. هذا اختياري، ورفضك لا يغيّر أي شيء آخر في تطبيق أسرة. ويمكنك إيقافه في أي وقت من «الإعدادات»، وعندها نحذف ما احتفظنا به خلال 30 يومًا.";
+
 const AI_IMPROVEMENT_COPY: Partial<Record<CopyLocale, string>> = {
   en: AI_IMPROVEMENT_TEXT_EN,
+  ar: AI_IMPROVEMENT_TEXT_AR,
 };
 
 /**

@@ -10,8 +10,8 @@
   training samples. `aiImprovement` false or absent never writes a row.
 - Sync, vote withdrawal and AI-consent withdrawal serialize on the same parent row lock; sync re-reads consent
   after locking so an in-flight write cannot recreate a sample after withdrawal.
-- Box 2 has no Arabic text yet (the Arabic Language Bureau has not issued it): an Arabic request is served the
-  English box, labelled `locale: "en"`, and the row records `en` with the English hash.
+- Box 2 also serves the Arabic Language Bureau's approved Arabic text, labelled `locale: "ar"` and hashed
+  independently. The Arabic is Bureau-approved, not counsel-approved; any English revision needs fresh Arabic review.
 - `CONSENT_TEXT_VERSION` stays `signup-v1`: box 1's words did not change, and bumping it would send every
   existing parent back to the re-accept screen.
 - **F2.** `POST /v1/family/children` (inline consent) and `POST /v1/family/children/:id/consent` accept

@@ -24,6 +24,9 @@ const ARABIC_BOX =
 const AI_IMPROVEMENT_BOX =
   "Help make OSRA's safety alerts better. OSRA may keep short parts of your children's chats, at most 240 characters each, with names and other personal details replaced, for up to 24 months, to train OSRA's own safety model. The parts kept are still personal data. We keep only lines your children wrote, never what friends wrote, and never anything sexual, any image, voice note or video. We use nothing from before today. This is optional. Saying no changes nothing else in OSRA. You can switch it off at any time in Settings, and we then delete what we kept within 30 days.";
 
+const AI_IMPROVEMENT_BOX_AR =
+  "المساعدة في تحسين تنبيهات السلامة. قد يحتفظ تطبيق أسرة بأجزاء قصيرة من محادثات أطفالك، لا يتجاوز كل جزء منها 240 حرفًا، بعد استبدال الأسماء وغيرها من البيانات الشخصية فيها، لمدة تصل إلى 24 شهرًا، لتدريب نموذج السلامة الخاص بتطبيق أسرة. وتظل الأجزاء المحفوظة بيانات شخصية. ولا نحتفظ إلا بالأسطر التي كتبها أطفالك أنفسهم، ولا نحتفظ أبدًا بما كتبه أصدقاؤهم، ولا بأي محتوى جنسي أو صورة أو رسالة صوتية أو فيديو. ولا نستخدم شيئًا يعود إلى ما قبل اليوم. هذا اختياري، ورفضك لا يغيّر أي شيء آخر في تطبيق أسرة. ويمكنك إيقافه في أي وقت من «الإعدادات»، وعندها نحذف ما احتفظنا به خلال 30 يومًا.";
+
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
 describe("GET /v1/consent-copy", () => {
@@ -173,11 +176,19 @@ describe("GET /v1/consent-copy — box 2 behind CONSENT_AI_IMPROVEMENT_VISIBLE (
     expect(box2.textHash).not.toBe(box1.textHash);
   });
 
-  it("an Arabic request gets the Bureau's box 1 and English box 2, labelled en, until the Bureau issues it", async () => {
+  it("serves the Arabic Bureau's box 2 byte for byte with its own locale and hash", async () => {
+    // Mutant: omitting the Arabic entry or serving English under an Arabic locale fails this row.
     vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
     const body = (await app.inject({ method: "GET", url: "/v1/consent-copy?locale=ar" })).json();
     expect(body.locale).toBe("ar");
     expect(body.purposes[0].text).toBe(ARABIC_BOX);
-    expect(body.purposes[1]).toMatchObject({ key: "ai_improvement", locale: "en", text: AI_IMPROVEMENT_BOX });
+    expect(body.purposes[1]).toEqual({
+      key: "ai_improvement",
+      required: false,
+      locale: "ar",
+      text: AI_IMPROVEMENT_BOX_AR,
+      textHash: sha256(AI_IMPROVEMENT_BOX_AR),
+    });
+    expect(/[‎‏؜]/.test(body.purposes[1].text)).toBe(false);
   });
 });

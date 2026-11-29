@@ -274,9 +274,8 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
     expect(prismaMock.parent.create).not.toHaveBeenCalled();
   });
 
-  it("switch on: an Arabic sign-up stores box 2 as the English text it was shown, not as ar", async () => {
-    // The Bureau has not issued box 2 yet, so an Arabic parent is shown English: a row saying `ar` beside the
-    // English hash would be a proof that does not match itself (Ahmed's N1 on #878).
+  it("switch on: an Arabic sign-up stores the Bureau's Arabic box 2 with its matching hash", async () => {
+    // Ahmed's N1: locale and hash must describe the same served text, never Arabic beside an English hash.
     vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
     const res = await app.inject({
       method: "POST",
@@ -286,8 +285,8 @@ describe("POST /v1/auth/register — box 2, the AI-training opt-in (#1305 F1)", 
     expect(res.statusCode).toBe(201);
     const [terms, ai] = rows();
     expect(terms).toMatchObject({ purpose: "terms_privacy", locale: "ar" });
-    const enBox2 = consentCopyFor("en").purposes.find((purpose) => purpose.key === "ai_improvement");
-    expect(ai).toMatchObject({ purpose: "ai_improvement", locale: "en", textHash: enBox2!.textHash });
+    const arBox2 = consentCopyFor("ar").purposes.find((purpose) => purpose.key === "ai_improvement");
+    expect(ai).toMatchObject({ purpose: "ai_improvement", locale: "ar", textHash: arBox2!.textHash });
   });
 
   it("switch on: both rows go through the account's transaction client", async () => {

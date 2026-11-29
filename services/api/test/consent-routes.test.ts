@@ -288,12 +288,12 @@ describe("/v1/me/consents — box 2 behind CONSENT_AI_IMPROVEMENT_VISIBLE (#1305
     expect(call[0].data).toMatchObject({ purpose: "ai_improvement", action: "withdrawn" });
   });
 
-  it("switch on: an Arabic write records the English box-2 text it was shown, labelled en", async () => {
+  it("switch on: an Arabic write records the Bureau's Arabic box-2 text and matching hash", async () => {
     vi.stubEnv("CONSENT_AI_IMPROVEMENT_VISIBLE", "true");
     expect((await put(true, "ar")).statusCode).toBe(201);
-    const box2 = consentCopyFor("en").purposes.find((purpose) => purpose.key === "ai_improvement");
+    const box2 = consentCopyFor("ar").purposes.find((purpose) => purpose.key === "ai_improvement");
     const [call] = prismaMock.parentConsentEvent.create.mock.calls as Array<[{ data: Record<string, unknown> }]>;
-    expect(call[0].data).toMatchObject({ locale: "en", textHash: box2!.textHash });
+    expect(call[0].data).toMatchObject({ locale: "ar", textHash: box2!.textHash });
   });
 
   it("switch on: marketing stays parked and a retired version is still refused", async () => {
