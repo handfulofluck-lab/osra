@@ -269,4 +269,32 @@ class SocialCaptureTest {
         assertTrue(pausedBlock.contains("social.onMonitoringPaused()"))
         assertTrue(pausedBlock.indexOf("social.onMonitoringPaused()") < pausedBlock.indexOf("return"))
     }
+
+    @Test
+    fun `real collection preserves the measured outer row and textless status`() {
+        fun messageRow(text: String, outgoing: Boolean): AccessibilityNodeInfo {
+            val date = node(null, "com.whatsapp:id/date_wrapper", children = listOfNotNull(
+                node("18:42", "com.whatsapp:id/date"),
+                if (outgoing) node(null, "com.whatsapp:id/status", "android.widget.ImageView") else null,
+            ))
+            val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
+                node(text, "com.whatsapp:id/message_text"),
+                date,
+            ))
+            val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
+            return node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+        }
+        val root = node(null, "com.whatsapp:id/root", children = listOf(
+            node("Peer", "com.whatsapp:id/conversation_contact_name"),
+            messageRow("received", outgoing = false),
+            messageRow("sent", outgoing = true),
+        ))
+        val out = mutableListOf<ConversationCapturePolicy.VisibleNode>()
+
+        capture().collectVisibleText(root, StringBuilder(), out)
+        val parsed = ConversationCapturePolicy.parse(out)
+
+        assertEquals(listOf("received", "sent"), parsed?.messages)
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
+    }
 }
