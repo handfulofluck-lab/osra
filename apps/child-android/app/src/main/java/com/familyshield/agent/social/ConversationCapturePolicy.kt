@@ -15,7 +15,14 @@ object ConversationCapturePolicy {
     )
 
     data class Conversation(val contact: String?, val messages: List<String>)
-    data class Capture(val appKey: String, val contact: String?, val text: String, val occurrenceId: String)
+    data class Capture(
+        val appKey: String,
+        val contact: String?,
+        val text: String,
+        val occurrenceId: String,
+        val direction: Direction? = null,
+        val verifiedChatKey: String? = null,
+    )
 
     fun parse(nodes: List<VisibleNode>, packageId: String = "com.whatsapp"): Conversation? {
         if (nodes.isEmpty()) return null

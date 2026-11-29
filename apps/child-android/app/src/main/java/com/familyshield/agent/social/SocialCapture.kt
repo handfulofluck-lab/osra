@@ -2,6 +2,7 @@ package com.familyshield.agent.social
 
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import javax.inject.Inject
@@ -23,20 +24,53 @@ class SocialCapture @Inject constructor(
     private val queue: SocialScanQueue,
     private val consent: ConsentState,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val settings: AgentSettings,
 ) {
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
     private val conversationSeen = ConversationCapturePolicy.SeenTracker()
+    private val staged = StagedConversationCapture(
+        eligible = {
+            StagedCaptureGate.buildEligible(
+                buildDebug = com.familyshield.agent.BuildConfig.DEBUG,
+                builtInBaseUrl = com.familyshield.agent.BuildConfig.API_BASE,
+            ) && StagedCaptureGate.allows(
+                buildDebug = com.familyshield.agent.BuildConfig.DEBUG,
+                builtInBaseUrl = com.familyshield.agent.BuildConfig.API_BASE,
+                activeBaseUrl = settings.baseUrlSync(),
+                paired = settings.isPairedSync(),
+                consentPaused = consent.isPaused(),
+            )
+        },
+        pairingGeneration = settings::pairingGenerationSync,
+        elapsedRealtime = System::elapsedRealtime,
+    )
 
     init {
         consent.addListener { paused ->
-            if (paused) synchronized(lock) { conversationSeen.clear() }
+            if (paused) synchronized(lock) {
+                conversationSeen.clear()
+                staged.invalidateAll()
+            }
         }
         rules.addRulesAppliedListener {
             synchronized(lock) {
                 conversationSeen.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
+                staged.retainOnly { scope ->
+                    MonitoredApps.appKeyFor(scope.appPackage)?.let(rules::socialMonitoringEnabled) == true
+                }
             }
         }
+        settings.addPairingListener {
+            synchronized(lock) {
+                conversationSeen.clear()
+                staged.onPairingChanged()
+            }
+        }
+    }
+
+    fun setStagedChatLineSink(sink: StagedChatLineSink) {
+        staged.setSink(sink)
     }
 
     /** Entry point from AccessibilityMonitorService; cheap no-op for unmonitored packages. */
@@ -48,7 +82,10 @@ class SocialCapture @Inject constructor(
         val pkg = event.packageName?.toString() ?: return
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
         if (!rules.socialMonitoringEnabled(appKey)) {
-            synchronized(lock) { conversationSeen.forgetApp(appKey) }
+            synchronized(lock) {
+                conversationSeen.forgetApp(appKey)
+                staged.invalidateAll()
+            }
             return
         }
         synchronized(lock) {
@@ -67,10 +104,12 @@ class SocialCapture @Inject constructor(
         synchronized(lock) {
             if (consent.isPaused()) {
                 conversationSeen.clear()
+                staged.invalidateAll()
                 return
             }
             if (!rules.socialMonitoringEnabled(appKey)) {
                 conversationSeen.forgetApp(appKey)
+                staged.invalidateAll()
                 return
             }
             if (appKey == "whatsapp") {
@@ -78,6 +117,13 @@ class SocialCapture @Inject constructor(
                 if (!TestChatCaptureGate.allows(context, appKey, conversation.contact)) return
                 for (capture in conversationSeen.newCaptures(appKey, conversation, packageId = pkg)) {
                     val redacted = TextRedaction.redact(capture.text)
+                    staged.onCapture(
+                        appPackage = pkg,
+                        verifiedChatKey = capture.verifiedChatKey,
+                        direction = capture.direction,
+                        occurrenceId = capture.occurrenceId,
+                        redactedText = redacted,
+                    )
                     queue.enqueue(
                         appKey,
                         capture.contact,
@@ -119,7 +165,10 @@ class SocialCapture @Inject constructor(
         }
     }
 
-    fun onMonitoringPaused() = synchronized(lock) { conversationSeen.clear() }
+    fun onMonitoringPaused() = synchronized(lock) {
+        conversationSeen.clear()
+        staged.invalidateAll()
+    }
 
     companion object {
         /** Max characters collected from the node tree per accessibility event. */
