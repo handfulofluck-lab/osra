@@ -1,0 +1,315 @@
+import XCTest
+@testable import FamilyShieldAgent
+
+/// U105, Codex's two runtime findings on #1279 (`7230316703`): the cause belongs to one shield, and the "request
+/// sent" confirmation belongs to the server's answer.
+final class ShieldCauseAndRequestTests: XCTestCase {
+
+    /// 2030-02-04 16:53:20 UTC — an arbitrary fixed instant, so a failure prints a date, not "now".
+    private let day = Date(timeIntervalSince1970: 1_900_000_000)
+
+    override func setUp() {
+        super.setUp()
+        ShieldCauseStore.clear()
+        DailyLimitRequestStore.clear()
+    }
+
+    override func tearDown() {
+        ShieldCauseStore.clear()
+        DailyLimitRequestStore.clear()
+        super.tearDown()
+    }
+
+    private func reporter() -> AlertReporter {
+        AlertReporter(apiBaseURL: URL(string: "https://api.example.test")!, hmacSecret: "test-secret")
+    }
+
+    // MARK: - Finding 1: one cause per shield
+
+    /// The mutant this holds: keep the cause in a single device-wide slot. B's configuration then erases A's — the
+    /// exact failure Codex named — and the first assertion below fails.
+    func testTwoShieldsKeepTheirOwnCauseEvenWhenOneIsDrawnAfterTheOther() {
+        let appA = ShieldTargetKey.make("app", "A")
+        let appB = ShieldTargetKey.make("app", "B")
+
+        // A: Bedtime holds the app while the day's limit is also spent. The window is what the child sees, so the
+        // tap must ask for access — the daily limit only speaks when nothing else explains the shield.
+        let aSituation = ShieldText.resolve(window: .bedtime(endsAt: "07:00"), dailyLimitResetsAt: day)
+        XCTAssertEqual(aSituation, .window(.bedtime(endsAt: "07:00")), "a window outranks a spent limit")
+
+        // B: nothing else holds it, so the shield is the daily limit.
+        let bSituation = ShieldText.resolve(window: nil, dailyLimitResetsAt: day)
+        XCTAssertEqual(bSituation, .dailyLimit(resetsAt: day))
+
+        ShieldCauseStore.record(aSituation, for: [appA])
+        ShieldCauseStore.record(bSituation, for: [appB])
+
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: appA),
+                     "A was drawn as Bedtime, so its tap asks for access")
+        XCTAssertEqual(ShieldCauseStore.timeRequestResetsAt(for: appB), day,
+                       "B was drawn as the daily limit, so its tap asks for time")
+    }
+
+    func testAWindowDrawnAfterALimitKeepsItsOwnAccessRequest() {
+        let target = ShieldTargetKey.make("app", "A")
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [target])
+        ShieldCauseStore.record(.window(.routine(name: "Homework", endsAt: "19:00")), for: [target])
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: target),
+                     "the same target redrawn as a window stops being a time request")
+    }
+
+    func testAnAppConfiguredThroughACategoryIsFoundByEitherToken() {
+        let app = ShieldTargetKey.make("app", "A")
+        let category = ShieldTargetKey.make("category", "C")
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [app, category])
+        XCTAssertEqual(ShieldCauseStore.timeRequestResetsAt(for: app), day)
+        XCTAssertEqual(ShieldCauseStore.timeRequestResetsAt(for: category), day)
+    }
+
+    func testAShieldThatWasNeverDrawnNeverInventsATimeRequest() {
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: ShieldTargetKey.make("app", "never-configured")))
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [])
+        XCTAssertNil(ShieldCauseStore.cause(for: ""), "no targets means nothing recorded, not a crash")
+    }
+
+    func testTheMapKeepsTheNewestCausesAndPrunesTheOldest() {
+        for index in 0..<(ShieldCauseStore.capacity + 8) {
+            ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: ["app:\(index)"])
+        }
+        XCTAssertNil(ShieldCauseStore.cause(for: "app:0"), "the oldest entry is pruned")
+        XCTAssertNotNil(ShieldCauseStore.cause(for: "app:\(ShieldCauseStore.capacity + 7)"),
+                        "the newest entry survives")
+    }
+
+    // MARK: - Finding 2: confirmation follows the server
+
+    func testACategoryKeyNeverCarriesTheDailyLimit() {
+        // Codex's readback, case 1: a category is shared by every item in it. The item's key keeps the real
+        // cause; the category key is written as "no limit", so a category-only tap asks for access rather than
+        // sending a time request for whatever item happened to be configured last.
+        let appA = ShieldTargetKey.make("app", "A")
+        let appB = ShieldTargetKey.make("app", "B")
+        let category = ShieldTargetKey.make("category", "C")
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [appA])
+        ShieldCauseStore.record(.window(.bedtime(endsAt: "07:00")), for: [appB])
+        ShieldCauseStore.record(.window(nil), for: [category])
+        XCTAssertEqual(ShieldCauseStore.timeRequestResetsAt(for: appA), day)
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: appB))
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: category),
+                     "the shared category entry never says 'daily limit'")
+    }
+
+    /// Round 3: the category overload is also how a category-wide daily shield is configured, so the situation is
+    /// resolved once and used for the text **and** for every target of that shield. This row pins that shape, and
+    /// the two rows below tie the copy to the action so the two cannot drift apart again.
+    func testOneSituationDrivesBothTheTextAndTheRecordedCause() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FamilyShieldAgent/ShieldConfiguration.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(text.contains("let situation = resolved"),
+                      "the resolved situation is used for the text and the cause, never a second answer")
+        XCTAssertFalse(text.contains("conservative"),
+                      "no blanket override: it stripped the daily shield's time request and the window line")
+        XCTAssertTrue(text.contains("ShieldCauseStore.record(situation, for: [target])"),
+                      "every target of this shield is filed with the same cause the text shows")
+    }
+
+    func testTheDailyLimitCopyAndItsActionAgree() {
+        let text = ShieldText.make(situation: .dailyLimit(resetsAt: day), language: "en")
+        let table = ShieldText.make(situation: .window(nil), language: "en")
+        XCTAssertNotEqual(text.primaryButton, table.primaryButton,
+                          "the daily limit offers a different button from a plain block")
+        XCTAssertNotNil(ShieldCauseStore.timeRequestResetsAt(for: recordAndRead(.dailyLimit(resetsAt: day))),
+                        "and its tap is the time request, matching what the button says")
+    }
+
+    func testAWindowCopyAndItsActionAgree() {
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: recordAndRead(.window(.bedtime(endsAt: "07:00")))),
+                     "a Bedtime shield asks for access, as its copy says")
+    }
+
+    private func recordAndRead(_ situation: ShieldText.Situation) -> String {
+        let target = ShieldTargetKey.make("app", UUID().uuidString)
+        ShieldCauseStore.record(situation, for: [target])
+        return target
+    }
+
+    func testTheRequestKeyNamesItsOwnWindow() {
+        // Case 2: retries inside one day collapse on the server, but tomorrow's ask is a different key.
+        var reporter = self.reporter()
+        var key: String?
+        reporter.transport = { request, done in
+            if let body = request.httpBody,
+               let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                key = json["dedupeKey"] as? String
+            }
+            done(200, nil)
+        }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1",
+                                   token: "shield:\(Int(day.timeIntervalSince1970))") { _ in }
+        XCTAssertEqual(key, "child_time_request:shield:\(Int(day.timeIntervalSince1970))")
+    }
+
+    func testAnAnswerWithoutAStatusIsNotAcceptance() {
+        // Case 3: "no status" used to fall through to success and confirm a request nobody received.
+        var reporter = self.reporter()
+        var answer: Bool?
+        reporter.transport = { _, done in done(nil, nil) }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { answer = $0 }
+        XCTAssertEqual(answer, false, "an absent status is not a 2xx")
+
+        answer = nil
+        reporter.transport = { _, done in done(199, nil) }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { answer = $0 }
+        XCTAssertEqual(answer, false, "below 200 is not a 2xx")
+    }
+
+    func testTheConfirmationIsRecordedOnlyWhenTheServerAccepts() {
+        ShieldTimeRequest.send(resetsAt: day, ask: { $0(false) })
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "a rejected ask leaves the shield asking")
+
+        ShieldTimeRequest.send(resetsAt: day, ask: { $0(true) })
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(), day)
+        XCTAssertEqual(
+            ShieldText.resolve(window: nil, dailyLimitResetsAt: day,
+                               requestSentResetsAt: DailyLimitRequestStore.recordedResetsAt(matching: day)),
+            .dailyLimitRequestSent(resetsAt: day))
+    }
+
+    func testAReporterThatCannotBuildARequestAnswersRejected() {
+        let reporter = AlertReporter(apiBaseURL: nil, hmacSecret: nil)
+        var answer: Bool?
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { answer = $0 }
+        XCTAssertEqual(answer, false, "no endpoint means nothing was sent, so nothing is confirmed")
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt())
+    }
+
+    func testTheReportersAnswerFollowsTheStatusCode() {
+        var reporter = self.reporter()
+        var answer: Bool?
+
+        reporter.transport = { request, done in
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertTrue(request.url?.path.hasSuffix("/v1/alerts/internal") ?? false, "the signed agent route")
+            done(204, nil)
+        }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { answer = $0 }
+        XCTAssertEqual(answer, true)
+
+        answer = nil
+        reporter.transport = { _, done in done(403, nil) }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { answer = $0 }
+        XCTAssertEqual(answer, false, "a revoked device is not a delivered request")
+    }
+
+    func testTheRequestCarriesTheShapeTheParentsTimeCardReads() {
+        var reporter = self.reporter()
+        var payload: [String: Any] = [:]
+        reporter.transport = { request, done in
+            if let body = request.httpBody,
+               let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                payload = json
+            }
+            done(200, nil)
+        }
+        reporter.reportTimeRequest(minutes: 15, childId: "child-1") { _ in }
+
+        XCTAssertEqual(payload["category"] as? String, "app_blocked")
+        XCTAssertEqual(payload["dedupeKey"] as? String, "child_time_request:shield")
+        let metadata = payload["metadata"] as? [String: Any]
+        XCTAssertEqual(metadata?["requestType"] as? String, "time")
+        XCTAssertEqual(metadata?["minutes"] as? String, "15")
+        XCTAssertEqual(metadata?["reason"] as? String, "daily_limit")
+    }
+
+    func testAConfirmationBelongsToThePairingThatAsked() {
+        // Codex's readback, case 4: a re-pair inside the same day must not inherit the previous pairing's line.
+        DailyLimitRequestStore.record(resetsAt: day, childId: "child-a")
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-a"), day)
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-b"),
+                     "the new pairing has asked for nothing")
+    }
+
+    func testALateAcceptedAnswerFromTheOldPairingDoesNotConfirmTheNewOne() {
+        // Codex's second-round case 4: a deferred answer must not write over a newer pairing. The one that is
+        // current when the callback lands decides; anything else is dropped, not stored.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-old",
+                               currentPairing: { ("child-new", "device-new") }) { $0(true) }
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "a stale answer writes nothing at all")
+
+        // And the same child re-paired to a new phone is a different pairing too: the child id alone is not enough.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-old",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "same child, new device is still stale")
+
+        // Matching pairing: it records, so the guard is not simply refusing everything.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-new",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(matching: day, childId: "child-a",
+                                                              deviceId: "device-new"), day)
+    }
+
+    func testANewerConfirmationSurvivesALateAnswerFromTheOlderPairing() {
+        // The ordering case: the new pairing's ask was already accepted, then the old one's callback arrives.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-new",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        let accepted = DailyLimitRequestStore.recordedResetsAt()
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-old",
+                               currentPairing: { ("child-a", "device-new") }) { $0(true) }
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(), accepted)
+        XCTAssertEqual(DailyLimitRequestStore.recordedDeviceId(), "device-new",
+                       "the older pairing cannot take the confirmation back")
+    }
+
+    func testUnpairingDropsTheConfirmationAndTheRecordedCauses() {
+        DailyLimitRequestStore.record(resetsAt: day, childId: "child-a")
+        ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [ShieldTargetKey.make("app", "A")])
+        RuleStore.clear()
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "a new pairing must not inherit the confirmation")
+        XCTAssertNil(ShieldCauseStore.cause(for: ShieldTargetKey.make("app", "A")),
+                     "nor the cause of a shield drawn for the previous child")
+    }
+
+    func testAConsentResetInvalidatesADeferredAnswer() {
+        // Round 3, case 2: pairing identity can stay the same across a consent reset, so the deferred answer must
+        // also respect the lifecycle that allowed it.
+        var deferred: ((Bool) -> Void)?
+        // The pairing stays identical across the reset on purpose: the generation is the only thing that changes,
+        // so this row cannot pass for the pairing guard's reason.
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-a",
+                               currentPairing: { ("child-a", "device-a") },
+                               ask: { completion in deferred = completion })
+        DailyLimitRequestStore.clear()      // the reset/consent cleanup that invalidates pending state
+        deferred?(true)                     // the network's answer arrives afterwards
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "an answer from an invalidated state writes nothing")
+
+        // Control: with no reset in between, the same path does record.
+        var later: ((Bool) -> Void)?
+        ShieldTimeRequest.send(resetsAt: day, childId: "child-a", deviceId: "device-a",
+                               currentPairing: { ("child-a", "device-a") },
+                               ask: { completion in later = completion })
+        later?(true)
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(), day)
+    }
+
+    func testARecordWrittenUnderAnOlderGenerationIsRejected() {
+        // Round 4, point 2: the check and the write can overlap with a cleanup. The record is bound to the
+        // generation it was written under, so a write that lands after the reset is already void on read.
+        let generationBeforeReset = DailyLimitRequestStore.generation
+        DailyLimitRequestStore.clear()
+        DailyLimitRequestStore.record(resetsAt: day, childId: "child-a", deviceId: "device-a",
+                                      generation: generationBeforeReset)
+        XCTAssertNotNil(DailyLimitRequestStore.recordedResetsAt(), "the record physically exists")
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(matching: day),
+                     "but it belongs to an invalidated state and is not read")
+    }
+
+    func testTheConfirmationStopsApplyingWhenItsOwnResetPasses() {
+        DailyLimitRequestStore.record(resetsAt: day)
+        DailyLimitRequestStore.clearIfStale(now: day - 60)
+        XCTAssertEqual(DailyLimitRequestStore.recordedResetsAt(), day, "still the same day")
+        DailyLimitRequestStore.clearIfStale(now: day + 1)
+        XCTAssertNil(DailyLimitRequestStore.recordedResetsAt(), "the day turned over")
+    }
+}

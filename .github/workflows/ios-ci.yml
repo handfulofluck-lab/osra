@@ -91,14 +91,28 @@ jobs:
               "FamilyShieldAgentTests.DailyScreenTimeTests/testOldThresholdCannotReshieldAfterGrant",
               "FamilyShieldAgentTests.L10nTests/testEnglishAndArabicHaveTheSameKeysAndNoEmptyLine",
               "FamilyShieldAgentTests.ShieldTextTests/testBedtimeAndARoutineEachNameTheirWindowAndEnd",
+              "FamilyShieldAgentTests.ShieldTextTests/testArabicDailyLimitKeepsLatinDigitsAndIsolatesTheTime",
+              "FamilyShieldAgentTests.ShieldTextTests/testBedtimeOverExhaustedLimitNamesTheWindowAndSendsTheAccessRequest",
               "FamilyShieldAgentTests.RequestAccessWordingTests/testNoEnglishFooterStillNamesTheOldButton",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTwoShieldsKeepTheirOwnCauseEvenWhenOneIsDrawnAfterTheOther",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheConfirmationIsRecordedOnlyWhenTheServerAccepts",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testACategoryKeyNeverCarriesTheDailyLimit",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheRequestKeyNamesItsOwnWindow",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnAnswerWithoutAStatusIsNotAcceptance",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testOneSituationDrivesBothTheTextAndTheRecordedCause",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAConsentResetInvalidatesADeferredAnswer",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testARecordWrittenUnderAnOlderGenerationIsRejected",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAConfirmationBelongsToThePairingThatAsked",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testALateAcceptedAnswerFromTheOldPairingDoesNotConfirmTheNewOne",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testUnpairingDropsTheConfirmationAndTheRecordedCauses",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testANewerConfirmationSurvivesALateAnswerFromTheOlderPairing",
           }
           missing = sorted(required - tests)
           if missing:
               print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
-          if len(tests) != 244:
-              print(f"macOS test count changed: expected 244, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 244:
+          if len(tests) != 273:
+              print(f"macOS test count changed: expected 273, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 273:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
