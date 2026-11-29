@@ -37,6 +37,19 @@ async function inTransaction<T>(
 const hashEmailVerificationToken = (rawToken: string) =>
   createHash("sha256").update(rawToken).digest("hex");
 
+/** Read-only liveness check for the confirmation GET; only the POST may spend the row. */
+export async function isEmailVerificationTokenLive(
+  rawToken: string,
+  client: EmailVerificationClient = prisma,
+): Promise<boolean> {
+  if (!EMAIL_VERIFICATION_TOKEN_PATTERN.test(rawToken)) return false;
+  const row = await client.emailVerificationToken.findUnique({
+    where: { tokenHash: hashEmailVerificationToken(rawToken) },
+    select: { expiresAt: true, usedAt: true },
+  });
+  return row !== null && row.usedAt === null && row.expiresAt > new Date();
+}
+
 async function lockParent(tx: VerificationTransaction, parentId: string): Promise<boolean> {
   const [parent] = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM "Parent" WHERE id = ${parentId} FOR UPDATE
@@ -132,6 +145,22 @@ export async function consumeEmailVerificationToken(
   });
 }
 
+/** A spent recovery mailbox link proves the current parent address; retire separate verification links too. */
+export async function verifyEmailFromRecovery(
+  parentId: string,
+  client: EmailVerificationClient = prisma,
+): Promise<void> {
+  await inTransaction(client, async (tx) => {
+    if (!(await lockParent(tx, parentId))) return;
+    const now = new Date();
+    await tx.parent.update({ where: { id: parentId }, data: { emailVerifiedAt: now } });
+    await tx.emailVerificationToken.updateMany({
+      where: { parentId, usedAt: null },
+      data: { usedAt: now },
+    });
+  });
+}
+
 /** Clear mailbox proof and retire outstanding links before an address change. */
 export async function resetEmailVerificationForAddressChange(
   parentId: string,
@@ -161,20 +190,4 @@ export async function dropEmailVerificationLink(
     if (!(await lockParent(tx, parentId))) return;
     await tx.emailVerificationToken.deleteMany({ where: { id: tokenId, parentId, usedAt: null } });
   });
-}
-
-/**
- * ADR-0051 §5: a spent password-reset token or the mailbox step of an MFA reset proves control of the address,
- * so it marks an unverified parent verified (an existing timestamp is kept). Recovery-code-only `/mfa/recover`
- * never calls this. Best effort for the caller: the recovery itself already succeeded.
- */
-export async function markEmailVerifiedByMailboxProof(
-  parentId: string,
-  client: EmailVerificationClient = prisma,
-): Promise<boolean> {
-  const updated = await client.parent.updateMany({
-    where: { id: parentId, emailVerifiedAt: null },
-    data: { emailVerifiedAt: new Date() },
-  });
-  return updated.count === 1;
 }

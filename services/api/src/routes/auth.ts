@@ -18,7 +18,7 @@ import {
   consumeEmailVerificationToken,
   dropEmailVerificationLink,
   issueEmailVerificationLink,
-  markEmailVerifiedByMailboxProof,
+  verifyEmailFromRecovery,
 } from "../lib/emailVerification.js";
 import { getSmsSender, normalizeE164Phone } from "../lib/sms/index.js";
 import {
@@ -997,6 +997,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   /**
    * The mailbox step: consume the 30-minute single-use link, mark the request `mailbox_confirmed`,
+   * record the parent's email proof and retire separate verification links in the same transaction,
    * and only now tell the family's paired devices to show the code (claim 1b).
    *
    * A family whose only witness is a second parent gets no code and no command; the approving parent
@@ -1042,21 +1043,20 @@ export async function authRoutes(app: FastifyInstance) {
     const code = devices.length > 0 ? generateResetCode() : null;
     const confirmedAt = new Date();
     const codeExpiresAt = code ? new Date(confirmedAt.getTime() + MFA_RESET_CODE_TTL_SECONDS * 1000) : null;
-    const claimed = await prisma.mfaResetRequest.updateMany({
-      where: { id: request.id, state: "requested" },
-      data: {
-        state: "mailbox_confirmed",
-        emailConfirmedAt: confirmedAt,
-        ...(code && codeExpiresAt ? { codeHash: hashResetCode(code), codeExpiresAt } : {}),
-      },
+    const claimed = await prisma.$transaction(async (tx) => {
+      const updated = await tx.mfaResetRequest.updateMany({
+        where: { id: request.id, state: "requested" },
+        data: {
+          state: "mailbox_confirmed",
+          emailConfirmedAt: confirmedAt,
+          ...(code && codeExpiresAt ? { codeHash: hashResetCode(code), codeExpiresAt } : {}),
+        },
+      });
+      if (updated.count !== 1) return false;
+      await verifyEmailFromRecovery(request.parentId, tx);
+      return true;
     });
-    if (claimed.count !== 1) return reply.code(409).send({ error: "request_not_open" });
-    // ADR-0051 §5: pressing the mailed MFA-reset confirmation proves control of the address.
-    try {
-      await markEmailVerifiedByMailboxProof(request.parentId);
-    } catch (err) {
-      req.log.warn({ err }, "email verification mark after MFA reset mailbox step failed");
-    }
+    if (!claimed) return reply.code(409).send({ error: "request_not_open" });
 
     if (code && codeExpiresAt) {
       try {
@@ -1530,7 +1530,6 @@ export async function authRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  /** Validate a reset token and set a new password (argon2-hashed). */
   /**
    * ADR-0051 §3: spend an emailed verification link. Only an explicit POST spends it (the link page's button),
    * never the page GET, so a mail scanner that prefetches the link changes nothing. Unknown, expired, retired,
@@ -1550,6 +1549,7 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.code(200).send({ verified: true });
   });
 
+  /** Validate a reset token, set the argon2 password and record its mailbox proof atomically. */
   app.post("/reset/confirm", { config: RL }, async (req, reply) => {
     const parsed = z.object({ token: z.string().min(1), password: z.string().min(12) }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
@@ -1606,7 +1606,10 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(503).send({ error: "reset_unavailable" });
     }
     try {
-      await prisma.parent.update({ where: { id: payload.sub }, data: { passwordHash } });
+      await prisma.$transaction(async (tx) => {
+        await tx.parent.update({ where: { id: payload.sub }, data: { passwordHash } });
+        await verifyEmailFromRecovery(payload.sub, tx);
+      });
     } catch (err) {
       // Review API-8 answered 404 for "parent deleted between issuance and confirmation", which is
       // right for a *missing* parent but was used for every failure, so a transient database error
@@ -1619,12 +1622,6 @@ export async function authRoutes(app: FastifyInstance) {
       await restoreResetToken(payload.sub, payload.jti, payload.exp, req);
       req.log.error({ err }, "[security] password update failed after the reset token was consumed; restored for the retry");
       return reply.code(503).send({ error: "reset_unavailable" });
-    }
-    // ADR-0051 §5: a spent password-reset link proves control of the address.
-    try {
-      await markEmailVerifiedByMailboxProof(payload.sub);
-    } catch (err) {
-      req.log.warn({ err }, "email verification mark after password reset failed");
     }
     // Handoff item 3: a password change revokes every existing session. This must not be reported as
     // success when it throws (#162/#135: a revocation that did not happen is a 5xx), and the restored
