@@ -43,7 +43,9 @@ class WebFilterPackStateWiringTest {
 
     @Test
     fun `the tunnel builds its table with the pack and the categories`() {
-        val body = functionBody(service, "private fun applyRules(")
+        // #1307 F1: the tunnel's config is built in one place (`configFor`), used by both `applyRules` and the
+        // committed snapshot the reset paths apply. The three facts below must live there, and only there.
+        val body = functionBody(service, "private fun configFor(")
         assertTrue("the config carries the pack flag", body.contains("packLoaded = blocklist.packStored()"))
         assertTrue("the config carries the blocked categories", body.contains("blockedCategories = wf?.blockedCategories"))
         assertTrue("and the domains", body.contains("categoryDomains = blocklist.domains()"))
@@ -61,7 +63,7 @@ class WebFilterPackStateWiringTest {
     private fun functionBody(source: String, signature: String): String {
         val start = source.indexOf(signature)
         assertTrue("$signature exists", start >= 0)
-        val end = source.indexOf("\n    private fun ", start + 1).let { if (it < 0) source.length else it }
+        val end = source.indexOf("\n    }", start + 1).let { if (it < 0) source.length else it }
         return source.substring(start, end)
     }
 
