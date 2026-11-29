@@ -39,6 +39,8 @@ export const MOCKED_MODELS = [
   "activityEvent",
   "socialEvent",
   "socialEventFeedback",
+  "trainingFeedbackSample",
+  "trainingBatchRun",
   "stagingScanOutcome",
   "digestPrefs",
   "digestRecipient",
