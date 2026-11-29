@@ -49,7 +49,7 @@ function signBody(body: Record<string, unknown>, deviceId = DEVICE.id, secret = 
   };
 }
 
-describe("#1305 item 7 — opaque receipt & 3-before / 3-after message context (ADR-0051)", () => {
+describe("#1305 item 7 — opaque receipt & 3-before / 3-after message context (ADR-0053)", () => {
   const prevEnv = { ...process.env };
 
   beforeEach(() => {
@@ -171,15 +171,13 @@ describe("#1305 item 7 — opaque receipt & 3-before / 3-after message context (
     const app = await buildApp(socialRoutes, "/v1/social");
     let storedCipher: string | null = null;
     const createdAt = new Date(Date.now() - 20_000);
-    prismaMock.socialEvent.findUnique.mockImplementation(async () => ({
+    prismaMock.$queryRaw.mockImplementation(async () => ([{
       id: "se-flagged-1",
       childId: CHILD.id,
-      app: "whatsapp",
-      contact: "Peer",
       contextCipher: storedCipher,
       createdAt,
-      child: { familyId: CHILD.familyId },
-    }));
+      familyId: CHILD.familyId,
+    }]));
     prismaMock.socialEvent.update.mockImplementation(async ({ data }: { data: { contextCipher: string } }) => {
       storedCipher = data.contextCipher;
       return { id: "se-flagged-1", contextCipher: storedCipher };
@@ -282,6 +280,80 @@ describe("#1305 item 7 — opaque receipt & 3-before / 3-after message context (
         payload: expect.objectContaining({ id: "alert-1", childId: CHILD.id, category: "social_concern", updated: true }),
       }),
     );
+    await app.close();
+  });
+
+  // Ahmed #1325 finding #3 regression.
+  // Mutant: reading SocialEvent outside prisma.$transaction or dropping `FOR UPDATE OF se` lets two
+  // concurrent uploads (before-sweep + first after-line) read the same null contextCipher and drop one write.
+  it("serializes concurrent before-sweep and first after-line uploads via transactional FOR UPDATE lock", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    let storedCipher: string | null = null;
+    const createdAt = new Date(Date.now() - 10_000);
+    const seenSql: string[] = [];
+
+    // Emulate Postgres row-level FOR UPDATE lock held until the transaction callback resolves.
+    let lockChain = Promise.resolve();
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => Promise<unknown>) => {
+      const waitPrev = lockChain;
+      let release!: () => void;
+      lockChain = lockChain.then(() => new Promise<void>((r) => { release = r; }));
+      await waitPrev;
+      try {
+        return await fn(prismaMock);
+      } finally {
+        release();
+      }
+    });
+    prismaMock.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+      seenSql.push(strings.join("?"));
+      // Artificial async yield inside the lock to expose any non-serialized read-modify-write.
+      await new Promise((r) => setTimeout(r, 15));
+      return [{
+        id: "se-flagged-1",
+        childId: CHILD.id,
+        contextCipher: storedCipher,
+        createdAt,
+        familyId: CHILD.familyId,
+      }];
+    });
+    prismaMock.socialEvent.update.mockImplementation(async ({ data }: { data: { contextCipher: string } }) => {
+      await new Promise((r) => setTimeout(r, 15));
+      storedCipher = data.contextCipher;
+      return { id: "se-flagged-1", contextCipher: storedCipher };
+    });
+
+    const receipt = issueContextReceipt({ eventId: "se-flagged-1", childId: CHILD.id, deviceId: DEVICE.id });
+    const reqBefore = signBody({
+      deviceId: DEVICE.id,
+      receipt,
+      before: [
+        { text: "before 1", direction: "inbound" },
+        { text: "before 2", direction: "outbound" },
+        { text: "before 3", direction: "inbound" },
+      ],
+    });
+    const reqAfter = signBody({
+      deviceId: DEVICE.id,
+      receipt,
+      after: [{ text: "after 1", direction: "outbound" }],
+    });
+
+    const [resBefore, resAfter] = await Promise.all([
+      app.inject({ method: "POST", url: "/v1/social/context", headers: reqBefore.headers, payload: reqBefore.payload }),
+      app.inject({ method: "POST", url: "/v1/social/context", headers: reqAfter.headers, payload: reqAfter.payload }),
+    ]);
+
+    expect(resBefore.statusCode).toBe(200);
+    expect(resAfter.statusCode).toBe(200);
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+    expect(seenSql).toHaveLength(2);
+    for (const sql of seenSql) {
+      expect(sql).toMatch(/FOR UPDATE OF se/i);
+    }
+    const finalCtx = decryptSocialContext(storedCipher);
+    expect(finalCtx.before.map((l) => l.text)).toEqual(["before 1", "before 2", "before 3"]);
+    expect(finalCtx.after.map((l) => l.text)).toEqual(["after 1"]);
     await app.close();
   });
 

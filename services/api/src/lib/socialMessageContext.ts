@@ -3,7 +3,7 @@ import { z } from "zod";
 import { decryptSnippet, encryptSnippet } from "./snippetVault.js";
 
 /**
- * #1305 item 7 (ADR-0051): bounded 3-before + 3-after conversation context around a flagged
+ * #1305 item 7 (ADR-0053): bounded 3-before + 3-after conversation context around a flagged
  * social message, gated on an opaque, device-bound server receipt issued ONLY for accepted
  * concerning verdicts (Codex #1305 7254047937).
  *

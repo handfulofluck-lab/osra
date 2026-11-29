@@ -515,7 +515,7 @@ export async function socialRoutes(app: FastifyInstance) {
   });
 
   /**
-   * #1305 item 7 (ADR-0051, Codex 7254047937): attach bounded 3-before / 3-after encrypted
+   * #1305 item 7 (ADR-0053, Codex 7254047937): attach bounded 3-before / 3-after encrypted
    * conversation context ONLY with an opaque, device-bound `contextReceipt` issued by `/scan`
    * for an accepted concerning verdict. Updates the existing alert with counts-only metadata
    * (zero message text) and publishes a silent realtime refresh.
@@ -559,29 +559,57 @@ export async function socialRoutes(app: FastifyInstance) {
       return reply.code(428).send({ error: reason, childId });
     }
 
-    const event = await prisma.socialEvent.findUnique({
-      where: { id: eventId },
-      include: { child: { select: { familyId: true } } },
-    });
-    if (!event) return reply.code(404).send({ error: "social_event_not_found" });
-    if (event.childId !== childId) return reply.code(403).send({ error: "cross_child_forbidden" });
-    if (!isWithinPostContextWindow(event.createdAt)) {
-      return reply.code(409).send({ error: "context_window_closed" });
-    }
+    type LockedSocialEventRow = {
+      id: string;
+      childId: string;
+      contextCipher: string | null;
+      createdAt: Date | string;
+      familyId: string | null;
+    };
+    type TxOutcome =
+      | { status: 404; error: "social_event_not_found" }
+      | { status: 403; error: "cross_child_forbidden" }
+      | { status: 409; error: "context_window_closed" }
+      | { status: 200; eventId: string; childId: string; familyId: string | null; merged: { before: unknown[]; after: unknown[] } };
 
-    const existing = decryptSocialContext(event.contextCipher);
-    const merged = mergeSocialContext(existing, { before, after });
-    const contextCipher = encryptSocialContext(merged);
-    await prisma.socialEvent.update({
-      where: { id: event.id },
-      data: { contextCipher },
+    // Ahmed #1325 review finding #3: lock the SocialEvent row with FOR UPDATE inside one
+    // transaction so concurrent before-sweep and first after-line uploads serialize cleanly
+    // instead of losing one write to read-modify-write races.
+    const txOutcome: TxOutcome = await prisma.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<LockedSocialEventRow[]>`
+        SELECT se."id", se."childId", se."contextCipher", se."createdAt", c."familyId"
+        FROM "SocialEvent" se
+        LEFT JOIN "Child" c ON c."id" = se."childId"
+        WHERE se."id" = ${eventId}
+        FOR UPDATE OF se
+      `;
+      const event = Array.isArray(lockedRows) ? lockedRows[0] : undefined;
+      if (!event) return { status: 404, error: "social_event_not_found" };
+      if (event.childId !== childId) return { status: 403, error: "cross_child_forbidden" };
+      if (!isWithinPostContextWindow(event.createdAt)) {
+        return { status: 409, error: "context_window_closed" };
+      }
+
+      const existing = decryptSocialContext(event.contextCipher);
+      const merged = mergeSocialContext(existing, { before, after });
+      const contextCipher = encryptSocialContext(merged);
+      await tx.socialEvent.update({
+        where: { id: event.id },
+        data: { contextCipher },
+      });
+      return { status: 200, eventId: event.id, childId: event.childId, familyId: event.familyId, merged };
     });
+
+    if (txOutcome.status !== 200) {
+      return reply.code(txOutcome.status).send({ error: txOutcome.error });
+    }
+    const { merged, familyId } = txOutcome;
 
     // Update the existing linked Alert with counts-only metadata (NEVER message text) and notify
     // open Parent app views via realtime without firing another push notification.
     let alertUpdated = false;
     const candidateAlerts = await prisma.alert.findMany({
-      where: { childId: event.childId, category: { in: ["social_concern", "gaming_chat"] } },
+      where: { childId: txOutcome.childId, category: { in: ["social_concern", "gaming_chat"] } },
       orderBy: { createdAt: "desc" },
       take: 20,
     });
@@ -589,7 +617,7 @@ export async function socialRoutes(app: FastifyInstance) {
       const m = a.metadata && typeof a.metadata === "object" && !Array.isArray(a.metadata)
         ? (a.metadata as Record<string, unknown>)
         : null;
-      return m?.primarySocialEventId === event.id || m?.latestSourceEventId === event.id;
+      return m?.primarySocialEventId === txOutcome.eventId || m?.latestSourceEventId === txOutcome.eventId;
     });
     if (linked) {
       const existingMeta = linked.metadata && typeof linked.metadata === "object" && !Array.isArray(linked.metadata)
@@ -606,13 +634,12 @@ export async function socialRoutes(app: FastifyInstance) {
         data: { metadata: nextMeta as Prisma.InputJsonValue },
       });
       alertUpdated = true;
-      const familyId = event.child?.familyId;
       if (familyId) {
         await publishFamilyEvent(familyId, {
           type: "alert",
           payload: {
             id: updatedAlert?.id ?? linked.id,
-            childId: event.childId,
+            childId: txOutcome.childId,
             category: updatedAlert?.category ?? linked.category,
             severity: updatedAlert?.severity ?? linked.severity,
             title: updatedAlert?.title ?? linked.title,

@@ -1,4 +1,4 @@
-# ADR-0051: Bounded 3-Before / 3-After Conversation Context Around Flagged Messages
+# ADR-0053: Bounded 3-Before / 3-After Conversation Context Around Flagged Messages
 
 - **Status:** proposed
 - **Date:** 2026-11-29
@@ -29,7 +29,7 @@ Single-line concern alerts often miss conversational context — a joke, a quote
 
 4. **Receipt-verified upload, encrypted storage, and counts-only Alert update.**
    - `POST /v1/social/context` (`{ deviceId, receipt, before?, after? }`) enforces: per-device HMAC v2 auth, `SOCIAL_MESSAGE_CONTEXT_ENABLED=true`, timing-safe receipt HMAC verification, receipt expiry (`409`), strict device & child binding (`403`), active parental consent (`428`), and the 10-minute + 60 s post-context window (`409`).
-   - Up to 3 before + 3 after lines (each trimmed and capped at 240 chars, carrying `direction: "inbound" | "outbound"`) are merged idempotently and encrypted via `encryptSnippet` into nullable `SocialEvent.contextCipher` (`0050_social_event_context`) — zero plaintext in Postgres, Redis, or logs.
+   - Up to 3 before + 3 after lines (each trimmed and capped at 240 chars, carrying `direction: "inbound" | "outbound"`) are merged idempotently inside a single database transaction locking the `SocialEvent` row with `SELECT … FOR UPDATE OF se` (preventing concurrent before-sweep / first-after-line lost updates) and encrypted via `encryptSnippet` into nullable `SocialEvent.contextCipher` (`0051_social_event_context`) — zero plaintext in Postgres, Redis, or logs.
    - The existing linked `Alert` is updated in place with **counts-only** metadata (`contextBeforeCount`, `contextAfterCount`, `contextUpdatedAt` — never message text) and a silent realtime `alert` refresh is published to the family channel (no extra push notification).
    - `GET /v1/social/events` decrypts `SocialEvent.contextCipher` into `contextBefore` and `contextAfter` for authorized parents (`social` permission), rendered inside the Social concerns vault (`ConcernsSection` and `SnippetVaultModal`). `AlertDetailScreen` / `AlertDetailP15Body` keep OSRA's vault privacy boundary (no raw message text on alert detail).
 

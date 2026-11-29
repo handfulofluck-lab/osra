@@ -101,9 +101,9 @@ const FORBIDDEN = {
   // #1061: staging-only test switch. With it on, every flagged message pushes immediately instead of being
   // folded into the 10-minute window, which is how a parent is meant to be spared a push per message.
   SOCIAL_ALERT_PUSH_EVERY_MESSAGE: 'sends a push for every flagged message instead of the 10-minute window (#1061); staging test only',
-  // #1305 item 7 / ADR-0051: 3-before / 3-after conversation context around flagged messages stays off in
+  // #1305 item 7 / ADR-0053: 3-before / 3-after conversation context around flagged messages stays off in
   // production until legal clearance. Turning it on requires removing this line in its own reviewed change.
-  SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0051)',
+  SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0053)',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
