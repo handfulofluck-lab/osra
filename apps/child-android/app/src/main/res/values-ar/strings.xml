@@ -342,6 +342,7 @@
     <string name="lock_paused_internet_body">تظل التطبيقات التعليمية تعمل.</string>
     <string name="notification_paused_internet_body">تظل التطبيقات التي لا تحتاج إلى إنترنت تعمل أثناء إيقاف الإنترنت مؤقتًا.</string>
     <string name="lock_always_allowed_heading">المسموح به دائمًا</string>
+    <string name="lock_emergency_call">مكالمة طوارئ</string>
 
     <string name="qr_permission_denied">رُفض إذن الكاميرا، لذلك لا يمكن تشغيل ماسح رمز QR. أدخل عنوان الخادم ورمز الإقران أدناه، أو اسمح بالكاميرا من الإعدادات وامسح مرة أخرى.</string>
     <string name="qr_preview_description">معاينة الكاميرا</string>
@@ -382,6 +383,7 @@
     <string name="notification_content_filter_active">تصفية المواقع تعمل</string>
     <string name="miui_popup_confirm_hint">لا يُبلغ هذا الهاتف عمّا إذا كانت النوافذ المنبثقة في الخلفية مفعّلة. لذا يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم التأكيد أدناه.</string>
     <string name="miui_popup_confirm_button">تم تفعيل النوافذ المنبثقة في الخلفية</string>
+    <string name="miui_autostart_confirm_button">تم تفعيل التشغيل التلقائي واختيار «بدون قيود»</string>
 
     <!-- C-02 Time's up / blocked (#1179; Arabic Bureau staged core copy 7191839045 + 7204732398). -->
     <string name="c02_paused_title">%1$s متوقف مؤقتًا</string>

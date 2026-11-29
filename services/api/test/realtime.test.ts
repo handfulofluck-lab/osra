@@ -276,6 +276,98 @@ describe("realtime gateway — `ready` frame contract (TR-05)", () => {
     guardian.ws.close();
     coparent.ws.close();
   });
+
+  // osra-security#99 (#1316): `sos_reminder` and `sos_dismissed` belong to the `alerts` permission class
+  // (never delivered to a guardian lacking `alerts`, and `sos_reminder` also strips location metadata as
+  // defense-in-depth for a guardian lacking `location`).
+  // Mutant: delete `sos_reminder` or `sos_dismissed` from `EVENT_PERMISSION` in `realtime/gateway.ts`
+  // -> `guardianNoAlerts` receives the SOS frame(s) and fails the assertion below.
+  it("gates sos_reminder and sos_dismissed across guardian-no-alerts, guardian-alerts-only, and owner sockets", async () => {
+    prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
+      if (where.id === "guardian-no-alerts") return { role: "guardian", permissions: ["location"], familyId: "fam-1" };
+      if (where.id === "guardian-alerts-only") return { role: "guardian", permissions: ["alerts"], familyId: "fam-1" };
+      return { role: "owner", permissions: [], familyId: "fam-1" };
+    });
+
+    const guardianNoAlerts = await subscribe("guardian-no-alerts");
+    const guardianAlertsOnly = await subscribe("guardian-alerts-only");
+    const owner = await subscribe("owner-sos-1");
+
+    const pmessage = subscriberPmessageHandler();
+    // 1. Minimal typed reminder (plus a defense-in-depth frame carrying location metadata) and dismissal.
+    pmessage(
+      "family:*:events",
+      "family:fam-1:events",
+      JSON.stringify({
+        type: "sos_reminder",
+        payload: {
+          alertId: "sos-1",
+          childId: "child-1",
+          seq: 2,
+          sosDeliveryId: "22222222-2222-4222-8222-222222222222",
+        },
+      }),
+    );
+    pmessage(
+      "family:*:events",
+      "family:fam-1:events",
+      JSON.stringify({
+        type: "sos_reminder",
+        payload: {
+          alertId: "sos-1",
+          childId: "child-1",
+          seq: 3,
+          sosDeliveryId: "33333333-3333-4333-8333-333333333333",
+          metadata: { deviceId: "dev-1", lat: 25.2769, lng: 55.29624, accuracyM: 10 },
+        },
+      }),
+    );
+    pmessage(
+      "family:*:events",
+      "family:fam-1:events",
+      JSON.stringify({ type: "sos_dismissed", payload: { alertId: "sos-1" } }),
+    );
+    // Sentinel `location` frame proves `guardianNoAlerts` is live and only SOS frames were withheld.
+    pmessage("family:*:events", "family:fam-1:events", JSON.stringify({ type: "location", payload: { lat: 1 } }));
+
+    await guardianNoAlerts.waitFor(() => guardianNoAlerts.frames.length >= 2);
+    await guardianAlertsOnly.waitFor(() => guardianAlertsOnly.frames.length >= 4);
+    await owner.waitFor(() => owner.frames.length >= 5);
+
+    expect(guardianNoAlerts.frames.map((f) => f.type)).toEqual(["ready", "location"]);
+    // `guardianAlertsOnly` receives both `sos_reminder` frames and `sos_dismissed` (the location-bearing
+    // defense-in-depth frame runs an extra async `location` check so it may settle after `sos_dismissed`).
+    expect(guardianAlertsOnly.frames[0].type).toBe("ready");
+    expect(guardianAlertsOnly.frames.slice(1).map((f) => f.type).sort()).toEqual([
+      "sos_dismissed",
+      "sos_reminder",
+      "sos_reminder",
+    ]);
+    // Defense-in-depth: even if a reminder carried metadata coordinates, the gateway strips them for alerts-only guardians.
+    const locBearingReminder = guardianAlertsOnly.frames.find(
+      (f) => f.type === "sos_reminder" && (f.payload as { seq?: number })?.seq === 3,
+    )?.payload as { metadata?: Record<string, unknown> } | undefined;
+    expect(locBearingReminder?.metadata).toEqual({ deviceId: "dev-1" });
+
+    // Owner receives minimal reminder identifiers and dismissal untouched.
+    expect(owner.frames.map((f) => f.type)).toEqual([
+      "ready",
+      "sos_reminder",
+      "sos_reminder",
+      "sos_dismissed",
+      "location",
+    ]);
+    expect(owner.frames[1].payload).toEqual({
+      alertId: "sos-1",
+      childId: "child-1",
+      seq: 2,
+      sosDeliveryId: "22222222-2222-4222-8222-222222222222",
+    });
+
+    guardianNoAlerts.ws.close();
+    guardianAlertsOnly.ws.close();
+    owner.ws.close();
+  });
   // #402 ruling: a guardian socket is checked on every gated frame, and the check fails closed.
   const settle = () => new Promise((r) => setTimeout(r, 50));
 

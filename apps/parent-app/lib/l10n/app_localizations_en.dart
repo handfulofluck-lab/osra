@@ -987,6 +987,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noAlertsYet => 'No alerts yet';
 
   @override
+  String get alertsMarkAllRead => 'Mark all as read';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return 'Mark all as read for $name';
+  }
+
+  @override
+  String get alertsDismissAll => 'Dismiss all';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return 'Dismiss all for $name';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts marked as read',
+      one: '1 alert marked as read',
+      zero: 'No alerts marked as read',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts dismissed',
+      one: '1 alert dismissed',
+      zero: 'No alerts dismissed',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get loadMore => 'Load more';
 
   @override
@@ -3604,6 +3644,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get socialCommentsAndChats => 'Comments and chats';
 
   @override
+  String socialSearchedRow(String query) {
+    return 'Searched: “$query”';
+  }
+
+  @override
   String get socialNewAppsBanner =>
       'You can now choose YouTube, Telegram, Reddit and Messenger too.';
 
@@ -4203,6 +4248,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeNotYetOnIphone => 'Not yet available on iPhone';
 
   @override
+  String get homeIosExtraTimeNotYet =>
+      'Extra time isn\'t available on iPhone yet.';
+
+  @override
+  String get homeIosAutoLiftNote =>
+      'On iPhone, Lock and Pause end by themselves after 24 hours. Lock again if you need longer.';
+
+  @override
   String get homeKeepBlocked => 'Keep blocked';
 
   @override
@@ -4326,5 +4379,123 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String locationP13RadiusMeters(String meters) {
     return '$meters m radius';
+  }
+
+  @override
+  String hoursMinutesShort(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'Today\'s limits';
+
+  @override
+  String get insightsDailyBudgetLabel => 'Daily budget';
+
+  @override
+  String get insightsNoDailyLimit => 'No daily limit';
+
+  @override
+  String insightsBonusIncluded(String minutes) {
+    return '+$minutes bonus';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$used of $limit';
+  }
+
+  @override
+  String insightsRingOverLimit(String minutes) {
+    return 'Over by $minutes';
+  }
+
+  @override
+  String insightsRingLeft(String minutes) {
+    return '$minutes left';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'Time by category';
+
+  @override
+  String get insightsAllCategories => 'All';
+
+  @override
+  String get insightsCategorySocial => 'Social';
+
+  @override
+  String get insightsCategoryVideo => 'Video & audio';
+
+  @override
+  String get insightsCategoryGames => 'Games';
+
+  @override
+  String get insightsCategoryBrowsing => 'Browsing';
+
+  @override
+  String get insightsCategoryLearning => 'Learning';
+
+  @override
+  String get insightsCategoryCommunication => 'Messaging';
+
+  @override
+  String get insightsCategoryOther => 'Other';
+
+  @override
+  String get insightsAppsTitle => 'Apps';
+
+  @override
+  String get insightsSortTime => 'By time';
+
+  @override
+  String get insightsSortCategory => 'By category';
+
+  @override
+  String get insightsTrendTitle => 'Daily trend';
+
+  @override
+  String get insightsTrendLimitLine => 'Daily limit';
+
+  @override
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'Highest $peak · Average $avg a day';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'Activity timeline';
+
+  @override
+  String get insightsTimelineEmpty => 'No recent activity in this period';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'Show less';
+
+  @override
+  String get insightsTimelineBlockedSite => 'Blocked site';
+
+  @override
+  String get insightsTimelineVisitedSite => 'Visited site';
+
+  @override
+  String get insightsTimelineSocialConcern => 'Message to check';
+
+  @override
+  String get insightsTimelineCall => 'Phone call';
+
+  @override
+  String get insightsTimelineSms => 'Text message';
+
+  @override
+  String get insightsTimelineLocked => 'Device locked';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
   }
 }

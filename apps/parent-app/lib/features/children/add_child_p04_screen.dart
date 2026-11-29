@@ -10,7 +10,6 @@ import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
-import 'consent_step.dart';
 
 const kChildAgeMin = 1;
 const kChildAgeMax = 17;
@@ -63,7 +62,9 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
   final _ageFocus = FocusNode();
   final _consentFocus = FocusNode();
   final _consentTileKey = GlobalKey();
-  String _method = kConsentMethods.first;
+  /// F2 (#1305): the add-child flow attests by guardian checkbox only; the server accepts
+  /// `checkbox_attestation` alongside the verification methods the re-grant dialog still offers.
+  static const String _method = 'checkbox_attestation';
   bool _affirmed = false;
   bool _busy = false;
   String? _nameError;
@@ -226,11 +227,8 @@ class _AddChildP04FormState extends ConsumerState<AddChildP04Form> {
           ),
         ),
         const SizedBox(height: AppSpace.xl),
-        ConsentStep(
-          method: _method,
-          onMethodChanged: (method) => setState(() => _method = method),
-        ),
-        const SizedBox(height: AppSpace.md),
+        // F2 (#1305): guardian checkbox only — the method picker belongs to the re-grant dialog, not to
+        // adding a child, where the attestation is the checkbox itself.
         CheckboxListTile(
           key: _consentTileKey,
           focusNode: _consentFocus,

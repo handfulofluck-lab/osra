@@ -297,6 +297,12 @@
   "statusPending": "قيد الانتظار — في انتظار الجهاز",
   "alertsTitle": "التنبيهات",
   "noAlertsYet": "لا توجد تنبيهات بعد",
+  "alertsMarkAllRead": "تعليم الكل كمقروء",
+  "alertsMarkAllReadFor": "تعليم كل تنبيهات {name} كمقروءة",
+  "alertsDismissAll": "تجاهل الكل",
+  "alertsDismissAllFor": "تجاهل كل تنبيهات {name}",
+  "alertsMarkedRead": "{count, plural, =0{لم يُعلَّم أي تنبيه كمقروء} one{تم تعليم تنبيه واحد كمقروء} two{تم تعليم تنبيهين كمقروءين} few{تم تعليم {count} تنبيهات كمقروءة} many{تم تعليم {count} تنبيهًا كمقروءة} other{تم تعليم {count} تنبيه كمقروءة}}",
+  "alertsDismissed": "{count, plural, =0{لم يُتَجاهَل أي تنبيه} one{تم تجاهل تنبيه واحد} two{تم تجاهل تنبيهين} few{تم تجاهل {count} تنبيهات} many{تم تجاهل {count} تنبيهًا} other{تم تجاهل {count} تنبيه}}",
   "loadMore": "تحميل المزيد",
   "acknowledgeFailed": "تعذّر تأكيد استلام التنبيه. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "categoryLabel": "الفئة: {category}",
@@ -1186,6 +1192,7 @@
   "socialChecking": "الفحص مفعّل",
   "socialOff": "الفحص متوقف",
   "socialCommentsAndChats": "التعليقات والمحادثات",
+  "socialSearchedRow": "بحث عن: «{query}»",
   "socialNewAppsBanner": "يمكنك الآن أيضًا اختيار YouTube وTelegram وReddit وMessenger.",
   "socialPrivacyLine": "لا ينبّهك تطبيق أسرة للأطفال إلا إلى الرسائل التي تستدعي المراجعة، ولا يعرض لك كل المحادثات أبدًا.",
   "selectAll": "تحديد الكل",
@@ -1512,6 +1519,8 @@
   "homeUnlockAllDevices": "إلغاء القفل",
   "homeNotYetAvailable": "غير متاح بعد",
   "homeNotYetOnIphone": "غير متاح بعد على آيفون",
+  "homeIosExtraTimeNotYet": "الوقت الإضافي غير متاح بعد على آيفون.",
+  "homeIosAutoLiftNote": "على هاتف آيفون، ينتهي القفل وإيقاف الإنترنت تلقائيًا بعد أربع وعشرين ساعة. أعِد تفعيلهما إذا احتجت إلى مدة أطول.",
   "homeKeepBlocked": "إبقاء الحظر",
   "homeNotToday": "ليس اليوم",
   "homeTimeRequestTitle": "{minutes, plural, =1{طلب من {child}: دقيقة إضافية من وقت الشاشة} =2{طلب من {child}: دقيقتان إضافيتان من وقت الشاشة} few{طلب من {child}: {minutes} دقائق إضافية من وقت الشاشة} many{طلب من {child}: {minutes} دقيقة إضافية من وقت الشاشة} other{طلب من {child}: {minutes} دقيقة إضافية من وقت الشاشة}}",
@@ -1578,6 +1587,105 @@
     "placeholders": {
       "meters": {
         "type": "String"
+      }
+    }
+  },
+  "hoursMinutesShort": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}} و{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsLimitRingsTitle": "حدود اليوم",
+  "insightsDailyBudgetLabel": "الحد اليومي",
+  "insightsNoDailyLimit": "بلا حد يومي",
+  "insightsBonusIncluded": "يشمل وقتًا إضافيًا: {minutes}",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} · الحد {limit}",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingOverLimit": "تجاوز الحد: {minutes}",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingLeft": "المتبقي: {minutes}",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "الوقت حسب الفئة",
+  "insightsAllCategories": "الكل",
+  "insightsCategorySocial": "التواصل الاجتماعي",
+  "insightsCategoryVideo": "الفيديو والصوت",
+  "insightsCategoryGames": "الألعاب",
+  "insightsCategoryBrowsing": "التصفّح",
+  "insightsCategoryLearning": "التعلّم",
+  "insightsCategoryCommunication": "المراسلة",
+  "insightsCategoryOther": "أخرى",
+  "insightsAppsTitle": "التطبيقات",
+  "insightsSortTime": "حسب الوقت",
+  "insightsSortCategory": "حسب الفئة",
+  "insightsTrendTitle": "الاتجاه اليومي",
+  "insightsTrendLimitLine": "الحد اليومي",
+  "insightsTrendPeakAndAvg": "الأعلى {peak} · المتوسط {avg} يوميًا",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTimelineTitle": "الخط الزمني للنشاط",
+  "insightsTimelineEmpty": "لا يوجد نشاط حديث في هذه الفترة",
+  "insightsTimelineShowAll": "عرض الكل ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "عرض أقل",
+  "insightsTimelineBlockedSite": "موقع محظور",
+  "insightsTimelineVisitedSite": "موقع تمت زيارته",
+  "insightsTimelineSocialConcern": "رسالة تستدعي المراجعة",
+  "insightsTimelineCall": "مكالمة هاتفية",
+  "insightsTimelineSms": "رسالة نصية",
+  "insightsTimelineLocked": "الجهاز مقفل",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
       }
     }
   }
