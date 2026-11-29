@@ -178,6 +178,7 @@ describe("auth routes", () => {
     redis.smembers.mockImplementation(async () => []);
     redis.expire.mockImplementation(async () => 1);
     prismaMock.emailVerificationToken.findMany.mockResolvedValue([]);
+    prismaMock.emailVerificationToken.create.mockResolvedValue({ id: "verification-1" });
   });
 
   afterEach(() => {
@@ -232,7 +233,7 @@ describe("auth routes", () => {
       .mockResolvedValueOnce({ id: "parent-1", email: registerBody.email });
     prismaMock.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
       "Unique constraint failed on Parent.email",
-      { code: "P2002", clientVersion: "5.22.0" },
+      { code: "P2002", clientVersion: "5.22.0", meta: { target: ["email"] } },
     ));
 
     const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
@@ -241,6 +242,24 @@ describe("auth routes", () => {
     expect(prismaMock.emailVerificationToken.create).not.toHaveBeenCalled();
     expect(capture.sent).toHaveLength(1);
     expect(capture.sent[0].text).toContain("already has an OSRA account");
+    await app.close();
+  });
+
+  it("a non-email P2002 is rethrown instead of reporting a rolled-back account as accepted", async () => {
+    // Mutant: handle every P2002 as Parent.email; a consent/id unique failure incorrectly returns 202.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    prismaMock.parent.findUnique.mockResolvedValue(null);
+    prismaMock.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
+      "Unique constraint failed on ParentConsentEvent.id",
+      { code: "P2002", clientVersion: "5.22.0", meta: { target: ["id"] } },
+    ));
+
+    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: "invalid_input" });
+    expect(prismaMock.parent.findUnique).toHaveBeenCalledTimes(1);
+    expect(prismaMock.emailVerificationToken.create).not.toHaveBeenCalled();
+    expect(capture.sent).toHaveLength(0);
     await app.close();
   });
 
@@ -259,7 +278,7 @@ describe("auth routes", () => {
     });
     prismaMock.emailVerificationToken.create.mockImplementationOnce(async () => {
       events.push("issue");
-      return {};
+      return { id: "verification-1" };
     });
     const send = vi.spyOn(capture, "send").mockImplementationOnce(async (message) => {
       events.push("send");
@@ -290,7 +309,7 @@ describe("auth routes", () => {
     expect(registered.statusCode).toBe(202);
     expect(registered.body).toBe('{"accepted":true,"verificationRequired":true}');
     expect(prismaMock.emailVerificationToken.deleteMany).toHaveBeenCalledWith({
-      where: { parentId: "parent-1", usedAt: null },
+      where: { id: "verification-1", parentId: "parent-1", usedAt: null },
     });
 
     prismaMock.parent.findUnique.mockResolvedValue({
