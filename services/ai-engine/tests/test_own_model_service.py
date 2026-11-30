@@ -489,3 +489,141 @@ def test_live_v9b_checkpoint_cpu_smoke():
     assert set(probs) == set(svc.LABELS)
     assert all(0.0 <= v <= 1.0 and math.isfinite(v) for v in probs.values())
     assert flagged == ()
+
+
+def test_v11_swap_prep_config_matches_pinned_sha_routing_and_1137_alarm_levels():
+    # Mutant M8: mutating default serving-v9-v9b.json, drifting #1137 alarm levels, or dropping
+    # French hybrid second-look metadata breaks this test.
+    default_cfg = svc.load_serving_config()
+    assert default_cfg.sha256 == svc.SERVING_CONFIG_SHA256
+    assert default_cfg.hybrid_second_look_langs == frozenset()
+    assert default_cfg.active_tags == ("v9", "v9b")
+
+    cfg = svc.load_serving_config(svc.SWAP_PREP_V11_CONFIG_PATH, expected_sha256=svc.SWAP_PREP_V11_CONFIG_SHA256)
+    assert cfg.sha256 == svc.SWAP_PREP_V11_CONFIG_SHA256
+    assert cfg.model_by_lang == {
+        "en": "v11b",
+        "ar": "v11b",
+        "fr": "v9b",
+        "id": "v11",
+        "ms": "v11",
+        "tr": "v9",
+        "ur": "v11b",
+    }
+    assert cfg.active_tags == ("v11", "v11b", "v9", "v9b")
+    assert cfg.hybrid_second_look_langs == frozenset({"fr"})
+    # Live #1137 per-language alarm cut-offs (not the 23 Nov over-high 0.98/0.995 cut-offs).
+    assert cfg.thresholds["en"]["cyberbullying"] == 0.7
+    assert cfg.thresholds["en"]["grooming"] == 0.7
+    assert cfg.thresholds["en"]["hate_speech"] == 0.65
+    assert cfg.thresholds["ar"]["hate_speech"] == 0.93
+    assert cfg.thresholds["ar"]["violence"] == 0.87
+    assert cfg.thresholds["id"]["cyberbullying"] == 0.5
+    assert cfg.thresholds["id"]["hate_speech"] == 0.5
+    assert cfg.thresholds["ms"]["hate_speech"] == 0.6
+    assert cfg.thresholds["tr"]["grooming"] == 0.6
+    assert cfg.thresholds["tr"]["violence"] == 0.65
+    assert cfg.thresholds["ur"]["hate_speech"] == 0.9
+    assert all(val == 0.5 for val in cfg.thresholds["fr"].values())
+
+
+def test_v11_swap_prep_routes_each_language_and_supports_en_v11_toggle(armed_env, monkeypatch, tmp_path):
+    # Mutant M9: ignoring OSRA_OWN_MODEL_SERVING_CONFIG or misrouting any language breaks this test.
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", "serving-v11-swap-prep.json")
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", svc.SWAP_PREP_V11_CONFIG_SHA256)
+
+    calls: list[tuple[str, str]] = []
+    stub_models = {
+        tag: svc.LoadedModel(
+            tag=tag,
+            model_name=f"osra-own-{tag}",
+            model_sha256=(chr(ord("a") + idx)) * 64,
+            scorer=(lambda t, _tag=tag: (calls.append((_tag, t)) or _zero_probs())),
+        )
+        for idx, tag in enumerate(("v9", "v9b", "v11", "v11b"))
+    }
+    reg = svc.OwnModelRegistry(models=stub_models)
+    monkeypatch.setattr(svc, "_registry", reg)
+    client = TestClient(app)
+
+    health = client.get("/health/own-model")
+    assert health.status_code == 200
+    assert health.json()["thresholds_sha256"] == svc.SWAP_PREP_V11_CONFIG_SHA256
+    assert health.json()["hybrid_second_look_langs"] == ["fr"]
+
+    expected_routes = [
+        ("en", "osra-own-v11b", "v11b"),
+        ("ar", "osra-own-v11b", "v11b"),
+        ("ur", "osra-own-v11b", "v11b"),
+        ("id", "osra-own-v11", "v11"),
+        ("ms", "osra-own-v11", "v11"),
+        ("tr", "osra-own-v9", "v9"),
+        ("fr", "osra-own-v9b", "v9b"),
+    ]
+    for lang, expected_model, expected_tag in expected_routes:
+        calls.clear()
+        res = client.post(PATH, json=_payload("synthetic check", lang=lang))
+        assert res.status_code == 200
+        body = res.json()
+        assert body["lang"] == lang
+        assert body["model"] == expected_model
+        assert body["thresholds_sha256"] == svc.SWAP_PREP_V11_CONFIG_SHA256
+        assert calls == [(expected_tag, "synthetic check")]
+
+    # Verify #1137 en cyberbullying cut-off (0.70): 0.69 safe, 0.71 warning.
+    stub_models["v11b"] = svc.LoadedModel(
+        tag="v11b", model_name="osra-own-v11b", model_sha256="d" * 64,
+        scorer=lambda _: _zero_probs(cyberbullying=0.69),
+    )
+    monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(models=stub_models))
+    assert client.post(PATH, json=_payload("borderline", lang="en")).json()["flagged"] is False
+    stub_models["v11b"] = svc.LoadedModel(
+        tag="v11b", model_name="osra-own-v11b", model_sha256="d" * 64,
+        scorer=lambda _: _zero_probs(cyberbullying=0.71),
+    )
+    monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(models=stub_models))
+    en_flag = client.post(PATH, json=_payload("bullying", lang="en")).json()
+    assert en_flag["flagged"] is True and en_flag["flagged_categories"] == ["cyberbullying"]
+
+    # Verify 1-line switch of `en` from `v11b` to `v11`.
+    raw_cfg = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
+    raw_cfg["model_by_lang"]["en"] = "v11"
+    en_v11_path = tmp_path / "serving-v11-en-v11.json"
+    en_v11_bytes = (json.dumps(raw_cfg, indent=1) + "\n").encode("utf-8")
+    en_v11_path.write_bytes(en_v11_bytes)
+    en_v11_sha = hashlib.sha256(en_v11_bytes).hexdigest()
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", str(en_v11_path))
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", en_v11_sha)
+    monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(models=stub_models))
+    res_en_v11 = client.post(PATH, json=_payload("english check", lang="en"))
+    assert res_en_v11.status_code == 200
+    assert res_en_v11.json()["model"] == "osra-own-v11"
+
+
+def test_serving_config_rejects_unpinned_custom_config_and_invalid_tags_or_hybrid(monkeypatch, tmp_path):
+    # Mutant M10: accepting unpinned custom config, unknown tags (v10/v12), or invalid hybrid langs breaks this.
+    base = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
+
+    # Empty SHA override with custom config must fail closed.
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", str(svc.SWAP_PREP_V11_CONFIG_PATH))
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", "")
+    with pytest.raises(svc.AdapterUnavailable, match="OSRA_OWN_MODEL_SERVING_CONFIG_SHA256 is required"):
+        svc.OwnModelRegistry().get_config()
+
+    # Unknown model tag must fail closed.
+    bad_tag = {**base, "model_by_lang": {**base["model_by_lang"], "en": "v10"}}
+    bad_tag_path = tmp_path / "bad-tag.json"
+    bad_tag_bytes = json.dumps(bad_tag).encode("utf-8")
+    bad_tag_path.write_bytes(bad_tag_bytes)
+    with pytest.raises(svc.AdapterUnavailable, match="unsupported model tag"):
+        svc.load_serving_config(bad_tag_path, expected_sha256=hashlib.sha256(bad_tag_bytes).hexdigest())
+
+    # Invalid / duplicate / unknown hybrid_second_look_langs must fail closed.
+    for bad_hybrid in (["de"], ["fr", "fr"], "fr", [123]):
+        bad_cfg = {**base, "hybrid_second_look_langs": bad_hybrid}
+        p = tmp_path / "bad-hybrid.json"
+        b = json.dumps(bad_cfg).encode("utf-8")
+        p.write_bytes(b)
+        with pytest.raises(svc.AdapterUnavailable, match="hybrid_second_look_langs"):
+            svc.load_serving_config(p, expected_sha256=hashlib.sha256(b).hexdigest())

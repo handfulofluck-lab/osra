@@ -21,7 +21,14 @@ APPROVED_PROMPT_SHA256 = "813e670c456b1e1dd9863be0ca186b82f18bfea8049f231c9731d2
 _CPU_SCOPE_KEY = "osra.in_process_cpu"
 _CPU_SCOPE_MARKER = object()
 PRIVATE_RUNTIME = re.compile(r"https://vpce-[a-f0-9]+(?:-[a-z0-9]+)?\.runtime\.sagemaker\.eu-central-1\.vpce\.amazonaws\.com")
-ENDPOINTS = {"v9": "osra-staging-own-v9", "v9b": "osra-staging-own-v9b"}
+SAGEMAKER_VERSIONS = ("v9", "v9b")
+ENDPOINTS = {
+    "v9": "osra-staging-own-v9",
+    "v9b": "osra-staging-own-v9b",
+    "v11": "osra-staging-own-v11",
+    "v11b": "osra-staging-own-v11b",
+}
+MODEL_NAMES_TO_TAG = {f"osra-own-{tag}": tag for tag in ENDPOINTS}
 LANGUAGES = {"v9": {"en", "id", "ms", "tr", "ur"}, "v9b": {"ar", "fr"}}
 # These are the native checkpoint labels pinned by #997. No Bedrock vocabulary or cutoff applies.
 LABELS = ("cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech")
@@ -65,9 +72,11 @@ def _client():
     )
 
 
-def _pins():
+def _pins(versions=SAGEMAKER_VERSIONS):
     pins = {}
-    for version in ENDPOINTS:
+    for version in versions:
+        if version not in ENDPOINTS:
+            raise ValueError("Unsupported checkpoint version")
         prefix = f"OSRA_STAGING_QA_{version.upper()}_"
         model = os.environ.get(prefix + "MODEL_SHA256", "")
         thresholds = os.environ.get(prefix + "THRESHOLDS_SHA256", "")
@@ -116,12 +125,12 @@ def _invoke(version, text, trace, language, expires, deadline):
     return result
 
 
-def _validated(reply, version, pins, expected_language=None):
+def _validated(reply, version, pins, expected_language=None, allowed_languages=LANGUAGES):
     fields = {"trace_id", "model", "language", "model_sha256", "thresholds_sha256", "probs", "flagged_categories", "verdict"}
     if set(reply) != fields or reply["model"] != version or (reply["model_sha256"], reply["thresholds_sha256"]) != pins[version]:
         raise ValueError("Unverified checkpoint")
     language = reply["language"]
-    if language not in LANGUAGES[version] | {"uncertain"} or (expected_language is not None and language != expected_language):
+    if language not in allowed_languages[version] | {"uncertain"} or (expected_language is not None and language != expected_language):
         raise ValueError("Unexpected checkpoint language")
     probs, flagged = reply["probs"], reply["flagged_categories"]
     if not isinstance(probs, dict) or set(probs) != set(LABELS) or not all(
@@ -137,9 +146,19 @@ def _validated(reply, version, pins, expected_language=None):
 
 async def score_cpu(text, trace, expires, deadline, expected_region):
     """Call the staging CPU route in this process, without network or provider fallback."""
-    from own_model_service import own_model_app
+    import own_model_service
 
-    pins = _pins()
+    own_model_app = own_model_service.own_model_app
+    get_registry = getattr(own_model_service, "get_registry", None)
+    if get_registry is not None:
+        cfg = get_registry().get_config()
+        active_versions = cfg.active_tags
+        allowed_languages = {tag: set(cfg.languages_for_tag(tag)) for tag in active_versions}
+    else:
+        active_versions = SAGEMAKER_VERSIONS
+        allowed_languages = LANGUAGES
+
+    pins = _pins(active_versions)
     if datetime.now(timezone.utc) >= expires or monotonic() >= deadline:
         raise TimeoutError
 
@@ -157,8 +176,8 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
     reply = json.loads(response.content, object_pairs_hook=_unique)
     if reply["trace_id"] != trace or reply["region"] != expected_region:
         raise ValueError("Unmatched CPU receipt")
-    version = {"osra-own-v9": "v9", "osra-own-v9b": "v9b"}[reply["model"]]
-    if reply["lang"] not in LANGUAGES[version]:
+    version = MODEL_NAMES_TO_TAG[reply["model"]]
+    if version not in allowed_languages or reply["lang"] not in allowed_languages[version]:
         raise ValueError("Unexpected CPU checkpoint language")
     scores = reply["categories"]
     if set(scores) != {*LABELS, "safe"} or type(reply["flagged"]) is not bool:
@@ -168,7 +187,7 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
               "model_sha256": reply["model_sha256"], "thresholds_sha256": reply["thresholds_sha256"],
               "probs": {label: scores[label] for label in LABELS}, "flagged_categories": reply["flagged_categories"],
               "verdict": "flagged" if reply["flagged"] else "safe"}
-    return _validated(native, version, pins)
+    return _validated(native, version, pins, allowed_languages=allowed_languages)
 
 
 def score_own(text, trace, expires, deadline):

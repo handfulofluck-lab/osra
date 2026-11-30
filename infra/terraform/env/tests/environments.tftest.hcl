@@ -614,6 +614,160 @@ run "armed_own_window_with_partial_pins_fails_plan" {
   expect_failures = [aws_ecs_task_definition.staging_qa_analyzer]
 }
 
+run "armed_v11_swap_prep_renders_four_checkpoint_pins_and_config_override" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256             = sha256("archive-nine")
+      v9b_sha256            = sha256("archive-nine-b")
+      v11_sha256            = sha256("archive-eleven")
+      v11b_sha256           = sha256("archive-eleven-b")
+      allow_read            = true
+      v9_model_sha256       = sha256("weights-nine")
+      v9b_model_sha256      = sha256("weights-nine-b")
+      v11_model_sha256      = sha256("weights-eleven")
+      v11b_model_sha256     = sha256("weights-eleven-b")
+      thresholds_sha256     = sha256("swap-prep-config")
+      serving_config_path   = "serving-v11-swap-prep.json"
+      serving_config_sha256 = sha256("swap-prep-config")
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "both"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: dropping any v11/v11b archive/receipt pin or serving config override breaks this check.
+  assert {
+    condition = alltrue([
+      for pair in [
+        ["OSRA_OWN_MODEL_SERVING_CONFIG", "serving-v11-swap-prep.json"],
+        ["OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", sha256("swap-prep-config")],
+        ["OSRA_OWN_MODEL_V11_S3_KEY", "own-model/v11.tar.gz"],
+        ["OSRA_OWN_MODEL_V11B_S3_KEY", "own-model/v11b.tar.gz"],
+        ["OSRA_OWN_MODEL_V11_ARCHIVE_SHA256", sha256("archive-eleven")],
+        ["OSRA_OWN_MODEL_V11B_ARCHIVE_SHA256", sha256("archive-eleven-b")],
+        ["OSRA_STAGING_QA_V11_MODEL_SHA256", sha256("weights-eleven")],
+        ["OSRA_STAGING_QA_V11B_MODEL_SHA256", sha256("weights-eleven-b")],
+        ["OSRA_STAGING_QA_V11_THRESHOLDS_SHA256", sha256("swap-prep-config")],
+        ["OSRA_STAGING_QA_V11B_THRESHOLDS_SHA256", sha256("swap-prep-config")],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pair[0]]) == pair[1]
+    ])
+    error_message = "Armed v11/v11b swap-prep window must render all four checkpoint pins and pinned serving config on the analyzer."
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource) == toset([
+      for tag in ["v9", "v9b", "v11", "v11b"] : "${local.staging_model_bucket_arn}/own-model/${tag}.tar.gz"
+    ])
+    error_message = "Analyzer IAM read policy must scope strictly to the four configured checkpoint tarballs."
+  }
+
+  assert {
+    condition     = length([for item in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : item if startswith(item.name, "OSRA_OWN_MODEL_") || startswith(item.name, "OSRA_STAGING_QA_V11")]) == 0
+    error_message = "Swap-prep serving config and v11 pins belong to the analyzer only, never the API task."
+  }
+}
+
+run "v11_swap_prep_rejects_unpinned_serving_config" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256           = sha256("archive-nine")
+      v9b_sha256          = sha256("archive-nine-b")
+      serving_config_path = "serving-v11-swap-prep.json"
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "armed_v11_swap_prep_with_missing_v11_weights_pin_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      v11_sha256        = sha256("archive-eleven")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      thresholds_sha256 = sha256("swap-prep-config")
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  expect_failures = [aws_ecs_task_definition.staging_qa_analyzer]
+}
+
 run "disarmed_qa_analyzer_has_no_model_or_api_access" {
   command = plan
 
