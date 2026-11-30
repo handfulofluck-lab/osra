@@ -5,7 +5,15 @@
 #   ./infra/terraform/loadtest.sh up   -auto-approve        # base + env, migrate, start the API (prints the URL)
 #   ./infra/terraform/loadtest.sh seed 10000                # synthetic families (idempotent; can be re-run)
 #   ./infra/terraform/loadtest.sh run  steady 10000 3 <ref> # SCENARIO FAMILIES GENERATORS [git ref of the k6 scripts]
-#   ./infra/terraform/loadtest.sh down -auto-approve        # env, then the load-test base: nothing is left
+#   ./infra/terraform/loadtest.sh start "<plan>" [<ref>]    # the whole plan, run INSIDE AWS by the runner task
+#   ./infra/terraform/loadtest.sh status [RUN_ID]           # the runner's progress log, from the results bucket
+#   ./infra/terraform/loadtest.sh results [DIR]             # copy the results bucket to DIR (down does this too)
+#   ./infra/terraform/loadtest.sh down -auto-approve        # results copied out, env, then the load-test base: nothing is left
+#
+# `start` needs loadtest_deadline_utc in env/loadtest.tfvars: at that time the deadline guard scales the API to zero
+# and stops the database, whether or not anyone is connected (env/loadtest_runner.tf). Plan steps:
+# loadtest/runner/run-plan.sh. Example (day 2 rerun):
+#   start "indexes seed:50000 run:smoke:1000:1 run:steady:50000:12:DURATION=20m run:steady:50000:12:HEADROOM=3,DURATION=10m run:steady:10000:3:DURATION=120m"
 #
 # Run it from a SEPARATE worktree that has only base/loadtest.tfvars and env/loadtest.tfvars: Terraform auto-loads
 # terraform.tfvars, so a staging file next to them would quietly fill values (same rule as production).
@@ -18,7 +26,7 @@ STAGING_ACCOUNT=222207908538
 export AWS_PROFILE AWS_REGION
 
 cmd=${1:-}
-[ -n "$cmd" ] || { sed -n '2,12p' "$0"; exit 1; }
+[ -n "$cmd" ] || { sed -n '2,20p' "$0"; exit 1; }
 shift
 
 command -v terraform >/dev/null 2>&1 || { echo "terraform is not on PATH" >&2; exit 1; }
@@ -103,9 +111,43 @@ case "$cmd" in
       --overrides "$overrides" --query 'tasks[].taskArn' --output text
     echo "Results: CloudWatch log group $(out log_group_name), stream prefix k6 (one stream per generator)."
     ;;
-  down)
-    echo "==> load-test env destroy"
+  start)
+    plan=${1:?start "PLAN" [REF]}; ref=${2:-main}
     init_stack env
+    taskdef=$(out loadtest_runner_task_definition_arn); deadline=$(out loadtest_deadline_utc)
+    [ -n "$taskdef" ] || { echo "no runner task definition: is loadtest_mode = true?" >&2; exit 1; }
+    [ -n "$deadline" ] || { echo "refusing: set loadtest_deadline_utc in env/loadtest.tfvars and apply (the deadline guard), then start." >&2; exit 1; }
+    [ "$(date -u +%Y-%m-%dT%H:%M:%S)" \< "$deadline" ] || { echo "refusing: the deadline $deadline UTC has passed." >&2; exit 1; }
+    run_id=$(date -u +%Y%m%dT%H%MZ)
+    subnets=$(out private_subnet_ids); sg=$(out loadtest_k6_security_group_id)
+    overrides=$(printf '{"containerOverrides":[{"name":"runner","environment":[{"name":"RUN_ID","value":"%s"},{"name":"PLAN","value":"%s"},{"name":"K6_REF","value":"%s"}]}]}' "$run_id" "$plan" "$ref")
+    arn=$(aws ecs run-task --cluster "$(out cluster_name)" --task-definition "$taskdef" --launch-type FARGATE \
+      --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" \
+      --overrides "$overrides" --started-by "loadtest-$run_id" --query 'tasks[0].taskArn' --output text)
+    printf '%s\n' "$run_id" >"$HERE/.loadtest-run"
+    echo "Runner $run_id started ($arn). Deadline $deadline UTC. Follow it with: loadtest.sh status"
+    ;;
+  status)
+    init_stack env
+    run_id=${1:-$(cat "$HERE/.loadtest-run" 2>/dev/null || true)}
+    [ -n "$run_id" ] || { echo "no run id: pass one, or start a run first" >&2; exit 1; }
+    aws s3 cp "s3://$(out loadtest_results_bucket)/runs/$run_id/progress.log" - | tail -n "${LINES_SHOWN:-25}"
+    ;;
+  results)
+    init_stack env
+    dir=${1:-$HERE/../../loadtest-results}
+    bucket=$(out loadtest_results_bucket)
+    [ -n "$bucket" ] && aws s3 sync "s3://$bucket" "$dir" && echo "Results in $dir"
+    ;;
+  down)
+    echo "==> load-test results copied out before the bucket goes"
+    init_stack env
+    if bucket=$(out loadtest_results_bucket 2>/dev/null) && [ -n "$bucket" ] && aws s3api head-bucket --bucket "$bucket" 2>/dev/null \
+      && [ -z "${LOADTEST_SKIP_RESULTS:-}" ]; then
+      aws s3 sync "s3://$bucket" "${LOADTEST_RESULTS_DIR:-$HERE/../../loadtest-results}" \
+        || { echo "refusing: could not copy the results out of s3://$bucket (retry, or LOADTEST_SKIP_RESULTS=1 to tear down without them)." >&2; exit 1; }
+    fi
+    echo "==> load-test env destroy"
     terraform -chdir="$HERE/env" destroy -input=false -var-file=loadtest.tfvars "$@"
     echo "==> load-test base destroy (throw-away; staging's base is a different state and is not touched)"
     init_stack base
@@ -116,5 +158,5 @@ case "$cmd" in
       rm -f "$HERE/.loadtest-start"
     fi
     ;;
-  *) echo "unknown command '$cmd' (up | seed | run | down)" >&2; exit 1 ;;
+  *) echo "unknown command '$cmd' (up | seed | run | start | status | results | down)" >&2; exit 1 ;;
 esac

@@ -29,6 +29,28 @@ tokens are minted from the load-test stack's own `JWT_SECRET` with the API's cla
 `HMAC(JWT_SECRET, "lt-device:" + deviceId)`. No credentials file exists. Names are `LT Family 000042`, e-mails end in
 `.invalid`, there are no push tokens, and nothing is real.
 
+## Runner inside AWS (no operator PC needed)
+
+Added 30 Nov 2026 after day 2 died at the seed step on an STS timeout from the operator PC's network. The plan now
+runs as one ECS task in the load-test stack (`loadtest/runner/run-plan.sh`, wired in `infra/terraform/env/loadtest_runner.tf`):
+
+1. Put `loadtest_deadline_utc` (UTC) in `env/loadtest.tfvars`, then `loadtest.sh up -auto-approve` (re-run it if the PC
+   drops: Terraform picks up where it stopped).
+2. `loadtest.sh start "indexes seed:50000 run:smoke:1000:1 run:steady:50000:12:DURATION=20m ..."` starts the runner and
+   returns. From here nothing depends on the PC: the runner starts the seed task and the k6 generators, waits for them,
+   and writes `progress.log`, every k6 log, exit codes and per-step CloudWatch numbers (ALB p95/p99 and 5xx, API and
+   RDS CPU, task counts) to the stack's results bucket.
+3. `loadtest.sh status` shows the progress log from any machine with the profile; `loadtest.sh results DIR` copies
+   everything out.
+4. At `loadtest_deadline_utc` the deadline guard (EventBridge Scheduler) pins the API's autoscaling at 0, sets its
+   desired count to 0 and stops the database, whether or not anyone is connected and even if the runner has died.
+   The runner itself skips steps within 5 minutes of the deadline and stops k6 tasks still running at it.
+5. `loadtest.sh down -auto-approve` copies the results bucket to `loadtest-results/` first, then destroys everything.
+
+Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`), `sleep:SECONDS`.
+The runner's role may only start, watch and stop this cluster's api and k6 tasks, pass the stack's execution role to
+ECS, read the stack's log group and metrics, and write the results bucket. The guard's role may only make its three calls.
+
 ## Local try-out (no AWS)
 
 ```bash

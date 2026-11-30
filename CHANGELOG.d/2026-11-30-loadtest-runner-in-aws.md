@@ -1,0 +1,3 @@
+### Infra — load test runs inside AWS, with a deadline guard (load-test stack only)
+- `loadtest.sh start "<plan>"` runs the whole load-test plan (indexes, seed, k6 scenarios, soak) as one ECS task in the throw-away load-test stack, so it no longer depends on the operator PC staying online. Progress, k6 logs and CloudWatch numbers go to the stack's results bucket (`loadtest.sh status` / `results`; `down` copies them out first).
+- A deadline guard (EventBridge Scheduler, `loadtest_deadline_utc`) scales the API to zero and stops the database at the deadline even if nobody is connected. k6 generator size is now a variable so 12 generators and 30 API tasks fit the 60-vCPU quota. Staging and production plans are unchanged (all gated on `loadtest_mode`).
