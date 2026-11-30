@@ -13,6 +13,11 @@
 #   seed:FAMILIES                   synthetic families (scripts/loadtest-seed.ts, idempotent)
 #   run:SCENARIO:FAMILIES:GENS[:K=V,K=V...]   k6 on GENS generator tasks; K=V go to k6 as -e
 #   sleep:SECONDS                   pause (lets autoscaling settle between tiers)
+#   failover                        force a Multi-AZ failover of the load-test database (chaos B), then wait until it
+#                                   is available again; run it in the background of a k6 step: `run:...:...:...:BG=1`
+#                                   starts the generators without waiting, the next `failover` hits mid-load, and
+#                                   `wait` then collects the generators.
+#   wait                            wait for the generators of the last background run and save their results
 # A step that starts within 5 minutes of DEADLINE_UTC is skipped; a k6 run still going at the deadline is stopped.
 # The deadline guard in env/loadtest.tf (EventBridge Scheduler) scales everything to zero at the same time even if
 # this task has died, so nothing keeps costing money while nobody is connected.
@@ -125,6 +130,18 @@ k6_run() { # $1 = label, $2 = scenario, $3 = families, $4 = generators, $5 = K=V
     log "WARN $label: only ${#arns[@]} of $gens generators started (quota?)"
     [ "${#arns[@]}" -eq 0 ] && { log "FAIL $label: no generator started"; return 1; }
   fi
+  if [[ ",${5:-}," == *",BG=1,"* ]]; then
+    BG_LABEL=$label; BG_STARTED=$started; BG_ARNS=("${arns[@]}")
+    log "BACKGROUND $label: ${#arns[@]} generator(s) running; a later 'wait' step collects them"
+    return 0
+  fi
+  k6_collect "$label" "$started" "${arns[@]}"
+}
+
+k6_collect() { # $1 = label, $2 = start epoch, rest = task ARNs
+  local label=$1 started=$2 out
+  shift 2
+  local arns=("$@")
   out=$(wait_tasks "${arns[@]}")
   printf '%s\n' "$out" >/tmp/"$label".exit
   put /tmp/"$label".exit "$label.exitcodes.txt"
@@ -144,6 +161,7 @@ INDEX_JS='const {PrismaClient}=require("@prisma/client");const p=new PrismaClien
 
 log "runner $RUN_ID: plan [$PLAN], k6 scripts at $K6_REF, deadline $(date -u -d "@$DEADLINE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
 step=0
+BG_ARNS=(); BG_LABEL=""; BG_STARTED=0
 for s in $PLAN; do
   step=$((step + 1))
   label=$(printf '%02d-%s' "$step" "$(printf '%s' "$s" | cut -d: -f1-3 | tr ':' '-')")
@@ -156,7 +174,20 @@ for s in $PLAN; do
       || { log "STOP: seeding failed, the scenarios would measure an empty database"; break; } ;;
     run) k6_run "$label" "$a" "$b" "${c:-1}" "${d:-}" ;;
     sleep) log "sleep $a s"; sleep "$a" ;;
+    failover)
+      log "FAILOVER: forcing a Multi-AZ failover of $RDS_ID"
+      if aws rds reboot-db-instance --db-instance-identifier "$RDS_ID" --force-failover >/dev/null; then
+        sleep 30
+        aws rds wait db-instance-available --db-instance-identifier "$RDS_ID" && log "FAILOVER: $RDS_ID available again" \
+          || log "WARN failover: waiter gave up; check RDS events"
+      else
+        log "FAIL failover: reboot refused"
+      fi ;;
+    wait)
+      if [ "${#BG_ARNS[@]}" -gt 0 ]; then k6_collect "$BG_LABEL" "$BG_STARTED" "${BG_ARNS[@]}"; BG_ARNS=()
+      else log "SKIP $label: no background run to wait for"; fi ;;
     *) log "SKIP $label: unknown step '$s'" ;;
   esac
 done
+[ "${#BG_ARNS[@]}" -gt 0 ] && k6_collect "$BG_LABEL" "$BG_STARTED" "${BG_ARNS[@]}"
 log "DONE runner $RUN_ID"

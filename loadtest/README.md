@@ -47,7 +47,7 @@ runs as one ECS task in the load-test stack (`loadtest/runner/run-plan.sh`, wire
    The runner itself skips steps within 5 minutes of the deadline and stops k6 tasks still running at it.
 5. `loadtest.sh down -auto-approve` copies the results bucket to `loadtest-results/` first, then destroys everything.
 
-Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`), `sleep:SECONDS`.
+Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`; `BG=1` leaves it running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `wait` (collect the background run). Failover drill example: `run:steady:5000:6:DURATION=20m,BG=1 sleep:300 failover wait`.
 The runner's role may only start, watch and stop this cluster's api and k6 tasks, pass the stack's execution role to
 ECS, read the stack's log group and metrics, and write the results bucket. The guard's role may only make its three calls.
 

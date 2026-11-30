@@ -150,6 +150,13 @@ resource "aws_iam_role_policy" "loadtest_runner" {
         Resource = "*"
       },
       {
+        # The failover drill (plan step `failover`) and its wait, on this stack's database only.
+        Sid      = "FailoverDrill"
+        Effect   = "Allow"
+        Action   = ["rds:RebootDBInstance", "rds:DescribeDBInstances"]
+        Resource = aws_db_instance.main.arn
+      },
+      {
         Sid      = "WriteResults"
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:GetObject"]
