@@ -55,7 +55,8 @@ class SocialScanQueueContextTest {
                 rows += row.copy(id = id)
                 return id
             }
-            override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.take(limit)
+            override suspend fun oldest(limit: Int): List<PendingScanEntity> =
+                rows.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) {
                 rows.removeIf { it.id == id }
             }
@@ -96,9 +97,12 @@ class SocialScanQueueContextTest {
         queue.stagedContextSink.onLine(staged("occ-benign", 3_000L, Direction.INBOUND, "hello friend"))
         queue.stagedContextSink.onLine(staged("occ-flag", 4_000L, Direction.INBOUND, "flagged message"))
 
-        // Enqueue both benign and flagged rows with matching occurrenceIds.
-        queue.enqueue("whatsapp", "Peer", "hello friend", nowMs = 3_000L, occurrenceId = "occ-benign")
+        // Insert the newer row first to exercise the real DAO's createdAt ordering.
         queue.enqueue("whatsapp", "Peer", "flagged message", nowMs = 4_000L, occurrenceId = "occ-flag")
+        withTimeout(2_000) {
+            while (rows.isEmpty()) yield()
+        }
+        queue.enqueue("whatsapp", "Peer", "hello friend", nowMs = 3_000L, occurrenceId = "occ-benign")
         withTimeout(2_000) {
             while (rows.size < 2 || queue.contextBuffer.trackedOccurrenceCount < 4) yield()
         }
