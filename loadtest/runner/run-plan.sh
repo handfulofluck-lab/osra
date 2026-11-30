@@ -68,9 +68,11 @@ wait_tasks() {
   done
 }
 
-# One-off command in the API image (same pattern as loadtest.sh run_api_task). $1 = name, $2 = shell, $3 = env JSON.
+# One-off command in the API image (same pattern as loadtest.sh run_api_task). $1 = name, $2 = shell, $3 = env JSON,
+# $4 = text the command logs when its work is done. On 30 Nov both one-off steps finished their work and were then
+# SIGKILLed on the way out (exit 137); with $4 set, a 137 counts as done when that text is in the task's log stream.
 api_task() {
-  local name=$1 cmd=$2 envjson=${3:-} overrides arn out code
+  local name=$1 cmd=$2 envjson=${3:-} done_text=${4:-} overrides arn out code
   overrides=$(printf '{"containerOverrides":[{"name":"api","command":["sh","-c",%s],"environment":[%s]}]}' \
     "$(printf '%s' "$cmd" | sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$/"/')" "$envjson")
   arn=$(aws ecs run-task --cluster "$CLUSTER" --task-definition "$API_TASKDEF" --launch-type FARGATE \
@@ -79,6 +81,11 @@ api_task() {
   log "$name: task ${arn##*/}"
   out=$(wait_tasks "$arn"); code=$(printf '%s\n' "$out" | awk '{print $2}' | head -1)
   [ "$code" = 0 ] && { log "OK $name (log stream api/api/${arn##*/})"; return 0; }
+  if [ "$code" = 137 ] && [ -n "$done_text" ] && aws logs filter-log-events --log-group-name "$LOG_GROUP" \
+    --log-stream-names "api/api/${arn##*/}" --filter-pattern "\"$done_text\"" --query 'length(events)' --output text \
+    2>/dev/null | grep -qv '^0$'; then
+    log "OK $name: exit 137 after it logged '$done_text' (log stream api/api/${arn##*/})"; return 0
+  fi
   log "FAIL $name: exit $code (log stream api/api/${arn##*/})"; return 1
 }
 
@@ -163,9 +170,9 @@ for s in $PLAN; do
   if [ "$(now)" -ge $((DEADLINE_EPOCH - 300)) ]; then log "SKIP $label: less than 5 min to the deadline"; continue; fi
   IFS=: read -r kind a b c d <<<"$s"
   case "$kind" in
-    indexes) api_task "$label" "node -e '$INDEX_JS'" "" ;;
+    indexes) api_task "$label" "node -e '$INDEX_JS'" "" "Parent_familyId_idx" ;;
     seed) api_task "$label" "node_modules/.bin/tsx scripts/loadtest-seed.ts" \
-      "{\"name\":\"LOADTEST_SEED_CONFIRM\",\"value\":\"synthetic-only\"},{\"name\":\"LOADTEST_FAMILIES\",\"value\":\"$a\"},{\"name\":\"LOADTEST_HISTORY_DAYS\",\"value\":\"1\"}" \
+      "{\"name\":\"LOADTEST_SEED_CONFIRM\",\"value\":\"synthetic-only\"},{\"name\":\"LOADTEST_FAMILIES\",\"value\":\"$a\"},{\"name\":\"LOADTEST_HISTORY_DAYS\",\"value\":\"1\"}" "[loadtest-seed] done" \
       || { log "STOP: seeding failed, the scenarios would measure an empty database"; break; } ;;
     run) k6_run "$label" "$a" "$b" "${c:-1}" "${d:-}" ;;
     sleep) log "sleep $a s"; sleep "$a" ;;
