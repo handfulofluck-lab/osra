@@ -6,12 +6,13 @@
 #   ./infra/terraform/loadtest.sh seed 10000                # synthetic families (idempotent; can be re-run)
 #   ./infra/terraform/loadtest.sh run  steady 10000 3 <ref> # SCENARIO FAMILIES GENERATORS [git ref of the k6 scripts]
 #   ./infra/terraform/loadtest.sh start "<plan>" [<ref>]    # the whole plan, run INSIDE AWS by the runner task
-#   ./infra/terraform/loadtest.sh status [RUN_ID]           # the runner's progress log, from the results bucket
-#   ./infra/terraform/loadtest.sh results [DIR]             # copy the results bucket to DIR (down does this too)
+#   ./infra/terraform/loadtest.sh status [TASK_ID]          # the runner's progress, from its log stream
+#   ./infra/terraform/loadtest.sh results [DIR]             # copy runner, guard, k6 and seed logs to DIR (down does this too)
 #   ./infra/terraform/loadtest.sh down -auto-approve        # results copied out, env, then the load-test base: nothing is left
 #
-# `start` needs loadtest_deadline_utc in env/loadtest.tfvars: at that time the deadline guard scales the API to zero
-# and stops the database, whether or not anyone is connected (env/loadtest_runner.tf). Plan steps:
+# `start` needs loadtest_deadline_utc in env/loadtest.tfvars: it starts the deadline guard task first, which at that time
+# scales the API to zero, stops every other task and stops the database, whether or not anyone is connected
+# (env/loadtest_runner.tf). Plan steps:
 # loadtest/runner/run-plan.sh. Example (day 2 rerun):
 #   start "indexes seed:50000 run:smoke:1000:1 run:steady:50000:12:DURATION=20m run:steady:50000:12:HEADROOM=3,DURATION=10m run:steady:10000:3:DURATION=120m"
 #
@@ -72,6 +73,18 @@ run_api_task() { # $1 = shell command inside the API image, $2 = extra env JSON 
   [ "$code" = 0 ] || { echo "task exited $code; logs: $(out log_group_name), stream prefix api" >&2; exit 1; }
 }
 
+copy_results() { # $1 = directory: every runner, guard, k6 and one-off API stream of the stack's log group, one file each
+  dir=$1; group=$(out log_group_name); mkdir -p "$dir"
+  for prefix in runner guard k6 api/api; do
+    for stream in $(aws logs describe-log-streams --log-group-name "$group" --log-stream-name-prefix "$prefix/" \
+      --query 'logStreams[].logStreamName' --output text); do
+      aws logs filter-log-events --log-group-name "$group" --log-stream-names "$stream" --query 'events[].message' \
+        --output text | tr '\t' '\n' >"$dir/$(printf '%s' "$stream" | tr '/' '_').log" || return 1
+    done
+  done
+  echo "Results in $dir"
+}
+
 case "$cmd" in
   up)
     printf '%s\n' "$(date -u +%s)" >"$HERE/.loadtest-start"
@@ -114,38 +127,41 @@ case "$cmd" in
   start)
     plan=${1:?start "PLAN" [REF]}; ref=${2:-main}
     init_stack env
-    taskdef=$(out loadtest_runner_task_definition_arn); deadline=$(out loadtest_deadline_utc)
+    taskdef=$(out loadtest_runner_task_definition_arn); guard=$(out loadtest_guard_task_definition_arn); deadline=$(out loadtest_deadline_utc)
     [ -n "$taskdef" ] || { echo "no runner task definition: is loadtest_mode = true?" >&2; exit 1; }
-    [ -n "$deadline" ] || { echo "refusing: set loadtest_deadline_utc in env/loadtest.tfvars and apply (the deadline guard), then start." >&2; exit 1; }
+    [ -n "$deadline" ] || { echo "refusing: set loadtest_deadline_utc in env/loadtest.tfvars and apply, then start." >&2; exit 1; }
     [ "$(date -u +%Y-%m-%dT%H:%M:%S)" \< "$deadline" ] || { echo "refusing: the deadline $deadline UTC has passed." >&2; exit 1; }
     run_id=$(date -u +%Y%m%dT%H%MZ)
-    subnets=$(out private_subnet_ids); sg=$(out loadtest_k6_security_group_id)
+    cluster=$(out cluster_name); subnets=$(out private_subnet_ids); sg=$(out loadtest_k6_security_group_id)
+    netcfg="awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}"
+    # The guard first: if anything after this fails, the stack still goes to zero at the deadline.
+    garn=$(aws ecs run-task --cluster "$cluster" --task-definition "$guard" --launch-type FARGATE --network-configuration "$netcfg" \
+      --started-by "guard-$run_id" --query 'tasks[0].taskArn' --output text)
+    [ -n "$garn" ] && [ "$garn" != None ] || { echo "refusing to start the runner: the deadline guard did not start." >&2; exit 1; }
     overrides=$(printf '{"containerOverrides":[{"name":"runner","environment":[{"name":"RUN_ID","value":"%s"},{"name":"PLAN","value":"%s"},{"name":"K6_REF","value":"%s"}]}]}' "$run_id" "$plan" "$ref")
-    arn=$(aws ecs run-task --cluster "$(out cluster_name)" --task-definition "$taskdef" --launch-type FARGATE \
-      --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" \
-      --overrides "$overrides" --started-by "loadtest-$run_id" --query 'tasks[0].taskArn' --output text)
-    printf '%s\n' "$run_id" >"$HERE/.loadtest-run"
-    echo "Runner $run_id started ($arn). Deadline $deadline UTC. Follow it with: loadtest.sh status"
+    arn=$(aws ecs run-task --cluster "$cluster" --task-definition "$taskdef" --launch-type FARGATE --network-configuration "$netcfg" \
+      --overrides "$overrides" --started-by "runner-$run_id" --query 'tasks[0].taskArn' --output text)
+    printf '%s\n' "${arn##*/}" >"$HERE/.loadtest-run"
+    echo "Guard ${garn##*/} armed for $deadline UTC. Runner $run_id started (${arn##*/}). Follow it with: loadtest.sh status"
     ;;
   status)
     init_stack env
-    run_id=${1:-$(cat "$HERE/.loadtest-run" 2>/dev/null || true)}
-    [ -n "$run_id" ] || { echo "no run id: pass one, or start a run first" >&2; exit 1; }
-    aws s3 cp "s3://$(out loadtest_results_bucket)/runs/$run_id/progress.log" - | tail -n "${LINES_SHOWN:-25}"
+    task=${1:-$(cat "$HERE/.loadtest-run" 2>/dev/null || true)}
+    [ -n "$task" ] || { echo "no runner task id: pass one, or start a run first" >&2; exit 1; }
+    aws logs filter-log-events --log-group-name "$(out log_group_name)" --log-stream-names "runner/runner/$task" \
+      --query 'events[].message' --output text | tr '\t' '\n' | grep -v '^\[' | tail -n "${LINES_SHOWN:-25}"
     ;;
   results)
     init_stack env
-    dir=${1:-$HERE/../../loadtest-results}
-    bucket=$(out loadtest_results_bucket)
-    [ -n "$bucket" ] && aws s3 sync "s3://$bucket" "$dir" && echo "Results in $dir"
+    copy_results "${1:-$HERE/../../loadtest-results/$(date -u +%Y%m%dT%H%MZ)}"
     ;;
   down)
-    echo "==> load-test results copied out before the bucket goes"
+    echo "==> load-test results copied out of the log group before it goes"
     init_stack env
-    if bucket=$(out loadtest_results_bucket 2>/dev/null) && [ -n "$bucket" ] && aws s3api head-bucket --bucket "$bucket" 2>/dev/null \
-      && [ -z "${LOADTEST_SKIP_RESULTS:-}" ]; then
-      aws s3 sync "s3://$bucket" "${LOADTEST_RESULTS_DIR:-$HERE/../../loadtest-results}" \
-        || { echo "refusing: could not copy the results out of s3://$bucket (retry, or LOADTEST_SKIP_RESULTS=1 to tear down without them)." >&2; exit 1; }
+    if [ -z "${LOADTEST_SKIP_RESULTS:-}" ] && group=$(out log_group_name 2>/dev/null) && [ -n "$group" ] \
+      && aws logs describe-log-groups --log-group-name-prefix "$group" --query 'logGroups[0].logGroupName' --output text 2>/dev/null | grep -q .; then
+      copy_results "${LOADTEST_RESULTS_DIR:-$HERE/../../loadtest-results/$(date -u +%Y%m%dT%H%MZ)}" \
+        || { echo "refusing: could not copy the results out (retry, or LOADTEST_SKIP_RESULTS=1 to tear down without them)." >&2; exit 1; }
     fi
     echo "==> load-test env destroy"
     terraform -chdir="$HERE/env" destroy -input=false -var-file=loadtest.tfvars "$@"

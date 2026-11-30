@@ -31,25 +31,32 @@ tokens are minted from the load-test stack's own `JWT_SECRET` with the API's cla
 
 ## Runner inside AWS (no operator PC needed)
 
-Added 30 Nov 2026 after day 2 died at the seed step on an STS timeout from the operator PC's network. The plan now
-runs as one ECS task in the load-test stack (`loadtest/runner/run-plan.sh`, wired in `infra/terraform/env/loadtest_runner.tf`):
+Added 30 Nov 2026 after day 2 died at the seed step on an STS timeout from the operator PC's network. The plan runs as
+one ECS task in the load-test stack (`loadtest/runner/run-plan.sh`), next to a deadline-guard task
+(`loadtest/runner/guard.sh`), both wired in `infra/terraform/env/loadtest_runner.tf`:
 
 1. Put `loadtest_deadline_utc` (UTC) in `env/loadtest.tfvars`, then `loadtest.sh up -auto-approve` (re-run it if the PC
    drops: Terraform picks up where it stopped).
-2. `loadtest.sh start "indexes seed:50000 run:smoke:1000:1 run:steady:50000:12:DURATION=20m ..."` starts the runner and
-   returns. From here nothing depends on the PC: the runner starts the seed task and the k6 generators, waits for them,
-   and writes `progress.log`, every k6 log, exit codes and per-step CloudWatch numbers (ALB p95/p99 and 5xx, API and
-   RDS CPU, task counts) to the stack's results bucket.
-3. `loadtest.sh status` shows the progress log from any machine with the profile; `loadtest.sh results DIR` copies
-   everything out.
-4. At `loadtest_deadline_utc` the deadline guard (EventBridge Scheduler) pins the API's autoscaling at 0, sets its
-   desired count to 0 and stops the database, whether or not anyone is connected and even if the runner has died.
-   The runner itself skips steps within 5 minutes of the deadline and stops k6 tasks still running at it.
-5. `loadtest.sh down -auto-approve` copies the results bucket to `loadtest-results/` first, then destroys everything.
+2. `loadtest.sh start "<plan>"` starts the guard, then the runner, and returns. From here nothing depends on the PC:
+   the runner starts the seed task and the k6 generators, waits for them, and logs progress, exit codes and per-step
+   CloudWatch numbers (ALB p95/p99 and 5xx, API and RDS CPU, task counts) to its log stream.
+3. `loadtest.sh status` shows the runner's progress from any machine with the profile; `loadtest.sh results DIR`
+   copies every runner, guard, k6 and seed log stream out of the log group.
+4. At `loadtest_deadline_utc` the guard pins the API's autoscaling at 0, sets its desired count to 0, stops every other
+   task and stops the database, whether or not anyone is connected and even if the runner has died. The runner itself
+   skips steps within 5 minutes of the deadline and stops k6 tasks still running at it.
+5. `loadtest.sh down -auto-approve` copies the logs to `loadtest-results/` first, then destroys everything.
 
-Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`; `BG=1` leaves it running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `wait` (collect the background run). Failover drill example: `run:steady:5000:6:DURATION=20m,BG=1 sleep:300 failover wait`.
+Both are ECS tasks because the account's guard policy lets `osra-loadtest-*` roles be passed to ECS tasks only, and
+the organisation's SCP denies EventBridge Scheduler and S3 bucket creation to the deployer (checked 1 Dec 2026).
+
+Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`; `BG=1` leaves it
+running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `wait` (collect the background run),
+`redeploy` (force a new API deployment and wait). Failover drill: `run:steady:10000:3:DURATION=20m,BG=1 sleep:300 failover wait redeploy`.
+
 The runner's role may only start, watch and stop this cluster's api and k6 tasks, pass the stack's execution role to
-ECS, read the stack's log group and metrics, and write the results bucket. The guard's role may only make its three calls.
+ECS, read the stack's log group and metrics, redeploy the API service and fail over the stack's database. The guard's
+role may only scale the API service to 0, list and stop this cluster's tasks, and stop the database.
 
 ## Local try-out (no AWS)
 

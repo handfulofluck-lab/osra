@@ -1688,11 +1688,10 @@ run "loadtest_mode_is_off_by_default" {
       length(aws_vpc_security_group_ingress_rule.alb_from_loadtest_nat) == 0,
       length(aws_ecs_task_definition.loadtest_runner) == 0,
       length(aws_iam_role.loadtest_runner) == 0,
-      length(aws_s3_bucket.loadtest_results) == 0,
-      length(aws_scheduler_schedule.loadtest_guard) == 0,
+      length(aws_ecs_task_definition.loadtest_guard) == 0,
       length(aws_iam_role.loadtest_guard) == 0,
     ])
-    error_message = "staging and production get no load-test setting, sidecar, generator, runner, results bucket, guard or ALB rule"
+    error_message = "staging and production get no load-test setting, sidecar, generator, runner, guard or ALB rule"
   }
 }
 
@@ -1733,7 +1732,7 @@ run "loadtest_runner_and_deadline_guard" {
     loadtest_mode         = true
     allowed_cidrs         = ["203.0.113.7/32"]
     base_state_key        = "loadtest/base/terraform.tfstate"
-    loadtest_deadline_utc = "2026-12-01T13:15:00"
+    loadtest_deadline_utc = "2026-12-01T05:00:00"
     loadtest_k6_cpu       = 2048
   }
 
@@ -1741,35 +1740,18 @@ run "loadtest_runner_and_deadline_guard" {
     condition = alltrue([
       length(aws_ecs_task_definition.loadtest_runner) == 1,
       aws_ecs_task_definition.loadtest_runner[0].task_role_arn == aws_iam_role.loadtest_runner[0].arn,
-      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T13:15:00",
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
+      length(aws_ecs_task_definition.loadtest_guard) == 1,
+      aws_ecs_task_definition.loadtest_guard[0].task_role_arn == aws_iam_role.loadtest_guard[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_guard[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
       aws_ecs_task_definition.loadtest_k6[0].cpu == "2048",
-      length(aws_s3_bucket.loadtest_results) == 1,
-      aws_s3_bucket.loadtest_results[0].force_destroy,
-      toset(keys(aws_scheduler_schedule.loadtest_guard)) == toset(["autoscaling", "api", "database"]),
-      alltrue([for s in aws_scheduler_schedule.loadtest_guard : s.schedule_expression == "at(2026-12-01T13:15:00)"]),
-      jsondecode(aws_scheduler_schedule.loadtest_guard["autoscaling"].target[0].input).MaxCapacity == 0,
-      jsondecode(aws_scheduler_schedule.loadtest_guard["api"].target[0].input).desiredCount == 0,
       aws_iam_role.loadtest_runner[0].name == "osra-loadtest-runner",
       aws_iam_role.loadtest_guard[0].name == "osra-loadtest-guard",
+      # Both roles trust ECS tasks only: the guard policy lets osra-loadtest-* roles be passed to nothing else.
+      jsondecode(aws_iam_role.loadtest_runner[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
+      jsondecode(aws_iam_role.loadtest_guard[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
     ])
-    error_message = "the runner, its results bucket and the three deadline-guard calls exist on the load-test stack, at the given UTC time"
-  }
-}
-
-run "loadtest_without_deadline_has_no_guard" {
-  command = apply
-
-  variables {
-    environment    = "loadtest"
-    api_image      = "example/api:test"
-    loadtest_mode  = true
-    allowed_cidrs  = ["203.0.113.7/32"]
-    base_state_key = "loadtest/base/terraform.tfstate"
-  }
-
-  assert {
-    condition     = length(aws_scheduler_schedule.loadtest_guard) == 0 && length(aws_iam_role.loadtest_guard) == 0
-    error_message = "no deadline, no guard (loadtest.sh start then refuses)"
+    error_message = "the runner and the deadline guard are ECS tasks with their own ECS-only roles, armed for the given UTC time"
   }
 }
 

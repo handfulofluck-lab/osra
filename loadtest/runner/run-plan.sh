@@ -4,7 +4,7 @@
 # only starts it (`loadtest.sh start`) and reads the results (`loadtest.sh status` / `results`).
 #
 # Terraform (env/loadtest.tf) passes in, as container environment:
-#   CLUSTER API_TASKDEF K6_TASKDEF SUBNETS API_SG K6_SG LOG_GROUP RESULTS_BUCKET DEADLINE_UTC
+#   CLUSTER API_TASKDEF K6_TASKDEF SUBNETS API_SG K6_SG LOG_GROUP DEADLINE_UTC
 #   ALB_SUFFIX TG_SUFFIX SERVICE RDS_ID
 # `loadtest.sh start` adds RUN_ID, PLAN and K6_REF.
 #
@@ -18,28 +18,29 @@
 #                                   starts the generators without waiting, the next `failover` hits mid-load, and
 #                                   `wait` then collects the generators.
 #   wait                            wait for the generators of the last background run and save their results
+#   redeploy                        force a new deployment of the API service and wait until it is stable (clears a
+#                                   connection pool a failover left dead, on images without #1327)
 # A step that starts within 5 minutes of DEADLINE_UTC is skipped; a k6 run still going at the deadline is stopped.
 # The deadline guard in env/loadtest.tf (EventBridge Scheduler) scales everything to zero at the same time even if
 # this task has died, so nothing keeps costing money while nobody is connected.
 set -uo pipefail
 
-for v in CLUSTER API_TASKDEF K6_TASKDEF SUBNETS API_SG K6_SG LOG_GROUP RESULTS_BUCKET DEADLINE_UTC RUN_ID PLAN; do
+for v in CLUSTER API_TASKDEF K6_TASKDEF SUBNETS API_SG K6_SG LOG_GROUP DEADLINE_UTC RUN_ID PLAN; do
   [ -n "${!v:-}" ] || { echo "runner: $v is not set" >&2; exit 2; }
 done
 DEADLINE_EPOCH=$(date -u -d "${DEADLINE_UTC}Z" +%s) || { echo "runner: bad DEADLINE_UTC '$DEADLINE_UTC'" >&2; exit 2; }
 K6_REF=${K6_REF:-main}
-PREFIX="runs/$RUN_ID"
 LOCAL_LOG=/tmp/progress.log
 : >"$LOCAL_LOG"
 
 now() { date -u +%s; }
 stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-log() {
-  printf '%s %s\n' "$(stamp)" "$*" | tee -a "$LOCAL_LOG"
-  # S3 has no append: re-upload the whole (small) file so `loadtest.sh status` always sees the latest line.
-  aws s3 cp --quiet "$LOCAL_LOG" "s3://$RESULTS_BUCKET/$PREFIX/progress.log" || true
+# Everything goes to this task's own log stream (prefix "runner") in the stack's log group: the organisation's SCP
+# rules out an S3 bucket here, and `loadtest.sh results` copies the whole log group out before `down`.
+log() { printf '%s %s\n' "$(stamp)" "$*" | tee -a "$LOCAL_LOG"; }
+put() { # $1 = file, $2 = name: the file's lines, each prefixed so they can be grepped back out of the log stream
+  sed "s|^|[$RUN_ID/$2] |" "$1" 2>/dev/null || true
 }
-put() { aws s3 cp --quiet "$1" "s3://$RESULTS_BUCKET/$PREFIX/$2" || log "WARN could not upload $2"; }
 net() { printf 'awsvpcConfiguration={subnets=[%s],securityGroups=[%s],assignPublicIp=DISABLED}' "$SUBNETS" "$1"; }
 
 # Wait for every task ARN in $@ to stop; stop them all if the deadline passes. Prints "id exitcode" lines.
@@ -77,11 +78,8 @@ api_task() {
     --query 'tasks[0].taskArn' --output text) || { log "FAIL $name: run-task refused"; return 1; }
   log "$name: task ${arn##*/}"
   out=$(wait_tasks "$arn"); code=$(printf '%s\n' "$out" | awk '{print $2}' | head -1)
-  aws logs filter-log-events --log-group-name "$LOG_GROUP" --log-stream-names "api/api/${arn##*/}" \
-    --query 'events[].message' --output text >/tmp/"$name".log 2>/dev/null || true
-  put /tmp/"$name".log "$name.log"
-  [ "$code" = 0 ] && { log "OK $name"; return 0; }
-  log "FAIL $name: exit $code (log in $PREFIX/$name.log)"; return 1
+  [ "$code" = 0 ] && { log "OK $name (log stream api/api/${arn##*/})"; return 0; }
+  log "FAIL $name: exit $code (log stream api/api/${arn##*/})"; return 1
 }
 
 metrics() { # $1 = step label, $2 = start epoch. ALB p95 / 5xx, API and RDS CPU over the step, 1-minute points.
@@ -145,11 +143,8 @@ k6_collect() { # $1 = label, $2 = start epoch, rest = task ARNs
   out=$(wait_tasks "${arns[@]}")
   printf '%s\n' "$out" >/tmp/"$label".exit
   put /tmp/"$label".exit "$label.exitcodes.txt"
-  for a in "${arns[@]}"; do
-    aws logs filter-log-events --log-group-name "$LOG_GROUP" --log-stream-names "k6/k6/${a##*/}" \
-      --query 'events[].message' --output text >/tmp/k6.log 2>/dev/null || true
-    put /tmp/k6.log "$label.k6-${a##*/}.log"
-  done
+  # The k6 summaries stay in their own streams (k6/k6/<task id>); `loadtest.sh results` copies them out.
+  log "$label generators: $(for a in "${arns[@]}"; do printf '%s ' "${a##*/}"; done)"
   metrics "$label" "$started"
   # k6 exits 99 when a threshold fails: that is a result, not a runner error.
   log "END $label: exit codes $(printf '%s\n' "$out" | awk '{print $2}' | sort | uniq -c | tr -s ' \n' ' ')"
@@ -182,6 +177,14 @@ for s in $PLAN; do
           || log "WARN failover: waiter gave up; check RDS events"
       else
         log "FAIL failover: reboot refused"
+      fi ;;
+    redeploy)
+      log "REDEPLOY: forcing a new deployment of $SERVICE"
+      if aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --force-new-deployment >/dev/null; then
+        aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE" && log "REDEPLOY: $SERVICE stable" \
+          || log "WARN redeploy: not stable after the waiter's 10 min"
+      else
+        log "FAIL redeploy: update-service refused"
       fi ;;
     wait)
       if [ "${#BG_ARNS[@]}" -gt 0 ]; then k6_collect "$BG_LABEL" "$BG_STARTED" "${BG_ARNS[@]}"; BG_ARNS=()
