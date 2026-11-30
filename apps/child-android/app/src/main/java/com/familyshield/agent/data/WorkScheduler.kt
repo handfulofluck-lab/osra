@@ -56,6 +56,8 @@ object WorkScheduler {
                 .setInitialDelay(msUntilNextMidnight(), TimeUnit.MILLISECONDS)
                 .build(),
         )
+        // #1357 (M6): one location fix per four hours even with the foreground service dead.
+        com.familyshield.agent.services.LocationFallbackWorker.schedulePeriodic(context)
         // #1130: periodic KEEP can leave a fresh install waiting hours. Every service start also
         // requests an immediate fetch; RulesSyncWorker retries while a paired cache stays empty.
         syncNowAtStartup(context)
