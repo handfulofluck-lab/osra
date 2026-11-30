@@ -3,6 +3,7 @@ import { ALERT_BODY_KEYS, type AlertBodyKey, type AlertBodyParams } from "@famil
 import { prisma } from "../db.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
+import { dispatchSosOutOfBandChannels, initialSosMetadata } from "./sosDelivery.js";
 
 /**
  * The one way an alert is raised (Phase 2a). Every producer — agent-signed `/alerts/internal`,
@@ -172,7 +173,10 @@ async function applyAttemptCount(existing: Alert, input: RaiseAlertInput): Promi
 export async function raiseAlertOnce(
   input: RaiseAlertInput,
 ): Promise<{ alert: Alert; deduplicated: boolean }> {
-  const normalizedInput = { ...input, metadata: metadataWithAlertBody(input) };
+  const baseMetadata = metadataWithAlertBody(input);
+  const metadata =
+    input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
+  const normalizedInput = { ...input, metadata };
   const dedupeKey = normalizedInput.dedupeKey ?? null;
 
   if (dedupeKey) {
@@ -214,9 +218,13 @@ export async function raiseAlertOnce(
     const child = await prisma.child.findUnique({ where: { id: normalizedInput.childId }, select: { displayName: true } });
     childName = child?.displayName;
   }
-  // Fire-and-forget by contract: notifyParentsOfAlert never throws and must not delay the agent's
-  // 201. Awaited here only so tests can observe it; the cost is one in-memory fan-out.
-  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName);
+  const isSos = alert?.category === "sos";
+  // Fire-and-forget by contract: notifyParentsOfAlert & dispatchSosOutOfBandChannels never throw
+  // and must not delay the agent's 201. Awaited here so tests can observe both deterministically.
+  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+  if (isSos) {
+    await dispatchSosOutOfBandChannels(normalizedInput.familyId, alert, childName);
+  }
   return { alert, deduplicated: false };
 }
 
@@ -243,7 +251,11 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
       const child = await prisma.child.findUnique({ where: { id: input.childId }, select: { displayName: true } });
       childName = child?.displayName;
     }
-    await notifyParentsOfAlert(input.familyId, alert, childName);
+    const isSos = alert.category === "sos";
+    await notifyParentsOfAlert(input.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+    if (isSos) {
+      await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
+    }
   };
 }
 
@@ -257,7 +269,10 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
  */
 export async function storeAlertOnce(input: RaiseAlertInput, db: AlertStore): Promise<StoredAlert> {
   if (input.attemptCount != null) throw new Error("storeAlertOnce does not apply aggregate counts");
-  const normalizedInput = { ...input, metadata: metadataWithAlertBody(input) };
+  const baseMetadata = metadataWithAlertBody(input);
+  const metadata =
+    input.category === "sos" && !input.heldDuringSetup ? initialSosMetadata(baseMetadata) : baseMetadata;
+  const normalizedInput = { ...input, metadata };
   const dedupeKey = normalizedInput.dedupeKey ?? null;
   if (dedupeKey) {
     const existing = await db.alert.findFirst({

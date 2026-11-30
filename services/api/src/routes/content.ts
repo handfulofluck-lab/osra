@@ -7,6 +7,7 @@ import { registerRawBodyParser, authenticateInternalRequest } from "../lib/inter
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
+import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
 
 const SearchEventSchema = z.object({
   childId: z.string().min(1),
@@ -87,6 +88,11 @@ async function analyzeContentWithAi(text: string, context: "search" | "web" = "s
   }
 }
 
+/** osra-security#105: the parent's per-app YouTube switch; absent means on, exactly as the agent reads it. */
+export function youtubeCollectionEnabled(socialMonitoring: unknown): boolean {
+  return normalizeSocialMonitoring(socialMonitoring).youtube !== false;
+}
+
 export async function contentRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
@@ -120,24 +126,44 @@ export async function contentRoutes(app: FastifyInstance) {
 
     const child = await prisma.child.findUnique({
       where: { id: childId },
-      select: { id: true, familyId: true, birthYear: true, displayName: true },
+      select: {
+        id: true,
+        familyId: true,
+        birthYear: true,
+        displayName: true,
+        ruleSet: { select: { socialMonitoring: true } },
+      },
     });
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
+    // osra-security#105: the parent's YouTube switch is checked here, not only on the phone, so a send that was
+    // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
+    // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
+    if (engine.toLowerCase() === "youtube" && !youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
 
     const childAge = child.birthYear
       ? new Date().getFullYear() - child.birthYear
       : undefined;
 
     const verdict = (await analyzeContentWithAi(query, "search", childAge)) ?? localSearchCheck(query);
+    const appKey = `search:${engine.toLowerCase()}`;
+    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     if (!verdict.flagged) {
+      // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
+      // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
+      // raises no alert. Other engines keep the flagged-only rule until a plan asks for them.
+      if (engine.toLowerCase() === "youtube") {
+        await prisma.socialEvent.create({
+          data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
+        });
+      }
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }
 
     // Encrypt flagged query in snippet vault
-    const appKey = `search:${engine.toLowerCase()}`;
-    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     await prisma.socialEvent.create({
       data: {
         childId,
@@ -271,6 +297,8 @@ export async function contentRoutes(app: FastifyInstance) {
         where: {
           childId: q.childId,
           app: { startsWith: "search:" },
+          // #1305 item 4: unflagged YouTube searches are stored for the Social tab; this list stays the flagged one.
+          severity: { not: "info" },
         },
         orderBy: { createdAt: "desc" },
         take: q.limit,

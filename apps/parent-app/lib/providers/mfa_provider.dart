@@ -18,4 +18,8 @@ final mfaResetApiProvider =
 /// silently landing back on the login form.
 const kLoginNoticeMfaSessionEnded = 'mfa_session_ended';
 
+/// #1305 item 13: text-message codes turned on or off, or the verified phone changed. ADR-0052 ends every
+/// session for each, so the login screen says why the parent is signing in again.
+const kLoginNoticeSecurityChanged = 'security_changed';
+
 final loginNoticeProvider = StateProvider<String?>((ref) => null);

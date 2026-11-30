@@ -222,6 +222,11 @@ describe("MFA recovery codes (ADR-0023)", () => {
     expect(store.get("auth:session-version:parent-1")).toBe(String(1 + Number(revokedBefore)));
     // The token is a 15-minute Redis-backed credential, not a JWT the signature alone makes valid.
     expect(store.get(`mfa:recovery:${claims.jti}`)).toBe("parent-1");
+    // Mutant: treating password + recovery code (or its notification) as mailbox proof would set this.
+    expect(prismaMock.parent.update.mock.calls.some(([arg]) =>
+      Object.hasOwn((arg as { data: Record<string, unknown> }).data, "emailVerifiedAt"),
+    )).toBe(false);
+    expect(prismaMock.emailVerificationToken.updateMany).not.toHaveBeenCalled();
     await app.close();
   });
 

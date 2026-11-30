@@ -4,6 +4,8 @@ import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
 import { raiseAlertOnce, type RaiseAlertInput } from "../lib/alerts.js";
+import { publishFamilyEvent } from "../realtime/gateway.js";
+import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
 import { incompleteDedupeKey, shouldHoldTamperDuringSetup, type SetupDevice } from "../lib/deviceSetup.js";
 import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
@@ -93,13 +95,41 @@ export async function alertsRoutes(app: FastifyInstance) {
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
-    const target = (req as unknown as { alert?: { heldDuringSetup?: boolean; category: string; metadata: unknown } }).alert;
+    const target = (
+      req as unknown as {
+        alert?: { id?: string; heldDuringSetup?: boolean; acknowledged?: boolean; category: string; metadata: unknown };
+      }
+    ).alert;
     if (target?.heldDuringSetup) return reply.code(404).send({ error: "not_found" });
     if (target && timeRequestMinutes(target) !== null) {
       return reply.code(409).send({ error: "time_request_requires_decision" });
     }
     const { id } = req.params as { id: string };
-    const alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
+    // Replay of an already-acknowledged alert is idempotent: return the current row without re-writing
+    // or re-broadcasting `sos_dismissed`.
+    if (target?.acknowledged === true) {
+      const perms = await guardianPermissions(req);
+      return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target };
+    }
+    // #1305 Item 10: for SOS alerts, gate the `acknowledged: false -> true` transition atomically so
+    // concurrent dismiss taps across parent devices broadcast `sos_dismissed` at most once.
+    let alert: any;
+    let shouldBroadcastDismissal = false;
+    if (target?.category === "sos") {
+      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+      shouldBroadcastDismissal = (transitioned?.count ?? 0) > 0;
+      alert = (await prisma.alert.findUnique({ where: { id } })) ?? { ...target, id, acknowledged: true };
+    } else {
+      alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
+    }
+    if (alert?.category === "sos" && shouldBroadcastDismissal) {
+      const { familyId } = req.user as AuthedUser;
+      await publishFamilyEvent(familyId, {
+        type: "sos_dismissed",
+        payload: { alertId: alert.id },
+        ts: new Date().toISOString(),
+      }).catch(() => undefined);
+    }
     // Issue #672 review (Claude's B1b): the ack returns the row, so a guardian holding `alerts` without
     // `location` would read the place here even though the list withholds it. Same rule, same helper.
     const perms = await guardianPermissions(req);
@@ -154,8 +184,9 @@ export async function alertsRoutes(app: FastifyInstance) {
       pushDeliverySeq: _pushDeliverySeq,
       pushDeliveries: _pushDeliveries,
       summaryGroupedInto: _summaryGroupedInto,
-      ...metadata
+      ...rawClientMetadata
     } = parsed.data.metadata ?? {};
+    const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
 
     if (auth.device) {
       // Revocation is not checked here: sessionGuard refuses device JWTs, and an unpaired phone has no
