@@ -18,8 +18,18 @@ import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
 import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
 import { privacySummary } from "../lib/privacySummary.js";
 
+/**
+ * How the parent's consent for a child was given (`ConsentRecord.method`, a plain String column).
+ *
+ * `checkbox_attestation` (#1305 F2): the parent ticks the guardian box on the add-child screen and the app
+ * shows no method picker. Karim's product decision on #1305: for the US the proof of consent is the parent's
+ * paid Play / App Store subscription plus a verified email, so the server only records the method here and
+ * applies no country rule to it. The four older values stay accepted so apps already in the field keep working.
+ */
+export const CONSENT_METHODS = ["sms_plus", "kba", "face_match", "credit_card", "checkbox_attestation"] as const;
+
 const ConsentCreateSchema = z.object({
-  method: z.enum(["sms_plus", "kba", "face_match", "credit_card"]),
+  method: z.enum(CONSENT_METHODS),
   jurisdiction: z.string().min(1),
   thirdPartySharing: z.boolean().optional(),
   expiresAt: z.string().datetime().optional(),
@@ -90,8 +100,20 @@ export async function familyRoutes(app: FastifyInstance) {
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
-    const parents = family.parents.map(sanitizeParent);
+    // ADR-0051 §4: each parent carries the derived verification state (never the raw timestamps' meaning
+    // guessed by the app). A required-unverified caller gets the envelope with its child and device
+    // collections withheld, before any per-child work; a legacy account gets the full envelope.
+    const parents = family.parents.map((row) => ({
+      ...(sanitizeParent(row as unknown as Record<string, unknown>) as { id: string } & Record<string, unknown>),
+      emailVerified: row.emailVerifiedAt != null,
+      emailVerificationRequired: row.emailVerificationRequiredAt != null,
+    }));
     const parent = parents.find((p) => p.id === user.sub) ?? parents[0];
+    const caller = parents.find((p) => p.id === user.sub);
+    if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
+      const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
+      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+    }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
     const children = await Promise.all(
@@ -355,9 +377,14 @@ export async function familyRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const user = req.user as AuthedUser;
     const now = new Date();
-    const updated = await prisma.consentRecord.updateMany({
-      where: { childId: id, revokedAt: null },
-      data: { revokedAt: now },
+    // Serialize consent withdrawal with child-scoped collection writes (e.g. POST /v1/social/context)
+    // by locking the Child row before revoking ConsentRecord rows.
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${id} FOR UPDATE`;
+      return tx.consentRecord.updateMany({
+        where: { childId: id, revokedAt: null },
+        data: { revokedAt: now },
+      });
     });
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
     for (const { id: deviceId } of devices) {

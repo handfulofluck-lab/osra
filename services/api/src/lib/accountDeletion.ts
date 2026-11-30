@@ -5,6 +5,7 @@ import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "./deviceToken.js";
 import { verifyTotpFresh } from "./mfaVerify.js";
+import { digitsSchema } from "./digits.js";
 import { invalidateSessionsBefore, tombstoneParentSessions } from "./sessions.js";
 import { eraseChildData } from "./usageModel.js";
 
@@ -29,7 +30,7 @@ import { eraseChildData } from "./usageModel.js";
 /** What both deletions take: the password, and the authenticator code when MFA is on. */
 export const ReauthSchema = z.object({
   password: z.string().min(1).max(256),
-  mfaCode: z.string().regex(/^\d{6}$/).optional(),
+  mfaCode: digitsSchema(6).optional(),
 });
 
 type ParentForReauth = { id: string; passwordHash: string; mfaEnabled: boolean; mfaSecret: string | null };
@@ -72,9 +73,12 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   // nobody decided about.
   aiScanUsage: (s) => ({ familyId: s.familyId }),
   mfaResetRequest: (s) => ({ parentId: { in: s.parentIds } }),
+  phoneVerificationChallenge: (s) => ({ parentId: { in: s.parentIds } }),
   parentPushToken: (s) => ({ parentId: { in: s.parentIds } }),
   parentMfaRecoveryCode: (s) => ({ parentId: { in: s.parentIds } }),
   accountDeletionToken: (s) => ({ parentId: { in: s.parentIds } }),
+  emailVerificationToken: (s) => ({ parentId: { in: s.parentIds } }),
+  trainingFeedbackSample: (s) => ({ parentId: { in: s.parentIds } }),
   socialEventFeedback: (s) => ({ parentId: { in: s.parentIds } }),
   parent: (s) => ({ familyId: s.familyId }),
 };
@@ -87,14 +91,17 @@ type ParentScope = { parentId: string; familyId: string; email: string };
  */
 export const PARENT_SCOPED_DELETES: Record<string, (s: ParentScope) => unknown> = {
   mfaResetRequest: (s) => ({ parentId: s.parentId }),
+  phoneVerificationChallenge: (s) => ({ parentId: s.parentId }),
   parentPushToken: (s) => ({ parentId: s.parentId }),
   parentMfaRecoveryCode: (s) => ({ parentId: s.parentId }),
   familyInvite: (s) => ({ familyId: s.familyId, email: s.email }),
   accountDeletionToken: (s) => ({ parentId: s.parentId }),
+  emailVerificationToken: (s) => ({ parentId: s.parentId }),
   // ADR-0043 D2: the adult's own consent rows. The FK cascades from `Parent` anyway, so this line only
   // makes the decision explicit to the §4 coverage guard — and it is the decision that matches the
   // account-deletion promise: the proof of a consent goes with the account it authorised.
   parentConsentEvent: (s) => ({ parentId: s.parentId }),
+  trainingFeedbackSample: (s) => ({ parentId: s.parentId }),
   socialEventFeedback: (s) => ({ parentId: s.parentId }),
   parent: (s) => ({ id: s.parentId }),
 };

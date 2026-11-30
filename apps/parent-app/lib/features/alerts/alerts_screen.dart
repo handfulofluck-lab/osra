@@ -16,6 +16,7 @@ import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -24,6 +25,7 @@ import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
 import '../../widgets/error_retry_view.dart';
 import 'alert_detail_screen.dart';
+import 'alerts_overflow_menu.dart';
 import 'app_alert_presentation.dart';
 import 'sos_alert_actions.dart';
 import '../map/family_map_screen.dart'
@@ -293,6 +295,33 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         ..clear()
         ..addAll(merged);
     });
+  }
+
+  /// "Mark all as read" (epic #1305): [targets] stop counting on the bell; every card stays in the
+  /// feed. The mark is this device's — see `alerts_bulk_provider.dart` for why it is not
+  /// `POST /v1/alerts/:id/ack`.
+  void _markAllRead(List<Alert> targets) {
+    final notifier = ref.read(alertsBulkProvider.notifier);
+    notifier.markRead(targets);
+    final ids = [for (final alert in targets) alert.id];
+    showAlertsMenuSnackBar(
+      context,
+      message: context.l10n.alertsMarkedRead(targets.length),
+      onUndo: () => notifier.restoreRead(ids),
+    );
+  }
+
+  /// "Dismiss all" (epic #1305): [targets] leave the feed and the bell until Undo. An open SOS and a
+  /// pending decision are never targets — the screen leaves both out of the list it hands here.
+  void _dismissAll(List<Alert> targets) {
+    final notifier = ref.read(alertsBulkProvider.notifier);
+    notifier.dismiss(targets);
+    final ids = [for (final alert in targets) alert.id];
+    showAlertsMenuSnackBar(
+      context,
+      message: context.l10n.alertsDismissed(targets.length),
+      onUndo: () => notifier.restoreDismissed(ids),
+    );
   }
 
   /// Feature #8: an install_request alert offers Block (append a block
@@ -593,6 +622,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final seen = ref.watch(alertsSeenProvider);
+    final bulk = ref.watch(alertsBulkProvider);
     // #1029: when the realtime /v1/ws alert invalidation path reloads alertsProvider,
     // merge the fresh page into the open feed immediately without requiring a gesture.
     ref.listen<AsyncValue<AlertsPage>>(alertsProvider(const AlertFilter()),
@@ -606,13 +636,14 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
           ..addAll(merged);
       });
     });
-    final pinned = _items
+    final visible = bulk.visibleAlerts(_items);
+    final pinned = visible
         .where((alert) => isParentDecisionAlert(alert) && !alert.acknowledged)
         .toList();
     // Group the remainder by local day; unanswered requests stay ahead of every day header.
     final groups = <String, List<Alert>>{};
     final order = <String>[];
-    for (final a in _items) {
+    for (final a in visible) {
       if (pinned.any((request) => request.id == a.id)) continue;
       final ts = a.effectiveTimestamp;
       final day = ts == null ? 'Unknown' : dayKey(ts.toLocal());
@@ -623,6 +654,21 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       groups[day]!.add(a);
     }
     order.sort((a, b) => b.compareTo(a));
+
+    // Epic #1305: both actions act on what this screen shows now. Pending decisions are pinned
+    // request cards — the Requests tab's work on P-14 — so a bulk action never resolves or hides one.
+    final bulkCandidates = [
+      for (final alert in visible)
+        if (!isParentDecisionAlert(alert)) alert,
+    ];
+    final markReadTargets = [
+      for (final alert in bulkCandidates)
+        if (!alert.acknowledged && !bulk.isRead(alert)) alert,
+    ];
+    final dismissTargets = [
+      for (final alert in bulkCandidates)
+        if (!bulk.isDismissed(alert) && !alert.isOpenSos) alert,
+    ];
 
     Widget alertCard(Alert alert) {
       final index = _items.indexOf(alert);
@@ -649,7 +695,19 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.alertsTitle)),
+      appBar: AppBar(
+        title: Text(l10n.alertsTitle),
+        actions: [
+          AlertsOverflowMenu(
+            markAllReadLabel: l10n.alertsMarkAllRead,
+            dismissAllLabel: l10n.alertsDismissAll,
+            canMarkAllRead: markReadTargets.isNotEmpty,
+            canDismissAll: visible.isNotEmpty,
+            onMarkAllRead: () => _markAllRead(markReadTargets),
+            onDismissAll: () => _dismissAll(dismissTargets),
+          ),
+        ],
+      ),
       body: _refused != null && _items.isEmpty
           ? Center(
               child: Padding(
@@ -675,7 +733,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                     children: [
                       // NOTE: explicit empty state — without it an empty feed was a blank screen.
                       // 200 is a deliberate vertical centring offset, not a gap on the scale.
-                      if (_items.isEmpty && !_loading)
+                      if (visible.isEmpty && !_loading)
                         Padding(
                           padding: const EdgeInsets.only(top: 200),
                           child: Center(child: Text(l10n.noAlertsYet)),

@@ -578,6 +578,15 @@ describe("social alert per-contact window (#1029)", () => {
     await app.close();
   });
 
+  it("keeps uncertain contacts out of the certain same-contact window without changing legacy keys", () => {
+    const certain = socialAlertThrottleKey("child-1", "WhatsApp", "Same Contact");
+
+    expect(socialAlertThrottleKey("child-1", "WhatsApp", "Same Contact", process.env, false)).toBe(certain);
+    expect(socialAlertThrottleKey("child-1", "WhatsApp", "Same Contact", process.env, true)).not.toBe(certain);
+    expect(socialContactKey("child-1", "Same Contact", process.env, true))
+      .not.toBe(socialContactKey("child-1", "Same Contact", process.env, false));
+  });
+
   it("never leaks raw contact names or message text into Redis keys or push payloads", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
     const secretContact = "Layla Al-Mansoori";

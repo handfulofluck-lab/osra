@@ -3,6 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/server_provider.dart';
 
+/// F1 (#1305): the separate AI-training opt-in is compiled in only when the server is serving it
+/// (`CONSENT_AI_IMPROVEMENT_VISIBLE`), same pattern as `OSRA_UX_FINAL`. Production leaves it off until the
+/// lawyer approves asking at sign-up.
+const bool kAiImprovementConsentVisible = bool.fromEnvironment(
+  'CONSENT_AI_IMPROVEMENT_VISIBLE',
+  defaultValue: false,
+);
+
+/// F1 (#1305): the AI-training box appears only when the build carries the flag **and** the server serves
+/// the purpose. Pure so the pair can be a row: a mutant that ORs the two renders a box on a build the lawyer
+/// has not approved, or an empty row on a server that does not serve it.
+bool shouldShowAiImprovement({required bool compiled, required bool served}) => compiled && served;
+
 /// ADR-0043 D3/D4, the one required choice. Counsel's 16 Nov advice left this as the whole form:
 /// Terms + Privacy, required, with the other two purposes removed or parked.
 class ConsentPurpose {

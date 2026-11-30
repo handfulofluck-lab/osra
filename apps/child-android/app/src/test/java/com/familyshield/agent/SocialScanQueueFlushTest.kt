@@ -138,6 +138,29 @@ class SocialScanQueueFlushTest {
         assertEquals(emptyList<PendingScanEntity>(), dao.rows())
     }
 
+    @Test
+    fun `uncertain contact flag survives durable queue and reaches wire`() = runBlocking {
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val queue = queue(dao, posts)
+
+        queue.enqueue(
+            "whatsapp",
+            "Best effort chat",
+            "still scanned",
+            nowMs = System.currentTimeMillis(),
+            source = "screen",
+            occurrenceId = "screen-1",
+            contactUncertain = true,
+        )
+        withTimeout(2_000) { dao.inserted.await() }
+        assertTrue(dao.rows().single().contactUncertain)
+
+        queue.flush()
+
+        assertTrue(posts.single().items.single().contactUncertain)
+    }
+
     private fun queue(
         dao: PendingScanDao,
         posts: MutableList<SocialScanBatchDto>,
