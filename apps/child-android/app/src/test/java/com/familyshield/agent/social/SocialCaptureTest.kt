@@ -431,15 +431,19 @@ class SocialCaptureTest {
         return SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)) to queue
     }
 
-    private fun chatTree(message: String): AccessibilityNodeInfo {
+    private fun chatTree(message: String): AccessibilityNodeInfo = chatTree(listOf(message))
+
+    private fun chatTree(messages: List<String>): AccessibilityNodeInfo {
         val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
-        val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
-        val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
-            node(message, "com.whatsapp:id/message_text"), date,
-        ))
-        val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
-        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
-        return node(null, "com.whatsapp:id/root", children = listOf(header, outer)).apply {
+        val rows = messages.map { message ->
+            val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
+            val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
+                node(message, "com.whatsapp:id/message_text"), date,
+            ))
+            val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
+            node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+        }
+        return node(null, "com.whatsapp:id/root", children = listOf(header) + rows).apply {
             Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
                 .thenReturn(listOf(header))
         }
@@ -491,6 +495,24 @@ class SocialCaptureTest {
             while (enqueueInvocations(queue).isEmpty()) kotlinx.coroutines.yield()
         }
         assertEquals("after burst", enqueueInvocations(queue).single().arguments[2])
+    }
+
+    @Test
+    fun `three rows arriving together after a debounced event all enqueue`() = kotlinx.coroutines.runBlocking {
+        val (capture, queue) = liveCapture()
+        val started = System.currentTimeMillis()
+        val settled = chatTree(listOf("before burst", "burst one", "burst two", "burst three"))
+
+        fireWithWindow(capture, node("before burst", "com.whatsapp:id/message_text"), chatTree("before burst"), started)
+        fireWithWindow(capture, node("burst three", "com.whatsapp:id/message_text"), settled, started + 100)
+
+        kotlinx.coroutines.withTimeout(4_000) {
+            while (enqueueInvocations(queue).size < 4) kotlinx.coroutines.yield()
+        }
+        assertEquals(
+            listOf("before burst", "burst one", "burst two", "burst three"),
+            enqueueInvocations(queue).map { it.arguments[2] },
+        )
     }
 
     @Test
