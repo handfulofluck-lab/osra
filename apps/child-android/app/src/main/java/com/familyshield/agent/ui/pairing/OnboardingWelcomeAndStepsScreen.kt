@@ -1495,6 +1495,14 @@ private fun OsraFamilyRulesCard(
 }
 
 /**
+ * #1340 UI/UX Bureau ruling (b): at large text sizes (`fontScale >= 1.5f`), the C-05 agreement screen
+ * drops its pinned footer and scrolls as a single vertical column so no line clips against a split
+ * scroll viewport edge and Finish sits cleanly at the bottom of the scroll.
+ */
+internal fun agreementUsesSingleScroll(fontScale: Float): Boolean =
+    fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+
+/**
  * C-05 (#1179, Pick 0 — agreement last): Final family rules agreement screen shown after pairing
  * and required grants are complete, right before opening the child home screen.
  */
@@ -1508,19 +1516,39 @@ fun OnboardingFamilyAgreementScreen(
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val scroll = rememberScrollState()
-    val pinProgress = copy.optionalCallSmsDone != null &&
-        LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
-    val progressLine: @Composable () -> Unit = {
-        Text(
-            text = copy.progressLine,
-            style = MaterialTheme.typography.bodySmall.copy(
-                textDirection = TextDirection.Content,
+    val singleScroll = agreementUsesSingleScroll(LocalDensity.current.fontScale)
+    val doneLine: @Composable () -> Unit = {
+        copy.optionalCallSmsDone?.let { done ->
+            Text(
+                text = done,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.ink,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    val finishButton: @Composable () -> Unit = {
+        Button(
+            onClick = onFinish,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+            shape = RoundedCornerShape(radii.control),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.primary,
+                contentColor = palette.onPrimary,
             ),
-            color = palette.ok,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            Text(
+                text = copy.finishButton,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 
     Column(
@@ -1572,7 +1600,16 @@ fun OnboardingFamilyAgreementScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (!pinProgress) progressLine()
+            Text(
+                text = copy.progressLine,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.ok,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
             copy.rulesCard?.takeIf { it.items.isNotEmpty() }?.let { card ->
                 OsraFamilyRulesCard(card = card)
             }
@@ -1630,44 +1667,16 @@ fun OnboardingFamilyAgreementScreen(
                     }
                 }
             }
+            if (singleScroll) {
+                doneLine()
+                finishButton()
+            }
         }
 
-        // Keep whole progress lines outside the clipped scroll viewport at large text.
-        if (pinProgress) {
-            progressLine()
+        if (!singleScroll) {
+            doneLine()
             Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-        }
-        copy.optionalCallSmsDone?.let { done ->
-            Text(
-                text = done,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    textDirection = TextDirection.Content,
-                ),
-                color = palette.ink,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-
-        Button(
-            onClick = onFinish,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-            shape = RoundedCornerShape(radii.control),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = palette.primary,
-                contentColor = palette.onPrimary,
-            ),
-        ) {
-            Text(
-                text = copy.finishButton,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    textDirection = TextDirection.Content,
-                ),
-                textAlign = TextAlign.Center,
-            )
+            finishButton()
         }
     }
 }

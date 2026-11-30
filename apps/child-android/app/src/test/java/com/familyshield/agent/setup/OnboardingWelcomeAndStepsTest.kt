@@ -6,6 +6,7 @@ import com.familyshield.agent.ui.pairing.ChecklistRowUi
 import com.familyshield.agent.ui.pairing.LARGE_TEXT_FONT_SCALE_THRESHOLD
 import com.familyshield.agent.ui.pairing.PermissionStepActionPlacement
 import com.familyshield.agent.ui.pairing.PermissionStepActionSlot
+import com.familyshield.agent.ui.pairing.agreementUsesSingleScroll
 import com.familyshield.agent.ui.pairing.checklistRowPresentation
 import com.familyshield.agent.ui.pairing.permissionStepActionPlacement
 import com.familyshield.agent.ui.pairing.shouldScrollSecondaryActions
@@ -135,17 +136,29 @@ class OnboardingWelcomeAndStepsTest {
     }
 
     @Test
-    fun `agreement completion progress moves above the pinned actions at large text`() {
+    fun `agreement drops pinned footer into single vertical scroll at large text without duplicating Finish`() {
+        assertFalse(agreementUsesSingleScroll(1.0f))
+        assertFalse(agreementUsesSingleScroll(1.3f))
+        assertTrue(agreementUsesSingleScroll(LARGE_TEXT_FONT_SCALE_THRESHOLD))
+        assertTrue(agreementUsesSingleScroll(2.0f))
+
         val screen = locate("src/main/java/com/familyshield/agent/ui/pairing/OnboardingWelcomeAndStepsScreen.kt")
             .readText().substringAfter("fun OnboardingFamilyAgreementScreen(")
-        val scrollContent = screen.substringAfter(".verticalScroll(scroll)").substringBefore("if (pinProgress) {")
-        val footer = screen.substringAfter("if (pinProgress) {").substringBefore("copy.optionalCallSmsDone?.let")
+        val scrollContent = screen.substringAfter(".verticalScroll(scroll)").substringBefore("if (!singleScroll) {")
+        val pinnedFooter = screen.substringAfter("if (!singleScroll) {")
 
-        // Mutant: leave the progress in the scroll viewport at 200%, or render it twice after moving it.
-        assertTrue(screen.contains("copy.optionalCallSmsDone != null"))
-        assertTrue(screen.contains("LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD"))
-        assertTrue(scrollContent.contains("if (!pinProgress) progressLine()"))
-        assertTrue(footer.contains("progressLine()"))
+        // Mutant: keep Finish pinned at 200% font scale (clipping the scroll viewport), or render Finish twice.
+        assertTrue(screen.contains("val singleScroll = agreementUsesSingleScroll(LocalDensity.current.fontScale)"))
+        assertTrue(scrollContent.contains("if (singleScroll) {"))
+        assertTrue(scrollContent.contains("doneLine()"))
+        assertTrue(scrollContent.contains("finishButton()"))
+        assertTrue(
+            "Finish must render after doneLine inside the single scroll column",
+            scrollContent.indexOf("doneLine()") < scrollContent.indexOf("finishButton()"),
+        )
+        assertTrue(pinnedFooter.contains("doneLine()"))
+        assertTrue(pinnedFooter.contains("finishButton()"))
+        assertFalse("Pinned footer must not render outside the !singleScroll guard", pinnedFooter.contains("if (singleScroll)"))
     }
 
     @Test
