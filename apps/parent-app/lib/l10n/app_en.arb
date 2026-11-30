@@ -3078,5 +3078,8 @@
   "socialContextFlaggedLabel": "Flagged message",
   "socialContextAfterLabel": "Later messages",
   "socialContextDirectionInbound": "Received",
-  "socialContextDirectionOutbound": "Sent"
+  "socialContextDirectionOutbound": "Sent",
+  "chatNameUncertainTitle": "Chat name not certain",
+  "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
+  "chatNameUncertainButton": "Got it"
 }

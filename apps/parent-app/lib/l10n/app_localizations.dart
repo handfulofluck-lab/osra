@@ -7653,6 +7653,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sent'**
   String get socialContextDirectionOutbound;
+
+  /// No description provided for @chatNameUncertainTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat name not certain'**
+  String get chatNameUncertainTitle;
+
+  /// No description provided for @chatNameUncertainBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.'**
+  String get chatNameUncertainBody;
+
+  /// No description provided for @chatNameUncertainButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get chatNameUncertainButton;
 }
 
 class _AppLocalizationsDelegate

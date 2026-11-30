@@ -27,6 +27,7 @@ import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
 import '../rules/active_window.dart';
 import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
+import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
@@ -1562,12 +1563,19 @@ class AlertTile extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (socialContactLine != null)
-            Text(
-              socialContactLine,
-              key: ValueKey('alert-contact-${alert.id}'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: mutedStyle,
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    socialContactLine,
+                    key: ValueKey('alert-contact-${alert.id}'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: mutedStyle,
+                  ),
+                ),
+                if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+              ],
             ),
           if (genericSubtitleText != null) Text(genericSubtitleText),
           if (socialLatestLine != null)

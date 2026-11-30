@@ -4736,4 +4736,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get socialContextDirectionOutbound => 'Sent';
+
+  @override
+  String get chatNameUncertainTitle => 'Chat name not certain';
+
+  @override
+  String get chatNameUncertainBody =>
+      'We couldn\'t tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.';
+
+  @override
+  String get chatNameUncertainButton => 'Got it';
 }
