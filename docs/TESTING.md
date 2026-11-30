@@ -162,6 +162,14 @@ its preview opens. Also verify that a missing exact preview never substitutes an
 event from the same app. On a signed parent build, confirm this flow in Social activity
 and verify that the system notification still shows the generic alert.
 
+For the P-15 direct preview (#1349), run `flutter test test/alert_detail_p15_test.dart`
+from `apps/parent-app`. Confirm the alert detail shows the linked flagged message and
+its attached context. A second event with the same app and contact must stay out.
+An uncertain chat shows only the flagged excerpt, a missing event ID makes no Social
+request, and a Social permission denial hides the preview. Verify the same detail
+when opened from the alert list and a generic notification on the signed iOS and
+Android Parent builds.
+
 For initial setup alert holding (#1127, ADR-0047), run `test/device-setup-policy.test.ts`,
 `test/device-setup-alerts.test.ts`, `test/device-setup-transitions.test.ts` and
 `test/device-setup-migration.test.ts` from `services/api`. They cover required versus recommended
