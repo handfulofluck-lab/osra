@@ -30,8 +30,10 @@ document proposes; it changes nothing. Any workflow edit would be a separate PR,
 | `parent-app-ios` (`parent-app.yml`) | main pushes that touch iOS inputs **and every `workflow_dispatch`** | add an `ios` dispatch input, default false | **up to ~30 jobs, 120 min/wk, ≈ $32/mo** (upper bound) | a manual release run silently skips the only real iOS build; mitigated by a stamped summary line in the run |
 | the seven Monday crons | weekly | leave as they are | 0 | deleting them saves ~2% and removes the only check that catches a toolchain or image break nobody caused |
 
-**Total if all four rows are taken: ~120 macOS job executions and ~696 macOS runner-minutes a week
-less — about half of macOS spend, taking 176 → ~58 macOS jobs/week.**
+**Total if the three trim rows are taken** (the `test-ios` row and the Monday crons save zero, so they
+are not counted as savings): **up to ~88 macOS job executions and ~675 macOS runner-minutes a week
+less — about half of macOS spend, taking 176 → ~88 macOS jobs/week.** At this document's rates that is
+≈ $181/month, which is what the three rows add up to ($101 + $47 + $32, rounded per row).
 
 ## What must not change
 
