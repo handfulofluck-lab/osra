@@ -29,9 +29,17 @@ EOF
 chmod +x "$work/bin/flutter"
 
 export XCODE_XCCONFIG_FILE="$EXPECTED_XCCONFIG"
-MAPS_IOS_API_KEY= bash "$build_script" ios --release --no-codesign
+# Removing the missing-key notice must fail this assertion.
+no_maps_notice='iOS build has no Maps key. The Family map will be unavailable in this build.'
+MAPS_IOS_API_KEY= bash "$build_script" ios --release --no-codesign 2> "$work/no-maps.log"
+grep -Fxq "$no_maps_notice" "$work/no-maps.log"
+# A notice outside the missing-key branch would also fail the keyed case.
 EXPECT_MAPS=1 MAPS_IOS_API_KEY=fake-ios-maps-key \
-  bash "$build_script" ios --release --no-codesign --dart-define=OSRA_TEST=true
+  bash "$build_script" ios --release --no-codesign --dart-define=OSRA_TEST=true 2> "$work/maps.log"
+if grep -Fxq "$no_maps_notice" "$work/maps.log"; then
+  echo "The iOS build reported a missing Maps key with a key supplied" >&2
+  exit 1
+fi
 status=0
 EXPECT_MAPS=1 FLUTTER_EXIT=17 MAPS_IOS_API_KEY=fake-ios-maps-key \
   bash "$build_script" ios --release --no-codesign --dart-define=OSRA_TEST=true || status=$?

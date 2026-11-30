@@ -845,10 +845,11 @@ nothing either way. What the job runs on `macos-14`:
 
 **iPhone Maps (#598).** The build wrapper takes `MAPS_IOS_API_KEY` from the build environment and supplies
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
-receives the scoped secret only on a push to main. Pull requests exercise the key-free build and the wrapper
-test with a fake key. On a private, disposable signed-build checkout, inject the same secret into the
-environment and run `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing
-and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
+receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
+use the key-free path. The wrapper logs that the Family map will be unavailable whenever the key is absent.
+The wrapper test checks both paths with a fake key for the Maps-enabled case. On a private, disposable
+signed-build checkout, inject the same secret into the environment and run
+`bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
 

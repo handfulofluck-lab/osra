@@ -5,6 +5,7 @@ set -euo pipefail
 maps_key=${MAPS_IOS_API_KEY:-}
 unset MAPS_IOS_API_KEY
 if [[ -z "$maps_key" ]]; then
+  printf '%s\n' 'iOS build has no Maps key. The Family map will be unavailable in this build.' >&2
   exec flutter build "$@"
 fi
 
