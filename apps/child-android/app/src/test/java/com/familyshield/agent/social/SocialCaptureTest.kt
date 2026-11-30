@@ -97,7 +97,8 @@ class SocialCaptureTest {
         val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
         Mockito.`when`(event.packageName).thenReturn(packageId)
         Mockito.`when`(event.source).thenReturn(root)
-        capture.onAccessibilityEvent(event, nowMs)
+        Mockito.`when`(root.packageName).thenReturn(packageId)
+        capture.onAccessibilityEvent(event, nowMs = nowMs)
     }
 
     private fun realConsent(): ConsentState {
@@ -419,5 +420,93 @@ class SocialCaptureTest {
 
         assertEquals(1, queue.contextBuffer.trackedScopeCount)
         assertEquals(1, queue.contextBuffer.trackedOccurrenceCount)
+    }
+
+    private fun liveCapture(): Pair<SocialCapture, SocialScanQueue> {
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        return SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)) to queue
+    }
+
+    private fun chatTree(message: String): AccessibilityNodeInfo {
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
+        val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOf(
+            node(message, "com.whatsapp:id/message_text"), date,
+        ))
+        val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
+        val outer = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+        return node(null, "com.whatsapp:id/root", children = listOf(header, outer)).apply {
+            Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+                .thenReturn(listOf(header))
+        }
+    }
+
+    private fun fireWithWindow(
+        capture: SocialCapture,
+        source: AccessibilityNodeInfo,
+        windowRoot: AccessibilityNodeInfo,
+        nowMs: Long,
+        windowPackage: String = "com.whatsapp",
+    ) {
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+        val window = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        Mockito.`when`(window.root).thenReturn(windowRoot)
+        Mockito.`when`(source.window).thenReturn(window)
+        Mockito.`when`(windowRoot.packageName).thenReturn(windowPackage)
+        // Same shape as AccessibilityMonitorService: the live provider is rootInActiveWindow.
+        capture.onAccessibilityEvent(event, { windowRoot }, nowMs = nowMs)
+    }
+
+    @Test
+    fun `a changed text node uses its full window root`() {
+        val (capture, queue) = liveCapture()
+        val source = node("row-only live line", "com.whatsapp:id/message_text")
+
+        fireWithWindow(capture, source, chatTree("row-only live line"), System.currentTimeMillis())
+
+        assertEquals("row-only live line", enqueueInvocations(queue).single().arguments[2])
+    }
+
+    @Test
+    fun `a header then list burst captures once after the trailing boundary`() = kotlinx.coroutines.runBlocking {
+        val (capture, queue) = liveCapture()
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        val headerRoot = node(null, "com.whatsapp:id/root", children = listOf(header)).apply {
+            Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+                .thenReturn(listOf(header))
+        }
+        val started = System.currentTimeMillis()
+
+        fireWithWindow(capture, node("typing", "com.whatsapp:id/status"), headerRoot, started)
+        fireWithWindow(capture, node("new row", "com.whatsapp:id/message_text"), chatTree("after burst"), started + 100)
+
+        kotlinx.coroutines.withTimeout(4_000) {
+            while (enqueueInvocations(queue).isEmpty()) kotlinx.coroutines.yield()
+        }
+        assertEquals("after burst", enqueueInvocations(queue).single().arguments[2])
+    }
+
+    @Test
+    fun `a live window root from another app is never read, now or on the trailing re-read`() = kotlinx.coroutines.runBlocking {
+        // osra-security#107: a WhatsApp event while another app's window is active must not traverse or enqueue it.
+        val (capture, queue) = liveCapture()
+
+        fireWithWindow(
+            capture,
+            node("row", "com.whatsapp:id/message_text"),
+            chatTree("foreign window line"),
+            System.currentTimeMillis(),
+            windowPackage = "com.android.chrome",
+        )
+        kotlinx.coroutines.delay(2_500)
+
+        assertTrue(enqueueInvocations(queue).isEmpty())
     }
 }
