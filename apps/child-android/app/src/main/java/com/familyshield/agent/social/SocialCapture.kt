@@ -7,6 +7,12 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Feature #2/#17 social capture: extension of the accessibility pipeline. When the foreground
@@ -49,11 +55,16 @@ class SocialCapture @Inject constructor(
                 .getOrElse { System.nanoTime() / 1_000_000L }
         },
     )
+    private val trailingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val trailingJobs = HashMap<String, Job>()
+    private val lastWhatsAppEventAt = HashMap<String, Long>()
+    private val pendingRootProviders = HashMap<String, () -> AccessibilityNodeInfo?>()
 
     init {
         setStagedChatLineSink(queue.stagedContextSink)
         consent.addListener { paused ->
             if (paused) synchronized(lock) {
+                cancelAllTrailing()
                 conversationSeen.clear()
                 staged.invalidateAll()
             }
@@ -64,10 +75,12 @@ class SocialCapture @Inject constructor(
                 staged.retainOnly { scope ->
                     MonitoredApps.appKeyFor(scope.appPackage)?.let(rules::socialMonitoringEnabled) == true
                 }
+                cancelDisabledTrailing()
             }
         }
         settings.addPairingListener { _, _ ->
             synchronized(lock) {
+                cancelAllTrailing()
                 conversationSeen.clear()
                 staged.onPairingChanged()
             }
@@ -79,22 +92,47 @@ class SocialCapture @Inject constructor(
     }
 
     /** Entry point from AccessibilityMonitorService; cheap no-op for unmonitored packages. */
-    fun onAccessibilityEvent(event: AccessibilityEvent, nowMs: Long = System.currentTimeMillis()) {
+    fun onAccessibilityEvent(
+        event: AccessibilityEvent,
+        rootProvider: () -> AccessibilityNodeInfo? = { event.source?.window?.root ?: event.source },
+        nowMs: Long = System.currentTimeMillis(),
+    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true)
+
+    private fun capture(
+        event: AccessibilityEvent,
+        rootProvider: () -> AccessibilityNodeInfo?,
+        nowMs: Long,
+        scheduleTrailing: Boolean,
+    ) {
+        val pkg = event.packageName?.toString() ?: return
+        capture(pkg, event.eventType, rootProvider, nowMs, scheduleTrailing)
+    }
+
+    private fun capture(
+        pkg: String,
+        eventType: Int,
+        rootProvider: () -> AccessibilityNodeInfo?,
+        nowMs: Long,
+        scheduleTrailing: Boolean,
+    ) {
         if (consent.isPaused()) {
             onMonitoringPaused()
             return // ADR-0008 §3
         }
-        val pkg = event.packageName?.toString() ?: return
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
-        if (appKey == "whatsapp" && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             identity.onWindowStateChanged(pkg)
         }
         if (!rules.socialMonitoringEnabled(appKey)) {
+            cancelTrailing(pkg)
             synchronized(lock) {
                 conversationSeen.forgetApp(appKey)
                 staged.invalidateAll()
             }
             return
+        }
+        if (scheduleTrailing && appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            scheduleTrailingCapture(pkg, rootProvider, nowMs)
         }
         synchronized(lock) {
             if (!SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) return
@@ -103,7 +141,7 @@ class SocialCapture @Inject constructor(
         val generationBefore = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
         var rereadHeader: String? = null
-        val root = event.source
+        val root = rootProvider()
         if (root != null) {
             try {
                 collectVisibleText(root, StringBuilder(), texts)
@@ -174,6 +212,69 @@ class SocialCapture @Inject constructor(
         }
     }
 
+    private fun scheduleTrailingCapture(
+        pkg: String,
+        rootProvider: () -> AccessibilityNodeInfo?,
+        nowMs: Long,
+    ) {
+        synchronized(lock) {
+            lastWhatsAppEventAt[pkg] = nowMs
+            pendingRootProviders[pkg] = rootProvider
+            if (trailingJobs[pkg]?.isActive == true) return
+            trailingJobs[pkg] = trailingScope.launch {
+                while (true) {
+                    val waitMs = synchronized(lock) {
+                        val now = System.currentTimeMillis()
+                        val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
+                        val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
+                        maxOf(lastEventAt + TRAILING_QUIET_MS, lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) - now
+                    }
+                    if (waitMs > 0) delay(waitMs)
+                    val pending = synchronized(lock) {
+                        val now = System.currentTimeMillis()
+                        val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
+                        val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
+                        if (now < lastEventAt + TRAILING_QUIET_MS || now < lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) {
+                            null
+                        } else {
+                            pendingRootProviders.remove(pkg)?.also {
+                                trailingJobs.remove(pkg)
+                                lastWhatsAppEventAt.remove(pkg)
+                            }
+                        }
+                    }
+                    if (pending != null) {
+                        capture(pkg, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, pending, System.currentTimeMillis(), scheduleTrailing = false)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun cancelTrailing(pkg: String) {
+        synchronized(lock) {
+            trailingJobs.remove(pkg)?.cancel()
+            lastWhatsAppEventAt.remove(pkg)
+            pendingRootProviders.remove(pkg)
+        }
+    }
+
+    private fun cancelAllTrailing() {
+        synchronized(lock) {
+            trailingJobs.values.forEach { it.cancel() }
+            trailingJobs.clear()
+            lastWhatsAppEventAt.clear()
+            pendingRootProviders.clear()
+        }
+    }
+
+    private fun cancelDisabledTrailing() {
+        trailingJobs.keys.filter { pkg ->
+            MonitoredApps.appKeyFor(pkg)?.let(rules::socialMonitoringEnabled) == false
+        }.forEach(::cancelTrailing)
+    }
+
     /** Depth-first collection of visible text/content-desc, stopping at [MAX_CAPTURE_CHARS]. */
     internal fun collectVisibleText(node: AccessibilityNodeInfo?, budget: StringBuilder, out: MutableList<ConversationCapturePolicy.VisibleNode>) {
         collectVisibleText(node, budget, out, conversationRowKey = null)
@@ -216,6 +317,7 @@ class SocialCapture @Inject constructor(
     }
 
     fun onMonitoringPaused() = synchronized(lock) {
+        cancelAllTrailing()
         conversationSeen.clear()
         staged.invalidateAll()
     }
@@ -223,5 +325,6 @@ class SocialCapture @Inject constructor(
     companion object {
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
+        private const val TRAILING_QUIET_MS = 600L
     }
 }
