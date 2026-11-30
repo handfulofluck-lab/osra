@@ -254,34 +254,19 @@ class _OverviewTab extends ConsumerWidget {
                           final platformLabel =>
                             '$platformLabel · ${_statusLabel(context, d)}',
                         }),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (d.batteryPct > 0)
-                              Chip(
-                                visualDensity: VisualDensity.compact,
-                                avatar: Icon(
-                                    d.batteryPct <= 20
-                                        ? Icons.battery_alert
-                                        : Icons.battery_std,
-                                    size: 14),
-                                label: Text('${d.batteryPct}%'),
-                              ),
-                            PopupMenuButton<String>(
-                              key: ValueKey('deviceActionsMenu-${d.id}'),
-                              tooltip: l10n.removeDevice,
-                              icon: const Icon(Icons.more_vert),
-                              onSelected: (value) {
-                                if (value == 'remove') {
-                                  _confirmRemoveDevice(context, ref, d);
-                                }
-                              },
-                              itemBuilder: (_) => [
-                                PopupMenuItem(
-                                  value: 'remove',
-                                  child: Text(l10n.removeDevice),
-                                ),
-                              ],
+                        trailing: PopupMenuButton<String>(
+                          key: ValueKey('deviceActionsMenu-${d.id}'),
+                          tooltip: l10n.removeDevice,
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: (value) {
+                            if (value == 'remove') {
+                              _confirmRemoveDevice(context, ref, d);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'remove',
+                              child: Text(l10n.removeDevice),
                             ),
                           ],
                         ),
@@ -291,10 +276,27 @@ class _OverviewTab extends ConsumerWidget {
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                              l10n.lastSeenLabel(
-                                  formatLastSeen(context, d.lastSeen)),
-                              style: Theme.of(context).textTheme.bodySmall),
+                          child: Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: AppSpace.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                  l10n.lastSeenLabel(
+                                      formatLastSeen(context, d.lastSeen)),
+                                  style: Theme.of(context).textTheme.bodySmall),
+                              if (d.batteryPct > 0)
+                                Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: Icon(
+                                      d.batteryPct <= 20
+                                          ? Icons.battery_alert
+                                          : Icons.battery_std,
+                                      size: 14),
+                                  label: Text('${d.batteryPct}%'),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                       // ADR-0034 decision 3: what this phone says it can do, and what is missing.
@@ -1683,10 +1685,12 @@ class AlertTile extends ConsumerWidget {
 Future<void> _confirmRemoveDevice(
     BuildContext context, WidgetRef ref, Device device) async {
   final l10n = context.l10n;
+  final isolatedModel = firstStrongIsolate(device.model);
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text(l10n.removeDeviceConfirmTitle(device.model)),
+      scrollable: true,
+      title: Text(l10n.removeDeviceConfirmTitle(isolatedModel)),
       content: Text(l10n.removeDeviceConfirmBody),
       actions: [
         TextButton(
@@ -1712,12 +1716,13 @@ Future<void> _confirmRemoveDevice(
 Future<void> _deleteDevice(
     BuildContext context, WidgetRef ref, Device device) async {
   final l10n = context.l10n;
+  final isolatedModel = firstStrongIsolate(device.model);
   try {
     await ref.read(apiClientProvider).raw.delete('/v1/devices/${device.id}');
     ref.invalidate(familyProvider);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.removeDeviceSuccess(device.model))),
+      SnackBar(content: Text(l10n.removeDeviceSuccess(isolatedModel))),
     );
   } catch (e) {
     if (!context.mounted) return;

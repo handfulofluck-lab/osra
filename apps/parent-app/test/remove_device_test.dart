@@ -22,7 +22,7 @@ void main() {
 
     await _openConfirmation(tester);
     expect(fixture.api.calls('DELETE', '/v1/devices/dev-1'), isEmpty);
-    expect(find.text('Remove Pixel 7a?'), findsOneWidget);
+    expect(find.text('Remove \u2068Pixel 7a\u2069?'), findsOneWidget);
     expect(
       find.text('This phone will stop being protected. To use it again, you must pair it again.'),
       findsOneWidget,
@@ -34,7 +34,7 @@ void main() {
     expect(fixture.api.calls('DELETE', '/v1/devices/dev-1'), hasLength(1));
     expect(fixture.api.calls('GET', '/v1/family/me').length, greaterThanOrEqualTo(2));
     expect(find.text('Pixel 7a'), findsNothing);
-    expect(find.text('Pixel 7a was removed.'), findsOneWidget);
+    expect(find.text('\u2068Pixel 7a\u2069 was removed.'), findsOneWidget);
   });
 
   testWidgets('cancel keeps the device and sends nothing', (tester) async {
@@ -46,7 +46,7 @@ void main() {
 
     expect(fixture.api.calls('DELETE', '/v1/devices/dev-1'), isEmpty);
     expect(find.text('Pixel 7a'), findsOneWidget);
-    expect(find.text('Remove Pixel 7a?'), findsNothing);
+    expect(find.text('Remove \u2068Pixel 7a\u2069?'), findsNothing);
   });
 
   testWidgets('permission refusal keeps the device and shows the existing message', (tester) async {
@@ -79,7 +79,7 @@ void main() {
     await tester.tap(find.text('إزالة الجهاز'));
     await tester.pumpAndSettle();
 
-    expect(find.text('إزالة Pixel 7a؟'), findsOneWidget);
+    expect(find.text('إزالة \u2068Pixel 7a\u2069؟'), findsOneWidget);
     expect(
       find.text('ستتوقف حماية هذا الهاتف. لاستخدامه مرة أخرى، يجب إقرانه من جديد.'),
       findsOneWidget,
@@ -90,6 +90,26 @@ void main() {
     expect(fixture.api.calls('DELETE', '/v1/devices/dev-1'), isEmpty);
     expect(tester.takeException(), isNull);
   });
+
+  // Mutant: keeping the battery Chip and PopupMenuButton together in ListTile.trailing
+  // triggers "Trailing widget consumes the entire tile width" at 320 px and 3.1x text scale.
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets(
+      'device card with battery chip and remove menu fits at 320x568 scale=3.1 (${locale.languageCode})',
+      (tester) async {
+        await _pump(
+          tester,
+          locale: locale,
+          size: const Size(320, 568),
+          textScale: 3.1,
+        );
+
+        expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsOneWidget);
+        expect(find.text('55%'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 Future<_RemoveDeviceFixture> _pump(
@@ -97,10 +117,13 @@ Future<_RemoveDeviceFixture> _pump(
   FakeRoute? deleteHandler,
   Locale locale = const Locale('en'),
   Size size = const Size(800, 1600),
+  double textScale = 1.0,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(() {
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
   });
