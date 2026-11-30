@@ -180,6 +180,11 @@ const nextMessage = (channel) =>
 const login = await call("POST", "/v1/auth/login", { body: { email: "demo@osratech.com", password: "CorrectHorseBatteryStaple!" } });
 check("seeded parent login", login.status === 200 && !!login.data?.token);
 const token = login.data?.token;
+// ADR-0051 Task 4: creating a co-parent invite (section 11) needs a verified inviter. The seeded demo owner is
+// synthetic and has no inbox, so the run verifies it through the staging fixture. Fixture off (404): the
+// invite row below then answers 403, which is the guard working, not a bug.
+const demoVerify = await call("POST", "/v1/staging/email-verification/verify", { token, body: {} });
+check("seeded parent staging verify -> 200, or 404 where the fixture is off", [200, 404].includes(demoVerify.status), `got ${demoVerify.status}`);
 
 const me = await call("GET", "/v1/family/me", { token });
 check("GET /me returns family envelope", me.status === 200 && !!me.data?.family?.id && Array.isArray(me.data?.children) && Array.isArray(me.data?.devices));
@@ -359,10 +364,16 @@ check("GET device merges telemetry", devGet.status === 200 && devGet.data?.telem
 
 // --- 10. Cross-family isolation ---
 // Fixed email + login fallback: re-runs must not mint a new family every time.
-let reg2 = await call("POST", "/v1/auth/register", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!", displayName: "Eve", familyName: "Other Family", region: "EU", consents: { termsPrivacy: true, textVersion: "signup-v1", locale: "en" } } });
-if (reg2.status === 409) reg2 = await call("POST", "/v1/auth/login", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!" } });
-check("second family register/login -> token", (reg2.status === 201 || reg2.status === 200) && !!reg2.data?.token, `got ${reg2.status}`);
+// #1305 item 12 / ADR-0051: register answers 202 with no token for a new and an existing address alike, so
+// the run always signs in next. Where the staging fixture is on, it also marks the address verified; a
+// cross-family read must be refused either way, so a 404 (fixture off) does not stop the run.
+const reg2Register = await call("POST", "/v1/auth/register", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!", displayName: "Eve", familyName: "Other Family", region: "EU", consents: { termsPrivacy: true, textVersion: "signup-v1", locale: "en" } } });
+check("second family register -> 202 accepted, no token", reg2Register.status === 202 && reg2Register.data?.accepted === true && !reg2Register.data?.token, `got ${reg2Register.status}`);
+const reg2 = await call("POST", "/v1/auth/login", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!" } });
+check("second family register/login -> token", reg2.status === 200 && !!reg2.data?.token, `got ${reg2.status}`);
 const token2 = reg2.data.token;
+const reg2Verify = await call("POST", "/v1/staging/email-verification/verify", { token: token2, body: {} });
+check("second family staging verify -> 200, or 404 where the fixture is off", [200, 404].includes(reg2Verify.status), `got ${reg2Verify.status}`);
 const crossChild = await call("GET", `/v1/family/children/${sam.id}`, { token: token2 });
 check("cross-family child access -> 403", crossChild.status === 403, `got ${crossChild.status}`);
 const crossRules = await call("GET", `/v1/rules/${sam.id}`, { token: token2 });

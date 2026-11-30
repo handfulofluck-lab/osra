@@ -1,0 +1,5 @@
+- **Parent app — phone-code 2FA screens (`#1305` item 13, `ADR-0052`, on the routes from `#1323`):**
+  - Two-step verification settings gain a "Text-message codes" section: add or change the phone number (`PhoneVerifyScreen`, 6-digit code, password proof when changing a verified number), and turn text-message codes on or off behind the re-auth dialog. Turning them on shows the new recovery codes first. Every change that ends sessions signs the parent out and the login screen says why (`kLoginNoticeSecurityChanged`).
+  - Sign-in answers `mfa_sms_required` with a texted-code step (`POST /v1/auth/login/sms-verify`); a wrong code stays on the step, an expired or locked one returns to the password form, "Start again" leaves it, and `mfa_sms_unavailable` names the recovery routes instead of "invalid code".
+  - Every ADR-0052 error code maps to one plain sentence in EN and AR (`phone_mfa_messages.dart`); no raw API code reaches the screen. Phone digits are LTR-isolated in Arabic.
+  - Tests: `test/sms_2fa_test.dart` (35, incl. 24 EN/AR light/dark 390 + 320@200% frames); `mfa_screens_test.dart` unchanged and green.

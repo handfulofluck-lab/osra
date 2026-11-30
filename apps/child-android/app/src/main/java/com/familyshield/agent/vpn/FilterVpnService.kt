@@ -80,26 +80,15 @@ class FilterVpnService : VpnService() {
     private val instanceId: Long = instanceSeq.incrementAndGet()
     @Volatile private var authorizedMode: String = MODE_DNS
     @Volatile private var serviceStopping: Boolean = false
+    @Volatile private var explicitStopRequested: Boolean = false
     @Volatile private var tunnelBypassApps: List<String> = emptyList()
 
     private fun buildCommittedPolicySnapshot(): WebFilterConnectionReset.PolicySnapshot {
         val set = rules.cachedRules()
-        val wf = set?.webFilter
-        val dnsCfg = DnsFilterPolicy.Config(
-            pausedInternet = rules.isInternetPaused(),
-            siteNamesEnabled = rules.siteNamesEnabled(),
-            safeSearch = wf?.safeSearchEnforced ?: false,
-            youtubeMode = wf?.youtubeRestrictedMode ?: "off",
-            allowedDomains = wf?.allowedDomains ?: emptyList(),
-            blockedDomains = wf?.blockedDomains ?: emptyList(),
-            categoryDomains = blocklist.domains(),
-            packLoaded = blocklist.packStored(),
-            blockedCategories = wf?.blockedCategories ?: emptyList(),
-        )
         return WebFilterConnectionReset.PolicySnapshot(
-            dnsConfig = dnsCfg,
+            dnsConfig = configFor(set),
             alwaysAllowedApps = set?.alwaysAllowedApps.orEmpty(),
-            webFilter = wf,
+            webFilter = set?.webFilter,
         )
     }
 
@@ -138,11 +127,13 @@ class FilterVpnService : VpnService() {
         isRunning = true
         currentInstanceId = instanceId
         activeInstance = this
+        com.familyshield.agent.security.UnboundTamperWatch.ensureStarted(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                explicitStopRequested = true
                 serviceStopping = true
                 transientResetController.handleServiceStopOnServiceThread()
                 completeAllPendingResets(WebFilterConnectionReset.TransitionOutcome.STOPPED)
@@ -172,18 +163,44 @@ class FilterVpnService : VpnService() {
             }
         }
         val wanted = intent?.getStringExtra(EXTRA_MODE) ?: VpnState.mode(this)
+        explicitStopRequested = false
+        stopRequestedFromCaller = false
         serviceStopping = false
         authorizedMode = wanted
         VpnState.setMode(this, wanted)
         startForegroundCompat()
+        com.familyshield.agent.security.UnboundTamperWatch.ensureStarted(applicationContext)
+        runCatching {
+            com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
+                context = applicationContext,
+                paired = settings.isPairedSync(),
+                consentPaused = consent.isPaused(),
+                unlinkPending = settings.unlinkPendingSync(),
+            )
+        }
         transientResetController.handleAuthoritativeStartOnServiceThread(wanted)
         reloadConfig()
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val wasExplicitStop = explicitStopRequested || stopRequestedFromCaller
+        runCatching {
+            com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
+                context = applicationContext,
+                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                consentPaused = consent.isPaused(),
+                unlinkPending = settings.unlinkPendingSync(),
+                explicitlyStopping = wasExplicitStop,
+            )
+        }.onFailure { Log.w(TAG, "could not schedule revival on VPN task removal", it) }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onRevoke() {
         lifecycleHandler.post {
             Log.w(TAG, "VPN revoked")
+            explicitStopRequested = true
             serviceStopping = true
             try {
                 if (VpnState.recordFilterLoss(this, settings, consent, hadEstablishedTunnel.getAndSet(false))) {
@@ -198,6 +215,8 @@ class FilterVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        val wasExplicitStop = explicitStopRequested || stopRequestedFromCaller
+        stopRequestedFromCaller = false
         serviceStopping = true
         transientResetController.handleServiceStopOnServiceThread()
         completeAllPendingResets(WebFilterConnectionReset.TransitionOutcome.STOPPED)
@@ -206,6 +225,16 @@ class FilterVpnService : VpnService() {
         scope.cancel()
         workers.shutdownNow()
         isRunning = false
+        com.familyshield.agent.security.UnboundTamperWatch.stopIfNoHostRunning()
+        runCatching {
+            com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
+                context = applicationContext,
+                paired = settings.isPairedSync() && VpnState.isEnabled(this),
+                consentPaused = consent.isPaused(),
+                unlinkPending = settings.unlinkPendingSync(),
+                explicitlyStopping = wasExplicitStop,
+            )
+        }.onFailure { Log.w(TAG, "could not schedule revival on VPN destroy", it) }
         super.onDestroy()
     }
 
@@ -231,14 +260,27 @@ class FilterVpnService : VpnService() {
     }
 
     private fun applyRules(set: com.familyshield.agent.network.dto.RuleSetDto?) {
+        config = configFor(set)
+    }
+
+    /**
+     * The **only** place a [DnsFilterPolicy.Config] is built. Kimi Code's F1 on #1307: the committed snapshot
+     * (`buildCommittedPolicySnapshot`) used to build its own config and dropped the app-derived domains, so a
+     * reset or restart silently stopped sinking a blocked app's websites while `applyRules` was correct. One
+     * builder means a third writer cannot reintroduce that divergence.
+     */
+    private fun configFor(set: com.familyshield.agent.network.dto.RuleSetDto?): DnsFilterPolicy.Config {
         val wf = set?.webFilter
-        config = DnsFilterPolicy.Config(
+        // #1305 item 5: a blocked app also blocks the domains that serve it. Derived from the app rules on every
+        // config build, so unblocking the app removes them without a second list to keep in step.
+        val appBlockedDomains = AppDomainBlockPolicy.blockedDomains(set?.appRules ?: emptyList())
+        return DnsFilterPolicy.Config(
             pausedInternet = rules.isInternetPaused(),
             siteNamesEnabled = rules.siteNamesEnabled(),
             safeSearch = wf?.safeSearchEnforced ?: false,
             youtubeMode = wf?.youtubeRestrictedMode ?: "off",
             allowedDomains = wf?.allowedDomains ?: emptyList(),
-            blockedDomains = wf?.blockedDomains ?: emptyList(),
+            blockedDomains = (wf?.blockedDomains ?: emptyList()) + appBlockedDomains,
             categoryDomains = blocklist.domains(),
             // #1079: the two facts that decide whether those domains are the whole story. Without them the
             // table cannot tell an empty pack from a family that blocks nothing (Hydrogen's #1097 review).
@@ -726,7 +768,10 @@ class FilterVpnService : VpnService() {
             context.startService(Intent(context, FilterVpnService::class.java).setAction(ACTION_RELOAD))
         }
 
+        @Volatile private var stopRequestedFromCaller: Boolean = false
+
         fun stop(context: Context) {
+            stopRequestedFromCaller = true
             VpnState.clearFilterLoss(context)
             if (!isRunning) return
             context.startService(Intent(context, FilterVpnService::class.java).setAction(ACTION_STOP))

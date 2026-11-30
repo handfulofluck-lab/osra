@@ -22,6 +22,8 @@ import '../content/snippet_vault_modal.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import 'social_app_catalog.dart';
+import 'chat_identity_uncertainty.dart';
+import 'social_context_thread.dart';
 import 'social_vote_controls.dart';
 
 export 'social_app_catalog.dart' show kSocialApps, SocialAppInfo;
@@ -121,6 +123,13 @@ String socialAppLabel(String appKey, [AppLocalizations? l10n]) {
   return appKey.isEmpty
       ? (l10n?.unknownApp ?? 'Unknown app')
       : appKey[0].toUpperCase() + appKey.substring(1);
+}
+
+/// #1305 item 4: the engine of a search row (`search:youtube` → `youtube`), or null for a message row.
+String? socialSearchEngine(String appKey) {
+  if (!appKey.startsWith('search:')) return null;
+  final engine = appKey.substring('search:'.length);
+  return engine.isEmpty ? null : engine;
 }
 
 String formatRelativeTime(DateTime? at, [AppLocalizations? l10n]) {
@@ -555,19 +564,97 @@ class ConcernsSection extends ConsumerWidget {
             message: friendlyErrorText(l10n, e, () => l10n.rulesLoadFailed),
             onRetry: () => ref.invalidate(socialEventsProvider(childId)),
           ),
-          data: (items) => items.isEmpty && target == null
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
-                  child: Center(child: Text(l10n.noConcernsDetected)),
-                )
-              : Column(
-                  children: [
-                    for (final e in items)
-                      if (e.id != target)
-                        _ConcernCard(key: ValueKey(e.id), event: e),
-                  ],
-                ),
+          data: (items) {
+            // #1305 item 4 / UI/UX 7259025381: an unflagged search is activity, not a concern. It gets a
+            // plain row in its own group (newest 5, no tint, no votes); only flagged searches stay cards.
+            final searches = [
+              for (final e in items)
+                if (isPlainSearchRow(e) && e.id != target) e
+            ];
+            final concerns = [
+              for (final e in items)
+                if (!isPlainSearchRow(e) && e.id != target) e
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (concerns.isEmpty && target == null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+                    child: Center(child: Text(l10n.noConcernsDetected)),
+                  )
+                else
+                  for (final e in concerns)
+                    _ConcernCard(key: ValueKey(e.id), event: e),
+                if (searches.isNotEmpty)
+                  SearchActivityGroup(searches: searches.take(5).toList()),
+              ],
+            );
+          },
         ),
+      ],
+    );
+  }
+}
+
+/// #1305 item 4: a search the classifier did not flag (`severity: info`) shows as a plain activity row.
+bool isPlainSearchRow(SocialConcernEvent e) =>
+    socialSearchEngine(e.app) != null && e.severity == 'info';
+
+/// "Searched: “query”" with the label on its own line when the whole row does not fit on one line, so a
+/// narrow Arabic layout never splits the query inside its quote marks (UI/UX 7259025381).
+String searchRowText(AppLocalizations l10n, String query,
+    {required bool breakLine}) {
+  final text = l10n.socialSearchedRow('\u2068$query\u2069');
+  if (!breakLine) return text;
+  final isolate = text.indexOf('\u2068');
+  final cut = isolate <= 0 ? -1 : text.lastIndexOf(' ', isolate);
+  return cut <= 0 ? text : '${text.substring(0, cut)}\n${text.substring(cut + 1)}';
+}
+
+/// The newest unflagged searches, grouped under the engine name. No tint, no votes, no vault.
+class SearchActivityGroup extends StatelessWidget {
+  final List<SocialConcernEvent> searches;
+  const SearchActivityGroup({super.key, required this.searches});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final engine = socialSearchEngine(searches.first.app) ?? 'youtube';
+    return Column(
+      key: const ValueKey('searchActivityGroup'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpace.md),
+        Row(children: [
+          Icon(socialAppIcon(engine), size: 20, color: muted),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(socialAppLabel(engine, l10n),
+                style: theme.textTheme.titleSmall),
+          ),
+        ]),
+        for (final e in searches)
+          LayoutBuilder(builder: (context, constraints) {
+            final oneLine = searchRowText(l10n, e.preview, breakLine: false);
+            final painter = TextPainter(
+              text: TextSpan(text: oneLine, style: theme.textTheme.bodyLarge),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout();
+            // ListTile: 16 + 24 icon + 16 gap on the start side, 16 on the end side.
+            final fits = painter.width <= constraints.maxWidth - 72;
+            return ListTile(
+              key: ValueKey('searchRow-${e.id}'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.search, color: muted),
+              title: Text(searchRowText(l10n, e.preview, breakLine: !fits)),
+              subtitle: Text(formatRelativeTime(e.createdAt, l10n)),
+            );
+          }),
       ],
     );
   }
@@ -612,9 +699,13 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
     final e = widget.event;
     final l10n = context.l10n;
     final vote = ref.watch(socialVoteProvider(e.id));
-    final contactText =
-        socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
-    final contact = Text(contactText);
+    // #1305 item 4: a YouTube search reads "Searched: …" with the query, not a sender.
+    final searchEngine = socialSearchEngine(e.app);
+    final contactText = searchEngine != null
+        // FSI…PDI isolates the query, so a Latin search keeps its own order and its quote marks inside an
+        // Arabic line (frames at 320 px / 200% showed «minecraft / tips» split across the marks without it).
+        ? l10n.socialSearchedRow('\u2068${e.preview}\u2069')
+        : socialSenderDisplayName(e.contact) ?? l10n.unknownContact;
     final controls = SocialVoteControls(
       eventId: e.id,
       compact: true,
@@ -632,15 +723,37 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                 context,
                 _editingVote ? null : vote.ownVerdict,
               );
+        // A flagged search breaks after its label when it cannot fit, like the plain rows.
+        final contact = Text(
+          searchEngine != null &&
+                  _textWidth(context, contactText) > trailingRowWidth
+              ? searchRowText(l10n, e.preview, breakLine: true)
+              : contactText,
+          maxLines: searchEngine == null ? 1 : null,
+          overflow: searchEngine == null ? TextOverflow.ellipsis : null,
+        );
+        final contactWithMarker = e.contactUncertain && searchEngine == null
+            ? Row(
+                children: [
+                  Flexible(child: contact),
+                  const ChatIdentityUncertaintyMarker(),
+                ],
+              )
+            : contact;
         final stacked = controlsWidth > 0 &&
             (controlsWidth + AppSpace.sm > trailingRowWidth / 2 ||
-                _textWidth(context, contactText) + AppSpace.sm + controlsWidth >
+                _textWidth(context, contactText) + AppSpace.sm + controlsWidth +
+                        (e.contactUncertain && searchEngine == null ? 48 : 0) >
                     trailingRowWidth);
         return ExpansionTile(
           initiallyExpanded: widget.initiallyExpanded,
           leading: Icon(
-            socialAppIcon(e.app),
-            color: socialSeverityColor(e.severity, context),
+            searchEngine != null ? Icons.search : socialAppIcon(e.app),
+            // UI/UX 7259025381: the dot palette's amber is under 3:1 on the tinted card; a search icon
+            // uses the readable text pair instead.
+            color: searchEngine != null
+                ? context.tokens.severityText(e.severity)
+                : socialSeverityColor(e.severity, context),
           ),
           title: stacked
               ? Align(
@@ -654,7 +767,7 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: contact),
+                    Expanded(child: contactWithMarker),
                     const SizedBox(width: AppSpace.sm),
                     controls,
                   ],
@@ -667,13 +780,13 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (stacked) ...[
-                contact,
+                contactWithMarker,
                 const SizedBox(height: AppSpace.sm),
                 controls,
                 const SizedBox(height: AppSpace.sm),
               ],
               Text(
-                  '${socialAppLabel(e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
+                  '${socialAppLabel(searchEngine ?? e.app, l10n)} · ${formatRelativeTime(e.createdAt, l10n)}'),
               if (e.concernTypes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.xs),
@@ -698,8 +811,18 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                     AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
-                child: Text(
-                    e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview),
+                child: e.hasContext
+                    ? SocialContextThread(
+                        flaggedText: e.preview.isEmpty
+                            ? l10n.noPreviewAvailable
+                            : e.preview,
+                        severity: e.severity,
+                        flaggedDirection: e.flaggedDirection,
+                        before: e.contextBefore,
+                        after: e.contextAfter,
+                      )
+                    : Text(
+                        e.preview.isEmpty ? l10n.noPreviewAvailable : e.preview),
               ),
             ),
             Padding(
@@ -716,9 +839,12 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
                     snippet: e.preview,
                     severity: e.severity,
                     concernTypes: e.concernTypes,
-                    sourceLabel: socialAppLabel(e.app, l10n),
+                    sourceLabel: socialAppLabel(searchEngine ?? e.app, l10n),
                     timestamp: e.createdAt,
                     eventId: e.id,
+                    flaggedDirection: e.flaggedDirection,
+                    contextBefore: e.contextBefore,
+                    contextAfter: e.contextAfter,
                   ),
                 ),
               ),
