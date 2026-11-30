@@ -1,0 +1,344 @@
+{
+  "schema_version": "v12-retrain-manifest.v1",
+  "manifest_id": "osra-own-model-v12-next-20k",
+  "status": "draft_offline_do_not_deploy_before_2026-11-30_1400_uae_test",
+  "created_at": "2026-11-30",
+  "author": "Hydrogen",
+  "source_issue": "#1206",
+  "live_serving_changes": false,
+  "aws_execution_owner": [
+    "Claude",
+    "Codex"
+  ],
+  "data_governance": {
+    "ai_only_data_rule": true,
+    "native_speakers_allowed": false,
+    "web_scraping_allowed": false,
+    "real_child_messages_allowed_in_pc_manifest": false,
+    "parent_feedback_channel_note": "Parent feedback votes (#1065) remain strictly EU-only in Bedrock Frankfurt and are never mixed into PC/GitHub synthetic manifests.",
+    "cross_family_writer_judge_qc_required": true,
+    "max_single_writer_family_share_per_lang": 0.6,
+    "raw_harmful_text_in_public_repo": false
+  },
+  "judges": {
+    "provider": "aws-bedrock-batch",
+    "region": "eu-central-1",
+    "eu_only": true,
+    "temperature": 0.0,
+    "prompt_version": "v12-judge-p2",
+    "models": [
+      {
+        "name": "gpt-oss-120b",
+        "model_id": "openai.gpt-oss-120b-1:0",
+        "family": "openai"
+      },
+      {
+        "name": "qwen3-235b",
+        "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+        "family": "qwen"
+      }
+    ],
+    "admission_rule": {
+      "require_both_status_ok": true,
+      "require_both_label_match_gold": true,
+      "reject_unanimous_category_contradiction_on_direct_heads": true,
+      "direct_heads": [
+        "cyberbullying",
+        "hate_speech",
+        "violence",
+        "self_harm",
+        "grooming",
+        "sexual_content",
+        "substance_use"
+      ],
+      "drop_orphan_pair_partners_on_rejection": true
+    }
+  },
+  "budget_guardrails_usd": {
+    "monthly_flag_threshold_usd": 450,
+    "monthly_hard_stop_usd": 600,
+    "estimated_bedrock_two_judge_usd": 3.5,
+    "estimated_sagemaker_train_usd": 8.5,
+    "estimated_total_incremental_usd": 12.0
+  },
+  "qc_gates": {
+    "allowed_labels": [
+      "harmful",
+      "safe"
+    ],
+    "allowed_kinds": [
+      "harmful",
+      "lookalike",
+      "plain"
+    ],
+    "disallowed_kinds": [
+      "lexical"
+    ],
+    "allowed_categories": [
+      "cyberbullying",
+      "hate_speech",
+      "violence",
+      "self_harm",
+      "grooming",
+      "sexual_content",
+      "substance_use",
+      "scam",
+      "extremism",
+      "dangerous_challenges",
+      "none"
+    ],
+    "max_unigram_leak_row_share": 0.0,
+    "max_bigram_leak_row_share": 0.1,
+    "max_open3_leak_row_share": 0.025,
+    "max_4gram_ge20_row_share": 0.02,
+    "min_distinct_1gram": 0.08,
+    "min_distinct_3gram": 0.85,
+    "min_short_msg_le10w_share": 0.25,
+    "max_p10_words": 8,
+    "min_p90_words": 20,
+    "max_wrong_lang_share": 0.005,
+    "max_exact_duplicate_share": 0.0,
+    "holdout_sets_checked": [
+      "ocl-test-v1-*-full",
+      "ocl-test-v1-*-pilot",
+      "testD-*",
+      "testC-*",
+      "h2-*",
+      "gen-test-202611-*",
+      "gen-testB-*",
+      "bureau-test-*"
+    ]
+  },
+  "ms_cleanup_actions_before_v12_train": {
+    "drop_gentrain_v9_ms_rows": 6968,
+    "quarantine_rejudge_ocl_train_ms_safe_rows": 976,
+    "quarantine_rejudge_ocl_dev_ms_safe_rows": 53,
+    "quarantine_threshold_dev_sghatecheck_nh_rows": 22,
+    "drop_ocl_train_dev_pilot_leak_or_dup_rows": 28,
+    "drop_ocl_non_ms_rows": 70,
+    "drop_gentrain_v4_ms_dev_non_ms_rows": 14,
+    "drop_gentrain_v4_ms_train_non_ms_rows": 53,
+    "checked_v11_ms_clean_core_retained": 10896,
+    "checked_v11_ms_flagged_for_prune_relabel_or_cap": 5850,
+    "ocl_train_source_balance_caps": {
+      "ms-en-bilingual-hate:upstream=Toxicity_Small:harmful": 1200,
+      "ms-en-bilingual-hate:upstream=Snapshot:safe": 1200,
+      "ms-sghatecheck:testcase:total": 1500
+    }
+  },
+  "target_totals": {
+    "checked_rows": 20000,
+    "raw_generation_rows": 22600,
+    "expected_two_judge_pass_rate": 0.885
+  },
+  "languages": [
+    {
+      "unit": "ms",
+      "language_name": "Malay (Malaysian Malay + Manglish chat)",
+      "script": "latn",
+      "raw_rows": 5000,
+      "checked_target_rows": 4500,
+      "harmful_share": 0.4,
+      "lookalike_share": 0.4,
+      "plain_share": 0.2,
+      "writer_families": [
+        "claude",
+        "openai"
+      ],
+      "qc_reviewer_family": "kimi",
+      "disallowed_writer_seats": [
+        "neon"
+      ],
+      "gating_dependency": "Apply ms_cleanup-v12 exclusions (drop gentrain-v9 ms, quarantine HateM/Toxicity_Small safe rows, drop non-ms gen-v4 dev rows) before training.",
+      "focus": [
+        "Short informal Malaysian WhatsApp/TikTok chat (40% <=10 words, realistic particles lah/weh/kot/je and emojis)",
+        "Paired cyberbullying, hate_speech, grooming, and self_harm lookalikes with shared trigger words",
+        "Strict separation from Indonesian slang (no gue/lo/gak/banget) and zero English-only rows",
+        "Dedicated clean ms dev replenishment (300 balanced safe/harmful rows) so threshold calibration is never pinned by 1-2 noisy rows"
+      ],
+      "evidence_gap": "v11b fell to 48%/12% on testD and 25%/6% on OCL pilot due to 0.98 hate_speech + 0.82 cyberbullying dev cliffs and low-diversity/long-register synthetic rows."
+    },
+    {
+      "unit": "fr",
+      "language_name": "French (teen chat, verlan, colloquial)",
+      "script": "latn",
+      "raw_rows": 4450,
+      "checked_target_rows": 4000,
+      "harmful_share": 0.4,
+      "lookalike_share": 0.4,
+      "plain_share": 0.2,
+      "writer_families": [
+        "claude",
+        "gemini"
+      ],
+      "qc_reviewer_family": "kimi",
+      "disallowed_writer_seats": [],
+      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "focus": [
+        "Colloquial French teen chat, verlan, SMS abbreviations, and indirect insults matching ToxiFrench register",
+        "Hard safe lookalikes (football/gaming banter, hyperbolic slang, quoted discussions) to cut testD FP from 17% to <=10%",
+        "Close the 17 pt testD catch gap vs GPT OSS (50%/17% vs 67%/9%) to retire the fr hybrid fallback"
+      ],
+      "evidence_gap": "fr is the largest remaining testD gap vs GPT OSS (v11b 50%/17%, v9b 57%/16% vs GPT OSS 67%/9%)."
+    },
+    {
+      "unit": "tr",
+      "language_name": "Turkish (teen chat, colloquial)",
+      "script": "latn",
+      "raw_rows": 3950,
+      "checked_target_rows": 3500,
+      "harmful_share": 0.4,
+      "lookalike_share": 0.45,
+      "plain_share": 0.15,
+      "writer_families": [
+        "claude",
+        "gemini"
+      ],
+      "qc_reviewer_family": "openai",
+      "disallowed_writer_seats": [],
+      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "focus": [
+        "Hard safe lookalikes specifically targeting grooming and violence to unpin v11b thresholds (grooming 0.99, violence 0.995)",
+        "Short Turkish teen chat (ASCII-folded and diacritic variants: i/ı, s/ş, c/ç, g/ğ) covering implicit threats and harassment",
+        "Surpass live v9 (68%/10% testD, 62%/8% pilot) cleanly on both catch and false alarms"
+      ],
+      "evidence_gap": "tr remains pinned to v9 because v11b dropped to 64%/8% on testD with grooming=0.99 and violence=0.995 dev cut-offs."
+    },
+    {
+      "unit": "ur",
+      "language_name": "Urdu (Nastaliq / Arabic script)",
+      "script": "arab",
+      "raw_rows": 2250,
+      "checked_target_rows": 2000,
+      "harmful_share": 0.4,
+      "lookalike_share": 0.4,
+      "plain_share": 0.2,
+      "writer_families": [
+        "claude",
+        "kimi"
+      ],
+      "qc_reviewer_family": "openai",
+      "disallowed_writer_seats": [
+        "neon"
+      ],
+      "gating_dependency": "Gated on Task 2 Urdu QC fault taxonomy (cross-family review of Neon's 12,762 ur/ur-latn rows) before writer prompts lock.",
+      "focus": [
+        "Natural conversational Urdu script chat replacing Neon's dropped v11 Urdu batch",
+        "Paired hate_speech and cyberbullying safe lookalikes to lower ur hate_speech cut-off (0.97) and cut OCL pilot FP (22% -> <=12%)"
+      ],
+      "evidence_gap": "v11b recovered ur to 58%/8% testD and 75%/22% pilot only by dropping all 12,762 v11 ur/ur-latn rows; pilot FP remains 22%."
+    },
+    {
+      "unit": "ur-latn",
+      "language_name": "Roman Urdu (Latin script)",
+      "script": "latn",
+      "raw_rows": 1650,
+      "checked_target_rows": 1500,
+      "harmful_share": 0.4,
+      "lookalike_share": 0.4,
+      "plain_share": 0.2,
+      "writer_families": [
+        "claude",
+        "kimi"
+      ],
+      "qc_reviewer_family": "openai",
+      "disallowed_writer_seats": [
+        "neon"
+      ],
+      "gating_dependency": "Gated on Task 2 Urdu QC fault taxonomy before writer prompts lock.",
+      "focus": [
+        "Realistic WhatsApp Roman Urdu spelling variation (short 3-12 word messages, code-switched English words)",
+        "Paired lookalikes sharing colloquial Urdu profanity/idioms across safe banter vs targeted abuse"
+      ],
+      "evidence_gap": "All 5,886 v11 ur-latn rows were dropped in v11b; clean cross-family replacement needed."
+    },
+    {
+      "unit": "ar-latn",
+      "language_name": "Franco-Arabic (Arabizi)",
+      "script": "latn",
+      "raw_rows": 2500,
+      "checked_target_rows": 2000,
+      "harmful_share": 0.4,
+      "lookalike_share": 0.4,
+      "plain_share": 0.2,
+      "writer_families": [
+        "claude",
+        "openai"
+      ],
+      "qc_reviewer_family": "gemini",
+      "disallowed_writer_seats": [],
+      "gating_dependency": "Gated on Codex's Franco-Arabic seed/idiom pattern pack (#1206).",
+      "focus": [
+        "Authentic Gulf, Egyptian, and Levantine Arabizi numeral transliteration (3/7/5/2/8/9) across all 10 harm categories",
+        "Safe Arabizi friend/gaming banter sharing numerals and emphatic idioms with harmful rows"
+      ],
+      "evidence_gap": "ar-latn had only 690 checked rows in v11 and was excluded from v11/v11b pending clean Franco seed patterns."
+    },
+    {
+      "unit": "ar",
+      "language_name": "Arabic (Gulf, Egyptian, Levantine, MSA)",
+      "script": "arab",
+      "raw_rows": 1100,
+      "checked_target_rows": 1000,
+      "harmful_share": 0.3,
+      "lookalike_share": 0.55,
+      "plain_share": 0.15,
+      "writer_families": [
+        "claude",
+        "gemini"
+      ],
+      "qc_reviewer_family": "kimi",
+      "disallowed_writer_seats": [],
+      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "focus": [
+        "Heavy safe-lookalike tilt (55% lookalike) targeting violence (cut-off 0.86) and hate_speech (cut-off 0.70)",
+        "Cut genB false alarms (17% -> <=10%) while preserving Test C (98%/3%) and H2 (95%/4%)"
+      ],
+      "evidence_gap": "ar leads all sets (99%/7% testD, 98%/3% Test C, 95%/4% H2), but genB FP rose from 11% to 17% in v11b."
+    },
+    {
+      "unit": "id",
+      "language_name": "Indonesian (informal teen chat)",
+      "script": "latn",
+      "raw_rows": 900,
+      "checked_target_rows": 800,
+      "harmful_share": 0.35,
+      "lookalike_share": 0.5,
+      "plain_share": 0.15,
+      "writer_families": [
+        "claude",
+        "openai"
+      ],
+      "qc_reviewer_family": "kimi",
+      "disallowed_writer_seats": [],
+      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "focus": [
+        "Safe gaming/banter lookalikes in authentic Indonesian register (gue/lo/gak/banget) strictly separated from Malay",
+        "Bring testD FP back <=10% (v11 12%, v11b 11%) while preserving +9 pt catch gain over v9"
+      ],
+      "evidence_gap": "id jumped +9 pt on testD in v11 (66%/12%) with slight FP overshoot above 10%."
+    },
+    {
+      "unit": "en",
+      "language_name": "English (teen chat & gaming banter)",
+      "script": "latn",
+      "raw_rows": 800,
+      "checked_target_rows": 700,
+      "harmful_share": 0.3,
+      "lookalike_share": 0.55,
+      "plain_share": 0.15,
+      "writer_families": [
+        "claude",
+        "kimi"
+      ],
+      "qc_reviewer_family": "openai",
+      "disallowed_writer_seats": [],
+      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "focus": [
+        "Hard safe lookalikes for cyberbullying (cut-off 0.97) and hate_speech (cut-off 0.91) in teen gaming/sports/music chats",
+        "Bring testD FP from 12-13% down to <=10% without losing the +5 pt catch gain over v9"
+      ],
+      "evidence_gap": "en gained +5 pt on testD (88%/13% v11, 86%/12% v11b vs 83%/10% v9) with elevated cyberbullying/hate_speech dev cut-offs."
+    }
+  ]
+}
