@@ -135,6 +135,20 @@ class OnboardingWelcomeAndStepsTest {
     }
 
     @Test
+    fun `agreement completion progress moves above the pinned actions at large text`() {
+        val screen = locate("src/main/java/com/familyshield/agent/ui/pairing/OnboardingWelcomeAndStepsScreen.kt")
+            .readText().substringAfter("fun OnboardingFamilyAgreementScreen(")
+        val scrollContent = screen.substringAfter(".verticalScroll(scroll)").substringBefore("if (pinProgress) {")
+        val footer = screen.substringAfter("if (pinProgress) {").substringBefore("copy.optionalCallSmsDone?.let")
+
+        // Mutant: leave the progress in the scroll viewport at 200%, or render it twice after moving it.
+        assertTrue(screen.contains("copy.optionalCallSmsDone != null"))
+        assertTrue(screen.contains("LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD"))
+        assertTrue(scrollContent.contains("if (!pinProgress) progressLine()"))
+        assertTrue(footer.contains("progressLine()"))
+    }
+
+    @Test
     fun `U90 permission step pins all active actions at normal text without duplicating or dropping any`() {
         assertEquals(1.5f, LARGE_TEXT_FONT_SCALE_THRESHOLD, 0f)
         assertFalse(shouldScrollSecondaryActions(1.0f))

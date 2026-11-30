@@ -1508,6 +1508,20 @@ fun OnboardingFamilyAgreementScreen(
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val scroll = rememberScrollState()
+    val pinProgress = copy.optionalCallSmsDone != null &&
+        LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+    val progressLine: @Composable () -> Unit = {
+        Text(
+            text = copy.progressLine,
+            style = MaterialTheme.typography.bodySmall.copy(
+                textDirection = TextDirection.Content,
+            ),
+            color = palette.ok,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
     Column(
         modifier = modifier
@@ -1558,16 +1572,7 @@ fun OnboardingFamilyAgreementScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                text = copy.progressLine,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    textDirection = TextDirection.Content,
-                ),
-                color = palette.ok,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (!pinProgress) progressLine()
             copy.rulesCard?.takeIf { it.items.isNotEmpty() }?.let { card ->
                 OsraFamilyRulesCard(card = card)
             }
@@ -1627,6 +1632,11 @@ fun OnboardingFamilyAgreementScreen(
             }
         }
 
+        // Keep whole progress lines outside the clipped scroll viewport at large text.
+        if (pinProgress) {
+            progressLine()
+            Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
+        }
         copy.optionalCallSmsDone?.let { done ->
             Text(
                 text = done,
