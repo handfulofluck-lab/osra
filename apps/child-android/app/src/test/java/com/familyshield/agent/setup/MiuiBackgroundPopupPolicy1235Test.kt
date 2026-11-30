@@ -191,10 +191,10 @@ class MiuiBackgroundPopupPolicy1235Test {
 
         // #1287 finding 3: a readable denial after the parent's tap says why the step is still open.
         assertTrue(activity.contains("MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED"))
-        assertTrue(activity.contains("getString(R.string.miui_popup_still_off)"))
+        assertTrue(activity.contains("getString(R.string.miui_popup_off)"))
         assertTrue(screen.contains("copy.stillOffWarning"))
 
-        for (key in listOf("setup_call_sms_done", "miui_popup_still_off")) {
+        for (key in listOf("setup_call_sms_done", "miui_popup_off")) {
             assertTrue("EN strings missing $key", enStrings.contains("name=\"$key\""))
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
         }
@@ -203,7 +203,7 @@ class MiuiBackgroundPopupPolicy1235Test {
         assertTrue(arStrings.contains("✓ المكالمات والرسائل القصيرة: مفعّلة"))
         assertTrue(
             arStrings.contains(
-                "لا تزال النوافذ المنبثقة في الخلفية غير مفعّلة. يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم العودة إلى هنا.",
+                "النوافذ المنبثقة في الخلفية غير مفعّلة. يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم العودة إلى هنا.",
             ),
         )
     }

@@ -1325,7 +1325,7 @@ class PairingActivity : ComponentActivity() {
                 showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)
                 else -> null
             },
-            stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_still_off) else null,
+            stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_off) else null,
             skipLabel = if (!row.required) getString(R.string.setup_skip) else null,
             checklistLabel = getString(R.string.setup_checklist_button),
         )
