@@ -101,6 +101,104 @@ object EssentialPackages {
     )
 
     /**
+     * Platform in-call UI packages that post an incoming call's notification (`#851` / `#828`).
+     * On One UI, `com.samsung.android.incallui` posts the incoming-call `CATEGORY_CALL` notice while
+     * `TelecomManager.defaultDialerPackage` answers `com.samsung.android.dialer`.
+     */
+    val inCallUi: Set<String> = setOf(
+        "com.android.incallui",
+        "com.google.android.incallui",
+        "com.samsung.android.incallui",
+    )
+
+    /**
+     * Issue #1283: OS chrome packages that must not count toward the child's daily screen-time
+     * budget (launcher, SystemUI, Settings, and OSRA itself). Shared by
+     * [com.familyshield.agent.data.RuleEngine], [com.familyshield.agent.ui.home.ChildHomePolicy],
+     * and [BlockExplainPolicy] so the Child Home counter, block explanations, and enforcement can
+     * never disagree.
+     *
+     * Intentionally explicit and narrow (no browsers, no app stores, no WebView hosts, no
+     * namespace prefixes, and no user-installable dynamic intents) so a child cannot use an
+     * excluded package to escape daily limits.
+     */
+    val DAILY_BUDGET_EXCLUDED_PACKAGES: Set<String> = setOf(
+        OWN_PACKAGE,
+        "com.android.systemui",
+        "com.android.settings",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.miui.home",
+        "com.mi.android.globallauncher",
+        "com.huawei.android.launcher",
+        "com.hihonor.android.launcher",
+        "com.oppo.launcher",
+        "com.coloros.launcher",
+        "com.oneplus.launcher",
+        "com.bbk.launcher2",
+        "com.transsion.hilauncher",
+    )
+
+    /** True when [packageId] is OS chrome excluded from the daily screen-time budget (#1283). */
+    fun isExcludedFromDailyBudget(packageId: String?): Boolean {
+        if (packageId.isNullOrBlank()) return false
+        return packageId in DAILY_BUDGET_EXCLUDED_PACKAGES
+    }
+
+    /**
+     * Sums today's minutes across all countable apps, excluding [DAILY_BUDGET_EXCLUDED_PACKAGES].
+     * Single source of truth for daily-budget display and enforcement (#1283).
+     */
+    fun sumDailyBudgetMinutes(minutesUsedToday: Map<String, Int>): Int =
+        minutesUsedToday.entries
+            .asSequence()
+            .filterNot { (pkg, _) -> isExcludedFromDailyBudget(pkg) }
+            .sumOf { (_, mins) -> mins.coerceAtLeast(0) }
+
+    /**
+     * Issue #1096 (Ahmed's child-2 run, Redmi/MIUI, 24 Nov): the screens a child must reach to finish
+     * setup or answer a permission prompt. Pairing a child after 21:00 let the default Bedtime routine
+     * cover Xiaomi's Security app (`com.miui.securitycenter`), which hosts the Autostart and permission
+     * screens OSRA itself asks the child to open, so setup could not finish until 07:00.
+     *
+     * These names are exempt **only when the OS says they are system apps** ([isEssential] with
+     * [PackageFacts]). They are not in [EXACT]: the Full build is sideloaded, and a child can install a
+     * package called `com.miui.securitycenter` on a phone that is not a Xiaomi (review of #83 F1: a name
+     * the child can choose must not buy an exemption). `com.android.settings` stays in [EXACT] as before.
+     *
+     * Exempting these costs no more than Settings already does: the tamper guard, not the block overlay,
+     * is what protects the agent's own permissions and device-admin state on these screens.
+     */
+    val SYSTEM_SETUP_SURFACES: Set<String> = setOf(
+        // Android permission prompts (AOSP and Google builds).
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        // Xiaomi / Redmi / POCO (MIUI, HyperOS): Autostart, battery saver, other permissions.
+        "com.miui.securitycenter",
+        "com.miui.powerkeeper",
+        "com.lbe.security.miui",
+        // Samsung device care (battery "never sleeping apps").
+        "com.samsung.android.lool",
+        "com.samsung.android.sm.devicesecurity",
+        // OPPO / realme / OnePlus (ColorOS, OxygenOS).
+        "com.coloros.safecenter",
+        "com.oplus.safecenter",
+        "com.coloros.oppoguardelf",
+        "com.oneplus.security",
+        // vivo / iQOO.
+        "com.iqoo.secure",
+        "com.vivo.permissionmanager",
+        // Huawei / Honor.
+        "com.huawei.systemmanager",
+        "com.hihonor.systemmanager",
+        // Transsion (TECNO, Infinix, itel), common in launch markets.
+        "com.transsion.phonemaster",
+    )
+
+    /**
      * True when [packageId] is on the static essential set.
      *
      * NOTE: a name is a *hint* here, not a role. `com.anything.dialer` is NOT exempt by name — review
@@ -125,6 +223,7 @@ object EssentialPackages {
         if (packageId.isNullOrBlank()) return false
         if (isEssential(packageId)) return true
         if (packageId in facts.homePackages()) return true
+        if (packageId in SYSTEM_SETUP_SURFACES && facts.isSystemApp(packageId)) return true
         return LockEnforcementPolicy.isExemptPackage(packageId, facts)
     }
 

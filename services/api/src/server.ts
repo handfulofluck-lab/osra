@@ -18,6 +18,8 @@ import { inviteRoutes } from "./routes/invites.js";
 import { linkPageRoutes } from "./routes/linkPages.js";
 import { insightsRoutes } from "./routes/insights.js";
 import { meRoutes } from "./routes/me.js";
+import { stagingRoutes } from "./routes/staging.js";
+import { stagingEmailVerificationFixtureEnabled } from "./lib/stagingEmailVerification.js";
 import { accountRoutes } from "./routes/account.js";
 import { billingRoutes } from "./routes/billing.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
@@ -27,7 +29,12 @@ import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
+import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
+import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
+import { startTrainingFeedbackBatchScheduler } from "./jobs/trainingFeedbackBatch.js";
+import { startSosReminderScheduler } from "./jobs/sosReminder.js";
 import { sessionGuardHook } from "./middleware/sessionGuard.js";
+import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
@@ -39,6 +46,9 @@ import { getRedis } from "./redis.js";
 import { LOGGER_SERIALIZERS } from "./lib/logRedaction.js";
 import { assertCorsConfigured } from "./lib/corsConfig.js";
 import { assertDatabaseTls } from "./lib/databaseTls.js";
+import { assertStagingAiScope } from "./lib/stagingQaModel.js";
+
+assertStagingAiScope();
 
 // Review 3.7: fail fast on missing/known-dev secrets instead of booting insecurely.
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -99,6 +109,8 @@ await app.register(websocket);
 // cannot be imported by a test. ADR-0032: the `Device` row and `Parent.sessionVersion` are the
 // records; the Redis keys are caches they rebuild on a miss.
 app.addHook("preHandler", sessionGuardHook);
+// ADR-0051 §4: child-data reads need verified mail on accounts that require it (after the JWT is verified above).
+app.addHook("preHandler", emailVerificationReadGuard);
 
 // ADR-0034 1b: X-OSRA-Client is parsed before the body is read (a 426 must not depend on a request
 // shape the server might not understand), every response carries X-OSRA-Update, and a device's own
@@ -147,6 +159,11 @@ await app.register(socialRoutes, { prefix: "/v1/social" });
 await app.register(contentRoutes, { prefix: "/v1/content" });
 await app.register(insightsRoutes, { prefix: "/v1/insights" });
 await app.register(meRoutes, { prefix: "/v1/me" });
+// #1319 Task 6: staging QA fixtures, mounted only when the fail-closed switch holds (FORBIDDEN in production).
+if (stagingEmailVerificationFixtureEnabled()) {
+  app.log.warn("staging email verification fixture is ON (staging QA only)");
+  await app.register(stagingRoutes, { prefix: "/v1/staging" });
+}
 // #442 PR 3: the public account-deletion pages (Play's web link). No session; the two POSTs carry
 // AUTH_RATE_LIMIT themselves.
 await app.register(accountRoutes, { prefix: "/v1/account" });
@@ -173,3 +190,10 @@ startMfaResetExpiryScheduler();
 startRevokedTokenPruneScheduler();
 // Issue #790: a pairing claim's device row is deleted if the phone never made an accepted request.
 startPendingDeviceScheduler();
+// Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.
+startSocialAlertSummaryScheduler();
+startBlockedAttemptSummaryScheduler();
+// #1305 item 8 / ADR-0050: monthly real-user feedback training batch (default OFF until TRAINING_BATCH_ENABLED=true).
+startTrainingFeedbackBatchScheduler();
+// Issue #1305 Item 10: re-push unacknowledged SOS alerts until a parent dismisses them.
+startSosReminderScheduler();

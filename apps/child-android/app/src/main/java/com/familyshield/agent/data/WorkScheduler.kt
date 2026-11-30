@@ -56,14 +56,39 @@ object WorkScheduler {
                 .setInitialDelay(msUntilNextMidnight(), TimeUnit.MILLISECONDS)
                 .build(),
         )
+        // #1130: periodic KEEP can leave a fresh install waiting hours. Every service start also
+        // requests an immediate fetch; RulesSyncWorker retries while a paired cache stays empty.
+        syncNowAtStartup(context)
     }
 
-    /** Enqueues a one-off immediate rules refresh (run right after pairing, §14.2). */
+    /**
+     * Enqueues a one-off immediate rules refresh (run right after pairing, §14.2, and on every push, #864).
+     *
+     * `APPEND_OR_REPLACE`, not `KEEP` (Ahmed's #1107 review): with `KEEP`, two rule changes seconds apart collapse
+     * into one sync — and if that sync already fetched before the second change committed, the second change waits
+     * for the six-hour tick. Appending gives at most the running sync plus one follow-up, which is what "a burst of
+     * pushes collapses" was always meant to mean.
+     */
     fun syncNow(context: Context) {
         val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             RULES_SYNC_NOW,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<RulesSyncWorker>()
+                .setConstraints(network)
+                .build(),
+        )
+    }
+
+    /**
+     * Coalesces boot, pairing, package-replacement and foreground-service startup into the latest one
+     * immediate worker. Push-driven [syncNow] deliberately keeps its separate APPEND_OR_REPLACE policy.
+     */
+    fun syncNowAtStartup(context: Context) {
+        val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            RULES_SYNC_NOW_STARTUP,
+            ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<RulesSyncWorker>()
                 .setConstraints(network)
                 .build(),
@@ -72,6 +97,35 @@ object WorkScheduler {
 
     /** Unique work name for the post-pairing one-off rules sync. */
     const val RULES_SYNC_NOW: String = "rules_sync_now"
+    /** Unique work name for the coalesced lifecycle-startup rules sync. */
+    const val RULES_SYNC_NOW_STARTUP: String = "rules_sync_now_startup"
+
+    /**
+     * Issue #1073: asks for one command poll [delayMs] from now.
+     *
+     * A single `401 device_revoked` is only half a confirmation, so the poller needs a second answer a minute
+     * later. On a phone whose `LocationService` is down the only poll left is [CommandPollWorker], which
+     * WorkManager clamps to ~15 minutes — that clamp is what made the worst case ~30 minutes. One expedited
+     * one-off turns it into ~2. REPLACE, not KEEP: a newer answer replaces the pending follow-up instead of
+     * queueing a second one.
+     */
+    fun pollCommandsSoon(context: Context, delayMs: Long = REVOKED_FOLLOW_UP_MS) {
+        val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            COMMAND_POLL_SOON,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<CommandPollWorker>()
+                .setConstraints(network)
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .build(),
+        )
+    }
+
+    /** Unique work name for the follow-up poll after a first `device_revoked` answer (#1073). */
+    const val COMMAND_POLL_SOON: String = "command_poll_soon"
+
+    /** 70 s: past the policy's 60 s confirmation interval, with room for a slow second request. */
+    const val REVOKED_FOLLOW_UP_MS: Long = 70_000L
 
     private fun msUntilNextMidnight(): Long {
         val now = Calendar.getInstance()

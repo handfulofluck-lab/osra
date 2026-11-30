@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.familyshield.agent.receivers.AlertThrottlePolicy
 import com.familyshield.agent.receivers.InstallAlertPolicy
 import com.familyshield.agent.security.TamperState
+import com.familyshield.agent.telemetry.AppliedRulesReportPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,7 +45,9 @@ class AgentSettings @Inject constructor(
         getString = { key -> secure.getString(key) },
     )
 
+    private val pairingGeneration = PairingGeneration()
     @Volatile private var deviceIdCache: String? = null
+    @Volatile private var deviceIdLoaded: Boolean = false
     @Volatile private var childIdCache: String? = null
     @Volatile private var tokenCache: String? = null
     @Volatile private var hmacCache: String? = null
@@ -52,8 +56,31 @@ class AgentSettings @Inject constructor(
     @Volatile private var baseUrlLoaded: Boolean = false
     @Volatile private var tokenLoaded: Boolean = false
 
+    // Issue #1162: the first `device_revoked` answer, so a process death between the two answers does not
+    // restart the confirmation clock. Same cold-start pattern as the token cache above.
+    @Volatile private var firstRevokedCache: Long? = null
+    @Volatile private var firstRevokedLoaded: Boolean = false
+    @Volatile private var unlinkPendingCache: Boolean = false
+    @Volatile private var unlinkPendingLoaded: Boolean = false
+
     /** Returns the enrolled device id, or null when not yet provisioned. */
-    suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also { deviceIdCache = it }
+    suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
+        deviceIdCache = it
+        deviceIdLoaded = true
+    }
+
+    /** Synchronous snapshot of the enrolled device id (loaded once per process, matching [baseUrlSync]). */
+    fun deviceIdSync(): String? {
+        if (!deviceIdLoaded) {
+            synchronized(this) {
+                if (!deviceIdLoaded) {
+                    deviceIdCache = runBlocking { read(KEY_DEVICE_ID) }
+                    deviceIdLoaded = true
+                }
+            }
+        }
+        return deviceIdCache
+    }
 
     /** Returns the enrolled child id, or null when not yet provisioned. */
     suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
@@ -102,6 +129,20 @@ class AgentSettings @Inject constructor(
     /** The applied rules version, or null when this install has never applied one (never reported). */
     suspend fun appliedRulesVersion(): Int? = read(KEY_APPLIED_RULES_VERSION)?.toIntOrNull()
 
+    /** Karim 23 Nov: the applied rules version the server last accepted, so a refresh reports a change once. */
+    suspend fun reportedAppliedRulesVersion(): Int? = read(KEY_REPORTED_APPLIED_RULES_VERSION)?.toIntOrNull()
+
+    /**
+     * Records the applied version a successful upload covered. Codex #1002 review: the periodic upload and the
+     * immediate report can finish out of order, so the marker only moves up, read and written in one edit.
+     */
+    suspend fun recordReportedAppliedRulesVersion(version: Int) {
+        store.edit {
+            val current = it[KEY_REPORTED_APPLIED_RULES_VERSION]?.toIntOrNull()
+            it[KEY_REPORTED_APPLIED_RULES_VERSION] = AppliedRulesReportPolicy.acknowledged(current, version).toString()
+        }
+    }
+
     /** Returns the persisted rule set JSON, or null. */
     suspend fun rulesJson(): String? = read(KEY_RULES_JSON)
 
@@ -112,11 +153,55 @@ class AgentSettings @Inject constructor(
      * idempotent, so re-running it is safe.
      */
     suspend fun setUnlinkPending(pending: Boolean) {
+        unlinkPendingCache = pending
+        unlinkPendingLoaded = true
         store.edit { it[KEY_UNLINK_PENDING] = pending }
     }
 
     /** True when an unlink was started and not finished; see [setUnlinkPending]. */
-    suspend fun unlinkPending(): Boolean = store.data.first()[KEY_UNLINK_PENDING] ?: false
+    suspend fun unlinkPending(): Boolean = (store.data.first()[KEY_UNLINK_PENDING] ?: false).also {
+        unlinkPendingCache = it
+        unlinkPendingLoaded = true
+    }
+
+    /** Synchronous snapshot of durable unlink-pending state for service teardown and recovery gates. */
+    fun unlinkPendingSync(): Boolean {
+        if (!unlinkPendingLoaded) {
+            synchronized(this) {
+                if (!unlinkPendingLoaded) {
+                    unlinkPendingCache = runBlocking { store.data.first()[KEY_UNLINK_PENDING] ?: false }
+                    unlinkPendingLoaded = true
+                }
+            }
+        }
+        return unlinkPendingCache
+    }
+
+    /**
+     * Synchronous snapshot of the persisted first revocation answer, for [com.familyshield.agent.network
+     * .UnlinkPolicy] (#1162). Blocking read once per process, for the same reason [deviceTokenSync] does it:
+     * the provider is not a coroutine.
+     */
+    fun firstRevokedAtMsSync(): Long? {
+        if (!firstRevokedLoaded) {
+            synchronized(this) {
+                if (!firstRevokedLoaded) {
+                    firstRevokedCache = runBlocking { store.data.first()[KEY_FIRST_REVOKED_AT] }
+                    firstRevokedLoaded = true
+                }
+            }
+        }
+        return firstRevokedCache
+    }
+
+    /** Stores the first `device_revoked` answer, or clears it. Called from the policy's persist callback. */
+    suspend fun saveFirstRevokedAtMs(ms: Long?) {
+        firstRevokedCache = ms
+        firstRevokedLoaded = true
+        store.edit { prefs ->
+            if (ms == null) prefs.remove(KEY_FIRST_REVOKED_AT) else prefs[KEY_FIRST_REVOKED_AT] = ms
+        }
+    }
 
     /**
      * Issue #465: drop the cached rule set when this phone is no longer linked to a family. The last
@@ -131,6 +216,8 @@ class AgentSettings @Inject constructor(
         store.edit {
             it.remove(KEY_RULES_JSON)
             it.remove(KEY_APPLIED_RULES_VERSION)
+            // Karim 23 Nov: and what the server was told, so a re-paired phone reports its first version at once.
+            it.remove(KEY_REPORTED_APPLIED_RULES_VERSION)
         }
     }
 
@@ -203,6 +290,8 @@ class AgentSettings @Inject constructor(
     suspend fun savePairing(baseUrl: String, deviceJwt: String, deviceId: String, childId: String, hmacSecret: String? = null): Boolean {
         secure.reopenIfUnreadable()
         if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) return false
+        // osra-security#80: a fresh pairing saved on this build is never an upgrade from an earlier build.
+        com.familyshield.agent.setup.SetupCompletionStore.markUpgradeMigrated(context)
         store.edit {
             it[KEY_BASE_URL] = baseUrl
             it.remove(KEY_DEVICE_TOKEN)
@@ -213,10 +302,12 @@ class AgentSettings @Inject constructor(
         baseUrlCache = baseUrl
         tokenCache = deviceJwt
         deviceIdCache = deviceId
+        deviceIdLoaded = true
         childIdCache = childId
         if (hmacSecret != null) hmacCache = hmacSecret
         baseUrlLoaded = true
         tokenLoaded = true
+        pairingGeneration.advance()
         return true
     }
 
@@ -250,6 +341,8 @@ class AgentSettings @Inject constructor(
         // next blocked app reports their count — across enrolments, possibly across families.
         com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
         com.familyshield.agent.enforcement.AttemptCounter.clear(context)
+        com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
         // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
         // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
         // for an hour on the first typo afterwards.
@@ -257,9 +350,14 @@ class AgentSettings @Inject constructor(
         baseUrlCache = null
         tokenCache = null
         deviceIdCache = null
+        deviceIdLoaded = true
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
+        com.familyshield.agent.setup.SetupCompletionStore.clear(context)
+        com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
+        pairingGeneration.advance()
     }
 
     /**
@@ -341,6 +439,12 @@ class AgentSettings @Inject constructor(
 
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
+
+    fun pairingGenerationSync(): String? = pairingGeneration.current()
+
+    fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {
+        pairingGeneration.addListener { listener(childIdCache, deviceIdCache) }
+    }
 
     /**
      * Persists the pause flag with the withdrawal counter and the re-grant time (issue #257 review), so
@@ -520,6 +624,9 @@ class AgentSettings @Inject constructor(
         private val KEY_RULES_JSON = stringPreferencesKey("rules_json")
         private val KEY_APPLIED_RULES_VERSION = stringPreferencesKey("applied_rules_version")
         private val KEY_UNLINK_PENDING = booleanPreferencesKey("unlink_pending")
+
+        /** Issue #1162: when the first `device_revoked` answer arrived, cleared once it is used or disproved. */
+        private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
@@ -539,6 +646,8 @@ class AgentSettings @Inject constructor(
 
         /** ADR-0034 A2: what the last accepted capability report looked like, so a no-op resume is free. */
         private val KEY_REPORTED_CAPABILITIES = stringPreferencesKey("reported_capabilities")
+        // Karim 23 Nov: the applied rules version the server was last told about (change detection).
+        private val KEY_REPORTED_APPLIED_RULES_VERSION = stringPreferencesKey("reported_applied_rules_version")
         // Issue #267: the bucket and per-package UsageStats totals the last backfill covered.
         private val KEY_USAGE_STATS_SNAPSHOT = stringPreferencesKey("usage_stats_snapshot")
         // Issue #225: the recorded "was enabled" state for the accessibility-off transition rule.

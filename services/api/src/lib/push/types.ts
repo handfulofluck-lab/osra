@@ -13,8 +13,10 @@ export interface PushMessage {
   body?: string;
   /** Flat string map; FCM data payloads and APNs custom keys are both string-valued. */
   data: Record<string, string>;
-  /** Collapse/thread key so repeated alerts for one child replace each other on the lock screen. */
+  /** Stable notification group for the iOS lock screen. */
   threadId?: string;
+  /** Optional APNs coalescing ID, separate from the visible notification group. */
+  apnsCollapseId?: string;
   /** "high" wakes the device; "normal" is batched by the OS. Critical alerts are always high. */
   priority: "high" | "normal";
   /**
@@ -31,6 +33,12 @@ export interface PushMessage {
   locKeys?: { titleKey: string; bodyKey: string };
   /** FCM `collapse_key` for Android; one wake reads every unseen alert, so repeated wakes are redundant. */
   collapseKey?: string;
+  /**
+   * iOS APNs `interruption-level` (#1305 Item 10 SOS): `"time-sensitive"` breaks through Focus /
+   * Scheduled Summary today; `"critical"` (with critical sound) is enabled behind
+   * `APNS_CRITICAL_ALERTS_ENABLED=true` once Apple approves the Critical Alerts entitlement.
+   */
+  interruptionLevel?: "time-sensitive" | "critical";
 }
 
 export type PushResult =

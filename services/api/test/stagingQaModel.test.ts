@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_RULESET, defaultRuleSetRow } from "../src/lib/defaultRules.js";
 import { stagingQaDeadline, stagingQaModel } from "../src/lib/stagingQaModel.js";
 
 const now = Date.parse("2026-11-21T03:35:00Z");
@@ -30,6 +31,43 @@ describe("staging QA model gate", () => {
     expect(stagingQaModel(sample, {
       ...env, OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: "1",
     }, now)?.fixtureNumber).toBeNull();
+  });
+
+  describe("explicit cross-app staging session", () => {
+    const apps = ["whatsapp", "instagram", "tiktok", "snapchat", "twitter", "discord", "roblox", "line", "youtube", "telegram", "reddit", "messenger"];
+    const matrixEnv = { ...env, OSRA_STAGING_QA_ANDROID_SOURCES: "1", OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: "1" };
+
+    // A WhatsApp-only selector or a source-only selector loses part of the matrix.
+    it.each(apps)("routes enabled %s notifications and screen scans with fresh wording", (app) => {
+      for (const source of ["notification", "screen"]) {
+        const sample = { ...capture, app, source, socialMonitoring: { [app]: true }, text: "On prépare le match de demain." };
+        expect(stagingQaModel(sample, matrixEnv, now)).toMatchObject({ fixtureNumber: null });
+      }
+    });
+
+    it("preserves the digest requirement when exploratory wording is off", () => {
+      const sample = { ...capture, app: "line", source: "screen", socialMonitoring: { line: true } };
+      const exact = { ...env, OSRA_STAGING_QA_ANDROID_SOURCES: "1" };
+      expect(stagingQaModel(sample, exact, now)?.fixtureNumber).toBe(1);
+      expect(stagingQaModel({ ...sample, text: "Different fixture" }, exact, now)).toBeNull();
+    });
+
+    it.each([
+      { app: "unlisted", socialMonitoring: { unlisted: true } }, { source: "unknown" },
+      { socialMonitoring: undefined }, { socialMonitoring: { discord: false } },
+      { socialMonitoring: { discord: "true" } }, { childId: "another-child" }, { deviceId: "another-device" },
+    ])("keeps ineligible captures out of cross-app mode %j", override => {
+      const sample = { ...capture, app: "discord", source: "screen", socialMonitoring: { discord: true }, ...override };
+      expect(stagingQaModel(sample, matrixEnv, now)).toBeNull();
+    });
+
+    it("fails closed on an unrecognized source mode and an expired or non-staging window", () => {
+      const sample = { ...capture, socialMonitoring: { whatsapp: true } };
+      for (const override of [
+        { OSRA_STAGING_QA_ANDROID_SOURCES: "yes" }, { OSRA_DEPLOYMENT_SCOPE: "production" },
+        { OSRA_STAGING_QA_EXPIRES_AT: new Date(now).toISOString() },
+      ]) expect(stagingQaModel(sample, { ...matrixEnv, ...override }, now)).toBeNull();
+    });
   });
 
   it.each([
@@ -76,5 +114,78 @@ describe("staging model request budget", () => {
       expect(stagingQaDeadline(qa, now - 1, now)).toBeLessThan(now);
     }
     expect(stagingQaDeadline({ ...qa, expiresAt: now + 100 }, Infinity, now)).toBe(now + 100);
+  });
+});
+
+describe("socialMonitoring missing-key contract (#1024)", () => {
+  it("fails closed on missing keys ({}) while server-default (#1142) and explicit true enable staging cross-app mode", () => {
+    expect(DEFAULT_RULESET.socialMonitoring.whatsapp).toBe(true);
+    const row = defaultRuleSetRow(paired.childId);
+    expect(row.socialMonitoring.whatsapp).toBe(true);
+
+    const crossAppEnv = { ...env, OSRA_STAGING_QA_ANDROID_SOURCES: "1", OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: "1" };
+    // Missing key (empty map) still fails closed on the staging private-analyzer gate.
+    expect(stagingQaModel({ ...capture, socialMonitoring: {} }, crossAppEnv, now)).toBeNull();
+    // Server-default map (#1142) and explicit true both enable the staging gate for that app.
+    expect(stagingQaModel({ ...capture, socialMonitoring: row.socialMonitoring }, crossAppEnv, now)).not.toBeNull();
+    expect(stagingQaModel({ ...capture, socialMonitoring: { whatsapp: true } }, crossAppEnv, now)).not.toBeNull();
+  });
+});
+
+describe("Parent-saved X / twitter socialMonitoring key (#1036)", () => {
+  it("accepts a Parent-saved twitter=true capture on staging cross-app mode and rejects twitter=false", () => {
+    const crossAppEnv = { ...env, OSRA_STAGING_QA_ANDROID_SOURCES: "1", OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: "1" };
+    for (const source of ["notification", "screen"]) {
+      expect(stagingQaModel({ ...capture, app: "twitter", source, socialMonitoring: { twitter: true } }, crossAppEnv, now)).not.toBeNull();
+      expect(stagingQaModel({ ...capture, app: "twitter", source, socialMonitoring: { twitter: false } }, crossAppEnv, now)).toBeNull();
+    }
+  });
+});
+
+describe("consented staging own-model scoring", () => {
+  const { OSRA_STAGING_QA_EXPIRES_AT: _expiry, OSRA_STAGING_QA_FIXTURE_SHA256: _fixtures, ...base } = env;
+  const broad = {
+    ...base,
+    OSRA_STAGING_AI_ALL_CHILDREN: "1",
+    OSRA_STAGING_QA_ENGINE: "own",
+    OSRA_OWN_MODEL_REGION: "eu-north-1",
+  };
+  const other = {
+    id: "second-paired-device",
+    childId: "second-test-child",
+  };
+  const sample = {
+    ...capture, device: other, deviceId: other.id, childId: other.childId,
+    app: "discord", source: "screen", socialMonitoring: { discord: true },
+  };
+
+  it("selects the existing private analyzer for a second opted-in pairing without fixture expiry", () => {
+    const selected = stagingQaModel(sample, broad, now);
+    expect(selected).toMatchObject({ providerMode: "own", allChildren: true, fixtureNumber: null });
+    expect(selected?.endpoint.pathname).toBe("/analyze/staging-qa");
+    expect(stagingQaDeadline(selected!, now + 25_000, now)).toBe(now + 10_000);
+  });
+
+  it.each([
+    { OSRA_DEPLOYMENT_SCOPE: "production" },
+    { OSRA_DEPLOYMENT_SCOPE: undefined },
+    { OSRA_STAGING_AI_ALL_CHILDREN: undefined },
+    { OSRA_STAGING_QA_ANALYZER_ENABLED: "0" },
+    { OSRA_STAGING_QA_ENGINE: "both" },
+    { OSRA_STAGING_QA_ENGINE: "bedrock" },
+    { OSRA_OWN_MODEL_REGION: "eu-central-1" },
+    { AWS_REGION: "eu-central-1" },
+    { OSRA_STAGING_QA_ANALYZER_URL: "http://qa.local" },
+  ])("fails closed when the broad deployment setting is invalid: %j", (override) => {
+    expect(stagingQaModel(sample, { ...broad, ...override }, now)).toBeNull();
+  });
+
+  it.each([
+    { socialMonitoring: { discord: false } }, { socialMonitoring: { discord: "true" } },
+    { socialMonitoring: {} }, { childId: "unpaired-child" }, { device: null },
+    { source: undefined }, { app: "sms", socialMonitoring: { sms: true } },
+    { text: "🙂".repeat(257) }, { text: "   " },
+  ])("does not authorize an ineligible capture: %j", (override) => {
+    expect(stagingQaModel({ ...sample, ...override }, broad, now)).toBeNull();
   });
 });

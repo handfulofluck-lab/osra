@@ -77,11 +77,12 @@ if (anyReleaseEnv && !hasReleaseKey) {
     throw GradleException("release signing is half configured; missing or unusable: ${missing.joinToString()}")
 }
 
-// #409: a **signed** release must not ship without Firebase config — no `google_app_id`, so `getToken()`
-// returns nothing and no token can register, silently. Debug variants stay config-less by design (#317).
-if (hasReleaseKey && !file("google-services.json").exists()) {
+// #409 / #1217: a **signed** release (Play OR Full) must not ship without Firebase config — no
+// `google_app_id`/`gcm_defaultSenderId`, so `getToken()` returns nothing and commands fall back to
+// 60 s polling silently. Debug variants stay config-less by design (#317).
+if ((hasReleaseKey || hasFullKey) && !file("google-services.json").exists()) {
     throw GradleException(
-        "google-services.json is missing for a signed release build (a release keystore is configured). " +
+        "google-services.json is missing for a signed release build (a release or Full keystore is configured). " +
             "Add app/google-services.json (the child agent's layout), or build a debug variant.",
     )
 }
@@ -111,6 +112,10 @@ android {
         // G4 of the customer guide. Declared here so every variant has the field; the real value is set on
         // `release` only (below), because a debug APK is what a tester points at a LAN server.
         buildConfigField("String", "API_BASE", "\"\"")
+        // #1305 item 7 / ADR-0053: 3-before / 3-after flagged message context stays OFF by default.
+        // Debug builds may opt in via OSRA_SOCIAL_MESSAGE_CONTEXT=true / -Posra.socialMessageContext=true;
+        // release builds below hard-pin false unless API_BASE explicitly targets staging.
+        buildConfigField("boolean", "SOCIAL_MESSAGE_CONTEXT_ENABLED", "false")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never
@@ -174,9 +179,28 @@ android {
                 throw GradleException("OSRA_API_BASE may only contain letters, digits and :/._~- (got '$pairApiBase')")
             }
             buildConfigField("String", "API_BASE", "\"$pairApiBase\"")
+            // #1305 item 7 / ADR-0053 (Ahmed #1325 note): a production release APK cannot enable
+            // message context even if OSRA_SOCIAL_MESSAGE_CONTEXT=true is set in the environment.
+            val socialContextRequested = (
+                System.getenv("OSRA_SOCIAL_MESSAGE_CONTEXT")
+                    ?: project.findProperty("osra.socialMessageContext")
+                    ?: "false"
+                ).toString().trim().equals("true", ignoreCase = true)
+            val isStagingApiBase = pairApiBase.contains("staging", ignoreCase = true)
+            buildConfigField(
+                "boolean",
+                "SOCIAL_MESSAGE_CONTEXT_ENABLED",
+                (socialContextRequested && isStagingApiBase).toString(),
+            )
         }
         debug {
             // The debug build keeps cleartext (LAN / 10.0.2.2 dev servers) via src/debug/res/xml/network_security_config.xml.
+            val socialContextDebug = (
+                System.getenv("OSRA_SOCIAL_MESSAGE_CONTEXT")
+                    ?: project.findProperty("osra.socialMessageContext")
+                    ?: "false"
+                ).toString().trim().equals("true", ignoreCase = true)
+            buildConfigField("boolean", "SOCIAL_MESSAGE_CONTEXT_ENABLED", socialContextDebug.toString())
         }
     }
     /**

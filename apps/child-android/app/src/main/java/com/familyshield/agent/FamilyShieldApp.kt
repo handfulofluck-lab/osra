@@ -2,6 +2,7 @@ package com.familyshield.agent
 
 import android.app.Application
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.enforcement.LockState
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,9 @@ class FamilyShieldApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // #1240 (B2): upgrade migration — drop any retired pre-#1183 "paused_internet" full-screen
+        // overlay mode immediately on app startup while keeping network-only VPN pause intact.
+        LockState.clearLegacyPausedOverlay(this)
         // Feature #6: start the call/SMS content observers as early as possible. Issue #229: a stream
         // whose permission is missing is not registered here; CommsCapture.onPermissionsChanged()
         // retries the registration when the grant arrives, without a reboot.
@@ -27,7 +31,21 @@ class FamilyShieldApp : Application() {
         // phone holding a grant nobody can remove — no device id means no poll ever calls the unlinker.
         val entry = EntryPointAccessors.fromApplication(this, WorkerEntryPoint::class.java)
         appScope.launch {
-            if (entry.agentSettings().unlinkPending()) entry.deviceUnlinker().unlink()
+            val unlinkPending = entry.agentSettings().unlinkPending()
+            if (unlinkPending) {
+                com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(this@FamilyShieldApp)
+                entry.deviceUnlinker().unlink()
+            } else if (com.familyshield.agent.recovery.ServiceRevivalPolicy.shouldRunStartupRecovery(unlinkPending)) {
+                runCatching { com.familyshield.agent.recovery.ServiceRecovery.run(this@FamilyShieldApp) }
+                runCatching {
+                    com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
+                        context = this@FamilyShieldApp,
+                        paired = entry.agentSettings().isPairedSync(),
+                        consentPaused = entry.consentState().isPaused(),
+                        unlinkPending = unlinkPending,
+                    )
+                }
+            }
         }
     }
 }

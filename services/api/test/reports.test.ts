@@ -92,6 +92,10 @@ describe("GET /v1/reports/summary", () => {
     expect(body.topBlockedDomains).toEqual([]);
 
     expect(body.socialConcerns).toBe(4);
+    // #1305 item 4: unflagged YouTube searches are stored at `info` and must not count as concerns.
+    expect(prismaMock.socialEvent.count).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ severity: { not: "info" } }) }),
+    );
     expect(body.calls).toBe(2);
     expect(body.sms).toBe(1);
     expect(prismaMock.activityEvent.findMany).toHaveBeenCalledWith(
@@ -335,6 +339,20 @@ describe("GET /v1/reports/wellbeing/:childId (#28)", () => {
     expect(heavy.statusCode).toBe(200);
     expect(heavy.json().score).toBe(0);
     expect(heavy.json().breakdown).toEqual({ usage: 90, social: 5, safety: 6 });
+    await app.close();
+  });
+
+  it("applies no usage overage when the child has no daily time limit", async () => {
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+    mockWellbeing(22, 1, 2, 0);
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/reports/wellbeing/child-1",
+      headers: authHeader(app),
+    });
+    // Mutant: count a disabled limit as a one-minute budget and the same week scores zero.
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ score: 89, breakdown: { usage: 0, social: 5, safety: 6 } });
     await app.close();
   });
 
