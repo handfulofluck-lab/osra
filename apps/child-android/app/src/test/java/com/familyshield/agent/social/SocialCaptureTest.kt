@@ -539,11 +539,13 @@ class SocialCaptureTest {
             capture.onAccessibilityEvent(event, { active.get() }, nowMs = started)
             active.set(real)
             capture.onAccessibilityEvent(event, { active.get() }, nowMs = started + 100)
+            assertEquals(listOf("new row"), enqueueInvocations(queue).map { it.arguments[2] })
             active.set(foreign)
             kotlinx.coroutines.delay(2_500)
 
             active.set(real)
             capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+            assertEquals(1, enqueueInvocations(queue).size)
             active.set(foreign)
             kotlinx.coroutines.delay(2_500)
 
@@ -551,6 +553,74 @@ class SocialCaptureTest {
         }
 
         assertEquals(packages.associateWith { listOf("new row") }, actual)
+    }
+
+    @Test
+    fun `a row missed by a foreign trailing read is recovered when the chat reopens`() = kotlinx.coroutines.runBlocking {
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val actual = packages.associateWith { packageId ->
+            val (capture, queue) = liveCapture()
+            val baseline = chatTree("baseline", packageId).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            val withMissed = chatTree(listOf("baseline", "missed until reopen"), packageId).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            val foreign = chatTree("foreign window", packageId).apply {
+                Mockito.`when`(packageName).thenReturn("com.android.systemui")
+            }
+            val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(baseline)
+            val source = node("missed until reopen", "$packageId:id/message_text")
+            val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+            Mockito.`when`(event.packageName).thenReturn(packageId)
+            Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(event.source).thenReturn(source)
+            val started = System.currentTimeMillis()
+
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = started)
+            active.set(withMissed)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = started + 100)
+            assertEquals(listOf("baseline"), enqueueInvocations(queue).map { it.arguments[2] })
+            active.set(foreign)
+            kotlinx.coroutines.delay(2_500)
+            assertEquals(listOf("baseline"), enqueueInvocations(queue).map { it.arguments[2] })
+
+            active.set(withMissed)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+            assertEquals(listOf("baseline", "missed until reopen"), enqueueInvocations(queue).map { it.arguments[2] })
+            active.set(foreign)
+            kotlinx.coroutines.delay(2_500)
+
+            enqueueInvocations(queue).map { it.arguments[2] }
+        }
+
+        assertEquals(packages.associateWith { listOf("baseline", "missed until reopen") }, actual)
+    }
+
+    @Test
+    fun `a debounce-rejected root is recycled without traversing its children`() {
+        val (capture, queue) = liveCapture()
+        val first = chatTree("first").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val rejected = chatTree("rejected").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(first)
+        val source = node("rejected", "com.whatsapp:id/message_text")
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+        val started = System.currentTimeMillis()
+
+        capture.onAccessibilityEvent(event, { active.get() }, nowMs = started)
+        active.set(rejected)
+        capture.onAccessibilityEvent(event, { active.get() }, nowMs = started + 100)
+
+        assertEquals(1, enqueueInvocations(queue).size)
+        Mockito.verify(rejected).recycle()
+        Mockito.verify(rejected, Mockito.never()).getChild(Mockito.anyInt())
     }
 
     @Test
