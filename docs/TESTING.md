@@ -851,6 +851,10 @@ nothing either way. What the job runs on `macos-14`:
 - `flutter pub get`, then `bash ios/build-with-maps.sh ios --release --no-codesign`. `--no-codesign` means no certificate, no
   provisioning profile and no Apple account; on a public repository the macOS runner minutes are free.
 
+**TestFlight export declaration (#1305).** Before uploading a Parent or Child iOS archive, run
+`plutil -extract ITSAppUsesNonExemptEncryption raw -expect bool path/to/OSRA.app/Info.plist`
+on the packaged app and confirm it prints `false`.
+
 **iPhone Maps (#598).** The build wrapper takes `MAPS_IOS_API_KEY` from the build environment and supplies
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
