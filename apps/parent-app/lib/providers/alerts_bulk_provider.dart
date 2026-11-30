@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/foundation.dart' show debugPrint, immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +18,14 @@ import 'auth_provider.dart';
 /// state, the same distinction #936 already draws for the bell: viewing the feed clears the badge
 /// while server `acknowledged` stays for explicit incident acknowledgement.
 const kAlertsBulkStateKey = 'alerts_bulk_state_v1';
+
+/// Compile-time opt-in for #1349/A6 diagnosis (Claude's Wednesday B1 batch): a test build compiled
+/// with `--dart-define=ALERTS_BULK_LOG=true` prints the read and dismissed {id: attemptCount} maps
+/// after every bulk action, so the parent-side state can be read from logcat on a non-debuggable
+/// release build. Ids and numbers only — never a title, body, contact or child name. With the define
+/// absent, release builds compile the branch to a constant and print nothing.
+const bool kAlertsBulkLog =
+    bool.fromEnvironment('ALERTS_BULK_LOG', defaultValue: false);
 
 /// The parent's read and dismissed marks on their alert feed, kept per device.
 ///
@@ -129,6 +137,7 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
       dismissedVersions: state.dismissedVersions,
     );
     await _persist(state);
+    _logState('markRead');
   }
 
   /// Undo for [markRead]: [ids] ring the bell again.
@@ -141,6 +150,7 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
       dismissedVersions: state.dismissedVersions,
     );
     await _persist(state);
+    _logState('restoreRead');
   }
 
   /// Hides [alerts] from the feed and the bell. An open SOS is skipped here as well as in
@@ -154,6 +164,7 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
       dismissedVersions: versions,
     );
     await _persist(state);
+    _logState('dismiss');
   }
 
   /// Undo for [dismiss]: [ids] come back to the feed.
@@ -166,6 +177,7 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
       dismissedVersions: versions,
     );
     await _persist(state);
+    _logState('restoreDismissed');
   }
 
   Future<void> clear() async {
@@ -175,6 +187,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(kAlertsBulkStateKey);
     } catch (_) {}
+  }
+
+  void _logState(String action) {
+    if (!kAlertsBulkLog) return;
+    debugPrint('OSRA-BULK $action read=${state.readVersions.length} '
+        'dismissed=${state.dismissedVersions.length} '
+        '${jsonEncode(state.toJson())}');
   }
 
   void _bump(Map<String, int> versions, Iterable<Alert> alerts) {
