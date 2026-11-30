@@ -94,7 +94,7 @@ class SocialCapture @Inject constructor(
     /** Entry point from AccessibilityMonitorService; cheap no-op for unmonitored packages. */
     fun onAccessibilityEvent(
         event: AccessibilityEvent,
-        rootProvider: () -> AccessibilityNodeInfo? = { event.source?.window?.root ?: event.source },
+        rootProvider: () -> AccessibilityNodeInfo? = { event.source },
         nowMs: Long = System.currentTimeMillis(),
     ) = capture(event, rootProvider, nowMs, scheduleTrailing = true)
 
@@ -105,7 +105,10 @@ class SocialCapture @Inject constructor(
         scheduleTrailing: Boolean,
     ) {
         val pkg = event.packageName?.toString() ?: return
-        capture(pkg, event.eventType, rootProvider, nowMs, scheduleTrailing)
+        // osra-security#107: only WhatsApp reads the live window root; every other app keeps the event source.
+        val provider: () -> AccessibilityNodeInfo? =
+            if (MonitoredApps.appKeyFor(pkg) == "whatsapp") rootProvider else ({ event.source })
+        capture(pkg, event.eventType, provider, nowMs, scheduleTrailing)
     }
 
     private fun capture(
@@ -141,7 +144,10 @@ class SocialCapture @Inject constructor(
         val generationBefore = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
         var rereadHeader: String? = null
-        val root = rootProvider()
+        // osra-security#107: never read a root that belongs to another app (also covers the deferred trailing read).
+        val root = rootProvider()?.let { candidate ->
+            if (candidate.packageName?.toString() == pkg) candidate else { candidate.recycle(); null }
+        }
         if (root != null) {
             try {
                 collectVisibleText(root, StringBuilder(), texts)

@@ -97,6 +97,7 @@ class SocialCaptureTest {
         val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
         Mockito.`when`(event.packageName).thenReturn(packageId)
         Mockito.`when`(event.source).thenReturn(root)
+        Mockito.`when`(root.packageName).thenReturn(packageId)
         capture.onAccessibilityEvent(event, nowMs = nowMs)
     }
 
@@ -449,6 +450,7 @@ class SocialCaptureTest {
         source: AccessibilityNodeInfo,
         windowRoot: AccessibilityNodeInfo,
         nowMs: Long,
+        windowPackage: String = "com.whatsapp",
     ) {
         val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
         Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
@@ -457,7 +459,9 @@ class SocialCaptureTest {
         val window = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
         Mockito.`when`(window.root).thenReturn(windowRoot)
         Mockito.`when`(source.window).thenReturn(window)
-        capture.onAccessibilityEvent(event, nowMs = nowMs)
+        Mockito.`when`(windowRoot.packageName).thenReturn(windowPackage)
+        // Same shape as AccessibilityMonitorService: the live provider is rootInActiveWindow.
+        capture.onAccessibilityEvent(event, { windowRoot }, nowMs = nowMs)
     }
 
     @Test
@@ -487,5 +491,22 @@ class SocialCaptureTest {
             while (enqueueInvocations(queue).isEmpty()) kotlinx.coroutines.yield()
         }
         assertEquals("after burst", enqueueInvocations(queue).single().arguments[2])
+    }
+
+    @Test
+    fun `a live window root from another app is never read, now or on the trailing re-read`() = kotlinx.coroutines.runBlocking {
+        // osra-security#107: a WhatsApp event while another app's window is active must not traverse or enqueue it.
+        val (capture, queue) = liveCapture()
+
+        fireWithWindow(
+            capture,
+            node("row", "com.whatsapp:id/message_text"),
+            chatTree("foreign window line"),
+            System.currentTimeMillis(),
+            windowPackage = "com.android.chrome",
+        )
+        kotlinx.coroutines.delay(2_500)
+
+        assertTrue(enqueueInvocations(queue).isEmpty())
     }
 }
