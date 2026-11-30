@@ -97,7 +97,7 @@ class SocialCaptureTest {
         val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
         Mockito.`when`(event.packageName).thenReturn(packageId)
         Mockito.`when`(event.source).thenReturn(root)
-        capture.onAccessibilityEvent(event, nowMs)
+        capture.onAccessibilityEvent(event, nowMs = nowMs)
     }
 
     private fun realConsent(): ConsentState {
@@ -457,7 +457,7 @@ class SocialCaptureTest {
         val window = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
         Mockito.`when`(window.root).thenReturn(windowRoot)
         Mockito.`when`(source.window).thenReturn(window)
-        capture.onAccessibilityEvent(event, nowMs)
+        capture.onAccessibilityEvent(event, nowMs = nowMs)
     }
 
     @Test
