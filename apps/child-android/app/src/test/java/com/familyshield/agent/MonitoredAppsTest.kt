@@ -33,6 +33,15 @@ class MonitoredAppsTest {
         assertEquals("telegram", MonitoredApps.appKeyFor("org.telegram.messenger"))
         assertEquals("reddit", MonitoredApps.appKeyFor("com.reddit.frontpage"))
         assertEquals("messenger", MonitoredApps.appKeyFor("com.facebook.orca"))
+        // #1358: Facebook is the 13th monitored app; Lite stays out until Karim answers.
+        assertEquals("facebook", MonitoredApps.appKeyFor("com.facebook.katana"))
+        assertNull(MonitoredApps.appKeyFor("com.facebook.lite"))
+    }
+
+    @Test
+    fun `the monitored set is thirteen apps and includes facebook`() {
+        assertEquals(13, MonitoredApps.APP_KEYS.size)
+        assertEquals(true, MonitoredApps.APP_KEYS.contains("facebook"))
     }
 
     @Test
