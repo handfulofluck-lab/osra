@@ -5180,6 +5180,12 @@ abstract class AppLocalizations {
   /// **'OSRA\'s data was cleared on a phone'**
   String get alertTitleDataCleared;
 
+  /// No description provided for @alertTitleAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled'**
+  String get alertTitleAppUninstalled;
+
   /// No description provided for @alertTitleVpnDetected.
   ///
   /// In en, this message translates to:
@@ -6146,6 +6152,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA was reinstalled on {model}. Its protection was off until it was paired again.'**
   String alertBodyDataCleared(String model);
+
+  /// No description provided for @alertBodyAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled from {childName}\'s {model}.'**
+  String alertBodyAppUninstalled(String childName, String model);
 
   /// No description provided for @accessRequestTitle.
   ///

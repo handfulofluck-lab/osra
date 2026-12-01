@@ -70,6 +70,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodySetupCompleted: ["childName"],
   alertBodySetupIncomplete: ["childName", "count"],
   alertBodyDataCleared: ["model"],
+  alertBodyAppUninstalled: ["childName", "model"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 /**
@@ -84,6 +85,14 @@ const ALERT_BODY_REQUIRED_PARAMS = {
  * untrusted key and params as if they had been validated.
  */
 const RESERVED_ALERT_BODY_FIELDS = ["bodyKey", "bodyParams"] as const;
+
+function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
+  if (!alert) return false;
+  if (alert.category === "sos") return true;
+  if (alert.category !== "tamper") return false;
+  const meta = alert.metadata;
+  return typeof meta === "object" && meta !== null && !Array.isArray(meta) && (meta as Record<string, unknown>).type === "app_uninstalled";
+}
 
 function withoutReservedAlertBodyFields(
   metadata: Record<string, unknown> | undefined,
@@ -219,9 +228,10 @@ export async function raiseAlertOnce(
     childName = child?.displayName;
   }
   const isSos = alert?.category === "sos";
+  const bypassPrefs = isCriticalPrefsBypassAlert(alert);
   // Fire-and-forget by contract: notifyParentsOfAlert & dispatchSosOutOfBandChannels never throw
   // and must not delay the agent's 201. Awaited here so tests can observe both deterministically.
-  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName, bypassPrefs ? { bypassPrefs: true } : undefined);
   if (isSos) {
     await dispatchSosOutOfBandChannels(normalizedInput.familyId, alert, childName);
   }
@@ -252,7 +262,8 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
       childName = child?.displayName;
     }
     const isSos = alert.category === "sos";
-    await notifyParentsOfAlert(input.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+    const bypassPrefs = isCriticalPrefsBypassAlert(alert);
+    await notifyParentsOfAlert(input.familyId, alert, childName, bypassPrefs ? { bypassPrefs: true } : undefined);
     if (isSos) {
       await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
     }

@@ -1780,6 +1780,7 @@
     "description": "#444: shown in the alert dialog when a block_bypass alert carries metadata.layout = call. The agent cannot end another app's VoIP call; this says so rather than promising silence."
   },
   "alertTitleDataCleared": "OSRA's data was cleared on a phone",
+  "alertTitleAppUninstalled": "OSRA was uninstalled",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
   "alertTitleUnknownContact": "Unknown contact",
@@ -2314,6 +2315,17 @@
   "alertBodyDataCleared": "OSRA was reinstalled on {model}. Its protection was off until it was paired again.",
   "@alertBodyDataCleared": {
     "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyAppUninstalled": "OSRA was uninstalled from {childName}'s {model}.",
+  "@alertBodyAppUninstalled": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
       "model": {
         "type": "String"
       }

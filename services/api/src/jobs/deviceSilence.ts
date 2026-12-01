@@ -2,6 +2,8 @@ import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { raiseAlert } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
+import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
+import { raiseAppUninstalledAlert } from "../lib/uninstallAlert.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -162,7 +164,74 @@ export interface SilenceRun {
   alerted: string[];
 }
 
+export const UNINSTALL_PROBE_DEFAULT_MINUTES = 5;
+export const UNINSTALL_PROBE_MIN_MINUTES = 2;
+const ADMIN_REMOVAL_LOOKBACK_MS = 24 * 60 * 60_000;
+const UNINSTALL_PRECURSOR_TYPES = new Set(["device_admin_removed", "protection_removed_for_uninstall"]);
+
+export function uninstallProbeAfterMinutes(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.DEVICE_UNINSTALL_PROBE_MINUTES;
+  const parsed = raw === undefined ? UNINSTALL_PROBE_DEFAULT_MINUTES : Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return UNINSTALL_PROBE_DEFAULT_MINUTES;
+  return Math.max(parsed, UNINSTALL_PROBE_MIN_MINUTES);
+}
+
+/**
+ * #1305 Item 23: proactively probe quiet `online` devices with a silent wake (`{ w: "1" }`) after
+ * `UNINSTALL_PROBE_DEFAULT_MINUTES` (5 min), so an uninstalled child app surfaces FCM/APNs
+ * `UNREGISTERED` within minutes instead of waiting 30 minutes for a generic silence guess.
+ * A still-installed phone wakes quietly and refreshes `lastSeen` with no alert.
+ */
+export async function runDeviceUninstallProbe(
+  now: Date = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> {
+  if (typeof getPushProviders !== "function" || getPushProviders().size === 0) return [];
+  const probeMinutes = uninstallProbeAfterMinutes(env);
+  const probeCutoff = new Date(now.getTime() - probeMinutes * 60_000);
+  const candidates = await prisma.device.findMany({
+    where: { status: "online", pushToken: { not: null }, lastSeen: { lt: probeCutoff } },
+    select: { id: true, lastSeen: true, pushToken: true },
+  });
+  const probed: string[] = [];
+  const wake = getDeviceWakeSender();
+  for (const d of candidates) {
+    if (!d.pushToken) continue;
+    const claim = await getRedis()
+      .set(`jobs:uninstall-probe:${d.id}:${d.lastSeen.toISOString()}`, now.toISOString(), "EX", 3600, "NX")
+      .catch(() => null);
+    if (claim !== "OK") continue;
+    await wake(d.id, "uninstall-probe").catch(() => undefined);
+    probed.push(d.id);
+  }
+  return probed;
+}
+
+async function hadRecentAdminRemoval(deviceId: string, now: Date): Promise<boolean> {
+  if (typeof prisma.alert?.findFirst !== "function") return false;
+  const since = new Date(now.getTime() - ADMIN_REMOVAL_LOOKBACK_MS);
+  try {
+    const recent = await prisma.alert.findFirst({
+      where: { deviceId, category: "tamper", createdAt: { gte: since } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, metadata: true },
+    });
+    if (!recent || typeof recent.metadata !== "object" || recent.metadata === null || Array.isArray(recent.metadata)) {
+      return false;
+    }
+    const type = (recent.metadata as Record<string, unknown>).type;
+    return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
+  } catch {
+    return false;
+  }
+}
+
 export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.ProcessEnv = process.env): Promise<SilenceRun> {
+  // #1305 Item 23: fast silent wake probe runs first when push providers are active, so an
+  // uninstalled app with a registered push token alerts explicitly within minutes.
+  await runDeviceUninstallProbe(now, env).catch((err) => {
+    console.error("[device-uninstall-probe] tick failed", err);
+  });
   const minutes = silentAfterMinutes(env);
   // The SQL cutoff uses the SHORTEST window in play; each device's own window is then tested below. Doing
   // it the other way round — one cutoff for everyone — would either miss every Android silence or let an
@@ -184,6 +253,19 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       .catch(() => null);
     if (claim !== "OK") continue;
     await prisma.device.update({ where: { id: d.id }, data: { status: "offline" } });
+    if (await hadRecentAdminRemoval(d.id, now)) {
+      await raiseAppUninstalledAlert({
+        deviceId: d.id,
+        childId: d.childId,
+        familyId: d.child.familyId,
+        childName: d.child.displayName,
+        model: d.model,
+        signal: "admin_removed_then_silent",
+        discriminator: d.lastSeen.toISOString(),
+      });
+      alerted.push(d.id);
+      continue;
+    }
     const elapsedMinutes = Math.round((now.getTime() - d.lastSeen.getTime()) / 60_000);
     await raiseAlert({
       childId: d.childId,

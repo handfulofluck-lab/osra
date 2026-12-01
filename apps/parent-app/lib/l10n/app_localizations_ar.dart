@@ -3301,6 +3301,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف';
 
   @override
+  String get alertTitleAppUninstalled => 'تمت إزالة تطبيق أسرة للأطفال';
+
+  @override
   String get alertTitleVpnDetected => 'تم اكتشاف شبكة VPN';
 
   @override
@@ -4039,6 +4042,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String alertBodyDataCleared(String model) {
     return 'أُعيد تثبيت تطبيق أسرة للأطفال على $model، وكانت الحماية متوقفة إلى أن أُعيد الإقران.';
+  }
+
+  @override
+  String alertBodyAppUninstalled(String childName, String model) {
+    return 'تمت إزالة تطبيق أسرة للأطفال من جهاز $model الخاص بـ $childName.';
   }
 
   @override

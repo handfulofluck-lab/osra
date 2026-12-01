@@ -353,7 +353,13 @@ export async function notifyParentsOfAlert(
       });
       return { ...outcome, skipped: "no_providers" };
     }
-    const bypassPrefs = options?.bypassPrefs === true || sosDeliveryId(alert) !== undefined;
+    const isUninstallAlert =
+      alert.category === "tamper" &&
+      typeof alert.metadata === "object" &&
+      alert.metadata !== null &&
+      !Array.isArray(alert.metadata) &&
+      (alert.metadata as Record<string, unknown>).type === "app_uninstalled";
+    const bypassPrefs = options?.bypassPrefs === true || sosDeliveryId(alert) !== undefined || isUninstallAlert;
     if (!bypassPrefs) {
       const prefs = await prisma.digestPrefs.findUnique({ where: { familyId } });
       if (prefs && prefs.pushEnabled === false) {
@@ -605,7 +611,18 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string): Pr
       }
       return { ...outcome, skipped: "no_providers" };
     }
-    const device = await prisma.device.findUnique({ where: { id: deviceId }, select: { id: true, pushToken: true, platform: true } });
+    const device = await prisma.device.findUnique({
+      where: { id: deviceId },
+      select: {
+        id: true,
+        pushToken: true,
+        platform: true,
+        status: true,
+        childId: true,
+        model: true,
+        child: { select: { familyId: true, displayName: true } },
+      },
+    });
     if (!device?.pushToken) {
       console.info(`${tag} skipped skip=no_token`);
       return { ...outcome, skipped: "no_token" };
@@ -635,6 +652,29 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string): Pr
         data: { pushToken: null },
       });
       console.info(`${tag} failed ${sent} reason=${result.reason} tokenCleared=${cleared.count > 0}`);
+      if (
+        cleared.count > 0 &&
+        classifyPushError(result) === "unregistered" &&
+        device.childId &&
+        device.child?.familyId
+      ) {
+        // #1305 Item 23: FCM HTTP 404 UNREGISTERED / APNs 410 Unregistered on an active token
+        // cleared by compare-and-clear is direct provider evidence that OSRA was uninstalled (or
+        // wiped) from the child device. Flip the device offline and alert every parent immediately.
+        await prisma.device
+          .updateMany({ where: { id: deviceId, status: { not: "offline" } }, data: { status: "offline" } })
+          .catch(() => undefined);
+        const { raiseAppUninstalledAlert, tokenFingerprint } = await import("../uninstallAlert.js");
+        await raiseAppUninstalledAlert({
+          deviceId,
+          childId: device.childId,
+          familyId: device.child.familyId,
+          childName: device.child.displayName ?? "your child",
+          model: device.model ?? "device",
+          signal: "push_unregistered",
+          discriminator: tokenFingerprint(device.pushToken),
+        }).catch(() => undefined);
+      }
       return { ...outcome, clearedToken: cleared.count > 0 };
     }
     console.info(`${tag} failed ${sent} reason=${result.reason}`);
