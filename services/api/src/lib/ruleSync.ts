@@ -85,6 +85,26 @@ export function toApiRuleSet(row: Record<string, unknown>) {
 }
 
 /**
+ * #1394 review (Claude, 7315494522): a verified or changed parent phone changes the `parentCall`
+ * contacts projected into the child rules. Bump every child's rules version in the family and
+ * republish, so each child picks the new contact list up on its next sync. A family with no ruleset
+ * yet serves defaults, so a child without a row is skipped rather than created here.
+ */
+export async function republishRulesAfterParentPhoneChange(
+  familyId: string,
+  reason = "parent_phone_changed",
+): Promise<void> {
+  const children = await prisma.child.findMany({ where: { familyId }, select: { id: true } });
+  for (const child of children) {
+    const bumped = await prisma.ruleSet.updateMany({
+      where: { childId: child.id },
+      data: { rulesVersion: { increment: 1 } },
+    });
+    if (bumped.count > 0) await publishChildRules(child.id, reason);
+  }
+}
+
+/**
  * Publish the child's current ruleset to `child:<id>:rules` and enqueue
  * `rules_updated` on every device so agents re-fetch. Shared by the rules
  * routes, bonus grants (#10) and geofence routine auto-apply (#23).

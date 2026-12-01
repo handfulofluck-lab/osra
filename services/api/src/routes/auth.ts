@@ -39,6 +39,7 @@ import {
   type PhoneChallengePurpose,
 } from "../lib/phoneMfa.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
+import { republishRulesAfterParentPhoneChange } from "../lib/ruleSync.js";
 import { consentEventFor, recordSignupConsent } from "../lib/parentConsent.js";
 import {
   MFA_RESET_CODE_TTL_SECONDS,
@@ -2067,6 +2068,17 @@ export async function authRoutes(app: FastifyInstance) {
         where: { id: parent.id },
         data: { phoneNumber: newPhone, phoneVerifiedAt: verifiedAt },
       });
+    }
+
+    // #1394 review (Claude, 7315494522): verifying or changing a parent phone changes the child rules
+    // projection's `parentCall` contacts. Bump each child's rules version and republish, so the child
+    // picks the new contact list up on its next poll/sync. A family with no ruleset yet serves defaults,
+    // so there is nothing to push. Never failed into the response: a projection hiccup must not make a
+    // confirmed phone look unconfirmed to the parent, and the next change republishes anyway.
+    try {
+      await republishRulesAfterParentPhoneChange(parent.familyId);
+    } catch (error) {
+      req.log.error({ err: error, parentId: parent.id }, "parent phone rules republish failed");
     }
 
     return {
