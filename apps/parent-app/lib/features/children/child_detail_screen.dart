@@ -346,6 +346,34 @@ class _OverviewTab extends ConsumerWidget {
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),
+            // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
+            // Hidden (not disabled) for co-parents and guardians; sits below a divider at the end.
+            if (overview.parent.role == 'owner' && child != null) ...[
+              const SizedBox(height: AppSpace.md),
+              const Divider(),
+              const SizedBox(height: AppSpace.xs),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  key: const ValueKey('removeChildEntryButton'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(
+                    l10n.deleteChildButton(
+                      firstStrongIsolate(child.displayName),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  onPressed: () => context.push(
+                    '/child/$childId/remove',
+                    extra: child.displayName,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1514,6 +1542,7 @@ class AlertTile extends ConsumerWidget {
                         .format(alert.createdAt!.toLocal()),
                   ),
                 );
+      final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
           ? appAlertTitle(
               alert: alert,
@@ -1521,12 +1550,18 @@ class AlertTile extends ConsumerWidget {
               childName: child?.displayName ?? l10n.childFallback,
               identity: identity,
             )
-          : l10n.alertTitleFor(
-              alert.category,
-              alert.title,
-              isEnglish: context.localeName.startsWith('en'),
-              tamperType: alert.metadata['type']?.toString(),
-            );
+          : isChildDeleted
+              ? formatChildDeletedAlertTitle(
+                  alert,
+                  l10n,
+                  isEnglish: context.localeName.startsWith('en'),
+                )
+              : l10n.alertTitleFor(
+                  alert.category,
+                  alert.title,
+                  isEnglish: context.localeName.startsWith('en'),
+                  tamperType: alert.metadata['type']?.toString(),
+                );
       socialLatestLine = null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
@@ -1605,8 +1640,14 @@ class AlertTile extends ConsumerWidget {
             ListTile(
               leading: isAppBlocked
                   ? AppAlertLeading(alert: alert, identity: identity)
-                  : Icon(Icons.circle,
-                      color: severityColor(alert.severity, context), size: 14),
+                  : alert.category == 'child_deleted'
+                      ? Icon(
+                          Icons.person_remove,
+                          key: ValueKey('alert-child-deleted-icon-${alert.id}'),
+                          color: severityColor(alert.severity, context),
+                        )
+                      : Icon(Icons.circle,
+                          color: severityColor(alert.severity, context), size: 14),
               title: isTimeRequest
                   ? Text(titleText,
                       softWrap: true, overflow: TextOverflow.visible)

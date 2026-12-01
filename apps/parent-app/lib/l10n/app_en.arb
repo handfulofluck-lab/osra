@@ -3081,5 +3081,68 @@
   "socialContextDirectionOutbound": "Sent",
   "chatNameUncertainTitle": "Chat name not certain",
   "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
-  "chatNameUncertainButton": "Got it"
+  "chatNameUncertainButton": "Got it",
+  "deleteChildButton": "Remove {child} from OSRA",
+  "@deleteChildButton": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildTitle": "Remove {child}?",
+  "@deleteChildTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildBody": "This permanently deletes {child}'s rules, alerts, activity and location history, and unpairs their phones. Those phones will no longer be protected. This can't be undone.",
+  "@deleteChildBody": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildConfirm": "Remove permanently",
+  "deleteChildWrongProof": "That password or code is not right. Nothing was removed.",
+  "deleteChildRateLimited": "Too many attempts. Wait a few minutes and try again. Nothing was removed.",
+  "deleteChildFailed": "Couldn't remove {child}. Check your connection and try again. Nothing was removed.",
+  "@deleteChildFailed": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildDone": "{child} was removed. Their phones are no longer protected.",
+  "@deleteChildDone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertCategoryChildDeleted": "Child removed",
+  "alertTitleChildDeleted": "{child} was removed",
+  "@alertTitleChildDeleted": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyChildDeleted": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.",
+  "@alertBodyChildDeleted": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
+    }
+  }
 }

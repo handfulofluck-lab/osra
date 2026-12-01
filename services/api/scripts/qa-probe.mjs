@@ -1208,9 +1208,11 @@ console.log("\n── M. usage model & erasure ──");
       { type: "url", payload: { url: "https://erase.example/p", blocked: false } },
     ] } });
     await call("POST", `/v1/devices/${dC.deviceId}/telemetry`, { token: dC.token, body: { totalMinutes: 3 } });
-    const crossErase = await call("DELETE", `/v1/family/children/${kidC}`, { token: tokenB });
+    const crossErase = await call("DELETE", `/v1/family/children/${kidC}`, { token: tokenB, body: { password: PASSWORD } });
     check("M3 other family cannot erase a child (403/404), child still readable by its parent", [403, 404].includes(crossErase.status) && (await call("GET", `/v1/family/children/${kidC}`, { token: tokenA })).status === 200, `got ${crossErase.status}`);
-    const erase = await call("DELETE", `/v1/family/children/${kidC}`, { token: tokenA });
+    const badProofErase = await call("DELETE", `/v1/family/children/${kidC}`, { token: tokenA, body: { password: "WrongPassword!999" } });
+    check("M3b wrong password cannot erase own child (401 reauth_failed), child still readable", badProofErase.status === 401 && badProofErase.data?.error === "reauth_failed" && (await call("GET", `/v1/family/children/${kidC}`, { token: tokenA })).status === 200, `got ${badProofErase.status} ${JSON.stringify(badProofErase.data)}`);
+    const erase = await call("DELETE", `/v1/family/children/${kidC}`, { token: tokenA, body: { password: PASSWORD } });
     check("M4 own erasure returns deleted devices + per-table counts incl. activity/web/usage rows", erase.status === 200 && erase.data?.deletedDevices?.includes(dC.deviceId) && erase.data?.rows?.activityEvent >= 2 && erase.data?.rows?.webVisit >= 1 && erase.data?.rows?.appUsageDaily >= 2 && erase.data?.rows?.device >= 1, `got ${erase.status} ${JSON.stringify(erase.data?.rows ?? null)}`);
     const afterDevice = await call("GET", `/v1/devices/${dC.deviceId}/commands`, { token: dC.token });
     const afterPing = await call("POST", "/v1/location/ping", { token: dC.token, body: { childId: kidC, deviceId: dC.deviceId, lat: 1, lng: 2, accuracyM: 5 } });

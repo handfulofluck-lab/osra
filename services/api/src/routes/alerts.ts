@@ -69,9 +69,10 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const query = parsed.data;
     const where = {
-      child: { familyId: user.familyId },
+      ...(query.childId
+        ? { child: { familyId: user.familyId }, childId: query.childId }
+        : { OR: [{ child: { familyId: user.familyId } }, { familyId: user.familyId }] }),
       heldDuringSetup: false,
-      ...(query.childId ? { childId: query.childId } : {}),
       ...(query.severity ? { severity: query.severity } : {}),
       ...(query.category ? { category: query.category } : {}),
       ...(query.ack !== undefined ? { acknowledged: query.ack === "true" } : {}),

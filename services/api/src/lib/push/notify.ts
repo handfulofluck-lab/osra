@@ -15,7 +15,7 @@ import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
 
 export interface AlertLike {
   id: string;
-  childId: string;
+  childId: string | null;
   severity: string;
   category: string;
   title: string;
@@ -304,6 +304,8 @@ function logParentAlertOutcome(summary: {
 export interface NotifyOptions {
   /** True for emergency SOS pushes (#1305 Item 10) that must bypass routine DigestPrefs push mute. */
   bypassPrefs?: boolean;
+  /** Optional parent id to exclude from push fan-out (e.g. the owner who just deleted a child, #1129). */
+  excludeParentId?: string;
 }
 
 export async function notifyParentsOfAlert(
@@ -380,6 +382,7 @@ export async function notifyParentsOfAlert(
         const eligibleParents = await tx.parent.findMany({
           where: {
             familyId,
+            ...(options?.excludeParentId ? { id: { not: options.excludeParentId } } : {}),
             OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
           },
           select: { id: true, sessionVersion: true },
@@ -673,5 +676,74 @@ export function wakeDeviceDetached(deviceId: string, commandId?: string): void {
     void deviceWakeSender(deviceId, commandId).catch(() => undefined);
   } catch {
     /* a sender that throws synchronously is not allowed to fail the caller */
+  }
+}
+
+export interface RevokedDeviceWakeTarget {
+  id: string;
+  pushToken?: string | null;
+  platform?: string | null;
+}
+
+/**
+ * Wake a device whose DB row has ALREADY been deleted and revoked (`DELETE /v1/devices/:id` or
+ * `eraseChildData`, #1129). Uses the push token captured before the delete so the phone drains
+ * immediately, receives `401 device_revoked`, and completes its local unlink without waiting for
+ * the next 15-30 minute periodic WorkManager poll. Never writes back to `prisma.device` because
+ * the row is already gone.
+ */
+export async function notifyRevokedDeviceWake(target: RevokedDeviceWakeTarget): Promise<WakeOutcome> {
+  const outcome: WakeOutcome = { delivered: 0, clearedToken: false, skipped: null };
+  const tag = `[push] device wake command=device_revoked device=${target.id}`;
+  try {
+    const providers = getPushProviders();
+    if (providers.size === 0) {
+      if (!warnedUnconfigured) {
+        console.warn("[push] no provider configured (set FCM_SERVICE_ACCOUNT_JSON or APNS_*); device wake disabled");
+        warnedUnconfigured = true;
+      }
+      return { ...outcome, skipped: "no_providers" };
+    }
+    if (!target.pushToken) {
+      console.info(`${tag} skipped skip=no_token`);
+      return { ...outcome, skipped: "no_token" };
+    }
+    const provider = deviceWakeProviderFor((target.platform ?? "android") as PushPlatform, providers);
+    if (!provider) {
+      console.info(`${tag} skipped skip=unsupported_platform`);
+      return { ...outcome, skipped: "unsupported_platform" };
+    }
+    const message = buildDeviceWakeMessage();
+    const result = await provider.send(target.pushToken, message);
+    const sent = `provider=${provider.platform} priority=${message.priority}`;
+    if (result.ok) {
+      console.info(`${tag} sent ${sent} messageId=${result.messageId ?? "unreported"}`);
+      return { ...outcome, delivered: 1 };
+    }
+    console.info(`${tag} failed ${sent} reason=${result.reason}`);
+    return outcome;
+  } catch (err) {
+    console.error(`${tag} threw`, err);
+    return outcome;
+  }
+}
+
+let revokedDeviceWakeSender: (target: RevokedDeviceWakeTarget) => Promise<WakeOutcome> = notifyRevokedDeviceWake;
+
+export function setRevokedDeviceWakeSender(
+  fn: ((target: RevokedDeviceWakeTarget) => Promise<WakeOutcome>) | null,
+): void {
+  revokedDeviceWakeSender = fn ?? notifyRevokedDeviceWake;
+}
+
+export function getRevokedDeviceWakeSender(): (target: RevokedDeviceWakeTarget) => Promise<WakeOutcome> {
+  return revokedDeviceWakeSender;
+}
+
+export function wakeRevokedDeviceDetached(target: RevokedDeviceWakeTarget): void {
+  try {
+    void revokedDeviceWakeSender(target).catch(() => undefined);
+  } catch {
+    /* best-effort wake must never fail a completed revocation */
   }
 }

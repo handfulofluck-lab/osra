@@ -525,3 +525,50 @@ export function phoneChangedEmail(
   );
   return { to, subject: "Your OSRA phone number was changed · تم تغيير رقم هاتفك في تطبيق أسرة", html, text };
 }
+
+/**
+ * #1129: co-parent notice sent when the owner permanently removes a child from the family.
+ * Carries NO child data beyond `{child}` name and `{who}` actor name.
+ * Subject deliberately omits FSI/PDI isolates (Arabic Bureau 7168426678); body keeps isolates.
+ */
+export function childDeletedEmail(
+  to: string,
+  opts: { childName: string; actorName: string },
+  locale: Locale = "both",
+): EmailMessage {
+  const child = clip(opts.childName.trim() || "Your child");
+  const who = clip(opts.actorName.trim() || "The family owner");
+  const { html, text } = shell(
+    {
+      en: {
+        title: {
+          text: `${textName(child)} was removed`,
+          html: `${htmlName(child)} was removed`,
+        },
+        body: [
+          {
+            text: `${textName(who)} removed ${textName(child)} from your family on OSRA. ${textName(child)}'s data was deleted and their phones are no longer protected. If this was a mistake, ${textName(who)} can add ${textName(child)} again and pair their phones.`,
+            html: `${htmlName(who)} removed ${htmlName(child)} from your family on OSRA. ${htmlName(child)}'s data was deleted and their phones are no longer protected. If this was a mistake, ${htmlName(who)} can add ${htmlName(child)} again and pair their phones.`,
+          },
+        ],
+      },
+      ar: {
+        title: {
+          text: `تمت إزالة ${textName(child)}`,
+          html: `تمت إزالة ${htmlName(child)}`,
+        },
+        body: [
+          {
+            text: `تمت إزالة ${textName(child)} من عائلتك في خدمة أسرة بطلب من ${textName(who)}. حُذفت بيانات ${textName(child)}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان ${textName(who)} إضافة ${textName(child)} من جديد وإقران الهواتف.`,
+            html: `تمت إزالة ${htmlName(child)} من عائلتك في خدمة أسرة بطلب من ${htmlName(who)}. حُذفت بيانات ${htmlName(child)}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان ${htmlName(who)} إضافة ${htmlName(child)} من جديد وإقران الهواتف.`,
+          },
+        ],
+      },
+    },
+    locale,
+  );
+  const subjectEn = `${child} was removed from your OSRA family`;
+  const subjectAr = `تمت إزالة ${child} من عائلتك في خدمة أسرة`;
+  const subject = locale === "en" ? subjectEn : locale === "ar" ? subjectAr : `${subjectEn} · ${subjectAr}`;
+  return { to, subject, html, text };
+}

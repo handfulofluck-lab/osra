@@ -32,6 +32,24 @@ import 'app_alert_presentation.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
 
+/// Localized title for a `#1129` family-level `child_deleted` alert.
+String formatChildDeletedAlertTitle(
+  Alert alert,
+  AppLocalizations l10n, {
+  required bool isEnglish,
+}) {
+  final rawParams = alert.metadata['bodyParams'];
+  final child = rawParams is Map && rawParams['child'] is String
+      ? (rawParams['child'] as String).trim()
+      : '';
+  if (child.isNotEmpty) {
+    return l10n.alertTitleChildDeleted(firstStrongIsolate(child));
+  }
+  return isEnglish && alert.title.trim().isNotEmpty
+      ? alert.title
+      : l10n.alertCategoryChildDeleted;
+}
+
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
 String formatGeneralAlertBody(
@@ -76,7 +94,8 @@ String formatGeneralAlertBody(
   String fallback() => isEnglish ||
           (bodyKey != 'alertBodySetupCompleted' &&
               bodyKey != 'alertBodySetupIncomplete' &&
-              bodyKey != 'alertBodyDataCleared')
+              bodyKey != 'alertBodyDataCleared' &&
+              bodyKey != 'alertBodyChildDeleted')
       ? alert.body
       : '';
   switch (bodyKey) {
@@ -118,6 +137,15 @@ String formatGeneralAlertBody(
     case 'alertBodyDataCleared':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyDataCleared(ltrIsolate(model));
+    case 'alertBodyChildDeleted':
+      final who = stringParam('who');
+      final child = stringParam('child');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyChildDeleted(
+          firstStrongIsolate(who),
+          firstStrongIsolate(child),
+        );
+      }
   }
   return fallback();
 }
@@ -856,6 +884,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ? overview?.devices.where((d) => d.id == alert.deviceId).firstOrNull
         : null;
     final isAppBlocked = alert.category == 'app_blocked';
+    final isChildDeleted = alert.category == 'child_deleted';
     final isTimeRequest = alert.requestedScreenTimeMinutes != null;
     final installed = isAppBlocked && !isTimeRequest
         ? alertInstalledAppsReport(
@@ -874,20 +903,25 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             childName: childName,
             identity: identity,
           )
-        : l10n.alertTitleFor(
-            alert.category,
-            alert.title,
-            isEnglish: isEnglish,
-            tamperType: alert.metadata['type']?.toString(),
-          );
+        : isChildDeleted
+            ? formatChildDeletedAlertTitle(alert, l10n, isEnglish: isEnglish)
+            : l10n.alertTitleFor(
+                alert.category,
+                alert.title,
+                isEnglish: isEnglish,
+                tamperType: alert.metadata['type']?.toString(),
+              );
     final sevDot = tokens.severityDot(alert.severity);
-    final contextParts = <String>[
-      if (child != null && child.displayName.isNotEmpty)
-        isAppBlocked
-            ? firstStrongIsolate(child.displayName)
-            : child.displayName,
-      if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
-    ];
+    final contextParts = isChildDeleted
+        ? const <String>[]
+        : <String>[
+            if (child != null && child.displayName.isNotEmpty)
+              isAppBlocked
+                  ? firstStrongIsolate(child.displayName)
+                  : child.displayName,
+            if (device != null && device.model.isNotEmpty)
+              ltrIsolate(device.model),
+          ];
     final coachCard = coachCardFor(alert.category, const []);
     final body = isAppBlocked
         ? appAlertBody(
@@ -918,6 +952,16 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           children: [
             if (isAppBlocked)
               AppAlertLeading(alert: alert, identity: identity)
+            else if (isChildDeleted)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Icon(
+                  Icons.person_remove,
+                  key: const ValueKey('alertDetailChildDeletedIcon'),
+                  color: sevDot,
+                  size: 24,
+                ),
+              )
             else
               Padding(
                 padding: const EdgeInsets.only(top: 3),
@@ -1065,8 +1109,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           SocialVoteControls(eventId: voteEventId),
           const SizedBox(height: AppSpace.lg),
         ],
-        const Divider(),
-        CoachCardSection(card: coachCard),
+        if (!isChildDeleted) ...[
+          const Divider(),
+          CoachCardSection(card: coachCard),
+        ],
         if (showAllAlertsButton) ...[
           const SizedBox(height: AppSpace.lg),
           SizedBox(
