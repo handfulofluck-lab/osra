@@ -44,7 +44,7 @@ export const ROUTINE_DEVICE_ROUTES: ReadonlySet<string> = new Set([
 export const REDACT_PATHS = [
   "req.headers.authorization",
   "req.headers.cookie",
-  "req.headers['x-osra-signature']",
+  "req.headers['x-familyshield-signature']",
   "req.body",
   "res.headers['set-cookie']",
   ...["password", "token", "accessToken", "refreshToken", "ticket", "deviceKey", "secret", "otp", "verificationCode",
