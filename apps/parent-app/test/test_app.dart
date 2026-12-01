@@ -16,6 +16,7 @@ Widget localizedTestApp(
   TextDirection? textDirection,
 }) {
   return MaterialApp(
+    debugShowCheckedModeBanner: false,
     locale: locale,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
