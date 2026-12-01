@@ -38,7 +38,17 @@ data class RuleSetDto(
     val siteNames: Boolean = false,
     /** F7 (#1179 / #1192): parents'/guardians' display names for child-facing copy (fallback when empty). */
     val adultNames: List<String> = emptyList(),
+    val parentCall: ParentCallDto = ParentCallDto(),
     val updatedAt: String = "",
+)
+
+data class ParentCallDto(
+    val contacts: List<ParentCallContactDto> = emptyList(),
+)
+
+data class ParentCallContactDto(
+    val displayName: String = "",
+    val phoneE164: String = "",
 )
 
 /** Screen-time limits; window strings are "HH:mm" local time and may wrap midnight. */
