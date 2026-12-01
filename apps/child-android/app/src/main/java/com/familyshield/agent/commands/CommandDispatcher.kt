@@ -59,7 +59,7 @@ class CommandDispatcher @Inject constructor(
                 api.ackCommand(deviceId = deviceId, commandId = commandId, body = ack)
             }
         },
-        log = { message, error -> Log.w(TAG, message, error) },
+        log = { message, _ -> Log.w(TAG, message) },
         infoLog = { message -> Log.i(TAG, message) },
         maxAttempts = 2,
     )

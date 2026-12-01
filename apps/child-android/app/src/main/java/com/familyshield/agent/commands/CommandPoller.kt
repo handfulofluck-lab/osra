@@ -55,13 +55,17 @@ class CommandPoller @Inject constructor(
         if (commands.isNotEmpty()) {
             Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
         }
-        commands.forEach { command ->
-            runCatching {
+        CommandBatchRunner.dispatchAll(
+            commands = commands,
+            dispatchOne = { command ->
                 // NOTE: server payload values are untyped JSON; dispatcher takes strings.
                 val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
                 dispatcher.dispatchAndAck(command.type, payload, command.id)
-            }.onFailure { Log.w(TAG, "command '${command.type}' failed; swallowed", it) }
-        }
+            },
+            onFailure = { command, error ->
+                Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))
+            },
+        )
     }
 
     /**

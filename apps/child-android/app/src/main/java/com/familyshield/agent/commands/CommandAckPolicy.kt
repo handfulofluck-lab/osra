@@ -130,6 +130,36 @@ object CommandLogFormat {
         val detail = if (http != null) "http=$http" else "error=${error.javaClass.simpleName}"
         return "command ack id=${shortId(commandId)} status=$status attempt=$attempt result=failed $detail"
     }
+
+    fun dispatchFailureLine(type: String, error: Throwable): String {
+        val http = (error as? retrofit2.HttpException)?.code()
+        val detail = if (http != null) "http=$http" else "error=${error.javaClass.simpleName}"
+        return "command dispatch type=$type result=failed $detail"
+    }
+}
+
+/**
+ * #1305 Item 27 (review): iterates a fetched command batch while preserving coroutine cancellation.
+ * A non-cancellation failure on one command is reported via [onFailure] and does not block later
+ * commands; a [kotlinx.coroutines.CancellationException] (for example while an inline ack or its
+ * retry delay is suspended) is rethrown immediately so no subsequent command is dispatched.
+ */
+object CommandBatchRunner {
+    suspend fun <T> dispatchAll(
+        commands: List<T>,
+        dispatchOne: suspend (T) -> Unit,
+        onFailure: (T, Exception) -> Unit,
+    ) {
+        for (command in commands) {
+            try {
+                dispatchOne(command)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onFailure(command, e)
+            }
+        }
+    }
 }
 
 /**

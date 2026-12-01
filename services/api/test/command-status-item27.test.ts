@@ -1,3 +1,5 @@
+import Fastify from "fastify";
+import fastifyJwt from "@fastify/jwt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { getRedis } from "../src/redis.js";
@@ -149,6 +151,81 @@ describe("Item 27 — command fetch/ack logging and command_delivered realtime e
     expect(logs).toContain("[commands] ack device=dev-1 commandId=cmd-1 type=lock status=acked");
     expect(logs).toContain("[commands] ack device=dev-1 commandId=cmd-missing outcome=not_delivered status=failed");
     expect(logs.join("\n")).not.toContain("do-not-log-this");
+    await app.close();
+  });
+
+  it("logs closed status fields on Redis publish failure and never leaks synthetic exception messages", async () => {
+    const secret = "SYNTHETIC_REDIS_SECRET_777";
+    const warnLines: string[] = [];
+    const app = Fastify({
+      logger: {
+        level: "warn",
+        stream: {
+          write(line: string) {
+            warnLines.push(line);
+          },
+        },
+      },
+    });
+    await app.register(fastifyJwt, { secret: "test-secret" });
+    await app.register(deviceRoutes, { prefix: "/v1/devices" });
+    await app.ready();
+
+    const redis = getRedis() as unknown as MockRedis;
+    redis.publish.mockRejectedValue(new Error(secret));
+
+    // 1) command_delivered publish failure on GET /:id/commands
+    prismaMock.device.findUnique.mockResolvedValue(DEVICE);
+    prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "consent-1", revokedAt: null, expiresAt: null });
+    prismaMock.$executeRaw.mockResolvedValue(0);
+    prismaMock.$queryRaw.mockResolvedValue([
+      {
+        id: "cmd-deliv-1",
+        deviceId: "dev-1",
+        type: "lock",
+        payload: {},
+        status: "delivered",
+        createdAt: new Date("2026-12-01T07:00:00Z"),
+        expiresAt: new Date("2026-12-01T08:00:00Z"),
+        attempts: 1,
+      },
+    ]);
+
+    const fetchRes = await app.inject({
+      method: "GET",
+      url: "/v1/devices/dev-1/commands?ack=1",
+      headers: deviceHeader(app),
+    });
+    expect(fetchRes.statusCode).toBe(200);
+
+    // 2) command_acked publish failure on POST /:id/commands/:commandId/ack
+    prismaMock.deviceCommand.updateMany.mockResolvedValueOnce({ count: 1 });
+    prismaMock.deviceCommand.findUnique.mockResolvedValue({
+      id: "cmd-deliv-1",
+      deviceId: "dev-1",
+      type: "lock",
+      status: "acked",
+    });
+
+    const ackRes = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/commands/cmd-deliv-1/ack",
+      headers: deviceHeader(app),
+      payload: { status: "ok" },
+    });
+    expect(ackRes.statusCode).toBe(200);
+
+    // Flush microtasks for fire-and-forget publish catch handlers
+    await new Promise((r) => setTimeout(r, 20));
+
+    const combined = warnLines.join("\n");
+    expect(combined).toContain("command_delivered publish failed");
+    expect(combined).toContain("command_acked publish failed");
+    expect(combined).toContain('"errorKind":"Error"');
+    expect(combined).toContain('"deviceId":"dev-1"');
+    // Mutant: pass raw `{ err }` to req.log.warn and Pino serializes err.message containing `secret`.
+    expect(combined).not.toContain(secret);
+    expect(combined).not.toContain('"err":');
     await app.close();
   });
 });

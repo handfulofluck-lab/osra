@@ -825,7 +825,8 @@ export async function deviceRoutes(app: FastifyInstance) {
             ...(device?.childId ? { childId: device.childId } : {}),
           },
         }).catch((err) => {
-          req.log.warn({ err, familyId, deviceId: id }, "command_delivered publish failed");
+          const errorKind = err instanceof Error && err.name ? err.name : "Error";
+          req.log.warn({ familyId, deviceId: id, errorKind }, "command_delivered publish failed");
         });
       }
     }
@@ -870,7 +871,8 @@ export async function deviceRoutes(app: FastifyInstance) {
           ...(device?.childId ? { childId: device.childId } : {}),
         },
       }).catch((err) => {
-        req.log.warn({ err, familyId, deviceId: id, commandId: row.id }, "command_acked publish failed");
+        const errorKind = err instanceof Error && err.name ? err.name : "Error";
+        req.log.warn({ familyId, deviceId: id, commandId: row.id, errorKind }, "command_acked publish failed");
       });
     }
     return { command: row };

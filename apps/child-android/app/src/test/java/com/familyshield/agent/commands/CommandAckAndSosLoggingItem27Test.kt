@@ -4,6 +4,8 @@ import com.familyshield.agent.network.dto.CommandAckDto
 import com.familyshield.agent.sos.SosSendLogger
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -127,9 +129,109 @@ class CommandAckAndSosLoggingItem27Test {
         assertTrue(location.contains("dispatcher.dispatchAndAck("))
         assertTrue(location.contains("CommandLogFormat.fetchLine(\"location\""))
 
-        // SosActivity must log start, success, and failure via SosSendLogger
+        // SosActivity must log start, success, and failure via SosSendLogger without passing raw throwables
         assertTrue(sos.contains("SosSendLogger.startedLine("))
         assertTrue(sos.contains("SosSendLogger.successLine()"))
-        assertTrue(sos.contains("SosSendLogger.failureLine("))
+        assertTrue(sos.contains("Log.w(TAG, SosSendLogger.failureLine(err))"))
+
+        // Codex #1389 review finding 1: both pollers must route through CommandBatchRunner.dispatchAll
+        // (preserving CancellationException) and LocationService.pollCommandsOnce must rethrow CancellationException.
+        assertTrue(poller.contains("CommandBatchRunner.dispatchAll("))
+        assertFalse(
+            "CommandPoller must not wrap dispatchAndAck in runCatching",
+            poller.substringAfter("pollOnce()").substringBefore("onPollAnswer(").contains("runCatching"),
+        )
+        val locationPoll = location.substringAfter("private suspend fun pollCommandsOnce()")
+            .substringBefore("private suspend fun tamperChecksOnce()")
+        assertTrue(locationPoll.contains("CommandBatchRunner.dispatchAll("))
+        assertTrue(locationPoll.contains("catch (e: CancellationException)"))
+        assertTrue(locationPoll.contains("throw e"))
+        assertFalse(
+            "LocationService.pollCommandsOnce must not wrap dispatchAndAck in runCatching",
+            locationPoll.contains("runCatching"),
+        )
+
+        // Codex #1389 review finding 2: failure sinks must log closed status fields only (no raw throwable to Log.w)
+        assertTrue(dispatcher.contains("log = { message, _ -> Log.w(TAG, message) }"))
+        assertFalse(dispatcher.contains("Log.w(TAG, message, error)"))
+        assertTrue(poller.contains("Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))"))
+        assertTrue(locationPoll.contains("Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))"))
+    }
+
+    @Test
+    fun `cancelling during a suspended inline ack propagates cancellation and never dispatches the second command`() = runBlocking {
+        val ackStarted = CompletableDeferred<Unit>()
+        val holdAck = CompletableDeferred<Unit>()
+        val dispatched = mutableListOf<String>()
+        val failures = mutableListOf<String>()
+
+        val ackSender = CommandAckSender(
+            send = { _, _ ->
+                ackStarted.complete(Unit)
+                holdAck.await()
+            },
+            log = { msg, _ -> failures += msg },
+            maxAttempts = 2,
+        )
+
+        val job = launch {
+            CommandBatchRunner.dispatchAll(
+                commands = listOf("cmd-first" to "lock", "cmd-second" to "bonus_time"),
+                dispatchOne = { (id, type) ->
+                    dispatched += "$id:$type"
+                    ackSender.sendOnce(id, CommandAckDto(status = "ok"))
+                },
+                onFailure = { (_, type), err ->
+                    failures += CommandLogFormat.dispatchFailureLine(type, err)
+                },
+            )
+        }
+
+        ackStarted.await()
+        job.cancel()
+        job.join()
+
+        assertTrue("batch coroutine must end cancelled", job.isCancelled)
+        // Mutant: catch CancellationException inside dispatchAll (e.g. runCatching) and cmd-second runs.
+        assertEquals(listOf("cmd-first:lock"), dispatched)
+        assertTrue("cancellation must not be logged as a command failure", failures.isEmpty())
+    }
+
+    @Test
+    fun `non-cancellation dispatch failures keep closed status fields and never leak synthetic exception messages`() = runBlocking {
+        val secret = "SYNTHETIC_SECRET_ERR_999"
+        val dispatched = mutableListOf<String>()
+        val logged = mutableListOf<String>()
+
+        CommandBatchRunner.dispatchAll(
+            commands = listOf("lock", "bonus_time"),
+            dispatchOne = { type ->
+                dispatched += type
+                if (type == "lock") throw IOException(secret)
+            },
+            onFailure = { type, err ->
+                logged += CommandLogFormat.dispatchFailureLine(type, err)
+            },
+        )
+
+        assertEquals(listOf("lock", "bonus_time"), dispatched)
+        assertEquals(listOf("command dispatch type=lock result=failed error=IOException"), logged)
+        assertFalse(logged.single().contains(secret))
+
+        // Verify ack and SOS failure formatters also omit the synthetic exception message
+        val ackLogs = mutableListOf<String>()
+        val sender = CommandAckSender(
+            send = { _, _ -> throw IOException(secret) },
+            log = { msg, _ -> ackLogs += msg },
+            maxAttempts = 1,
+        )
+        sender.sendOnce("cmd-secret-test", CommandAckDto(status = "ok"))
+        assertEquals(1, ackLogs.size)
+        assertTrue(ackLogs.single().contains("result=failed error=IOException"))
+        assertFalse(ackLogs.single().contains(secret))
+
+        val sosLine = SosSendLogger.failureLine(IOException(secret))
+        assertEquals("sos send result=failed error=IOException", sosLine)
+        assertFalse(sosLine.contains(secret))
     }
 }
