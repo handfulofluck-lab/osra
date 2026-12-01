@@ -114,8 +114,8 @@ const FORBIDDEN = {
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
   // #1371 / #1391 (Claude 7319886788, Ahmed 7319059960): Approval 1 currently serves synthetic `fixture-`
-  // per-document hashes until real published per-document pins land from #1330. Forbidden in production until then.
-  CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until per-document pins land from #1330 (#1391); forbidden in production',
+  // per-document hashes until the approved document hashes land from the legal-pack PR. Forbidden in production until then.
+  CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until the approved document hashes land from the legal-pack PR (#1391); forbidden in production',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
