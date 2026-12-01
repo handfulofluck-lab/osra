@@ -1040,6 +1040,8 @@
   "alertTitleBlockBypass": "أحد التطبيقات تجاوز الحظر",
   "alertCallBypassNote": "تم حظر تطبيق المكالمات، لكن المكالمة استمرت خلف شاشة الحظر. لا يستطيع تطبيق أسرة للأطفال إنهاء مكالمة تطبيق آخر، لذا تبقى الشاشة محظورة حتى تنتهي المكالمة.",
   "alertTitleDataCleared": "مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف",
+  "alertTitleAppUninstalled": "أُزيل تطبيق OSRA",
+  "alertTitleProtectionRemovedForUninstall": "أُوقفت حماية OSRA",
   "alertTitleVpnDetected": "تم اكتشاف شبكة VPN",
   "alertTitleInstallRequest": "طلب تثبيت تطبيق",
   "alertTitleUnknownContact": "تواصل من جهة غير معروفة",
@@ -1306,6 +1308,18 @@
   "alertBodyDataCleared": "أُعيد تثبيت تطبيق أسرة للأطفال على {model}، وكانت الحماية متوقفة إلى أن أُعيد الإقران.",
   "@alertBodyDataCleared": {
     "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyAppUninstalled": "أُزيل تطبيق OSRA من جهاز {model} الخاص بـ {childName}.",
+  "alertBodyProtectionRemovedForUninstall": "استُخدم رمز PIN للوالدين لإيقاف حماية OSRA على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.",
+  "@alertBodyAppUninstalled": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
       "model": {
         "type": "String"
       }

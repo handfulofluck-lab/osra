@@ -32,6 +32,29 @@ import 'app_alert_presentation.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
 
+/// Formats an explicit `app_uninstalled` tamper alert body using Bureau-reviewed l10n keys
+/// with bidi isolation around `childName` and `model`. Returns `null` if required params are missing.
+String? formatAppUninstalledBody(
+  Alert alert, {
+  required AppLocalizations l10n,
+}) {
+  if (alert.metadata['bodyKey'] != 'alertBodyAppUninstalled' &&
+      alert.metadata['type'] != 'app_uninstalled') {
+    return null;
+  }
+  final rawParams = alert.metadata['bodyParams'];
+  final params = rawParams is Map
+      ? Map<String, dynamic>.from(rawParams)
+      : <String, dynamic>{};
+  final childName = params['childName'] is String ? (params['childName'] as String).trim() : '';
+  final model = (params['model'] is String
+          ? (params['model'] as String).trim()
+          : alert.metadata['model']?.toString().trim()) ??
+      '';
+  if (childName.isEmpty || model.isEmpty) return null;
+  return l10n.alertBodyAppUninstalled(firstStrongIsolate(childName), ltrIsolate(model));
+}
+
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
 String formatGeneralAlertBody(
@@ -76,7 +99,8 @@ String formatGeneralAlertBody(
   String fallback() => isEnglish ||
           (bodyKey != 'alertBodySetupCompleted' &&
               bodyKey != 'alertBodySetupIncomplete' &&
-              bodyKey != 'alertBodyDataCleared')
+              bodyKey != 'alertBodyDataCleared' &&
+              bodyKey != 'alertBodyAppUninstalled')
       ? alert.body
       : '';
   switch (bodyKey) {
@@ -118,6 +142,13 @@ String formatGeneralAlertBody(
     case 'alertBodyDataCleared':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyDataCleared(ltrIsolate(model));
+    case 'alertBodyAppUninstalled':
+      final formatted = formatAppUninstalledBody(alert, l10n: l10n);
+      if (formatted != null) return formatted;
+    case 'alertBodyProtectionRemovedForUninstall':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'protection_removed_for_uninstall':
+      return l10n.alertBodyProtectionRemovedForUninstall;
   }
   return fallback();
 }
