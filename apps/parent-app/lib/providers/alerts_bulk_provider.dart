@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/foundation.dart' show debugPrint, immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +18,14 @@ import 'auth_provider.dart';
 /// state, the same distinction #936 already draws for the bell: viewing the feed clears the badge
 /// while server `acknowledged` stays for explicit incident acknowledgement.
 const kAlertsBulkStateKey = 'alerts_bulk_state_v1';
+
+/// Compile-time opt-in for #1349/A6 diagnosis (Claude's Wednesday B1 batch): a test build compiled
+/// with `--dart-define=ALERTS_BULK_LOG=true` prints the read and dismissed {id: attemptCount} maps
+/// after every bulk action, so the parent-side state can be read from logcat on a non-debuggable
+/// release build. Ids and numbers only — never a title, body, contact or child name. With the define
+/// absent, release builds compile the branch to a constant and print nothing.
+const bool kAlertsBulkLog =
+    bool.fromEnvironment('ALERTS_BULK_LOG', defaultValue: false);
 
 /// The parent's read and dismissed marks on their alert feed, kept per device.
 ///
@@ -84,8 +92,13 @@ class AlertsBulkState {
 }
 
 class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
-  AlertsBulkNotifier() : super(AlertsBulkState.empty);
+  /// [logEnabled] exists so a test can exercise the diagnostic line without compiling with
+  /// `--dart-define=ALERTS_BULK_LOG=true`; a released app keeps the compiled-in default.
+  AlertsBulkNotifier({bool logEnabled = kAlertsBulkLog})
+      : _logEnabled = logEnabled,
+        super(AlertsBulkState.empty);
 
+  final bool _logEnabled;
   bool _disposed = false;
   bool _userUpdated = false;
 
@@ -124,11 +137,15 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.readVersions);
     _bump(versions, alerts);
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: versions,
       dismissedVersions: state.dismissedVersions,
     );
-    await _persist(state);
+    state = next;
+    // Log the snapshot that is about to be persisted, before the await: reading `state` after a
+    // disposal throws, and two overlapping actions would otherwise be labelled with each other's counts.
+    _logState('markRead', next);
+    await _persist(next);
   }
 
   /// Undo for [markRead]: [ids] ring the bell again.
@@ -136,11 +153,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.readVersions)
       ..removeWhere((id, _) => ids.contains(id));
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: versions,
       dismissedVersions: state.dismissedVersions,
     );
-    await _persist(state);
+    state = next;
+    _logState('restoreRead', next);
+    await _persist(next);
   }
 
   /// Hides [alerts] from the feed and the bell. An open SOS is skipped here as well as in
@@ -149,11 +168,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.dismissedVersions);
     _bump(versions, alerts.where((alert) => !alert.isOpenSos));
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: state.readVersions,
       dismissedVersions: versions,
     );
-    await _persist(state);
+    state = next;
+    _logState('dismiss', next);
+    await _persist(next);
   }
 
   /// Undo for [dismiss]: [ids] come back to the feed.
@@ -161,11 +182,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.dismissedVersions)
       ..removeWhere((id, _) => ids.contains(id));
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: state.readVersions,
       dismissedVersions: versions,
     );
-    await _persist(state);
+    state = next;
+    _logState('restoreDismissed', next);
+    await _persist(next);
   }
 
   Future<void> clear() async {
@@ -177,6 +200,11 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     } catch (_) {}
   }
 
+  void _logState(String action, AlertsBulkState snapshot) {
+    if (!_logEnabled || _disposed) return;
+    debugPrint(bulkLogLine(action, snapshot));
+  }
+
   void _bump(Map<String, int> versions, Iterable<Alert> alerts) {
     for (final alert in alerts) {
       if (alert.attemptCount > (versions[alert.id] ?? 0)) {
@@ -185,6 +213,14 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     }
   }
 }
+
+/// The exact diagnostic line for [action] and [snapshot], in one pure place so a test can assert its
+/// shape without a log reader. Ids and numbers only — a title, body, contact or child name never
+/// reaches this string, because [AlertsBulkState] does not hold any of them.
+String bulkLogLine(String action, AlertsBulkState snapshot) =>
+    'OSRA-BULK $action read=${snapshot.readVersions.length} '
+    'dismissed=${snapshot.dismissedVersions.length} '
+    '${jsonEncode(snapshot.toJson())}';
 
 final alertsBulkProvider =
     StateNotifierProvider<AlertsBulkNotifier, AlertsBulkState>((ref) {

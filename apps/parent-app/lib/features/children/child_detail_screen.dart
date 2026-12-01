@@ -33,6 +33,7 @@ import 'app_groups_section.dart';
 import 'child_apps_list.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'pending_command_watcher.dart';
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
 class ChildDetailScreen extends ConsumerWidget {
@@ -52,8 +53,16 @@ class ChildDetailScreen extends ConsumerWidget {
     ref.watch(wsProvider);
     final overview = ref.watch(familyProvider).valueOrNull;
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
+    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final rulesBehind = child != null &&
+        child.rulesVersion != null &&
+        child.appliedRulesVersion != null &&
+        child.appliedRulesVersion! < child.rulesVersion!;
     final l10n = context.l10n;
-    return DefaultTabController(
+    return PendingCommandWatcher(
+      deviceIds: [for (final d in devices) d.id],
+      rulesBehind: rulesBehind,
+      child: DefaultTabController(
       length: 5,
       initialIndex: initialTab.clamp(0, 4),
       child: Scaffold(
@@ -156,6 +165,7 @@ class ChildDetailScreen extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -652,6 +662,12 @@ class _BonusTimeCardState extends ConsumerState<_BonusTimeCard> {
       // Issue #475 follow-up: a bonus grant bumps rulesVersion (`controls.ts:88`), so the family
       // snapshot has to be refetched or the "not picked up yet" line can never appear after "+15 min".
       ref.invalidate(familyProvider);
+      // #1305 item 27: also refresh each device's command history so the queued `bonus_time` row
+      // appears and transitions to confirmed without waiting for a manual pull-to-refresh.
+      final devices = ref.read(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
+      for (final device in devices) {
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.bonusGranted(minutes))),
@@ -746,6 +762,10 @@ class _WindDownCard extends ConsumerWidget {
         '/v1/controls/children/$childId/wind-down',
         data: {'minutes': minutes},
       );
+      final devices = ref.read(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[];
+      for (final device in devices) {
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.windDownConfirm(minutes))),
