@@ -152,6 +152,7 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final bool hasDegraded = allDevices.any((d) {
       if (!d.hasCapabilityReport) return false;
       final setup = d.setup!;
+      if (setup.stale) return false;
       if (setup.missing.isNotEmpty) return true;
       return setup.features.values
           .any((state) => state == 'degraded' || state == 'unavailable');

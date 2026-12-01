@@ -188,7 +188,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // 1. Stale iPhone report with empty missing grants must NOT claim Ready.
+    // 1. Stale iPhone report (including degraded web_filter like CapabilityReport.swift) must stay neutral:
+    // neither Ready nor Limited on the Settings summary row.
     await pumpSettings(apiWithDevices([
       {
         'id': 'ios-stale',
@@ -201,7 +202,7 @@ void main() {
         'setup': {
           'reportedAt': now,
           'stale': true,
-          'features': {'lock_screen': 'ready'},
+          'features': {'lock_screen': 'ready', 'web_filter': 'degraded'},
           'missing': const <String>[],
         },
       },
