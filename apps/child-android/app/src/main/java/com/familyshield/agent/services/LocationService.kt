@@ -464,11 +464,15 @@ class LocationService : Service() {
             // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
             serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
             consentState.onPollStatus(200)
-            for (command in response.body().orEmpty()) {
+            val commands = response.body().orEmpty()
+            if (commands.isNotEmpty()) {
+                Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
+            }
+            for (command in commands) {
                 runCatching {
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatch(command.type, data, command.id)
+                    dispatcher.dispatchAndAck(command.type, data, command.id)
                 }.onFailure { Log.w(TAG, "command failed: ${command.type}", it) }
             }
         }.onFailure {

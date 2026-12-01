@@ -60,6 +60,8 @@ class CommandDispatcher @Inject constructor(
             }
         },
         log = { message, error -> Log.w(TAG, message, error) },
+        infoLog = { message -> Log.i(TAG, message) },
+        maxAttempts = 2,
     )
 
     /**
@@ -77,6 +79,23 @@ class CommandDispatcher @Inject constructor(
      * always `ok` and carry `detail.screen = dismissed|not_showing` instead (issue #233 review).
      */
     fun dispatch(type: String, data: Map<String, String>, commandId: String? = null) {
+        val outcome = executeCommand(type, data, commandId)
+        reportOutcome(commandId, outcome)
+    }
+
+    /**
+     * #1305 Item 27: executes the command and awaits its ack inline so background pollers
+     * (`CommandPoller`, `CommandPollWorker`, `PushWakeHandler`, `LocationService`) never finish
+     * and yield their wake-lock before the HTTP `POST /ack` completes.
+     */
+    suspend fun dispatchAndAck(type: String, data: Map<String, String>, commandId: String? = null) {
+        val outcome = executeCommand(type, data, commandId)
+        val id = commandId?.takeIf { it.isNotBlank() } ?: return
+        val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
+        ackSender.sendOnce(id, ack)
+    }
+
+    private fun executeCommand(type: String, data: Map<String, String>, commandId: String?): CommandOutcome {
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
             if (consent.isPaused()) {
@@ -85,14 +104,12 @@ class CommandDispatcher @Inject constructor(
             } else {
                 rules.refreshAsync()
             }
-            reportOutcome(commandId, CommandOutcome.Applied())
-            return
+            return CommandOutcome.Applied()
         }
-        val outcome = CommandAckPolicy.outcomeOf(
+        return CommandAckPolicy.outcomeOf(
             { runHandler(type, data, commandId) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
-        reportOutcome(commandId, outcome)
     }
 
     /** Runs one handler and says what the ack should claim. Every outcome is acked or deferred. */
@@ -187,8 +204,12 @@ class CommandDispatcher @Inject constructor(
                 CommandOutcome.Applied()
             }
             // Feature #10: grant N extra screen-time minutes for today only.
+            // #1305 Item 27 (F2): POST /controls/children/:id/bonus bumps `rulesVersion`, so trigger
+            // an immediate rules refresh alongside the local grant so `appliedRulesVersion` catches up
+            // and the parent's "The phone hasn't picked this change up yet" banner clears right away.
             "bonus_time" -> dispatchMinutes(data) { mins ->
                 rules.addBonusMinutes(mins)
+                rules.refreshAsync()
                 val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
                 com.familyshield.agent.ui.home.ChildHomeStore.clearPendingRequest(context)
                 com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(

@@ -52,11 +52,14 @@ class CommandPoller @Inject constructor(
         // so a failed token upload does not turn a good poll red.
         syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
         val commands = response.body().orEmpty()
+        if (commands.isNotEmpty()) {
+            Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
+        }
         commands.forEach { command ->
             runCatching {
                 // NOTE: server payload values are untyped JSON; dispatcher takes strings.
-                val payload = command.payload?.mapValues { (_, v) -> v?.toString() ?: "" } ?: emptyMap()
-                dispatcher.dispatch(command.type, payload, command.id)
+                val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
+                dispatcher.dispatchAndAck(command.type, payload, command.id)
             }.onFailure { Log.w(TAG, "command '${command.type}' failed; swallowed", it) }
         }
     }

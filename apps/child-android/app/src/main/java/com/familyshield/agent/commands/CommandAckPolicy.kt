@@ -111,20 +111,55 @@ object CommandAckPolicy {
 }
 
 /**
- * Sends one ack and forgets it: a lost ack (offline, server asleep) leaves the row `delivered`,
- * which is the pre-#231 behaviour, so it is logged rather than retried in a loop. The command's
- * own outcome is unaffected. The lambda is injected so this is testable on the JVM.
+ * #1305 Item 27: status-only log formatting for command fetch and ack.
+ * Never logs command payloads, witness reset codes, child/parent names, or tokens.
+ */
+object CommandLogFormat {
+    fun shortId(id: String?): String = id?.trim()?.take(8).orEmpty().ifEmpty { "none" }
+
+    fun fetchLine(source: String, httpCode: Int, types: List<String>): String {
+        val typeList = if (types.isEmpty()) "none" else types.joinToString(",")
+        return "command fetch source=$source http=$httpCode count=${types.size} types=$typeList"
+    }
+
+    fun ackSuccessLine(commandId: String, status: String, attempt: Int): String =
+        "command ack id=${shortId(commandId)} status=$status attempt=$attempt result=ok"
+
+    fun ackFailureLine(commandId: String, status: String, attempt: Int, error: Throwable): String {
+        val http = (error as? retrofit2.HttpException)?.code()
+        val detail = if (http != null) "http=$http" else "error=${error.javaClass.simpleName}"
+        return "command ack id=${shortId(commandId)} status=$status attempt=$attempt result=failed $detail"
+    }
+}
+
+/**
+ * Sends a command ack with one bounded retry on transient network/5xx failures (#1305 Item 27)
+ * and logs status-only outcomes on both success and failure so logcat shows every ack attempt.
+ * The command's own outcome is unaffected. Lambdas are injected so this is testable on the JVM.
  */
 class CommandAckSender(
     private val send: suspend (commandId: String, ack: CommandAckDto) -> Unit,
     private val log: (String, Throwable) -> Unit,
+    private val infoLog: (String) -> Unit = {},
+    private val maxAttempts: Int = 1,
+    private val retryDelayMs: Long = 1_500L,
+    private val delayFn: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) {
     suspend fun sendOnce(commandId: String, ack: CommandAckDto) {
-        try {
-            send(commandId, ack)
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            log("could not ack command $commandId (${ack.status}); it stays delivered", e)
+        val attempts = maxAttempts.coerceAtLeast(1)
+        for (attempt in 1..attempts) {
+            try {
+                send(commandId, ack)
+                infoLog(CommandLogFormat.ackSuccessLine(commandId, ack.status, attempt))
+                return
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val http = (e as? retrofit2.HttpException)?.code()
+                val retryable = http == null || http == 408 || http == 429 || http >= 500
+                log(CommandLogFormat.ackFailureLine(commandId, ack.status, attempt, e), e)
+                if (!retryable || attempt >= attempts) return
+                delayFn(retryDelayMs)
+            }
         }
     }
 }

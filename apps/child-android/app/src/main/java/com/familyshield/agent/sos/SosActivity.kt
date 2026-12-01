@@ -112,6 +112,7 @@ class SosActivity : ComponentActivity() {
             // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
             // 10 s budget from the tap does not survive a longer wait.
             val fix = lastKnownFix()
+            Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
             runCatching {
                 val deviceId = settings.deviceId()
                 api.postInternalAlert(
@@ -128,6 +129,10 @@ class SosActivity : ComponentActivity() {
                             SosLocationPolicy.metadata(fix, sentAtMs),
                     ),
                 )
+            }.onSuccess {
+                Log.i(TAG, SosSendLogger.successLine())
+            }.onFailure { err ->
+                Log.w(TAG, SosSendLogger.failureLine(err))
             }
         }
         requestFreshFix()
