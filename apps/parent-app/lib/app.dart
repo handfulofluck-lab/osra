@@ -31,6 +31,7 @@ import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
+import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
 import 'features/content/search_safety_screen.dart';
 import 'l10n/l10n.dart';
@@ -138,6 +139,8 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
+  // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
+  GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
   // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).
   GoRoute(path: '/settings/privacy', builder: (_, __) => const PrivacyScreen()),
   // #442 PR 2: Play requires account deletion to be reachable in the app.

@@ -148,6 +148,13 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final theme = Theme.of(context);
     final overview = ref.watch(familyProvider).valueOrNull;
     final twoStepOn = overview?.parent.mfaEnabled ?? false;
+    final reportedDevices =
+        (overview?.devices ?? const []).where((d) => d.hasCapabilityReport).toList();
+    final String? permissionsValue = reportedDevices.isEmpty
+        ? null
+        : reportedDevices.any((d) => (d.setup?.missing.isNotEmpty ?? false))
+            ? l10n.phoneSetupStateDegraded
+            : l10n.phoneSetupStateReady;
 
     // A21: every row carries its current value on the trailing side and wraps under the label at 320 px /
     // 200 %, so a long value never truncates the label it belongs to.
@@ -271,6 +278,13 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
           ),
         ]),
         group(l10n.settingsGroupSecurity, [
+          row(
+            key: const ValueKey('settingsRow-permissions'),
+            label: l10n.familyPermissions,
+            value: permissionsValue,
+            icon: Icons.fact_check_outlined,
+            onTap: () => context.push('/settings/permissions'),
+          ),
           row(
             key: const ValueKey('settingsRow-twoStep'),
             label: l10n.mfaSettingsTitle,

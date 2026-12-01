@@ -21,6 +21,7 @@ import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/appearance_screen.dart';
+import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -1185,31 +1186,8 @@ void main() {
             )
             .first;
 
-        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
-        await tester.scrollUntilVisible(setupSection, 150, scrollable: verticalScrollable);
-        await tester.pumpAndSettle();
-
-        final wrapFinder = find.descendant(
-          of: setupSection,
-          matching: find.byType(Wrap),
-        );
-        expect(wrapFinder, findsOneWidget);
-        final pillContainers = find.descendant(
-          of: wrapFinder,
-          matching: find.byType(Container),
-        );
-        expect(pillContainers, findsWidgets);
-        final viewportWidth = matrix.size.width;
-        for (final element in pillContainers.evaluate()) {
-          final box = element.renderObject! as RenderBox;
-          final rect = box.localToGlobal(Offset.zero) & box.size;
-          expect(rect.left, greaterThanOrEqualTo(-0.5));
-          expect(
-            rect.right,
-            lessThanOrEqualTo(viewportWidth + 0.5),
-            reason: 'PhoneSetupSection pill clipped trailing edge (${rect.right} > $viewportWidth)',
-          );
-        }
+        // M4 (#1305): PhoneSetupSection moved off the device card into Settings > Permissions.
+        expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
         // Scroll to the second device card to verify iPhone 18 label.
         await tester.scrollUntilVisible(
@@ -1236,6 +1214,41 @@ void main() {
         expect(titleText.maxLines, 2);
 
         expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
+      });
+
+      testWidgets('PermissionsScreen PhoneSetupSection pills [${_caseLabel(matrix)}]', (tester) async {
+        await pumpMatrix(
+          tester,
+          const PermissionsScreen(),
+          matrix: matrix,
+          api: childDetailApi(),
+        );
+
+        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
+        expect(setupSection, findsOneWidget);
+        final wrapFinder = find.descendant(
+          of: setupSection,
+          matching: find.byType(Wrap),
+        );
+        expect(wrapFinder, findsOneWidget);
+        final pillContainers = find.descendant(
+          of: wrapFinder,
+          matching: find.byType(Container),
+        );
+        expect(pillContainers, findsWidgets);
+        final viewportWidth = matrix.size.width;
+        for (final element in pillContainers.evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final rect = box.localToGlobal(Offset.zero) & box.size;
+          expect(rect.left, greaterThanOrEqualTo(-0.5));
+          expect(
+            rect.right,
+            lessThanOrEqualTo(viewportWidth + 0.5),
+            reason: 'PhoneSetupSection pill clipped trailing edge (${rect.right} > $viewportWidth)',
+          );
+        }
+
+        expectNoOverflow(tester, contextLabel: 'PermissionsScreen [${_caseLabel(matrix)}]');
       });
     }
 
