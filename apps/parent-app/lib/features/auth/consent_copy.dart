@@ -73,16 +73,108 @@ class ConsentPurpose {
       );
 }
 
+/// One document the Approval 1 screen links to: `{href, version, sha256}` (#1371, Codex's contract).
+class Approval1Document {
+  const Approval1Document({required this.href, required this.version, required this.sha256});
+
+  final String href;
+  final String version;
+  final String sha256;
+
+  factory Approval1Document.fromJson(Map<String, dynamic> json) => Approval1Document(
+        href: '${json['href'] ?? ''}',
+        version: '${json['version'] ?? ''}',
+        sha256: '${json['sha256'] ?? ''}',
+      );
+}
+
+/// The approved Approval 1 pack, served top-level as `approval1` (#1371). The app renders these strings
+/// verbatim and carries none of them: when the block is absent the legacy consent row is used, so a
+/// server that has not enabled Approval 1 never sees a half-rendered screen.
+class Approval1Copy {
+  const Approval1Copy({
+    required this.textVersion,
+    required this.locale,
+    required this.textHash,
+    required this.title,
+    required this.notice,
+    required this.checkboxLabel,
+    required this.acceptLabel,
+    required this.documents,
+    this.billingAddendum,
+  });
+
+  final String textVersion;
+  final String locale;
+  final String textHash;
+  final String title;
+  final String notice;
+  final String checkboxLabel;
+  final String acceptLabel;
+  final Map<String, Approval1Document> documents;
+  final String? billingAddendum;
+
+  static Approval1Copy? fromRoot(Map<String, dynamic> json) {
+    final raw = json['approval1'];
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final documents = <String, Approval1Document>{};
+    final rawDocuments = map['documents'];
+    if (rawDocuments is Map) {
+      for (final entry in rawDocuments.entries) {
+        final value = entry.value;
+        if (entry.key is String && value is Map) {
+          documents[entry.key as String] = Approval1Document.fromJson(
+            Map<String, dynamic>.from(value),
+          );
+        }
+      }
+    }
+    final addendum = map['billingAddendum'];
+    return Approval1Copy(
+      textVersion: '${map['textVersion'] ?? ''}',
+      locale: '${map['locale'] ?? ''}',
+      textHash: '${map['textHash'] ?? ''}',
+      title: '${map['title'] ?? ''}',
+      notice: '${map['notice'] ?? ''}',
+      checkboxLabel: '${map['checkboxLabel'] ?? ''}',
+      acceptLabel: '${map['acceptLabel'] ?? ''}',
+      documents: documents,
+      billingAddendum: addendum is String && addendum.trim().isNotEmpty ? addendum : null,
+    );
+  }
+
+  /// The notice without markdown syntax, for the body paragraph; the words stay the server's.
+  String get plainNotice => notice.replaceAllMapped(
+        RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+        (match) => match.group(1) ?? '',
+      );
+
+  /// The label the notice itself puts on [href], or null when it names none. A document without a label
+  /// renders no button rather than an invented word (K31 on #1371).
+  String? labelFor(String href) {
+    if (href.isEmpty) return null;
+    for (final match in RegExp(r'\[([^\]]+)\]\(([^)]+)\)').allMatches(notice)) {
+      if (match.group(2) == href) return match.group(1);
+    }
+    return null;
+  }
+}
+
 class ConsentCopy {
-  const ConsentCopy({required this.textVersion, required this.purposes});
+  const ConsentCopy({required this.textVersion, required this.purposes, this.approval1});
 
   final String textVersion;
   final List<ConsentPurpose> purposes;
+
+  /// Present only when the server has enabled Approval 1 for the requested locale.
+  final Approval1Copy? approval1;
 
   ConsentPurpose? get termsPrivacy => purposes.where((p) => p.key == 'terms_privacy').firstOrNull;
 
   factory ConsentCopy.fromJson(Map<String, dynamic> json) => ConsentCopy(
         textVersion: '${json['textVersion'] ?? ''}',
+        approval1: Approval1Copy.fromRoot(json),
         purposes: [
           for (final purpose in (json['purposes'] as List? ?? const []))
             if (purpose is Map) ConsentPurpose.fromJson(Map<String, dynamic>.from(purpose)),
