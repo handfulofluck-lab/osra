@@ -103,27 +103,11 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     }
   }
 
-  /// A way back without a dead end: sign out and return to the sign-in step.
-  /// Progress already saved on the server stays on the account.
-  Future<void> _leaveSetup() async {
-    final l10n = context.l10n;
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.onboardingLeaveTitle),
-        content: Text(l10n.onboardingLeaveBody),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.onboardingLeaveStay)),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(l10n.onboardingLeaveConfirm)),
-        ],
-      ),
-    );
-    if (leave != true || !mounted) return;
-    await ref.read(authProvider.notifier).logout();
-    await ref.read(onboardingProvider.notifier).backToSignIn();
-    if (mounted) context.go('/sign-in');
-  }
+  // #1363 (Hydrogen's B1): Back must never end the session. The router deliberately keeps a
+  // half-set-up account inside the wizard (`app.dart`, "a half-set-up account must not be left on the
+  // dashboard"), so the only exits the design allows are finishing it or signing out. This screen
+  // therefore has no Back action at all: signing out is Settings -> Sign out, and a parent who leaves
+  // the app resumes here because the onboarding step is persisted.
 
   @override
   Widget build(BuildContext context) {
@@ -132,9 +116,13 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.onboardingChildTitle),
-        leading: BackButton(onPressed: _busy ? null : _leaveSetup),
+        // #1363: no Back action, so the arrow is not shown rather than shown-and-dead.
+        automaticallyImplyLeading: false,
       ),
-      body: SafeArea(
+      body: PopScope(
+        // #1363: the hardware/gesture back must not leave a half-set-up account with nowhere to go.
+        canPop: false,
+        child: SafeArea(
         child: family.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => _LoadFailed(
@@ -153,6 +141,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
             }
             return _buildForm(context, l10n);
           },
+        ),
         ),
       ),
     );

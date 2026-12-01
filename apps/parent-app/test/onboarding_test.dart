@@ -946,4 +946,30 @@ void main() {
       }
     });
   });
+
+  testWidgets('Back on the add-child step never signs the parent out (#1363)',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: false,
+      kOnboardingStepKey: 'add_child',
+    });
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    final api = FakeApiClient(onboardingRoutes(children: [], devices: []));
+    await pumpApp(tester, api);
+    await tester.pumpAndSettle();
+
+    expect(currentPath(), '/setup/child');
+    // The screen shows no Back arrow at all, so it cannot be tapped into a sign-out.
+    expect(find.byType(BackButton), findsNothing);
+
+    // The system back/gesture must not pop a half-set-up account out of the wizard either.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(currentPath(), '/setup/child');
+    expect(find.byType(SetupChildScreen), findsOneWidget);
+
+    // And the session is untouched: the add-child form is still usable, not a sign-in screen.
+    expect(find.byKey(const ValueKey('onboardingChildName')), findsOneWidget);
+    expect(find.text('Sign in'), findsNothing);
+  });
 }
