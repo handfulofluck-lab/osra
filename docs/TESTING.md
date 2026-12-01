@@ -1398,6 +1398,11 @@ mis-measure.
 
 ### Parent grouped notifications (#1139)
 
+**Read counts (#1349).** Run `flutter test test/alerts_bulk_actions_test.dart test/p07_home_screen_test.dart`.
+In both Parent apps, use **Mark all as read** on a child with ordinary safety alerts. The Alerts
+segment and Home safety count should clear while the feed rows remain. Undo should restore the
+read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
+
 Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the
 same planner and notification plugin used by a Parent wake. Check that SDK notification IDs

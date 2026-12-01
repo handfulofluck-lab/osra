@@ -22,6 +22,7 @@ import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart'
     show p22SettingsEnabledProvider;
 import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -502,6 +503,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlertDetailScreen), findsOneWidget);
       expect(api.calls('POST', '/v1/alerts/urgent-1/ack'), isEmpty);
+    });
+
+    // Mutant: Home only looks at server acknowledgement, so all 13 alerts
+    // still appear to need review after a local mark-read.
+    testWidgets('local read marks clear the Home safety count without acknowledging alerts',
+        (tester) async {
+      final alerts = List.generate(13, (i) => <String, dynamic>{
+            'id': 'safety-$i',
+            'childId': 'child-1',
+            'severity': 'warning',
+            'category': 'tamper',
+            'title': 'Safety alert',
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            'attemptCount': 1,
+          });
+      final api = FakeApiClient(p07Routes(alerts: alerts));
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('homeSafetyAlertsCard'));
+      await tester.scrollUntilVisible(card, 120, scrollable: homeVerticalScrollable());
+      expect(find.text('13 safety alerts to review'), findsOneWidget);
+      final container = ProviderScope.containerOf(tester.element(card));
+      final marks = container.read(alertsBulkProvider.notifier);
+      await marks.markRead(alerts.map(Alert.fromJson));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(api.calls('POST', '/v1/alerts/safety-0/ack'), isEmpty);
     });
 
     /// Mutant: read `GET /v1/devices/pair/:code/claim` only once on mount without
