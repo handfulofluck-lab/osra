@@ -41,8 +41,7 @@ class SocialScreen extends ConsumerWidget {
       );
 }
 
-/// The four shared social sections (monitoring toggles, concerns vault,
-/// calls & texts timeline, contact allowlist), embeddable both in
+/// The shared monitoring toggles, concerns vault and contact allowlist. Used by
 /// [SocialScreen] and in the child-detail Social tab.
 class SocialSectionsView extends ConsumerWidget {
   final String childId;
@@ -84,8 +83,6 @@ class SocialSectionsView extends ConsumerWidget {
                   const SizedBox(height: AppSpace.xl),
                   ConcernsSection(childId: childId),
                 ],
-                const SizedBox(height: AppSpace.xl),
-                CallsSmsSection(childId: childId),
                 const SizedBox(height: AppSpace.xl),
                 AllowlistSection(childId: childId),
               ],
@@ -860,20 +857,20 @@ class _ConcernCardState extends ConsumerState<_ConcernCard> {
   }
 }
 
-/// Section (#6): merged calls + SMS timeline, day-grouped newest first.
+/// Insights call and SMS detail, day-grouped newest first (#6, #1349).
 class CallsSmsSection extends ConsumerWidget {
   final String childId;
-  const CallsSmsSection({super.key, required this.childId});
+  final int? days;
+  const CallsSmsSection({super.key, required this.childId, this.days});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final activity = ref.watch(activityProvider(childId));
+    final provider = activityProvider((childId: childId, days: days));
+    final activity = ref.watch(provider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l10n.callsAndTexts,
-            style: Theme.of(context).textTheme.titleMedium),
         // NOTE: iOS agent cannot observe calls/texts (no public API) — keep
         // the section but tell parents why it may stay empty.
         Text(l10n.iosNoCallMonitoring,
@@ -884,8 +881,8 @@ class CallsSmsSection extends ConsumerWidget {
               padding: EdgeInsets.all(AppSpace.lg),
               child: Center(child: CircularProgressIndicator())),
           error: (e, _) => ErrorRetryView(
-            message: friendlyErrorText(l10n, e, () => l10n.rulesLoadFailed),
-            onRetry: () => ref.invalidate(activityProvider(childId)),
+            message: friendlyErrorText(l10n, e, () => l10n.reportLoadFailed),
+            onRetry: () => ref.invalidate(provider),
           ),
           data: (items) {
             if (items.isEmpty) {
