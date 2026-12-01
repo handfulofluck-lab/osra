@@ -134,6 +134,76 @@ class PauseInternetAndLockAllowlist1183Test {
     }
 
     @Test
+    fun `framework starting window does not relock an allowed app before activation`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(eduApp),
+            ),
+        )
+
+        assertFalse(
+            "an allowed target and a framework starting window must not re-raise Lock",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                setOf(eduApp),
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
+    fun `framework starting window does not relock an emergency target before activation`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(dialer),
+            ),
+        )
+
+        assertFalse(
+            "an emergency target and a framework starting window must not re-raise Lock",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
+    fun `framework starting window does not shield a blocked target`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(gameApp),
+            ),
+        )
+
+        assertTrue(
+            "a blocked target must still raise Lock during the same transition",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
     fun `Ahmed R3 hard deny-set blocks Settings, OEM security, installers, Play Store and launchers even when always-allowed`() {
         val deniedCandidates = listOf(
             "com.android.settings",
