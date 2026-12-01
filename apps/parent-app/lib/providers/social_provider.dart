@@ -53,24 +53,32 @@ Future<List<SocialConcernEvent>> _fetchSocialEvents(Ref ref, String childId,
 }
 
 /// Merged call, SMS and lock-period timeline for one child, newest first (features #6, #830):
-/// fetches `GET /v1/reports/activity` once per type and sorts by `ts`.
+/// fetched within the selected Insights window and sorted by `ts`.
 final activityProvider =
-    FutureProvider.family<List<ActivityEvent>, String>((ref, childId) async {
+    FutureProvider.autoDispose.family<List<ActivityEvent>,
+        ({String childId, int? days})>((ref, query) async {
   final api = ref.watch(apiClientProvider);
-  final calls = await api.raw.get('/v1/reports/activity',
-      queryParameters: {'childId': childId, 'type': 'call', 'limit': 100});
-  final sms = await api.raw.get('/v1/reports/activity',
-      queryParameters: {'childId': childId, 'type': 'sms', 'limit': 100});
-  // #830: one row per lock period, with the number of times the child met the overlay.
-  final locks = await api.raw.get('/v1/reports/activity', queryParameters: {
-    'childId': childId,
-    'type': 'lock_period',
-    'limit': 100
-  });
+  final cancelToken = CancelToken();
+  ref.onDispose(cancelToken.cancel);
+  final days = query.days;
+  final parameters = {
+    'childId': query.childId,
+    'limit': 100,
+    if (days != null)
+      'from': DateTime.now().toUtc().subtract(Duration(days: days)).toIso8601String(),
+  };
+  final results = await Future.wait([
+    // #830: retain one row per lock period with its attempt count.
+    for (final type in ['call', 'sms', 'lock_period'])
+      api.raw.get(
+        '/v1/reports/activity',
+        cancelToken: cancelToken,
+        queryParameters: {...parameters, 'type': type},
+      ),
+  ]);
   final items = [
-    ..._itemsOf(calls.data, ActivityEvent.fromJson),
-    ..._itemsOf(sms.data, ActivityEvent.fromJson),
-    ..._itemsOf(locks.data, ActivityEvent.fromJson),
+    for (final response in results)
+      ..._itemsOf(response.data, ActivityEvent.fromJson),
   ];
   final epoch = DateTime.fromMillisecondsSinceEpoch(0);
   items.sort((a, b) => (b.ts ?? epoch).compareTo(a.ts ?? epoch));
