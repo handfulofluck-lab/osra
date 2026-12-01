@@ -148,13 +148,29 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final theme = Theme.of(context);
     final overview = ref.watch(familyProvider).valueOrNull;
     final twoStepOn = overview?.parent.mfaEnabled ?? false;
-    final reportedDevices =
-        (overview?.devices ?? const []).where((d) => d.hasCapabilityReport).toList();
-    final String? permissionsValue = reportedDevices.isEmpty
-        ? null
-        : reportedDevices.any((d) => (d.setup?.missing.isNotEmpty ?? false))
-            ? l10n.phoneSetupStateDegraded
-            : l10n.phoneSetupStateReady;
+    final allDevices = overview?.devices ?? const [];
+    final bool hasDegraded = allDevices.any((d) {
+      if (!d.hasCapabilityReport) return false;
+      final setup = d.setup!;
+      if (setup.missing.isNotEmpty) return true;
+      return setup.features.values
+          .any((state) => state == 'degraded' || state == 'unavailable');
+    });
+    final bool allFreshReady = allDevices.isNotEmpty &&
+        allDevices.every((d) {
+          if (!d.hasCapabilityReport) return false;
+          final setup = d.setup!;
+          if (setup.stale || setup.missing.isNotEmpty || setup.features.isEmpty) {
+            return false;
+          }
+          return !setup.features.values
+              .any((state) => state == 'degraded' || state == 'unavailable');
+        });
+    final String? permissionsValue = hasDegraded
+        ? l10n.phoneSetupStateDegraded
+        : allFreshReady
+            ? l10n.phoneSetupStateReady
+            : null;
 
     // A21: every row carries its current value on the trailing side and wraps under the label at 320 px /
     // 200 %, so a long value never truncates the label it belongs to.

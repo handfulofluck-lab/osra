@@ -151,4 +151,122 @@ void main() {
       expect(find.byKey(const ValueKey('phoneSetupSection')), findsOneWidget);
     }
   });
+
+  testWidgets('M4-4: Settings > Permissions summary stays neutral for stale iPhone or mixed reported/unreported devices',
+      (tester) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    FakeApiClient apiWithDevices(List<Map<String, dynamic>> devices) => FakeApiClient(standardRoutes(familyMe: {
+          'family': {'id': 'fam-1', 'name': 'QA Family', 'region': 'US', 'utcOffsetMinutes': 240, 'createdAt': now},
+          'parent': {
+            'id': 'par-1',
+            'familyId': 'fam-1',
+            'email': 'qa@osratech.com',
+            'displayName': 'QA Parent',
+            'role': 'owner',
+            'mfaEnabled': true,
+          },
+          'children': [
+            {
+              'id': 'child-1',
+              'familyId': 'fam-1',
+              'displayName': 'Lina',
+              'birthYear': 2014,
+              'screenTimeTodayMinutes': 30,
+            },
+          ],
+          'devices': devices,
+        }));
+
+    Future<void> pumpSettings(FakeApiClient api) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p22SettingsEnabledProvider.overrideWithValue(true),
+        ],
+        child: localizedTestApp(const SettingsScreen()),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    // 1. Stale iPhone report with empty missing grants must NOT claim Ready.
+    await pumpSettings(apiWithDevices([
+      {
+        'id': 'ios-stale',
+        'childId': 'child-1',
+        'platform': 'ios',
+        'model': 'iPhone 15',
+        'osVersion': '18.1',
+        'status': 'offline',
+        'lastSeen': now,
+        'setup': {
+          'reportedAt': now,
+          'stale': true,
+          'features': {'lock_screen': 'ready'},
+          'missing': const <String>[],
+        },
+      },
+    ]));
+    final staleRow = find.byKey(const ValueKey('settingsRow-permissions'));
+    expect(staleRow, findsOneWidget);
+    expect(find.descendant(of: staleRow, matching: find.text('Ready')), findsNothing);
+    expect(find.descendant(of: staleRow, matching: find.text('Limited')), findsNothing);
+
+    // 2. Mixed fresh reported + unreported device must NOT claim Ready.
+    await pumpSettings(apiWithDevices([
+      {
+        'id': 'ios-ready',
+        'childId': 'child-1',
+        'platform': 'ios',
+        'model': 'iPhone 15',
+        'osVersion': '18.1',
+        'status': 'online',
+        'lastSeen': now,
+        'setup': {
+          'reportedAt': now,
+          'stale': false,
+          'features': {'lock_screen': 'ready'},
+          'missing': const <String>[],
+        },
+      },
+      {
+        'id': 'android-unreported',
+        'childId': 'child-1',
+        'platform': 'android',
+        'model': 'Pixel 8',
+        'osVersion': '15',
+        'status': 'online',
+        'lastSeen': now,
+        'setup': {
+          'reportedAt': null,
+          'stale': true,
+          'features': const <String, String>{},
+          'missing': const <String>[],
+        },
+      },
+    ]));
+    final mixedRow = find.byKey(const ValueKey('settingsRow-permissions'));
+    expect(find.descendant(of: mixedRow, matching: find.text('Ready')), findsNothing);
+    expect(find.descendant(of: mixedRow, matching: find.text('Limited')), findsNothing);
+
+    // 3. All devices fresh and ready with no missing grants displays Ready.
+    await pumpSettings(apiWithDevices([
+      {
+        'id': 'ios-ready-only',
+        'childId': 'child-1',
+        'platform': 'ios',
+        'model': 'iPhone 15',
+        'osVersion': '18.1',
+        'status': 'online',
+        'lastSeen': now,
+        'setup': {
+          'reportedAt': now,
+          'stale': false,
+          'features': {'lock_screen': 'ready'},
+          'missing': const <String>[],
+        },
+      },
+    ]));
+    final readyRow = find.byKey(const ValueKey('settingsRow-permissions'));
+    expect(find.descendant(of: readyRow, matching: find.text('Ready')), findsOneWidget);
+  });
 }
