@@ -418,6 +418,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             },
         )
         rules.addRulesChangedListener(rulesChanged)
+        // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
+        onUserPresentLockCheck()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
