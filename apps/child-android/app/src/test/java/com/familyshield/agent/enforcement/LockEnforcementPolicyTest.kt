@@ -569,10 +569,10 @@ class LockEnforcementPolicyTest {
         assertTrue(
             "LockActivity must wire onEmergencyCall and onCallParent into OverlayScreen",
             lockSrc.contains("onEmergencyCall = ::openEmergencyDialer") &&
-                lockSrc.contains("onCallParent = ::openDialer"),
+                lockSrc.contains("onCallParent = ::openCallParent"),
         )
         val openEmergencyFn = lockSrc.substringAfter("private fun openEmergencyDialer()")
-            .substringBefore("private fun openDialer()")
+            .substringBefore("private fun openCallParent()")
         assertTrue(
             "openEmergencyDialer must use LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION and fall back to openDialer()",
             openEmergencyFn.contains("LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION") &&
