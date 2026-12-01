@@ -698,16 +698,16 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
   if (baseUrl.isEmpty) return null; // no server configured yet (fresh install)
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
   String? token;
   try {
     token = await const FlutterSecureStorage().read(key: 'jwt');
   } catch (_) {
     token = null;
   }
-  if (token == null) return null;
+  if (token == null || disposed) return null;
   Timer? reconnectTimer;
-  var disposed = false;
-
   void scheduleReconnect() {
     if (disposed) return;
     reconnectTimer?.cancel();
@@ -721,7 +721,6 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }
 
   ref.onDispose(() {
-    disposed = true;
     reconnectTimer?.cancel();
   });
 
