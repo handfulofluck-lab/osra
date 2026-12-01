@@ -117,12 +117,20 @@ void main() {
       final all = paintedTexts(tester).join('\n').toLowerCase();
       expect(all, isNotEmpty, reason: 'the detail must have rendered before this guard means anything');
       // Legal rule, not a style preference: a severity label is fine, a verdict is not.
-      expect(RegExp(r'\bscore\b').hasMatch(all), isFalse,
-          reason: 'no score may be shown to the parent');
-      expect(RegExp(r'\branking\b').hasMatch(all), isFalse,
-          reason: 'no ranking may be shown to the parent');
-      expect(RegExp(r'\bdiagnos(is|ed|tic)?\b').hasMatch(all), isFalse,
-          reason: 'no diagnosis may be shown to the parent');
+      // Both locales are checked in both runs: an Arabic verdict must not pass the (ar) case just
+      // because the regexes were English (Neon's finding on this PR). Arabic patterns are the
+      // Bureau-reviewed terms Neon supplied; none of them occurs on this screen today.
+      const verdicts = {
+        'score': [r'\bscore\b', r'(درجة|درجات|نقاط|تقييم)'],
+        'ranking': [r'\branking\b', r'(ترتيب|تصنيف)'],
+        'diagnosis': [r'\bdiagnos(is|ed|tic)?\b', r'(تشخيص|مشخّ?ص|مُشخّ?ص)'],
+      };
+      verdicts.forEach((label, patterns) {
+        for (final pattern in patterns) {
+          expect(RegExp(pattern).hasMatch(all), isFalse,
+              reason: 'no $label may be shown to the parent (pattern $pattern)');
+        }
+      });
     });
   }
 }
