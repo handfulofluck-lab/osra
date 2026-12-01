@@ -77,6 +77,7 @@ class DashboardScreen extends ConsumerWidget {
             onSelected: (v) => context.push(switch (v) {
               'family' => '/family',
               'settings' => '/settings',
+              'permissions' => '/settings/permissions',
               'appearance' => '/settings/appearance',
               'mfa' => '/settings/mfa',
               'privacy' => '/settings/privacy',
@@ -92,6 +93,11 @@ class DashboardScreen extends ConsumerWidget {
                   child: Text(l10n.settingsTitle),
                 )
               else ...[
+                PopupMenuItem(
+                  key: const ValueKey('dashboardMenu-permissions'),
+                  value: 'permissions',
+                  child: Text(l10n.familyPermissions),
+                ),
                 PopupMenuItem(value: 'appearance', child: Text(l10n.appearanceMenu)),
                 PopupMenuItem(value: 'digests', child: Text(l10n.digestPreferencesMenu)),
                 PopupMenuItem(value: 'mfa', child: Text(l10n.mfaMenu)),
