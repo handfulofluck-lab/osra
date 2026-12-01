@@ -461,3 +461,28 @@ variable "staging_qa_analyzer" {
     error_message = "QA prompt, approval, and pairing must use separate full Secrets Manager references in the pinned Stockholm staging account."
   }
 }
+
+variable "staging_sms" {
+  description = "Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3). Refused outside Stockholm staging."
+  type = object({
+    origination_identity    = string
+    email_mirror_secret_arn = string
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition = var.staging_sms == null ? true : (
+      var.environment == "staging" &&
+      var.region == "eu-north-1" &&
+      var.assume_role_arn == "" &&
+      length(var.allowed_account_ids) == 1 &&
+      can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity)) &&
+      startswith(
+        var.staging_sms.email_mirror_secret_arn,
+        "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-email-mirror-",
+      )
+    )
+    error_message = "staging_sms requires Stockholm staging, a pinned account, a simulator phone-* origination identity, and the full osra-staging/sms-email-mirror-* Secrets Manager ARN."
+  }
+}

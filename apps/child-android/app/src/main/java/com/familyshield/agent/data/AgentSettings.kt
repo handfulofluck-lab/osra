@@ -385,6 +385,22 @@ class AgentSettings @Inject constructor(
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
     }
 
+    /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
+    suspend fun lastLocationFixMs(): Long? =
+        read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT))?.toLongOrNull()
+
+    /**
+     * #1361: the same value for a non-suspend scheduling call site (`WorkScheduler` runs from
+     * receivers). Follows the existing `consentPausedSync`/`consentPauseEpochSync` pattern.
+     */
+    fun lastLocationFixMsSync(): Long? =
+        runBlocking { read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)) }?.toLongOrNull()
+
+    /** #1357 (M6): records a successful location upload so the 4-hour fallback stays quiet. */
+    suspend fun recordLocationFix(nowMs: Long) {
+        store.edit { it[stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)] = nowMs.toString() }
+    }
+
     /** Returns the epoch-ms of the last tamper/VPN alert of [type], or null (Features #19/#20). */
     suspend fun tamperAlertTimestamp(type: String): Long? =
         read(stringPreferencesKey(AlertThrottlePolicy.throttleKey(type)))?.toLongOrNull()
@@ -627,6 +643,8 @@ class AgentSettings @Inject constructor(
 
         /** Issue #1162: when the first `device_revoked` answer arrived, cleared once it is used or disproved. */
         private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
+        /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
+        private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")

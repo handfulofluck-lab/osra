@@ -179,6 +179,16 @@ request, and a Social permission denial hides the preview. Verify the same detai
 when opened from the alert list and a generic notification on the signed iOS and
 Android Parent builds.
 
+For the Android Parent About and inset parity fixes (#1349), run `flutter test
+test/about_and_insets_1349_test.dart` from `apps/parent-app`. The first test opens
+Settings → About through the shipped router and checks the mocked installed version
+and build number. The Arabic case requires the version/build to carry the existing
+LTR isolate, so removing `ltrIsolate` fails it. The final case opens an unknown app's
+insight sheet with a 48-pixel bottom system inset and requires its placeholder to end
+above that inset. Removing the Settings row or the sheet's SafeArea makes the corresponding test fail. On a
+signed Android Parent build, check the installed version/build and the sheet in
+English and Arabic, light and dark, with gesture and three-button navigation.
+
 For initial setup alert holding (#1127, ADR-0047), run `test/device-setup-policy.test.ts`,
 `test/device-setup-alerts.test.ts`, `test/device-setup-transitions.test.ts` and
 `test/device-setup-migration.test.ts` from `services/api`. They cover required versus recommended
