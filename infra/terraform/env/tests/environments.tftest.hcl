@@ -51,6 +51,12 @@ mock_provider "aws" {
   mock_resource "aws_acm_certificate" {
     defaults = {
       arn = "arn:aws:acm:eu-central-1:000000000000:certificate/devices"
+      domain_validation_options = [{
+        domain_name           = "devices.api.example.test"
+        resource_record_name  = "_x.devices.api.example.test."
+        resource_record_type  = "CNAME"
+        resource_record_value = "_y.acm-validations.aws."
+      }]
     }
   }
   mock_resource "aws_kms_key" {

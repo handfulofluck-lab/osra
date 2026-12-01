@@ -60,15 +60,15 @@ resource "aws_acm_certificate" "devices" {
   }
 }
 
+# One name on the certificate, so one validation record. A static count, not a for_each over
+# domain_validation_options: those are only known after the certificate exists.
 resource "aws_route53_record" "devices_cert_validation" {
-  for_each = local.device_host_enabled ? {
-    for o in aws_acm_certificate.devices[0].domain_validation_options : o.domain_name => o
-  } : {}
+  count = local.device_host_enabled ? 1 : 0
 
   zone_id         = local.hosted_zone_id
-  name            = each.value.resource_record_name
-  type            = each.value.resource_record_type
-  records         = [each.value.resource_record_value]
+  name            = tolist(aws_acm_certificate.devices[0].domain_validation_options)[0].resource_record_name
+  type            = tolist(aws_acm_certificate.devices[0].domain_validation_options)[0].resource_record_type
+  records         = [tolist(aws_acm_certificate.devices[0].domain_validation_options)[0].resource_record_value]
   ttl             = 60
   allow_overwrite = true
 }
