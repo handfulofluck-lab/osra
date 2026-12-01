@@ -36,21 +36,30 @@ class FakeProvider implements PushProvider {
 }
 
 const NOW = new Date("2026-12-01T08:00:00.000Z");
+const EXPECTED_TITLE = "OSRA can no longer reach device";
+const EXPECTED_BODY_LINA =
+  "OSRA can no longer reach Lina's Redmi Note 13. Protection may have been removed, or the app may have been reset or uninstalled. Check the device.";
 
 /**
- * #1305 Item 23 (Batch B3): explicit uninstall alert to every parent.
+ * #1305 Item 23 (Batch B4): prompt critical parent alert when OSRA can no longer reach a child's
+ * device (push UNREGISTERED or post-admin-removal silence), with honest observed-state copy and
+ * atomic token-clear + alert persistence (Codex 7315246535).
  *
  * Mutants covered:
  * - M-U1: skipping `app_uninstalled` alert creation on FCM `UNREGISTERED` / APNs `410 Unregistered`
- *         in `notifyDeviceWake` breaks the immediate uninstall detection tests.
+ *         in `notifyDeviceWake` breaks the immediate detection tests.
  * - M-U2: honouring `DigestPrefs.pushEnabled === false` for `app_uninstalled` breaks the
  *         all-parents bypass-prefs delivery test.
  * - M-U3: raising `app_uninstalled` when compare-and-clear `updateMany` returns `count: 0`
  *         (rotated token race) or on transient/non-unregistered errors breaks the false-positive guards.
  * - M-U4: omitting proactive wake probe on quiet devices or admin-removed-then-silent escalation
- *         breaks the silence-watch uninstall tests.
+ *         breaks the silence-watch tests.
+ * - M-U5: stating an unproven definitive uninstall ("OSRA was uninstalled") on expired token or
+ *         offline-after-admin-removal signals breaks the honest-copy assertions.
+ * - M-U6: clearing `pushToken` outside the transaction before inserting the alert (and swallowing
+ *         insert failure) breaks the transient-insert-failure atomic rollback + retry test.
  */
-describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
+describe("Item 23: explicit device-unreachable / uninstall-risk alert to every parent (#1305)", () => {
   beforeEach(() => {
     resetPrismaMock();
     setPushProviders(null);
@@ -62,7 +71,7 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
     expect(ALERT_BODY_KEYS as readonly string[]).toContain("alertBodyAppUninstalled");
   });
 
-  it("raises explicit critical app_uninstalled alert and pushes every parent (bypassing muted prefs) when child FCM token is UNREGISTERED", async () => {
+  it("raises honest critical alert atomically and pushes every parent (bypassing muted prefs) when child FCM token is UNREGISTERED", async () => {
     const childToken = "fcm-child-uninstalled-token-0001";
     const provider = new FakeProvider((tok) =>
       tok === childToken
@@ -86,7 +95,7 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
       id: "alert-uninstall-1",
       ...data,
     }));
-    // Even with family routine push muted, every eligible parent MUST be notified of uninstall.
+    // Even with family routine push muted, every eligible parent MUST be notified.
     prismaMock.digestPrefs.findUnique.mockResolvedValue({
       familyId: "fam-1",
       pushEnabled: false,
@@ -107,6 +116,7 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
 
     const outcome = await notifyDeviceWake("dev-redmi", "cmd-uninstall-detect");
     expect(outcome).toEqual({ delivered: 0, clearedToken: true, skipped: null });
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
 
     expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
     const created = prismaMock.alert.create.mock.calls[0][0].data;
@@ -115,8 +125,8 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
       deviceId: "dev-redmi",
       severity: "critical",
       category: "tamper",
-      title: "OSRA was uninstalled",
-      body: "OSRA was uninstalled from Lina's Redmi Note 13.",
+      title: EXPECTED_TITLE,
+      body: EXPECTED_BODY_LINA,
       heldDuringSetup: false,
       metadata: expect.objectContaining({
         type: "app_uninstalled",
@@ -124,6 +134,9 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
         model: "Redmi Note 13",
       }),
     });
+    // Must not claim a definitive uninstall when FCM UNREGISTERED could also be token expiry or app reset.
+    expect(String(created.title)).not.toBe("OSRA was uninstalled");
+    expect(String(created.body)).not.toMatch(/^OSRA was uninstalled\b/);
     expectKeyedAlertBody(created, "alertBodyAppUninstalled", {
       childName: "Lina",
       model: "Redmi Note 13",
@@ -131,6 +144,124 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
     // Every parent's token (owner Android, co-parent iOS, alerts guardian) received a wake push.
     const parentTokensSent = provider.sent.filter((s) => s.token !== childToken).map((s) => s.token).sort();
     expect(parentTokensSent).toEqual(["tok-coparent-ios", "tok-guardian-android", "tok-owner-android"]);
+  });
+
+  it("still-installed app with expired registration token: alerts parents with honest observed-state copy without claiming definitive uninstall", async () => {
+    const expiredToken = "fcm-expired-still-installed-token-0009";
+    const provider = new FakeProvider((tok) =>
+      tok === expiredToken
+        ? { ok: false, invalidToken: true, reason: "HTTP 404 UNREGISTERED" }
+        : { ok: true, messageId: "msg-parent-ok" },
+    );
+    setPushProviders([provider]);
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-still-installed",
+      pushToken: expiredToken,
+      platform: "android",
+      status: "online",
+      childId: "child-1",
+      model: "Redmi Note 13",
+      child: { familyId: "fam-1", displayName: "Lina" },
+    });
+    prismaMock.device.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.alert.findFirst.mockResolvedValue(null);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "alert-expired-1",
+      ...data,
+    }));
+
+    const outcome = await notifyDeviceWake("dev-still-installed", "uninstall-probe");
+    expect(outcome).toEqual({ delivered: 0, clearedToken: true, skipped: null });
+    const created = prismaMock.alert.create.mock.calls[0][0].data;
+    expect(created.title).toBe(EXPECTED_TITLE);
+    expect(created.body).toBe(EXPECTED_BODY_LINA);
+    expect(String(created.body)).toContain("may have been");
+    expect(String(created.body)).not.toContain("OSRA was uninstalled");
+  });
+
+  it("transient alert insert failure rolls back token clear atomically so retry persists the alert exactly once (Codex 7315246535)", async () => {
+    // Stateful in-memory DB simulation of transactional rollback: if alert.create throws inside
+    // $transaction, `storedPushToken` is NOT mutated, so the second wake retries and stores once.
+    const childToken = "fcm-transient-fail-token-0007";
+    let storedPushToken: string | null = childToken;
+    let storedStatus = "online";
+    const persistedAlerts: Array<Record<string, unknown>> = [];
+    let failNextInsert = true;
+
+    const provider = new FakeProvider((tok) =>
+      tok === childToken
+        ? { ok: false, invalidToken: true, reason: "HTTP 404 UNREGISTERED" }
+        : { ok: true, messageId: "msg-ok" },
+    );
+    setPushProviders([provider]);
+
+    prismaMock.device.findUnique.mockImplementation(async () => ({
+      id: "dev-atomic",
+      pushToken: storedPushToken,
+      platform: "android",
+      status: storedStatus,
+      childId: "child-1",
+      model: "Redmi Note 13",
+      child: { familyId: "fam-1", displayName: "Lina" },
+    }));
+
+    prismaMock.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const snapToken = storedPushToken;
+      const snapStatus = storedStatus;
+      const snapCount = persistedAlerts.length;
+      const tx = {
+        device: {
+          updateMany: vi.fn(async ({ where, data }: { where: { pushToken: string }; data: { pushToken: null; status: string } }) => {
+            if (storedPushToken !== where.pushToken) return { count: 0 };
+            storedPushToken = data.pushToken;
+            storedStatus = data.status;
+            return { count: 1 };
+          }),
+        },
+        alert: {
+          findFirst: vi.fn(async ({ where }: { where: { dedupeKey: string } }) =>
+            persistedAlerts.find((a) => a.dedupeKey === where.dedupeKey) ?? null,
+          ),
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+            if (failNextInsert) {
+              failNextInsert = false;
+              throw new Error("transient DB connection reset");
+            }
+            const row = { id: `alert-${persistedAlerts.length + 1}`, ...data };
+            persistedAlerts.push(row);
+            return row;
+          }),
+        },
+      };
+      try {
+        return await fn(tx);
+      } catch (err) {
+        // Real Postgres transaction rollback restores token, status, and alert rows.
+        storedPushToken = snapToken;
+        storedStatus = snapStatus;
+        persistedAlerts.length = snapCount;
+        throw err;
+      }
+    });
+
+    // Attempt 1: transient alert insert fails -> transaction rolls back, token stays intact, 0 alerts stored.
+    const first = await notifyDeviceWake("dev-atomic", "uninstall-probe");
+    expect(first).toEqual({ delivered: 0, clearedToken: false, skipped: null });
+    expect(storedPushToken).toBe(childToken);
+    expect(storedStatus).toBe("online");
+    expect(persistedAlerts).toHaveLength(0);
+
+    // Attempt 2: retry succeeds -> token cleared, device offline, alert stored ONCE.
+    const second = await notifyDeviceWake("dev-atomic", "uninstall-probe");
+    expect(second).toEqual({ delivered: 0, clearedToken: true, skipped: null });
+    expect(storedPushToken).toBeNull();
+    expect(storedStatus).toBe("offline");
+    expect(persistedAlerts).toHaveLength(1);
+
+    // Attempt 3: token is now null -> skipped no_token, alert count remains 1 (never duplicated).
+    const third = await notifyDeviceWake("dev-atomic", "uninstall-probe");
+    expect(third).toEqual({ delivered: 0, clearedToken: false, skipped: "no_token" });
+    expect(persistedAlerts).toHaveLength(1);
   });
 
   it("does not raise app_uninstalled on rotated-token race (count=0) or non-unregistered provider errors", async () => {
@@ -152,7 +283,7 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
     await notifyDeviceWake("dev-race", "cmd-race");
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
 
-    // Non-unregistered error (e.g. BadDeviceToken / INVALID_ARGUMENT / HTTP 500) must not claim uninstall.
+    // Non-unregistered error (e.g. BadDeviceToken / INVALID_ARGUMENT / HTTP 500) must not raise this alert.
     setPushProviders([
       new FakeProvider(() => ({ ok: false, invalidToken: true, reason: "HTTP 400 INVALID_ARGUMENT" })),
     ]);
@@ -185,14 +316,14 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
       childId: "child-1",
       severity: "critical",
       category: "tamper",
-      title: "OSRA was uninstalled",
-      body: "OSRA was uninstalled from Lina's Redmi Note 13.",
+      title: EXPECTED_TITLE,
+      body: EXPECTED_BODY_LINA,
       metadata: { type: "app_uninstalled" },
     });
     expect(res).toEqual({ recipients: 2, delivered: 2, pruned: 0, skipped: null });
   });
 
-  it("escalates silence to explicit app_uninstalled when device admin was removed beforehand", async () => {
+  it("still-installed device offline after protection removal: raises critical honest alert without claiming definitive uninstall", async () => {
     const lastSeen = new Date(NOW.getTime() - 40 * 60_000);
     prismaMock.device.findMany.mockResolvedValue([
       {
@@ -225,13 +356,16 @@ describe("Item 23: explicit uninstall alert to every parent (#1305)", () => {
     expect(created).toMatchObject({
       severity: "critical",
       category: "tamper",
-      title: "OSRA was uninstalled",
-      body: "OSRA was uninstalled from Lina's Redmi Note 13.",
+      title: EXPECTED_TITLE,
+      body: EXPECTED_BODY_LINA,
       metadata: expect.objectContaining({
         type: "app_uninstalled",
         signal: "admin_removed_then_silent",
       }),
     });
+    // Honest wording even when the still-installed device simply lost connectivity after admin removal.
+    expect(String(created.body)).toContain("Protection may have been removed");
+    expect(String(created.body)).not.toContain("OSRA was uninstalled");
     expectKeyedAlertBody(created, "alertBodyAppUninstalled", {
       childName: "Lina",
       model: "Redmi Note 13",

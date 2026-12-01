@@ -647,34 +647,51 @@ export async function notifyDeviceWake(deviceId: string, commandId?: string): Pr
       // re-uploads, because PushTokenUploadPolicy sees stored == uploaded. Push to that phone would be
       // dead until the next rotation, with no error anywhere. The `pushToken` condition also means a
       // device deleted mid-send is a no-op instead of a throw inside this try.
+      const isUnregistered =
+        classifyPushError(result) === "unregistered" &&
+        Boolean(device.childId) &&
+        Boolean(device.child?.familyId);
+
+      if (isUnregistered) {
+        // #1305 Item 23 (Codex 7315246535): clear the token, mark the device offline, and persist
+        // the critical parent alert inside ONE atomic transaction. If the alert insert fails
+        // transiently, the transaction rolls back so `pushToken` stays intact and the next wake or
+        // probe retries cleanly without silently dropping the alert.
+        const { storeAppUninstalledAlert, tokenFingerprint } = await import("../uninstallAlert.js");
+        const txResult = await prisma.$transaction(async (tx) => {
+          const cleared = await tx.device.updateMany({
+            where: { id: deviceId, pushToken: device.pushToken },
+            data: { pushToken: null, status: "offline" },
+          });
+          if (cleared.count === 0) {
+            return { cleared: false, dispatch: null as null | (() => Promise<void>) };
+          }
+          const stored = await storeAppUninstalledAlert(
+            {
+              deviceId,
+              childId: device.childId,
+              familyId: device.child!.familyId,
+              childName: device.child!.displayName ?? "your child",
+              model: device.model ?? "device",
+              signal: "push_unregistered",
+              discriminator: tokenFingerprint(device.pushToken!),
+            },
+            tx,
+          );
+          return { cleared: true, dispatch: stored.dispatch };
+        });
+        console.info(`${tag} failed ${sent} reason=${result.reason} tokenCleared=${txResult.cleared}`);
+        if (txResult.dispatch) {
+          await txResult.dispatch().catch(() => undefined);
+        }
+        return { ...outcome, clearedToken: txResult.cleared };
+      }
+
       const cleared = await prisma.device.updateMany({
         where: { id: deviceId, pushToken: device.pushToken },
         data: { pushToken: null },
       });
       console.info(`${tag} failed ${sent} reason=${result.reason} tokenCleared=${cleared.count > 0}`);
-      if (
-        cleared.count > 0 &&
-        classifyPushError(result) === "unregistered" &&
-        device.childId &&
-        device.child?.familyId
-      ) {
-        // #1305 Item 23: FCM HTTP 404 UNREGISTERED / APNs 410 Unregistered on an active token
-        // cleared by compare-and-clear is direct provider evidence that OSRA was uninstalled (or
-        // wiped) from the child device. Flip the device offline and alert every parent immediately.
-        await prisma.device
-          .updateMany({ where: { id: deviceId, status: { not: "offline" } }, data: { status: "offline" } })
-          .catch(() => undefined);
-        const { raiseAppUninstalledAlert, tokenFingerprint } = await import("../uninstallAlert.js");
-        await raiseAppUninstalledAlert({
-          deviceId,
-          childId: device.childId,
-          familyId: device.child.familyId,
-          childName: device.child.displayName ?? "your child",
-          model: device.model ?? "device",
-          signal: "push_unregistered",
-          discriminator: tokenFingerprint(device.pushToken),
-        }).catch(() => undefined);
-      }
       return { ...outcome, clearedToken: cleared.count > 0 };
     }
     console.info(`${tag} failed ${sent} reason=${result.reason}`);
