@@ -129,13 +129,13 @@ function buildStagingMirrorEmail(body: string): { subject: string; text: string;
     "",
     body,
     "",
-    "نسخة تجريبية من رسالة أسرة النصية (بيئة الاختبار فقط):",
+    "نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):",
     body,
   ].join("\n");
   const html = [
     "<p>OSRA staging copy of your SMS message:</p>",
     `<p><strong>${safeHtmlBody}</strong></p>`,
-    '<p dir="rtl" lang="ar">نسخة تجريبية من رسالة أسرة النصية (بيئة الاختبار فقط):</p>',
+    '<p dir="rtl" lang="ar">نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):</p>',
     `<p dir="rtl" lang="ar"><strong>${safeHtmlBody}</strong></p>`,
   ].join("");
   return { subject: STAGING_SMS_MIRROR_SUBJECT, text, html };
@@ -259,10 +259,11 @@ export class AwsSmsSender implements SmsSender {
 }
 
 /**
- * Staging-only wrapper (#1305 B3, Claude 7303745741): sends the SMS via `inner` as normal and,
- * when `OSRA_DEPLOYMENT_SCOPE === "staging"` and the normalized destination is in
- * `OSRA_STAGING_SMS_EMAIL_MIRROR`, also emails the exact same text to the mapped address via the
- * configured email sender — even if the SMS call fails.
+ * Staging-only wrapper (#1305 B3, Claude 7303745741 / 7316632181): sends the SMS via `inner` as
+ * normal and, ONLY when `result.status === "accepted"`, `OSRA_DEPLOYMENT_SCOPE === "staging"`, and
+ * the normalized destination is in `OSRA_STAGING_SMS_EMAIL_MIRROR`, also emails the exact same text
+ * to the mapped address via the configured email sender. On any SMS failure, sends NO mirror email
+ * and returns the exact same failure result as production so testers never receive an invalidated code.
  *
  * Outside staging scope, never sends any mirror email and logs at most one warning (zero PII).
  */
@@ -284,6 +285,9 @@ export class StagingEmailMirrorSmsSender implements SmsSender {
     } catch {
       result = { status: "temporarily_failed", reason: "aws_transient_error" };
     }
+
+    // Claude 7316632181: diagnostic mirror only fires when AWS accepted the SMS.
+    if (result.status !== "accepted") return result;
 
     const mirrorMap = parseStagingSmsEmailMirror(this.env);
     if (mirrorMap.size === 0) return result;

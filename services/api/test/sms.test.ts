@@ -229,7 +229,7 @@ describe("AWS End User Messaging SMS v2 sender (#1305 B3)", () => {
     });
   });
 
-  it("mirrors staging SMS to the mapped email address even when SMS fails, skips unmapped numbers, and keeps PII out of logs", async () => {
+  it("mirrors staging SMS to the mapped email address ONLY when AWS accepts, sends no email on SMS failure, skips unmapped numbers, and keeps PII out of logs", async () => {
     const mirrorJson = JSON.stringify({
       "+14254147755": "tester-one@example.test",
       "+14254147970": "tester-two@example.test",
@@ -253,39 +253,51 @@ describe("AWS End User Messaging SMS v2 sender (#1305 B3)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    // 1. Mapped simulator number with accepted SMS -> SMS sent AND bilingual email sent.
+    // 1. Mapped simulator number with accepted SMS -> SMS sent AND bilingual email sent (HTML-escaped).
     const acceptedInner = new AwsSmsSender(async () => ({ MessageId: "sim-ok-1" }), {
       originationIdentity: "phone-4c6310c56c94479594eee67366a16efb",
     });
     const mirrorOnAccepted = new StagingEmailMirrorSmsSender(acceptedInner, stagingEnv, () => fakeEmail);
-    const r1 = await mirrorOnAccepted.send({ to: "+14254147755", body: "Your OSRA code is 918273" });
+    const r1 = await mirrorOnAccepted.send({ to: "+14254147755", body: "Your OSRA code is 918273 <script>" });
     expect(r1).toEqual({ status: "accepted", messageId: "sim-ok-1" });
     expect(emails).toHaveLength(1);
     expect(emails[0].to).toBe("tester-one@example.test");
     expect(emails[0].subject).toBe(STAGING_SMS_MIRROR_SUBJECT);
-    expect(emails[0].text).toContain("Your OSRA code is 918273");
-    expect(emails[0].text).toContain("نسخة تجريبية من رسالة أسرة النصية");
+    expect(emails[0].text).toContain("Your OSRA code is 918273 <script>");
+    expect(emails[0].text).toContain("نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):");
+    expect(emails[0].html).toContain("نسخة من رسالة OSRA النصية (بيئة الاختبار فقط):");
+    expect(emails[0].html).toContain("&lt;script&gt;");
     expect(emails[0].html).toContain('dir="rtl"');
 
-    // 2. Mapped simulator number when SMS FAILS -> email mirror is STILL sent, original SmsResult preserved.
-    const failingInner = new AwsSmsSender(async () => {
+    // 2. Mapped simulator number when SMS FAILS (transient or permanent) -> ZERO mirror email sent,
+    // and exact same failure SmsResult returned as production (Claude 7316632181).
+    // Mutant: remove `if (result.status !== "accepted") return result;` and `emails` grows to 2+.
+    const transientInner = new AwsSmsSender(async () => {
       throw Object.assign(new Error("Simulated failure"), {
         name: "InternalServerException",
         $metadata: { httpStatusCode: 500 },
       });
     });
-    const mirrorOnFailed = new StagingEmailMirrorSmsSender(failingInner, stagingEnv, () => fakeEmail);
-    const r2 = await mirrorOnFailed.send({ to: "+14254147970", body: "Your OSRA code is 654321 <script>" });
+    const mirrorOnTransient = new StagingEmailMirrorSmsSender(transientInner, stagingEnv, () => fakeEmail);
+    const r2 = await mirrorOnTransient.send({ to: "+14254147970", body: "Your OSRA code is 654321" });
     expect(r2).toEqual({ status: "temporarily_failed", reason: "aws_server_error" });
-    expect(emails).toHaveLength(2);
-    expect(emails[1].to).toBe("tester-two@example.test");
-    expect(emails[1].text).toContain("654321");
-    expect(emails[1].html).toContain("&lt;script&gt;");
+    expect(emails).toHaveLength(1);
+
+    const rejectedInner = new AwsSmsSender(async () => {
+      throw Object.assign(new Error("Destination rejected"), {
+        name: "ValidationException",
+        $metadata: { httpStatusCode: 400 },
+      });
+    });
+    const mirrorOnRejected = new StagingEmailMirrorSmsSender(rejectedInner, stagingEnv, () => fakeEmail);
+    const r2b = await mirrorOnRejected.send({ to: "+14254147970", body: "Your OSRA code is 654322" });
+    expect(r2b).toEqual({ status: "permanently_failed", reason: "aws_validation_error" });
+    expect(emails).toHaveLength(1);
 
     // 3. Unmapped number -> SMS sent, zero mirror email.
     const r3 = await mirrorOnAccepted.send({ to: "+14254140000", body: "Unmapped code 111222" });
     expect(r3).toEqual({ status: "accepted", messageId: "sim-ok-1" });
-    expect(emails).toHaveLength(2);
+    expect(emails).toHaveLength(1);
 
     // Zero addresses, numbers, or codes in logs.
     const allLogs = [...log.mock.calls, ...info.mock.calls, ...warn.mock.calls, ...error.mock.calls]
