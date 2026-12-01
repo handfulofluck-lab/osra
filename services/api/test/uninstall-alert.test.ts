@@ -36,14 +36,15 @@ class FakeProvider implements PushProvider {
 }
 
 const NOW = new Date("2026-12-01T08:00:00.000Z");
-const EXPECTED_TITLE = "OSRA can no longer reach device";
+const EXPECTED_TITLE = "OSRA may have been uninstalled";
 const EXPECTED_BODY_LINA =
-  "OSRA can no longer reach Lina's Redmi Note 13. Protection may have been removed, or the app may have been reset or uninstalled. Check the device.";
+  "OSRA can no longer reach Lina's Redmi Note 13. The app may have been uninstalled or reset, or its protection removed. Check the device.";
 
 /**
  * #1305 Item 23 (Batch B4): prompt critical parent alert when OSRA can no longer reach a child's
- * device (push UNREGISTERED or post-admin-removal silence), with honest observed-state copy and
- * atomic token-clear + alert persistence (Codex 7315246535).
+ * device (push UNREGISTERED or post-admin-removal silence), with Claude's wording ruling
+ * (7318672427) and atomic persistence + retry semantics on both wake and silence paths (Codex
+ * 7315246535, 7318677781).
  *
  * Mutants covered:
  * - M-U1: skipping `app_uninstalled` alert creation on FCM `UNREGISTERED` / APNs `410 Unregistered`
@@ -55,9 +56,12 @@ const EXPECTED_BODY_LINA =
  * - M-U4: omitting proactive wake probe on quiet devices or admin-removed-then-silent escalation
  *         breaks the silence-watch tests.
  * - M-U5: stating an unproven definitive uninstall ("OSRA was uninstalled") on expired token or
- *         offline-after-admin-removal signals breaks the honest-copy assertions.
+ *         offline-after-admin-removal signals breaks the wording assertions.
  * - M-U6: clearing `pushToken` outside the transaction before inserting the alert (and swallowing
  *         insert failure) breaks the transient-insert-failure atomic rollback + retry test.
+ * - M-U7: marking a post-admin-removal silent device `offline` before inserting the alert or
+ *         keeping the Redis silence claim after a transient insert failure breaks the silence
+ *         escalation failure-then-retry test.
  */
 describe("Item 23: explicit device-unreachable / uninstall-risk alert to every parent (#1305)", () => {
   beforeEach(() => {
@@ -114,10 +118,40 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
       { id: "pt-3", parentId: "parent-guardian-alerts", token: "tok-guardian-android", platform: "android", sessionVersion: 1 },
     ]);
 
+    // Track each transaction boundary so we distinguish the wake-persistence transaction
+    // (token clear + alert insert in notifyDeviceWake) from the family audience/token snapshot
+    // transaction in notifyParentsOfAlert (push/notify.ts:384), and prove parent push dispatch
+    // happens strictly post-commit.
+    const txSummaries: Array<{
+      clearedDevice: boolean;
+      createdAlert: boolean;
+      readParents: boolean;
+      parentPushesAtCommit: number;
+    }> = [];
+    prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+      if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+      const clearsBefore = prismaMock.device.updateMany.mock.calls.length;
+      const alertsBefore = prismaMock.alert.create.mock.calls.length;
+      const parentsBefore = prismaMock.parent.findMany.mock.calls.length;
+      const res = await (arg as (tx: unknown) => Promise<unknown>)(prismaMock);
+      txSummaries.push({
+        clearedDevice: prismaMock.device.updateMany.mock.calls.length > clearsBefore,
+        createdAlert: prismaMock.alert.create.mock.calls.length > alertsBefore,
+        readParents: prismaMock.parent.findMany.mock.calls.length > parentsBefore,
+        parentPushesAtCommit: provider.sent.filter((s) => s.token !== childToken).length,
+      });
+      return res;
+    });
+
     const outcome = await notifyDeviceWake("dev-redmi", "cmd-uninstall-detect");
     expect(outcome).toEqual({ delivered: 0, clearedToken: true, skipped: null });
-    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
 
+    expect(txSummaries).toEqual([
+      { clearedDevice: true, createdAlert: true, readParents: false, parentPushesAtCommit: 0 },
+      { clearedDevice: false, createdAlert: false, readParents: true, parentPushesAtCommit: 0 },
+    ]);
+
+    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(1);
     expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
     const created = prismaMock.alert.create.mock.calls[0][0].data;
     expect(created).toMatchObject({
@@ -336,6 +370,7 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
         child: { familyId: "fam-1", displayName: "Lina" },
       },
     ]);
+    prismaMock.device.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.alert.findFirst.mockResolvedValueOnce({
       id: "alert-admin-1",
       category: "tamper",
@@ -364,12 +399,117 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
       }),
     });
     // Honest wording even when the still-installed device simply lost connectivity after admin removal.
-    expect(String(created.body)).toContain("Protection may have been removed");
+    expect(String(created.body)).toContain("may have been uninstalled or reset, or its protection removed");
     expect(String(created.body)).not.toContain("OSRA was uninstalled");
     expectKeyedAlertBody(created, "alertBodyAppUninstalled", {
       childName: "Lina",
       model: "Redmi Note 13",
     });
+  });
+
+  it("post-admin-removal silence escalation rolls back offline status and releases Redis claim on transient alert insert failure so next tick retries once (Codex 7318677781)", async () => {
+    const lastSeen = new Date(NOW.getTime() - 40 * 60_000);
+    let storedStatus: "online" | "offline" = "online";
+    const persistedAlerts: Array<Record<string, unknown>> = [];
+    const claims = new Set<string>();
+    let failNextInsert = true;
+
+    prismaMock.device.findMany.mockImplementation(async () =>
+      storedStatus === "online"
+        ? [
+            {
+              id: "dev-admin-atomic",
+              status: storedStatus,
+              lastSeen,
+              childId: "child-1",
+              model: "Redmi Note 13",
+              platform: "android",
+              child: { familyId: "fam-1", displayName: "Lina" },
+            },
+          ]
+        : [],
+    );
+    // hadRecentAdminRemoval reads the recent tamper alert outside the transaction.
+    prismaMock.alert.findFirst.mockResolvedValue({
+      id: "alert-admin-precursor",
+      category: "tamper",
+      metadata: { type: "protection_removed_for_uninstall" },
+      createdAt: new Date(NOW.getTime() - 42 * 60_000),
+    });
+
+    const redis = getRedis() as unknown as MockRedis;
+    redis.set.mockImplementation(async (key: string) => {
+      if (claims.has(key)) return null;
+      claims.add(key);
+      return "OK";
+    });
+    redis.del.mockImplementation(async (key: string) => {
+      return claims.delete(key) ? 1 : 0;
+    });
+
+    prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+      if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+      const snapStatus = storedStatus;
+      const snapCount = persistedAlerts.length;
+      const tx = {
+        device: {
+          updateMany: vi.fn(async ({ where, data }: { where: { id: string; status: string }; data: { status: "offline" } }) => {
+            if (storedStatus !== where.status) return { count: 0 };
+            storedStatus = data.status;
+            return { count: 1 };
+          }),
+        },
+        alert: {
+          findFirst: vi.fn(async ({ where }: { where: { dedupeKey: string } }) =>
+            persistedAlerts.find((a) => a.dedupeKey === where.dedupeKey) ?? null,
+          ),
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+            if (failNextInsert) {
+              failNextInsert = false;
+              throw new Error("transient DB insert failure");
+            }
+            const row = { id: `alert-silence-${persistedAlerts.length + 1}`, ...data };
+            persistedAlerts.push(row);
+            return row;
+          }),
+        },
+      };
+      try {
+        return await (arg as (t: unknown) => Promise<unknown>)(tx);
+      } catch (err) {
+        storedStatus = snapStatus;
+        persistedAlerts.length = snapCount;
+        throw err;
+      }
+    });
+
+    // Tick 1: alert insert throws -> offline status rolls back to online, claim is released, 0 alerts stored.
+    const first = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+    expect(first).toEqual({ checked: 1, alerted: [] });
+    expect(storedStatus).toBe("online");
+    expect(persistedAlerts).toHaveLength(0);
+    expect(claims.size).toBe(0);
+    expect(redis.del).toHaveBeenCalledWith(`jobs:device-silent:dev-admin-atomic:${lastSeen.toISOString()}`);
+
+    // Tick 2: candidate still qualifies -> transaction commits offline + alert once, claim held.
+    const second = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+    expect(second).toEqual({ checked: 1, alerted: ["dev-admin-atomic"] });
+    expect(storedStatus).toBe("offline");
+    expect(persistedAlerts).toHaveLength(1);
+    expect(persistedAlerts[0]).toMatchObject({
+      title: EXPECTED_TITLE,
+      body: EXPECTED_BODY_LINA,
+      metadata: expect.objectContaining({
+        type: "app_uninstalled",
+        signal: "admin_removed_then_silent",
+      }),
+    });
+    expect(claims.size).toBe(1);
+
+    // Tick 3: device is now offline -> no duplicate alerts.
+    const third = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+    expect(third).toEqual({ checked: 0, alerted: [] });
+    expect(persistedAlerts).toHaveLength(1);
   });
 
   it("proactively probes quiet online devices with push tokens before the 30-min silence window", async () => {

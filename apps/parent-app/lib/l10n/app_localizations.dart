@@ -5183,7 +5183,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertTitleAppUninstalled.
   ///
   /// In en, this message translates to:
-  /// **'OSRA can no longer reach device'**
+  /// **'OSRA may have been uninstalled'**
   String get alertTitleAppUninstalled;
 
   /// No description provided for @alertTitleVpnDetected.
@@ -6156,7 +6156,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyAppUninstalled.
   ///
   /// In en, this message translates to:
-  /// **'OSRA can no longer reach {childName}\'s {model}. Protection may have been removed, or the app may have been reset or uninstalled. Check the device.'**
+  /// **'OSRA can no longer reach {childName}\'s {model}. The app may have been uninstalled or reset, or its protection removed. Check the device.'**
   String alertBodyAppUninstalled(String childName, String model);
 
   /// No description provided for @accessRequestTitle.

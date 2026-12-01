@@ -3,7 +3,7 @@ import { getRedis } from "../redis.js";
 import { raiseAlert } from "../lib/alerts.js";
 import { runDeviceSetupCheck } from "../lib/deviceSetupTransitions.js";
 import { getDeviceWakeSender, getPushProviders } from "../lib/push/notify.js";
-import { raiseAppUninstalledAlert } from "../lib/uninstallAlert.js";
+import { storeAppUninstalledAlert } from "../lib/uninstallAlert.js";
 
 /**
  * Device-silence watch (found by the plan-1.9 bypass probe: `pm clear` wipes the agent's pairing with
@@ -248,24 +248,53 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
     const windowMinutes = silentMinutesForPlatform(d.platform, minutes, env);
     if (!isSilent(d.status, d.lastSeen, now, windowMinutes)) continue;
     // One alert per silence episode: the claim lives until the device is seen again (TTL as a backstop).
+    const claimKey = `jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`;
     const claim = await getRedis()
-      .set(`jobs:device-silent:${d.id}:${d.lastSeen.toISOString()}`, now.toISOString(), "EX", 7 * 24 * 3600, "NX")
+      .set(claimKey, now.toISOString(), "EX", 7 * 24 * 3600, "NX")
       .catch(() => null);
     if (claim !== "OK") continue;
-    await prisma.device.update({ where: { id: d.id }, data: { status: "offline" } });
     if (await hadRecentAdminRemoval(d.id, now)) {
-      await raiseAppUninstalledAlert({
-        deviceId: d.id,
-        childId: d.childId,
-        familyId: d.child.familyId,
-        childName: d.child.displayName,
-        model: d.model,
-        signal: "admin_removed_then_silent",
-        discriminator: d.lastSeen.toISOString(),
-      });
-      alerted.push(d.id);
+      // #1305 Item 23 (Codex 7318677781): keep the offline transition and critical alert insert in
+      // ONE atomic transaction, and release the Redis claim if the transaction fails so the next
+      // tick retries cleanly instead of consuming its only attempt.
+      let txResult: { marked: boolean; dispatch: null | (() => Promise<void>) };
+      try {
+        txResult = await prisma.$transaction(async (tx) => {
+          const marked = await tx.device.updateMany({
+            where: { id: d.id, status: "online" },
+            data: { status: "offline" },
+          });
+          if (marked.count === 0) {
+            return { marked: false, dispatch: null as null | (() => Promise<void>) };
+          }
+          const stored = await storeAppUninstalledAlert(
+            {
+              deviceId: d.id,
+              childId: d.childId,
+              familyId: d.child.familyId,
+              childName: d.child.displayName,
+              model: d.model,
+              signal: "admin_removed_then_silent",
+              discriminator: d.lastSeen.toISOString(),
+            },
+            tx,
+          );
+          return { marked: true, dispatch: stored.dispatch };
+        });
+      } catch (err) {
+        await getRedis().del(claimKey).catch(() => undefined);
+        console.error("[device-silent] admin-removed escalation failed; claim released for retry", err);
+        continue;
+      }
+      if (txResult.marked) {
+        if (txResult.dispatch) {
+          await txResult.dispatch().catch(() => undefined);
+        }
+        alerted.push(d.id);
+      }
       continue;
     }
+    await prisma.device.update({ where: { id: d.id }, data: { status: "offline" } });
     const elapsedMinutes = Math.round((now.getTime() - d.lastSeen.getTime()) / 60_000);
     await raiseAlert({
       childId: d.childId,
