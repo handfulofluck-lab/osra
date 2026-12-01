@@ -72,9 +72,8 @@ const AI_IMPROVEMENT_COPY: Partial<Record<CopyLocale, string>> = {
 
 /**
  * Schedule 3.3 ("Screen A — mandatory Approval 1 wording") from `FINAL-2026-11-29` (#1371 / #1330), verbatim.
- * Arabic is intentionally absent here until the Arabic Language Bureau supplies an approved translation;
- * requests for `locale=ar` while Approval 1 is enabled serve English and report `locale: "en"` so locale
- * and `textHash` always match the exact text shown.
+ * Arabic is the Arabic Language Bureau's approved clause-by-clause translation (#1390 comment 7315656305),
+ * copied byte for byte with no rewording.
  */
 const APPROVAL1_TITLE_EN = "Required Service and Safety Processing Acceptance";
 const APPROVAL1_NOTICE_EN =
@@ -84,6 +83,17 @@ const APPROVAL1_CHECKBOX_EN =
 const APPROVAL1_ACCEPT_EN = "Accept and continue";
 export const APPROVAL1_BILLING_ADDENDUM_EN =
   "I accept the displayed price, billing period, renewal and cancellation terms. I understand that payment is not consent to optional AI model learning and does not activate a restricted feature.";
+export const APPROVAL1_BILLING_LABEL_EN = "Billing terms";
+
+const APPROVAL1_TITLE_AR = "قبول إلزامي لمعالجة البيانات اللازمة للخدمة والسلامة";
+const APPROVAL1_NOTICE_AR =
+  "لإنشاء حساب في تطبيق أسرة واستخدامه، يلزم قبول شروط الاستخدام والإقرار بالاطّلاع على سياسة الخصوصية. تشمل الموافقة رقم 1 هذه المعالجة الأساسية للبيانات اللازمة لتقديم الخدمة المختارة وتأمينها ودعمها. وهي لا تتضمن الموافقة على تعلّم نماذج الذكاء الاصطناعي. أما تحديد الموقع و«فحص المحادثات» وغيرهما من الميزات الاختيارية، فلكلٍّ منها إشعارات وأذونات مستقلة. ولتعلّم نماذج الذكاء الاصطناعي موافقة اختيارية مستقلة هي الموافقة رقم 2، ويمكن رفضها دون فقدان الخدمات الأساسية غير المرتبطة بها.";
+const APPROVAL1_CHECKBOX_AR =
+  "أقبل شروط الاستخدام، وأُقرّ باطّلاعي على سياسة الخصوصية، وأؤكّد أنني بلغت سن الرشد قانونًا وأن لديّ صلاحية قانونية سارية على كل طفل وكل جهاز أضيفه. وأُجيز ما أُفصح عنه من معالجة للبيانات لأغراض الخدمة الأساسية والسلامة. وأُدرك أن الموافقة رقم 1 هذه لا تُجيز تعلّم نماذج الذكاء الاصطناعي.";
+const APPROVAL1_ACCEPT_AR = "قبول ومتابعة";
+export const APPROVAL1_BILLING_ADDENDUM_AR =
+  "أقبل السعر المعروض وفترة الفوترة وشروط التجديد والإلغاء. وأُدرك أن الدفع ليس موافقة على التعلّم الاختياري لنماذج الذكاء الاصطناعي، ولا يُفعّل أي ميزة مقيّدة.";
+export const APPROVAL1_BILLING_LABEL_AR = "شروط الفوترة";
 
 export interface Approval1Document {
   label: string;
@@ -120,7 +130,7 @@ interface Approval1LocaleBundle {
   billingAddendum?: string;
 }
 
-const APPROVAL1_BUNDLES: Partial<Record<CopyLocale, Approval1LocaleBundle>> = {
+const APPROVAL1_BUNDLES: Record<CopyLocale, Approval1LocaleBundle> = {
   en: {
     title: APPROVAL1_TITLE_EN,
     notice: APPROVAL1_NOTICE_EN,
@@ -141,6 +151,32 @@ const APPROVAL1_BUNDLES: Partial<Record<CopyLocale, Approval1LocaleBundle>> = {
       },
       coreDataFlow: {
         label: "Core data-flow notice",
+        href: "https://osratech.com/privacy#data-flow",
+        version: APPROVAL1_TEXT_VERSION,
+        sha256: FINAL_PACK_SHA256,
+      },
+    },
+  },
+  ar: {
+    title: APPROVAL1_TITLE_AR,
+    notice: APPROVAL1_NOTICE_AR,
+    checkboxLabel: APPROVAL1_CHECKBOX_AR,
+    acceptLabel: APPROVAL1_ACCEPT_AR,
+    documents: {
+      terms: {
+        label: "شروط الاستخدام",
+        href: "https://osratech.com/terms",
+        version: APPROVAL1_TEXT_VERSION,
+        sha256: FINAL_PACK_SHA256,
+      },
+      privacy: {
+        label: "سياسة الخصوصية",
+        href: "https://osratech.com/privacy",
+        version: APPROVAL1_TEXT_VERSION,
+        sha256: FINAL_PACK_SHA256,
+      },
+      coreDataFlow: {
+        label: "إشعار تدفّق البيانات الأساسية",
         href: "https://osratech.com/privacy#data-flow",
         version: APPROVAL1_TEXT_VERSION,
         sha256: FINAL_PACK_SHA256,

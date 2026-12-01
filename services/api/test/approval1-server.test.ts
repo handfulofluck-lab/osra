@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authRoutes } from "../src/routes/auth.js";
 import { consentCopyRoutes } from "../src/routes/consentCopy.js";
 import { meRoutes } from "../src/routes/me.js";
-import { consentCopyFor } from "../src/lib/consentCopy.js";
+import {
+  APPROVAL1_BILLING_ADDENDUM_AR,
+  APPROVAL1_BILLING_ADDENDUM_EN,
+  APPROVAL1_BILLING_LABEL_AR,
+  APPROVAL1_BILLING_LABEL_EN,
+  consentCopyFor,
+} from "../src/lib/consentCopy.js";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -30,6 +36,16 @@ const VERBATIM_NOTICE_EN =
 const VERBATIM_CHECKBOX_EN =
   "I accept the Terms of Use, acknowledge the Privacy Policy and confirm that I am legally an adult and have current lawful authority for each child and device I add. I authorize the disclosed core service and safety processing. I understand that this Approval 1 does not authorize AI model learning.";
 const VERBATIM_ACCEPT_EN = "Accept and continue";
+
+// Bureau-approved Approval 1 Arabic strings (#1390 comment 7315656305), pinned byte for byte.
+const VERBATIM_TITLE_AR = "قبول إلزامي لمعالجة البيانات اللازمة للخدمة والسلامة";
+const VERBATIM_NOTICE_AR =
+  "لإنشاء حساب في تطبيق أسرة واستخدامه، يلزم قبول شروط الاستخدام والإقرار بالاطّلاع على سياسة الخصوصية. تشمل الموافقة رقم 1 هذه المعالجة الأساسية للبيانات اللازمة لتقديم الخدمة المختارة وتأمينها ودعمها. وهي لا تتضمن الموافقة على تعلّم نماذج الذكاء الاصطناعي. أما تحديد الموقع و«فحص المحادثات» وغيرهما من الميزات الاختيارية، فلكلٍّ منها إشعارات وأذونات مستقلة. ولتعلّم نماذج الذكاء الاصطناعي موافقة اختيارية مستقلة هي الموافقة رقم 2، ويمكن رفضها دون فقدان الخدمات الأساسية غير المرتبطة بها.";
+const VERBATIM_CHECKBOX_AR =
+  "أقبل شروط الاستخدام، وأُقرّ باطّلاعي على سياسة الخصوصية، وأؤكّد أنني بلغت سن الرشد قانونًا وأن لديّ صلاحية قانونية سارية على كل طفل وكل جهاز أضيفه. وأُجيز ما أُفصح عنه من معالجة للبيانات لأغراض الخدمة الأساسية والسلامة. وأُدرك أن الموافقة رقم 1 هذه لا تُجيز تعلّم نماذج الذكاء الاصطناعي.";
+const VERBATIM_ACCEPT_AR = "قبول ومتابعة";
+const VERBATIM_BILLING_ADDENDUM_AR =
+  "أقبل السعر المعروض وفترة الفوترة وشروط التجديد والإلغاء. وأُدرك أن الدفع ليس موافقة على التعلّم الاختياري لنماذج الذكاء الاصطناعي، ولا يُفعّل أي ميزة مقيّدة.";
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
@@ -137,15 +153,72 @@ describe("M1 / #1371 Approval 1 server contract", () => {
     expect("billingAddendum" in body.approval1).toBe(false);
   });
 
-  it("flag on: ?locale=ar serves effective locale 'en' with English hash until Bureau-approved Approval 1 Arabic exists", async () => {
-    // Mutant: report `approval1.locale = "ar"` while serving English text -> locale and hash would disagree.
+  it("flag on: ?locale=ar serves Bureau-approved Arabic byte for byte with its own UTF-8 textHash and records Arabic on register", async () => {
+    // Mutant: alter any character of any Arabic Bureau string, fall back to English for `locale=ar`,
+    // or write the English hash beside Arabic text -> assertions below fail.
     vi.stubEnv("CONSENT_APPROVAL1_ENABLED", "true");
     const en = (await copyApp.inject({ method: "GET", url: "/v1/consent-copy?locale=en" })).json();
     const ar = (await copyApp.inject({ method: "GET", url: "/v1/consent-copy?locale=ar" })).json();
-    expect(ar.locale).toBe("en");
-    expect(ar.approval1.locale).toBe("en");
-    expect(ar.approval1.textHash).toBe(en.approval1.textHash);
-    expect(ar.approval1.title).toBe(VERBATIM_TITLE_EN);
+    expect(ar.textVersion).toBe(APPROVAL1_VERSION);
+    expect(ar.locale).toBe("ar");
+    expect(ar.approval1).toMatchObject({
+      textVersion: APPROVAL1_VERSION,
+      locale: "ar",
+      title: VERBATIM_TITLE_AR,
+      notice: VERBATIM_NOTICE_AR,
+      checkboxLabel: VERBATIM_CHECKBOX_AR,
+      acceptLabel: VERBATIM_ACCEPT_AR,
+      documents: {
+        terms: {
+          label: "شروط الاستخدام",
+          href: "https://osratech.com/terms",
+          version: APPROVAL1_VERSION,
+          sha256: FINAL_PACK_SHA256,
+        },
+        privacy: {
+          label: "سياسة الخصوصية",
+          href: "https://osratech.com/privacy",
+          version: APPROVAL1_VERSION,
+          sha256: FINAL_PACK_SHA256,
+        },
+        coreDataFlow: {
+          label: "إشعار تدفّق البيانات الأساسية",
+          href: "https://osratech.com/privacy#data-flow",
+          version: APPROVAL1_VERSION,
+          sha256: FINAL_PACK_SHA256,
+        },
+      },
+    });
+    expect(ar.approval1.textHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(ar.approval1.textHash).toBe(ar.purposes[0].textHash);
+    expect(ar.approval1.textHash).not.toBe(en.approval1.textHash);
+    // Pin the optional billing addendum & labels byte for byte as approved by the Bureau.
+    expect(APPROVAL1_BILLING_ADDENDUM_AR).toBe(VERBATIM_BILLING_ADDENDUM_AR);
+    expect(APPROVAL1_BILLING_LABEL_AR).toBe("شروط الفوترة");
+    expect(APPROVAL1_BILLING_LABEL_EN).toBe("Billing terms");
+    expect(APPROVAL1_BILLING_ADDENDUM_EN).toContain("I accept the displayed price");
+
+    // Registering with locale=ar stores the Arabic locale, exact Arabic wording, and matching UTF-8 hash.
+    const regAr = await authApp.inject({
+      method: "POST",
+      url: "/v1/auth/register",
+      payload: registerBody({
+        consents: { termsPrivacy: true, textVersion: APPROVAL1_VERSION, locale: "ar" },
+      }),
+    });
+    expect(regAr.statusCode).toBe(202);
+    const [row] = writtenRows();
+    expect(row).toMatchObject({
+      purpose: "terms_privacy",
+      eventType: "approval_1",
+      textVersion: APPROVAL1_VERSION,
+      locale: "ar",
+      textHash: ar.approval1.textHash,
+      documentHashes: ar.approval1.documents,
+    });
+    expect(String(row.exactWording)).toContain(VERBATIM_TITLE_AR);
+    expect(String(row.exactWording)).toContain(VERBATIM_CHECKBOX_AR);
+    expect(sha256(String(row.exactWording))).toBe(ar.approval1.textHash);
   });
 
   it("flag on: POST /v1/auth/register rejects signup-v1 and records full Approval 1 ledger fields at FINAL-2026-11-29", async () => {

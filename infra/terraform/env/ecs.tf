@@ -73,6 +73,9 @@ resource "aws_ecs_task_definition" "api" {
         # telemetry that filled memory would make revocation writes fail. Logouts answering 5xx because of a
         # counter is the trade this flag refuses. Staging carries it so #346's reviewer can measure the Flip4.
         var.environment == "staging" ? [{ name = "IDLE_BUDGET_COUNTING", value = "1" }] : [],
+        # #1371 / #1305: Approval 1 ships ON for Wednesday's staging test; production stays off until
+        # final per-document page hashes and release gates clear (Claude 7315706505).
+        var.environment == "staging" ? [{ name = "CONSENT_APPROVAL1_ENABLED", value = "true" }] : [],
         local.staging_qa_armed ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
           { name = "OSRA_STAGING_QA_ANALYZER_ENABLED", value = "1" },
