@@ -1358,7 +1358,10 @@ Future<void> showAppInsightSheet(BuildContext context, String packageId) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => _AppInsightSheet(packageId: packageId),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: _AppInsightSheet(packageId: packageId),
+    ),
   );
 }
 
