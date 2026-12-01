@@ -283,8 +283,19 @@ variable "api_min_count" {
   }
 }
 
+variable "api_requests_per_target" {
+  description = "Autoscaling target in load-balancer requests per API task per minute (ADR-0056). 1000 in staging; production sets 2400 (40 req/s, about 60% of a task's measured healthy throughput)."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.api_requests_per_target >= 100 && var.api_requests_per_target <= 6000
+    error_message = "api_requests_per_target must be between 100 and 6000 requests per task per minute."
+  }
+}
+
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging, 6 in production."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
   type        = number
   default     = 4
 
