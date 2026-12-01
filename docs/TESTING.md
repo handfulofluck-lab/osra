@@ -145,6 +145,15 @@ Social tab open and send a synthetic message that adds a concern. Confirm the ne
 the app is open, after a background/resume, and after opening a notification and returning to Social.
 Repeat with a pull gesture and record the Parent build and child build.
 
+For child activity in Insights (#1349), run `flutter test test/insights_v2_test.dart
+test/social_screen_test.dart test/call_rows_45_test.dart` from `apps/parent-app`.
+The Calls & texts disclosure sits near the Insights date picker and loads only
+when opened. Changing the date window checks the same child with the corresponding
+start date. Tap a call or SMS in Activity timeline and confirm the disclosure opens
+in Insights. On the Social tab, verify that the monitoring settings, concerns and
+trusted contacts remain accessible and opening the tab makes no calls or SMS query.
+On both signed Parent builds, include the guardian without Social access.
+
 For Arabic and Latin list separators, run `flutter test test/localized_list_test.dart` from
 `apps/parent-app` (#794). Its nine tests cover the shared splitter and real Arabic-locale widgets for
 allowed/blocked domains, routine blocked/allowed apps and digest recipients. Each field saves both
