@@ -4197,7 +4197,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeTabHome => 'Home';
 
   @override
-  String get homeTabFamily => 'Family';
+  String get homeTabFamily => 'Parents';
 
   @override
   String get homeTabSettings => 'Settings';
