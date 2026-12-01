@@ -28,8 +28,8 @@ final p22SettingsEnabledProvider = Provider<bool>((ref) => kEnableUxP22Settings)
 /// row** (Fix 4: the phone lock is the only app-level unlock).
 ///
 /// Every label here is either an approved key that already existed (`languageLabel`, `appearanceTitle`,
-/// `mfaSettingsTitle`, `mfaRecoveryCodesTitle`, `deleteAccountTitle`) or one of the six the Arabic Language
-/// Bureau signed for this screen at 20:11 UAE.
+/// `mfaSettingsTitle`, `mfaRecoveryCodesTitle`, `appAboutThisApp`, `deleteAccountTitle`) or one of the six
+/// the Arabic Language Bureau signed for this screen at 20:11 UAE.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -318,6 +318,12 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
             ),
         ]),
         group(l10n.settingsGroupAccount, [
+          row(
+            key: const ValueKey('settingsRow-about'),
+            label: l10n.appAboutThisApp,
+            icon: Icons.info_outline,
+            onTap: () => context.push('/settings/about'),
+          ),
           row(
             key: const ValueKey('settingsRow-signOut'),
             label: l10n.settingsSignOut,
