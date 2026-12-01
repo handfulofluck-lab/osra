@@ -332,6 +332,24 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: AppSpace.sm),
+                    // Claude's order on #1371: notice, then the unticked box, then the links and the
+                    // billing addendum. The box comes before the links so a parent reads the acceptance
+                    // before tapping a document.
+                    CheckboxListTile(
+                      key: _consentTileKey,
+                      focusNode: _consentFocus,
+                      value: _accepted,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      onChanged: (v) => setState(() {
+                        _accepted = v ?? false;
+                        if (_accepted) _consentMissing = false;
+                      }),
+                      title: Text(
+                        approval1.checkboxLabel,
+                        key: const ValueKey('approval1CheckboxLabel'),
+                      ),
+                    ),
                     Wrap(
                       spacing: AppSpace.md,
                       children: [
@@ -353,21 +371,6 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                       ),
                       const SizedBox(height: AppSpace.sm),
                     ],
-                    CheckboxListTile(
-                      key: _consentTileKey,
-                      focusNode: _consentFocus,
-                      value: _accepted,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                      onChanged: (v) => setState(() {
-                        _accepted = v ?? false;
-                        if (_accepted) _consentMissing = false;
-                      }),
-                      title: Text(
-                        approval1.checkboxLabel,
-                        key: const ValueKey('approval1CheckboxLabel'),
-                      ),
-                    ),
                   ] else ...[
                     CheckboxListTile(
                       key: _consentTileKey,

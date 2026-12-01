@@ -137,6 +137,11 @@ void main() {
     // Legacy wording must not leak through when Approval 1 is served.
     expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
 
+    // Claude's order: the box sits above the document links, so the acceptance is read first.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('approval1CheckboxLabel'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const ValueKey('approval1Link-terms'))).dy),
+    );
     // Inactive until the box is ticked (Claude's shape), then active.
     expect(button(tester).onPressed, isNull);
     await tester.tap(find.byKey(const ValueKey('approval1CheckboxLabel')));
