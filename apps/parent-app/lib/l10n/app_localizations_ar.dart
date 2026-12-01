@@ -4480,7 +4480,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeTabHome => 'الرئيسية';
 
   @override
-  String get homeTabFamily => 'العائلة';
+  String get homeTabFamily => 'أولياء الأمور';
 
   @override
   String get homeTabSettings => 'الإعدادات';
