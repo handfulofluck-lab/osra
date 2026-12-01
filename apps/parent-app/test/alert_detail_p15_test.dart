@@ -31,7 +31,12 @@ Alert _socialAlert({String eventId = 'ev-1'}) => Alert(
       },
     );
 
-FakeApiClient _makeApi({String platform = 'android'}) => FakeApiClient({
+FakeApiClient _makeApi({
+  String platform = 'android',
+  bool withContext = false,
+  bool contactUncertain = false,
+}) =>
+    FakeApiClient({
       ...standardRoutes(
         familyMe: {
           ...familyMeTwoChildren(),
@@ -62,8 +67,26 @@ FakeApiClient _makeApi({String platform = 'android'}) => FakeApiClient({
                 'app': 'whatsapp',
                 'contact': 'Jay',
                 'preview': 'Flagged excerpt',
+                'contactUncertain': contactUncertain,
                 'createdAt': '2026-11-26T11:42:00Z',
+                if (withContext) ...{
+                  'flaggedDirection': 'inbound',
+                  'contextBefore': [
+                    {'text': 'Earlier fixture', 'direction': 'outbound'},
+                  ],
+                  'contextAfter': [
+                    {'text': 'Later fixture', 'direction': 'inbound'},
+                  ],
+                },
               },
+              if (withContext)
+                {
+                  'id': 'different-conversation',
+                  'childId': 'child-1',
+                  'app': 'whatsapp',
+                  'contact': 'Jay',
+                  'preview': 'Unlinked fixture',
+                },
             ],
           },
     });
@@ -71,6 +94,7 @@ FakeApiClient _makeApi({String platform = 'android'}) => FakeApiClient({
 Widget _harness({
   required FakeApiClient api,
   required bool p15Enabled,
+  Alert? alert,
   Locale locale = const Locale('en'),
   ThemeMode themeMode = ThemeMode.light,
   double textScale = 1.0,
@@ -82,7 +106,7 @@ Widget _harness({
         path: '/alerts/:id',
         builder: (_, s) => AlertDetailScreen(
           alertId: s.pathParameters['id']!,
-          initialAlert: _socialAlert(),
+          initialAlert: alert ?? _socialAlert(),
           nowProvider: () => DateTime.utc(2026, 11, 26, 12, 0),
         ),
       ),
@@ -116,6 +140,57 @@ Widget _harness({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  // Mutant: showing the old activity link in place of the exact context leaves
+  // the flagged message and both surrounding lines hidden on this route.
+  testWidgets('the alert detail opens directly on its exact flagged context',
+      (tester) async {
+    final api = _makeApi(withContext: true);
+    await tester.pumpWidget(_harness(api: api, p15Enabled: true));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Flagged excerpt'), findsOneWidget);
+    expect(find.text('Earlier fixture'), findsOneWidget);
+    expect(find.text('Later fixture'), findsOneWidget);
+    expect(find.text('Unlinked fixture'), findsNothing);
+    expect(find.byKey(const ValueKey('p15OpenSocial')), findsNothing);
+    expect(
+      api.calls('GET', '/v1/social/events').map((request) => request.query['eventId']),
+      contains('ev-1'),
+    );
+  });
+
+  // Mutant: ignoring the event's uncertainty renders the unconfirmed sender
+  // and both surrounding fragments on the alert detail.
+  testWidgets('an uncertain chat shows the exact flagged excerpt alone',
+      (tester) async {
+    final api = _makeApi(withContext: true, contactUncertain: true);
+    await tester.pumpWidget(_harness(api: api, p15Enabled: true));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Flagged excerpt'), findsOneWidget);
+    expect(find.text('Earlier fixture'), findsNothing);
+    expect(find.text('Later fixture'), findsNothing);
+    expect(find.textContaining('Jay'), findsNothing);
+  });
+
+  // Mutant: falling back to the child's broad concerns query for an alert
+  // without an event ID requests unrelated sensitive data on this screen.
+  testWidgets('an alert without an exact event ID does not load the vault',
+      (tester) async {
+    final api = _makeApi(withContext: true);
+    await tester.pumpWidget(_harness(
+      api: api,
+      p15Enabled: true,
+      alert: _socialAlert(eventId: ''),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PreviewUnavailableCard), findsOneWidget);
+    expect(find.text('Flagged excerpt'), findsNothing);
+    expect(find.text('Unlinked fixture'), findsNothing);
+    expect(api.calls('GET', '/v1/social/events'), isEmpty);
+  });
 
   // Mutant: forcing the P-15 switch branch to `if (false)` fails `p15AlertDetailScroll` / `p15Sender`.
   testWidgets('P-15 ON shows sender (#1059), can-be-wrong framing, Fix 2 Help Alex block Jay, #1065 vote footer, and NO Mark reviewed / encrypted banner',
@@ -227,7 +302,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(PreviewRetryCard), findsNothing);
-    expect(find.byKey(const ValueKey('p15OpenSocial')), findsOneWidget);
+    expect(find.text('Flagged excerpt'), findsOneWidget);
   });
 
   // Mutant: removing PreviewUnavailableCard branch in AlertDetailP15Body fails `PreviewUnavailableCard`.
@@ -256,8 +331,8 @@ void main() {
 
   // Mutant: dropping the `noPermission` branch in `AlertDetailP15Body` or removing the
   // `availability != SocialPreviewAvailability.noPermission` guard on the feedback footer
-  // fails `PreviewUnavailableCard` or reveals `p15OpenSocial` / feedback buttons.
-  testWidgets('P-15 ON shows PreviewUnavailableCard on 403 noPermission and hides CTA + feedback',
+  // fails `PreviewUnavailableCard` or reveals the message / feedback buttons.
+  testWidgets('P-15 ON shows PreviewUnavailableCard on 403 and hides the message and feedback',
       (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(
@@ -281,6 +356,7 @@ void main() {
 
     expect(find.byType(PreviewUnavailableCard), findsOneWidget);
     expect(find.byKey(const ValueKey('p15OpenSocial')), findsNothing);
+    expect(find.text('Flagged excerpt'), findsNothing);
     expect(find.byKey(const ValueKey('alertFeedbackConcerning')), findsNothing);
   });
 
