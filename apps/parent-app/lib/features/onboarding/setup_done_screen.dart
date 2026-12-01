@@ -74,13 +74,20 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
     final l10n = context.l10n;
     final onboarding = ref.watch(onboardingProvider);
     final tokens = context.tokens;
-    return Scaffold(
+    void backToPair() {
+      ref.read(onboardingProvider.notifier).backToPairing();
+      context.go('/setup/pair');
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) backToPair();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(l10n.onboardingDoneStepTitle),
-        leading: BackButton(onPressed: () {
-          ref.read(onboardingProvider.notifier).backToPairing();
-          context.go('/setup/pair');
-        }),
+        leading: BackButton(onPressed: backToPair),
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -343,6 +350,7 @@ class _PendingBody extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
