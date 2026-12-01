@@ -1528,16 +1528,18 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'B4 RulesEditor tabs [${_caseLabel(matrix)}]');
       });
 
-      testWidgets('B1 SetupChild leave & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
+      testWidgets('B1 SetupChild sign-out & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
-        // SetupChild leave confirm dialog.
+        // SetupChild: Back is inert (#1363), and the confirm dialog it used to open now belongs to the
+        // explicit Sign out action (#1365). At 3.1x the dialog must still scroll and keep its confirm
+        // button on screen. Mutant: drop `scrollable: true` from the dialog and this fails at 3.1x.
         await pumpMatrix(
           tester,
           const SetupChildScreen(),
           matrix: matrix,
           api: bureauApi(locale: matrix.locale),
         );
-        await tester.tap(find.byType(BackButton));
+        await tester.tap(find.byKey(const ValueKey('onboardingSignOut')));
         await tester.pumpAndSettle();
         final leaveDialog = find.byType(AlertDialog);
         expect(leaveDialog, findsOneWidget);
@@ -1546,7 +1548,7 @@ void main() {
           tester.getRect(find.widgetWithText(FilledButton, l10n.onboardingLeaveConfirm)).bottom,
           lessThanOrEqualTo(matrix.size.height),
         );
-        expectNoOverflow(tester, contextLabel: 'B1 SetupChild leave dialog [${_caseLabel(matrix)}]');
+        expectNoOverflow(tester, contextLabel: 'B1 SetupChild sign-out dialog [${_caseLabel(matrix)}]');
         await tester.tap(find.widgetWithText(TextButton, l10n.onboardingLeaveStay));
         await tester.pumpAndSettle();
 

@@ -6757,7 +6757,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeTabFamily.
   ///
   /// In en, this message translates to:
-  /// **'Family'**
+  /// **'Parents'**
   String get homeTabFamily;
 
   /// No description provided for @homeTabSettings.
