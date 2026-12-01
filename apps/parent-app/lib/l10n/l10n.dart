@@ -128,6 +128,9 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => switch (tamperType) {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
+            'app_uninstalled' => alertTitleAppUninstalled,
+            'protection_removed_for_uninstall' =>
+              alertTitleProtectionRemovedForUninstall,
             'setup_complete' => alertTitleSetupComplete,
             'setup_incomplete' => alertTitleSetupIncomplete,
             _ => alertTitleTamper,

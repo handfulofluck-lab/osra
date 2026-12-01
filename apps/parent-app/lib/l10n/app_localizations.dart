@@ -5180,6 +5180,18 @@ abstract class AppLocalizations {
   /// **'OSRA\'s data was cleared on a phone'**
   String get alertTitleDataCleared;
 
+  /// No description provided for @alertTitleAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled'**
+  String get alertTitleAppUninstalled;
+
+  /// No description provided for @alertTitleProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection turned off'**
+  String get alertTitleProtectionRemovedForUninstall;
+
   /// No description provided for @alertTitleVpnDetected.
   ///
   /// In en, this message translates to:
@@ -6147,6 +6159,18 @@ abstract class AppLocalizations {
   /// **'OSRA was reinstalled on {model}. Its protection was off until it was paired again.'**
   String alertBodyDataCleared(String model);
 
+  /// No description provided for @alertBodyAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled from {childName}\'s {model}.'**
+  String alertBodyAppUninstalled(String childName, String model);
+
+  /// No description provided for @alertBodyProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyProtectionRemovedForUninstall;
+
   /// No description provided for @accessRequestTitle.
   ///
   /// In en, this message translates to:
@@ -6757,7 +6781,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeTabFamily.
   ///
   /// In en, this message translates to:
-  /// **'Family'**
+  /// **'Parents'**
   String get homeTabFamily;
 
   /// No description provided for @homeTabSettings.

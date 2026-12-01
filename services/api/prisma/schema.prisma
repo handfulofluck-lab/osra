@@ -768,11 +768,23 @@ model ParentConsentEvent {
   documentVersion String?  @map("document_version")
   locale          String
   textHash        String   @map("text_hash") @db.Char(64)
-  /// Where the act happened: `app_signup` today.
-  surface         String
-  clientVersion   String?  @map("client_version")
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  parent          Parent   @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  /// Where the act happened: `app_signup`, `app_settings` or `app_reaccept`.
+  surface            String
+  clientVersion      String?  @map("client_version")
+  /// Independent lifecycle event type (`approval_1` for Terms/core acceptance; never implies `approval_2`, #1371).
+  eventType          String?  @map("event_type")
+  /// Per-document `{ label, href, version, sha256 }` map resolved from the server's copy table (#1371).
+  documentHashes     Json?    @map("document_hashes")
+  /// Exact wording shown and accepted, resolved from the server's copy table (#1371).
+  exactWording       String?  @map("exact_wording")
+  /// Honest authentication provenance (`registration_unverified_email` at sign-up; `authenticated_session` on re-accept).
+  authEvent          String?  @map("auth_event")
+  /// Explicit confirmation that the signer is an adult with lawful authority (true on Approval 1 grant).
+  authorityConfirmed Boolean? @map("authority_confirmed")
+  /// Family region (`US`/`EU`/`UK`/`OTHER`) resolved server-side at the time of acceptance.
+  region             String?
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  parent             Parent   @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId, purpose])
   @@map("parent_consent_events")
