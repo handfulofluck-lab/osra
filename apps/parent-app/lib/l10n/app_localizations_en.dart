@@ -3109,6 +3109,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleDataCleared => 'OSRA\'s data was cleared on a phone';
 
   @override
+  String get alertTitleAppUninstalled => 'OSRA was uninstalled';
+
+  @override
+  String get alertTitleProtectionRemovedForUninstall =>
+      'OSRA protection turned off';
+
+  @override
   String get alertTitleVpnDetected => 'VPN detected';
 
   @override
@@ -3799,6 +3806,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyDataCleared(String model) {
     return 'OSRA was reinstalled on $model. Its protection was off until it was paired again.';
   }
+
+  @override
+  String alertBodyAppUninstalled(String childName, String model) {
+    return 'OSRA was uninstalled from $childName\'s $model.';
+  }
+
+  @override
+  String get alertBodyProtectionRemovedForUninstall =>
+      'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.';
 
   @override
   String accessRequestTitle(String child, String app) {

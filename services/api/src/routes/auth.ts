@@ -40,7 +40,11 @@ import {
 } from "../lib/phoneMfa.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { republishRulesAfterParentPhoneChange } from "../lib/ruleSync.js";
-import { consentEventFor, recordSignupConsent } from "../lib/parentConsent.js";
+import {
+  AUTH_EVENT_REGISTRATION_UNVERIFIED,
+  consentEventFor,
+  recordSignupConsent,
+} from "../lib/parentConsent.js";
 import {
   MFA_RESET_CODE_TTL_SECONDS,
   MFA_RESET_MAILBOX_TTL_SECONDS,
@@ -332,7 +336,10 @@ export async function authRoutes(app: FastifyInstance) {
         });
         // Same transaction as the account: an account without its acceptance row is the state the ADR forbids,
         // and a failed insert here rolls the Parent and the Family back with it.
-        await recordSignupConsent(tx, parent.id, consent.fields, clientVersion, consent.aiImprovement);
+        await recordSignupConsent(tx, parent.id, consent.fields, clientVersion, consent.aiImprovement, {
+          authEvent: AUTH_EVENT_REGISTRATION_UNVERIFIED,
+          region,
+        });
         return parent;
       });
     } catch (err) {

@@ -12,6 +12,7 @@ import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -286,10 +287,9 @@ void main() {
       expect(find.text('Last seen: never'), findsNothing);
     });
 
-    /// Issue #601, the capability half: the API's stored report has to reach the screen. The fixture is
-    /// the `/v1/family/me` envelope — the read this page uses — carrying the `setup` projection exactly as
-    /// `services/api/src/routes/family.ts` now builds it.
-    testWidgets('a device with a stored report shows its features, not "has not reported"', (tester) async {
+    /// Issue #601, the capability half + M4 (#1305): the API's stored report reaches Settings > Permissions,
+    /// while Child Overview keeps the device card free of the inline permission list.
+    testWidgets('a device with a stored report shows its features in PermissionsScreen and omits them on Child Overview', (tester) async {
       final me = familyMeTwoChildren();
       (me['devices'] as List)[0]['setup'] = {
         'reportedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 3)).toIso8601String(),
@@ -301,18 +301,27 @@ void main() {
       };
       final api = FakeApiClient(standardRoutes(familyMe: me));
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
+      expect(find.text('Phone setup'), findsNothing);
 
-      expect(find.text('Phone setup'), findsOneWidget);
-      expect(find.text('Lock screen · Ready'), findsOneWidget);
-      expect(find.text('Web filter · Limited'), findsOneWidget);
-      expect(find.text('• Display over other apps'), findsOneWidget);
-      expect(find.text('This phone has not reported what it can do yet.'), findsNothing);
+      await pumpScreen(tester, const PermissionsScreen(), api);
+      final deviceId = (me['devices'] as List)[0]['id'] as String;
+      final deviceCard = find.byKey(ValueKey('permissionsDeviceCard-$deviceId'));
+      expect(deviceCard, findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Phone setup')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Lock screen · Ready')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Web filter · Limited')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('• Display over other apps')), findsOneWidget);
+      expect(
+        find.descendant(of: deviceCard, matching: find.text('This phone has not reported what it can do yet.')),
+        findsNothing,
+      );
     });
 
     /// The other side of the same branch: a current server always sends the object and puts
     /// `reportedAt: null` inside it for a phone that never reported. Testing the object alone would show
     /// an empty "Phone setup" block to every parent of a phone that has not checked in yet.
-    testWidgets('a server-sent setup with no reportedAt still reads as "has not reported"', (tester) async {
+    testWidgets('a server-sent setup with no reportedAt still reads as "has not reported" in PermissionsScreen', (tester) async {
       final me = familyMeTwoChildren();
       (me['devices'] as List)[0]['setup'] = {
         'reportedAt': null,
@@ -324,9 +333,17 @@ void main() {
       };
       final api = FakeApiClient(standardRoutes(familyMe: me));
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
-      expect(find.text('This phone has not reported what it can do yet.'), findsOneWidget);
-      expect(find.text('Phone setup'), findsNothing);
+      await pumpScreen(tester, const PermissionsScreen(), api);
+      final deviceId = (me['devices'] as List)[0]['id'] as String;
+      final deviceCard = find.byKey(ValueKey('permissionsDeviceCard-$deviceId'));
+      expect(deviceCard, findsOneWidget);
+      expect(
+        find.descendant(of: deviceCard, matching: find.text('This phone has not reported what it can do yet.')),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: deviceCard, matching: find.text('Phone setup')), findsNothing);
     });
 
     testWidgets('a stale-but-awake device keeps the server word; 0% battery chip is hidden', (tester) async {

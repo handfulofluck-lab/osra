@@ -23,6 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
+  task_role_arn            = local.staging_sms_enabled ? aws_iam_role.staging_api_task[0].arn : null
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -73,10 +74,20 @@ resource "aws_ecs_task_definition" "api" {
         # telemetry that filled memory would make revocation writes fail. Logouts answering 5xx because of a
         # counter is the trade this flag refuses. Staging carries it so #346's reviewer can measure the Flip4.
         var.environment == "staging" ? [{ name = "IDLE_BUDGET_COUNTING", value = "1" }] : [],
-        local.staging_qa_armed ? [
+        # #1371 / #1305: Approval 1 ships ON for Wednesday's staging test; production stays off until
+        # final per-document page hashes and release gates clear (Claude 7315706505).
+        var.environment == "staging" ? [{ name = "CONSENT_APPROVAL1_ENABLED", value = "true" }] : [],
+        local.staging_qa_armed || local.staging_sms_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
+        ] : [],
+        local.staging_qa_armed ? [
           { name = "OSRA_STAGING_QA_ANALYZER_ENABLED", value = "1" },
           { name = "OSRA_STAGING_QA_ANALYZER_URL", value = "http://${local.staging_qa_dns}:8000" },
+        ] : [],
+        local.staging_sms_enabled ? [
+          { name = "AWS_REGION", value = var.region },
+          { name = "SMS_PROVIDER", value = "aws" },
+          { name = "SMS_ORIGINATION_IDENTITY", value = var.staging_sms.origination_identity },
         ] : [],
         # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
         local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
@@ -133,6 +144,9 @@ resource "aws_ecs_task_definition" "api" {
           { name = "OSRA_STAGING_QA_CHILD_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:child_id::" },
           { name = "OSRA_STAGING_QA_DEVICE_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:device_id::" },
         ]) : [],
+        local.staging_sms_enabled ? [
+          { name = "OSRA_STAGING_SMS_EMAIL_MIRROR", valueFrom = var.staging_sms.email_mirror_secret_arn },
+        ] : [],
       )
 
       logConfiguration = {
@@ -321,6 +335,8 @@ resource "aws_ecs_service" "api" {
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
     aws_iam_role_policy.staging_qa_api_execution,
+    aws_iam_role_policy.staging_api_sms_and_ses,
+    aws_iam_role_policy.staging_sms_api_execution,
   ]
 
   tags = {
