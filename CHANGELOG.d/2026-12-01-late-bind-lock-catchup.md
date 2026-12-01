@@ -1,0 +1,4 @@
+### Child Android — a late accessibility bind catches up the post-PIN lock check (#1305)
+
+- `AccessibilityMonitorService.onServiceConnected()` now runs the existing `onUserPresentLockCheck()` once after service, call/media and rule-listener setup. A bind that occurs after `USER_PRESENT` therefore reuses the existing keyguard, call/alarm, allowlist and protected-screen decisions instead of waiting for another window event. BootReceiver and background-launch guards are unchanged.
+- Fail-first: `LockEnforcementPolicyTest` ran 15 tests with exactly the new late-bind case failing before the service change; the fixed suite passed 15/15 with zero skips/failures/errors. Full Full/Play gates, independent review and an approved correlated-lifecycle device rerun remain required. The actual Redmi event ordering is unobserved, so no completed device root cause or acceptance claim is made.
