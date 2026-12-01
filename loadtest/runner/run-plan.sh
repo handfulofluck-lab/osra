@@ -89,6 +89,16 @@ api_task() {
   log "FAIL $name: exit $code (log stream api/api/${arn##*/})"; return 1
 }
 
+retry3() { # run "$@" up to 3 times, 60 s apart; stop retrying near the deadline
+  local i
+  for i in 1 2 3; do
+    "$@" && return 0
+    [ "$i" -lt 3 ] && [ "$(now)" -lt $((DEADLINE_EPOCH - 600)) ] || break
+    log "RETRY $2: try $((i + 1)) of 3 in 60 s"; sleep 60
+  done
+  return 1
+}
+
 metrics() { # $1 = step label, $2 = start epoch. ALB p95 / 5xx, API and RDS CPU over the step, 1-minute points.
   local s e
   s=$(date -u -d "@$2" +%Y-%m-%dT%H:%M:%SZ); e=$(stamp)
@@ -170,8 +180,10 @@ for s in $PLAN; do
   if [ "$(now)" -ge $((DEADLINE_EPOCH - 300)) ]; then log "SKIP $label: less than 5 min to the deadline"; continue; fi
   IFS=: read -r kind a b c d <<<"$s"
   case "$kind" in
-    indexes) api_task "$label" "node -e '$INDEX_JS'" "" "Parent_familyId_idx" ;;
-    seed) api_task "$label" "node_modules/.bin/tsx scripts/loadtest-seed.ts" \
+    # One-off steps retry by themselves (3 tries), so an approved plan never stops for a transient failure and never
+    # needs a new launch (and a new approval) from the operator's machine.
+    indexes) retry3 api_task "$label" "node -e '$INDEX_JS'" "" "Parent_familyId_idx" ;;
+    seed) retry3 api_task "$label" "node_modules/.bin/tsx scripts/loadtest-seed.ts" \
       "{\"name\":\"LOADTEST_SEED_CONFIRM\",\"value\":\"synthetic-only\"},{\"name\":\"LOADTEST_FAMILIES\",\"value\":\"$a\"},{\"name\":\"LOADTEST_HISTORY_DAYS\",\"value\":\"1\"}" "[loadtest-seed] done" \
       || { log "STOP: seeding failed, the scenarios would measure an empty database"; break; } ;;
     run) k6_run "$label" "$a" "$b" "${c:-1}" "${d:-}" ;;
