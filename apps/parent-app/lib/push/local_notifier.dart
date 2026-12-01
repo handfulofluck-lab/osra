@@ -66,6 +66,9 @@ class VisibleAlert {
           l10n.alertPushBodyGeneric;
     } else if (alert.category == 'tamper' && alert.metadata['type'] == 'app_uninstalled') {
       body = formatAppUninstalledBody(alert, l10n: l10n) ?? l10n.alertPushBodyGeneric;
+    } else if (alert.category == 'tamper' &&
+        alert.metadata['type'] == 'protection_removed_for_uninstall') {
+      body = l10n.alertBodyProtectionRemovedForUninstall;
     } else {
       body = l10n.alertPushBodyGeneric;
     }

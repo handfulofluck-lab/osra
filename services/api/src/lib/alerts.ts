@@ -71,6 +71,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodySetupIncomplete: ["childName", "count"],
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
+  alertBodyProtectionRemovedForUninstall: [],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 /**

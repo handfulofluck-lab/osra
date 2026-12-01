@@ -3304,6 +3304,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppUninstalled => 'ربما أُزيل تطبيق OSRA';
 
   @override
+  String get alertTitleProtectionRemovedForUninstall => 'أُوقفت حماية OSRA';
+
+  @override
   String get alertTitleVpnDetected => 'تم اكتشاف شبكة VPN';
 
   @override
@@ -4048,6 +4051,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String alertBodyAppUninstalled(String childName, String model) {
     return 'تعذّر على OSRA الوصول إلى جهاز $model الخاص بـ $childName. ربما أُزيل التطبيق أو أُعيد ضبطه أو أُزيلت الحماية. تحقّق من الجهاز.';
   }
+
+  @override
+  String get alertBodyProtectionRemovedForUninstall =>
+      'استُخدم رمز PIN للوالدين لإيقاف حماية OSRA على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
 
   @override
   String accessRequestTitle(String child, String app) {

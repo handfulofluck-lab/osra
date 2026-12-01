@@ -145,6 +145,10 @@ String formatGeneralAlertBody(
     case 'alertBodyAppUninstalled':
       final formatted = formatAppUninstalledBody(alert, l10n: l10n);
       if (formatted != null) return formatted;
+    case 'alertBodyProtectionRemovedForUninstall':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'protection_removed_for_uninstall':
+      return l10n.alertBodyProtectionRemovedForUninstall;
   }
   return fallback();
 }

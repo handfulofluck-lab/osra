@@ -512,6 +512,39 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
     expect(persistedAlerts).toHaveLength(1);
   });
 
+  it("does not mark a device offline when its heartbeat arrived after the silence scan", async () => {
+    // Mutant: omit lastSeen from the update predicate and the recently seen device is marked offline.
+    const scannedLastSeen = new Date(NOW.getTime() - 40 * 60_000);
+    let online = true;
+    prismaMock.device.findMany.mockResolvedValue([{
+      id: "dev-heartbeat-race",
+      status: "online",
+      lastSeen: scannedLastSeen,
+      childId: "child-1",
+      model: "Redmi Note 13",
+      platform: "android",
+      child: { familyId: "fam-1", displayName: "Lina" },
+    }]);
+    prismaMock.alert.findFirst.mockResolvedValueOnce({
+      metadata: { type: "protection_removed_for_uninstall" },
+    }).mockResolvedValueOnce(null);
+    prismaMock.device.updateMany.mockImplementation(async ({ where }) => {
+      // At write time the database sees a fresh heartbeat. An update without the column check wins.
+      if (where.lastSeen && where.lastSeen.getTime() !== NOW.getTime()) return { count: 0 };
+      online = false;
+      return { count: 1 };
+    });
+    prismaMock.alert.create.mockImplementation(async ({ data }) => ({ id: "unexpected-alert", ...data }));
+    const redis = getRedis() as unknown as MockRedis;
+    redis.set.mockResolvedValue("OK");
+
+    const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" });
+
+    expect(run).toEqual({ checked: 1, alerted: [] });
+    expect(online).toBe(true);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
   it("proactively probes quiet online devices with push tokens before the 30-min silence window", async () => {
     const quietLastSeen = new Date(NOW.getTime() - 7 * 60_000);
     const probed: Array<{ deviceId: string; commandId?: string }> = [];

@@ -261,7 +261,8 @@ export async function runDeviceSilenceCheck(now: Date = new Date(), env: NodeJS.
       try {
         txResult = await prisma.$transaction(async (tx) => {
           const marked = await tx.device.updateMany({
-            where: { id: d.id, status: "online" },
+            // A heartbeat can refresh lastSeen without changing the online status.
+            where: { id: d.id, status: "online", lastSeen: d.lastSeen },
             data: { status: "offline" },
           });
           if (marked.count === 0) {

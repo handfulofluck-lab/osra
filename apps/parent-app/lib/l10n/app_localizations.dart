@@ -5186,6 +5186,12 @@ abstract class AppLocalizations {
   /// **'OSRA may have been uninstalled'**
   String get alertTitleAppUninstalled;
 
+  /// No description provided for @alertTitleProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection turned off'**
+  String get alertTitleProtectionRemovedForUninstall;
+
   /// No description provided for @alertTitleVpnDetected.
   ///
   /// In en, this message translates to:
@@ -6158,6 +6164,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OSRA can no longer reach {childName}\'s {model}. The app may have been uninstalled or reset, or its protection removed. Check the device.'**
   String alertBodyAppUninstalled(String childName, String model);
+
+  /// No description provided for @alertBodyProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyProtectionRemovedForUninstall;
 
   /// No description provided for @accessRequestTitle.
   ///

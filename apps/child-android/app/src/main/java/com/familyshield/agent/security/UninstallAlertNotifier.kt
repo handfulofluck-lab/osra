@@ -38,9 +38,14 @@ object UninstallAlertNotifier {
         deviceId = deviceId,
         severity = "critical",
         category = "tamper",
-        title = "OSRA protection removed for uninstall",
-        body = "Device-admin protection was removed on this device via the parent PIN flow. OSRA can now be uninstalled.",
-        metadata = mapOf("type" to TYPE_PROTECTION_REMOVED_FOR_UNINSTALL),
+        title = "OSRA protection turned off",
+        body = "The parent PIN was used to turn off OSRA's protection on your child's device, " +
+            "so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
+        metadata = mapOf(
+            "type" to TYPE_PROTECTION_REMOVED_FOR_UNINSTALL,
+            "titleKey" to "alertTitleProtectionRemovedForUninstall",
+            "bodyKey" to "alertBodyProtectionRemovedForUninstall",
+        ),
         dedupeKey = dedupeKey(deviceId, eventAtMs),
     )
 

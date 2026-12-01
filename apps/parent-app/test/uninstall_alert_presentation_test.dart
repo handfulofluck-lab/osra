@@ -95,4 +95,39 @@ void main() {
     expect(arVisible.body, isNot(contains('OSRA can no longer reach')));
     expect(arVisible.body, contains('Redmi Note 13'));
   });
+
+  test('protection removal uses the approved title and body in each locale', () {
+    // Mutant: omitting the precursor type mapping makes the title generic or leaks the English body.
+    final alert = Alert(
+      id: 'precursor-1',
+      childId: 'child-1',
+      deviceId: 'dev-1',
+      category: 'tamper',
+      severity: 'critical',
+      title: 'English title fallback',
+      body: 'English body fallback',
+      metadata: {
+        'type': 'protection_removed_for_uninstall',
+        'titleKey': 'alertTitleProtectionRemovedForUninstall',
+        'bodyKey': 'alertBodyProtectionRemovedForUninstall',
+      },
+      createdAt: DateTime.utc(2026, 12, 1),
+      acknowledged: false,
+    );
+    const enTitle = 'OSRA protection turned off';
+    const enBody = "The parent PIN was used to turn off OSRA's protection on your child's device, "
+        "so the app can now be uninstalled. If you or another parent didn't do this, check the device.";
+    const arTitle = 'أُوقفت حماية OSRA';
+    const arBody = 'استُخدم رمز PIN للوالدين لإيقاف حماية OSRA على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. '
+        'إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
+
+    expect(formatGeneralAlertBody(alert, l10n: en, localeName: 'en'), enBody);
+    expect(formatGeneralAlertBody(alert, l10n: ar, localeName: 'ar'), arBody);
+    final enVisible = VisibleAlert.from(alert, l10n: en, isEnglish: true);
+    final arVisible = VisibleAlert.from(alert, l10n: ar, isEnglish: false);
+    expect(enVisible.title, enTitle);
+    expect(enVisible.body, enBody);
+    expect(arVisible.title, arTitle);
+    expect(arVisible.body, arBody);
+  });
 }

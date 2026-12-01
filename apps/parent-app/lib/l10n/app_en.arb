@@ -1781,6 +1781,7 @@
   },
   "alertTitleDataCleared": "OSRA's data was cleared on a phone",
   "alertTitleAppUninstalled": "OSRA may have been uninstalled",
+  "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
   "alertTitleUnknownContact": "Unknown contact",
@@ -2321,6 +2322,7 @@
     }
   },
   "alertBodyAppUninstalled": "OSRA can no longer reach {childName}'s {model}. The app may have been uninstalled or reset, or its protection removed. Check the device.",
+  "alertBodyProtectionRemovedForUninstall": "The parent PIN was used to turn off OSRA's protection on your child's device, so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
   "@alertBodyAppUninstalled": {
     "placeholders": {
       "childName": {
