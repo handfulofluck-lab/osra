@@ -113,7 +113,11 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           consentTextVersion: (copy.approval1?.textVersion.isNotEmpty ?? false)
               ? copy.approval1!.textVersion
               : copy.textVersion,
-          consentLocale: Localizations.localeOf(context).languageCode,
+          // Approval 1 records the locale of the copy that was actually served, not the phone's UI
+          // locale, so the ledger cannot claim a wording the parent never saw (Codex on #1390).
+          consentLocale: (copy.approval1?.locale.isNotEmpty ?? false)
+              ? copy.approval1!.locale
+              : Localizations.localeOf(context).languageCode,
         );
     if (!mounted) return;
     final error = ref.read(authProvider).error;
@@ -183,6 +187,27 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           data: (data) {
             final approval1 = data.approval1;
             final purpose = data.termsPrivacy;
+            // A block that is present but incomplete is an error, not the legacy row: accepting it would
+            // record a version the app could not show (Codex on #1390).
+            if (data.approval1Invalid) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpace.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.onboardingNoNetwork, textAlign: TextAlign.center),
+                      const SizedBox(height: AppSpace.md),
+                      TextButton(
+                        key: const ValueKey('approval1Retry'),
+                        onPressed: () => ref.invalidate(consentCopyProvider(locale)),
+                        child: Text(l10n.retry),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             // #1371: with an approved Approval 1 pack the screen renders that instead - and only when
             // the server serves the whole block. A copy with neither is not something a parent can
             // accept.
@@ -354,7 +379,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                       spacing: AppSpace.md,
                       children: [
                         for (final entry in approval1.documents.entries)
-                          if (approval1.labelFor(entry.value.href) case final label?)
+                          if (approval1.labelFor(entry.key) case final label?)
                             TextButton(
                               key: ValueKey('approval1Link-${entry.key}'),
                               style: consentLinkStyle(context),

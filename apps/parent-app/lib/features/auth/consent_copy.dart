@@ -73,15 +73,25 @@ class ConsentPurpose {
       );
 }
 
-/// One document the Approval 1 screen links to: `{href, version, sha256}` (#1371, Codex's contract).
+/// One document the Approval 1 screen links to: `{label, href, version, sha256}` (#1371).
+///
+/// [label] is the server's own label for the document. It is the primary source; the notice markdown is
+/// only a fallback, because the approved notice may carry no markdown at all (Codex on #1390).
 class Approval1Document {
-  const Approval1Document({required this.href, required this.version, required this.sha256});
+  const Approval1Document({
+    required this.label,
+    required this.href,
+    required this.version,
+    required this.sha256,
+  });
 
+  final String label;
   final String href;
   final String version;
   final String sha256;
 
   factory Approval1Document.fromJson(Map<String, dynamic> json) => Approval1Document(
+        label: '${json['label'] ?? ''}',
         href: '${json['href'] ?? ''}',
         version: '${json['version'] ?? ''}',
         sha256: '${json['sha256'] ?? ''}',
@@ -89,8 +99,10 @@ class Approval1Document {
 }
 
 /// The approved Approval 1 pack, served top-level as `approval1` (#1371). The app renders these strings
-/// verbatim and carries none of them: when the block is absent the legacy consent row is used, so a
-/// server that has not enabled Approval 1 never sees a half-rendered screen.
+/// verbatim and carries none of them.
+///
+/// Absent block → the legacy consent row. Present but incomplete → [ConsentCopy.approval1Invalid], which
+/// the screen renders as an error; it must never fall back to the legacy submit path (Codex on #1390).
 class Approval1Copy {
   const Approval1Copy({
     required this.textVersion,
@@ -104,6 +116,9 @@ class Approval1Copy {
     this.billingAddendum,
   });
 
+  /// The documents the acceptance legally depends on. A pack missing one of them is not renderable.
+  static const requiredDocumentKeys = ['terms', 'privacy', 'coreDataFlow'];
+
   final String textVersion;
   final String locale;
   final String textHash;
@@ -114,12 +129,9 @@ class Approval1Copy {
   final Map<String, Approval1Document> documents;
   final String? billingAddendum;
 
-  static Approval1Copy? fromRoot(Map<String, dynamic> json) {
-    final raw = json['approval1'];
-    if (raw is! Map) return null;
-    final map = Map<String, dynamic>.from(raw);
+  factory Approval1Copy.fromJson(Map<String, dynamic> json) {
     final documents = <String, Approval1Document>{};
-    final rawDocuments = map['documents'];
+    final rawDocuments = json['documents'];
     if (rawDocuments is Map) {
       for (final entry in rawDocuments.entries) {
         final value = entry.value;
@@ -130,19 +142,32 @@ class Approval1Copy {
         }
       }
     }
-    final addendum = map['billingAddendum'];
+    final addendum = json['billingAddendum'];
     return Approval1Copy(
-      textVersion: '${map['textVersion'] ?? ''}',
-      locale: '${map['locale'] ?? ''}',
-      textHash: '${map['textHash'] ?? ''}',
-      title: '${map['title'] ?? ''}',
-      notice: '${map['notice'] ?? ''}',
-      checkboxLabel: '${map['checkboxLabel'] ?? ''}',
-      acceptLabel: '${map['acceptLabel'] ?? ''}',
+      textVersion: '${json['textVersion'] ?? ''}',
+      locale: '${json['locale'] ?? ''}',
+      textHash: '${json['textHash'] ?? ''}',
+      title: '${json['title'] ?? ''}',
+      notice: '${json['notice'] ?? ''}',
+      checkboxLabel: '${json['checkboxLabel'] ?? ''}',
+      acceptLabel: '${json['acceptLabel'] ?? ''}',
       documents: documents,
       billingAddendum: addendum is String && addendum.trim().isNotEmpty ? addendum : null,
     );
   }
+
+  /// Every string and required document the acceptance depends on is present.
+  bool get isComplete =>
+      textVersion.trim().isNotEmpty &&
+      locale.trim().isNotEmpty &&
+      title.trim().isNotEmpty &&
+      notice.trim().isNotEmpty &&
+      checkboxLabel.trim().isNotEmpty &&
+      acceptLabel.trim().isNotEmpty &&
+      requiredDocumentKeys.every((key) {
+        final document = documents[key];
+        return document != null && document.href.trim().isNotEmpty;
+      });
 
   /// The notice without markdown syntax, for the body paragraph; the words stay the server's.
   String get plainNotice => notice.replaceAllMapped(
@@ -150,19 +175,28 @@ class Approval1Copy {
         (match) => match.group(1) ?? '',
       );
 
-  /// The label the notice itself puts on [href], or null when it names none. A document without a label
-  /// renders no button rather than an invented word (K31 on #1371).
-  String? labelFor(String href) {
-    if (href.isEmpty) return null;
+  /// The label for a document key: the document's own `label` first, then the notice markdown's label for
+  /// the same href. Null when the server sends neither — the screen renders no button rather than a word
+  /// nobody approved.
+  String? labelFor(String key) {
+    final document = documents[key];
+    if (document == null) return null;
+    if (document.label.trim().isNotEmpty) return document.label;
+    if (document.href.isEmpty) return null;
     for (final match in RegExp(r'\[([^\]]+)\]\(([^)]+)\)').allMatches(notice)) {
-      if (match.group(2) == href) return match.group(1);
+      if (match.group(2) == document.href) return match.group(1);
     }
     return null;
   }
 }
 
 class ConsentCopy {
-  const ConsentCopy({required this.textVersion, required this.purposes, this.approval1});
+  const ConsentCopy({
+    required this.textVersion,
+    required this.purposes,
+    this.approval1,
+    this.approval1Invalid = false,
+  });
 
   final String textVersion;
   final List<ConsentPurpose> purposes;
@@ -170,16 +204,27 @@ class ConsentCopy {
   /// Present only when the server has enabled Approval 1 for the requested locale.
   final Approval1Copy? approval1;
 
+  /// The server sent an `approval1` block that cannot be rendered safely (missing string or required
+  /// document). The screen shows a retry/error state; the legacy submit path is not used for this.
+  final bool approval1Invalid;
+
   ConsentPurpose? get termsPrivacy => purposes.where((p) => p.key == 'terms_privacy').firstOrNull;
 
-  factory ConsentCopy.fromJson(Map<String, dynamic> json) => ConsentCopy(
-        textVersion: '${json['textVersion'] ?? ''}',
-        approval1: Approval1Copy.fromRoot(json),
-        purposes: [
-          for (final purpose in (json['purposes'] as List? ?? const []))
-            if (purpose is Map) ConsentPurpose.fromJson(Map<String, dynamic>.from(purpose)),
-        ],
-      );
+  factory ConsentCopy.fromJson(Map<String, dynamic> json) {
+    final raw = json['approval1'];
+    final approval1 = raw is Map
+        ? Approval1Copy.fromJson(Map<String, dynamic>.from(raw))
+        : null;
+    return ConsentCopy(
+      textVersion: '${json['textVersion'] ?? ''}',
+      approval1: approval1,
+      approval1Invalid: approval1 != null && !approval1.isComplete,
+      purposes: [
+        for (final purpose in (json['purposes'] as List? ?? const []))
+          if (purpose is Map) ConsentPurpose.fromJson(Map<String, dynamic>.from(purpose)),
+      ],
+    );
+  }
 }
 
 /// `GET /v1/consent-copy?locale=` (ADR-0043 D3). The app renders what it reads; it carries no legal text

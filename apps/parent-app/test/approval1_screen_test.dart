@@ -12,8 +12,9 @@ import 'fake_api_client.dart';
 import 'test_app.dart';
 
 /// #1371 Approval 1 (Schedule 3.3): the screen renders the server's approved pack verbatim and carries
-/// no legal copy of its own. These rows pin the block, the gating, the link labels and the version the
-/// register call sends, using synthetic fixtures only (the server has not enabled the real copy yet).
+/// no legal copy of its own. These rows pin the block, the gating, the document labels the server sends,
+/// the locale that is recorded, and the error state for an incomplete pack — with synthetic fixtures only
+/// (the server has not enabled the real copy yet).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -22,9 +23,14 @@ void main() {
     SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
   });
 
+  /// Plain notice, no markdown: every link label comes from `documents.*.label`, which is the contract
+  /// Codex fixed on #1390.
   Map<String, dynamic> approval1Copy({
     String? billingAddendum,
     bool withBillingDocument = false,
+    bool omitCoreDataFlow = false,
+    String textVersion = 'approval1-v1',
+    String approval1Locale = 'en',
   }) =>
       {
         'textVersion': 'approval1-v1',
@@ -41,30 +47,33 @@ void main() {
           },
         ],
         'approval1': {
-          'textVersion': 'approval1-v1',
-          'locale': 'en',
+          'textVersion': textVersion,
+          'locale': approval1Locale,
           'textHash': 'sha256-approval1-en',
           'title': 'Before you create your account',
-          'notice':
-              'Read the [Terms](https://osratech.com/terms), the [Privacy Policy](https://osratech.com/privacy) and the [data flow](https://osratech.com/data-flow).',
+          'notice': 'Plain approved notice with no markdown at all.',
           'checkboxLabel': 'I accept the Approval 1 notice.',
           'acceptLabel': 'Accept and continue',
           'documents': {
             'terms': {
+              'label': 'Terms of Use',
               'href': 'https://osratech.com/terms',
               'version': 'terms-v2',
               'sha256': 'sha256-terms',
             },
             'privacy': {
+              'label': 'Privacy Policy',
               'href': 'https://osratech.com/privacy',
               'version': 'privacy-v2',
               'sha256': 'sha256-privacy',
             },
-            'coreDataFlow': {
-              'href': 'https://osratech.com/data-flow',
-              'version': 'flow-v1',
-              'sha256': 'sha256-flow',
-            },
+            if (!omitCoreDataFlow)
+              'coreDataFlow': {
+                'label': 'Data flow',
+                'href': 'https://osratech.com/data-flow',
+                'version': 'flow-v1',
+                'sha256': 'sha256-flow',
+              },
             if (withBillingDocument)
               'billing': {
                 'href': 'https://osratech.com/billing',
@@ -120,36 +129,45 @@ void main() {
   FilledButton button(WidgetTester tester) =>
       tester.widget<FilledButton>(find.byKey(const ValueKey('createAccountButton')));
 
-  testWidgets('Approval 1 renders the server title, notice and checkbox, and gates the accept action',
+  testWidgets('Approval 1 renders the plain notice verbatim, its document labels, and gates the action',
       (tester) async {
     await pumpSignUp(tester, await api(approval1Copy()));
 
     expect(find.byKey(const ValueKey('approval1Title')), findsOneWidget);
     expect(find.text('Before you create your account'), findsOneWidget);
-    expect(find.byKey(const ValueKey('approval1Notice')), findsOneWidget);
-    expect(find.textContaining('Read the Terms'), findsOneWidget);
-    expect(find.byKey(const ValueKey('approval1CheckboxLabel')), findsOneWidget);
-    // The server's accept label replaces "Create account" in this flow.
-    expect(find.descendant(
-      of: find.byKey(const ValueKey('createAccountButton')),
-      matching: find.text('Accept and continue'),
-    ), findsOneWidget);
-    // Legacy wording must not leak through when Approval 1 is served.
-    expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
+    // Verbatim: the notice has no markdown, so the paragraph is exactly what the server sent.
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('approval1Notice'))).data,
+      'Plain approved notice with no markdown at all.',
+    );
+    expect(find.text('I accept the Approval 1 notice.'), findsOneWidget);
 
-    // Claude's order: the box sits above the document links, so the acceptance is read first.
+    // All three required links render even though the notice carries no markdown.
+    expect(find.byKey(const ValueKey('approval1Link-terms')), findsOneWidget);
+    expect(find.byKey(const ValueKey('approval1Link-privacy')), findsOneWidget);
+    expect(find.byKey(const ValueKey('approval1Link-coreDataFlow')), findsOneWidget);
+    expect(find.text('Terms of Use'), findsOneWidget);
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    expect(find.text('Data flow'), findsOneWidget);
+
+    // The box sits above the links, and the action is inactive until it is ticked.
     expect(
       tester.getTopLeft(find.byKey(const ValueKey('approval1CheckboxLabel'))).dy,
       lessThan(tester.getTopLeft(find.byKey(const ValueKey('approval1Link-terms'))).dy),
     );
-    // Inactive until the box is ticked (Claude's shape), then active.
+    expect(find.descendant(
+      of: find.byKey(const ValueKey('createAccountButton')),
+      matching: find.text('Accept and continue'),
+    ), findsOneWidget);
+    expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
     expect(button(tester).onPressed, isNull);
+
     await tester.tap(find.byKey(const ValueKey('approval1CheckboxLabel')));
     await tester.pumpAndSettle();
     expect(button(tester).onPressed, isNotNull);
   });
 
-  testWidgets('only documents the notice names get a link, and the billing addendum renders when served',
+  testWidgets('a document with no label gets no button, and the billing addendum renders when served',
       (tester) async {
     await pumpSignUp(
       tester,
@@ -159,10 +177,7 @@ void main() {
       )),
     );
 
-    expect(find.byKey(const ValueKey('approval1Link-terms')), findsOneWidget);
-    expect(find.byKey(const ValueKey('approval1Link-privacy')), findsOneWidget);
-    expect(find.byKey(const ValueKey('approval1Link-coreDataFlow')), findsOneWidget);
-    // The notice puts no label on the billing href, so no button is invented for it.
+    // The billing document carries no label and the notice carries no markdown, so no word is invented.
     expect(find.byKey(const ValueKey('approval1Link-billing')), findsNothing);
     expect(find.byKey(const ValueKey('approval1BillingAddendum')), findsOneWidget);
     expect(find.text('Billing terms apply where a price is shown.'), findsOneWidget);
@@ -177,14 +192,14 @@ void main() {
       of: find.byKey(const ValueKey('createAccountButton')),
       matching: find.text('Create account'),
     ), findsOneWidget);
-    // Legacy rule: the button is not disabled; the box's error is the answer.
     expect(button(tester).onPressed, isNotNull);
   });
 
-  testWidgets('register sends the Approval 1 textVersion it displayed', (tester) async {
+  testWidgets('register sends the Approval 1 textVersion and its own locale, not the UI locale',
+      (tester) async {
     Map<String, dynamic>? sent;
     final client = await api(
-      approval1Copy(),
+      approval1Copy(textVersion: 'approval1-ar-v1', approval1Locale: 'ar'),
       register: (req) {
         sent = Map<String, dynamic>.from(req.body as Map);
         return {'token': 'jwt-token'};
@@ -204,7 +219,26 @@ void main() {
     expect(sent, isNotNull);
     final consents = sent!['consents'] as Map;
     expect(consents['termsPrivacy'], isTrue);
-    expect(consents['textVersion'], 'approval1-v1');
-    expect(consents['locale'], 'en');
+    expect(consents['textVersion'], 'approval1-ar-v1');
+    // The UI is English in this test; the pack says Arabic, and the pack is what was shown.
+    expect(consents['locale'], 'ar');
+  });
+
+  testWidgets('an approval1 block missing a required document is an error, not the legacy row',
+      (tester) async {
+    await pumpSignUp(tester, await api(approval1Copy(omitCoreDataFlow: true)));
+
+    expect(find.byKey(const ValueKey('approval1Retry')), findsOneWidget);
+    expect(find.byKey(const ValueKey('approval1Title')), findsNothing);
+    expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
+    expect(find.byKey(const ValueKey('createAccountButton')), findsNothing);
+  });
+
+  testWidgets('an approval1 block with a blank textVersion is an error too', (tester) async {
+    await pumpSignUp(tester, await api(approval1Copy(textVersion: '')));
+
+    expect(find.byKey(const ValueKey('approval1Retry')), findsOneWidget);
+    expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
+    expect(find.byKey(const ValueKey('createAccountButton')), findsNothing);
   });
 }
