@@ -1,5 +1,7 @@
 import 'package:familyshield_parent/app.dart' show appRoutes;
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/children/child_apps_list.dart';
+import 'package:familyshield_parent/features/settings/about_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
@@ -54,7 +56,25 @@ void main() {
 
     expect(find.text('About this app'), findsWidgets);
     expect(find.byKey(const ValueKey('aboutVersion')), findsOneWidget);
-    expect(find.text('0.1.0 (1500)'), findsOneWidget);
+    expect(find.text(ltrIsolate('0.1.0 (1500)')), findsOneWidget);
+  });
+
+  testWidgets('About keeps the version and build left-to-right in Arabic', (tester) async {
+    PackageInfo.setMockInitialValues(
+      appName: 'OSRA',
+      packageName: 'com.osratech.parent',
+      version: '0.1.0',
+      buildNumber: '1500',
+      buildSignature: '',
+    );
+    await tester.pumpWidget(localizedTestApp(
+      const AboutScreen(),
+      locale: const Locale('ar'),
+    ));
+    await tester.pumpAndSettle();
+
+    final version = tester.widget<Text>(find.byKey(const ValueKey('aboutVersion')));
+    expect(version.data, ltrIsolate('0.1.0 (1500)'));
   });
 
   testWidgets('the empty app-insight sheet clears Android bottom insets',

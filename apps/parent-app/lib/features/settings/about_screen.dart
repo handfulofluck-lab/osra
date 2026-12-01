@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 
@@ -34,7 +35,7 @@ class _AboutScreenState extends State<AboutScreen> {
                     subtitle: Text(
                       info == null
                           ? '—'
-                          : '${info.version} (${info.buildNumber})',
+                          : ltrIsolate('${info.version} (${info.buildNumber})'),
                       key: const ValueKey('aboutVersion'),
                     ),
                   ),
