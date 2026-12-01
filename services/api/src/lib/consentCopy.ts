@@ -34,6 +34,15 @@ export const APPROVAL1_TEXT_VERSION = "FINAL-2026-11-29";
  */
 export const FINAL_PACK_SHA256 = "3e73a685c332b5ebddea9fcd5417effaa55793aec70a0a125e08abc8027ac762";
 
+/**
+ * Explicitly marked synthetic fixture proof value while individual published per-document pins from
+ * #1330 remain unapproved (Claude 7319886788, Codex 7319601428, Ahmed 7319834358). The `fixture-`
+ * prefix guarantees no staging record can be misread as a real per-document hash, and
+ * `scripts/check-production-taskdef.mjs` forbids `CONSENT_APPROVAL1_ENABLED` in production until
+ * real per-document pins replace this constant.
+ */
+export const APPROVAL1_FIXTURE_DOC_SHA256 = `fixture-${FINAL_PACK_SHA256}`;
+
 type CopyLocale = "en" | "ar";
 
 interface CopyEntry {
@@ -141,19 +150,19 @@ const APPROVAL1_BUNDLES: Record<CopyLocale, Approval1LocaleBundle> = {
         label: "Terms of Use",
         href: "https://osratech.com/terms",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: FINAL_PACK_SHA256,
+        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
       },
       privacy: {
         label: "Privacy Policy",
         href: "https://osratech.com/privacy",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: FINAL_PACK_SHA256,
+        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
       },
       coreDataFlow: {
         label: "Core data-flow notice",
         href: "https://osratech.com/privacy#data-flow",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: FINAL_PACK_SHA256,
+        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
       },
     },
   },
@@ -167,19 +176,19 @@ const APPROVAL1_BUNDLES: Record<CopyLocale, Approval1LocaleBundle> = {
         label: "شروط الاستخدام",
         href: "https://osratech.com/terms",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: FINAL_PACK_SHA256,
+        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
       },
       privacy: {
         label: "سياسة الخصوصية",
         href: "https://osratech.com/privacy",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: FINAL_PACK_SHA256,
+        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
       },
       coreDataFlow: {
         label: "إشعار تدفّق البيانات الأساسية",
         href: "https://osratech.com/privacy#data-flow",
         version: APPROVAL1_TEXT_VERSION,
-        sha256: FINAL_PACK_SHA256,
+        sha256: APPROVAL1_FIXTURE_DOC_SHA256,
       },
     },
   },

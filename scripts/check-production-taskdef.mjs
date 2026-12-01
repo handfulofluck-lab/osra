@@ -113,6 +113,9 @@ const FORBIDDEN = {
   // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
+  // #1371 / #1391 (Claude 7319886788, Ahmed 7319059960): Approval 1 currently serves synthetic `fixture-`
+  // per-document hashes until real published per-document pins land from #1330. Forbidden in production until then.
+  CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until per-document pins land from #1330 (#1391); forbidden in production',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
@@ -170,8 +173,6 @@ const OPTIONAL = {
   SMS_2FA_GLOBAL_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10000 ? null : 'global daily SMS 2FA cap: a whole number 1 to 10000 (#1305 item 13)'),
   SMS_2FA_SPIKE_THRESHOLD: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 1000 ? null : 'SMS 2FA spike threshold: a whole number 5 to 1000 (#1305 item 13)'),
   SMS_2FA_ACCOUNT_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 30 ? null : 'account-wide SMS 2FA attempt budget: a whole number 5 to 30 (#1305 item 13)'),
-  // #1371 (WP1 / M1): enables the FINAL-2026-11-29 Approval 1 Screen A contract on /v1/consent-copy and /v1/me/consents.
-  CONSENT_APPROVAL1_ENABLED: (v) => (['true', 'false'].includes(v) ? null : 'must be "true" or "false" (#1371)'),
 };
 
 const KNOWN = new Set([
@@ -506,7 +507,7 @@ function selftest() {
     ['SMS 2FA global daily cap out of range', (t) => setEnv(t, 'SMS_2FA_GLOBAL_DAILY_CAP', '0'), 'SMS_2FA_GLOBAL_DAILY_CAP: global daily SMS 2FA cap'],
     ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
     ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
-    ['Approval 1 switch not boolean string', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', '1'), 'CONSENT_APPROVAL1_ENABLED: must be "true" or "false"'],
+    ['Approval 1 switch forbidden in production (even when true)', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', 'true'), 'CONSENT_APPROVAL1_ENABLED: not allowed'],
   ];
 
   let failed = 0;

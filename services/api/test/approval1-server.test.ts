@@ -29,6 +29,7 @@ vi.mock("ioredis", async () => {
  */
 const APPROVAL1_VERSION = "FINAL-2026-11-29";
 const FINAL_PACK_SHA256 = "3e73a685c332b5ebddea9fcd5417effaa55793aec70a0a125e08abc8027ac762";
+const FIXTURE_DOC_SHA256 = `fixture-${FINAL_PACK_SHA256}`;
 
 const VERBATIM_TITLE_EN = "Required Service and Safety Processing Acceptance";
 const VERBATIM_NOTICE_EN =
@@ -130,19 +131,19 @@ describe("M1 / #1371 Approval 1 server contract", () => {
           label: "Terms of Use",
           href: "https://osratech.com/terms",
           version: APPROVAL1_VERSION,
-          sha256: FINAL_PACK_SHA256,
+          sha256: FIXTURE_DOC_SHA256,
         },
         privacy: {
           label: "Privacy Policy",
           href: "https://osratech.com/privacy",
           version: APPROVAL1_VERSION,
-          sha256: FINAL_PACK_SHA256,
+          sha256: FIXTURE_DOC_SHA256,
         },
         coreDataFlow: {
           label: "Core data-flow notice",
           href: "https://osratech.com/privacy#data-flow",
           version: APPROVAL1_VERSION,
-          sha256: FINAL_PACK_SHA256,
+          sha256: FIXTURE_DOC_SHA256,
         },
       },
     });
@@ -173,19 +174,19 @@ describe("M1 / #1371 Approval 1 server contract", () => {
           label: "شروط الاستخدام",
           href: "https://osratech.com/terms",
           version: APPROVAL1_VERSION,
-          sha256: FINAL_PACK_SHA256,
+          sha256: FIXTURE_DOC_SHA256,
         },
         privacy: {
           label: "سياسة الخصوصية",
           href: "https://osratech.com/privacy",
           version: APPROVAL1_VERSION,
-          sha256: FINAL_PACK_SHA256,
+          sha256: FIXTURE_DOC_SHA256,
         },
         coreDataFlow: {
           label: "إشعار تدفّق البيانات الأساسية",
           href: "https://osratech.com/privacy#data-flow",
           version: APPROVAL1_VERSION,
-          sha256: FINAL_PACK_SHA256,
+          sha256: FIXTURE_DOC_SHA256,
         },
       },
     });
@@ -396,5 +397,30 @@ describe("M1 / #1371 Approval 1 server contract", () => {
     expect(withdrawTerms.statusCode).toBe(400);
     expect(withdrawTerms.json().error).toBe("terms_withdrawal_is_account_deletion");
     expect(prismaMock.parentConsentEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("marks every per-document proof hash with the synthetic fixture- prefix while #1330 pins are unapproved (Claude 7319886788)", async () => {
+    // Mutant: drop the `fixture-` prefix from any of `documents.{terms,privacy,coreDataFlow}.sha256`
+    // in EN or AR so a pack digest masquerades as a real per-document pin -> assertions below fail.
+    vi.stubEnv("CONSENT_APPROVAL1_ENABLED", "true");
+    for (const locale of ["en", "ar"] as const) {
+      const copy = consentCopyFor(locale);
+      expect(copy.approval1).toBeDefined();
+      for (const [docKey, doc] of Object.entries(copy.approval1!.documents)) {
+        expect(doc.sha256, `${locale}.documents.${docKey}.sha256 must carry fixture- prefix`).toMatch(/^fixture-[0-9a-f]{64}$/);
+      }
+    }
+
+    const reg = await authApp.inject({
+      method: "POST",
+      url: "/v1/auth/register",
+      payload: registerBody(),
+    });
+    expect(reg.statusCode).toBe(202);
+    const [row] = writtenRows();
+    const recorded = row.documentHashes as Record<string, { sha256: string }>;
+    for (const key of ["terms", "privacy", "coreDataFlow"]) {
+      expect(recorded[key].sha256).toMatch(/^fixture-[0-9a-f]{64}$/);
+    }
   });
 });
