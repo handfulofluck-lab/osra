@@ -241,4 +241,31 @@ void main() {
     expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
     expect(find.byKey(const ValueKey('createAccountButton')), findsNothing);
   });
+
+  testWidgets('a present non-object approval1 is invalid, not an absent key', (tester) async {
+    final broken = Map<String, dynamic>.from(legacyCopy());
+    broken['approval1'] = 'not-a-map';
+    await pumpSignUp(tester, await api(broken));
+
+    expect(find.byKey(const ValueKey('approval1Retry')), findsOneWidget);
+    // The legacy row must not appear: a broken pack is not permission to use the old flow.
+    expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
+    expect(find.byKey(const ValueKey('createAccountButton')), findsNothing);
+  });
+
+  testWidgets('a required document missing its sha256 is incomplete', (tester) async {
+    final broken = Map<String, dynamic>.from(approval1Copy());
+    final block = Map<String, dynamic>.from(broken['approval1'] as Map);
+    final documents = Map<String, dynamic>.from(block['documents'] as Map);
+    final terms = Map<String, dynamic>.from(documents['terms'] as Map)..remove('sha256');
+    documents['terms'] = terms;
+    block['documents'] = documents;
+    broken['approval1'] = block;
+
+    await pumpSignUp(tester, await api(broken));
+
+    expect(find.byKey(const ValueKey('approval1Retry')), findsOneWidget);
+    expect(find.byKey(const ValueKey('consentTermsText')), findsNothing);
+    expect(find.byKey(const ValueKey('createAccountButton')), findsNothing);
+  });
 }

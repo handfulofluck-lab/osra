@@ -156,17 +156,24 @@ class Approval1Copy {
     );
   }
 
-  /// Every string and required document the acceptance depends on is present.
+  /// Every string, the text hash and every field of each required document are present. A pack missing
+  /// any of them cannot be accepted: the app would otherwise record a version it cannot evidence
+  /// (Codex on #1390).
   bool get isComplete =>
       textVersion.trim().isNotEmpty &&
       locale.trim().isNotEmpty &&
+      textHash.trim().isNotEmpty &&
       title.trim().isNotEmpty &&
       notice.trim().isNotEmpty &&
       checkboxLabel.trim().isNotEmpty &&
       acceptLabel.trim().isNotEmpty &&
       requiredDocumentKeys.every((key) {
         final document = documents[key];
-        return document != null && document.href.trim().isNotEmpty;
+        return document != null &&
+            document.label.trim().isNotEmpty &&
+            document.href.trim().isNotEmpty &&
+            document.version.trim().isNotEmpty &&
+            document.sha256.trim().isNotEmpty;
       });
 
   /// The notice without markdown syntax, for the body paragraph; the words stay the server's.
@@ -211,6 +218,9 @@ class ConsentCopy {
   ConsentPurpose? get termsPrivacy => purposes.where((p) => p.key == 'terms_privacy').firstOrNull;
 
   factory ConsentCopy.fromJson(Map<String, dynamic> json) {
+    // Present means the key is there. A present non-object (a string, a list, null) is a broken pack,
+    // not an absent one: only a missing key selects the legacy flow (Codex on #1390).
+    final present = json.containsKey('approval1');
     final raw = json['approval1'];
     final approval1 = raw is Map
         ? Approval1Copy.fromJson(Map<String, dynamic>.from(raw))
@@ -218,7 +228,7 @@ class ConsentCopy {
     return ConsentCopy(
       textVersion: '${json['textVersion'] ?? ''}',
       approval1: approval1,
-      approval1Invalid: approval1 != null && !approval1.isComplete,
+      approval1Invalid: present && (approval1 == null || !approval1.isComplete),
       purposes: [
         for (final purpose in (json['purposes'] as List? ?? const []))
           if (purpose is Map) ConsentPurpose.fromJson(Map<String, dynamic>.from(purpose)),
