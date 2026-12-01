@@ -90,4 +90,39 @@ class LocationCadencePolicyTest {
             ),
         )
     }
+
+    // Hydrogen #1361: a wall clock that moves backwards must not stall the fallback for days.
+    @Test
+    fun `a fix timestamped in the future waits at most one window`() {
+        assertEquals(
+            LocationCadencePolicy.FOUR_HOURS_MS,
+            LocationCadencePolicy.delayUntilDue(lastFixAtMs = now + 5 * 60_000L, nowMs = now),
+        )
+    }
+
+    // Hydrogen #1361: paused consent, an unpaired device and a given-up run must cool down a full window
+    // instead of re-arming at zero and spinning. Mutant: returning delayUntilDue on the cooldown path fails.
+    @Test
+    fun `a cooldown ignores the fix schedule and waits a full window`() {
+        assertEquals(
+            LocationCadencePolicy.FOUR_HOURS_MS,
+            LocationCadencePolicy.rearmDelayMs(lastFixAtMs = null, nowMs = now, coolDown = true),
+        )
+        assertEquals(
+            LocationCadencePolicy.FOUR_HOURS_MS,
+            LocationCadencePolicy.rearmDelayMs(lastFixAtMs = now - LocationCadencePolicy.FOUR_HOURS_MS, nowMs = now, coolDown = true),
+        )
+    }
+
+    @Test
+    fun `a normal re-arm follows the fix schedule`() {
+        assertEquals(
+            60_000L,
+            LocationCadencePolicy.rearmDelayMs(
+                lastFixAtMs = now - LocationCadencePolicy.FOUR_HOURS_MS + 60_000L,
+                nowMs = now,
+                coolDown = false,
+            ),
+        )
+    }
 }

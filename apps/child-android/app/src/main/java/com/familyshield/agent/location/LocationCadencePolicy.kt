@@ -23,10 +23,20 @@ object LocationCadencePolicy {
      * moment the work was enqueued (Codex, #1361). A fixed four-hour period that ticks at 3h59m skips the
      * upload and would otherwise not try again until 8h; scheduling from the fix makes that tick land one
      * minute later instead. Never negative: a fix already past the boundary means "run as soon as allowed".
+     * Clamped at four hours in both directions: a wall clock that jumps backwards must not stall the
+     * fallback for days (Hydrogen, #1361).
      */
     fun delayUntilDue(lastFixAtMs: Long?, nowMs: Long): Long {
         if (lastFixAtMs == null) return 0L
         val remaining = lastFixAtMs + FOUR_HOURS_MS - nowMs
-        return if (remaining > 0L) remaining else 0L
+        return remaining.coerceIn(0L, FOUR_HOURS_MS)
     }
+
+    /**
+     * Delay for the attempt that follows a settled run. [coolDown] is for the cases where following the
+     * fix schedule would re-arm at zero and spin: consent paused, an unpaired device, or a run that gave
+     * up. Those wait a full window instead (Hydrogen, #1361).
+     */
+    fun rearmDelayMs(lastFixAtMs: Long?, nowMs: Long, coolDown: Boolean): Long =
+        if (coolDown) FOUR_HOURS_MS else delayUntilDue(lastFixAtMs, nowMs)
 }

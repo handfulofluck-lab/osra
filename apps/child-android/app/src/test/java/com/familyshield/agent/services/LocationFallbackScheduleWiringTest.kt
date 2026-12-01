@@ -22,14 +22,26 @@ class LocationFallbackScheduleWiringTest {
     @Test
     fun `the next attempt is one-time work delayed from the last fix`() {
         assertTrue(worker.contains("OneTimeWorkRequestBuilder<LocationFallbackWorker>"))
-        assertTrue(worker.contains("LocationCadencePolicy.delayUntilDue(lastFix"))
+        assertTrue(worker.contains("LocationCadencePolicy.rearmDelayMs(lastFix"))
         assertFalse(worker.contains("PeriodicWorkRequestBuilder<LocationFallbackWorker>"))
     }
 
     @Test
-    fun `a settled run re-arms itself`() {
-        // Both DONE and GIVE_UP re-arm; a RETRY keeps WorkManager's backoff and re-arms when it settles.
-        assertTrue(worker.contains("Outcome.DONE ->"))
-        assertTrue(worker.contains("scheduleNext(applicationContext)"))
+    fun `a settled run re-arms itself without replacing the running work`() {
+        // Hydrogen #1361: enqueueing with REPLACE from inside the same unique work is a self-cancellation,
+        // and a zero-delay re-arm on a paused or given-up run would spin. Mutant: swapping APPEND_OR_REPLACE
+        // back to REPLACE, or dropping the cooldown, fails this row.
+        assertTrue(worker.contains("Outcome.UPLOADED, Outcome.NOT_DUE ->"))
+        assertTrue(worker.contains("rearm(cooldown = true)"))
+        assertTrue(worker.contains("ExistingWorkPolicy.APPEND_OR_REPLACE"))
+        // REPLACE remains only on the external registration path, never inside doWork.
+        assertTrue(worker.contains("fun scheduleNext(context: Context) = enqueueNext(context, ExistingWorkPolicy.REPLACE"))
+    }
+
+    @Test
+    fun `paused consent and an unpaired device never collect`() {
+        assertTrue(worker.contains("Outcome.PAUSED"))
+        assertTrue(worker.contains("isPairedSync()"))
+        assertTrue(worker.contains("SecurityException"))
     }
 }
