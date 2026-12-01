@@ -36,9 +36,9 @@ class FakeProvider implements PushProvider {
 }
 
 const NOW = new Date("2026-12-01T08:00:00.000Z");
-const EXPECTED_TITLE = "OSRA may have been uninstalled";
+const EXPECTED_TITLE = "OSRA was uninstalled";
 const EXPECTED_BODY_LINA =
-  "OSRA can no longer reach Lina's Redmi Note 13. The app may have been uninstalled or reset, or its protection removed. Check the device.";
+  "OSRA was uninstalled from Lina's Redmi Note 13.";
 
 /**
  * #1305 Item 23 (Batch B4): prompt critical parent alert when OSRA can no longer reach a child's
@@ -55,8 +55,8 @@ const EXPECTED_BODY_LINA =
  *         (rotated token race) or on transient/non-unregistered errors breaks the false-positive guards.
  * - M-U4: omitting proactive wake probe on quiet devices or admin-removed-then-silent escalation
  *         breaks the silence-watch tests.
- * - M-U5: stating an unproven definitive uninstall ("OSRA was uninstalled") on expired token or
- *         offline-after-admin-removal signals breaks the wording assertions.
+ * - M-U5: the copy is Ahmed's 1 Dec decision (#1388 7323557871): "OSRA was uninstalled" /
+ *         "OSRA was uninstalled from {childName}'s {model}."; changing it breaks the wording assertions.
  * - M-U6: clearing `pushToken` outside the transaction before inserting the alert (and swallowing
  *         insert failure) breaks the transient-insert-failure atomic rollback + retry test.
  * - M-U7: marking a post-admin-removal silent device `offline` before inserting the alert or
@@ -168,9 +168,6 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
         model: "Redmi Note 13",
       }),
     });
-    // Must not claim a definitive uninstall when FCM UNREGISTERED could also be token expiry or app reset.
-    expect(String(created.title)).not.toBe("OSRA was uninstalled");
-    expect(String(created.body)).not.toMatch(/^OSRA was uninstalled\b/);
     expectKeyedAlertBody(created, "alertBodyAppUninstalled", {
       childName: "Lina",
       model: "Redmi Note 13",
@@ -180,7 +177,7 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
     expect(parentTokensSent).toEqual(["tok-coparent-ios", "tok-guardian-android", "tok-owner-android"]);
   });
 
-  it("still-installed app with expired registration token: alerts parents with honest observed-state copy without claiming definitive uninstall", async () => {
+  it("still-installed app with expired registration token: alerts parents with the approved uninstall copy", async () => {
     const expiredToken = "fcm-expired-still-installed-token-0009";
     const provider = new FakeProvider((tok) =>
       tok === expiredToken
@@ -209,8 +206,6 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
     const created = prismaMock.alert.create.mock.calls[0][0].data;
     expect(created.title).toBe(EXPECTED_TITLE);
     expect(created.body).toBe(EXPECTED_BODY_LINA);
-    expect(String(created.body)).toContain("may have been");
-    expect(String(created.body)).not.toContain("OSRA was uninstalled");
   });
 
   it("transient alert insert failure rolls back token clear atomically so retry persists the alert exactly once (Codex 7315246535)", async () => {
@@ -398,9 +393,7 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
         signal: "admin_removed_then_silent",
       }),
     });
-    // Honest wording even when the still-installed device simply lost connectivity after admin removal.
-    expect(String(created.body)).toContain("may have been uninstalled or reset, or its protection removed");
-    expect(String(created.body)).not.toContain("OSRA was uninstalled");
+    expect(String(created.body)).toContain("OSRA was uninstalled from");
     expectKeyedAlertBody(created, "alertBodyAppUninstalled", {
       childName: "Lina",
       model: "Redmi Note 13",

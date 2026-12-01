@@ -3109,7 +3109,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleDataCleared => 'OSRA\'s data was cleared on a phone';
 
   @override
-  String get alertTitleAppUninstalled => 'OSRA may have been uninstalled';
+  String get alertTitleAppUninstalled => 'OSRA was uninstalled';
 
   @override
   String get alertTitleProtectionRemovedForUninstall =>
@@ -3809,7 +3809,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'OSRA can no longer reach $childName\'s $model. The app may have been uninstalled or reset, or its protection removed. Check the device.';
+    return 'OSRA was uninstalled from $childName\'s $model.';
   }
 
   @override

@@ -1780,7 +1780,7 @@
     "description": "#444: shown in the alert dialog when a block_bypass alert carries metadata.layout = call. The agent cannot end another app's VoIP call; this says so rather than promising silence."
   },
   "alertTitleDataCleared": "OSRA's data was cleared on a phone",
-  "alertTitleAppUninstalled": "OSRA may have been uninstalled",
+  "alertTitleAppUninstalled": "OSRA was uninstalled",
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
@@ -2321,7 +2321,7 @@
       }
     }
   },
-  "alertBodyAppUninstalled": "OSRA can no longer reach {childName}'s {model}. The app may have been uninstalled or reset, or its protection removed. Check the device.",
+  "alertBodyAppUninstalled": "OSRA was uninstalled from {childName}'s {model}.",
   "alertBodyProtectionRemovedForUninstall": "The parent PIN was used to turn off OSRA's protection on your child's device, so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
   "@alertBodyAppUninstalled": {
     "placeholders": {

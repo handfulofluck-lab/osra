@@ -3301,7 +3301,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف';
 
   @override
-  String get alertTitleAppUninstalled => 'ربما أُزيل تطبيق OSRA';
+  String get alertTitleAppUninstalled => 'أُزيل تطبيق OSRA';
 
   @override
   String get alertTitleProtectionRemovedForUninstall => 'أُوقفت حماية OSRA';
@@ -4049,7 +4049,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyAppUninstalled(String childName, String model) {
-    return 'تعذّر على OSRA الوصول إلى جهاز $model الخاص بـ $childName. ربما أُزيل التطبيق أو أُعيد ضبطه أو أُزيلت الحماية. تحقّق من الجهاز.';
+    return 'أُزيل تطبيق OSRA من جهاز $model الخاص بـ $childName.';
   }
 
   @override

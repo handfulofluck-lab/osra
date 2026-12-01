@@ -55,8 +55,8 @@ export function buildAppUninstalledAlertInput(input: RaiseUninstallAlertInput): 
     deviceId: input.deviceId,
     severity: "critical",
     category: "tamper",
-    title: "OSRA may have been uninstalled",
-    body: `OSRA can no longer reach ${childName}'s ${model}. The app may have been uninstalled or reset, or its protection removed. Check the device.`,
+    title: "OSRA was uninstalled",
+    body: `OSRA was uninstalled from ${childName}'s ${model}.`,
     bodyKey: "alertBodyAppUninstalled",
     params: { childName, model },
     metadata: {
