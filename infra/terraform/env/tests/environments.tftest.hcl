@@ -1914,6 +1914,16 @@ run "device_hostname_off_by_default" {
 run "device_hostname_serves_only_device_routes_without_waf" {
   command = apply
 
+  # The mock gives every target group the same ARN, which would collapse the service's two
+  # load_balancer blocks into one set element.
+  override_resource {
+    target = aws_lb_target_group.devices
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-dev/2"
+      arn_suffix = "targetgroup/test-dev/2"
+    }
+  }
+
   variables {
     api_image               = "example/api:test"
     device_hostname_enabled = true
