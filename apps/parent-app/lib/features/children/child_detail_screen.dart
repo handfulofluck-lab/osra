@@ -31,7 +31,6 @@ import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
-import 'phone_setup_section.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
 
@@ -277,8 +276,7 @@ class _OverviewTab extends ConsumerWidget {
                               style: Theme.of(context).textTheme.bodySmall),
                         ),
                       ),
-                      // ADR-0034 decision 3: what this phone says it can do, and what is missing.
-                      PhoneSetupSection(device: d, childName: child?.displayName),
+                      // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
                       // ADR-0037 PR B3c: the iPhone's app groups, each with a Block switch.
                       AppGroupsSection(device: d),
                       // Plan 3.6: the latest command's real state, straight from the
@@ -1358,7 +1356,10 @@ Future<void> showAppInsightSheet(BuildContext context, String packageId) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => _AppInsightSheet(packageId: packageId),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: _AppInsightSheet(packageId: packageId),
+    ),
   );
 }
 
