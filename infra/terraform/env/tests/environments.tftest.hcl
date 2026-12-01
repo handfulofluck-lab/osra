@@ -167,6 +167,10 @@ run "staging_defaults_are_unchanged" {
     error_message = "staging cache changed"
   }
   assert {
+    condition     = one(aws_lb_target_group.api.health_check).path == "/health/ready" && one(aws_lb_target_group.api.health_check).unhealthy_threshold * one(aws_lb_target_group.api.health_check).interval >= 150
+    error_message = "the target group must check readiness (/health/ready), and only after longer than a normal RDS failover (1 Dec 2026 load test)"
+  }
+  assert {
     condition     = local.redis_url == "redis://cache.example.internal:6379"
     error_message = "staging must keep a plain redis:// URL"
   }
