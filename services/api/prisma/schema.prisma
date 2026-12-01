@@ -731,6 +731,7 @@ model Alert {
   child        Child    @relation(fields: [childId], references: [id])
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
+  accessRequestResolution AccessRequestResolution?
   @@index([childId, createdAt])
 }
 
@@ -742,6 +743,15 @@ model TimeRequestResolution {
   actorName  String
   resolvedAt DateTime @default(now()) @db.Timestamptz(3)
   alert      Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+}
+
+model AccessRequestResolution {
+  alertId       String   @id
+  action        String
+  actorName     String
+  actorParentId String
+  resolvedAt    DateTime @default(now()) @db.Timestamptz(3)
+  alert         Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
 }
 
 /// ADR-0043 D2 / #846 part A step 2: one append-only row per consent act by an account holder.

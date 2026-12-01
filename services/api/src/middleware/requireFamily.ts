@@ -47,7 +47,10 @@ const loaders: Record<
   child: async (id) => prisma.child.findUnique({ where: { id } }),
   device: async (id) => prisma.device.findUnique({ where: { id }, include: { child: true } }),
   geofence: async (id) => prisma.geofence.findUnique({ where: { id }, include: { child: true } }),
-  alert: async (id) => prisma.alert.findUnique({ where: { id }, include: { child: true } }),
+  alert: async (id) => prisma.alert.findUnique({
+    where: { id },
+    include: { child: true, timeRequestResolution: true, accessRequestResolution: true },
+  }),
   socialEvent: async (id) => prisma.socialEvent.findUnique({ where: { id }, include: { child: true } }),
 };
 

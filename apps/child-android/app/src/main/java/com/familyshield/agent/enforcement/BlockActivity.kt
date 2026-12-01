@@ -64,6 +64,7 @@ import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.vpn.FilterVpnService
 import com.familyshield.agent.vpn.VpnState
 import java.time.ZonedDateTime
+import java.util.UUID
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -363,6 +364,7 @@ class BlockActivity : ComponentActivity() {
 
     /** POSTs an app_blocked alert for the blocked package; failures are swallowed (best effort). */
     private fun requestAccess(pkg: String, reason: String) {
+        val requestId = UUID.randomUUID().toString()
         val appLabelSnapshot = appLabel
         scope.launch {
             runCatching {
@@ -379,6 +381,7 @@ class BlockActivity : ComponentActivity() {
                             "reason" to reason,
                             "appName" to appLabelSnapshot,
                             "requestType" to "access",
+                            "requestId" to requestId,
                         ),
                     ),
                 )
@@ -396,6 +399,11 @@ class BlockActivity : ComponentActivity() {
             requestedMinutes = 15,
             appName = appLabelSnapshot,
         )
+        val requestMetadata = if (payload.metadata["requestType"] == "access") {
+            payload.metadata + ("requestId" to UUID.randomUUID().toString())
+        } else {
+            payload.metadata
+        }
         scope.launch {
             runCatching {
                 api.postInternalAlert(
@@ -406,7 +414,7 @@ class BlockActivity : ComponentActivity() {
                         category = "app_blocked",
                         title = payload.title,
                         body = payload.body,
-                        metadata = payload.metadata,
+                        metadata = requestMetadata,
                     ),
                 )
             }

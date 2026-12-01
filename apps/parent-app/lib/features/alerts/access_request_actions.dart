@@ -67,20 +67,27 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
 
   void _syncResolution() {
     final metadata = widget.alert.metadata;
-    final resolution = metadata['resolution']?.toString();
+    final receipt = widget.alert.accessRequestResolution;
+    final resolution = receipt?.action ?? metadata['resolution']?.toString();
     _resolution = resolution == 'allowed' || resolution == 'kept_blocked'
         ? resolution
         : null;
-    _resolvedByName = metadata['resolvedByName']?.toString();
-    _resolvedAt = DateTime.tryParse(metadata['resolvedAt']?.toString() ?? '');
+    _resolvedByName =
+        receipt?.actorName ?? metadata['resolvedByName']?.toString();
+    _resolvedAt = receipt?.resolvedAt ??
+        DateTime.tryParse(metadata['resolvedAt']?.toString() ?? '');
   }
 
-  Future<void> _allow() async {
+  Future<void> _allow() => _resolveWithRule(_AccessAction.allow);
+
+  Future<void> _keepBlocked() => _resolveWithRule(_AccessAction.keepBlocked);
+
+  Future<void> _resolveWithRule(_AccessAction action) async {
     if (_saving) return;
     setState(() {
       _saving = true;
       _failed = false;
-      _pendingAction = _AccessAction.allow;
+      _pendingAction = action;
     });
     try {
       final api = ref.read(apiClientProvider).raw;
@@ -94,7 +101,7 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
       final rule = AppRule(
         packageId: packageId,
         appName: widget.identity.name,
-        action: 'allow',
+        action: action == _AccessAction.allow ? 'allow' : 'block',
       );
       final index = appRules.indexWhere((item) => item.packageId == packageId);
       if (index == -1) {
@@ -118,44 +125,21 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
         ref.invalidate(deviceCommandHistoryProvider(device.id));
       }
       await api.post('/v1/alerts/${widget.alert.id}/ack');
-      await _complete('allowed');
+      await _complete(
+        action == _AccessAction.allow ? 'allowed' : 'kept_blocked',
+      );
     } on DioException {
       if (mounted) {
         setState(() {
           _failed = true;
-          _failedAction = _AccessAction.allow;
+          _failedAction = action;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
           _failed = true;
-          _failedAction = _AccessAction.allow;
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _keepBlocked() async {
-    if (_saving) return;
-    setState(() {
-      _saving = true;
-      _failed = false;
-      _pendingAction = _AccessAction.keepBlocked;
-    });
-    try {
-      await ref
-          .read(apiClientProvider)
-          .raw
-          .post('/v1/alerts/${widget.alert.id}/ack');
-      await _complete('kept_blocked');
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _failed = true;
-          _failedAction = _AccessAction.keepBlocked;
+          _failedAction = action;
         });
       }
     } finally {
@@ -201,15 +185,10 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
     final parent = overview?.parent;
     final role = parent?.role;
     final permissions = parent?.permissions ?? const <String>[];
-    final canKeepBlocked = parent != null &&
-        (role == 'owner' ||
-            (role == 'co-parent' && permissions.contains('alerts')) ||
-            (role == 'guardian' &&
-                permissions.contains('rules') &&
-                permissions.contains('alerts')));
     final canAllow = parent != null &&
         (role == 'owner' ||
             (permissions.contains('rules') && permissions.contains('alerts')));
+    final canKeepBlocked = canAllow;
     final owner = overview?.parents
             .where((item) =>
                 item.role == 'owner' && item.displayName.trim().isNotEmpty)
@@ -247,7 +226,7 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
               icon: Icons.error,
               color: theme.colorScheme.error,
               text: _failedAction == _AccessAction.keepBlocked
-                  ? l10n.acknowledgeFailed
+                  ? l10n.blockFailed
                   : accessApproveError(l10n: l10n, identity: widget.identity),
               textColor: theme.colorScheme.error,
             ),
