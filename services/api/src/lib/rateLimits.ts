@@ -5,7 +5,7 @@ import type { Redis } from "ioredis";
 /**
  * Rate limits for the whole API, in one place so `server.ts`, the routes and the tests agree (plan 2.7).
  *
- * Every bucket keys on `req.ip`, so behind a load balancer the client address must come from
+ * Every bucket keys on `req.ip` (the global bucket keys a verified device token on its device, #1398), so behind a load balancer the client address must come from
  * `X-Forwarded-For` (`trustProxyFromEnv`), and every API task must count in the same place (Redis),
  * or two tasks each allow the full limit.
  *
@@ -83,7 +83,43 @@ export function globalRateLimitMax(env: NodeJS.ProcessEnv = process.env): number
   return Number(raw);
 }
 
+/**
+ * The global bucket's key (#1398): one bucket per child device for a request carrying a valid device token,
+ * otherwise one per client address.
+ *
+ * Per-address limits punish phones behind a mobile carrier's NAT or a school network, where hundreds of
+ * children share one address; the load test (#1281) flagged it. A device bucket is used only when the token's
+ * signature verifies, so a caller cannot mint fresh buckets with made-up tokens: an unverifiable token
+ * stays in its address's bucket. Parent tokens keep the address bucket as before.
+ */
+export function globalRateLimitKey(
+  req: { headers: Record<string, string | string[] | undefined>; ip: string },
+  verify: (token: string) => unknown,
+): string {
+  const header = req.headers.authorization;
+  if (typeof header === "string" && header.startsWith("Bearer ")) {
+    try {
+      const claims = verify(header.slice(7)) as { role?: unknown; deviceId?: unknown } | null;
+      if (claims && claims.role === "device" && typeof claims.deviceId === "string" && claims.deviceId) {
+        return `dev:${claims.deviceId}`;
+      }
+    } catch {
+      // Invalid or expired: fall through to the address bucket; the route answers 401.
+    }
+  }
+  return req.ip;
+}
+
 /** Register the limiter with its counters in Redis; the routes add their own buckets via `config`. */
 export async function registerRateLimits(app: FastifyInstance, redis: Redis, env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  await app.register(rateLimit, { ...GLOBAL_RATE_LIMIT, max: globalRateLimitMax(env), redis, nameSpace: RATE_LIMIT_KEY_PREFIX });
+  // `app.jwt` exists when @fastify/jwt is registered first (server.ts); without it every request keys on the address.
+  const jwt = (app as unknown as { jwt?: { verify: (t: string) => unknown } }).jwt;
+  const verify = jwt ? (t: string) => jwt.verify(t) : () => null;
+  await app.register(rateLimit, {
+    ...GLOBAL_RATE_LIMIT,
+    max: globalRateLimitMax(env),
+    redis,
+    nameSpace: RATE_LIMIT_KEY_PREFIX,
+    keyGenerator: (req) => globalRateLimitKey(req as never, verify),
+  });
 }
