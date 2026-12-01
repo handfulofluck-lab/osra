@@ -1030,6 +1030,10 @@ void main() {
   });
 
   group('Phone calls & texts timeline (#6)', () {
+    const timeline = Scaffold(
+      body: SingleChildScrollView(child: CallsSmsSection(childId: 'child-1')),
+    );
+
     /// Seeds the timeline on [base]'s local calendar day: the recent call and
     /// the SMS sit on that day, the older call on the previous one, whatever
     /// [base]'s time of day. Built from calendar fields — never `base ±
@@ -1059,7 +1063,6 @@ void main() {
 
     Future<void> expectDayGroupedTimeline(
         WidgetTester tester, DateTime base) async {
-      await reveal(tester, find.byIcon(Icons.call_made));
       expect(find.byIcon(Icons.call_made), findsOneWidget);
       expect(find.byIcon(Icons.call_received), findsOneWidget);
       expect(find.byIcon(Icons.sms_outlined), findsOneWidget);
@@ -1074,7 +1077,6 @@ void main() {
       final yesterday = DateFormat.yMMMMEEEEd()
           .format(DateTime(base.year, base.month, base.day - 1));
       expect(find.text(today), findsOneWidget);
-      await reveal(tester, find.text(yesterday));
       expect(find.text(yesterday), findsOneWidget);
     }
 
@@ -1082,7 +1084,7 @@ void main() {
         'renders call rows (direction icon, mm:ss) and sms rows (120-char preview), day-grouped',
         (tester) async {
       final api = FakeApiClient(timelineRoutes(testNow));
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
       await expectDayGroupedTimeline(tester, testNow);
@@ -1097,7 +1099,7 @@ void main() {
           'groups today and yesterday with the fixture base pinned at $label local',
           (tester) async {
         final api = FakeApiClient(timelineRoutes(boundary));
-        await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+        await pumpScreen(tester, timeline, api);
         await flushFakeHttp(tester);
 
         await expectDayGroupedTimeline(tester, boundary);
@@ -1106,10 +1108,9 @@ void main() {
 
     testWidgets('shows the empty state and the iOS NOTE', (tester) async {
       final api = FakeApiClient(socialRoutes());
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
-      await reveal(tester, find.text('No phone calls or texts yet'));
       expect(find.text('No phone calls or texts yet'), findsOneWidget);
       expect(find.text('iOS does not support phone-call or text monitoring.'),
           findsOneWidget);
@@ -1121,7 +1122,7 @@ void main() {
         calls: [callJson(at: testNow.subtract(const Duration(minutes: 5)))],
         sms: [smsJson(at: testNow.subtract(const Duration(minutes: 1)))],
       ));
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
       final gets = api.calls('GET', '/v1/reports/activity');
@@ -1131,7 +1132,7 @@ void main() {
       expect(find.text('Device locked'), findsNothing);
 
       // Newest (sms, 1 min ago) renders above the older call.
-      await reveal(tester, find.text('running late, see you at 5'));
+      expect(find.text('running late, see you at 5'), findsOneWidget);
       final smsTop = tester.getTopLeft(find.byIcon(Icons.sms_outlined));
       final callTop = tester.getTopLeft(find.byIcon(Icons.call_made));
       expect(smsTop.dy, lessThan(callTop.dy));
@@ -1152,10 +1153,9 @@ void main() {
           'ts': testNow.subtract(const Duration(minutes: 2)).toIso8601String(),
         },
       ]));
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
-      await reveal(tester, find.text('Device locked'));
       expect(find.text('Device locked'), findsOneWidget);
       expect(find.text('The lock screen came up 5 times'), findsOneWidget);
     });
@@ -1180,14 +1180,12 @@ void main() {
       expect(find.text('Check messages in'), findsOneWidget);
       await reveal(tester, find.text('Concerns'));
       expect(find.text('Concerns'), findsOneWidget);
-      await reveal(tester, find.text('Phone calls & texts'));
-      expect(find.text('Phone calls & texts'), findsOneWidget);
       await reveal(tester, find.text('Trusted contacts'));
       expect(find.text('Trusted contacts'), findsOneWidget);
       await reveal(tester, find.text('No concerns detected'));
       expect(find.text('No concerns detected'), findsOneWidget);
-      await reveal(tester, find.text('No phone calls or texts yet'));
-      expect(find.text('No phone calls or texts yet'), findsOneWidget);
+      expect(find.text('Phone calls & texts'), findsNothing);
+      expect(api.calls('GET', '/v1/reports/activity'), isEmpty);
     });
   });
 
@@ -1486,13 +1484,15 @@ void main() {
           socialRoutes(calls: [callJson(at: DateTime.utc(2026, 11, 14, 12))]));
       await tester.pumpWidget(ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(api)],
-        child: localizedTestApp(const SocialScreen(childId: 'child-1'),
+        child: localizedTestApp(const Scaffold(
+          body: SingleChildScrollView(child: CallsSmsSection(childId: 'child-1')),
+        ),
             locale: const Locale('ar')),
       ));
       await tester.pumpAndSettle();
       await flushFakeHttp(tester);
 
-      await reveal(tester, find.text('السبت، 14 نوفمبر 2026'));
+      expect(find.text('السبت، 14 نوفمبر 2026'), findsOneWidget);
     });
   });
 }
