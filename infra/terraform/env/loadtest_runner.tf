@@ -162,6 +162,9 @@ resource "aws_ecs_task_definition" "loadtest_runner" {
       { name = "ALB_SUFFIX", value = aws_lb.main.arn_suffix },
       { name = "SERVICE", value = var.api_service_enabled ? aws_ecs_service.api[0].name : "" },
       { name = "RDS_ID", value = aws_db_instance.main.identifier },
+      # Load test 1 Dec 2026: Redis and NAT were never recorded, so "not a bottleneck" was a guess.
+      { name = "REDIS_NODE", value = "${aws_elasticache_replication_group.main.replication_group_id}-001" },
+      { name = "NAT_ID", value = join(",", aws_nat_gateway.main[*].id) },
       { name = "AWS_DEFAULT_REGION", value = var.region },
       { name = "AWS_PAGER", value = "" },
     ]

@@ -94,6 +94,17 @@ copy_results() { # $1 = directory: every runner, guard, k6 and one-off API strea
   echo "Results in $dir ($n streams)"
 }
 
+stop_all_tasks() { # every task in the load-test cluster, then wait: ECS refuses to delete a cluster with tasks
+  local cluster service arns
+  cluster=$(out cluster_name 2>/dev/null) || return 0
+  service=$(out service_name 2>/dev/null) || service=""
+  [ -n "$service" ] && { aws ecs update-service --cluster "$cluster" --service "$service" --desired-count 0 >/dev/null 2>&1 || true; }
+  arns=$(aws ecs list-tasks --cluster "$cluster" --query 'taskArns' --output text 2>/dev/null) || return 0
+  if [ -z "$arns" ] || [ "$arns" = None ]; then return 0; fi
+  for a in $arns; do aws ecs stop-task --cluster "$cluster" --task "$a" --reason "loadtest down" >/dev/null || true; done
+  aws ecs wait tasks-stopped --cluster "$cluster" --tasks $arns || aws ecs wait tasks-stopped --cluster "$cluster" --tasks $arns || true
+}
+
 case "$cmd" in
   up)
     printf '%s\n' "$(date -u +%s)" >"$HERE/.loadtest-start"
@@ -172,6 +183,8 @@ case "$cmd" in
       copy_results "${LOADTEST_RESULTS_DIR:-$HERE/../../loadtest-results/$(date -u +%Y%m%dT%H%MZ)}" \
         || { echo "refusing: could not copy the results out (retry, or LOADTEST_SKIP_RESULTS=1 to tear down without them)." >&2; exit 1; }
     fi
+    echo "==> stopping every task in the cluster first (1 Dec 2026: destroy failed three times while tasks drained)"
+    stop_all_tasks
     echo "==> load-test env destroy"
     terraform -chdir="$HERE/env" destroy -input=false -var-file=loadtest.tfvars "$@"
     echo "==> load-test base destroy (throw-away; staging's base is a different state and is not touched)"

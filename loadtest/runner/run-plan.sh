@@ -119,6 +119,16 @@ metrics() { # $1 = step label, $2 = start epoch. ALB p95 / 5xx, API and RDS CPU 
     [ -n "${RDS_ID:-}" ] && aws cloudwatch get-metric-statistics --namespace AWS/RDS --metric-name CPUUtilization \
       --dimensions Name=DBInstanceIdentifier,Value="$RDS_ID" --start-time "$s" --end-time "$e" --period 60 \
       --statistics Average Maximum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Average,Maximum]' --output text | sed 's/^/rds_cpu_avg_max /'
+    [ -n "${RDS_ID:-}" ] && aws cloudwatch get-metric-statistics --namespace AWS/RDS --metric-name DatabaseConnections       --dimensions Name=DBInstanceIdentifier,Value="$RDS_ID" --start-time "$s" --end-time "$e" --period 60       --statistics Maximum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Maximum]' --output text | sed 's/^/rds_connections_max /'
+    # Load test 1 Dec 2026: Redis and NAT were not recorded, so whether they were near a limit was a guess.
+    [ -n "${REDIS_NODE:-}" ] && for m in EngineCPUUtilization DatabaseMemoryUsagePercentage CurrConnections; do
+      aws cloudwatch get-metric-statistics --namespace AWS/ElastiCache --metric-name "$m" --dimensions Name=CacheClusterId,Value="$REDIS_NODE"         --start-time "$s" --end-time "$e" --period 60 --statistics Maximum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Maximum]' --output text | sed "s/^/redis_$m /"
+    done
+    [ -n "${NAT_ID:-}" ] && for nat in ${NAT_ID//,/ }; do
+      for m in BytesOutToDestination PacketsDropCount ErrorPortAllocation; do
+        aws cloudwatch get-metric-statistics --namespace AWS/NATGateway --metric-name "$m" --dimensions Name=NatGatewayId,Value="$nat"           --start-time "$s" --end-time "$e" --period 60 --statistics Sum --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Sum]' --output text | sed "s/^/nat_$m /"
+      done
+    done
   } >/tmp/metrics.txt 2>&1
   put /tmp/metrics.txt "$1.metrics.txt"
 }
@@ -128,7 +138,7 @@ k6_run() { # $1 = label, $2 = scenario, $3 = families, $4 = generators, $5 = K=V
   share=$(awk -v n="$gens" 'BEGIN { printf "%.6f", 1 / n }')
   script="https://raw.githubusercontent.com/handfulofluck-lab/osra/$K6_REF/loadtest/k6/family-mix.js"
   IFS=, read -ra kvs <<<"${5:-}"
-  for kv in "${kvs[@]}"; do [ -n "$kv" ] && extra="$extra,\"-e\",\"$kv\""; done
+  for kv in ${kvs[@]+"${kvs[@]}"}; do [ -n "$kv" ] && extra="$extra,\"-e\",\"$kv\""; done
   overrides=$(printf '{"containerOverrides":[{"name":"k6","command":["run","--no-color","-e","SCENARIO=%s","-e","FAMILIES=%s","-e","SHARE=%s"%s,"%s"]}]}' \
     "$scenario" "$families" "$share" "$extra" "$script")
   started=$(now)
