@@ -133,6 +133,7 @@ model Parent {
   emailVerificationTokens EmailVerificationToken[]
   socialEventFeedback SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
+  approval2ConsentEvents Approval2ConsentEvent[]
 }
 
 /// ADR-0052 / #1305 item 13: durable single-use SMS verification challenges for phone linking,
@@ -300,6 +301,7 @@ model Child {
   socialEvents SocialEvent[]
   internetOperation ChildInternetOperation?
   trainingFeedbackSamples TrainingFeedbackSample[]
+  approval2ConsentEvents Approval2ConsentEvent[]
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -786,4 +788,42 @@ model ConsentRecord {
   parent            Parent   @relation(fields: [parentId], references: [id])
 
   @@index([childId, revokedAt])
+}
+
+/// #1373 (Legal Pack WP3, Schedule 3.6): independent append-only Approval 2 ledger for Optional
+/// Expanded AI Model Learning Consent. Completely separated from `ParentConsentEvent` (Approval 1)
+/// so neither may be inferred from the other.
+model Approval2ConsentEvent {
+  id                   String    @id @default(uuid())
+  consentId            String    @map("consent_id")
+  eventType            String    @default("approval2_ai_learning") @map("event_type")
+  parentId             String    @map("parent_id")
+  childId              String?   @map("child_id")
+  /// Canonical states: `consented | declined | pending_verification | withdrawn | expired`.
+  state                String
+  noticeVersion        String    @map("notice_version")
+  noticeHash           String    @map("notice_hash") @db.Char(64)
+  checkboxWording      String    @map("checkbox_wording")
+  buttonWording        String    @map("button_wording")
+  locale               String
+  trainingCategories   String[]  @default([]) @map("training_categories")
+  purposes             String[]  @default([])
+  awsRegion            String    @map("aws_region")
+  retentionPolicy      String    @map("retention_policy")
+  modelRightsDisclosed Boolean   @default(true) @map("model_rights_disclosed")
+  region               String?
+  verificationMethod   String?   @map("verification_method")
+  verificationStatus   String?   @map("verification_status")
+  expiresAt            DateTime? @map("expires_at") @db.Timestamptz(3)
+  intakeStoppedAt      DateTime? @map("intake_stopped_at") @db.Timestamptz(3)
+  surface              String
+  clientVersion        String?   @map("client_version")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  parent               Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  child                Child?    @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, childId, createdAt])
+  @@index([consentId, createdAt])
+  @@index([childId])
+  @@map("approval2_consent_events")
 }
