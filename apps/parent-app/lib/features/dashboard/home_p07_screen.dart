@@ -9,6 +9,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
@@ -561,6 +562,7 @@ class _NeedsYouSection extends ConsumerWidget {
 
     final unacked = ref.watch(unacknowledgedAlertsProvider).valueOrNull?.items ??
         const <Alert>[];
+    final bulk = ref.watch(alertsBulkProvider);
     final filteredUnacked = [
       for (final a in unacked)
         if (!a.acknowledged &&
@@ -580,6 +582,7 @@ class _NeedsYouSection extends ConsumerWidget {
     final safetyAlerts = [
       for (final a in filteredUnacked)
         if (!_isRequestAlert(a) &&
+            !bulk.isCleared(a) &&
             (a.severity == 'critical' || a.severity == 'warning'))
           a,
     ];

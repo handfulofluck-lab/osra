@@ -146,16 +146,16 @@ void main() {
     expect(find.byKey(const ValueKey('alerts-overflow-menu')), findsOneWidget);
     await _openMenu(tester);
     expect(find.text('Mark all as read'), findsOneWidget);
-    expect(find.text('Dismiss all'), findsOneWidget);
+    expect(find.text('Dismiss all'), findsNothing);
 
     await _closeMenu(tester);
 
-    // Selecting a child chip scopes both labels to that child.
+    // Selecting a child chip scopes the action to that child.
     await tester.tap(find.byKey(const ValueKey('p14-child-child-1')));
     await tester.pumpAndSettle();
     await _openMenu(tester);
     expect(find.textContaining('Mark all as read for'), findsOneWidget);
-    expect(find.textContaining('Dismiss all for'), findsOneWidget);
+    expect(find.textContaining('Dismiss all for'), findsNothing);
     expect(find.textContaining('Layla'), findsWidgets);
 
     await _closeMenu(tester);
@@ -166,9 +166,9 @@ void main() {
     expect(find.byKey(const ValueKey('alerts-overflow-menu')), findsNothing);
   });
 
-  // Mutant: enabling "Mark all as read" with nothing unread (or "Dismiss all" on an empty feed)
-  // fails the enabled=false assertions.
-  testWidgets('Mark all as read greys out when nothing is unread; Dismiss all when the list is empty',
+  // Mutant: enabling "Mark all as read" with nothing unread fails the
+  // enabled=false assertions.
+  testWidgets('Mark all as read greys out when nothing is unread',
       (tester) async {
     final readApi = FakeApiClient({
       ...standardRoutes(familyMe: _familyJson()),
@@ -182,7 +182,6 @@ void main() {
 
     await _openMenu(tester);
     expect(_menuItemEnabled(tester, 'alerts-menu-mark-all-read'), isFalse);
-    expect(_menuItemEnabled(tester, 'alerts-menu-dismiss-all'), isTrue);
     await _closeMenu(tester);
 
     final emptyApi = FakeApiClient({
@@ -195,7 +194,29 @@ void main() {
 
     await _openMenu(tester);
     expect(_menuItemEnabled(tester, 'alerts-menu-mark-all-read'), isFalse);
-    expect(_menuItemEnabled(tester, 'alerts-menu-dismiss-all'), isFalse);
+  });
+
+  // Mutant: counting locally read rows in the Alerts segment leaves the count
+  // visible after Mark all as read, even though the rows stay in the feed.
+  testWidgets('local read marks clear the Alerts segment count and keep rows',
+      (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(familyMe: _familyJson()),
+      ..._alertRoutes([_alert(id: 'warning-item')]),
+    });
+    await tester.pumpWidget(_p14Harness(api));
+    await tester.pumpAndSettle();
+
+    final segment = find.byKey(const ValueKey('p14-seg-alerts'));
+    final badge = find.descendant(of: segment, matching: find.text('1'));
+    expect(badge, findsOneWidget);
+    await _openMenu(tester);
+    await tester.tap(find.byKey(const ValueKey('alerts-menu-mark-all-read')));
+    await tester.pumpAndSettle();
+
+    expect(badge, findsNothing);
+    expect(find.byKey(const ValueKey('p14-row-warning-item')), findsOneWidget);
+    expect(api.calls('POST', '/v1/alerts/warning-item/ack'), isEmpty);
   });
 
   // Mutant: dropping the read mark from `alertsBadgeCountProvider` (or not restoring it on Undo)
@@ -266,10 +287,13 @@ void main() {
     expect(find.byKey(const ValueKey('p14-unread-dot-a3')), findsOneWidget);
   });
 
-  // Mutant: dismissing an open SOS, or failing to restore a dismissed row on Undo, fails these
-  // finders.
-  testWidgets('Dismiss all never removes an open SOS, and Undo brings the rest back',
+  // Mutant: ignoring historic dismissal marks resurfaces the ordinary alert,
+  // and applying them to unresolved SOS hides an urgent alert.
+  testWidgets('past dismissals stay stored and an open SOS remains visible',
       (tester) async {
+    SharedPreferences.setMockInitialValues({
+      kAlertsBulkStateKey: '{"d":{"a-tamper":1,"a-sos":1}}',
+    });
     final api = FakeApiClient({
       ...standardRoutes(familyMe: _familyJson()),
       ..._alertRoutes([
@@ -286,28 +310,11 @@ void main() {
     await tester.pumpWidget(_p14Harness(api));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('p14-row-a-sos')), findsOneWidget);
-    expect(find.byKey(const ValueKey('p14-row-a-tamper')), findsOneWidget);
-
-    await _openMenu(tester);
-    await tester.tap(find.byKey(const ValueKey('alerts-menu-dismiss-all')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('1 alert dismissed'), findsOneWidget);
-    expect(
-      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
-      const Duration(seconds: 6),
-    );
     expect(find.byKey(const ValueKey('p14-row-a-tamper')), findsNothing);
     expect(find.byKey(const ValueKey('p14-row-a-sos')), findsOneWidget);
-
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('p14-row-a-tamper')), findsOneWidget);
   });
 
-  // Mutant: the legacy feed (the tab the P-07 shell renders) losing the menu, or dismissing a
+  // Mutant: the legacy feed (the tab the P-07 shell renders) losing the menu, or consuming a
   // pinned decision card, fails these finders.
   testWidgets('the legacy AlertsScreen carries the same menu and keeps pending requests',
       (tester) async {
@@ -347,13 +354,17 @@ void main() {
     expect(find.byKey(const ValueKey('alerts-overflow-menu')), findsOneWidget);
     await _openMenu(tester);
     expect(find.text('Mark all as read'), findsOneWidget);
-    expect(find.text('Dismiss all'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('alerts-menu-dismiss-all')));
+    expect(find.text('Dismiss all'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('alerts-menu-mark-all-read')));
     await tester.pumpAndSettle();
 
-    // The pending access request keeps its card; only the tamper alert is dismissed.
-    expect(find.text('1 alert dismissed'), findsOneWidget);
-    expect(find.byKey(const ValueKey('a-tamper')), findsNothing);
+    // The pending request stays pending and reading an alert leaves its row.
+    expect(find.text('1 alert marked as read'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(seconds: 6),
+    );
+    expect(find.byKey(const ValueKey('a-tamper')), findsOneWidget);
     expect(find.byKey(const ValueKey('r-access')), findsOneWidget);
   });
 
