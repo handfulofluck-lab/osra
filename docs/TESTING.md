@@ -145,6 +145,15 @@ Social tab open and send a synthetic message that adds a concern. Confirm the ne
 the app is open, after a background/resume, and after opening a notification and returning to Social.
 Repeat with a pull gesture and record the Parent build and child build.
 
+For child activity in Insights (#1349), run `flutter test test/insights_v2_test.dart
+test/social_screen_test.dart test/call_rows_45_test.dart` from `apps/parent-app`.
+The Calls & texts disclosure sits near the Insights date picker and loads only
+when opened. Changing the date window checks the same child with the corresponding
+start date. Tap a call or SMS in Activity timeline and confirm the disclosure opens
+in Insights. On the Social tab, verify that the monitoring settings, concerns and
+trusted contacts remain accessible and opening the tab makes no calls or SMS query.
+On both signed Parent builds, include the guardian without Social access.
+
 For Arabic and Latin list separators, run `flutter test test/localized_list_test.dart` from
 `apps/parent-app` (#794). Its nine tests cover the shared splitter and real Arabic-locale widgets for
 allowed/blocked domains, routine blocked/allowed apps and digest recipients. Each field saves both
@@ -161,6 +170,24 @@ two flagged events, uses the older one as the alert's origin, and verifies that 
 its preview opens. Also verify that a missing exact preview never substitutes another
 event from the same app. On a signed parent build, confirm this flow in Social activity
 and verify that the system notification still shows the generic alert.
+
+For the P-15 direct preview (#1349), run `flutter test test/alert_detail_p15_test.dart`
+from `apps/parent-app`. Confirm the alert detail shows the linked flagged message and
+its attached context. A second event with the same app and contact must stay out.
+An uncertain chat shows only the flagged excerpt, a missing event ID makes no Social
+request, and a Social permission denial hides the preview. Verify the same detail
+when opened from the alert list and a generic notification on the signed iOS and
+Android Parent builds.
+
+For the Android Parent About and inset parity fixes (#1349), run `flutter test
+test/about_and_insets_1349_test.dart` from `apps/parent-app`. The first test opens
+Settings → About through the shipped router and checks the mocked installed version
+and build number. The Arabic case requires the version/build to carry the existing
+LTR isolate, so removing `ltrIsolate` fails it. The final case opens an unknown app's
+insight sheet with a 48-pixel bottom system inset and requires its placeholder to end
+above that inset. Removing the Settings row or the sheet's SafeArea makes the corresponding test fail. On a
+signed Android Parent build, check the installed version/build and the sheet in
+English and Arabic, light and dark, with gesture and three-button navigation.
 
 For initial setup alert holding (#1127, ADR-0047), run `test/device-setup-policy.test.ts`,
 `test/device-setup-alerts.test.ts`, `test/device-setup-transitions.test.ts` and
@@ -843,6 +870,10 @@ nothing either way. What the job runs on `macos-14`:
 - `flutter pub get`, then `bash ios/build-with-maps.sh ios --release --no-codesign`. `--no-codesign` means no certificate, no
   provisioning profile and no Apple account; on a public repository the macOS runner minutes are free.
 
+**TestFlight export declaration (#1305).** Before uploading a Parent or Child iOS archive, run
+`plutil -extract ITSAppUsesNonExemptEncryption raw -expect bool path/to/OSRA.app/Info.plist`
+on the packaged app and confirm it prints `false`.
+
 **iPhone Maps (#598).** The build wrapper takes `MAPS_IOS_API_KEY` from the build environment and supplies
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
@@ -852,6 +883,12 @@ signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
+The test checks that an authenticated iOS Parent refreshes the cached latest child location and
+reopens its live channel on resume. On an approved test device, background Parent, let the paired
+child report a new location, and resume Parent. The pin and timestamp should update without Locate
+or navigation. Verify a later location report also updates an open map.
 
 **Which plugin system, and the Firebase header (2026-10-26, #392).** Plugins link through **CocoaPods**. That is
 not because Flutter refuses a plugin without Swift Package Manager support — I had that wrong when I filed #392.
@@ -1385,6 +1422,11 @@ mis-measure.
    is the agent's own fetch being blocked. They do not share a fix.
 
 ### Parent grouped notifications (#1139)
+
+**Read counts (#1349).** Run `flutter test test/alerts_bulk_actions_test.dart test/p07_home_screen_test.dart`.
+In both Parent apps, use **Mark all as read** on a child with ordinary safety alerts. The Alerts
+segment and Home safety count should clear while the feed rows remain. Undo should restore the
+read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
 Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the

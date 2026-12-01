@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -25,16 +26,19 @@ import 'features/reports/reports_screen.dart';
 import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
+import 'features/settings/about_screen.dart';
 import 'features/settings/appearance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
+import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
 import 'features/content/search_safety_screen.dart';
 import 'l10n/l10n.dart';
 import 'providers/auth_provider.dart';
+import 'providers/family_provider.dart';
 import 'providers/locale_provider.dart';
 import 'providers/onboarding_provider.dart';
 import 'providers/social_provider.dart';
@@ -128,6 +132,7 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/child/:id/searches', builder: (_, s) => SearchSafetyScreen(childId: s.pathParameters['id']!)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+  GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
   // P-12 screen and the legacy web-filter tab, so a link never dead-ends.
@@ -138,6 +143,8 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
+  // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
+  GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
   // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).
   GoRoute(path: '/settings/privacy', builder: (_, __) => const PrivacyScreen()),
   // #442 PR 2: Play requires account deletion to be reachable in the app.
@@ -262,10 +269,20 @@ final router = GoRouter(
 );
 
 /// Refresh cached concerns after app-wide signals that may lack a child ID.
-final _socialActivityRefreshProvider = Provider<void>((ref) {
+/// On iOS resume, also catch up on locations and reopen the realtime channel.
+final _appRefreshProvider = Provider<void>((ref) {
   void refresh() => ref.invalidate(socialEventsProvider);
 
-  final lifecycle = AppLifecycleListener(onResume: refresh);
+  final lifecycle = AppLifecycleListener(onResume: () {
+    refresh();
+    if (defaultTargetPlatform != TargetPlatform.iOS ||
+        !ref.read(authProvider).isAuthenticated) {
+      return;
+    }
+    ref.invalidate(locationProvider);
+    ref.read(wsRetryCountProvider.notifier).state = 0;
+    ref.invalidate(wsProvider);
+  });
   foregroundAlertWakes.addListener(refresh);
   notificationTapController.addListener(refresh);
   ref.onDispose(() {
@@ -280,7 +297,7 @@ class FamilyShieldApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(_socialActivityRefreshProvider);
+    ref.watch(_appRefreshProvider);
     ref.watch(notificationLifecycleSyncProvider);
     final mode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
