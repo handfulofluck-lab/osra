@@ -28,8 +28,8 @@ final p22SettingsEnabledProvider = Provider<bool>((ref) => kEnableUxP22Settings)
 /// row** (Fix 4: the phone lock is the only app-level unlock).
 ///
 /// Every label here is either an approved key that already existed (`languageLabel`, `appearanceTitle`,
-/// `mfaSettingsTitle`, `mfaRecoveryCodesTitle`, `deleteAccountTitle`) or one of the six the Arabic Language
-/// Bureau signed for this screen at 20:11 UAE.
+/// `mfaSettingsTitle`, `mfaRecoveryCodesTitle`, `appAboutThisApp`, `deleteAccountTitle`) or one of the six
+/// the Arabic Language Bureau signed for this screen at 20:11 UAE.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -148,6 +148,30 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final theme = Theme.of(context);
     final overview = ref.watch(familyProvider).valueOrNull;
     final twoStepOn = overview?.parent.mfaEnabled ?? false;
+    final allDevices = overview?.devices ?? const [];
+    final bool hasDegraded = allDevices.any((d) {
+      if (!d.hasCapabilityReport) return false;
+      final setup = d.setup!;
+      if (setup.stale) return false;
+      if (setup.missing.isNotEmpty) return true;
+      return setup.features.values
+          .any((state) => state == 'degraded' || state == 'unavailable');
+    });
+    final bool allFreshReady = allDevices.isNotEmpty &&
+        allDevices.every((d) {
+          if (!d.hasCapabilityReport) return false;
+          final setup = d.setup!;
+          if (setup.stale || setup.missing.isNotEmpty || setup.features.isEmpty) {
+            return false;
+          }
+          return !setup.features.values
+              .any((state) => state == 'degraded' || state == 'unavailable');
+        });
+    final String? permissionsValue = hasDegraded
+        ? l10n.phoneSetupStateDegraded
+        : allFreshReady
+            ? l10n.phoneSetupStateReady
+            : null;
 
     // A21: every row carries its current value on the trailing side and wraps under the label at 320 px /
     // 200 %, so a long value never truncates the label it belongs to.
@@ -272,6 +296,13 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
         ]),
         group(l10n.settingsGroupSecurity, [
           row(
+            key: const ValueKey('settingsRow-permissions'),
+            label: l10n.familyPermissions,
+            value: permissionsValue,
+            icon: Icons.fact_check_outlined,
+            onTap: () => context.push('/settings/permissions'),
+          ),
+          row(
             key: const ValueKey('settingsRow-twoStep'),
             label: l10n.mfaSettingsTitle,
             value: twoStepOn ? l10n.settingsValueOn : l10n.settingsValueOff,
@@ -287,6 +318,12 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
             ),
         ]),
         group(l10n.settingsGroupAccount, [
+          row(
+            key: const ValueKey('settingsRow-about'),
+            label: l10n.appAboutThisApp,
+            icon: Icons.info_outline,
+            onTap: () => context.push('/settings/about'),
+          ),
           row(
             key: const ValueKey('settingsRow-signOut'),
             label: l10n.settingsSignOut,
