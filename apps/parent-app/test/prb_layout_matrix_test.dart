@@ -21,6 +21,7 @@ import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/appearance_screen.dart';
+import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -1185,31 +1186,8 @@ void main() {
             )
             .first;
 
-        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
-        await tester.scrollUntilVisible(setupSection, 150, scrollable: verticalScrollable);
-        await tester.pumpAndSettle();
-
-        final wrapFinder = find.descendant(
-          of: setupSection,
-          matching: find.byType(Wrap),
-        );
-        expect(wrapFinder, findsOneWidget);
-        final pillContainers = find.descendant(
-          of: wrapFinder,
-          matching: find.byType(Container),
-        );
-        expect(pillContainers, findsWidgets);
-        final viewportWidth = matrix.size.width;
-        for (final element in pillContainers.evaluate()) {
-          final box = element.renderObject! as RenderBox;
-          final rect = box.localToGlobal(Offset.zero) & box.size;
-          expect(rect.left, greaterThanOrEqualTo(-0.5));
-          expect(
-            rect.right,
-            lessThanOrEqualTo(viewportWidth + 0.5),
-            reason: 'PhoneSetupSection pill clipped trailing edge (${rect.right} > $viewportWidth)',
-          );
-        }
+        // M4 (#1305): PhoneSetupSection moved off the device card into Settings > Permissions.
+        expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
         // Scroll to the second device card to verify iPhone 18 label.
         await tester.scrollUntilVisible(
@@ -1236,6 +1214,41 @@ void main() {
         expect(titleText.maxLines, 2);
 
         expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
+      });
+
+      testWidgets('PermissionsScreen PhoneSetupSection pills [${_caseLabel(matrix)}]', (tester) async {
+        await pumpMatrix(
+          tester,
+          const PermissionsScreen(),
+          matrix: matrix,
+          api: childDetailApi(),
+        );
+
+        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
+        expect(setupSection, findsOneWidget);
+        final wrapFinder = find.descendant(
+          of: setupSection,
+          matching: find.byType(Wrap),
+        );
+        expect(wrapFinder, findsOneWidget);
+        final pillContainers = find.descendant(
+          of: wrapFinder,
+          matching: find.byType(Container),
+        );
+        expect(pillContainers, findsWidgets);
+        final viewportWidth = matrix.size.width;
+        for (final element in pillContainers.evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final rect = box.localToGlobal(Offset.zero) & box.size;
+          expect(rect.left, greaterThanOrEqualTo(-0.5));
+          expect(
+            rect.right,
+            lessThanOrEqualTo(viewportWidth + 0.5),
+            reason: 'PhoneSetupSection pill clipped trailing edge (${rect.right} > $viewportWidth)',
+          );
+        }
+
+        expectNoOverflow(tester, contextLabel: 'PermissionsScreen [${_caseLabel(matrix)}]');
       });
     }
 
@@ -1528,16 +1541,18 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'B4 RulesEditor tabs [${_caseLabel(matrix)}]');
       });
 
-      testWidgets('B1 SetupChild leave & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
+      testWidgets('B1 SetupChild sign-out & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
-        // SetupChild leave confirm dialog.
+        // SetupChild: Back is inert (#1363), and the confirm dialog it used to open now belongs to the
+        // explicit Sign out action (#1365). At 3.1x the dialog must still scroll and keep its confirm
+        // button on screen. Mutant: drop `scrollable: true` from the dialog and this fails at 3.1x.
         await pumpMatrix(
           tester,
           const SetupChildScreen(),
           matrix: matrix,
           api: bureauApi(locale: matrix.locale),
         );
-        await tester.tap(find.byType(BackButton));
+        await tester.tap(find.byKey(const ValueKey('onboardingSignOut')));
         await tester.pumpAndSettle();
         final leaveDialog = find.byType(AlertDialog);
         expect(leaveDialog, findsOneWidget);
@@ -1546,7 +1561,7 @@ void main() {
           tester.getRect(find.widgetWithText(FilledButton, l10n.onboardingLeaveConfirm)).bottom,
           lessThanOrEqualTo(matrix.size.height),
         );
-        expectNoOverflow(tester, contextLabel: 'B1 SetupChild leave dialog [${_caseLabel(matrix)}]');
+        expectNoOverflow(tester, contextLabel: 'B1 SetupChild sign-out dialog [${_caseLabel(matrix)}]');
         await tester.tap(find.widgetWithText(TextButton, l10n.onboardingLeaveStay));
         await tester.pumpAndSettle();
 

@@ -361,6 +361,9 @@ class LocationService : Service() {
             api.postLocationPings(LocationPingBatchDto(all))
             dropBuffered(mem)
             db.pendingPingDao().clear()
+            // #1357 (M6): the four-hour floor measures from the newest upload, so a running service
+            // keeps the fallback worker quiet instead of letting it fire on a stale timestamp.
+            runCatching { settings.recordLocationFix(System.currentTimeMillis()) }
             true
         } catch (e: CancellationException) {
             throw e // NOTE: never swallow coroutine cancellation

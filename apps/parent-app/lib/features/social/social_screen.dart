@@ -110,6 +110,7 @@ IconData socialAppIcon(String appKey) => switch (appKey) {
       'telegram' => Icons.send_outlined,
       'reddit' => Icons.forum_outlined,
       'messenger' => Icons.chat_bubble_outline,
+      'facebook' => Icons.facebook, // #1358
       _ => Icons.apps,
     };
 

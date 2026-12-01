@@ -51,6 +51,22 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
+    fun `facebook is the thirteenth app on the notification path, and Lite is not`() {
+        // #1358: the notification path derives its app key from MonitoredApps, so this is the witness
+        // that a Facebook notification reaches the scanner as "facebook" rather than being dropped.
+        val c = NotificationCapturePolicy.decide(
+            snap(pkg = "com.facebook.katana", title = "Sara", text = "are you coming on friday?"),
+        )
+        assertEquals("facebook", c?.appKey)
+        assertEquals("Sara", c?.contact)
+        assertEquals("are you coming on friday?", c?.text)
+        // Facebook Lite is deliberately out until Karim answers the scope question.
+        assertNull(NotificationCapturePolicy.decide(
+            snap(pkg = "com.facebook.lite", title = "Sara", text = "are you coming on friday?"),
+        ))
+    }
+
+    @Test
     fun `an app that is not monitored is never captured`() {
         assertNull(NotificationCapturePolicy.decide(snap(pkg = "com.android.systemui", title = "USB", text = "charging")))
         assertNull(NotificationCapturePolicy.decide(snap(pkg = "com.spotify.music")))
