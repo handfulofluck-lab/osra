@@ -48,6 +48,11 @@ mock_provider "aws" {
       arn = "arn:aws:logs:eu-central-1:000000000000:log-group:test"
     }
   }
+  mock_resource "aws_lb_listener" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:listener/app/test/1/1"
+    }
+  }
   mock_resource "aws_acm_certificate" {
     defaults = {
       arn = "arn:aws:acm:eu-central-1:000000000000:certificate/devices"
