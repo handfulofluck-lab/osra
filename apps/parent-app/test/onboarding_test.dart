@@ -761,7 +761,10 @@ void main() {
       await tester.enterText(
           find.byKey(const ValueKey('onboardingBirthYear')), '2014');
       final add = find.byKey(const ValueKey('onboardingAddChild'));
-      await tester.ensureVisible(add);
+      // The body got shorter when the Sign out bar arrived (#1365), so the lazy ListView no longer
+      // builds this button before it is scrolled to: drag it into the viewport first.
+      await tester.scrollUntilVisible(add, 120,
+          scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
 
       // Unticked: the tap must not create a child and must say what is missing.
@@ -971,5 +974,41 @@ void main() {
     // And the session is untouched: the add-child form is still usable, not a sign-in screen.
     expect(find.byKey(const ValueKey('onboardingChildName')), findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
+  });
+
+  testWidgets('the add-child step keeps an explicit Sign out behind its dialog (#1363, #1365)',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: false,
+      kOnboardingStepKey: 'add_child',
+    });
+    FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+    final api = FakeApiClient({
+      ...onboardingRoutes(children: [], devices: []),
+      'POST /v1/auth/logout': (_) => {'ok': true},
+    });
+    await pumpApp(tester, api);
+    await tester.pumpAndSettle();
+
+    final signOut = find.byKey(const ValueKey('onboardingSignOut'));
+    expect(signOut, findsOneWidget);
+    await tester.ensureVisible(signOut);
+    await tester.tap(signOut);
+    await tester.pumpAndSettle();
+
+    // Cancel keeps the session and the wizard exactly where it was.
+    expect(find.byKey(const ValueKey('onboardingLeaveDialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('onboardingLeaveStay')));
+    await tester.pumpAndSettle();
+    expect(currentPath(), '/setup/child');
+    expect(find.byType(SetupChildScreen), findsOneWidget);
+
+    // Confirming signs out and lands on sign-in: the switch-account path Claude asked for.
+    await tester.ensureVisible(signOut);
+    await tester.tap(signOut);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('onboardingLeaveConfirm')));
+    await tester.pumpAndSettle();
+    expect(currentPath(), '/sign-in');
   });
 }

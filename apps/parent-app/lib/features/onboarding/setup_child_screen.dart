@@ -105,9 +105,51 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
 
   // #1363 (Hydrogen's B1): Back must never end the session. The router deliberately keeps a
   // half-set-up account inside the wizard (`app.dart`, "a half-set-up account must not be left on the
-  // dashboard"), so the only exits the design allows are finishing it or signing out. This screen
-  // therefore has no Back action at all: signing out is Settings -> Sign out, and a parent who leaves
-  // the app resumes here because the onboarding step is persisted.
+  // dashboard"), so the only exits the design allows are finishing it or signing out. The back arrow
+  // and the system gesture are therefore inert on this step; signing out is its own explicit button,
+  // requested by Claude on #1365 so a parent can still switch accounts.
+
+  /// A way out without a dead end: sign out and return to the sign-in step, behind the existing
+  /// confirm dialog. Progress already saved on the server stays on the account.
+  Future<void> _leaveSetup() async {
+    final l10n = context.l10n;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('onboardingLeaveDialog'),
+        scrollable: true,
+        title: Text(l10n.onboardingLeaveTitle),
+        content: Text(l10n.onboardingLeaveBody),
+        actions: [
+          TextButton(
+            key: const ValueKey('onboardingLeaveStay'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.onboardingLeaveStay),
+          ),
+          FilledButton(
+            key: const ValueKey('onboardingLeaveConfirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.onboardingLeaveConfirm),
+          ),
+        ],
+      ),
+    );
+    if (leave != true || !mounted) return;
+    await ref.read(authProvider.notifier).logout();
+    await ref.read(onboardingProvider.notifier).backToSignIn();
+    if (mounted) context.go('/sign-in');
+  }
+
+  Widget _signOutButton(AppLocalizations l10n) {
+    // No Center/Expanded here: in a Scaffold's bottomNavigationBar the height constraint is bounded, so an
+    // Align/Center would expand to the whole screen and leave the body zero pixels tall (#1365, seen in CI).
+    return TextButton.icon(
+      key: const ValueKey('onboardingSignOut'),
+      onPressed: _busy ? null : _leaveSetup,
+      icon: const Icon(Icons.logout),
+      label: Text(l10n.settingsSignOut),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,6 +184,20 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
             return _buildForm(context, l10n);
           },
         ),
+        ),
+      ),
+      // #1365 (Claude): the back arrow never signs out, so the switch-account path is this explicit
+      // button — the existing Sign out string and the existing confirm dialog, outside the scroll body
+      // so the P-04 form and the legacy form both show it.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.xs),
+          child: Align(
+            alignment: Alignment.center,
+            heightFactor: 1,
+            child: _signOutButton(l10n),
+          ),
         ),
       ),
     );
