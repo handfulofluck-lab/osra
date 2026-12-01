@@ -1197,6 +1197,26 @@ void main() {
                 tester.getRect(find.byKey(const ValueKey('p07BottomNav'))).height,
                 lessThanOrEqualTo(80.0),
               );
+              // #1363 Row 1: the Family tab is "Parents" (en) / the Bureau's Arabic label. The
+              // Arabic label is longer than the old one, so at 320 px it must still sit inside its
+              // tab rather than being clipped or pushed under a neighbour.
+              final familyTabFinder = find.byKey(const ValueKey('p07Tab-family'));
+              final familyLabelFinder = find.descendant(
+                of: familyTabFinder,
+                matching:
+                    find.text(lookupAppLocalizations(locale).homeTabFamily),
+              );
+              expect(familyLabelFinder, findsOneWidget);
+              final familyLabelRect = tester.getRect(familyLabelFinder);
+              final familyTabRect = tester.getRect(familyTabFinder);
+              expect(
+                familyLabelRect.left,
+                greaterThanOrEqualTo(familyTabRect.left - 0.5),
+              );
+              expect(
+                familyLabelRect.right,
+                lessThanOrEqualTo(familyTabRect.right + 0.5),
+              );
               // U86 (#650, UI/UX 7214846306): Alerts badge text scale is clamped
               // to <= 1.3x so the badge does not hide the bell icon at 200% text.
               // Mutant: removing `MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3)`
