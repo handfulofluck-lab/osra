@@ -29,3 +29,10 @@ allowed_cidrs = ["0.0.0.0/0"]
 
 # Optional CORS allowlist for browser callers; empty keeps the API's permissive staging default.
 cors_origin = ""
+
+# Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3).
+# Fill in <account-id> from the staging account; never set in production.
+# staging_sms = {
+#   origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
+#   email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:<account-id>:secret:osra-staging/sms-email-mirror-Z95MQV"
+# }

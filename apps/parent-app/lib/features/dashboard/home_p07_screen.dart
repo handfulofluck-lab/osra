@@ -2049,6 +2049,12 @@ class _HomeSettingsTab extends ConsumerWidget {
     }
     final items = <(Key, IconData, String, VoidCallback)>[
       (
+        const ValueKey('homeSettingsPermissions'),
+        Icons.fact_check_outlined,
+        l10n.familyPermissions,
+        () => context.push('/settings/permissions'),
+      ),
+      (
         const ValueKey('homeSettingsAppearance'),
         Icons.palette_outlined,
         l10n.appearanceMenu,

@@ -55,6 +55,111 @@ object TamperAlertDedupe {
      */
     fun pinLockoutKey(deviceId: String?, lastFailureMs: Long, failures: Int): String =
         "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_PIN_LOCKOUT}|$lastFailureMs|$failures"
+
+    /**
+     * #1305 Item 30 (Ahmed 7298977662): one alert per VPN disconnect/revocation event.
+     * Keyed on the event instant so WorkManager retries of the same revocation are no-ops
+     * while a later revocation after reconnect produces a new key.
+     */
+    fun vpnRevokedKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_VPN_REVOKED}|$eventAtMs"
+
+    /**
+     * #1305 Item 30 (Ahmed 7298977662): one alert per overlay-permission revocation edge.
+     * Keyed on the persisted revocation instant so a lost-response retry 60 s later dedupes
+     * on the server, while a later revocation after re-granting overlay starts a new key.
+     */
+    fun overlayRevokedKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|overlay_revoked|$eventAtMs"
+
+    /**
+     * #1305 Item 30 (Ahmed 7298977662): one alert per Private DNS bypass alert window.
+     * Keyed on the resolved bypass instant so lost-response retries dedupe on the server,
+     * while a recovery + re-bypass or next throttle window mints a new key.
+     */
+    fun privateDnsBypassKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|private_dns_bypass|$eventAtMs"
+
+    /**
+     * #1305 Item 30 (Ahmed 7298977662): one alert per package update/reinstall.
+     * Keyed on PackageManager's `lastUpdateTime` so duplicate broadcasts for the same
+     * update dedupe on the server while a subsequent update produces a new key.
+     */
+    fun packageReplacedKey(deviceId: String?, lastUpdateMs: Long): String =
+        "${deviceId ?: "unknown"}|replaced|$lastUpdateMs"
+
+    /**
+     * Resolves the event timestamp for polled tamper checks (`overlay_revoked`, `private_dns_bypass`).
+     *
+     * Reuses [pendingAtMs] while a prior POST for that incident has not yet succeeded
+     * (`pendingAtMs > lastRecordedAlertMs` or never recorded), so a lost HTTP response retries with
+     * the exact same dedupe key. Once recorded (or cleared on recovery), a subsequent alert window
+     * stamps [nowMs].
+     */
+    fun resolvePendingEventAtMs(pendingAtMs: Long, lastRecordedAlertMs: Long?, nowMs: Long): Long =
+        if (pendingAtMs > 0L && (lastRecordedAlertMs == null || pendingAtMs > lastRecordedAlertMs)) {
+            pendingAtMs
+        } else {
+            nowMs
+        }
+
+    /** Masks a device identifier for logcat so raw UUIDs are not written to device logs. */
+    fun maskDeviceId(deviceId: String?): String {
+        val trimmed = deviceId?.trim().orEmpty()
+        if (trimmed.isEmpty()) return "unknown"
+        if (trimmed.length <= 4) return "****"
+        return "****${trimmed.takeLast(4)}"
+    }
+
+    /** Replaces the raw [deviceId] inside [dedupeKey] with its masked suffix for safe logging. */
+    fun maskDedupeKey(dedupeKey: String?, deviceId: String?): String {
+        if (dedupeKey.isNullOrBlank()) return "none"
+        val rawId = deviceId?.trim().orEmpty()
+        if (rawId.isNotEmpty() && dedupeKey.contains(rawId)) {
+            return dedupeKey.replace(rawId, maskDeviceId(rawId))
+        }
+        return dedupeKey
+    }
+
+    /**
+     * #1305 Item 30 (Ahmed 7298977662): formats the expedited worker sent log with masked device IDs
+     * and, for aggregated guard alerts, the running attempt count and distinct screens tried.
+     */
+    fun formatWorkerSentLog(
+        type: String,
+        dedupeKey: String?,
+        deviceId: String?,
+        guardWindow: GuardAttemptWindow.State?,
+    ): String {
+        val masked = maskDedupeKey(dedupeKey, deviceId)
+        return if (type == TamperAlertWorker.TYPE_GUARD_TRIGGERED && guardWindow != null) {
+            "tamper alert '$type' sent via expedited worker (dedupeKey=$masked, count=${guardWindow.count}, screens=${guardWindow.screens})"
+        } else {
+            "tamper alert '$type' sent via expedited worker (dedupeKey=$masked)"
+        }
+    }
+
+    /**
+     * #1305 Item 30 (Ahmed 7298977662): formats the immediate direct guard alert fields with a masked
+     * device ID alongside the attempt count, screens tried, and detail.
+     */
+    fun formatDirectGuardSentFields(
+        dedupeKey: String?,
+        deviceId: String?,
+        window: GuardAttemptWindow.State,
+        detail: String,
+    ): String {
+        val masked = maskDedupeKey(dedupeKey, deviceId)
+        return "dedupeKey=$masked, count=${window.count}, screens=${window.screens}, detail=$detail"
+    }
+
+    /** Full formatted line for immediate direct guard alert logs (uses [formatDirectGuardSentFields]). */
+    fun formatDirectGuardSentLog(
+        dedupeKey: String?,
+        deviceId: String?,
+        window: GuardAttemptWindow.State,
+        detail: String,
+    ): String = "guard tamper alert sent directly (${formatDirectGuardSentFields(dedupeKey, deviceId, window, detail)})"
 }
 
 /**
