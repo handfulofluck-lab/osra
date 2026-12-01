@@ -16,6 +16,7 @@ const socialPackageFixtures = <String, String>{
   'telegram': 'org.telegram.messenger',
   'reddit': 'com.reddit.frontpage',
   'messenger': 'com.facebook.orca',
+  'facebook': 'com.facebook.katana', // #1358
 };
 
 // Review-frame fixtures: Icons8 color icons, https://icons8.com/license.

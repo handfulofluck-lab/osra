@@ -3,14 +3,29 @@ import { publishJson } from "../redis.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled } from "./siteNames.js";
+import { normalizeE164Phone } from "./sms/index.js";
 
 /** Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered. */
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, ruleSet: T): Promise<T> {
-  const features = Object.keys(PREMIUM_FEATURES);
-  if (!features.length) return ruleSet;
   const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
-  if (child && await hasEnforcingPlan(child.familyId)) return ruleSet;
-  const filtered = { ...ruleSet };
+  const parents = child ? await prisma.parent.findMany({
+    where: { familyId: child.familyId },
+    select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
+  }) : [];
+  const contacts = parents.flatMap((parent) => {
+    if ((parent.role !== "owner" && parent.role !== "co-parent") || !parent.phoneVerifiedAt) return [];
+    const phoneE164 = normalizeE164Phone(parent.phoneNumber);
+    return phoneE164 ? [{ parent, phoneE164 }] : [];
+  }).sort((a, b) =>
+    Number(a.parent.role !== "owner") - Number(b.parent.role !== "owner") ||
+    a.parent.createdAt.getTime() - b.parent.createdAt.getTime() ||
+    a.parent.id.localeCompare(b.parent.id)
+  ).slice(0, 2).map(({ parent, phoneE164 }) => ({ displayName: parent.displayName, phoneE164 }));
+  const projected = { ...ruleSet, parentCall: { contacts } };
+  const features = Object.keys(PREMIUM_FEATURES);
+  if (!features.length) return projected;
+  if (child && await hasEnforcingPlan(child.familyId)) return projected;
+  const filtered = { ...projected };
   for (const feature of features) delete filtered[feature];
   return filtered;
 }
