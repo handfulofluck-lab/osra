@@ -163,6 +163,8 @@ const OPTIONAL = {
   SMS_2FA_GLOBAL_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10000 ? null : 'global daily SMS 2FA cap: a whole number 1 to 10000 (#1305 item 13)'),
   SMS_2FA_SPIKE_THRESHOLD: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 1000 ? null : 'SMS 2FA spike threshold: a whole number 5 to 1000 (#1305 item 13)'),
   SMS_2FA_ACCOUNT_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 30 ? null : 'account-wide SMS 2FA attempt budget: a whole number 5 to 30 (#1305 item 13)'),
+  // #1371 (WP1 / M1): enables the FINAL-2026-11-29 Approval 1 Screen A contract on /v1/consent-copy and /v1/me/consents.
+  CONSENT_APPROVAL1_ENABLED: (v) => (['true', 'false'].includes(v) ? null : 'must be "true" or "false" (#1371)'),
 };
 
 const KNOWN = new Set([
@@ -494,6 +496,7 @@ function selftest() {
     ['SMS 2FA global daily cap out of range', (t) => setEnv(t, 'SMS_2FA_GLOBAL_DAILY_CAP', '0'), 'SMS_2FA_GLOBAL_DAILY_CAP: global daily SMS 2FA cap'],
     ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
     ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
+    ['Approval 1 switch not boolean string', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', '1'), 'CONSENT_APPROVAL1_ENABLED: must be "true" or "false"'],
   ];
 
   let failed = 0;
