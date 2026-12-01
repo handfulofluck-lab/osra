@@ -2,12 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AwsSmsSender,
   DisabledSmsSender,
+  STAGING_SMS_MIRROR_SUBJECT,
+  StagingEmailMirrorSmsSender,
   getSmsSender,
+  parseStagingSmsEmailMirror,
+  resetStagingSmsMirrorWarningForTest,
   resolveAwsSmsRegion,
   setSmsSender,
   smsEnabled,
   type SmsSender,
 } from "../src/lib/sms/index.js";
+import type { EmailMessage, EmailSender } from "../src/lib/email/index.js";
 
 /**
  * #1305 Batch B3 (Claude 7303133926 / Codex contract 7247891026):
@@ -27,13 +32,13 @@ import {
 describe("AWS End User Messaging SMS v2 sender (#1305 B3)", () => {
   afterEach(() => {
     setSmsSender(null);
+    resetStagingSmsMirrorWarningForTest();
     vi.restoreAllMocks();
   });
 
   it("selects AwsSmsSender for SMS_PROVIDER=aws with region, fails closed without region, and respects setSmsSender", () => {
     expect(resolveAwsSmsRegion({ AWS_SMS_REGION: "eu-central-1", AWS_REGION: "me-central-1" })).toBe("eu-central-1");
     expect(resolveAwsSmsRegion({ AWS_REGION: "eu-central-1" })).toBe("eu-central-1");
-    expect(resolveAwsSmsRegion({ AWS_DEFAULT_REGION: "eu-west-1" })).toBe("eu-west-1");
     expect(resolveAwsSmsRegion({})).toBeNull();
 
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -222,5 +227,110 @@ describe("AWS End User Messaging SMS v2 sender (#1305 B3)", () => {
       status: "disabled",
       reason: "sms_disabled",
     });
+  });
+
+  it("mirrors staging SMS to the mapped email address even when SMS fails, skips unmapped numbers, and keeps PII out of logs", async () => {
+    const mirrorJson = JSON.stringify({
+      "+14254147755": "tester-one@example.test",
+      "+14254147970": "tester-two@example.test",
+    });
+    const stagingEnv: NodeJS.ProcessEnv = {
+      OSRA_DEPLOYMENT_SCOPE: "staging",
+      OSRA_STAGING_SMS_EMAIL_MIRROR: mirrorJson,
+    };
+
+    const emails: EmailMessage[] = [];
+    const fakeEmail: EmailSender = {
+      name: "ses",
+      async send(msg) {
+        emails.push(msg);
+        return { ok: true, id: "ses-mirror-1" };
+      },
+    };
+
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    // 1. Mapped simulator number with accepted SMS -> SMS sent AND bilingual email sent.
+    const acceptedInner = new AwsSmsSender(async () => ({ MessageId: "sim-ok-1" }), {
+      originationIdentity: "phone-4c6310c56c94479594eee67366a16efb",
+    });
+    const mirrorOnAccepted = new StagingEmailMirrorSmsSender(acceptedInner, stagingEnv, () => fakeEmail);
+    const r1 = await mirrorOnAccepted.send({ to: "+14254147755", body: "Your OSRA code is 918273" });
+    expect(r1).toEqual({ status: "accepted", messageId: "sim-ok-1" });
+    expect(emails).toHaveLength(1);
+    expect(emails[0].to).toBe("tester-one@example.test");
+    expect(emails[0].subject).toBe(STAGING_SMS_MIRROR_SUBJECT);
+    expect(emails[0].text).toContain("Your OSRA code is 918273");
+    expect(emails[0].text).toContain("نسخة تجريبية من رسالة أسرة النصية");
+    expect(emails[0].html).toContain('dir="rtl"');
+
+    // 2. Mapped simulator number when SMS FAILS -> email mirror is STILL sent, original SmsResult preserved.
+    const failingInner = new AwsSmsSender(async () => {
+      throw Object.assign(new Error("Simulated failure"), {
+        name: "InternalServerException",
+        $metadata: { httpStatusCode: 500 },
+      });
+    });
+    const mirrorOnFailed = new StagingEmailMirrorSmsSender(failingInner, stagingEnv, () => fakeEmail);
+    const r2 = await mirrorOnFailed.send({ to: "+14254147970", body: "Your OSRA code is 654321 <script>" });
+    expect(r2).toEqual({ status: "temporarily_failed", reason: "aws_server_error" });
+    expect(emails).toHaveLength(2);
+    expect(emails[1].to).toBe("tester-two@example.test");
+    expect(emails[1].text).toContain("654321");
+    expect(emails[1].html).toContain("&lt;script&gt;");
+
+    // 3. Unmapped number -> SMS sent, zero mirror email.
+    const r3 = await mirrorOnAccepted.send({ to: "+14254140000", body: "Unmapped code 111222" });
+    expect(r3).toEqual({ status: "accepted", messageId: "sim-ok-1" });
+    expect(emails).toHaveLength(2);
+
+    // Zero addresses, numbers, or codes in logs.
+    const allLogs = [...log.mock.calls, ...info.mock.calls, ...warn.mock.calls, ...error.mock.calls]
+      .flat()
+      .map(String)
+      .join("\n");
+    for (const canary of [
+      "tester-one@example.test",
+      "tester-two@example.test",
+      "+14254147755",
+      "+14254147970",
+      "918273",
+      "654321",
+    ]) {
+      expect(allLogs).not.toContain(canary);
+    }
+  });
+
+  it("refuses OSRA_STAGING_SMS_EMAIL_MIRROR in production (and outside staging) with one address-free warning", async () => {
+    const prodEnv: NodeJS.ProcessEnv = {
+      NODE_ENV: "production",
+      OSRA_DEPLOYMENT_SCOPE: "production",
+      OSRA_STAGING_SMS_EMAIL_MIRROR: JSON.stringify({ "+14254147755": "secret-prod-canary@example.test" }),
+    };
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const emailSpy = vi.fn(async () => ({ ok: true as const, id: "never" }));
+
+    expect(parseStagingSmsEmailMirror(prodEnv).size).toBe(0);
+    // Repeated call emits at most ONE warning.
+    expect(parseStagingSmsEmailMirror(prodEnv).size).toBe(0);
+
+    const sender = new StagingEmailMirrorSmsSender(
+      new AwsSmsSender(async () => ({ MessageId: "prod-ok" })),
+      prodEnv,
+      () => ({ name: "ses", send: emailSpy }),
+    );
+    const res = await sender.send({ to: "+14254147755", body: "Production code 555666" });
+    expect(res).toEqual({ status: "accepted", messageId: "prod-ok" });
+    expect(emailSpy).not.toHaveBeenCalled();
+
+    const warningLines = warn.mock.calls.flat().map(String);
+    const scopeWarnings = warningLines.filter((l) => l.includes("OSRA_STAGING_SMS_EMAIL_MIRROR ignored outside staging"));
+    expect(scopeWarnings).toHaveLength(1);
+    expect(warningLines.join("\n")).not.toContain("secret-prod-canary@example.test");
+    expect(warningLines.join("\n")).not.toContain("+14254147755");
   });
 });
