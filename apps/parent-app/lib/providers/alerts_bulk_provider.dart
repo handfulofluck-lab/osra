@@ -92,8 +92,13 @@ class AlertsBulkState {
 }
 
 class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
-  AlertsBulkNotifier() : super(AlertsBulkState.empty);
+  /// [logEnabled] exists so a test can exercise the diagnostic line without compiling with
+  /// `--dart-define=ALERTS_BULK_LOG=true`; a released app keeps the compiled-in default.
+  AlertsBulkNotifier({bool logEnabled = kAlertsBulkLog})
+      : _logEnabled = logEnabled,
+        super(AlertsBulkState.empty);
 
+  final bool _logEnabled;
   bool _disposed = false;
   bool _userUpdated = false;
 
@@ -132,12 +137,15 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.readVersions);
     _bump(versions, alerts);
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: versions,
       dismissedVersions: state.dismissedVersions,
     );
-    await _persist(state);
-    _logState('markRead');
+    state = next;
+    // Log the snapshot that is about to be persisted, before the await: reading `state` after a
+    // disposal throws, and two overlapping actions would otherwise be labelled with each other's counts.
+    _logState('markRead', next);
+    await _persist(next);
   }
 
   /// Undo for [markRead]: [ids] ring the bell again.
@@ -145,12 +153,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.readVersions)
       ..removeWhere((id, _) => ids.contains(id));
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: versions,
       dismissedVersions: state.dismissedVersions,
     );
-    await _persist(state);
-    _logState('restoreRead');
+    state = next;
+    _logState('restoreRead', next);
+    await _persist(next);
   }
 
   /// Hides [alerts] from the feed and the bell. An open SOS is skipped here as well as in
@@ -159,12 +168,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.dismissedVersions);
     _bump(versions, alerts.where((alert) => !alert.isOpenSos));
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: state.readVersions,
       dismissedVersions: versions,
     );
-    await _persist(state);
-    _logState('dismiss');
+    state = next;
+    _logState('dismiss', next);
+    await _persist(next);
   }
 
   /// Undo for [dismiss]: [ids] come back to the feed.
@@ -172,12 +182,13 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     final versions = Map<String, int>.from(state.dismissedVersions)
       ..removeWhere((id, _) => ids.contains(id));
     _userUpdated = true;
-    state = AlertsBulkState(
+    final next = AlertsBulkState(
       readVersions: state.readVersions,
       dismissedVersions: versions,
     );
-    await _persist(state);
-    _logState('restoreDismissed');
+    state = next;
+    _logState('restoreDismissed', next);
+    await _persist(next);
   }
 
   Future<void> clear() async {
@@ -189,11 +200,9 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     } catch (_) {}
   }
 
-  void _logState(String action) {
-    if (!kAlertsBulkLog) return;
-    debugPrint('OSRA-BULK $action read=${state.readVersions.length} '
-        'dismissed=${state.dismissedVersions.length} '
-        '${jsonEncode(state.toJson())}');
+  void _logState(String action, AlertsBulkState snapshot) {
+    if (!_logEnabled || _disposed) return;
+    debugPrint(bulkLogLine(action, snapshot));
   }
 
   void _bump(Map<String, int> versions, Iterable<Alert> alerts) {
@@ -204,6 +213,14 @@ class AlertsBulkNotifier extends StateNotifier<AlertsBulkState> {
     }
   }
 }
+
+/// The exact diagnostic line for [action] and [snapshot], in one pure place so a test can assert its
+/// shape without a log reader. Ids and numbers only — a title, body, contact or child name never
+/// reaches this string, because [AlertsBulkState] does not hold any of them.
+String bulkLogLine(String action, AlertsBulkState snapshot) =>
+    'OSRA-BULK $action read=${snapshot.readVersions.length} '
+    'dismissed=${snapshot.dismissedVersions.length} '
+    '${jsonEncode(snapshot.toJson())}';
 
 final alertsBulkProvider =
     StateNotifierProvider<AlertsBulkNotifier, AlertsBulkState>((ref) {
