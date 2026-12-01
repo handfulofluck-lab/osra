@@ -3,9 +3,9 @@ package com.familyshield.agent.services
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.familyshield.agent.di.WorkerEntryPoint
@@ -38,14 +38,32 @@ class LocationFallbackWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    private enum class Outcome { DONE, RETRY, GIVE_UP }
+
+    override suspend fun doWork(): Result =
+        when (val outcome = runOnce()) {
+            Outcome.DONE -> {
+                // Re-arm from the fix this run left behind: a wake that arrives a minute early skips
+                // the upload but must not push the next attempt a further four hours out (#1361).
+                scheduleNext(applicationContext)
+                Result.success()
+            }
+            // A retry keeps WorkManager's own backoff; the run that settles will re-arm.
+            Outcome.RETRY -> Result.retry()
+            Outcome.GIVE_UP -> {
+                scheduleNext(applicationContext)
+                Result.failure()
+            }
+        }
+
+    private suspend fun runOnce(): Outcome {
         val deps = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
-        if (deps.consentState().isPaused()) return Result.success() // ADR-0008 §3: no collection on withdrawal
+        if (deps.consentState().isPaused()) return Outcome.DONE // ADR-0008 §3: no collection on withdrawal
         val settings = deps.agentSettings()
         if (!LocationCadencePolicy.isDue(settings.lastLocationFixMs(), System.currentTimeMillis())) {
-            return Result.success()
+            return Outcome.DONE
         }
-        val fix = withTimeoutOrNull(FIX_BUDGET_MS) { currentLocation() } ?: return Result.retry()
+        val fix = withTimeoutOrNull(FIX_BUDGET_MS) { currentLocation() } ?: return Outcome.RETRY
         return try {
             deps.apiService().postLocationPings(
                 LocationPingBatchDto(
@@ -60,9 +78,9 @@ class LocationFallbackWorker(
                 ),
             )
             settings.recordLocationFix(System.currentTimeMillis())
-            Result.success()
+            Outcome.DONE
         } catch (e: Exception) {
-            if (runAttemptCount < 3) Result.retry() else Result.failure()
+            if (runAttemptCount < 3) Outcome.RETRY else Outcome.GIVE_UP
         }
     }
 
@@ -82,14 +100,23 @@ class LocationFallbackWorker(
         /** One balanced-power fix gets 60 s before the run is retried. */
         private const val FIX_BUDGET_MS = 60_000L
 
-        /** Registers the periodic fallback; `KEEP` makes every service start cheap to repeat. */
-        fun schedulePeriodic(context: Context) {
-            val request = PeriodicWorkRequestBuilder<LocationFallbackWorker>(4, TimeUnit.HOURS)
+        /** Registers the next attempt, delayed to the boundary measured from the last usable fix. */
+        fun scheduleNext(context: Context) {
+            val lastFix = runCatching {
+                EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
+                    .agentSettings()
+                    .lastLocationFixMsSync()
+            }.getOrNull()
+            val delayMs = LocationCadencePolicy.delayUntilDue(lastFix, System.currentTimeMillis())
+            val request = OneTimeWorkRequestBuilder<LocationFallbackWorker>()
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            // REPLACE, because the delay is recomputed on every service start and after every run; two
+            // pending attempts would double the wakeups the four-hour contract allows.
+            WorkManager.getInstance(context).enqueueUniqueWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingWorkPolicy.REPLACE,
                 request,
             )
         }

@@ -1,5 +1,6 @@
 package com.familyshield.agent.location
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,47 @@ class LocationCadencePolicyTest {
         assertTrue(
             LocationCadencePolicy.isDue(
                 lastFixAtMs = now - LocationCadencePolicy.FOUR_HOURS_MS * 7,
+                nowMs = now,
+            ),
+        )
+    }
+
+    // #1361 (Codex): a fixed periodic tick could land at 3h59m, skip, and not try again until 8h. The
+    // schedule is therefore measured from the fix. Mutant: a constant FOUR_HOURS_MS delay reintroduces
+    // the 8-hour gap, and the "wake one minute early" row fails.
+    @Test
+    fun `no fix yet means schedule with no delay`() {
+        assertEquals(0L, LocationCadencePolicy.delayUntilDue(lastFixAtMs = null, nowMs = now))
+    }
+
+    @Test
+    fun `a wake one minute before the boundary waits exactly a minute`() {
+        assertEquals(
+            60_000L,
+            LocationCadencePolicy.delayUntilDue(
+                lastFixAtMs = now - LocationCadencePolicy.FOUR_HOURS_MS + 60_000L,
+                nowMs = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `a fix at the boundary is due now, never a negative delay`() {
+        assertEquals(
+            0L,
+            LocationCadencePolicy.delayUntilDue(
+                lastFixAtMs = now - LocationCadencePolicy.FOUR_HOURS_MS,
+                nowMs = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `an overdue fix schedules immediately`() {
+        assertEquals(
+            0L,
+            LocationCadencePolicy.delayUntilDue(
+                lastFixAtMs = now - LocationCadencePolicy.FOUR_HOURS_MS * 2,
                 nowMs = now,
             ),
         )

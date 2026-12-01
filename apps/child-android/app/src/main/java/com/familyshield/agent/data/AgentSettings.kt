@@ -389,6 +389,13 @@ class AgentSettings @Inject constructor(
     suspend fun lastLocationFixMs(): Long? =
         read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT))?.toLongOrNull()
 
+    /**
+     * #1361: the same value for a non-suspend scheduling call site (`WorkScheduler` runs from
+     * receivers). Follows the existing `consentPausedSync`/`consentPauseEpochSync` pattern.
+     */
+    fun lastLocationFixMsSync(): Long? =
+        runBlocking { read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)) }?.toLongOrNull()
+
     /** #1357 (M6): records a successful location upload so the 4-hour fallback stays quiet. */
     suspend fun recordLocationFix(nowMs: Long) {
         store.edit { it[stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)] = nowMs.toString() }

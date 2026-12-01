@@ -17,4 +17,16 @@ object LocationCadencePolicy {
      */
     fun isDue(lastFixAtMs: Long?, nowMs: Long): Boolean =
         lastFixAtMs == null || nowMs - lastFixAtMs >= FOUR_HOURS_MS
+
+    /**
+     * How long to wait before the next attempt, measured from the last usable fix rather than from the
+     * moment the work was enqueued (Codex, #1361). A fixed four-hour period that ticks at 3h59m skips the
+     * upload and would otherwise not try again until 8h; scheduling from the fix makes that tick land one
+     * minute later instead. Never negative: a fix already past the boundary means "run as soon as allowed".
+     */
+    fun delayUntilDue(lastFixAtMs: Long?, nowMs: Long): Long {
+        if (lastFixAtMs == null) return 0L
+        val remaining = lastFixAtMs + FOUR_HOURS_MS - nowMs
+        return if (remaining > 0L) remaining else 0L
+    }
 }
