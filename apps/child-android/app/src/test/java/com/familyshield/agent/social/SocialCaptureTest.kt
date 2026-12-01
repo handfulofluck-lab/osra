@@ -133,6 +133,32 @@ class SocialCaptureTest {
     }
 
     @Test
+    fun `facebook screen text reaches the queue as facebook`() {
+        // #1358: the accessibility path is the other capture witness. A Facebook screen maps to the
+        // "facebook" key and its visible text becomes a scan, so the app is monitored on both paths.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("facebook")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules, queue, realConsent(), context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val root = node(null, "com.facebook.katana:id/root", children = listOf(
+            node("Sara", "com.facebook.katana:id/title"),
+            node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+        ))
+
+        fire(capture, "com.facebook.katana", root)
+
+        val args = enqueueInvocations(queue).single().arguments
+        assertEquals("facebook", args[0])
+        assertEquals("Sara", args[1])
+        assertEquals("are you coming on friday?", args[2])
+    }
+
+    @Test
     fun `consent withdrawal clears capture state before any subsequent chat event`() {
         val queue = mockQueue()
         val rules = Mockito.mock(RuleRepository::class.java)
