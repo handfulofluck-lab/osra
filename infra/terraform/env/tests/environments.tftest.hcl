@@ -208,6 +208,42 @@ run "staging_defaults_are_unchanged" {
   }
 }
 
+run "staging_with_waf_and_audit_logs" {
+  # Karim, 2 Dec 2026: staging runs the WAF and the audit logs from the beginning, as terraform.tfvars.example sets.
+  command = apply
+
+  variables {
+    api_image          = "example/api:test"
+    waf_enabled        = true
+    audit_logs_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_wafv2_web_acl.api) == 1 && length(aws_wafv2_web_acl_association.api) == 1
+    error_message = "staging with waf_enabled must attach the web ACL to its load balancer"
+  }
+  assert {
+    condition     = length(aws_flow_log.vpc) == 1 && length(aws_wafv2_web_acl_logging_configuration.api) == 1 && aws_db_instance.main.enabled_cloudwatch_logs_exports == toset(["postgresql"])
+    error_message = "staging with audit_logs_enabled needs VPC flow, WAF and PostgreSQL logs, like production"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_group.waf[0].retention_in_days == 90 && aws_cloudwatch_log_group.postgresql[0].retention_in_days == 90 && one([for r in aws_s3_bucket_lifecycle_configuration.access_logs[0].rule : r.expiration[0].days]) == 90
+    error_message = "staging keeps every access log exactly 90 days too (privacy policy)"
+  }
+  assert {
+    condition     = length([for f in aws_wafv2_web_acl_logging_configuration.api[0].redacted_fields : f if length(f.query_string) == 1]) == 1 && toset(flatten([for f in aws_wafv2_web_acl_logging_configuration.api[0].redacted_fields : [for h in f.single_header : h.name]])) == toset(["authorization", "cookie", "x-familyshield-signature"])
+    error_message = "staging WAF logs must redact the query string and credential headers (#782)"
+  }
+  assert {
+    condition     = length(aws_lb.main.access_logs) == 0 || !anytrue([for l in aws_lb.main.access_logs : l.enabled])
+    error_message = "ALB access logs stay off in staging too: they would store the WebSocket ticket (#782)"
+  }
+  assert {
+    condition     = length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
+    error_message = "turning on the WAF and logs must not turn on staging's production alarms"
+  }
+}
+
 run "armed_qa_analyzer_plans_only_the_private_scoped_route" {
   command = plan
 

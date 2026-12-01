@@ -307,7 +307,7 @@ variable "alb_deletion_protection" {
 }
 
 variable "waf_enabled" {
-  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Off in staging."
+  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Production requires it; staging turns it on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
   type        = bool
   default     = false
 }
@@ -374,7 +374,7 @@ variable "email_from" {
 }
 
 variable "audit_logs_enabled" {
-  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging leaves them off."
+  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging turns them on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
   type        = bool
   default     = false
 }
