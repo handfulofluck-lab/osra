@@ -25,6 +25,9 @@ STAGING_ACCOUNT=222207908538
 : "${AWS_PROFILE:=osra-staging}"
 : "${AWS_REGION:=eu-north-1}"
 export AWS_PROFILE AWS_REGION
+# Git Bash on Windows rewrites arguments that look like paths ("/ecs/osra-loadtest-api" became a Windows path on
+# 1 Dec and every log call failed); keep AWS names as they are.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
 cmd=${1:-}
 [ -n "$cmd" ] || { sed -n '2,20p' "$0"; exit 1; }
@@ -74,15 +77,21 @@ run_api_task() { # $1 = shell command inside the API image, $2 = extra env JSON 
 }
 
 copy_results() { # $1 = directory: every runner, guard, k6 and one-off API stream of the stack's log group, one file each
-  dir=$1; group=$(out log_group_name); mkdir -p "$dir"
+  local dir=$1 group prefix streams stream n=0
+  group=$(out log_group_name); mkdir -p "$dir"
   for prefix in runner guard k6 api/api; do
-    for stream in $(aws logs describe-log-streams --log-group-name "$group" --log-stream-name-prefix "$prefix/" \
-      --query 'logStreams[].logStreamName' --output text); do
+    # A failed listing must fail the copy (on 1 Dec it failed silently and `down` then deleted the only copy).
+    streams=$(aws logs describe-log-streams --log-group-name "$group" --log-stream-name-prefix "$prefix/" \
+      --query 'logStreams[].logStreamName' --output text) || { echo "copy_results: cannot list $prefix/ streams" >&2; return 1; }
+    for stream in $streams; do
+      [ "$stream" = None ] && continue
       aws logs filter-log-events --log-group-name "$group" --log-stream-names "$stream" --query 'events[].message' \
         --output text | tr '\t' '\n' >"$dir/$(printf '%s' "$stream" | tr '/' '_').log" || return 1
+      n=$((n + 1))
     done
   done
-  echo "Results in $dir"
+  [ "$n" -gt 0 ] || { echo "copy_results: no log streams copied from $group" >&2; return 1; }
+  echo "Results in $dir ($n streams)"
 }
 
 case "$cmd" in
