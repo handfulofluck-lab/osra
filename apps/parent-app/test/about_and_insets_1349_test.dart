@@ -51,6 +51,8 @@ void main() {
 
     final aboutRow = find.byKey(const ValueKey('settingsRow-about'));
     expect(aboutRow, findsOneWidget);
+    await tester.ensureVisible(aboutRow);
+    await tester.pumpAndSettle();
     await tester.tap(aboutRow);
     await tester.pumpAndSettle();
 
