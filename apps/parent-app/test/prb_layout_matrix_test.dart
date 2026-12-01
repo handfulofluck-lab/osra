@@ -1528,27 +1528,10 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'B4 RulesEditor tabs [${_caseLabel(matrix)}]');
       });
 
-      testWidgets('B1 SetupChild leave & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
+      testWidgets('B1 RulesEditor disable-recommended confirm dialog [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
-        // SetupChild leave confirm dialog.
-        await pumpMatrix(
-          tester,
-          const SetupChildScreen(),
-          matrix: matrix,
-          api: bureauApi(locale: matrix.locale),
-        );
-        await tester.tap(find.byType(BackButton));
-        await tester.pumpAndSettle();
-        final leaveDialog = find.byType(AlertDialog);
-        expect(leaveDialog, findsOneWidget);
-        expect(tester.widget<AlertDialog>(leaveDialog).scrollable, isTrue);
-        expect(
-          tester.getRect(find.widgetWithText(FilledButton, l10n.onboardingLeaveConfirm)).bottom,
-          lessThanOrEqualTo(matrix.size.height),
-        );
-        expectNoOverflow(tester, contextLabel: 'B1 SetupChild leave dialog [${_caseLabel(matrix)}]');
-        await tester.tap(find.widgetWithText(TextButton, l10n.onboardingLeaveStay));
-        await tester.pumpAndSettle();
+        // SetupChild no longer offers a leave confirm dialog: the back affordance on the add-child
+        // step is inert (#1363), so there is no dialog to lay out here.
 
         // RulesEditor disable-recommended confirm dialog & bottom 52dp Save button at extreme scale.
         await pumpMatrix(
