@@ -179,6 +179,16 @@ request, and a Social permission denial hides the preview. Verify the same detai
 when opened from the alert list and a generic notification on the signed iOS and
 Android Parent builds.
 
+For the Android Parent About and inset parity fixes (#1349), run `flutter test
+test/about_and_insets_1349_test.dart` from `apps/parent-app`. The first test opens
+Settings → About through the shipped router and checks the mocked installed version
+and build number. The Arabic case requires the version/build to carry the existing
+LTR isolate, so removing `ltrIsolate` fails it. The final case opens an unknown app's
+insight sheet with a 48-pixel bottom system inset and requires its placeholder to end
+above that inset. Removing the Settings row or the sheet's SafeArea makes the corresponding test fail. On a
+signed Android Parent build, check the installed version/build and the sheet in
+English and Arabic, light and dark, with gesture and three-button navigation.
+
 For initial setup alert holding (#1127, ADR-0047), run `test/device-setup-policy.test.ts`,
 `test/device-setup-alerts.test.ts`, `test/device-setup-transitions.test.ts` and
 `test/device-setup-migration.test.ts` from `services/api`. They cover required versus recommended
@@ -873,6 +883,12 @@ signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
+The test checks that an authenticated iOS Parent refreshes the cached latest child location and
+reopens its live channel on resume. On an approved test device, background Parent, let the paired
+child report a new location, and resume Parent. The pin and timestamp should update without Locate
+or navigation. Verify a later location report also updates an open map.
 
 **Which plugin system, and the Firebase header (2026-10-26, #392).** Plugins link through **CocoaPods**. That is
 not because Flutter refuses a plugin without Swift Package Manager support — I had that wrong when I filed #392.

@@ -694,13 +694,15 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
   if (baseUrl.isEmpty) return null; // no server configured yet (fresh install)
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
   String? token;
   try {
     token = await const FlutterSecureStorage().read(key: 'jwt');
   } catch (_) {
     token = null;
   }
-  if (token == null) return null;
+  if (token == null || disposed) return null;
   // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
   String ticket;
   try {
@@ -709,14 +711,13 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   } catch (_) {
     return null; // no ticket -> stay dark; the next reconnect attempt fetches a fresh one
   }
+  if (disposed) return null;
   final base = Uri.parse(baseUrl);
   final scheme = base.scheme == 'https' ? 'wss' : 'ws';
   final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
   final channel = WebSocketChannel.connect(uri);
 
   Timer? reconnectTimer;
-  var disposed = false;
-
   void scheduleReconnect() {
     if (disposed) return;
     reconnectTimer?.cancel();
@@ -730,7 +731,6 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }
 
   ref.onDispose(() {
-    disposed = true;
     reconnectTimer?.cancel();
     channel.sink.close();
   });
