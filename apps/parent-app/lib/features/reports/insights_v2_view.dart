@@ -83,6 +83,8 @@ class InsightsV2View extends StatefulWidget {
   final int days;
   final ValueChanged<int> onDaysChanged;
   final Widget? webAndSocialFooter;
+  final Widget? callsAndTexts;
+  final ScrollController? scrollController;
   final ValueChanged<InsightsTimelineItem>? onTimelineItemTap;
 
   const InsightsV2View({
@@ -91,6 +93,8 @@ class InsightsV2View extends StatefulWidget {
     required this.days,
     required this.onDaysChanged,
     this.webAndSocialFooter,
+    this.callsAndTexts,
+    this.scrollController,
     this.onTimelineItemTap,
   });
 
@@ -143,6 +147,7 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
 
     return ListView(
       key: const ValueKey('insightsV2List'),
+      controller: widget.scrollController,
       padding: EdgeInsets.symmetric(
         horizontal: isIos ? AppSpace.lg : AppSpace.lg,
         vertical: AppSpace.md,
@@ -152,6 +157,10 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
           days: widget.days,
           onChanged: widget.onDaysChanged,
         ),
+        if (widget.callsAndTexts != null) ...[
+          const SizedBox(height: AppSpace.md),
+          widget.callsAndTexts!,
+        ],
         if (insights.isEmpty) ...[
           const SizedBox(height: AppSpace.xxl),
           Center(child: Text(l10n.noActivityDays(widget.days))),
@@ -191,6 +200,16 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
           appRings: insights.appRings,
           isIos: isIos,
         ),
+        const SizedBox(height: AppSpace.md),
+        _InsightsTimelineCard(
+          childId: insights.childId,
+          items: insights.timeline,
+          showAll: _showAllTimeline,
+          onToggleShowAll: () =>
+              setState(() => _showAllTimeline = !_showAllTimeline),
+          onItemTap: widget.onTimelineItemTap,
+          isIos: isIos,
+        ),
         if (insights.categories.isNotEmpty) ...[
           const SizedBox(height: AppSpace.md),
           _InsightsCategoryDonutCard(
@@ -220,16 +239,6 @@ class _InsightsV2ViewState extends State<InsightsV2View> {
             isIos: isIos,
           ),
         ],
-        const SizedBox(height: AppSpace.md),
-        _InsightsTimelineCard(
-          childId: insights.childId,
-          items: insights.timeline,
-          showAll: _showAllTimeline,
-          onToggleShowAll: () =>
-              setState(() => _showAllTimeline = !_showAllTimeline),
-          onItemTap: widget.onTimelineItemTap,
-          isIos: isIos,
-        ),
         if (widget.webAndSocialFooter != null) ...[
           const SizedBox(height: AppSpace.lg),
           widget.webAndSocialFooter!,

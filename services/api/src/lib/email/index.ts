@@ -26,7 +26,16 @@ export interface EmailMessage {
 }
 
 export type EmailResult =
-  | { ok: true; id?: string }
+  | {
+      ok: true;
+      id?: string;
+      /**
+       * `false` for non-delivering fallback senders (`ConsoleEmailSender`), so callers such as
+       * SOS out-of-band telemetry never log or count an unconfigured/console fallback as sent.
+       * Omitted or `true` means an email provider accepted the message.
+       */
+      delivered?: boolean;
+    }
   /**
    * `retryable` is the sender's classification of the refusal, not a guess by the caller: a
    * transport/rate-limit/server failure may succeed on the next attempt, a 4xx (an address the
@@ -149,7 +158,7 @@ export class ConsoleEmailSender implements EmailSender {
       const to = Array.isArray(message.to) ? message.to.join(",") : message.to;
       console.log(`[email:dev] to=${to} subject="${message.subject}"\n${redactVerificationLinks(message.text)}`);
     }
-    return { ok: true };
+    return { ok: true, delivered: false };
   }
 }
 

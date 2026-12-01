@@ -13,6 +13,8 @@ import '../../providers/social_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
+import '../social/chat_identity_uncertainty.dart';
+import '../social/social_context_thread.dart';
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import 'alert_detail_screen.dart'
@@ -134,7 +136,20 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             tamperType: alert.metadata['type']?.toString(),
           );
 
-    final contactName = alert.socialContactName;
+    final primary = alert.metadata['primarySocialEventId'];
+    final concernId = primary is String ? primary.trim() : '';
+    final eventsProvider = concernId.isEmpty || isIphoneOnly
+        ? null
+        : socialConcernProvider((childId: alert.childId, eventId: concernId));
+    final eventsAsync = eventsProvider == null
+        ? const AsyncData<List<SocialConcernEvent>>([])
+        : ref.watch(eventsProvider);
+    final exactEvent = eventsAsync.asData?.value
+        .where((event) => event.id == concernId && event.preview.isNotEmpty)
+        .firstOrNull;
+    final contactUncertain =
+        alert.contactUncertain || (exactEvent?.contactUncertain ?? false);
+    final contactName = contactUncertain ? null : alert.socialContactName;
     final contactDisplay =
         contactName != null ? firstStrongIsolate(contactName) : l10n.socialAlertUnknownContact;
     final senderLine = l10n.socialAlertFromContactOnly(contactDisplay);
@@ -155,12 +170,6 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             : null);
 
     final sevDot = tokens.severityDot(alert.severity);
-    final primary = alert.metadata['primarySocialEventId'];
-    final concernId = primary is String && primary.isNotEmpty ? primary : null;
-    final eventsProvider = concernId == null
-        ? socialEventsProvider(alert.childId)
-        : socialConcernProvider((childId: alert.childId, eventId: concernId));
-    final eventsAsync = ref.watch(eventsProvider);
     final availability =
         resolveSocialPreviewAvailability(alert, eventsAsync, exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
@@ -218,10 +227,17 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           ],
         ),
         const SizedBox(height: AppSpace.xs),
-        Text(
-          senderLine,
-          key: const ValueKey('p15Sender'),
-          style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                senderLine,
+                key: const ValueKey('p15Sender'),
+                style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
+              ),
+            ),
+            if (contactUncertain) const ChatIdentityUncertaintyMarker(),
+          ],
         ),
         if (timeLine != null) ...[
           const SizedBox(height: 2),
@@ -273,40 +289,35 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                   style: theme.textTheme.bodyMedium?.copyWith(color: tokens.onSurfaceVariant),
                 ),
                 if (!isIphoneOnly) ...[
-                  if (availability == SocialPreviewAvailability.available) ...[
-                    if (concernId == null) ...[
-                      const SizedBox(height: AppSpace.sm),
-                      const PreviewUnavailableCard(
-                        availability: SocialPreviewAvailability.expired,
-                      ),
-                    ],
-                    const SizedBox(height: AppSpace.md),
-                    FilledButton.icon(
-                      key: const ValueKey('p15OpenSocial'),
-                      style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 48)),
-                      onPressed: () => context.push(Uri(
-                        path: '/child/${alert.childId}/social',
-                        queryParameters: concernId == null ? null : {'concernId': concernId},
-                      ).toString()),
-                      icon: const Icon(Icons.forum_outlined, size: 18),
-                      label: Text(l10n.socialAlertOpenActivity),
-                    ),
-                  ] else if (availability == SocialPreviewAvailability.transientError) ...[
-                    const SizedBox(height: AppSpace.md),
+                  const SizedBox(height: AppSpace.md),
+                  if (eventsAsync.isLoading)
+                    const Center(child: CircularProgressIndicator())
+                  else if (exactEvent != null)
+                    SocialContextThread(
+                      flaggedText: exactEvent.preview,
+                      severity: exactEvent.severity,
+                      flaggedDirection: exactEvent.flaggedDirection,
+                      before: contactUncertain
+                          ? const []
+                          : exactEvent.contextBefore.take(3).toList(),
+                      after: contactUncertain
+                          ? const []
+                          : exactEvent.contextAfter.take(3).toList(),
+                    )
+                  else if (eventsProvider != null &&
+                      availability == SocialPreviewAvailability.transientError)
                     PreviewRetryCard(
                       message: friendlyErrorText(
                         l10n,
                         eventsAsync.error ?? Exception('preview_unavailable'),
-                        // U91 (#650): the preview has its own failure line; borrowing the
-                        // alerts-list string told the parent the wrong thing failed.
                         () => l10n.p15PreviewLoadFailed,
                       ),
                       onRetry: () => ref.invalidate(eventsProvider),
+                    )
+                  else
+                    PreviewUnavailableCard(
+                      availability: availability,
                     ),
-                  ] else ...[
-                    const SizedBox(height: AppSpace.md),
-                    PreviewUnavailableCard(availability: availability),
-                  ],
                 ],
               ],
             ),
