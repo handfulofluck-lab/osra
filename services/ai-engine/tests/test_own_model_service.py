@@ -282,7 +282,7 @@ def test_undetermined_latin_text_alerts_above_strictest_cutoff(armed_env, monkey
     assert body["flagged_categories"] == ["cyberbullying"]
 
 
-@pytest.mark.parametrize("text", ["2995 1234", "😀👍", "привет как"])
+@pytest.mark.parametrize("text", ["2 × 4", "8 ÷ 2", "2995 1234", "😀👍", "привет как"])
 def test_no_latin_letter_keeps_explicit_uncertain_result(armed_env, monkeypatch, text):
     # Codex on #1429: digits-only, emoji-only and Cyrillic text must not be scored as English.
     monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")

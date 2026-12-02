@@ -30,6 +30,7 @@ import shutil
 import tarfile
 import tempfile
 import threading
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -338,7 +339,12 @@ def detect_language(text: str) -> str | None:
 
 
 LATIN_FALLBACK_LANGS = ("en", "id", "ms")
-_LATIN_LETTER_RE = re.compile(r"[A-Za-zÀ-ɏ]")
+
+
+def _has_latin_letter(text: str) -> bool:
+    """True when the text holds an actual Latin letter (Codex on #1429: a code-point range also
+    catches signs such as the multiplication and division signs)."""
+    return any(ch.isalpha() and unicodedata.name(ch, "").startswith("LATIN ") for ch in text)
 
 
 def strict_latin_fallback(cfg) -> tuple[str, dict[str, float]] | None:
@@ -649,7 +655,7 @@ class OwnModelRegistry:
             # strictest cut-off per category across the Latin languages served by the same model.
             # Codex on #1429: only Latin-letter text falls back. Digits-only, emoji-only and other
             # scripts (e.g. Cyrillic) keep the explicit uncertain result.
-            fallback = strict_latin_fallback(cfg) if _LATIN_LETTER_RE.search(text) else None
+            fallback = strict_latin_fallback(cfg) if _has_latin_letter(text) else None
             if fallback is None:
                 raise UncertainLanguageError(cfg.sha256)
             resolved_lang, thresholds = fallback
