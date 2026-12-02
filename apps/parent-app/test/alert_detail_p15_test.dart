@@ -586,4 +586,77 @@ void main() {
     expect(find.text('Primary grouped excerpt'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'P-15 grouped alert without latestSourceEventId uses last stored sourceEventIds entry over older primary outside the list (#1430)',
+    (tester) async {
+      // Codex #1459 compatibility fixture: when `latestSourceEventId` is absent and an older
+      // `primarySocialEventId` sits outside a capped `sourceEventIds` list, `newestSocialEventId`
+      // must pick the last valid ID from `metadata['sourceEventIds']`, never the appended primary.
+      final alert = Alert(
+        id: 'a-1430-compat',
+        childId: 'child-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: '3 messages from Jay on WhatsApp',
+        body: '3 messages from Jay on WhatsApp',
+        createdAt: DateTime.utc(2026, 12, 2, 10, 0),
+        lastActivityAt: DateTime.utc(2026, 12, 2, 10, 5),
+        acknowledged: false,
+        metadata: const {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'flaggedCount': 3,
+          'primarySocialEventId': 'ev-old-primary',
+          'sourceEventIds': ['ev-mid', 'ev-newest'],
+        },
+      );
+      expect(alert.newestSocialEventId, 'ev-newest');
+
+      final api = FakeApiClient({
+        'GET /v1/social/events': (_) => {
+          'items': [
+            {
+              'id': 'ev-old-primary',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Old primary excerpt',
+              'createdAt': '2026-12-02T10:00:00Z',
+            },
+            {
+              'id': 'ev-mid',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Middle retained excerpt',
+              'createdAt': '2026-12-02T10:01:00Z',
+            },
+            {
+              'id': 'ev-newest',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Newest retained excerpt',
+              'createdAt': '2026-12-02T10:02:00Z',
+            },
+          ],
+        },
+      });
+
+      await tester.pumpWidget(_harness(api: api, alert: alert, p15Enabled: true));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Newest retained excerpt'), findsOneWidget);
+      expect(find.text('Middle retained excerpt'), findsOneWidget);
+      expect(find.text('Old primary excerpt'), findsOneWidget);
+
+      final newestY = tester.getTopLeft(find.text('Newest retained excerpt')).dy;
+      final midY = tester.getTopLeft(find.text('Middle retained excerpt')).dy;
+      final oldY = tester.getTopLeft(find.text('Old primary excerpt')).dy;
+      expect(newestY, lessThan(midY));
+      expect(midY, lessThan(oldY));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -378,6 +378,80 @@ void main() {
     });
 
     testWidgets(
+        'falls back to last stored sourceEventIds entry when latestSourceEventId is absent and primary is outside the list (#1430)',
+        (tester) async {
+      // Codex #1459 compatibility fixture for legacy detail screen via Alert.newestSocialEventId.
+      final oldPrimary = {
+        'id': 'evt-old-primary',
+        'app': 'whatsapp',
+        'contact': 'Jay',
+        'severity': 'warning',
+        'concernTypes': ['cyberbullying'],
+        'preview': 'Old primary excerpt',
+      };
+      final newest = {
+        'id': 'evt-newest',
+        'app': 'whatsapp',
+        'contact': 'Jay',
+        'severity': 'warning',
+        'concernTypes': ['cyberbullying'],
+        'preview': 'Newest retained excerpt',
+      };
+      final exactRequests = <String>[];
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (request) {
+          final eventId = request.query['eventId'];
+          if (eventId == null) {
+            return {
+              'items': [newest, oldPrimary]
+            };
+          }
+          exactRequests.add(eventId.toString());
+          return {
+            'items': [oldPrimary, newest]
+                .where((event) => event['id'] == eventId)
+                .toList()
+          };
+        },
+      });
+      final alert = Alert(
+        id: 'alert-compat-1',
+        childId: 'child-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: 'Grouped alert',
+        body: 'Grouped alert',
+        createdAt: DateTime.utc(2026, 12, 2, 10, 0),
+        acknowledged: false,
+        metadata: const {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'primarySocialEventId': 'evt-old-primary',
+          'sourceEventIds': ['evt-mid', 'evt-newest'],
+        },
+      );
+      expect(alert.newestSocialEventId, 'evt-newest');
+
+      final visited = <String>[];
+      await pumpDetail(
+        tester,
+        api: api,
+        initialAlert: alert,
+        navigatedTo: visited,
+        renderSocial: true,
+      );
+      await tester.tap(find.byKey(const ValueKey('alertDetailOpenSocial')));
+      await tester.pumpAndSettle();
+
+      expect(visited, contains('/child/child-1/social?concernId=evt-newest'));
+      expect(exactRequests, isNotEmpty);
+      expect(exactRequests, everyElement('evt-newest'));
+      expect(find.text('Newest retained excerpt'), findsOneWidget);
+      expect(find.text('Old primary excerpt'), findsNothing);
+    });
+
+    testWidgets(
         'a missing exact preview never substitutes another WhatsApp event',
         (tester) async {
       final api = FakeApiClient({
