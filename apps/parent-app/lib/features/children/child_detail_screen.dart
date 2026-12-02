@@ -1744,54 +1744,189 @@ class AlertTile extends ConsumerWidget {
   }
 }
 
+/// Resolves the inline error sentence for `DELETE /v1/devices/:id` (#742).
+String removeDeviceErrorText(AppLocalizations l10n, Object error) {
+  if (error is DioException) {
+    final status = error.response?.statusCode;
+    final data = error.response?.data;
+    final code = data is Map ? data['error'] : null;
+    if (status == 401 || code == 'reauth_failed' || code == 'mfa_reenroll_required') {
+      return l10n.deleteChildWrongProof;
+    }
+    if (status == 429) {
+      return l10n.deleteChildRateLimited;
+    }
+  }
+  return friendlyErrorText(l10n, error, () => l10n.removeDeviceFailed);
+}
+
 Future<void> _confirmRemoveDevice(
     BuildContext context, WidgetRef ref, Device device) async {
   final l10n = context.l10n;
   final isolatedModel = firstStrongIsolate(device.model);
-  final confirmed = await showDialog<bool>(
+  final removed = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      scrollable: true,
-      title: Text(l10n.removeDeviceConfirmTitle(isolatedModel)),
-      content: Text(l10n.removeDeviceConfirmBody),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('removeDeviceConfirmButton'),
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(dialogContext).colorScheme.error,
-            foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-          ),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(l10n.removeDevice),
-        ),
-      ],
+    barrierDismissible: false,
+    builder: (_) => _RemoveDeviceDialog(
+      device: device,
+      isolatedModel: isolatedModel,
     ),
   );
-  if (confirmed != true || !context.mounted) return;
-  await _deleteDevice(context, ref, device);
+  if (removed != true || !context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(l10n.removeDeviceSuccess(isolatedModel))),
+  );
 }
 
-Future<void> _deleteDevice(
-    BuildContext context, WidgetRef ref, Device device) async {
-  final l10n = context.l10n;
-  final isolatedModel = firstStrongIsolate(device.model);
-  try {
-    await ref.read(apiClientProvider).raw.delete('/v1/devices/${device.id}');
-    ref.invalidate(familyProvider);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.removeDeviceSuccess(isolatedModel))),
-    );
-  } catch (e) {
-    if (!context.mounted) return;
-    showErrorSnackBar(
-      context,
-      friendlyErrorText(l10n, e, () => l10n.removeDeviceFailed),
-      onRetry: () => _confirmRemoveDevice(context, ref, device),
+/// #742: Re-authentication confirmation dialog before `DELETE /v1/devices/:id`.
+///
+/// Mirrors `#1385` (`RemoveChildScreen`): asks for the parent's password (and 6-digit
+/// authenticator code when MFA is enabled), surfaces inline errors without closing on
+/// wrong proof or rate limits, and disables cancellation while the delete is in flight.
+class _RemoveDeviceDialog extends ConsumerStatefulWidget {
+  final Device device;
+  final String isolatedModel;
+
+  const _RemoveDeviceDialog({
+    required this.device,
+    required this.isolatedModel,
+  });
+
+  @override
+  ConsumerState<_RemoveDeviceDialog> createState() => _RemoveDeviceDialogState();
+}
+
+class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
+  final _passwordController = TextEditingController();
+  final _codeController = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit({required bool mfaEnabled}) async {
+    if (_saving || _passwordController.text.isEmpty) return;
+    final l10n = context.l10n;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final code = normalizeDigits(_codeController.text.trim());
+      await ref.read(apiClientProvider).raw.delete(
+        '/v1/devices/${widget.device.id}',
+        data: {
+          'password': _passwordController.text,
+          if (mfaEnabled && code.isNotEmpty) 'mfaCode': code,
+        },
+      );
+      ref.invalidate(familyProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      logParentError(e);
+      setState(() {
+        _saving = false;
+        _error = removeDeviceErrorText(l10n, e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final mfaEnabled = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled == true;
+    final canSubmit = !_saving && _passwordController.text.isNotEmpty;
+
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        scrollable: true,
+        title: Text(l10n.removeDeviceConfirmTitle(widget.isolatedModel)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.removeDeviceConfirmBody),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+              key: const ValueKey('removeDevicePasswordField'),
+              controller: _passwordController,
+              readOnly: _saving,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: l10n.passwordLabel,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {
+                if (_error != null) _error = null;
+              }),
+            ),
+            if (mfaEnabled) ...[
+              const SizedBox(height: AppSpace.md),
+              TextField(
+                key: const ValueKey('removeDeviceCodeField'),
+                controller: _codeController,
+                readOnly: _saving,
+                keyboardType: TextInputType.number,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: l10n.mfaReauthCode,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {
+                  if (_error != null) _error = null;
+                }),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.md),
+              Text(
+                _error!,
+                key: const ValueKey('removeDeviceError'),
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('removeDeviceConfirmButton'),
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.error,
+              foregroundColor: theme.colorScheme.onError,
+            ),
+            onPressed: canSubmit ? () => _submit(mfaEnabled: mfaEnabled) : null,
+            child: _saving
+                ? SizedBox(
+                    key: const ValueKey('removeDeviceSavingSpinner'),
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: theme.colorScheme.onError,
+                    ),
+                  )
+                : Text(l10n.removeDevice),
+          ),
+        ],
+      ),
     );
   }
 }
