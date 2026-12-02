@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { getRedis, getJson, setJson, setJsonNx } from "../redis.js";
+import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
 import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
@@ -30,6 +30,7 @@ import { siteNamesEnabled } from "../lib/siteNames.js";
 
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { markDeviceRevoked } from "../lib/deviceRevocation.js";
+import { wakeRevokedDeviceDetached } from "../lib/push/notify.js";
 import { PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
@@ -1277,6 +1278,9 @@ export async function deviceRoutes(app: FastifyInstance) {
   /** Unenroll a device from the family; revokes its long-lived JWT (handoff item 4). */
   app.delete("/:id", { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device" })] }, async (req) => {
     const { id } = req.params as { id: string };
+    const target = (
+      req as unknown as { device?: { id?: string; pushToken?: string | null; platform?: string | null } }
+    ).device;
     await prisma.device.delete({ where: { id } });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys
@@ -1284,6 +1288,15 @@ export async function deviceRoutes(app: FastifyInstance) {
     // `device:live:<id>` for the positive one — and the write fails closed: an unpair that could not
     // publish its revocation must not report success.
     await markDeviceRevoked(id);
+    // #1129 / #539: wake the revoked phone after revocation is published so it hits `401 device_revoked`
+    // and completes local unlink promptly instead of waiting for the next periodic poll tick.
+    const nowIso = new Date().toISOString();
+    await publishJson(`device:${id}:commands`, { type: "device_revoked", deviceId: id, ts: nowIso }).catch(() => undefined);
+    wakeRevokedDeviceDetached({
+      id,
+      pushToken: target?.pushToken ?? null,
+      platform: target?.platform ?? "android",
+    });
     return { deleted: true, id };
   });
 

@@ -22,6 +22,7 @@ model Family {
   storeAccountId String? @unique @map("store_account_id") @db.Char(32)
   parents   Parent[]
   children  Child[]
+  alerts    Alert[]
   purchases FamilyPurchase[]
   aiUsage   AiScanUsage[]
   trainingFeedbackSamples TrainingFeedbackSample[]
@@ -711,7 +712,10 @@ model Geofence {
 
 model Alert {
   id           String   @id @default(uuid())
-  childId      String
+  /// Nullable for family-level alerts (e.g. #1129 `child_deleted`) that must outlive a deleted child row.
+  childId      String?
+  /// Denormalised family owner so family-level alerts remain family-scoped when `childId` is null.
+  familyId     String?
   deviceId     String?
   severity     String
   category     String
@@ -728,10 +732,12 @@ model Alert {
   acknowledged Boolean  @default(false)
   /// ADR-0047: audit-only setup event; never published, pushed, listed, acknowledged or exported.
   heldDuringSetup Boolean @default(false)
-  child        Child    @relation(fields: [childId], references: [id])
+  child        Child?   @relation(fields: [childId], references: [id])
+  family       Family?  @relation(fields: [familyId], references: [id], onDelete: Cascade)
   device       Device?  @relation(fields: [deviceId], references: [id])
   timeRequestResolution TimeRequestResolution?
   @@index([childId, createdAt])
+  @@index([familyId, createdAt])
 }
 
 /// G4: an alert-keyed decision written with the bonus grant and alert acknowledgement.

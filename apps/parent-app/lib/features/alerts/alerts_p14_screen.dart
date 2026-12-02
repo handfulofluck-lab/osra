@@ -847,6 +847,7 @@ class _P14AlertRowCard extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final isAppBlocked = alert.category == 'app_blocked';
+    final isChildDeleted = alert.category == 'child_deleted';
 
     String title;
     if (isAppBlocked) {
@@ -864,6 +865,12 @@ class _P14AlertRowCard extends ConsumerWidget {
         l10n: l10n,
         childName: childName,
         identity: identity,
+      );
+    } else if (isChildDeleted) {
+      title = formatChildDeletedAlertTitle(
+        alert,
+        l10n,
+        isEnglish: context.localeName.startsWith('en'),
       );
     } else if (alert.hasSocialCountSummary) {
       final appName = alert.metadata['app']?.toString().trim() ?? '';
@@ -961,7 +968,14 @@ class _P14AlertRowCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (childName != null && childName!.trim().isNotEmpty)
+                  if (isChildDeleted)
+                    Icon(
+                      Icons.person_remove,
+                      key: ValueKey('p14-child-deleted-icon-${alert.id}'),
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    )
+                  else if (childName != null && childName!.trim().isNotEmpty)
                     Text(
                       firstStrongIsolate(childName!.trim()),
                       style: theme.textTheme.labelMedium?.copyWith(
