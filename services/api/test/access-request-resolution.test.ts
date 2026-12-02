@@ -355,6 +355,22 @@ describe("rules writes reconcile access requests", () => {
       expect(fixture.state.alerts[0].acknowledged).toBe(false);
     });
 
+    it(`${method} keeps a blocked request blocked when the save adds an allow beside the block`, async () => {
+      // Kimi's verification of #1424: the API permits duplicate package entries, so `[block, allow]` is a
+      // reachable payload. Block precedence must hold; comparing action sets used to read the new allow as
+      // a transition and acknowledge the request. Mutant: emit on set difference instead of effective state.
+      const fixture = wireRulesTransaction([accessAlert("app-remains-blocked")]);
+      const app = await makeApp(rulesRoutes, "/v1/rules");
+      const both = [appRule("block"), appRule("allow")];
+      const full = ruleInput();
+      full.appRules = both;
+      const response = await writeRules(app, method, method === "PUT" ? full : { appRules: both });
+
+      expect(response.statusCode).toBe(200);
+      expect([...fixture.state.resolutions.values()]).toEqual([]);
+      expect(fixture.state.alerts[0].acknowledged).toBe(false);
+    });
+
     it(`${method} leaves a pending domain request alone when the domain did not move`, async () => {
       // #1416 fail-first: same merged-ruleset bug on the web_threat path.
       const fixture = wireRulesTransaction([domainAlert("unrelated-domain")]);

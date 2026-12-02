@@ -49,21 +49,23 @@ function domains(rules: RuleSetView, key: "allowedDomains" | "blockedDomains"): 
 
 function changedAccessActions(previous: RuleSetView, next: RuleSetView): Map<string, AccessRequestAction> {
   const out = new Map<string, AccessRequestAction>();
+  // #1416 (Kimi's verification): one effective state per target, block taking precedence — the
+  // same rule the domain path uses. Comparing action SETS let `block + allow` read as a new "allow" and
+  // resolve a request the block still covers.
+  const appState = (actions: Set<string> | undefined): AccessRequestAction | null =>
+    actions?.has("block") ? "kept_blocked" : actions?.has("allow") ? "allowed" : null;
   const oldApps = appRuleActions(previous);
   const newApps = appRuleActions(next);
   for (const key of new Set([...oldApps.keys(), ...newApps.keys()])) {
-    const before = oldApps.get(key);
-    const after = newApps.get(key);
-    const wasBlocked = before?.has("block") ?? false;
-    const wasAllowed = before?.has("allow") ?? false;
-    const isBlocked = after?.has("block") ?? false;
-    const isAllowed = after?.has("allow") ?? false;
+    const before = appState(oldApps.get(key));
+    const after = appState(newApps.get(key));
     // #1416: PATCH/PUT send the whole merged ruleset, so a target whose rule did not move in this
     // save must not resolve anything — otherwise any unrelated save decides the child's request in
     // the caregiver's name. Only a transition acts.
-    if (isBlocked && !wasBlocked) out.set(`app:${key}`, "kept_blocked");
-    else if (isAllowed && !wasAllowed) out.set(`app:${key}`, "allowed");
-    else if (!after && before) out.set(`app:${key}`, "allowed");
+    if (after === before) continue;
+    if (after) out.set(`app:${key}`, after);
+    // Removal from the ruleset is an allow, as before; anything still absent changed nothing.
+    else if (before) out.set(`app:${key}`, "allowed");
   }
 
   const oldAllowed = domains(previous, "allowedDomains");
