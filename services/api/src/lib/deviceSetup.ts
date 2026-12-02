@@ -44,6 +44,8 @@ export interface SetupDevice {
   setupCompletedAt: Date | null;
   capabilities: unknown;
   platform?: string;
+  /** #1419: set by the authenticated protection-removed route; suppresses the incomplete alert until re-pair or admin restore. */
+  protectionRemovedAt?: Date | null;
 }
 
 function parsedCapabilities(raw: unknown): Capabilities | null {
@@ -77,8 +79,20 @@ export function shouldHoldTamperDuringSetup(
   return capabilities?.client.app === "child-android" && capabilities.grants[grant] === "missing";
 }
 
+/**
+ * #1419: the parent's device list must not call a phone "online" while its protection was removed with the
+ * PIN and Device Admin is still gone. One pure rule, shared with the telemetry writer.
+ */
+export function protectionOffAt(protectionRemovedAt: Date | null | undefined, adminGranted: boolean): boolean {
+  return !adminGranted && protectionRemovedAt != null;
+}
+
 export function setupIncompleteDue(device: SetupDevice, now: Date): boolean {
   if (device.setupCompletedAt || !device.pairedAt) return false;
+  // #1419: a PIN-authorised removal leaves the required grants missing on purpose. While the record is
+  // at or after this pairing it suppresses the reminder; a re-pair moves `pairedAt` past it, and a
+  // telemetry report with Device Admin granted clears it, so both ends of the suppression are covered.
+  if (device.protectionRemovedAt && device.protectionRemovedAt.getTime() >= device.pairedAt.getTime()) return false;
   if (now.getTime() - device.pairedAt.getTime() < SETUP_WINDOW_MS) return false;
   const capabilities = parsedCapabilities(device.capabilities);
   return capabilities?.client.app === "child-android" || (!capabilities && device.platform === "android");
