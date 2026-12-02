@@ -5085,7 +5085,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String deleteChildFailed(String child) {
-    return 'تعذّرت إزالة $child. تحقّق من اتصالك وحاول مجددًا. لم يُحذف أي شيء.';
+    return 'تعذّر التأكد من إتمام إزالة $child. تحقّق من قائمة العائلة قبل المحاولة مجددًا.';
   }
 
   @override

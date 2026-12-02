@@ -1815,7 +1815,7 @@
   "deleteChildConfirm": "إزالة نهائية",
   "deleteChildWrongProof": "كلمة المرور أو الرمز غير صحيح. لم يُحذف أي شيء.",
   "deleteChildRateLimited": "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا. لم يُحذف أي شيء.",
-  "deleteChildFailed": "تعذّرت إزالة {child}. تحقّق من اتصالك وحاول مجددًا. لم يُحذف أي شيء.",
+  "deleteChildFailed": "تعذّر التأكد من إتمام إزالة {child}. تحقّق من قائمة العائلة قبل المحاولة مجددًا.",
   "deleteChildDone": "تمت إزالة {child}، ولم تعد الهواتف التي كانت مقترنة محمية.",
   "alertCategoryChildDeleted": "إزالة طفل",
   "alertTitleChildDeleted": "تمت إزالة {child}",

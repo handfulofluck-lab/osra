@@ -3123,7 +3123,7 @@
   "deleteChildConfirm": "Remove permanently",
   "deleteChildWrongProof": "That password or code is not right. Nothing was removed.",
   "deleteChildRateLimited": "Too many attempts. Wait a few minutes and try again. Nothing was removed.",
-  "deleteChildFailed": "Couldn't remove {child}. Check your connection and try again. Nothing was removed.",
+  "deleteChildFailed": "We couldn't confirm whether {child} was removed. Check your family list before trying again.",
   "@deleteChildFailed": {
     "placeholders": {
       "child": {

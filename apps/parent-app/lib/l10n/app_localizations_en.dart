@@ -4791,7 +4791,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteChildFailed(String child) {
-    return 'Couldn\'t remove $child. Check your connection and try again. Nothing was removed.';
+    return 'We couldn\'t confirm whether $child was removed. Check your family list before trying again.';
   }
 
   @override

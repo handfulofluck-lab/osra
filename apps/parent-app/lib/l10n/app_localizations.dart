@@ -7735,7 +7735,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteChildFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t remove {child}. Check your connection and try again. Nothing was removed.'**
+  /// **'We couldn\'t confirm whether {child} was removed. Check your family list before trying again.'**
   String deleteChildFailed(String child);
 
   /// No description provided for @deleteChildDone.
