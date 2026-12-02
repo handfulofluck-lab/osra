@@ -6,10 +6,10 @@ export const STAGING_QA_REGION = "eu-central-1";
 
 export type StagingQaModel = { endpoint: URL; expiresAt: number; traceId: string; fixtureNumber: number | null; providerMode?: ProviderMode; allChildren?: true };
 
-// App keys emitted by Android MonitoredApps.appKeyFor.
+// App keys emitted by Android MonitoredApps.appKeyFor plus SMS (#1435, full flavor only).
 const ANDROID_MONITORED_APPS = new Set([
   "whatsapp", "instagram", "tiktok", "snapchat", "twitter", "discord",
-  "roblox", "line", "youtube", "telegram", "reddit", "messenger",
+  "roblox", "line", "youtube", "telegram", "reddit", "messenger", "sms",
 ]);
 
 type Capture = {
@@ -58,9 +58,13 @@ function eligibleCaptureSource(
     if (capture.source === "screen") return screenApps !== null && screenApps.has(capture.app);
     return false;
   }
-  if (androidSources !== "1" || !ANDROID_MONITORED_APPS.has(capture.app) ||
-      (capture.source !== "screen" && capture.source !== "notification")) return false;
-  if (capture.source === "screen" && screenApps !== null && !screenApps.has(capture.app)) return false;
+  if (androidSources !== "1" || !ANDROID_MONITORED_APPS.has(capture.app)) return false;
+  if (capture.app === "sms") {
+    if (capture.source !== "sms") return false;
+  } else {
+    if (capture.source !== "screen" && capture.source !== "notification") return false;
+    if (capture.source === "screen" && screenApps !== null && !screenApps.has(capture.app)) return false;
+  }
   const rules = capture.socialMonitoring;
   return typeof rules === "object" && rules !== null && Object.hasOwn(rules, capture.app) &&
     (rules as Record<string, unknown>)[capture.app] === true;

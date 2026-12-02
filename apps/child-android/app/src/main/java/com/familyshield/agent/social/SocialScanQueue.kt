@@ -3,6 +3,7 @@ package com.familyshield.agent.social
 import android.os.SystemClock
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.comms.Allowlist
+import com.familyshield.agent.comms.CommsSmsScanPolicy
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
@@ -215,7 +216,10 @@ class SocialScanQueue @Inject constructor(
                     pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
                 }
                 runCatching { dao.delete(row.id) }
-                row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                // #1435: CommsLogger.persist already runs unknown-contact alerting for SMS rows.
+                if (row.app != CommsSmsScanPolicy.APP_KEY) {
+                    row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                }
                 // Item 7 trigger (Codex 7254047937): `ok` alone is NEVER permission to send context.
                 // Context uploads ONLY with an opaque server receipt issued for a concerning verdict.
                 if (contextEnabled && result.flagged && !result.contextReceipt.isNullOrBlank() && occurrenceId != null) {

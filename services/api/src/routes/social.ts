@@ -35,8 +35,8 @@ const ScanSchema = z.object({
   // empty all mean "unknown contact" now.
   contact: z.string().nullish().transform((v) => v ?? ""),
   text: z.string().min(1),
-  /** Plan 2.6: where the agent captured the text — screen (accessibility) or notification. */
-  source: z.enum(["screen", "notification"]).optional(),
+  /** Plan 2.6 + #1435: where the agent captured the text — screen (accessibility), notification, or sms (full flavor CommsLogger). */
+  source: z.enum(["screen", "notification", "sms"]).optional(),
   /** Uncertain identity never suppresses scanning; it only suppresses verified chat context. */
   contactUncertain: z.boolean().optional().default(false),
 });

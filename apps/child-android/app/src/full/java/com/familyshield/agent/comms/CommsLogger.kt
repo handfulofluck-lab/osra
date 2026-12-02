@@ -20,6 +20,7 @@ import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
 import com.familyshield.agent.network.dto.ActivityEventDto
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.social.SocialScanQueue
 import com.familyshield.agent.social.WhatsAppCallPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -53,6 +54,7 @@ class CommsLogger @Inject constructor(
     private val settings: AgentSettings,
     private val rules: RuleRepository,
     private val consent: ConsentState,
+    private val scanQueue: SocialScanQueue,
 ) : CommsCapture {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lastAlertAt = HashMap<String, Long>()
@@ -533,6 +535,8 @@ class CommsLogger @Inject constructor(
             return@withLock
         }
         val events = mutableListOf<CommsEventEntity>()
+        val scans = mutableListOf<CommsSmsScanPolicy.ScanCandidate>()
+        val seenScanIds = HashSet<String>()
         var newest: Long = from
         // Issue #264 (F1): identities of future-dated rows already imported, pruned to those the
         // watermark has not reached yet. Loaded once per harvest, written back only if it changed.
@@ -579,15 +583,29 @@ class CommsLogger @Inject constructor(
                         // to import, even though its future date passes the read floor. Remember it
                         // without importing, so the tracked check below keeps it out when its date comes.
                         if (CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
+                            val rawBody = it.getString(2) ?: ""
+                            val smsType = it.getInt(3)
                             events.add(
                                 CommsEventEntity(
                                     type = "sms",
                                     number = address,
-                                    direction = smsDirection(it.getInt(3)),
-                                    bodyPreview = (it.getString(2) ?: "").take(SMS_PREVIEW_CHARS),
+                                    direction = smsDirection(smsType),
+                                    bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
                                     timestamp = ts,
                                 ),
                             )
+                            CommsSmsScanPolicy.decide(
+                                captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
+                                consentPaused = consent.isPaused(),
+                                monitoringEnabled = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
+                                rowId = rowId,
+                                smsType = smsType,
+                                address = address,
+                                rawBody = rawBody,
+                                timestampMs = ts,
+                            )?.let { candidate ->
+                                if (seenScanIds.add(candidate.occurrenceId)) scans += candidate
+                            }
                         }
                         futureSeen = CommsFutureSmsPolicy.remember(futureSeen, entry)
                         futureSeenChanged = true
@@ -599,15 +617,29 @@ class CommsLogger @Inject constructor(
                     // the row. The watermark still advances, so the entry is pruned on the next harvest.
                     newest = maxOf(newest, ts)
                     if (tracked) continue
+                    val rawBody = it.getString(2) ?: ""
+                    val smsType = it.getInt(3)
                     events.add(
                         CommsEventEntity(
                             type = "sms",
                             number = address,
-                            direction = smsDirection(it.getInt(3)),
-                            bodyPreview = (it.getString(2) ?: "").take(SMS_PREVIEW_CHARS),
+                            direction = smsDirection(smsType),
+                            bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
                             timestamp = ts,
                         ),
                     )
+                    CommsSmsScanPolicy.decide(
+                        captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
+                        consentPaused = consent.isPaused(),
+                        monitoringEnabled = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
+                        rowId = rowId,
+                        smsType = smsType,
+                        address = address,
+                        rawBody = rawBody,
+                        timestampMs = ts,
+                    )?.let { candidate ->
+                        if (seenScanIds.add(candidate.occurrenceId)) scans += candidate
+                    }
                 }
             }
         } catch (e: SecurityException) {
@@ -619,6 +651,16 @@ class CommsLogger @Inject constructor(
             return@withLock
         }
         persist(events, CommsWatermarkPolicy.nextWatermark(newest, now), KEY_SMS_WATERMARK, now)
+        for (candidate in scans) {
+            scanQueue.enqueue(
+                app = candidate.app,
+                contact = candidate.contact,
+                text = candidate.text,
+                nowMs = now,
+                source = candidate.source,
+                occurrenceId = candidate.occurrenceId,
+            )
+        }
         // Issue #264 (F1): recording the identities is what makes "import once" true rather than "import
         // every five minutes". It is written after the rows are queued so a crash between the two loses
         // one duplicate at worst, never a message.
