@@ -96,9 +96,15 @@ describeDatabase("0054_alert_last_activity_at migration backfill (#1349)", () =>
           '{"latestAt":"2026-13-45T10:00:00Z","lastAt":"2026-12-02T11:30:00Z"}'::jsonb, '2026-12-01T08:00:00Z'::timestamp),
         ('a-both-malformed', 'child-1349', 'fam-1349', 'info', 'app_blocked', 'T3', 'B3',
           '{"latestAt":"2026-02-30T10:00:00Z","lastAt":"2026-01-01T25:99:99Z"}'::jsonb, '2026-12-01T09:15:00Z'::timestamp),
-        ('a-future-spoofed', 'child-1349', 'fam-1349', 'info', 'tamper', 'T4', 'B4',
+        ('a-bad-tz-offset', 'child-1349', 'fam-1349', 'info', 'tamper', 'T4', 'B4',
+          '{"latestAt":"2026-11-20T10:00:00+99:00"}'::jsonb, '2026-12-01T08:30:00Z'::timestamp),
+        ('a-bad-tz-name', 'child-1349', 'fam-1349', 'info', 'tamper', 'T5', 'B5',
+          '{"latestAt":"2026-11-20T10:00:00 Mars/Phobos"}'::jsonb, '2026-12-01T08:15:00Z'::timestamp),
+        ('a-past-bc', 'child-1349', 'fam-1349', 'info', 'tamper', 'T6', 'B6',
+          '{"latestAt":"2026-11-20T10:00:00 BC"}'::jsonb, '2026-12-01T07:30:00Z'::timestamp),
+        ('a-future-spoofed', 'child-1349', 'fam-1349', 'info', 'tamper', 'T7', 'B7',
           '{"latestAt":"2099-01-01T00:00:00Z"}'::jsonb, '2026-12-01T07:00:00Z'::timestamp),
-        ('a-empty-meta', 'child-1349', 'fam-1349', 'info', 'tamper', 'T5', 'B5',
+        ('a-empty-meta', 'child-1349', 'fam-1349', 'info', 'tamper', 'T8', 'B8',
           '{}'::jsonb, '2026-12-01T10:00:00Z'::timestamp)
     `);
 
@@ -114,6 +120,9 @@ describeDatabase("0054_alert_last_activity_at migration backfill (#1349)", () =>
       "a-bad-latest-good-last",
       "a-empty-meta",
       "a-both-malformed",
+      "a-bad-tz-offset",
+      "a-bad-tz-name",
+      "a-past-bc",
       "a-future-spoofed",
     ]);
     const byId = new Map(rows.map((r) => [r.id, r.lastActivityAt.toISOString()]));
@@ -121,6 +130,9 @@ describeDatabase("0054_alert_last_activity_at migration backfill (#1349)", () =>
     expect(byId.get("a-bad-latest-good-last")).toBe("2026-12-02T11:30:00.000Z");
     expect(byId.get("a-empty-meta")).toBe("2026-12-01T10:00:00.000Z");
     expect(byId.get("a-both-malformed")).toBe("2026-12-01T09:15:00.000Z");
+    expect(byId.get("a-bad-tz-offset")).toBe("2026-12-01T08:30:00.000Z");
+    expect(byId.get("a-bad-tz-name")).toBe("2026-12-01T08:15:00.000Z");
+    expect(byId.get("a-past-bc")).toBe("2026-12-01T07:30:00.000Z");
     expect(byId.get("a-future-spoofed")).toBe("2026-12-01T07:00:00.000Z");
   }, 120_000);
 });

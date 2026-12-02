@@ -2,9 +2,9 @@
 -- latest activity (with id tie-breaker) before pagination instead of by initial createdAt.
 ALTER TABLE "Alert" ADD COLUMN "lastActivityAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
--- Session-local helper (PostgreSQL 12+) so impossible calendar dates, overflow values
--- (e.g. "2026-13-45T10:00:00Z", "2026-02-30T10:00:00Z"), or far-future spoofed metadata timestamps
--- fall back cleanly to the next valid metadata timestamp or "createdAt" without aborting migration.
+-- Session-local helper (PostgreSQL 12+) so impossible calendar dates, bad timezone offsets/names
+-- (e.g. "+99:00", "Mars/Phobos"), overflow values, or far-future spoofed metadata timestamps fall
+-- back cleanly to the next valid metadata timestamp or "createdAt" without aborting migration.
 CREATE FUNCTION pg_temp.osra_try_parse_utc_ts(raw TEXT) RETURNS TIMESTAMP(3)
 LANGUAGE plpgsql
 AS $$
@@ -25,16 +25,21 @@ BEGIN
   END IF;
   RETURN parsed;
 EXCEPTION
-  WHEN invalid_datetime_format OR datetime_field_overflow THEN
+  WHEN OTHERS THEN
     RETURN NULL;
 END;
 $$;
 
+-- Floor at "createdAt" so a spoofed/historical past timestamp (e.g. "... BC") never sinks an alert
+-- below its own creation time.
 UPDATE "Alert"
-SET "lastActivityAt" = COALESCE(
-  pg_temp.osra_try_parse_utc_ts("metadata"->>'latestAt'),
-  pg_temp.osra_try_parse_utc_ts("metadata"->>'lastAt'),
-  "createdAt"
+SET "lastActivityAt" = GREATEST(
+  "createdAt",
+  COALESCE(
+    pg_temp.osra_try_parse_utc_ts("metadata"->>'latestAt'),
+    pg_temp.osra_try_parse_utc_ts("metadata"->>'lastAt'),
+    "createdAt"
+  )
 );
 
 DROP FUNCTION pg_temp.osra_try_parse_utc_ts(TEXT);
