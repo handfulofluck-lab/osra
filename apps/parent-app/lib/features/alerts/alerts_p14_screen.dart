@@ -76,19 +76,20 @@ int computeP14BadgeCount(Iterable<Alert> alerts) {
   return count;
 }
 
-/// Sorts alerts descending by [Alert.effectiveTimestamp] (`latestAt` ->
-/// `lastAt` -> `updatedAt` -> `createdAt`) so grouped rows updated in place
-/// move to the top (#1139 / #1222).
+/// Sorts alerts descending by [Alert.effectiveTimestamp] (`lastActivityAt` ->
+/// `latestAt` -> `lastAt` -> `updatedAt` -> `createdAt`) with `id` descending
+/// tie-breaker so grouped rows updated in place stay in exact server order (#1139 / #1222 / #1349).
 @visibleForTesting
 List<Alert> sortP14Alerts(Iterable<Alert> alerts) {
   final sorted = alerts.toList();
   sorted.sort((a, b) {
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
-    if (ta == null && tb == null) return 0;
+    if (ta == null && tb == null) return b.id.compareTo(a.id);
     if (ta == null) return 1;
     if (tb == null) return -1;
-    return tb.compareTo(ta);
+    final byTime = tb.compareTo(ta);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
   });
   return sorted;
 }

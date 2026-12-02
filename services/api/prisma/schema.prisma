@@ -729,6 +729,9 @@ model Alert {
   /// alert's window updates it in place. Additive, defaulted, so no backfill and no producer change.
   attemptCount Int      @default(1)
   createdAt    DateTime @default(now())
+  /// Latest activity timestamp for global feed ordering before pagination (#1349).
+  /// Advances on in-place grouped updates (social window, blocked attempts, aggregate count bumps).
+  lastActivityAt DateTime @default(now())
   acknowledged Boolean  @default(false)
   /// ADR-0047: audit-only setup event; never published, pushed, listed, acknowledged or exported.
   heldDuringSetup Boolean @default(false)
@@ -739,6 +742,8 @@ model Alert {
   accessRequestResolution AccessRequestResolution?
   @@index([childId, createdAt])
   @@index([familyId, createdAt])
+  @@index([childId, lastActivityAt, id])
+  @@index([familyId, lastActivityAt, id])
 }
 
 /// G4: an alert-keyed decision written with the bonus grant and alert acknowledgement.

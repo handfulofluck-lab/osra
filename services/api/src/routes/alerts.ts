@@ -80,7 +80,9 @@ export async function alertsRoutes(app: FastifyInstance) {
     const total = await prisma.alert.count({ where });
     const alerts = await prisma.alert.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      // #1349: order by latest activity (with stable id tie-breaker) BEFORE pagination so an
+      // older-created grouped alert with newer activity stays on page 1 instead of dropping off.
+      orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
       skip: (query.page - 1) * query.limit,
       take: query.limit,
       include: { timeRequestResolution: true, accessRequestResolution: true },
