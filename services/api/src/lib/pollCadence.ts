@@ -45,6 +45,7 @@ export interface PolledDevice {
   platform?: string | null;
   pushToken?: string | null;
   lastSeen?: Date | null;
+  protectionRemovedAt?: Date | null;
 }
 
 export function pollAfterSeconds(device: PolledDevice | null | undefined): number {
@@ -69,10 +70,13 @@ export async function touchLastSeen(
   opts: { markOnline?: boolean } = {},
 ): Promise<void> {
   if (!lastSeenIsStale(device.lastSeen, now)) return;
+  // #1409 / #1419: a phone whose protection was removed with the parent PIN stays offline until
+  // re-paired or Device Admin is re-granted in telemetry — polling commands must not flip it online.
+  const keepStatus = opts.markOnline === false || device.protectionRemovedAt != null;
   try {
     await prisma.device.updateMany({
       where: { id: device.id, lastSeen: { lt: new Date(now.getTime() - LAST_SEEN_REFRESH_MS) } },
-      data: opts.markOnline === false ? { lastSeen: now } : { lastSeen: now, status: "online" },
+      data: keepStatus ? { lastSeen: now } : { lastSeen: now, status: "online" },
     });
   } catch (err) {
     console.warn(`[poll] lastSeen refresh failed device=${device.id}`, err);

@@ -113,6 +113,8 @@ const ClaimSchema = z.object({
   osVersion: DeviceText.pipe(z.string().min(1)),
   deviceName: DeviceText.optional().transform((v) => (v ? v : undefined)),
   pushToken: z.string().optional(),
+  // Issue #1409: non-PII salted SHA-256 hardware installation fingerprint (64 lowercase hex chars).
+  deviceFingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   // Issue #81: the phone detected that OSRA's data was cleared on it. A claim still needs a live parent code.
   dataCleared: z.boolean().optional(),
   // ADR-0034 A2: the same strict report a new phone sends in telemetry, so it is described from its
@@ -412,7 +414,7 @@ export async function deviceRoutes(app: FastifyInstance) {
   app.post("/pair/claim", { config: { rateLimit: PAIR_CLAIM_RATE_LIMIT } }, async (req, reply) => {
     const parsed = ClaimSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { code, platform, model, osVersion, deviceName, pushToken, dataCleared, capabilities } = parsed.data;
+    const { code, platform, model, osVersion, deviceName, pushToken, deviceFingerprint, dataCleared, capabilities } = parsed.data;
     // ADR-0034 A2: the strict schema, the same one telemetry uses. A claim has nothing else to keep, so a
     // bad report refuses the claim rather than half-describing the phone.
     if (capabilities !== undefined) {
@@ -430,6 +432,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       osVersion,
       deviceName,
       pushToken,
+      ...(deviceFingerprint ? { deviceFingerprint } : {}),
       ...(dataCleared ? { dataCleared: true } : {}),
       ...(capabilities !== undefined
         ? { capabilities, capabilitiesReportedAt: new Date().toISOString() }
@@ -583,6 +586,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         model: record.deviceName ?? record.model,
         osVersion: record.osVersion,
         ...(record.pushToken ? { pushToken: record.pushToken } : {}),
+        ...(record.deviceFingerprint ? { deviceFingerprint: record.deviceFingerprint } : {}),
         childId: record.childId,
         status: "offline",
         pairedAt: null,
@@ -604,8 +608,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     // #602: the child's own phone shows the child's name on its status screen instead of an id. The name the
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
-    // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column is not echoed back.
-    const { internalSecret: _stored, ...shownDevice } = device;
+    // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
+    const { internalSecret: _stored, deviceFingerprint: _fp, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -754,16 +758,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const parsed = InstalledAppsSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const device = (req as unknown as { device: { id: string; childId: string } }).device;
+    const device = (req as unknown as { device: { id: string; childId: string; protectionRemovedAt?: Date | null } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
 
     const apps = normalizeInstalledApps(parsed.data.apps);
     const reportedAt = new Date();
+    const statusUpdate = device?.protectionRemovedAt ? "offline" : "online";
     const ops: Prisma.PrismaPromise<unknown>[] = [
       prisma.deviceApp.deleteMany({ where: { deviceId: id } }),
       prisma.device.update({
         where: { id },
-        data: { lastSeen: reportedAt, status: "online", appsReportedAt: reportedAt, appsVersion: parsed.data.version },
+        data: { lastSeen: reportedAt, status: statusUpdate, appsReportedAt: reportedAt, appsVersion: parsed.data.version },
       }),
     ];
     if (apps.length > 0) {

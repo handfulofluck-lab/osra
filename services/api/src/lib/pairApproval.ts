@@ -32,6 +32,8 @@ export interface ClaimRecord {
   osVersion: string;
   deviceName?: string;
   pushToken?: string;
+  /** Issue #1409: non-PII salted SHA-256 installation fingerprint for re-pair deduplication. */
+  deviceFingerprint?: string;
   /**
    * Issue #81: the phone says OSRA's data was cleared on it (device admin still active, no pairing, no
    * parent PIN: what `pm clear` leaves). Shown on the parent's Allow card; an Allow records a `tamper` alert.
@@ -120,7 +122,7 @@ export type ReserveResult =
  */
 export async function reserveClaim(
   code: string,
-  device: Pick<ClaimRecord, "platform" | "model" | "osVersion" | "deviceName" | "pushToken" | "dataCleared" | "capabilities" | "capabilitiesReportedAt">,
+  device: Pick<ClaimRecord, "platform" | "model" | "osVersion" | "deviceName" | "pushToken" | "deviceFingerprint" | "dataCleared" | "capabilities" | "capabilitiesReportedAt">,
 ): Promise<ReserveResult> {
   const claimId = randomUUID();
   const res = (await getRedis().eval(PAIR_SCRIPTS.reserve, 2, codeKey(code), codeClaimKey(code), claimId)) as
