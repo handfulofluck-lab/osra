@@ -318,9 +318,12 @@ describe("rules writes reconcile access requests", () => {
       expect(fixture.state.alerts.map((alert) => alert.acknowledged)).toEqual([true, true]);
     });
 
-    it(`${method} marks an explicit app block kept_blocked`, async () => {
+    it(`${method} marks an app blocked by this save kept_blocked`, async () => {
+      // #1416: a genuine toggle (allow → block) still acknowledges the request.
       // Mutant: map block to allowed or acknowledge without a receipt.
-      const fixture = wireRulesTransaction([accessAlert("block-app")]);
+      const rules = storedRules();
+      rules.appRules = [appRule("allow")];
+      const fixture = wireRulesTransaction([accessAlert("block-app")], rules);
       const app = await makeApp(rulesRoutes, "/v1/rules");
       const full = ruleInput();
       full.appRules = [appRule("block")];
@@ -335,6 +338,34 @@ describe("rules writes reconcile access requests", () => {
         resolvedAt: NOW,
       }]);
       expect(fixture.state.alerts[0].acknowledged).toBe(true);
+    });
+
+    it(`${method} leaves a pending app request alone when the save changes something else`, async () => {
+      // #1416 fail-first: PATCH/PUT carry the whole merged ruleset, so an unchanged app rule used to
+      // resolve this request. Mutants: act on every explicit rule (the old code) instead of on a
+      // transition; or drop the screen-time write, which would make the save itself a no-op.
+      const fixture = wireRulesTransaction([accessAlert("unrelated-app")]);
+      const app = await makeApp(rulesRoutes, "/v1/rules");
+      const full = ruleInput();
+      full.screenTime.dailyLimitMinutes = 240;
+      const response = await writeRules(app, method, method === "PUT" ? full : { screenTime: { dailyLimitMinutes: 240 } });
+
+      expect(response.statusCode).toBe(200);
+      expect([...fixture.state.resolutions.values()]).toEqual([]);
+      expect(fixture.state.alerts[0].acknowledged).toBe(false);
+    });
+
+    it(`${method} leaves a pending domain request alone when the domain did not move`, async () => {
+      // #1416 fail-first: same merged-ruleset bug on the web_threat path.
+      const fixture = wireRulesTransaction([domainAlert("unrelated-domain")]);
+      const app = await makeApp(rulesRoutes, "/v1/rules");
+      const full = ruleInput();
+      full.screenTime.dailyLimitMinutes = 240;
+      const response = await writeRules(app, method, method === "PUT" ? full : { screenTime: { dailyLimitMinutes: 240 } });
+
+      expect(response.statusCode).toBe(200);
+      expect([...fixture.state.resolutions.values()]).toEqual([]);
+      expect(fixture.state.alerts[0].acknowledged).toBe(false);
     });
 
     it(`${method} reconciles domain removal, allow and block with the same actions`, async () => {
@@ -454,7 +485,9 @@ describe("rules writes reconcile access requests", () => {
 
   it("keeps the first resolution and adds no row or event when a second caregiver writes", async () => {
     // Mutants: remove the open-row guard, overwrite the receipt, or reconcile outside the Child lock.
-    const fixture = wireRulesTransaction([accessAlert("first-wins")]);
+    const rules = storedRules();
+    rules.appRules = [appRule("allow")];
+    const fixture = wireRulesTransaction([accessAlert("first-wins")], rules);
     const app = await makeApp(rulesRoutes, "/v1/rules");
     const blocked = ruleInput();
     blocked.appRules = [appRule("block")];

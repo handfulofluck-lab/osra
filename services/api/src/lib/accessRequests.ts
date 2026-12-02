@@ -52,10 +52,18 @@ function changedAccessActions(previous: RuleSetView, next: RuleSetView): Map<str
   const oldApps = appRuleActions(previous);
   const newApps = appRuleActions(next);
   for (const key of new Set([...oldApps.keys(), ...newApps.keys()])) {
-    const nextActions = newApps.get(key);
-    if (nextActions?.has("block")) out.set(`app:${key}`, "kept_blocked");
-    else if (nextActions?.has("allow")) out.set(`app:${key}`, "allowed");
-    else if (!nextActions && oldApps.has(key)) out.set(`app:${key}`, "allowed");
+    const before = oldApps.get(key);
+    const after = newApps.get(key);
+    const wasBlocked = before?.has("block") ?? false;
+    const wasAllowed = before?.has("allow") ?? false;
+    const isBlocked = after?.has("block") ?? false;
+    const isAllowed = after?.has("allow") ?? false;
+    // #1416: PATCH/PUT send the whole merged ruleset, so a target whose rule did not move in this
+    // save must not resolve anything — otherwise any unrelated save decides the child's request in
+    // the caregiver's name. Only a transition acts.
+    if (isBlocked && !wasBlocked) out.set(`app:${key}`, "kept_blocked");
+    else if (isAllowed && !wasAllowed) out.set(`app:${key}`, "allowed");
+    else if (!after && before) out.set(`app:${key}`, "allowed");
   }
 
   const oldAllowed = domains(previous, "allowedDomains");
@@ -64,10 +72,16 @@ function changedAccessActions(previous: RuleSetView, next: RuleSetView): Map<str
   const newBlocked = domains(next, "blockedDomains");
   const oldDomains = new Set([...oldAllowed, ...oldBlocked]);
   const newDomains = new Set([...newAllowed, ...newBlocked]);
+  // A host blocked and allowed at once is blocked: the same precedence the rest of the route uses.
+  const state = (blocked: Set<string>, allowed: Set<string>, host: string): AccessRequestAction | null =>
+    blocked.has(host) ? "kept_blocked" : allowed.has(host) ? "allowed" : null;
   for (const host of new Set([...oldDomains, ...newDomains])) {
-    if (newBlocked.has(host)) out.set(`domain:${host}`, "kept_blocked");
-    else if (newAllowed.has(host)) out.set(`domain:${host}`, "allowed");
-    else if (oldDomains.has(host)) out.set(`domain:${host}`, "allowed");
+    const before = state(oldBlocked, oldAllowed, host);
+    const after = state(newBlocked, newAllowed, host);
+    if (after === before) continue;
+    if (after) out.set(`domain:${host}`, after);
+    // Removal from the ruleset is an allow, as before; anything still absent changed nothing.
+    else if (before) out.set(`domain:${host}`, "allowed");
   }
   return out;
 }
