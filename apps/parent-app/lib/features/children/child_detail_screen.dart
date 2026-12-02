@@ -33,6 +33,7 @@ import 'app_groups_section.dart';
 import 'child_apps_list.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'pending_command_watcher.dart';
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
 class ChildDetailScreen extends ConsumerWidget {
@@ -52,8 +53,16 @@ class ChildDetailScreen extends ConsumerWidget {
     ref.watch(wsProvider);
     final overview = ref.watch(familyProvider).valueOrNull;
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
+    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final rulesBehind = child != null &&
+        child.rulesVersion != null &&
+        child.appliedRulesVersion != null &&
+        child.appliedRulesVersion! < child.rulesVersion!;
     final l10n = context.l10n;
-    return DefaultTabController(
+    return PendingCommandWatcher(
+      deviceIds: [for (final d in devices) d.id],
+      rulesBehind: rulesBehind,
+      child: DefaultTabController(
       length: 5,
       initialIndex: initialTab.clamp(0, 4),
       child: Scaffold(
@@ -156,6 +165,7 @@ class ChildDetailScreen extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -344,6 +354,34 @@ class _OverviewTab extends ConsumerWidget {
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),
+            // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
+            // Hidden (not disabled) for co-parents and guardians; sits below a divider at the end.
+            if (overview.parent.role == 'owner' && child != null) ...[
+              const SizedBox(height: AppSpace.md),
+              const Divider(),
+              const SizedBox(height: AppSpace.xs),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  key: const ValueKey('removeChildEntryButton'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(
+                    l10n.deleteChildButton(
+                      firstStrongIsolate(child.displayName),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  onPressed: () => context.push(
+                    '/child/$childId/remove',
+                    extra: child.displayName,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -652,6 +690,12 @@ class _BonusTimeCardState extends ConsumerState<_BonusTimeCard> {
       // Issue #475 follow-up: a bonus grant bumps rulesVersion (`controls.ts:88`), so the family
       // snapshot has to be refetched or the "not picked up yet" line can never appear after "+15 min".
       ref.invalidate(familyProvider);
+      // #1305 item 27: also refresh each device's command history so the queued `bonus_time` row
+      // appears and transitions to confirmed without waiting for a manual pull-to-refresh.
+      final devices = ref.read(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
+      for (final device in devices) {
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.bonusGranted(minutes))),
@@ -746,6 +790,10 @@ class _WindDownCard extends ConsumerWidget {
         '/v1/controls/children/$childId/wind-down',
         data: {'minutes': minutes},
       );
+      final devices = ref.read(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[];
+      for (final device in devices) {
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.windDownConfirm(minutes))),
@@ -1515,6 +1563,7 @@ class AlertTile extends ConsumerWidget {
                         .format(alert.createdAt!.toLocal()),
                   ),
                 );
+      final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
           ? appAlertTitle(
               alert: alert,
@@ -1522,12 +1571,18 @@ class AlertTile extends ConsumerWidget {
               childName: child?.displayName ?? l10n.childFallback,
               identity: identity,
             )
-          : l10n.alertTitleFor(
-              alert.category,
-              alert.title,
-              isEnglish: context.localeName.startsWith('en'),
-              tamperType: alert.metadata['type']?.toString(),
-            );
+          : isChildDeleted
+              ? formatChildDeletedAlertTitle(
+                  alert,
+                  l10n,
+                  isEnglish: context.localeName.startsWith('en'),
+                )
+              : l10n.alertTitleFor(
+                  alert.category,
+                  alert.title,
+                  isEnglish: context.localeName.startsWith('en'),
+                  tamperType: alert.metadata['type']?.toString(),
+                );
       socialLatestLine = null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
@@ -1606,8 +1661,14 @@ class AlertTile extends ConsumerWidget {
             ListTile(
               leading: isAppBlocked
                   ? AppAlertLeading(alert: alert, identity: identity)
-                  : Icon(Icons.circle,
-                      color: severityColor(alert.severity, context), size: 14),
+                  : alert.category == 'child_deleted'
+                      ? Icon(
+                          Icons.person_remove,
+                          key: ValueKey('alert-child-deleted-icon-${alert.id}'),
+                          color: severityColor(alert.severity, context),
+                        )
+                      : Icon(Icons.circle,
+                          color: severityColor(alert.severity, context), size: 14),
               title: isTimeRequest
                   ? Text(titleText,
                       softWrap: true, overflow: TextOverflow.visible)

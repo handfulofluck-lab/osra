@@ -3,14 +3,29 @@ import { publishJson } from "../redis.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled } from "./siteNames.js";
+import { normalizeE164Phone } from "./sms/index.js";
 
 /** Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered. */
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, ruleSet: T): Promise<T> {
-  const features = Object.keys(PREMIUM_FEATURES);
-  if (!features.length) return ruleSet;
   const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
-  if (child && await hasEnforcingPlan(child.familyId)) return ruleSet;
-  const filtered = { ...ruleSet };
+  const parents = child ? await prisma.parent.findMany({
+    where: { familyId: child.familyId },
+    select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
+  }) : [];
+  const contacts = parents.flatMap((parent) => {
+    if ((parent.role !== "owner" && parent.role !== "co-parent") || !parent.phoneVerifiedAt) return [];
+    const phoneE164 = normalizeE164Phone(parent.phoneNumber);
+    return phoneE164 ? [{ parent, phoneE164 }] : [];
+  }).sort((a, b) =>
+    Number(a.parent.role !== "owner") - Number(b.parent.role !== "owner") ||
+    a.parent.createdAt.getTime() - b.parent.createdAt.getTime() ||
+    a.parent.id.localeCompare(b.parent.id)
+  ).slice(0, 2).map(({ parent, phoneE164 }) => ({ displayName: parent.displayName, phoneE164 }));
+  const projected = { ...ruleSet, parentCall: { contacts } };
+  const features = Object.keys(PREMIUM_FEATURES);
+  if (!features.length) return projected;
+  if (child && await hasEnforcingPlan(child.familyId)) return projected;
+  const filtered = { ...projected };
   for (const feature of features) delete filtered[feature];
   return filtered;
 }
@@ -67,6 +82,26 @@ export function toApiRuleSet(row: Record<string, unknown>) {
     // created before this column existed read 1, which matches the migration's default.
     rulesVersion: (row.rulesVersion as number) ?? 1,
   };
+}
+
+/**
+ * #1394 review (Claude, 7315494522): a verified or changed parent phone changes the `parentCall`
+ * contacts projected into the child rules. Bump every child's rules version in the family and
+ * republish, so each child picks the new contact list up on its next sync. A family with no ruleset
+ * yet serves defaults, so a child without a row is skipped rather than created here.
+ */
+export async function republishRulesAfterParentPhoneChange(
+  familyId: string,
+  reason = "parent_phone_changed",
+): Promise<void> {
+  const children = await prisma.child.findMany({ where: { familyId }, select: { id: true } });
+  for (const child of children) {
+    const bumped = await prisma.ruleSet.updateMany({
+      where: { childId: child.id },
+      data: { rulesVersion: { increment: 1 } },
+    });
+    if (bumped.count > 0) await publishChildRules(child.id, reason);
+  }
 }
 
 /**

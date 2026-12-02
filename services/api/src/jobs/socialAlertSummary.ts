@@ -119,7 +119,7 @@ export async function runSocialAlertSummarySweep(
     const delta = meta.flaggedCount - meta.pushedCount;
     if (delta <= 0) continue;
 
-    if (!familyId) continue;
+    if (!familyId || !row.childId) continue;
 
     const groupKey = `${row.childId}:${meta.app.trim().toLowerCase()}`;
     // Claim the whole child/app group before claiming any contact row, so a

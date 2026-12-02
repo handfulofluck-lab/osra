@@ -12,6 +12,9 @@ vi.mock("ioredis", async () => {
   const { MockRedis } = await import("./helpers.js");
   return { Redis: MockRedis };
 });
+vi.mock("argon2", () => ({
+  default: { verify: vi.fn(async () => true), hash: vi.fn(async () => "argon2$stub") },
+}));
 
 const FAMILY = { id: "fam-1", region: "US" };
 const CHILD_ID = "child-1";
@@ -374,7 +377,19 @@ describe("family routes", () => {
 
   it("deletes a child with a full GDPR erasure cascade", async () => {
     const app = await buildApp(familyRoutes, "/v1/family");
-    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1", displayName: "Alex" });
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1",
+      familyId: "fam-1",
+      email: "owner@example.com",
+      displayName: "Owner",
+      role: "owner",
+      permissions: [],
+      passwordHash: "hash",
+      mfaEnabled: false,
+      mfaSecret: null,
+    });
+    prismaMock.parent.findMany.mockResolvedValue([]);
     prismaMock.child.delete.mockResolvedValue({ id: CHILD_ID });
     prismaMock.device.findMany.mockResolvedValue([{ id: "dev-1" }, { id: "dev-2" }]);
     prismaMock.childInternetOperation.deleteMany.mockResolvedValue({ count: 1 });
@@ -386,6 +401,7 @@ describe("family routes", () => {
       method: "DELETE",
       url: `/v1/family/children/${CHILD_ID}`,
       headers: authHeader(app),
+      payload: { password: "CorrectPassword!" },
     });
     expect(res.statusCode).toBe(200);
     const cascade = { where: { childId: CHILD_ID } };

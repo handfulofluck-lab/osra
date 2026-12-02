@@ -37,7 +37,7 @@ const MAX_SMS_CHILD_NAME = 40;
 
 export interface SosAlertLike {
   id: string;
-  childId: string;
+  childId: string | null;
   category: string;
   createdAt?: Date | string;
   metadata?: unknown;

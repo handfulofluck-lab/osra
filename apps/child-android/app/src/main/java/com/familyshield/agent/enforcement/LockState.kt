@@ -264,7 +264,7 @@ object LockEnforcementPolicy {
         if (snapshot.windows.any { it.packageName == ownPackage && it.inPictureInPicture }) return true
         return snapshot.windows.any { window ->
             val pkg = window.packageName
-            !pkg.isNullOrBlank() && if (pkg == ownPackage) {
+            !pkg.isNullOrBlank() && pkg != EssentialPackages.FRAMEWORK_PACKAGE && if (pkg == ownPackage) {
                 !isExemptOwnClass(ownWindowClass)
             } else {
                 !isExemptPackage(pkg, facts, alwaysAllowedPackages)

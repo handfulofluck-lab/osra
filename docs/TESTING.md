@@ -530,6 +530,24 @@ harness trap, not a product bug.
 Rule: never make a check pass by loosening it. If a check is wrong, bring the evidence and fix the check
 explicitly, in its own commit, with the reasoning in the PR.
 
+### Device hostname without WAF (#1398, roadmap 5.8b)
+
+Plan checks (CI `terraform validate`, `infra/terraform/env/tests/environments.tftest.hcl`): with
+`device_hostname_enabled` off nothing changes; with it on, the device ALB has no web ACL, its HTTPS listener
+answers 404 by default, each of the five forward rules carries a path and a method condition with at most five
+values, no rule forwards sign-in, pairing, parent controls, account, billing or command acks, rules and
+blocklists are GET only, and the API tasks serve both target groups. API: `test/rate-limit-device-key-1398.test.ts`
+(a verified device token gets its own bucket, forged tokens stay on the address bucket) and
+`test/device-host-header-1398.test.ts`. Android: `DeviceHostInterceptorTest` (only `devices.<current host>` is
+accepted; ack, history and `PUT` rules stay on the main host; network error or load-balancer 404 falls back and
+skips the device host for 10 minutes).
+
+**Staging acceptance**, after the apply with `device_hostname_enabled = true` (and `waf_enabled = true`):
+`curl -s -o /dev/null -w '%{http_code}' https://devices.api.staging.osratech.com/v1/auth/login -X POST` answers
+`404`; `GET /v1/devices/<id>/commands` without a token answers `401`; any API response carries
+`X-OSRA-Device-Host`; after a Flip4 build with this change runs 15 minutes, the WAF's `AllowedRequests`
+metric covers only the parent and sign-in traffic while the device ALB's `RequestCount` carries the check-ins.
+
 ### The idle-request budget (roadmap 5.8) — `P4`–`P6`
 
 `P4` asserts the agent cannot read its own request accounting (`403`) and `P5` asserts that the parent's view
@@ -547,6 +565,23 @@ because a per-device hash does not deserve the cache node that carries flags and
 off, the read route still answers but returns `counting: false` and `withinBudget: null`, and `P6` is a
 `target` that says counting is disabled — a busiest window of `0` there would mean "nothing was written", not
 "the phone stayed idle". Start the API under test with the flag before running a measurement.
+
+### Request-log sampling (#1397, roadmap 5.8a)
+
+`services/api/test/request-log-1397.test.ts` pins the rules: one `request completed` line per kept request and
+no `incoming request` line; every status >= 400, every request >= 1 s and every route outside
+`ROUTINE_DEVICE_ROUTES` (`services/api/src/lib/requestLog.ts`: parent actions, sign-in, pairing, command acks)
+is always logged; successful routine device check-ins are logged with probability `LOG_SAMPLE_DEVICE_OK`
+(default `0.05`, clamped to 0..1, `sampled: true` on the line); and a handler that logs a whole body leaks no
+location, message text, name, email or token (pino `redact`, `[redacted]`). Run it with
+`pnpm --filter @familyshield/api exec vitest run test/request-log-1397.test.ts`.
+
+**On staging, read the logs knowing the sampling.** A missing line for a successful command poll, telemetry,
+activity, location ping, social scan or rules/blocklist read is expected; a missing line for an error, a slow
+call or a parent action is a bug. To see every check-in while debugging one phone, set `LOG_SAMPLE_DEVICE_OK=1`
+on the task and redeploy; set it back afterwards. Acceptance on staging: in a 15-minute window, error and
+parent-action lines all present, routine device OK lines about 5% of those calls (compare with the ALB
+request count), and no family data in a CloudWatch Logs Insights search for `lat`, `lng`, `email`, `token`.
 
 
 ## 4. CI (GitHub Actions)
