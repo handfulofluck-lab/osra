@@ -35,7 +35,12 @@ import { PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.j
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
-import { completeDeviceSetupIfReady, evaluateDeviceSetupIncomplete, type SetupTransitionDevice } from "../lib/deviceSetupTransitions.js";
+import {
+  alertMissingPermissionsFromReport,
+  completeDeviceSetupIfReady,
+  evaluateDeviceSetupIncomplete,
+  type SetupTransitionDevice,
+} from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
@@ -1154,6 +1159,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (capabilitiesOk && capabilitiesParsed) {
       await completeDeviceSetupIfReady(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup completion failed (telemetry)"));
+      await alertMissingPermissionsFromReport(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
+        .catch((err) => req.log.warn({ err, deviceId: id }, "device permission notice failed (telemetry)"));
     }
     if (boot.kind === "new_boot" && bootFamilyId) {
       // Issue #867 / #889: the restart itself, reported by the phone because the 30-minute silence window
