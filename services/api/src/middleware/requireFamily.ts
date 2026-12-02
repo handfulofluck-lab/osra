@@ -6,8 +6,8 @@ type FamilyScopedModel = "child" | "device" | "geofence" | "alert" | "socialEven
 
 type FamilyScopedResource = {
   id?: string;
-  childId?: string;
-  familyId?: string;
+  childId?: string | null;
+  familyId?: string | null;
   child?: { familyId: string } | null;
   /** Device rows only: null while the device is pending (#790). */
   pairedAt?: Date | null;
@@ -60,7 +60,7 @@ function resourceFamilyId(resource: FamilyScopedResource): string | undefined {
 
 /** The child a resource belongs to; for a child row that is the row itself. */
 function resourceChildId(resource: FamilyScopedResource, model: FamilyScopedModel, id: string): string | undefined {
-  return model === "child" ? resource.id ?? id : resource.childId;
+  return model === "child" ? resource.id ?? id : resource.childId ?? undefined;
 }
 
 import { getRedis } from "../redis.js";

@@ -4762,4 +4762,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatNameUncertainButton => 'Got it';
+
+  @override
+  String deleteChildButton(String child) {
+    return 'Remove $child from OSRA';
+  }
+
+  @override
+  String deleteChildTitle(String child) {
+    return 'Remove $child?';
+  }
+
+  @override
+  String deleteChildBody(String child) {
+    return 'This permanently deletes $child\'s rules, alerts, activity and location history, and unpairs their phones. Those phones will no longer be protected. This can\'t be undone.';
+  }
+
+  @override
+  String get deleteChildConfirm => 'Remove permanently';
+
+  @override
+  String get deleteChildWrongProof =>
+      'That password or code is not right. Nothing was removed.';
+
+  @override
+  String get deleteChildRateLimited =>
+      'Too many attempts. Wait a few minutes and try again. Nothing was removed.';
+
+  @override
+  String deleteChildFailed(String child) {
+    return 'Couldn\'t remove $child. Check your connection and try again. Nothing was removed.';
+  }
+
+  @override
+  String deleteChildDone(String child) {
+    return '$child was removed. Their phones are no longer protected.';
+  }
+
+  @override
+  String get alertCategoryChildDeleted => 'Child removed';
+
+  @override
+  String alertTitleChildDeleted(String child) {
+    return '$child was removed';
+  }
+
+  @override
+  String alertBodyChildDeleted(String who, String child) {
+    return '$who removed $child from your family on OSRA. $child\'s data was deleted and their phones are no longer protected. If this was a mistake, $who can add $child again and pair their phones.';
+  }
 }

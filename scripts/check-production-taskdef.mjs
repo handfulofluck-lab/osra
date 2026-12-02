@@ -122,6 +122,10 @@ const FORBIDDEN = {
 const OPTIONAL = {
   PORT: null,
   LOG_LEVEL: (v) => (['info', 'warn', 'error', 'fatal'].includes(v) ? null : 'must be info, warn, error or fatal (debug and trace log request detail)'),
+  // #1397: share of successful routine device check-ins that are logged (default 0.05).
+  LOG_SAMPLE_DEVICE_OK: (v) => (/^(0(\.\d+)?|1(\.0+)?)$/.test(v) ? null : 'a number from 0 to 1 (#1397)'),
+  // #1398: the WAF-free device hostname the API advertises; must be devices.<host>.
+  DEVICE_API_HOST: (v) => (/^devices\.[a-z0-9.-]+$/.test(v) ? null : 'must be devices.<api host> (#1398)'),
   AWS_REGION: (v) => (v === 'eu-central-1' ? null : 'production is Frankfurt, eu-central-1 (ADR-0030)'),
   APNS_ENV: (v) => (v === 'production' ? null : 'must be "production" when set: sandbox pushes reach no released app'),
   APNS_DEVICE_BUNDLE_ID: null,

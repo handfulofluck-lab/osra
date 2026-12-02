@@ -97,6 +97,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'device_restarted' => alertCategoryDeviceRestarted,
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
+        'child_deleted' => alertCategoryChildDeleted,
         _ => category,
       };
 
