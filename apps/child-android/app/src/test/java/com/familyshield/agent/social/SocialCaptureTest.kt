@@ -159,6 +159,51 @@ class SocialCaptureTest {
     }
 
     @Test
+    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+        // #958 + the all-apps rule: WhatsApp has its own open-chat path; the other twelve share this one.
+        val packages = mapOf(
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+        )
+        assertEquals(MonitoredApps.APP_KEYS - "whatsapp", packages.keys)
+        val longBubble = "Hey, how was school today and did you finish the science assignment?"
+        for ((appKey, packageId) in packages) {
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(
+                rules, queue, realConsent(), context,
+                Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            )
+            val root = node(null, "$packageId:id/root", children = listOf(
+                node("Alex", "$packageId:id/title"),
+                node(longBubble, "$packageId:id/message_text"),
+                node("hey i got weed after school", "$packageId:id/message_text"),
+                node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+            ))
+
+            fire(capture, packageId, root)
+
+            val calls = enqueueInvocations(queue).map { it.arguments }
+            assertEquals(appKey, listOf(appKey, appKey), calls.map { it[0] })
+            assertEquals(appKey, listOf("Alex", "Alex"), calls.map { it[1] })
+            assertEquals(appKey, listOf(longBubble, "hey i got weed after school"), calls.map { it[2] })
+        }
+    }
+
+    @Test
     fun `consent withdrawal clears capture state before any subsequent chat event`() {
         val queue = mockQueue()
         val rules = Mockito.mock(RuleRepository::class.java)
