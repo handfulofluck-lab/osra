@@ -566,6 +566,23 @@ off, the read route still answers but returns `counting: false` and `withinBudge
 `target` that says counting is disabled — a busiest window of `0` there would mean "nothing was written", not
 "the phone stayed idle". Start the API under test with the flag before running a measurement.
 
+### Request-log sampling (#1397, roadmap 5.8a)
+
+`services/api/test/request-log-1397.test.ts` pins the rules: one `request completed` line per kept request and
+no `incoming request` line; every status >= 400, every request >= 1 s and every route outside
+`ROUTINE_DEVICE_ROUTES` (`services/api/src/lib/requestLog.ts`: parent actions, sign-in, pairing, command acks)
+is always logged; successful routine device check-ins are logged with probability `LOG_SAMPLE_DEVICE_OK`
+(default `0.05`, clamped to 0..1, `sampled: true` on the line); and a handler that logs a whole body leaks no
+location, message text, name, email or token (pino `redact`, `[redacted]`). Run it with
+`pnpm --filter @familyshield/api exec vitest run test/request-log-1397.test.ts`.
+
+**On staging, read the logs knowing the sampling.** A missing line for a successful command poll, telemetry,
+activity, location ping, social scan or rules/blocklist read is expected; a missing line for an error, a slow
+call or a parent action is a bug. To see every check-in while debugging one phone, set `LOG_SAMPLE_DEVICE_OK=1`
+on the task and redeploy; set it back afterwards. Acceptance on staging: in a 15-minute window, error and
+parent-action lines all present, routine device OK lines about 5% of those calls (compare with the ALB
+request count), and no family data in a CloudWatch Logs Insights search for `lat`, `lng`, `email`, `token`.
+
 
 ## 4. CI (GitHub Actions)
 
