@@ -61,7 +61,8 @@ class AlertDetailP15Body extends ConsumerStatefulWidget {
 
 class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
   final _coachKey = GlobalKey();
-  bool _subMessagesExpanded = false;
+  // #1430: show grouped messages together on one combined screen (newest first, older below).
+  bool _subMessagesExpanded = true;
 
   @override
   void initState() {
@@ -137,10 +138,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
             tamperType: alert.metadata['type']?.toString(),
           );
 
-    final primary = alert.metadata['primarySocialEventId'];
-    final concernId = primary is String ? primary.trim() : '';
     final sourceIds = alert.socialSourceEventIds;
-    final eventsProvider = concernId.isEmpty || isIphoneOnly
+    final newestId = alert.newestSocialEventId ?? '';
+    final eventsProvider = sourceIds.isEmpty || isIphoneOnly
         ? null
         : socialConcernGroupProvider(
             (childId: alert.childId, eventIdsKey: sourceIds.join(',')),
@@ -149,17 +149,30 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         ? const AsyncData<List<SocialConcernEvent>>([])
         : ref.watch(eventsProvider);
     final resolvedEvents = eventsAsync.asData?.value ?? const <SocialConcernEvent>[];
-    final exactEvent = resolvedEvents
-        .where((event) => event.id == concernId && event.preview.isNotEmpty)
-        .firstOrNull;
+    final indexById = <String, int>{
+      for (var i = 0; i < sourceIds.length; i++) sourceIds[i]: i,
+    };
+    final linkedEvents = resolvedEvents
+        .where((event) => sourceIds.contains(event.id) && event.preview.isNotEmpty)
+        .toList()
+      ..sort((a, b) {
+        final aTime = a.createdAt;
+        final bTime = b.createdAt;
+        if (aTime != null && bTime != null) {
+          final cmp = bTime.compareTo(aTime);
+          if (cmp != 0) return cmp;
+        }
+        return (indexById[b.id] ?? -1).compareTo(indexById[a.id] ?? -1);
+      });
+    // #1430: open on the newest flagged message first, with older messages ordered newest-first below.
+    final exactEvent = linkedEvents
+            .where((event) => newestId.isNotEmpty && event.id == newestId)
+            .firstOrNull ??
+        linkedEvents.firstOrNull;
     final additionalEvents = exactEvent == null
         ? const <SocialConcernEvent>[]
-        : resolvedEvents
-            .where((event) =>
-                event.id != exactEvent.id &&
-                sourceIds.contains(event.id) &&
-                event.preview.isNotEmpty)
-            .toList();
+        : linkedEvents.where((event) => event.id != exactEvent.id).toList();
+    final concernId = exactEvent?.id ?? newestId;
     final contactUncertain =
         alert.contactUncertain || (exactEvent?.contactUncertain ?? false);
     final contactName = contactUncertain ? null : alert.socialContactName;

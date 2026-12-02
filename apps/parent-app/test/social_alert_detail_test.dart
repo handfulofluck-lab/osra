@@ -322,8 +322,9 @@ void main() {
     });
 
     testWidgets(
-        'opens the originating concern even when a newer one shares the app',
+        'opens the newest grouped concern when latestSourceEventId advances past primarySocialEventId (#1430)',
         (tester) async {
+      // Mutant: opening `primarySocialEventId` instead of `newestSocialEventId` lands on `evt-original` instead of `evt-newer`.
       Map<String, dynamic> concern(String id, String contact, String preview) =>
           {
             'id': id,
@@ -364,16 +365,16 @@ void main() {
         navigatedTo: visited,
         renderSocial: true,
       );
-      expect(find.text('Original excerpt'), findsNothing);
+      expect(find.text('Newer excerpt'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('alertDetailOpenSocial')));
       await tester.pumpAndSettle();
 
-      expect(visited, contains('/child/child-1/social?concernId=evt-original'));
+      expect(visited, contains('/child/child-1/social?concernId=evt-newer'));
       expect(exactRequests, isNotEmpty);
-      expect(exactRequests, everyElement('evt-original'));
-      expect(find.text('Original excerpt'), findsOneWidget);
-      expect(find.text('Newer sender'), findsOneWidget);
-      expect(find.text('Newer excerpt'), findsNothing);
+      expect(exactRequests, everyElement('evt-newer'));
+      expect(find.text('Newer excerpt'), findsOneWidget);
+      expect(find.text('Original sender'), findsOneWidget);
+      expect(find.text('Original excerpt'), findsNothing);
     });
 
     testWidgets(

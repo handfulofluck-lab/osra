@@ -1600,6 +1600,18 @@ class Alert {
     return ordered;
   }
 
+  /// #1430: newest SocialEvent ID linked to this alert (prefers `latestSourceEventId`,
+  /// falling back to the last entry in `socialSourceEventIds`, then `primarySocialEventId`).
+  String? get newestSocialEventId {
+    final latest = metadata['latestSourceEventId'];
+    if (latest is String && latest.trim().isNotEmpty) return latest.trim();
+    final ids = socialSourceEventIds;
+    if (ids.isNotEmpty) return ids.last;
+    final primary = metadata['primarySocialEventId'];
+    if (primary is String && primary.trim().isNotEmpty) return primary.trim();
+    return null;
+  }
+
   /// #1029: true when this social alert carries running-count aggregate metadata (or attemptCount > 1)
   /// and an app name so the card/detail renders `socialAlertCountTitle` + `socialAlertCountSub`.
   bool get hasSocialCountSummary {
