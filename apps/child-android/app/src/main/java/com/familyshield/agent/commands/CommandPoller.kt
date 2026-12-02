@@ -68,6 +68,9 @@ class CommandPoller @Inject constructor(
         )
     }
 
+    /** Whether one revoked answer is awaiting its confirming answer inside UnlinkPolicy's stale window. */
+    fun revocationPending(): Boolean = unlinkPolicy.pendingSinceMs() != null
+
     /**
      * Issue #465: the shared answer path for **every** poll, and the reason it is shared.
      *

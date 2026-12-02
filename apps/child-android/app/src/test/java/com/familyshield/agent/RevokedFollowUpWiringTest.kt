@@ -22,6 +22,7 @@ import org.junit.Test
 class RevokedFollowUpWiringTest {
 
     private val poller = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandPoller.kt")
+    private val scheduler = sourceFile("app/src/main/java/com/familyshield/agent/data/WorkScheduler.kt")
 
     @Test
     fun `a first revoked answer schedules the follow-up poll and a confirmed one does not`() {
@@ -45,6 +46,17 @@ class RevokedFollowUpWiringTest {
                 "${UnlinkPolicy.DEFAULT_CONFIRM_MS} ms interval would always be too soon",
             WorkScheduler.REVOKED_FOLLOW_UP_MS > UnlinkPolicy.DEFAULT_CONFIRM_MS,
         )
+    }
+
+    @Test
+    fun `confirmation worker wakes and keeps its original deadline`() {
+        // Mutants: omit KEY_WAKE so the worker exits without polling, or REPLACE a pending confirmation.
+        val body = scheduler.substringAfter("fun pollCommandsSoon")
+            .substringBefore("const val COMMAND_POLL_SOON")
+        assertTrue(body.contains(".setInputData(workDataOf(CommandPollWorker.KEY_WAKE to true))"))
+        assertTrue(body.contains("ExistingWorkPolicy.KEEP"))
+        org.junit.Assert.assertFalse(body.contains("ExistingWorkPolicy.REPLACE"))
+        assertTrue(poller.contains("fun revocationPending(): Boolean = unlinkPolicy.pendingSinceMs() != null"))
     }
 
     private fun sourceFile(relative: String): String {
