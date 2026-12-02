@@ -20,11 +20,18 @@ import type { Redis } from "ioredis";
 /** Every route that names no bucket of its own. */
 export const GLOBAL_RATE_LIMIT = { max: 200, timeWindow: "1 minute", skipOnError: true } as const;
 
+/**
+ * Route buckets that omit `keyGenerator` inherit the plugin's, which keys a verified device token on its
+ * device (#1398). The guessing brakes must stay per address, so they name the address key explicitly:
+ * otherwise each device token held (even a revoked one, until it expires) would buy a fresh budget.
+ */
+const byAddress = (req: { ip: string }) => req.ip;
+
 /** register, login, MFA and MFA reset (`routes/auth.ts`): the password- and code-guessing brake. */
-export const AUTH_RATE_LIMIT = { max: 20, timeWindow: "1 minute", skipOnError: false } as const;
+export const AUTH_RATE_LIMIT = { max: 20, timeWindow: "1 minute", skipOnError: false, keyGenerator: byAddress } as const;
 
 /** `POST /v1/devices/pair/claim`: unauthenticated, and the only place a pairing code is tried. */
-export const PAIR_CLAIM_RATE_LIMIT = { max: 10, timeWindow: "1 minute", skipOnError: false } as const;
+export const PAIR_CLAIM_RATE_LIMIT = { max: 10, timeWindow: "1 minute", skipOnError: false, keyGenerator: byAddress } as const;
 
 /**
  * `POST /v1/devices/pair/claims/:claimId/poll`: the claiming phone asks every 2 s whether the parent has
