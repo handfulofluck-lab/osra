@@ -72,4 +72,40 @@ class SocialHeuristicsTest {
         assertTrue(SocialHeuristics.shouldCapture(now - 1500L, now)) // exactly at the window edge
         assertTrue(SocialHeuristics.shouldCapture(now - 5000L, now))
     }
+
+    @Test
+    fun `extractCandidates keeps a newer short reply that an older long bubble used to shadow`() {
+        // #958: the longest-node rule alone dropped "hey i got weed after school".
+        val texts = listOf(
+            "Alex Rivera",
+            "Hey, how was school today and did you get a chance to finish the science assignment?",
+            "hey i got weed after school",
+            "11:15 AM",
+            "Message",
+        )
+        val (contact, candidates) = SocialHeuristics.extractCandidates(texts)
+        assertEquals("Alex Rivera", contact)
+        assertEquals(
+            listOf(
+                "Hey, how was school today and did you get a chance to finish the science assignment?",
+                "hey i got weed after school",
+            ),
+            candidates,
+        )
+    }
+
+    @Test
+    fun `extractCandidates never picks the compose draft as the newest message`() {
+        val texts = listOf("Sara", "see you at the mall later tonight ok", "ok", "draft not sent yet")
+        val (_, candidates) = SocialHeuristics.extractCandidates(texts, draftTexts = listOf("draft not sent yet"))
+        assertEquals(listOf("see you at the mall later tonight ok"), candidates)
+    }
+
+    @Test
+    fun `extractCandidates returns one message when the newest is the longest`() {
+        val (contact, candidates) = SocialHeuristics.extractCandidates(listOf("Sara", "hi", "you are so stupid nobody likes you"))
+        assertEquals("Sara", contact)
+        assertEquals(listOf("you are so stupid nobody likes you"), candidates)
+        assertEquals(null to emptyList<String>(), SocialHeuristics.extractCandidates(emptyList()))
+    }
 }

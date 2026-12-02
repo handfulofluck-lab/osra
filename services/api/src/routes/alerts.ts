@@ -83,7 +83,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       orderBy: { createdAt: "desc" },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
-      include: { timeRequestResolution: true },
+      include: { timeRequestResolution: true, accessRequestResolution: true },
     });
     // Issue #672 review (Fable B1, ADR-0014 amendment decision 3): a guardian may be given `alerts`
     // without `location`. The alert is theirs to read; the child's coordinates are not, so the five keys
@@ -119,9 +119,16 @@ export async function alertsRoutes(app: FastifyInstance) {
     if (target?.category === "sos") {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
       shouldBroadcastDismissal = (transitioned?.count ?? 0) > 0;
-      alert = (await prisma.alert.findUnique({ where: { id } })) ?? { ...target, id, acknowledged: true };
+      alert = (await prisma.alert.findUnique({
+        where: { id },
+        include: { timeRequestResolution: true, accessRequestResolution: true },
+      })) ?? { ...target, id, acknowledged: true };
     } else {
-      alert = await prisma.alert.update({ where: { id }, data: { acknowledged: true } });
+      alert = await prisma.alert.update({
+        where: { id },
+        data: { acknowledged: true },
+        include: { timeRequestResolution: true, accessRequestResolution: true },
+      });
     }
     if (alert?.category === "sos" && shouldBroadcastDismissal) {
       const { familyId } = req.user as AuthedUser;
