@@ -1,4 +1,4 @@
-# TR-23 (roadmap 3.2): measure the first-run pairing path on the physical handset as a proxy for
+﻿# TR-23 (roadmap 3.2): measure the first-run pairing path on the physical handset as a proxy for
 # "a non-engineer parent pairs in five minutes". This is a MEASUREMENT script: it drives the app
 # through the real UI (uiautomator bounds + `input tap`/`input text`) from a clean install to the
 # screen that says the device is paired with device-admin protection on, and records wall-clock
@@ -691,7 +691,7 @@ for ($run = 1; $run -le $Runs; $run++) {
       os_activate_to_paired   = [math]::Round(($marks["t12_paired"] - $marks["t11_activate_tap"]) / 1000.0, 1)
     }
   }
-  if ($devId) { $del = Api DELETE ("/v1/devices/" + $devId) $null $TOKEN; W "unpaired device row" }
+  if ($devId) { $del = Api DELETE ("/v1/devices/" + $devId) @{ password = "CorrectHorseBatteryStaple!" } $TOKEN; W "unpaired device row" }
   RemoveApp
   $results | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Out "pairing-time-runs.json") -Encoding utf8
   if ($DryRun -and $run -ge 1) { W "dry run: stopping after run 1"; break }
@@ -710,7 +710,7 @@ if ($sorted.Count -ge 1) {
 }
 $results | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Out "pairing-time-runs.json") -Encoding utf8
 if (-not $KeepChild) {
-  $d = Api DELETE ("/v1/family/children/" + $childId) $null $TOKEN
+  $d = Api DELETE ("/v1/family/children/" + $childId) @{ password = "CorrectHorseBatteryStaple!" } $TOKEN
   W ("deleted measurement child " + $ChildName + ": " + (($d | ConvertTo-Json -Depth 4 -Compress)))
 }
 (& $adb -s $S reverse --remove-all 2>&1) | Out-Null

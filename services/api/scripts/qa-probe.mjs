@@ -696,7 +696,7 @@ if (d1.token) {
   check("G7c flat location ping accepted with device JWT without body IDs (BUG-001)", [200, 201].includes(flatPingNoBodyIds.status), `status=${flatPingNoBodyIds.status}`);
 
   // Revocation must hold on every route, not just under /v1/devices.
-  const unpair = await call("DELETE", `/v1/devices/${d1.deviceId}`, { token: tokenA });
+  const unpair = await call("DELETE", `/v1/devices/${d1.deviceId}`, { token: tokenA, body: { password: PASSWORD } });
   check("G8 unpair succeeds", unpair.status < 300, `got ${unpair.status}`);
   const after = {
     devices: (await call("GET", `/v1/devices/${d1.deviceId}`, { token: d1.token })).status,
