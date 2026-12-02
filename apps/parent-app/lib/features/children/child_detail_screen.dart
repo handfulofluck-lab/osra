@@ -263,27 +263,49 @@ class _OverviewTab extends ConsumerWidget {
                           final platformLabel =>
                             '$platformLabel · ${_statusLabel(context, d)}',
                         }),
-                        trailing: d.batteryPct > 0
-                            ? Chip(
-                                visualDensity: VisualDensity.compact,
-                                avatar: Icon(
-                                    d.batteryPct <= 20
-                                        ? Icons.battery_alert
-                                        : Icons.battery_std,
-                                    size: 14),
-                                label: Text('${d.batteryPct}%'),
-                              )
-                            : null,
+                        trailing: PopupMenuButton<String>(
+                          key: ValueKey('deviceActionsMenu-${d.id}'),
+                          tooltip: l10n.removeDevice,
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: (value) {
+                            if (value == 'remove') {
+                              _confirmRemoveDevice(context, ref, d);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: 'remove',
+                              child: Text(l10n.removeDevice),
+                            ),
+                          ],
+                        ),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                              l10n.lastSeenLabel(
-                                  formatLastSeen(context, d.lastSeen)),
-                              style: Theme.of(context).textTheme.bodySmall),
+                          child: Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: AppSpace.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                  l10n.lastSeenLabel(
+                                      formatLastSeen(context, d.lastSeen)),
+                                  style: Theme.of(context).textTheme.bodySmall),
+                              if (d.batteryPct > 0)
+                                Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: Icon(
+                                      d.batteryPct <= 20
+                                          ? Icons.battery_alert
+                                          : Icons.battery_std,
+                                      size: 14),
+                                  label: Text('${d.batteryPct}%'),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
@@ -1718,6 +1740,58 @@ class AlertTile extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+Future<void> _confirmRemoveDevice(
+    BuildContext context, WidgetRef ref, Device device) async {
+  final l10n = context.l10n;
+  final isolatedModel = firstStrongIsolate(device.model);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      scrollable: true,
+      title: Text(l10n.removeDeviceConfirmTitle(isolatedModel)),
+      content: Text(l10n.removeDeviceConfirmBody),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('removeDeviceConfirmButton'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.removeDevice),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  await _deleteDevice(context, ref, device);
+}
+
+Future<void> _deleteDevice(
+    BuildContext context, WidgetRef ref, Device device) async {
+  final l10n = context.l10n;
+  final isolatedModel = firstStrongIsolate(device.model);
+  try {
+    await ref.read(apiClientProvider).raw.delete('/v1/devices/${device.id}');
+    ref.invalidate(familyProvider);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.removeDeviceSuccess(isolatedModel))),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    showErrorSnackBar(
+      context,
+      friendlyErrorText(l10n, e, () => l10n.removeDeviceFailed),
+      onRetry: () => _confirmRemoveDevice(context, ref, device),
     );
   }
 }
