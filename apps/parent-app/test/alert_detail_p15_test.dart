@@ -461,4 +461,120 @@ void main() {
       }
     }
   });
+
+  // Mutant: removing grouped event loading or the collapsible sub-messages disclosure in
+  // `AlertDetailP15Body` fails the toggle/expanded sub-message assertions (#1349).
+  testWidgets(
+      'grouped social alert loads authoritative sourceEventIds and shows collapsible compact sub-messages (#1349)',
+      (tester) async {
+    final requestedQueries = <Map<String, dynamic>>[];
+    final groupedAlert = Alert(
+      id: 'alert-group-1',
+      childId: 'child-1',
+      deviceId: 'dev-1',
+      severity: 'warning',
+      category: 'social_concern',
+      title: 'Social concern in WhatsApp',
+      body: '3 concerning messages on WhatsApp',
+      createdAt: DateTime.utc(2026, 12, 2, 10, 0),
+      metadata: const {
+        'app': 'whatsapp',
+        'contact': 'Jay',
+        'concernTypes': ['cyberbullying'],
+        'flaggedCount': 3,
+        'latestAt': '2026-12-02T10:02:00Z',
+        'primarySocialEventId': 'ev-1',
+        'latestSourceEventId': 'ev-3',
+        'sourceEventIds': ['ev-1', 'ev-2', 'ev-3'],
+      },
+    );
+
+    final api = FakeApiClient({
+      ...standardRoutes(
+        familyMe: {
+          ...familyMeTwoChildren(),
+          'children': [
+            {
+              'id': 'child-1',
+              'familyId': 'fam-1',
+              'displayName': 'Alex',
+              'birthYear': 2014,
+            },
+          ],
+          'devices': [
+            {
+              'id': 'dev-1',
+              'childId': 'child-1',
+              'platform': 'android',
+              'model': 'Galaxy S23',
+              'status': 'online',
+            },
+          ],
+        },
+      ),
+      'GET /v1/social/events': (req) {
+        requestedQueries.add(Map<String, dynamic>.from(req.query));
+        return {
+          'items': [
+            {
+              'id': 'ev-3',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Third grouped excerpt',
+              'createdAt': '2026-12-02T10:02:00Z',
+            },
+            {
+              'id': 'ev-2',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Second grouped excerpt',
+              'createdAt': '2026-12-02T10:01:00Z',
+            },
+            {
+              'id': 'ev-1',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Primary grouped excerpt',
+              'createdAt': '2026-12-02T10:00:00Z',
+            },
+            {
+              'id': 'unlinked-event',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Should never appear',
+              'createdAt': '2026-12-02T10:03:00Z',
+            },
+          ],
+        };
+      },
+    });
+
+    await tester.pumpWidget(_harness(api: api, alert: groupedAlert, p15Enabled: true));
+    await tester.pumpAndSettle();
+
+    expect(
+      requestedQueries.any((q) => q['eventIds'] == 'ev-1,ev-2,ev-3'),
+      isTrue,
+      reason: 'Expected grouped eventIds query, got $requestedQueries',
+    );
+    expect(find.text('Primary grouped excerpt'), findsOneWidget);
+    // Collapsed by default: sub-messages are hidden until tapped, unlinked never appears.
+    expect(find.byKey(const ValueKey('p15GroupedSubMessagesToggle')), findsOneWidget);
+    expect(find.text('Second grouped excerpt'), findsNothing);
+    expect(find.text('Third grouped excerpt'), findsNothing);
+    expect(find.text('Should never appear'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('p15GroupedSubMessagesToggle')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('p15GroupedSubMessagesList')), findsOneWidget);
+    expect(find.text('Third grouped excerpt'), findsOneWidget);
+    expect(find.text('Second grouped excerpt'), findsOneWidget);
+    expect(find.text('Should never appear'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

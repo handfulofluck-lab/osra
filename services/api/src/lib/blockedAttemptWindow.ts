@@ -304,7 +304,12 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
       };
       const res = await prisma.alert.updateMany({
         where: { id: open.id, attemptCount: prevCount },
-        data: { attemptCount: nextCount, acknowledged: false, metadata: nextMetadata as Prisma.InputJsonValue },
+        data: {
+          attemptCount: nextCount,
+          acknowledged: false,
+          lastActivityAt: new Date(latestIso),
+          metadata: nextMetadata as Prisma.InputJsonValue,
+        },
       });
       if (res.count !== 1) continue;
       const updated = (await prisma.alert.findUnique({ where: { id: open.id } })) ?? {
