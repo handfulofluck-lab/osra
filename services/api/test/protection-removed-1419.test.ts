@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { SETUP_WINDOW_MS, protectionOffAt, setupIncompleteDue } from "../src/lib/deviceSetup.js";
+import { runDeviceSetupCheck } from "../src/lib/deviceSetupTransitions.js";
 import type { Capabilities } from "../src/lib/capabilities.js";
 import { authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -224,19 +225,41 @@ describe("#1419 protection removed — setup-incomplete suppression", () => {
     };
   }
 
-  it("suppresses the setup-incomplete reminder while the record is at or after the pairing", () => {
+  it("suppresses the setup-incomplete reminder while a removal record stands", () => {
     expect(setupIncompleteDue(device({ protectionRemovedAt: START }), AFTER_WINDOW)).toBe(false);
     expect(setupIncompleteDue(device({ protectionRemovedAt: new Date(START.getTime() + 60_000) }), AFTER_WINDOW)).toBe(false);
   });
 
-  it("re-pairing ends the suppression: a record older than the new pairedAt no longer holds it", () => {
-    const rePaired = new Date(START.getTime() + 24 * 60 * 60 * 1000);
-    const record = START;
-    expect(setupIncompleteDue(device({ pairedAt: rePaired, protectionRemovedAt: record }), new Date(rePaired.getTime() + SETUP_WINDOW_MS + 1))).toBe(true);
+  it("does not depend on the phone's clock: a record before pairedAt still suppresses (Ahmed finding 3)", () => {
+    // A phone whose clock was behind when it paired would fail a `record >= pairedAt` comparison even
+    // though the removal happened after the pairing. The record's existence is the rule; re-pairing
+    // deletes the row (unpair is a delete), so a new phone cannot inherit it.
+    expect(setupIncompleteDue(device({ protectionRemovedAt: new Date(START.getTime() - 3_600_000) }), AFTER_WINDOW)).toBe(false);
   });
 
-  it("the policy is unchanged when no removal was recorded", () => {
+  it("a phone with no record keeps the reminder", () => {
     expect(setupIncompleteDue(device(), AFTER_WINDOW)).toBe(true);
+  });
+
+  it("the 30-minute sweep reads the record and stays quiet for it (Ahmed finding 2)", async () => {
+    prismaMock.device.findMany.mockResolvedValue([
+      {
+        id: "dev-1",
+        childId: "child-1",
+        platform: "android",
+        model: "Pixel 7a",
+        pairedAt: START,
+        setupCompletedAt: null,
+        capabilities: android({ ...ALL_REQUIRED, device_admin: "missing" }),
+        protectionRemovedAt: new Date(START.getTime() + 1_000),
+        child: { familyId: "fam-1", displayName: "Alex" },
+      },
+    ]);
+    expect(await runDeviceSetupCheck(AFTER_WINDOW)).toEqual({ checked: 1, alerted: [] });
+    // The select must actually carry the field, or the sweep reads undefined and alerts again.
+    expect(prismaMock.device.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ protectionRemovedAt: true }) }),
+    );
   });
 
   it("protectionOffAt is the one rule the telemetry writer uses", () => {
