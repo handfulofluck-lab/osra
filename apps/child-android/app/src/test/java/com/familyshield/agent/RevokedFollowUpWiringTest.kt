@@ -49,13 +49,20 @@ class RevokedFollowUpWiringTest {
     }
 
     @Test
-    fun `confirmation worker wakes and keeps its original deadline`() {
-        // Mutants: omit KEY_WAKE so the worker exits without polling, or REPLACE a pending confirmation.
+    fun `confirmation worker wakes and a new sequence can rearm itself`() {
+        // Mutants: omit KEY_WAKE; KEEP suppresses a successor enqueued by the running worker;
+        // scheduling every early repeat with REPLACE moves the existing confirmation deadline.
         val body = scheduler.substringAfter("fun pollCommandsSoon")
             .substringBefore("const val COMMAND_POLL_SOON")
         assertTrue(body.contains(".setInputData(workDataOf(CommandPollWorker.KEY_WAKE to true))"))
-        assertTrue(body.contains("ExistingWorkPolicy.KEEP"))
-        org.junit.Assert.assertFalse(body.contains("ExistingWorkPolicy.REPLACE"))
+        assertTrue(body.contains("ExistingWorkPolicy.REPLACE"))
+
+        val previous = poller.indexOf("val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()")
+        val answer = poller.indexOf("unlinkPolicy.onDeviceRevoked(")
+        val newSequence = poller.indexOf("if (unlinkPolicy.pendingSinceMs() != previousRevokedAtMs)")
+        val schedule = poller.indexOf("WorkScheduler.pollCommandsSoon(context)")
+        assertTrue("capture the prior timestamp before reading the answer", previous >= 0 && previous < answer)
+        assertTrue("only a new first answer replaces the work", newSequence > answer && schedule > newSequence)
         assertTrue(poller.contains("fun revocationPending(): Boolean = unlinkPolicy.pendingSinceMs() != null"))
     }
 

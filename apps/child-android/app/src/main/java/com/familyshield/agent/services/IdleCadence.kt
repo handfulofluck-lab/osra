@@ -91,7 +91,7 @@ object IdleCadence {
      *   A restriction wins over both the server and the screen: a parent who just asked for the phone
      *   to stop is the parent most likely to ask again in seconds.
      * @param revocationPending one revoked answer awaits confirmation; cap the interval below UnlinkPolicy's
-     *   stale window while leaving ordinary idle and restricted cadence unchanged.
+     *   stale window while composing with the existing interactive cap and leaving ordinary cadence unchanged.
      */
     fun effectivePollMs(
         serverPollMs: Long,
@@ -100,8 +100,8 @@ object IdleCadence {
         revocationPending: Boolean = false,
     ): Long = when {
         restricted -> RESTRICTED_POLL_MS
-        revocationPending -> minOf(serverPollMs, REVOCATION_PENDING_POLL_CAP_MS)
         interactive -> minOf(serverPollMs, INTERACTIVE_POLL_CAP_MS)
+        revocationPending -> minOf(serverPollMs, REVOCATION_PENDING_POLL_CAP_MS)
         else -> serverPollMs
     }
 

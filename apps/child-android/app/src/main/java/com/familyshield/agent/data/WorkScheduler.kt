@@ -110,14 +110,14 @@ object WorkScheduler {
      * A single `401 device_revoked` is only half a confirmation, so the poller needs a second answer a minute
      * later. On a phone whose `LocationService` is down the only poll left is [CommandPollWorker], which
      * WorkManager clamps to ~15 minutes — that clamp is what made the worst case ~30 minutes. The wake flag
-     * lets this confirmation run while LocationService is active; KEEP preserves the original deadline when
-     * repeated first answers arrive before the confirmation interval has elapsed.
+     * lets this confirmation run while LocationService is active. CommandPoller schedules only a new first
+     * answer, so REPLACE lets a running follow-up leave a successor without moving an early repeat's deadline.
      */
     fun pollCommandsSoon(context: Context, delayMs: Long = REVOKED_FOLLOW_UP_MS) {
         val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             COMMAND_POLL_SOON,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<CommandPollWorker>()
                 .setInputData(workDataOf(CommandPollWorker.KEY_WAKE to true))
                 .setConstraints(network)

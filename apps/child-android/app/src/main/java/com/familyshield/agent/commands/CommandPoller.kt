@@ -92,13 +92,18 @@ class CommandPoller @Inject constructor(
         // must never unlink a phone, so the decision reads the status and the body's error code.
         val code = DeviceRevoked.codeFromBody(runCatching { response.errorBody()?.string() }.getOrNull())
         if (!DeviceRevoked.isRevoked(response.code(), code)) return false
+        val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
         if (unlinkPolicy.onDeviceRevoked(System.currentTimeMillis())) {
             unlinker.unlink()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second
         // answer waits for the worker's ~15-minute clamp and the phone stays linked up to ~30 minutes.
-        WorkScheduler.pollCommandsSoon(context)
+        // Only a new first answer replaces the unique work: early repeats keep their original deadline,
+        // while a first answer from the running follow-up itself still has a successor to confirm it.
+        if (unlinkPolicy.pendingSinceMs() != previousRevokedAtMs) {
+            WorkScheduler.pollCommandsSoon(context)
+        }
         return true
     }
 
