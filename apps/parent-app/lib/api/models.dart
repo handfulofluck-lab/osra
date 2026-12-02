@@ -1527,12 +1527,14 @@ class Alert {
         if (parsed != null) return parsed;
       }
     }
-    return updatedAt ?? createdAt;
+    return lastActivityAt ?? updatedAt ?? createdAt;
   }
 
   /// #1029 / #1349: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
+  /// Server `lastActivityAt` wins when present; legacy metadata (`latestAt`/`lastAt`/`updatedAt`) and
+  /// `updatedAt`/`createdAt` remain fallbacks when `lastActivityAt` is absent.
   DateTime? get effectiveTimestamp =>
-      socialLatestAt ?? lastActivityAt ?? updatedAt ?? createdAt;
+      lastActivityAt ?? socialLatestAt ?? updatedAt ?? createdAt;
 
   /// #1349: authoritative grouped SocialEvent IDs linked to this alert (deduplicated, ordered).
   /// Falls back to `[primarySocialEventId, latestSourceEventId]` for alerts created before `sourceEventIds`.
