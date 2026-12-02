@@ -67,6 +67,24 @@ void main() {
     expect(find.text('Pixel 7a'), findsOneWidget);
   });
 
+  testWidgets('guardian without devices permission cannot open Remove device', (tester) async {
+    await _pump(
+      tester,
+      parent: const {'role': 'guardian', 'permissions': <String>['alerts']},
+    );
+
+    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsNothing);
+  });
+
+  testWidgets('guardian with devices permission keeps Remove device', (tester) async {
+    await _pump(
+      tester,
+      parent: const {'role': 'guardian', 'permissions': <String>['devices']},
+    );
+
+    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsOneWidget);
+  });
+
   testWidgets('Arabic confirmation uses localized copy and cancel sends nothing', (tester) async {
     final fixture = await _pump(
       tester,
@@ -115,6 +133,7 @@ void main() {
 Future<_RemoveDeviceFixture> _pump(
   WidgetTester tester, {
   FakeRoute? deleteHandler,
+  Map<String, dynamic>? parent,
   Locale locale = const Locale('en'),
   Size size = const Size(800, 1600),
   double textScale = 1.0,
@@ -128,7 +147,7 @@ Future<_RemoveDeviceFixture> _pump(
     tester.view.resetDevicePixelRatio();
   });
 
-  final fixture = _RemoveDeviceFixture(deleteHandler: deleteHandler);
+  final fixture = _RemoveDeviceFixture(deleteHandler: deleteHandler, parent: parent);
   await tester.pumpWidget(ProviderScope(
     overrides: [apiClientProvider.overrideWithValue(fixture.api)],
     child: localizedTestApp(
@@ -152,7 +171,8 @@ class _RemoveDeviceFixture {
   Map<String, dynamic> family = familyMeTwoChildren();
   late final FakeApiClient api;
 
-  _RemoveDeviceFixture({FakeRoute? deleteHandler}) {
+  _RemoveDeviceFixture({FakeRoute? deleteHandler, Map<String, dynamic>? parent}) {
+    if (parent != null) family['parent'] = {...(family['parent'] as Map), ...parent};
     api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/family/me': (_) => family,
