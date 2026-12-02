@@ -11,7 +11,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.familyshield.agent.di.WorkerEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.TimeUnit
@@ -23,7 +22,9 @@ import kotlinx.coroutines.sync.withLock
  * with normal device JWT auth, queuing offline and retrying until delivered once only.
  *
  * Enqueued ONLY from [GuardianAdminReceiver.onDisabled] when [ProtectionRemovedPolicy.shouldNotifyServer]
- * is true (`AdminDisabledOutcome.SANCTIONED_PARENT_REMOVAL` AND a parent PIN is configured).
+ * is true (`AdminDisabledOutcome.SANCTIONED_PARENT_REMOVAL`, parent PIN configured, AND PIN verified).
+ * Reads exclusively from persisted [TamperState.pendingProtectionRemoved] with no work-input
+ * fallback, so a cleared queue can never be revived.
  */
 class ProtectionRemovedWorker(
     context: Context,
@@ -36,18 +37,15 @@ class ProtectionRemovedWorker(
         val settings = entry.agentSettings()
         val adminManager = entry.deviceAdminManager()
         val pinStore = entry.parentPinStore()
-        val inputAtMs = inputData.getLong(KEY_REMOVED_AT_MS, 0L)
 
         val dispatcher = ProtectionRemovedDispatcher(
-            readPendingAtMs = {
-                val stored = TamperState.pendingProtectionRemovedAtMs(appContext)
-                if (stored > 0L) stored else inputAtMs
-            },
-            clearPending = { TamperState.setPendingProtectionRemovedAt(appContext, 0L) },
+            readPending = { TamperState.pendingProtectionRemoved(appContext) },
+            clearPending = { TamperState.clearPendingProtectionRemoved(appContext) },
             readLastSentAtMs = { TamperState.lastProtectionRemovedSentAtMs(appContext) },
             recordSentAtMs = { TamperState.setLastProtectionRemovedSentAt(appContext, it) },
             isPaired = { settings.isPaired() },
             readDeviceId = { settings.deviceId() },
+            readEnrollmentKey = { settings.enrollmentKey() },
             isPinConfigured = { pinStore.isConfigured() },
             isAdminActive = { adminManager.isAdminActive() },
         )
@@ -64,6 +62,7 @@ class ProtectionRemovedWorker(
             }
             ProtectionRemovedDispatchOutcome.ALREADY_DONE,
             ProtectionRemovedDispatchOutcome.DROP_NOT_PAIRED,
+            ProtectionRemovedDispatchOutcome.DROP_ENROLLMENT_MISMATCH,
             ProtectionRemovedDispatchOutcome.DROP_PIN_NOT_CONFIGURED,
             ProtectionRemovedDispatchOutcome.DROP_ADMIN_REENABLED -> {
                 Log.i(TAG, "protection-removed upload skipped ($outcome)")
@@ -83,19 +82,21 @@ class ProtectionRemovedWorker(
     companion object {
         private const val TAG = "FSProtectionRemoved"
         const val UNIQUE_WORK_NAME = "protection_removed_by_pin"
-        const val KEY_REMOVED_AT_MS = "removed_at_ms"
 
         private val DISPATCH_MUTEX = Mutex()
 
         /**
-         * Persists [removedAtMs] and enqueues expedited connected work under [UNIQUE_WORK_NAME]
-         * so duplicate triggers coalesce and offline retries deliver once only.
+         * Persists [pending] bound to the originating enrolment and enqueues expedited connected
+         * work under [UNIQUE_WORK_NAME] so duplicate triggers coalesce and offline retries deliver
+         * once only. Carries no input-data timestamp fallback so clearing [TamperState] is final.
          */
-        fun enqueue(context: Context, removedAtMs: Long) {
+        fun enqueue(context: Context, pending: PendingProtectionRemoved) {
             val appContext = context.applicationContext
-            TamperState.setPendingProtectionRemovedAt(appContext, removedAtMs)
+            if (pending.atMs <= 0L || pending.enrollmentKey.isBlank() || pending.deviceId.isBlank()) {
+                return
+            }
+            TamperState.setPendingProtectionRemoved(appContext, pending)
             val request = OneTimeWorkRequestBuilder<ProtectionRemovedWorker>()
-                .setInputData(workDataOf(KEY_REMOVED_AT_MS to removedAtMs))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -111,7 +112,7 @@ class ProtectionRemovedWorker(
             )
         }
 
-        /** Cancels any queued offline removal notice (called when Device Admin is re-enabled). */
+        /** Cancels any queued offline removal notice (called on admin re-enable or unpair/re-pair). */
         fun cancel(context: Context) {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
         }

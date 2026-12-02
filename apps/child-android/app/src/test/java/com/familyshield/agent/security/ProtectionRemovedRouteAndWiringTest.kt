@@ -12,21 +12,32 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 
 /**
- * #1419 (child sender): pins the agreed wire contract against K31's API PR #1422 (`0d154990`)
- * and verifies that `GuardianAdminReceiver.onDisabled` queues the event ONLY in the
- * `SANCTIONED_PARENT_REMOVAL` branch (never in `TAMPER_ALERT`), and cancels pending work in
- * `onEnabled`.
+ * #1419 (child sender): pins the agreed wire contract against K31's API PR #1422 and verifies the
+ * security wiring invariants:
+ * - `GuardianAdminReceiver.onDisabled` queues ONLY in `SANCTIONED_PARENT_REMOVAL` when PIN is
+ *   configured AND verified, bound to the current enrolment (`deviceId` + `enrollmentKey`).
+ * - `GuardianAdminReceiver.onEnabled`, `AgentSettings.clearPairing()`, and `AgentSettings.savePairing()`
+ *   clear persisted pending state and cancel queued WorkManager work.
+ * - `ProtectionRemovedWorker` has no input-data fallback that could revive a cleared queue.
  *
  * Mutants:
- * - Repointing `@POST` away from `v1/devices/{id}/protection-removed` or dropping `@Path("id")`
- *   fails the route contract test.
- * - Removing `ProtectionRemovedWorker.enqueue` from `SANCTIONED_PARENT_REMOVAL` or adding it to
- *   `TAMPER_ALERT` fails the receiver wiring tests.
+ * - Repointing `@POST` away from `v1/devices/{id}/protection-removed` fails the route contract test.
+ * - Removing `ProtectionRemovedWorker.enqueue` from `SANCTIONED_PARENT_REMOVAL`, dropping the
+ *   `pinVerified` / `pinConfigured` gates, or adding enqueue to `TAMPER_ALERT` fails the receiver test.
+ * - Removing `clearProtectionRemovedForRepair` / `ProtectionRemovedWorker.cancel` from
+ *   `AgentSettings.clearPairing()` or re-introducing an `inputData` fallback in `ProtectionRemovedWorker`
+ *   fails the lifecycle/non-revival tests.
  */
 class ProtectionRemovedRouteAndWiringTest {
 
     private val receiverSource = sourceFile(
         "app/src/main/java/com/familyshield/agent/security/GuardianAdminReceiver.kt",
+    )
+    private val workerSource = sourceFile(
+        "app/src/main/java/com/familyshield/agent/security/ProtectionRemovedWorker.kt",
+    )
+    private val settingsSource = sourceFile(
+        "app/src/main/java/com/familyshield/agent/data/AgentSettings.kt",
     )
 
     @Test
@@ -48,7 +59,7 @@ class ProtectionRemovedRouteAndWiringTest {
     }
 
     @Test
-    fun `GuardianAdminReceiver queues protection-removed ONLY on SANCTIONED_PARENT_REMOVAL`() {
+    fun `GuardianAdminReceiver queues protection-removed ONLY on PIN-verified SANCTIONED_PARENT_REMOVAL with enrolment key`() {
         val onDisabledBody = receiverSource
             .substringAfter("override fun onDisabled(", missingDelimiterValue = "")
             .substringBefore("companion object", missingDelimiterValue = "")
@@ -61,14 +72,16 @@ class ProtectionRemovedRouteAndWiringTest {
             .substringAfter("AdminDisabledOutcome.TAMPER_ALERT ->", missingDelimiterValue = "")
 
         assertTrue(
-            "SANCTIONED_PARENT_REMOVAL must gate enqueue on parentPinStore().isConfigured()",
-            sanctionedBranch.contains("parentPinStore()") &&
-                sanctionedBranch.contains(".isConfigured()") &&
-                sanctionedBranch.contains("ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured)"),
+            "SANCTIONED_PARENT_REMOVAL must gate enqueue on both pinConfigured and pinVerified",
+            sanctionedBranch.contains("parentPinStore().isConfigured()") &&
+                sanctionedBranch.contains("isSanctionedRemovalPinVerified(context)") &&
+                sanctionedBranch.contains("ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured, pinVerified)"),
         )
         assertTrue(
-            "SANCTIONED_PARENT_REMOVAL must persist and enqueue ProtectionRemovedWorker",
-            sanctionedBranch.contains("ProtectionRemovedWorker.enqueue("),
+            "SANCTIONED_PARENT_REMOVAL must bind PendingProtectionRemoved to deviceId and enrollmentKey",
+            sanctionedBranch.contains("enrollmentKeySync()") &&
+                sanctionedBranch.contains("PendingProtectionRemoved(") &&
+                sanctionedBranch.contains("ProtectionRemovedWorker.enqueue("),
         )
         assertFalse(
             "TAMPER_ALERT must NEVER enqueue ProtectionRemovedWorker",
@@ -77,18 +90,53 @@ class ProtectionRemovedRouteAndWiringTest {
     }
 
     @Test
-    fun `GuardianAdminReceiver onEnabled cancels any pending offline protection-removed report`() {
+    fun `GuardianAdminReceiver onEnabled clears pending state and cancels work`() {
         val onEnabledBody = receiverSource
             .substringAfter("override fun onEnabled(", missingDelimiterValue = "")
             .substringBefore("override fun onDisableRequested(", missingDelimiterValue = "")
         assertTrue("onEnabled must exist", onEnabledBody.isNotEmpty())
         assertTrue(
-            "onEnabled must clear pending protection-removed timestamp",
-            onEnabledBody.contains("TamperState.setPendingProtectionRemovedAt(context, 0L)"),
+            "onEnabled must clear pending protection-removed state",
+            onEnabledBody.contains("TamperState.clearPendingProtectionRemoved(context)"),
         )
         assertTrue(
             "onEnabled must cancel pending ProtectionRemovedWorker work",
             onEnabledBody.contains("ProtectionRemovedWorker.cancel(context)"),
+        )
+    }
+
+    @Test
+    fun `AgentSettings clearPairing and savePairing clear pending state and cancel work, and worker has no inputData fallback`() {
+        val clearPairingBody = settingsSource
+            .substringAfter("suspend fun clearPairing()", missingDelimiterValue = "")
+            .substringBefore("fun baseUrlSync()", missingDelimiterValue = "")
+        assertTrue("clearPairing must exist", clearPairingBody.isNotEmpty())
+        assertTrue(
+            "clearPairing must clear persisted protection-removed state",
+            clearPairingBody.contains("TamperState.clearProtectionRemovedForRepair(context)"),
+        )
+        assertTrue(
+            "clearPairing must cancel ProtectionRemovedWorker",
+            clearPairingBody.contains("ProtectionRemovedWorker.cancel(context)"),
+        )
+        assertTrue(
+            "clearPairing must remove KEY_ENROLLMENT_KEY",
+            clearPairingBody.contains("it.remove(KEY_ENROLLMENT_KEY)"),
+        )
+
+        val savePairingBody = settingsSource
+            .substringAfter("suspend fun savePairing(", missingDelimiterValue = "")
+            .substringBefore("suspend fun clearPairing()", missingDelimiterValue = "")
+        assertTrue(
+            "savePairing must mint a fresh durable KEY_ENROLLMENT_KEY and clear stale pending work",
+            savePairingBody.contains("it[KEY_ENROLLMENT_KEY] = enrollmentKey") &&
+                savePairingBody.contains("TamperState.clearProtectionRemovedForRepair(context)") &&
+                savePairingBody.contains("ProtectionRemovedWorker.cancel(context)"),
+        )
+
+        assertFalse(
+            "ProtectionRemovedWorker must NOT read inputData to revive a cleared pending event",
+            workerSource.contains("inputData") || workerSource.contains("workDataOf"),
         )
     }
 

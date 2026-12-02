@@ -24,8 +24,11 @@ object TamperState {
     private const val KEY_PRIVATE_DNS_BYPASS_AT_MS = "private_dns_bypass_at_ms"
     private const val KEY_LAST_TIER = "last_tier"
     private const val KEY_SANCTIONED_UNTIL = "sanctioned_removal_until_ms"
+    private const val KEY_SANCTIONED_PIN_VERIFIED = "sanctioned_removal_pin_verified"
     private const val KEY_ADMIN_REMOVED_BY_PARENT = "admin_removed_by_parent"
     private const val KEY_PROTECTION_REMOVED_PENDING_AT_MS = "protection_removed_pending_at_ms"
+    private const val KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY = "protection_removed_pending_enrollment_key"
+    private const val KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID = "protection_removed_pending_device_id"
     private const val KEY_PROTECTION_REMOVED_SENT_AT_MS = "protection_removed_sent_at_ms"
     private const val KEY_GUARD_WINDOW_START_MS = "guard_window_start_ms"
     private const val KEY_GUARD_WINDOW_COUNT = "guard_window_count"
@@ -94,14 +97,28 @@ object TamperState {
         prefs(context).edit().putLong(KEY_PRIVATE_DNS_BYPASS_AT_MS, atMs).apply()
     }
 
-    /** The parent (PIN verified) is removing admin on purpose: no tamper alert for the next minute. */
-    fun markSanctionedRemoval(context: Context, untilMs: Long) {
-        prefs(context).edit().putLong(KEY_SANCTIONED_UNTIL, untilMs).apply()
+    /**
+     * Marks a sanctioned admin removal window. [pinVerified] is true ONLY when the parent PIN was
+     * verified on the guard screen (never on no-PIN setup or automated unlink).
+     */
+    fun markSanctionedRemoval(context: Context, untilMs: Long, pinVerified: Boolean = false) {
+        prefs(context).edit()
+            .putLong(KEY_SANCTIONED_UNTIL, untilMs)
+            .putBoolean(KEY_SANCTIONED_PIN_VERIFIED, pinVerified)
+            .apply()
     }
 
     /** The end of the parent-PIN removal window, or 0 when no removal was ever sanctioned. */
     fun sanctionedRemovalUntil(context: Context): Long =
         prefs(context).getLong(KEY_SANCTIONED_UNTIL, 0L)
+
+    /** True only when the current sanctioned removal window was opened after parent-PIN verification. */
+    fun isSanctionedRemovalPinVerified(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SANCTIONED_PIN_VERIFIED, false)
+
+    fun clearSanctionedRemovalPinVerified(context: Context) {
+        prefs(context).edit().remove(KEY_SANCTIONED_PIN_VERIFIED).apply()
+    }
 
     /**
      * True while this app's own parent-PIN removal has not been followed by a successful activation
@@ -115,12 +132,55 @@ object TamperState {
         prefs(context).edit().putBoolean(KEY_ADMIN_REMOVED_BY_PARENT, removed).apply()
     }
 
-    /** #1419: wall-clock instant of a queued PIN-authorized protection removal awaiting upload; 0 when none. */
-    fun pendingProtectionRemovedAtMs(context: Context): Long =
-        prefs(context).getLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, 0L)
+    /**
+     * #1419: queued PIN-authorized protection removal bound to the originating enrollment
+     * (`enrollmentKey` + `deviceId`). Returns null if cleared or missing enrollment identity.
+     */
+    fun pendingProtectionRemoved(context: Context): PendingProtectionRemoved? {
+        val p = prefs(context)
+        val atMs = p.getLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, 0L)
+        val enrollmentKey = p.getString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, null)?.trim()
+        val deviceId = p.getString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, null)?.trim()
+        if (atMs <= 0L || enrollmentKey.isNullOrEmpty() || deviceId.isNullOrEmpty()) return null
+        return PendingProtectionRemoved(
+            atMs = atMs,
+            enrollmentKey = enrollmentKey,
+            deviceId = deviceId,
+        )
+    }
 
-    fun setPendingProtectionRemovedAt(context: Context, atMs: Long) {
-        prefs(context).edit().putLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, atMs).apply()
+    fun setPendingProtectionRemoved(context: Context, pending: PendingProtectionRemoved) {
+        val enrollmentKey = pending.enrollmentKey.trim()
+        val deviceId = pending.deviceId.trim()
+        if (pending.atMs <= 0L || enrollmentKey.isEmpty() || deviceId.isEmpty()) {
+            clearPendingProtectionRemoved(context)
+            return
+        }
+        prefs(context).edit()
+            .putLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, pending.atMs)
+            .putString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, enrollmentKey)
+            .putString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, deviceId)
+            .apply()
+    }
+
+    /** Clears any queued protection-removed notice so it cannot be dispatched or revived. */
+    fun clearPendingProtectionRemoved(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
+            .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
+            .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
+            .apply()
+    }
+
+    /** Clears all enrollment-scoped protection-removed state on unpair / re-pair. */
+    fun clearProtectionRemovedForRepair(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
+            .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
+            .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
+            .remove(KEY_PROTECTION_REMOVED_SENT_AT_MS)
+            .remove(KEY_SANCTIONED_PIN_VERIFIED)
+            .apply()
     }
 
     /** #1419: last PIN-authorized removal instant successfully accepted by the server; guarantees once-only delivery. */

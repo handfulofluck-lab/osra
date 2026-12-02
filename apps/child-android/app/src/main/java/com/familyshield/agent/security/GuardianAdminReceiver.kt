@@ -42,7 +42,8 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         // Activation succeeded, so whatever an earlier parent-PIN removal recorded is no longer true.
         TamperState.setAdminRemovedByParent(context, false)
         // #1419: if an offline PIN-removal upload was still queued, drop it now that admin is back on.
-        TamperState.setPendingProtectionRemovedAt(context, 0L)
+        TamperState.clearPendingProtectionRemoved(context)
+        TamperState.clearSanctionedRemovalPinVerified(context)
         runCatching { ProtectionRemovedWorker.cancel(context) }
             .onFailure { Log.w(TAG, "could not cancel pending protection-removed work", it) }
     }
@@ -134,16 +135,31 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                 // The removal is asynchronous: onDisabled is the only place it is confirmed, and the
                 // open sanctioned window is what proves the parent asked for it.
                 TamperState.setAdminRemovedByParent(context, true)
-                // #1419 + Ahmed R3 security condition (#1422 7351921666): notify the server only when
-                // a parent PIN is configured; never on the no-PIN path.
-                val pinConfigured = runCatching {
+                // #1419 + Ahmed R3 security condition (#1422 7351921666) + osra-security#112:
+                // notify the server only when a parent PIN is configured AND was verified for this
+                // removal window, binding the queued event to the current durable enrolment identity.
+                val pinVerified = TamperState.isSanctionedRemovalPinVerified(context)
+                TamperState.clearSanctionedRemovalPinVerified(context)
+                val entry = runCatching {
                     EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
-                        .parentPinStore()
-                        .isConfigured()
-                }.getOrDefault(false)
-                if (ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured)) {
-                    runCatching { ProtectionRemovedWorker.enqueue(context, removedAtMs) }
-                        .onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                }.getOrNull()
+                val pinConfigured = entry?.let { runCatching { it.parentPinStore().isConfigured() }.getOrDefault(false) } ?: false
+                if (ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured, pinVerified)) {
+                    val settings = entry?.agentSettings()
+                    val deviceId = settings?.let { runCatching { it.deviceIdSync() }.getOrNull() }?.trim()
+                    val enrollmentKey = settings?.let { runCatching { it.enrollmentKeySync() }.getOrNull() }?.trim()
+                    if (!deviceId.isNullOrEmpty() && !enrollmentKey.isNullOrEmpty()) {
+                        runCatching {
+                            ProtectionRemovedWorker.enqueue(
+                                context,
+                                PendingProtectionRemoved(
+                                    atMs = removedAtMs,
+                                    enrollmentKey = enrollmentKey,
+                                    deviceId = deviceId,
+                                ),
+                            )
+                        }.onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                    }
                 }
             }
 

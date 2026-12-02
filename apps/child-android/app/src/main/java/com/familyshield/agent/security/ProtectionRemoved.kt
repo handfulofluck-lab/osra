@@ -6,9 +6,19 @@ import java.time.Instant
 import retrofit2.HttpException
 
 /**
+ * Queued PIN-authorized protection-removal notice bound to the exact enrolment that authorized it.
+ * All three fields are required; any missing or blank value fails closed (not dispatched).
+ */
+data class PendingProtectionRemoved(
+    val atMs: Long,
+    val enrollmentKey: String,
+    val deviceId: String,
+)
+
+/**
  * Pure policy and once-only dispatcher for `#1419` (`POST /v1/devices/:id/protection-removed`),
- * free of Android framework types so every security condition, offline retry, and permanent-error
- * path is tested deterministically on the JVM.
+ * free of Android framework types so every security condition, enrolment-binding check, offline
+ * retry, and permanent-error path is tested deterministically on the JVM.
  */
 object ProtectionRemovedPolicy {
 
@@ -17,12 +27,16 @@ object ProtectionRemovedPolicy {
 
     /**
      * #1419 + Ahmed R3 security condition (#1422 7351921666 / K31 7352033791):
-     * notify the server ONLY when Device Admin was disabled inside a sanctioned parent-PIN window
-     * **and** a parent PIN is actually configured. Never send on the no-PIN path (otherwise a child
-     * could silence setup reminders before a PIN is set) and never send on unsanctioned tamper.
+     * notify the server ONLY when Device Admin was disabled inside a sanctioned window that was
+     * explicitly opened by a verified parent PIN (`pinVerified == true`) **and** a parent PIN is
+     * currently configured. Never send on the no-PIN path, automated unlink, or unsanctioned tamper.
      */
-    fun shouldNotifyServer(outcome: AdminDisabledOutcome, pinConfigured: Boolean): Boolean =
-        outcome.notifiesServerProtectionRemoved && pinConfigured
+    fun shouldNotifyServer(
+        outcome: AdminDisabledOutcome,
+        pinConfigured: Boolean,
+        pinVerified: Boolean,
+    ): Boolean =
+        outcome.notifiesServerProtectionRemoved && pinConfigured && pinVerified
 
     /** Formats an epoch-millisecond instant as ISO-8601 UTC (`...Z`) matching Zod `z.string().datetime()`. */
     fun formatIsoUtc(atMs: Long): String = Instant.ofEpochMilli(atMs).toString()
@@ -49,8 +63,10 @@ enum class ProtectionRemovedDispatchOutcome {
     SENT,
     /** No pending event or this instant was already delivered — 0 HTTP calls made. */
     ALREADY_DONE,
-    /** Device is not paired or has no device id — pending cleared, 0 HTTP calls. */
+    /** Device is not paired or has no device id / enrolment key — pending cleared, 0 HTTP calls. */
     DROP_NOT_PAIRED,
+    /** Queued event belongs to a different enrolment than the active pairing — pending cleared, 0 HTTP calls. */
+    DROP_ENROLLMENT_MISMATCH,
     /** Parent PIN is not configured — pending cleared, 0 HTTP calls (Ahmed R3 condition). */
     DROP_PIN_NOT_CONFIGURED,
     /** Device Admin is already active again — pending cleared, 0 HTTP calls. */
@@ -65,29 +81,38 @@ enum class ProtectionRemovedDispatchOutcome {
  * Pure once-only sender shared by [ProtectionRemovedWorker] and JVM tests.
  *
  * Guarantees:
- * - Sent at most once per removal instant (`sentAtMs >= pendingAtMs` short-circuits with 0 calls).
- * - Preserves `pendingAtMs` across offline (`IOException`) and retryable HTTP (`408/428/429/5xx`)
+ * - Reads ONLY the persisted pending record (no revival fallback when cleared).
+ * - Verifies immediately before sending that current `deviceId` AND durable `enrollmentKey` match
+ *   the originating enrolment stored with the pending event; any mismatch clears and drops with 0 calls.
+ * - Sent at most once per removal instant (`sentAtMs >= pending.atMs` short-circuits with 0 calls).
+ * - Preserves pending state across offline (`IOException`) and retryable HTTP (`408/428/429/5xx`)
  *   failures so WorkManager retries until the server returns `204`.
  * - Drops cleanly without sending if unpaired, if no parent PIN is configured, or if Device Admin
  *   was already re-enabled while offline.
- * - Never touches `adminRemovedByParent` on any outcome (including `404` for a re-paired device).
+ * - Never touches `adminRemovedByParent` on any outcome (including `400`/`404`).
  */
 class ProtectionRemovedDispatcher(
-    private val readPendingAtMs: () -> Long,
+    private val readPending: () -> PendingProtectionRemoved?,
     private val clearPending: () -> Unit,
     private val readLastSentAtMs: () -> Long,
     private val recordSentAtMs: (Long) -> Unit,
     private val isPaired: suspend () -> Boolean,
     private val readDeviceId: suspend () -> String?,
+    private val readEnrollmentKey: suspend () -> String?,
     private val isPinConfigured: () -> Boolean,
     private val isAdminActive: () -> Boolean,
 ) {
     suspend fun dispatch(
         post: suspend (deviceId: String, payload: ProtectionRemovedDto) -> Unit,
     ): ProtectionRemovedDispatchOutcome {
-        val pendingAtMs = readPendingAtMs()
-        if (pendingAtMs <= 0L) return ProtectionRemovedDispatchOutcome.ALREADY_DONE
-        if (readLastSentAtMs() >= pendingAtMs) {
+        val pending = readPending() ?: return ProtectionRemovedDispatchOutcome.ALREADY_DONE
+        val pendingDeviceId = pending.deviceId.trim()
+        val pendingEnrollmentKey = pending.enrollmentKey.trim()
+        if (pending.atMs <= 0L || pendingDeviceId.isEmpty() || pendingEnrollmentKey.isEmpty()) {
+            clearPending()
+            return ProtectionRemovedDispatchOutcome.ALREADY_DONE
+        }
+        if (readLastSentAtMs() >= pending.atMs) {
             clearPending()
             return ProtectionRemovedDispatchOutcome.ALREADY_DONE
         }
@@ -99,14 +124,23 @@ class ProtectionRemovedDispatcher(
             clearPending()
             return ProtectionRemovedDispatchOutcome.DROP_ADMIN_REENABLED
         }
-        val deviceId = if (isPaired()) readDeviceId()?.trim() else null
-        if (deviceId.isNullOrEmpty()) {
+        if (!isPaired()) {
             clearPending()
             return ProtectionRemovedDispatchOutcome.DROP_NOT_PAIRED
         }
+        val currentDeviceId = readDeviceId()?.trim()
+        val currentEnrollmentKey = readEnrollmentKey()?.trim()
+        if (currentDeviceId.isNullOrEmpty() || currentEnrollmentKey.isNullOrEmpty()) {
+            clearPending()
+            return ProtectionRemovedDispatchOutcome.DROP_NOT_PAIRED
+        }
+        if (currentDeviceId != pendingDeviceId || currentEnrollmentKey != pendingEnrollmentKey) {
+            clearPending()
+            return ProtectionRemovedDispatchOutcome.DROP_ENROLLMENT_MISMATCH
+        }
         return try {
-            post(deviceId, ProtectionRemovedPolicy.buildPayload(pendingAtMs))
-            recordSentAtMs(pendingAtMs)
+            post(currentDeviceId, ProtectionRemovedPolicy.buildPayload(pending.atMs))
+            recordSentAtMs(pending.atMs)
             clearPending()
             ProtectionRemovedDispatchOutcome.SENT
         } catch (e: HttpException) {
