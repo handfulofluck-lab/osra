@@ -1,4 +1,4 @@
-﻿# TR-23 (roadmap 3.2): measure the first-run pairing path on the physical handset as a proxy for
+# TR-23 (roadmap 3.2): measure the first-run pairing path on the physical handset as a proxy for
 # "a non-engineer parent pairs in five minutes". This is a MEASUREMENT script: it drives the app
 # through the real UI (uiautomator bounds + `input tap`/`input text`) from a clean install to the
 # screen that says the device is paired with device-admin protection on, and records wall-clock
