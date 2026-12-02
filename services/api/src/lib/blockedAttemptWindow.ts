@@ -338,6 +338,7 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
           ...ordinaryCopy,
           attemptCount: nextCount,
           acknowledged: false,
+          lastActivityAt: new Date(latestIso),
           metadata: nextMetadata as Prisma.InputJsonValue,
         },
       });

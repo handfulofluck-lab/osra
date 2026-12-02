@@ -1424,6 +1424,7 @@ class Alert {
   final Map<String, dynamic> metadata;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final DateTime? lastActivityAt;
   final bool acknowledged;
   final int attemptCount;
   final TimeRequestResolution? timeRequestResolution;
@@ -1440,6 +1441,7 @@ class Alert {
     this.metadata = const {},
     this.createdAt,
     this.updatedAt,
+    this.lastActivityAt,
     this.acknowledged = false,
     this.attemptCount = 1,
     this.timeRequestResolution,
@@ -1459,6 +1461,7 @@ class Alert {
             : const {},
         createdAt: DateTime.tryParse(_str(json['createdAt'])),
         updatedAt: DateTime.tryParse(_str(json['updatedAt'])),
+        lastActivityAt: DateTime.tryParse(_str(json['lastActivityAt'])),
         acknowledged: _bool(json['acknowledged']),
         attemptCount: _int(json['attemptCount'], 1),
         timeRequestResolution:
@@ -1470,6 +1473,7 @@ class Alert {
   Alert copyWith({
     Map<String, dynamic>? metadata,
     DateTime? updatedAt,
+    DateTime? lastActivityAt,
     bool? acknowledged,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
@@ -1485,6 +1489,7 @@ class Alert {
         metadata: metadata ?? this.metadata,
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
+        lastActivityAt: lastActivityAt ?? this.lastActivityAt,
         acknowledged: acknowledged ?? this.acknowledged,
         attemptCount: attemptCount,
         timeRequestResolution:
@@ -1563,11 +1568,37 @@ class Alert {
         if (parsed != null) return parsed;
       }
     }
-    return updatedAt ?? createdAt;
+    return lastActivityAt ?? updatedAt ?? createdAt;
   }
 
-  /// #1029: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
-  DateTime? get effectiveTimestamp => socialLatestAt ?? updatedAt ?? createdAt;
+  /// #1029 / #1349: timestamp used for feed ordering and day grouping so in-place updated alerts move to top.
+  /// Server `lastActivityAt` wins when present; legacy metadata (`latestAt`/`lastAt`/`updatedAt`) and
+  /// `updatedAt`/`createdAt` remain fallbacks when `lastActivityAt` is absent.
+  DateTime? get effectiveTimestamp =>
+      lastActivityAt ?? socialLatestAt ?? updatedAt ?? createdAt;
+
+  /// #1349: authoritative grouped SocialEvent IDs linked to this alert (deduplicated, ordered).
+  /// Falls back to `[primarySocialEventId, latestSourceEventId]` for alerts created before `sourceEventIds`.
+  List<String> get socialSourceEventIds {
+    final ordered = <String>[];
+    final seen = <String>{};
+    void addId(dynamic raw) {
+      if (raw is! String) return;
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty || !seen.add(trimmed)) return;
+      ordered.add(trimmed);
+    }
+
+    final rawList = metadata['sourceEventIds'];
+    if (rawList is List) {
+      for (final item in rawList) {
+        addId(item);
+      }
+    }
+    addId(metadata['primarySocialEventId']);
+    addId(metadata['latestSourceEventId']);
+    return ordered;
+  }
 
   /// #1029: true when this social alert carries running-count aggregate metadata (or attemptCount > 1)
   /// and an app name so the card/detail renders `socialAlertCountTitle` + `socialAlertCountSub`.
