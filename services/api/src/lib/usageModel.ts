@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
@@ -281,17 +282,23 @@ export async function usageSeries(childId: string, days: number, at: Date = new 
 /** Browsing history, newest first. */
 export async function webHistory(childId: string, days: number, limit: number, opts: { blockedOnly?: boolean; domain?: string } = {}, at: Date = new Date()) {
   const since = new Date(at.getTime() - days * MS_PER_DAY);
-  const rows = await prisma.webVisit.findMany({
-    where: {
-      childId,
-      ts: { gte: since },
-      ...(opts.blockedOnly ? { blocked: true } : {}),
-      ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
-    },
-    orderBy: { ts: "desc" },
-    take: limit,
-  });
-  return rows;
+  const [rows, ruleSet] = await Promise.all([
+    prisma.webVisit.findMany({
+      where: {
+        childId,
+        ts: { gte: since },
+        ...(opts.blockedOnly ? { blocked: true } : {}),
+        ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
+      },
+      orderBy: { ts: "desc" },
+      take: limit,
+    }),
+    opts.blockedOnly
+      ? prisma.ruleSet.findUnique({ where: { childId }, select: { appRules: true, blockedDomains: true } })
+      : Promise.resolve(null),
+  ]);
+  if (!opts.blockedOnly || !ruleSet) return rows;
+  return rows.filter((row) => !isAutoBlockedAppDomainHidden(row.domain, ruleSet));
 }
 
 /**

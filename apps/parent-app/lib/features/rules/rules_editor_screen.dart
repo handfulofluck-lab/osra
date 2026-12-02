@@ -12,6 +12,7 @@ import '../../l10n/l10n.dart';
 import '../../api/permission_errors.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/world_class_provider.dart';
 import 'rules_behind_banner.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
@@ -147,6 +148,10 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       // right after Save `applied == rules` and the line the parent just earned never appears — which is
       // exactly the "I changed it, why is Meet still blocked?" moment it exists for.
       ref.invalidate(familyProvider);
+      // Issue #1439: keep web-filter blocked-site lists and reports fresh after any rule change.
+      ref.invalidate(reportSummaryProvider);
+      ref.invalidate(childInsightsProvider);
+      ref.invalidate(webHistoryProvider);
       // #876: the save queues a `rules_updated` command, so every delivery list on this child is stale from
       // this moment. The family snapshot already carries the devices, so refresh each one's history — the
       // list used to change only after leaving the screen and coming back.
