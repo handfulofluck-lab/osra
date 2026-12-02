@@ -13,6 +13,8 @@ on:
       - "scripts/check-merged-manifest-gate.mjs"
       - "scripts/build-child-staging-apk.sh"
       - "scripts/check-child-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/child-android.yml"
   pull_request:
     paths:
@@ -20,6 +22,8 @@ on:
       - "scripts/check-merged-manifest-gate.mjs"
       - "scripts/build-child-staging-apk.sh"
       - "scripts/check-child-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/child-android.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -40,6 +44,8 @@ jobs:
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
     # the Android SDK, and nothing here needs macOS.
     runs-on: ubuntu-latest
+    # Only main gets this protected environment; a null environment on PRs has no CI-test secrets.
+    environment: ${{ github.ref == 'refs/heads/main' && 'ci-test' || null }}
     defaults:
       run:
         working-directory: apps/child-android
@@ -102,16 +108,27 @@ jobs:
           # Play refuses a versionCode it already has, so the number rises with every run. The workflow's own
           # run number only ever increases, and each app is published by one workflow.
           OSRA_VERSION_CODE: ${{ github.run_number }}
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
         # assembleRelease proves the shrunk (R8), release-signed configuration builds; signing material
         # comes from the keystore step above when it is complete and falls back to the debug key. Both release flavours
         # are built because #170's gate asserts `android:testOnly` is absent from each release merge.
         run: |
+          source ../../scripts/ci-test-signing.sh
           case "$OSRA_API_BASE" in
             "") echo "OSRA_API_BASE not set: a release build asks the child for the server address" ;;
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
           ./gradlew testPlayDebugUnitTest testFullDebugUnitTest assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
+      - name: Debug APKs have the expected CI-test signer on main
+        env:
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: |
+          ../../scripts/ci-test-signing.sh --verify app/build/outputs/apk/play/debug/app-play-debug.apk app/build/outputs/apk/full/debug/app-full-debug.apk
       # ADR-0021's gate asserts the *merged* manifest (where a dependency's permissions arrive), so it
       # only means something if the unit tests above actually ran it. The test skips with a loud message
       # when the artefact is missing — that is what an IDE run needs and what CI must never accept — so
@@ -197,13 +214,23 @@ jobs:
               sys.exit(1)
           PY
           done
-      # RELEASING.md R4 counts on these artefacts, so an empty upload fails the job instead of warning.
+      # Only server-labelled test APKs are tester artifacts; production release APKs stay local verification outputs.
+      - name: Prepare server-labelled debug test APKs
+        run: |
+          cp app/build/outputs/apk/play/debug/app-play-debug.apk app/build/outputs/apk/play/debug/osra-child-${{ github.run_number }}-play-debug-no-built-in-server.apk
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk app/build/outputs/apk/full/debug/osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk
+          {
+            echo '| Test APK | Server selection |'
+            echo '| --- | --- |'
+            echo '| osra-child-${{ github.run_number }}-play-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
+            echo '| osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: child-android-apks
           path: |
-            apps/child-android/app/build/outputs/apk/*/debug/*.apk
-            apps/child-android/app/build/outputs/apk/*/release/*.apk
+            apps/child-android/app/build/outputs/apk/play/debug/osra-child-${{ github.run_number }}-play-debug-no-built-in-server.apk
+            apps/child-android/app/build/outputs/apk/full/debug/osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk
           retention-days: 14
           if-no-files-found: error
       # Play takes an app bundle, not an APK. Only the play flavour goes to the store (the full build is

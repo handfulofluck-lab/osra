@@ -58,6 +58,26 @@ if (anyFullEnv && !hasFullKey) {
     throw GradleException("Full signing is half configured; missing or unusable: ${missing.joinToString()}")
 }
 
+val ciTestKeystore = System.getenv("OSRA_CI_TEST_KEYSTORE")
+val ciTestKeystorePassword = System.getenv("OSRA_CI_TEST_KEYSTORE_PASSWORD")
+val ciTestKeyAlias = System.getenv("OSRA_CI_TEST_KEY_ALIAS")
+val ciTestKeyPassword = System.getenv("OSRA_CI_TEST_KEY_PASSWORD")
+val ciTestKeystoreFile = ciTestKeystore?.let { rootProject.file(it) }
+val hasCiTestKey = !ciTestKeystore.isNullOrBlank() && !ciTestKeystorePassword.isNullOrBlank() &&
+    !ciTestKeyAlias.isNullOrBlank() && !ciTestKeyPassword.isNullOrBlank() &&
+    ciTestKeystoreFile != null && ciTestKeystoreFile.exists()
+val anyCiTestEnv = listOf(ciTestKeystore, ciTestKeystorePassword, ciTestKeyAlias, ciTestKeyPassword)
+    .any { !it.isNullOrBlank() }
+if (anyCiTestEnv && !hasCiTestKey) {
+    val missing = mutableListOf<String>()
+    if (ciTestKeystore.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEYSTORE")
+    if (ciTestKeystorePassword.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEYSTORE_PASSWORD")
+    if (ciTestKeyAlias.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEY_ALIAS")
+    if (ciTestKeyPassword.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEY_PASSWORD")
+    if (missing.isEmpty()) missing.add("a keystore file at ${ciTestKeystoreFile?.absolutePath ?: "?"} (not found)")
+    throw GradleException("CI test signing is half configured; missing or unusable: ${missing.joinToString()}")
+}
+
 // #409 / #408's sibling: a **signed** release must not ship without Firebase config. Without the file the
 // Google Services plugin above is not applied, so there are no `google_app_id`/`gcm_defaultSenderId`
 // resources, `getToken()` returns nothing and no push token can register - silently, with no error. The
@@ -136,6 +156,14 @@ android {
                 keyPassword = releaseKeyPassword
             }
         }
+        create("ciTest") {
+            if (hasCiTestKey) {
+                storeFile = ciTestKeystoreFile
+                storePassword = ciTestKeystorePassword
+                keyAlias = ciTestKeyAlias
+                keyPassword = ciTestKeyPassword
+            }
+        }
     }
     buildFeatures {
         compose = true
@@ -159,7 +187,8 @@ android {
             // build type wins over the flavour's in AGP, so setting one here silently gave Full the store's
             // key (or the debug key) while the flavour block looked correct — caught by Claude on #659 in the
             // `signingReport`, and proved there: with OSRA_FULL_* set, `fullRelease` still resolved to debug.
-            // Nothing may set `signingConfig` on a build type again; the flavours own it.
+            // Release never sets `signingConfig` on a build type; the flavours own it. Only debug has
+            // the #1418 CI-test override, which does not read either release key.
             // G4 of the customer guide: the server a store build pairs against, so it never asks a child to
             // type an address the parent's screen cannot show. Read from the same repository variable the
             // parent app uses (`OSRA_API_BASE`), or `-Posra.apiBase=` locally. Checked here rather than only
@@ -194,6 +223,7 @@ android {
             )
         }
         debug {
+            signingConfig = if (hasCiTestKey) signingConfigs.getByName("ciTest") else signingConfigs.getByName("debug")
             // The debug build keeps cleartext (LAN / 10.0.2.2 dev servers) via src/debug/res/xml/network_security_config.xml.
             val socialContextDebug = (
                 System.getenv("OSRA_SOCIAL_MESSAGE_CONTEXT")

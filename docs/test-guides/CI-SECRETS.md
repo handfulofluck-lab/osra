@@ -19,6 +19,19 @@ that appears in a commit is considered leaked and must be rotated.
 | `JWT_SECRET`, `INTERNAL_HMAC_SECRET`, `VAULT_KEY` | services/api | Already documented in `services/api/.env.example`; rotate the dev values in `start-backend.bat` before any external tester build |
 | `WINDOWS_CODESIGN_PFX_B64`, `WINDOWS_CODESIGN_PASSWORD` | agent-desktop | Authenticode signing of the MSIX/exe (Phase 5) |
 | `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_*` | child-ios, parent-app iOS | Signing and TestFlight upload (Phase 5) |
+| `OSRA_CI_TEST_KEYSTORE_B64`, `OSRA_CI_TEST_KEYSTORE_PASSWORD`, `OSRA_CI_TEST_KEY_ALIAS`, `OSRA_CI_TEST_KEY_PASSWORD` | child and parent Android debug builds on `main` | The dedicated CI-only test signer, in the protected `ci-test` environment. Never a Play upload, Full release or other production key |
 
-How CI treats a missing secret: builds still run (debug key, blank Maps key, no push) so the *compile*
+The public `OSRA_CI_TEST_CERT_SHA256` environment variable holds only the expected certificate fingerprint,
+not key material. Karim or Codex provisions the four secrets and this variable in `ci-test`, restricts that
+environment to `main`, generates the long-lived RSA-4096 PKCS12 key, and keeps its encrypted offline backups.
+Other agents do not generate or read the key. Rotation and recovery are maintainer steps; a changed signer
+may require a fresh install, so do not promise an in-place update across different signing identities.
+
+For #1418, `main` fails before building if any of these five values is absent or incomplete. The helper writes
+the decoded keystore only to a unique file in `$RUNNER_TEMP`, never logs its contents, and removes it when
+the build step exits. Both child debug flavours and the parent debug APK must carry the expected SHA-256
+before any APK upload. Pull requests and forks do not select `ci-test`; they keep the ordinary generated
+debug key and cannot be used for cross-run update tests.
+
+How CI treats other missing secrets: builds still run (debug key, blank Maps key, no push) so the *compile*
 gate stays meaningful; only the publish steps require the real values.
