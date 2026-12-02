@@ -338,10 +338,14 @@ def detect_language(text: str) -> str | None:
 
 
 LATIN_FALLBACK_LANGS = ("en", "id", "ms")
+_LATIN_LETTER_RE = re.compile(r"[A-Za-zÀ-ɏ]")
 
 
 def strict_latin_fallback(cfg) -> tuple[str, dict[str, float]] | None:
     """Route undetermined Latin text to `en`'s model with the strictest per-category cut-off.
+
+    The returned language is the ROUTING language (whose model and receipt checks apply), not a
+    detection result; each use is logged as `own model language fallback reason=language_not_determined`.
 
     Only Latin languages served by the same model tag as `en` contribute, so a cut-off is never
     applied to a model it was not calibrated for. Returns None when `en` is not served.
@@ -643,7 +647,9 @@ class OwnModelRegistry:
             # Karim 30 Nov "never drop": undetermined Latin text (slang, Arabizi, short lines) is still
             # scored. osra-security#72 still holds: it never borrows a lower cut-off, it takes the
             # strictest cut-off per category across the Latin languages served by the same model.
-            fallback = strict_latin_fallback(cfg)
+            # Codex on #1429: only Latin-letter text falls back. Digits-only, emoji-only and other
+            # scripts (e.g. Cyrillic) keep the explicit uncertain result.
+            fallback = strict_latin_fallback(cfg) if _LATIN_LETTER_RE.search(text) else None
             if fallback is None:
                 raise UncertainLanguageError(cfg.sha256)
             resolved_lang, thresholds = fallback

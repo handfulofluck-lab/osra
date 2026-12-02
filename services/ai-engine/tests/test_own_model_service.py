@@ -282,6 +282,19 @@ def test_undetermined_latin_text_alerts_above_strictest_cutoff(armed_env, monkey
     assert body["flagged_categories"] == ["cyberbullying"]
 
 
+@pytest.mark.parametrize("text", ["2995 1234", "😀👍", "привет как"])
+def test_no_latin_letter_keeps_explicit_uncertain_result(armed_env, monkeypatch, text):
+    # Codex on #1429: digits-only, emoji-only and Cyrillic text must not be scored as English.
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    calls: list[str] = []
+    monkeypatch.setattr(svc, "_registry", _make_stub_registry(v9_scorer=lambda t: calls.append(t) or _zero_probs()))
+    body = TestClient(svc.own_model_app).post(PATH, json=_payload(text)).json()
+    assert body["status"] == "uncertain"
+    assert body["reason"] == svc.UNCALIBRATED_LANGUAGE_REASON
+    assert body["model"] == "uncalibrated"
+    assert calls == []
+
+
 def test_strict_latin_fallback_takes_max_cutoff_and_skips_other_models():
     labels = list(svc.LABELS)
     cfg = type("Cfg", (), {})()
