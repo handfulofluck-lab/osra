@@ -9,6 +9,7 @@ import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/push/notification_permission_service.dart';
 import 'package:familyshield_parent/push/push_registration.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -232,6 +233,84 @@ void main() {
           reason: 'Expected banner when OS enabled=true and perm=$perm token=$tok',
         );
         expect(api.calls('POST', '/v1/me/push-token'), isEmpty);
+      }
+    },
+  );
+
+  testWidgets(
+    '#1173 P-07 Home shows AlertsOffBanner when OS permission read is unknown (null) and push is unavailable or noToken on Android',
+    (tester) async {
+      for (final (perm, tok) in [
+        (PushPermission.unavailable, null),
+        (PushPermission.granted, null),
+      ]) {
+        FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+        SharedPreferences.setMockInitialValues({
+          kOnboardingCompleteKey: true,
+          kPushPermissionPromptedKey: true,
+        });
+        final api = FakeApiClient(_routes());
+        final platform = _FakePlatform(enabled: null, requestResult: null);
+        final source = _FakeSource()
+          ..permission = perm
+          ..currentToken = tok;
+        addTearDown(platform.dispose);
+
+        await tester.pumpWidget(_buildP07App(
+          api: api,
+          platform: platform,
+          source: source,
+        ));
+        await _flush(tester);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('alertsOffBanner')),
+          findsOneWidget,
+          reason: 'Expected banner on Android when OS enabled=null and perm=$perm token=$tok',
+        );
+        expect(api.calls('POST', '/v1/me/push-token'), isEmpty);
+      }
+    },
+  );
+
+  testWidgets(
+    '#1173 P-07 Home keeps AlertsOffBanner hidden on unsupported desktop surfaces when OS permission is unknown and push is unavailable or noToken',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        for (final (perm, tok) in [
+          (PushPermission.unavailable, null),
+          (PushPermission.granted, null),
+        ]) {
+          FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+          SharedPreferences.setMockInitialValues({
+            kOnboardingCompleteKey: true,
+            kPushPermissionPromptedKey: true,
+          });
+          final api = FakeApiClient(_routes());
+          final platform = _FakePlatform(enabled: null, requestResult: null);
+          final source = _FakeSource()
+            ..permission = perm
+            ..currentToken = tok;
+          addTearDown(platform.dispose);
+
+          await tester.pumpWidget(_buildP07App(
+            api: api,
+            platform: platform,
+            source: source,
+          ));
+          await _flush(tester);
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const ValueKey('alertsOffBanner')),
+            findsNothing,
+            reason: 'Expected unsupported desktop surface to stay quiet for perm=$perm token=$tok',
+          );
+        }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
       }
     },
   );

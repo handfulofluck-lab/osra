@@ -84,7 +84,17 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        val callback = pendingPermissionResult
         pendingPermissionResult = null
+        if (callback != null) {
+            try {
+                // Unblock any serialized Dart permission wait if the FlutterEngine
+                // outlives this Activity instance (#1173).
+                callback.success(null)
+            } catch (_: Exception) {
+                // Ignore if the FlutterEngine binary messenger is already torn down.
+            }
+        }
         super.onDestroy()
     }
 

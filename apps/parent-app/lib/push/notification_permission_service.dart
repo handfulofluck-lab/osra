@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, immutable;
+    show TargetPlatform, defaultTargetPlatform, immutable, kIsWeb;
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -36,6 +36,14 @@ abstract class NotificationPermissionPlatform {
 
   /// Opens the system app notification settings page.
   Future<bool> openNotificationSettings();
+
+  /// Whether this runtime surface supports mobile push notifications (Android / iOS).
+  /// Unsupported surfaces (web/desktop) keep the alerts-off banner quiet when
+  /// OS permission status is unknown and push is unavailable (#1173).
+  bool get supportsPushNotifications =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Emits rotated push tokens while the app is running.
   Stream<String> get onTokenRefresh => const Stream.empty();
@@ -174,26 +182,29 @@ final notificationPermissionPlatformProvider =
 class NotificationPermissionState {
   final bool? osNotificationsEnabled;
   final PushRegistrationOutcome? lastPushOutcome;
+  final bool pushSupported;
 
   const NotificationPermissionState({
     this.osNotificationsEnabled,
     this.lastPushOutcome,
+    this.pushSupported = true,
   });
 
   /// True when OS notifications are explicitly off (`false`), push permission
-  /// was denied, or notifications are enabled on a real device (`true`) yet
-  /// push registration could not obtain a token (`unavailable` or `noToken`)
-  /// (#1173).
+  /// was denied, or this supported mobile surface failed to obtain a push
+  /// token (`unavailable` or `noToken`) — even if the OS permission read was
+  /// unknown (`null`) (#1173). Unsupported surfaces (web/desktop) stay quiet.
   bool get showAlertsOffBanner =>
       osNotificationsEnabled == false ||
       lastPushOutcome == PushRegistrationOutcome.denied ||
-      (osNotificationsEnabled == true &&
+      (pushSupported &&
           (lastPushOutcome == PushRegistrationOutcome.unavailable ||
               lastPushOutcome == PushRegistrationOutcome.noToken));
 
   NotificationPermissionState copyWith({
     Object? osNotificationsEnabled = _unset,
     Object? lastPushOutcome = _unset,
+    bool? pushSupported,
   }) {
     return NotificationPermissionState(
       osNotificationsEnabled: identical(osNotificationsEnabled, _unset)
@@ -202,6 +213,7 @@ class NotificationPermissionState {
       lastPushOutcome: identical(lastPushOutcome, _unset)
           ? this.lastPushOutcome
           : lastPushOutcome as PushRegistrationOutcome?,
+      pushSupported: pushSupported ?? this.pushSupported,
     );
   }
 }
@@ -262,6 +274,7 @@ class NotificationPermissionController
           state.copyWith(
             osNotificationsEnabled: false,
             lastPushOutcome: PushRegistrationOutcome.denied,
+            pushSupported: platform.supportsPushNotifications,
           ),
         );
         return;
@@ -276,6 +289,7 @@ class NotificationPermissionController
         state.copyWith(
           osNotificationsEnabled: true,
           lastPushOutcome: outcome,
+          pushSupported: platform.supportsPushNotifications,
         ),
       );
     }));
@@ -325,6 +339,7 @@ class NotificationPermissionController
             state.copyWith(
               osNotificationsEnabled: false,
               lastPushOutcome: PushRegistrationOutcome.denied,
+              pushSupported: platform.supportsPushNotifications,
             ),
           );
           return;
@@ -344,6 +359,7 @@ class NotificationPermissionController
           state.copyWith(
             osNotificationsEnabled: resolvedEnabled,
             lastPushOutcome: outcome,
+            pushSupported: platform.supportsPushNotifications,
           ),
         );
       });
@@ -365,6 +381,7 @@ class NotificationPermissionController
             state.copyWith(
               osNotificationsEnabled: false,
               lastPushOutcome: PushRegistrationOutcome.denied,
+              pushSupported: platform.supportsPushNotifications,
             ),
           );
           return;
@@ -378,6 +395,7 @@ class NotificationPermissionController
           state.copyWith(
             osNotificationsEnabled: resolvedEnabled,
             lastPushOutcome: outcome,
+            pushSupported: platform.supportsPushNotifications,
           ),
         );
       });
