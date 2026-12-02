@@ -38,12 +38,29 @@ export function assertStagingAiScope(env: NodeJS.ProcessEnv = process.env): void
   }
 }
 
-function eligibleCaptureSource(capture: Capture, androidSources: string | undefined): boolean {
+function parseStagingQaScreenApps(raw: string | undefined): Set<string> | null {
+  if (raw === undefined) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return new Set();
+  const apps = trimmed.split(",").map((app) => app.trim());
+  if (!apps.every((app) => ANDROID_MONITORED_APPS.has(app))) return new Set();
+  return new Set(apps);
+}
+
+function eligibleCaptureSource(
+  capture: Capture,
+  androidSources: string | undefined,
+  screenAppsRaw?: string,
+): boolean {
+  const screenApps = parseStagingQaScreenApps(screenAppsRaw);
   if (androidSources === undefined || androidSources === "0") {
-    return capture.app === "whatsapp" && capture.source === "notification";
+    if (capture.source === "notification") return capture.app === "whatsapp";
+    if (capture.source === "screen") return screenApps !== null && screenApps.has(capture.app);
+    return false;
   }
   if (androidSources !== "1" || !ANDROID_MONITORED_APPS.has(capture.app) ||
       (capture.source !== "screen" && capture.source !== "notification")) return false;
+  if (capture.source === "screen" && screenApps !== null && !screenApps.has(capture.app)) return false;
   const rules = capture.socialMonitoring;
   return typeof rules === "object" && rules !== null && Object.hasOwn(rules, capture.app) &&
     (rules as Record<string, unknown>)[capture.app] === true;
@@ -70,7 +87,7 @@ export function stagingQaModel(capture: Capture, env: NodeJS.ProcessEnv = proces
       !capture.text || Buffer.byteLength(capture.text, "utf8") > 1024) return null;
 
   if (env.OSRA_STAGING_AI_ALL_CHILDREN === "1") {
-    if (!stagingAiAllChildrenEnabled(env) || !capture.text.trim() || !eligibleCaptureSource(capture, "1")) return null;
+    if (!stagingAiAllChildrenEnabled(env) || !capture.text.trim() || !eligibleCaptureSource(capture, "1", env.OSRA_STAGING_QA_SCREEN_APPS)) return null;
     const endpoint = privateAnalyzerUrl(env, true);
     if (!endpoint) return null;
     return { endpoint, expiresAt: Infinity, traceId: randomUUID(), fixtureNumber: null, providerMode: "own", allChildren: true };
@@ -78,7 +95,7 @@ export function stagingQaModel(capture: Capture, env: NodeJS.ProcessEnv = proces
 
   if (capture.deviceId !== env.OSRA_STAGING_QA_DEVICE_ID ||
       capture.childId !== env.OSRA_STAGING_QA_CHILD_ID ||
-      !eligibleCaptureSource(capture, env.OSRA_STAGING_QA_ANDROID_SOURCES)) return null;
+      !eligibleCaptureSource(capture, env.OSRA_STAGING_QA_ANDROID_SOURCES, env.OSRA_STAGING_QA_SCREEN_APPS)) return null;
 
   const expiration = env.OSRA_STAGING_QA_EXPIRES_AT ?? "";
   const expiresAt = Date.parse(expiration);
