@@ -40,9 +40,9 @@ class ProtectionRemovedWorker(
 
         val dispatcher = ProtectionRemovedDispatcher(
             readPending = { TamperState.pendingProtectionRemoved(appContext) },
-            clearPending = { TamperState.clearPendingProtectionRemoved(appContext) },
+            clearPendingIfMatches = { TamperState.clearPendingProtectionRemovedIfMatches(appContext, it) },
             readLastSentAtMs = { TamperState.lastProtectionRemovedSentAtMs(appContext) },
-            recordSentAtMs = { TamperState.setLastProtectionRemovedSentAt(appContext, it) },
+            recordSentAndClearIfMatches = { TamperState.recordProtectionRemovedSentIfMatches(appContext, it) },
             isPaired = { settings.isPaired() },
             readDeviceId = { settings.deviceId() },
             readEnrollmentKey = { settings.enrollmentKey() },

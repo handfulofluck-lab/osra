@@ -93,9 +93,9 @@ enum class ProtectionRemovedDispatchOutcome {
  */
 class ProtectionRemovedDispatcher(
     private val readPending: () -> PendingProtectionRemoved?,
-    private val clearPending: () -> Unit,
+    private val clearPendingIfMatches: (PendingProtectionRemoved) -> Boolean,
     private val readLastSentAtMs: () -> Long,
-    private val recordSentAtMs: (Long) -> Unit,
+    private val recordSentAndClearIfMatches: (PendingProtectionRemoved) -> Boolean,
     private val isPaired: suspend () -> Boolean,
     private val readDeviceId: suspend () -> String?,
     private val readEnrollmentKey: suspend () -> String?,
@@ -109,45 +109,44 @@ class ProtectionRemovedDispatcher(
         val pendingDeviceId = pending.deviceId.trim()
         val pendingEnrollmentKey = pending.enrollmentKey.trim()
         if (pending.atMs <= 0L || pendingDeviceId.isEmpty() || pendingEnrollmentKey.isEmpty()) {
-            clearPending()
+            clearPendingIfMatches(pending)
             return ProtectionRemovedDispatchOutcome.ALREADY_DONE
         }
         if (readLastSentAtMs() >= pending.atMs) {
-            clearPending()
+            clearPendingIfMatches(pending)
             return ProtectionRemovedDispatchOutcome.ALREADY_DONE
         }
         if (!isPinConfigured()) {
-            clearPending()
+            clearPendingIfMatches(pending)
             return ProtectionRemovedDispatchOutcome.DROP_PIN_NOT_CONFIGURED
         }
         if (isAdminActive()) {
-            clearPending()
+            clearPendingIfMatches(pending)
             return ProtectionRemovedDispatchOutcome.DROP_ADMIN_REENABLED
         }
         if (!isPaired()) {
-            clearPending()
+            clearPendingIfMatches(pending)
             return ProtectionRemovedDispatchOutcome.DROP_NOT_PAIRED
         }
         val currentDeviceId = readDeviceId()?.trim()
         val currentEnrollmentKey = readEnrollmentKey()?.trim()
         if (currentDeviceId.isNullOrEmpty() || currentEnrollmentKey.isNullOrEmpty()) {
-            clearPending()
+            clearPendingIfMatches(pending)
             return ProtectionRemovedDispatchOutcome.DROP_NOT_PAIRED
         }
         if (currentDeviceId != pendingDeviceId || currentEnrollmentKey != pendingEnrollmentKey) {
-            clearPending()
+            clearPendingIfMatches(pending)
             return ProtectionRemovedDispatchOutcome.DROP_ENROLLMENT_MISMATCH
         }
         return try {
             post(currentDeviceId, ProtectionRemovedPolicy.buildPayload(pending.atMs))
-            recordSentAtMs(pending.atMs)
-            clearPending()
+            recordSentAndClearIfMatches(pending)
             ProtectionRemovedDispatchOutcome.SENT
         } catch (e: HttpException) {
             if (ProtectionRemovedPolicy.isRetryableHttpStatus(e.code())) {
                 ProtectionRemovedDispatchOutcome.RETRY
             } else {
-                clearPending()
+                clearPendingIfMatches(pending)
                 ProtectionRemovedDispatchOutcome.PERMANENT_FAILURE
             }
         } catch (_: IOException) {

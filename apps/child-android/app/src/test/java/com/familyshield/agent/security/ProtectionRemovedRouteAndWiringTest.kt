@@ -138,6 +138,11 @@ class ProtectionRemovedRouteAndWiringTest {
             "ProtectionRemovedWorker must NOT read inputData to revive a cleared pending event",
             workerSource.contains("inputData") || workerSource.contains("workDataOf"),
         )
+        assertTrue(
+            "ProtectionRemovedWorker must wire serialized compare-and-update clear/record methods",
+            workerSource.contains("clearPendingProtectionRemovedIfMatches") &&
+                workerSource.contains("recordProtectionRemovedSentIfMatches"),
+        )
     }
 
     private fun sourceFile(relative: String): String {

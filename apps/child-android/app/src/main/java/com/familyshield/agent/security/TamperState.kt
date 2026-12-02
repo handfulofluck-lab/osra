@@ -37,6 +37,9 @@ object TamperState {
     /** How many accepted dedupe keys are kept; a retry only ever needs the newest one. */
     private const val MAX_POSTED_KEYS = 4
 
+    /** Serializes read/write/compare-and-clear on the protection-removed queue across threads. */
+    private val PROTECTION_REMOVED_LOCK = Any()
+
     fun setAdminDisabledPending(context: Context, pending: Boolean) {
         prefs(context).edit().putBoolean(KEY_ADMIN_DISABLED_PENDING, pending).apply()
     }
@@ -136,7 +139,12 @@ object TamperState {
      * #1419: queued PIN-authorized protection removal bound to the originating enrollment
      * (`enrollmentKey` + `deviceId`). Returns null if cleared or missing enrollment identity.
      */
-    fun pendingProtectionRemoved(context: Context): PendingProtectionRemoved? {
+    fun pendingProtectionRemoved(context: Context): PendingProtectionRemoved? =
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            readPendingProtectionRemovedLocked(context)
+        }
+
+    private fun readPendingProtectionRemovedLocked(context: Context): PendingProtectionRemoved? {
         val p = prefs(context)
         val atMs = p.getLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, 0L)
         val enrollmentKey = p.getString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, null)?.trim()
@@ -150,21 +158,29 @@ object TamperState {
     }
 
     fun setPendingProtectionRemoved(context: Context, pending: PendingProtectionRemoved) {
-        val enrollmentKey = pending.enrollmentKey.trim()
-        val deviceId = pending.deviceId.trim()
-        if (pending.atMs <= 0L || enrollmentKey.isEmpty() || deviceId.isEmpty()) {
-            clearPendingProtectionRemoved(context)
-            return
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            val enrollmentKey = pending.enrollmentKey.trim()
+            val deviceId = pending.deviceId.trim()
+            if (pending.atMs <= 0L || enrollmentKey.isEmpty() || deviceId.isEmpty()) {
+                clearPendingProtectionRemovedLocked(context)
+                return
+            }
+            prefs(context).edit()
+                .putLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, pending.atMs)
+                .putString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, enrollmentKey)
+                .putString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, deviceId)
+                .apply()
         }
-        prefs(context).edit()
-            .putLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, pending.atMs)
-            .putString(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY, enrollmentKey)
-            .putString(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID, deviceId)
-            .apply()
     }
 
     /** Clears any queued protection-removed notice so it cannot be dispatched or revived. */
     fun clearPendingProtectionRemoved(context: Context) {
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            clearPendingProtectionRemovedLocked(context)
+        }
+    }
+
+    private fun clearPendingProtectionRemovedLocked(context: Context) {
         prefs(context).edit()
             .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
             .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
@@ -172,23 +188,64 @@ object TamperState {
             .apply()
     }
 
+    /**
+     * Serialized compare-and-clear: removes the queued pending record ONLY when it still equals
+     * [expected] (exact `atMs`, `enrollmentKey`, `deviceId`). A newer replacement queued while an
+     * earlier dispatch was in flight is preserved for its own worker.
+     */
+    fun clearPendingProtectionRemovedIfMatches(context: Context, expected: PendingProtectionRemoved): Boolean =
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            if (readPendingProtectionRemovedLocked(context) != expected) return false
+            clearPendingProtectionRemovedLocked(context)
+            true
+        }
+
+    /**
+     * Serialized compare-and-update on delivery success: advances `lastProtectionRemovedSentAtMs`
+     * monotonically for [delivered] and clears the pending queue ONLY if it still matches
+     * [delivered], preserving any newer replacement queued while the POST was in flight.
+     */
+    fun recordProtectionRemovedSentIfMatches(context: Context, delivered: PendingProtectionRemoved): Boolean =
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            val p = prefs(context)
+            val prevSent = p.getLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, 0L)
+            val nextSent = maxOf(prevSent, delivered.atMs)
+            val current = readPendingProtectionRemovedLocked(context)
+            val editor = p.edit().putLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, nextSent)
+            val matched = current == delivered
+            if (matched) {
+                editor
+                    .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
+                    .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
+                    .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
+            }
+            editor.apply()
+            matched
+        }
+
     /** Clears all enrollment-scoped protection-removed state on unpair / re-pair. */
     fun clearProtectionRemovedForRepair(context: Context) {
-        prefs(context).edit()
-            .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
-            .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
-            .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
-            .remove(KEY_PROTECTION_REMOVED_SENT_AT_MS)
-            .remove(KEY_SANCTIONED_PIN_VERIFIED)
-            .apply()
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            prefs(context).edit()
+                .remove(KEY_PROTECTION_REMOVED_PENDING_AT_MS)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_ENROLLMENT_KEY)
+                .remove(KEY_PROTECTION_REMOVED_PENDING_DEVICE_ID)
+                .remove(KEY_PROTECTION_REMOVED_SENT_AT_MS)
+                .remove(KEY_SANCTIONED_PIN_VERIFIED)
+                .apply()
+        }
     }
 
     /** #1419: last PIN-authorized removal instant successfully accepted by the server; guarantees once-only delivery. */
     fun lastProtectionRemovedSentAtMs(context: Context): Long =
-        prefs(context).getLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, 0L)
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            prefs(context).getLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, 0L)
+        }
 
     fun setLastProtectionRemovedSentAt(context: Context, atMs: Long) {
-        prefs(context).edit().putLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, atMs).apply()
+        synchronized(PROTECTION_REMOVED_LOCK) {
+            prefs(context).edit().putLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, atMs).apply()
+        }
     }
 
     /** Last protection tier observed by the agent, so a drop to NONE can be alerted exactly once. */
