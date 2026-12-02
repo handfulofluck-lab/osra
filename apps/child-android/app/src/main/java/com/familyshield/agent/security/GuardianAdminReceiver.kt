@@ -41,6 +41,10 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         TamperState.setAdminDisabledAt(context, 0L)
         // Activation succeeded, so whatever an earlier parent-PIN removal recorded is no longer true.
         TamperState.setAdminRemovedByParent(context, false)
+        // #1419: if an offline PIN-removal upload was still queued, drop it now that admin is back on.
+        TamperState.setPendingProtectionRemovedAt(context, 0L)
+        runCatching { ProtectionRemovedWorker.cancel(context) }
+            .onFailure { Log.w(TAG, "could not cancel pending protection-removed work", it) }
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
@@ -124,11 +128,23 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         )
         when (outcome) {
             AdminDisabledOutcome.SANCTIONED_PARENT_REMOVAL -> {
+                val removedAtMs = System.currentTimeMillis()
                 Log.i(TAG, "device admin disabled by the parent (PIN verified) — no alert")
                 TamperState.setLastTier(context, ProtectionTier.NONE.name)
                 // The removal is asynchronous: onDisabled is the only place it is confirmed, and the
                 // open sanctioned window is what proves the parent asked for it.
                 TamperState.setAdminRemovedByParent(context, true)
+                // #1419 + Ahmed R3 security condition (#1422 7351921666): notify the server only when
+                // a parent PIN is configured; never on the no-PIN path.
+                val pinConfigured = runCatching {
+                    EntryPointAccessors.fromApplication(context.applicationContext, WorkerEntryPoint::class.java)
+                        .parentPinStore()
+                        .isConfigured()
+                }.getOrDefault(false)
+                if (ProtectionRemovedPolicy.shouldNotifyServer(outcome, pinConfigured)) {
+                    runCatching { ProtectionRemovedWorker.enqueue(context, removedAtMs) }
+                        .onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                }
             }
 
             AdminDisabledOutcome.TAMPER_ALERT -> {

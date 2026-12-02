@@ -25,6 +25,8 @@ object TamperState {
     private const val KEY_LAST_TIER = "last_tier"
     private const val KEY_SANCTIONED_UNTIL = "sanctioned_removal_until_ms"
     private const val KEY_ADMIN_REMOVED_BY_PARENT = "admin_removed_by_parent"
+    private const val KEY_PROTECTION_REMOVED_PENDING_AT_MS = "protection_removed_pending_at_ms"
+    private const val KEY_PROTECTION_REMOVED_SENT_AT_MS = "protection_removed_sent_at_ms"
     private const val KEY_GUARD_WINDOW_START_MS = "guard_window_start_ms"
     private const val KEY_GUARD_WINDOW_COUNT = "guard_window_count"
     private const val KEY_GUARD_WINDOW_SCREENS = "guard_window_screens"
@@ -111,6 +113,22 @@ object TamperState {
 
     fun setAdminRemovedByParent(context: Context, removed: Boolean) {
         prefs(context).edit().putBoolean(KEY_ADMIN_REMOVED_BY_PARENT, removed).apply()
+    }
+
+    /** #1419: wall-clock instant of a queued PIN-authorized protection removal awaiting upload; 0 when none. */
+    fun pendingProtectionRemovedAtMs(context: Context): Long =
+        prefs(context).getLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, 0L)
+
+    fun setPendingProtectionRemovedAt(context: Context, atMs: Long) {
+        prefs(context).edit().putLong(KEY_PROTECTION_REMOVED_PENDING_AT_MS, atMs).apply()
+    }
+
+    /** #1419: last PIN-authorized removal instant successfully accepted by the server; guarantees once-only delivery. */
+    fun lastProtectionRemovedSentAtMs(context: Context): Long =
+        prefs(context).getLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, 0L)
+
+    fun setLastProtectionRemovedSentAt(context: Context, atMs: Long) {
+        prefs(context).edit().putLong(KEY_PROTECTION_REMOVED_SENT_AT_MS, atMs).apply()
     }
 
     /** Last protection tier observed by the agent, so a drop to NONE can be alerted exactly once. */
