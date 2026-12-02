@@ -4762,4 +4762,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatNameUncertainButton => 'Got it';
+
+  @override
+  String get p11Title => 'Bedtime & school';
+
+  @override
+  String get p11BedtimeEveryNight => 'Every night';
+
+  @override
+  String get p11ScheduleOff => 'Off';
+
+  @override
+  String get p11CustomRoutines => 'Other routines';
 }

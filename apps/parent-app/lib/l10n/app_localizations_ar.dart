@@ -5056,4 +5056,16 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatNameUncertainButton => 'حسنًا';
+
+  @override
+  String get p11Title => 'وقت النوم والمدرسة';
+
+  @override
+  String get p11BedtimeEveryNight => 'كل ليلة';
+
+  @override
+  String get p11ScheduleOff => 'متوقف';
+
+  @override
+  String get p11CustomRoutines => 'جداول أخرى';
 }

@@ -3095,5 +3095,9 @@
   "socialContextDirectionOutbound": "Sent",
   "chatNameUncertainTitle": "Chat name not certain",
   "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
-  "chatNameUncertainButton": "Got it"
+  "chatNameUncertainButton": "Got it",
+  "p11Title": "Bedtime & school",
+  "p11BedtimeEveryNight": "Every night",
+  "p11ScheduleOff": "Off",
+  "p11CustomRoutines": "Other routines"
 }
