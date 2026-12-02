@@ -145,6 +145,15 @@ Social tab open and send a synthetic message that adds a concern. Confirm the ne
 the app is open, after a background/resume, and after opening a notification and returning to Social.
 Repeat with a pull gesture and record the Parent build and child build.
 
+For child activity in Insights (#1349), run `flutter test test/insights_v2_test.dart
+test/social_screen_test.dart test/call_rows_45_test.dart` from `apps/parent-app`.
+The Calls & texts disclosure sits near the Insights date picker and loads only
+when opened. Changing the date window checks the same child with the corresponding
+start date. Tap a call or SMS in Activity timeline and confirm the disclosure opens
+in Insights. On the Social tab, verify that the monitoring settings, concerns and
+trusted contacts remain accessible and opening the tab makes no calls or SMS query.
+On both signed Parent builds, include the guardian without Social access.
+
 For Arabic and Latin list separators, run `flutter test test/localized_list_test.dart` from
 `apps/parent-app` (#794). Its nine tests cover the shared splitter and real Arabic-locale widgets for
 allowed/blocked domains, routine blocked/allowed apps and digest recipients. Each field saves both
@@ -161,6 +170,24 @@ two flagged events, uses the older one as the alert's origin, and verifies that 
 its preview opens. Also verify that a missing exact preview never substitutes another
 event from the same app. On a signed parent build, confirm this flow in Social activity
 and verify that the system notification still shows the generic alert.
+
+For the P-15 direct preview (#1349), run `flutter test test/alert_detail_p15_test.dart`
+from `apps/parent-app`. Confirm the alert detail shows the linked flagged message and
+its attached context. A second event with the same app and contact must stay out.
+An uncertain chat shows only the flagged excerpt, a missing event ID makes no Social
+request, and a Social permission denial hides the preview. Verify the same detail
+when opened from the alert list and a generic notification on the signed iOS and
+Android Parent builds.
+
+For the Android Parent About and inset parity fixes (#1349), run `flutter test
+test/about_and_insets_1349_test.dart` from `apps/parent-app`. The first test opens
+Settings → About through the shipped router and checks the mocked installed version
+and build number. The Arabic case requires the version/build to carry the existing
+LTR isolate, so removing `ltrIsolate` fails it. The final case opens an unknown app's
+insight sheet with a 48-pixel bottom system inset and requires its placeholder to end
+above that inset. Removing the Settings row or the sheet's SafeArea makes the corresponding test fail. On a
+signed Android Parent build, check the installed version/build and the sheet in
+English and Arabic, light and dark, with gesture and three-button navigation.
 
 For initial setup alert holding (#1127, ADR-0047), run `test/device-setup-policy.test.ts`,
 `test/device-setup-alerts.test.ts`, `test/device-setup-transitions.test.ts` and
@@ -503,6 +530,24 @@ harness trap, not a product bug.
 Rule: never make a check pass by loosening it. If a check is wrong, bring the evidence and fix the check
 explicitly, in its own commit, with the reasoning in the PR.
 
+### Device hostname without WAF (#1398, roadmap 5.8b)
+
+Plan checks (CI `terraform validate`, `infra/terraform/env/tests/environments.tftest.hcl`): with
+`device_hostname_enabled` off nothing changes; with it on, the device ALB has no web ACL, its HTTPS listener
+answers 404 by default, each of the five forward rules carries a path and a method condition with at most five
+values, no rule forwards sign-in, pairing, parent controls, account, billing or command acks, rules and
+blocklists are GET only, and the API tasks serve both target groups. API: `test/rate-limit-device-key-1398.test.ts`
+(a verified device token gets its own bucket, forged tokens stay on the address bucket) and
+`test/device-host-header-1398.test.ts`. Android: `DeviceHostInterceptorTest` (only `devices.<current host>` is
+accepted; ack, history and `PUT` rules stay on the main host; network error or load-balancer 404 falls back and
+skips the device host for 10 minutes).
+
+**Staging acceptance**, after the apply with `device_hostname_enabled = true` (and `waf_enabled = true`):
+`curl -s -o /dev/null -w '%{http_code}' https://devices.api.staging.osratech.com/v1/auth/login -X POST` answers
+`404`; `GET /v1/devices/<id>/commands` without a token answers `401`; any API response carries
+`X-OSRA-Device-Host`; after a Flip4 build with this change runs 15 minutes, the WAF's `AllowedRequests`
+metric covers only the parent and sign-in traffic while the device ALB's `RequestCount` carries the check-ins.
+
 ### The idle-request budget (roadmap 5.8) — `P4`–`P6`
 
 `P4` asserts the agent cannot read its own request accounting (`403`) and `P5` asserts that the parent's view
@@ -520,6 +565,23 @@ because a per-device hash does not deserve the cache node that carries flags and
 off, the read route still answers but returns `counting: false` and `withinBudget: null`, and `P6` is a
 `target` that says counting is disabled — a busiest window of `0` there would mean "nothing was written", not
 "the phone stayed idle". Start the API under test with the flag before running a measurement.
+
+### Request-log sampling (#1397, roadmap 5.8a)
+
+`services/api/test/request-log-1397.test.ts` pins the rules: one `request completed` line per kept request and
+no `incoming request` line; every status >= 400, every request >= 1 s and every route outside
+`ROUTINE_DEVICE_ROUTES` (`services/api/src/lib/requestLog.ts`: parent actions, sign-in, pairing, command acks)
+is always logged; successful routine device check-ins are logged with probability `LOG_SAMPLE_DEVICE_OK`
+(default `0.05`, clamped to 0..1, `sampled: true` on the line); and a handler that logs a whole body leaks no
+location, message text, name, email or token (pino `redact`, `[redacted]`). Run it with
+`pnpm --filter @familyshield/api exec vitest run test/request-log-1397.test.ts`.
+
+**On staging, read the logs knowing the sampling.** A missing line for a successful command poll, telemetry,
+activity, location ping, social scan or rules/blocklist read is expected; a missing line for an error, a slow
+call or a parent action is a bug. To see every check-in while debugging one phone, set `LOG_SAMPLE_DEVICE_OK=1`
+on the task and redeploy; set it back afterwards. Acceptance on staging: in a 15-minute window, error and
+parent-action lines all present, routine device OK lines about 5% of those calls (compare with the ALB
+request count), and no family data in a CloudWatch Logs Insights search for `lat`, `lng`, `email`, `token`.
 
 
 ## 4. CI (GitHub Actions)
@@ -843,6 +905,10 @@ nothing either way. What the job runs on `macos-14`:
 - `flutter pub get`, then `bash ios/build-with-maps.sh ios --release --no-codesign`. `--no-codesign` means no certificate, no
   provisioning profile and no Apple account; on a public repository the macOS runner minutes are free.
 
+**TestFlight export declaration (#1305).** Before uploading a Parent or Child iOS archive, run
+`plutil -extract ITSAppUsesNonExemptEncryption raw -expect bool path/to/OSRA.app/Info.plist`
+on the packaged app and confirm it prints `false`.
+
 **iPhone Maps (#598).** The build wrapper takes `MAPS_IOS_API_KEY` from the build environment and supplies
 the same value to the native `Info.plist` setting and the Dart `MAPS_API_KEY` define. The unsigned CI build
 receives the scoped secret only on a push to main. Pull requests, scheduled builds, and manual CI dispatches
@@ -852,6 +918,12 @@ signed-build checkout, inject the same secret into the environment and run
 `bash ios/build-with-maps.sh ipa --release` from `apps/parent-app`, with the usual signing and staging arguments. Use non-verbose output and discard the build checkout afterward because Flutter's
 generated Xcode settings contain encoded Dart defines. The hardware row is a signed iPhone Parent build with
 the Family map opening successfully.
+
+**iPhone location after resume (#1305).** Run `flutter test test/ios_location_resume_test.dart`.
+The test checks that an authenticated iOS Parent refreshes the cached latest child location and
+reopens its live channel on resume. On an approved test device, background Parent, let the paired
+child report a new location, and resume Parent. The pin and timestamp should update without Locate
+or navigation. Verify a later location report also updates an open map.
 
 **Which plugin system, and the Firebase header (2026-10-26, #392).** Plugins link through **CocoaPods**. That is
 not because Flutter refuses a plugin without Swift Package Manager support — I had that wrong when I filed #392.
@@ -1385,6 +1457,11 @@ mis-measure.
    is the agent's own fetch being blocked. They do not share a fix.
 
 ### Parent grouped notifications (#1139)
+
+**Read counts (#1349).** Run `flutter test test/alerts_bulk_actions_test.dart test/p07_home_screen_test.dart`.
+In both Parent apps, use **Mark all as read** on a child with ordinary safety alerts. The Alerts
+segment and Home safety count should clear while the feed rows remain. Undo should restore the
+read marks, and an open SOS should stay visible. The menu no longer offers **Dismiss all**.
 
 Run `flutter test test/push_delivery_grouping_test.dart test/background_push_test.dart test/foreground_push_test.dart`
 from `apps/parent-app`. The grouping fixture sends the authenticated alert snapshots through the

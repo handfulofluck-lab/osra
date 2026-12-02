@@ -161,9 +161,8 @@ class AlertsRouteEntry extends ConsumerWidget {
 /// - Pull-to-refresh (#1214) and live refresh on `/v1/ws` updates.
 /// - Opening an alert opens P-15 (`AlertDetailScreen`) without marking it
 ///   reviewed; no swipe-to-dismiss.
-/// - A ⋮ menu on the Alerts segment: **Mark all as read** and **Dismiss all**, scoped to the
-///   current child chip and tab (epic #1305). Both are this device's marks, so Undo is exact and no
-///   `ack` is sent; a dismissed open SOS is never hidden.
+/// - The Alerts menu offers **Mark all as read** for the current child scope.
+///   Undo restores the local marks without sending an acknowledgement.
 class AlertsP14Screen extends ConsumerStatefulWidget {
   const AlertsP14Screen({
     super.key,
@@ -360,19 +359,6 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     );
   }
 
-  /// "Dismiss all" (epic #1305): [targets] leave the feed and the bell until Undo. An open SOS is
-  /// never a target — the screen leaves it out of the list it hands here.
-  void _dismissAll(List<Alert> targets) {
-    final notifier = ref.read(alertsBulkProvider.notifier);
-    notifier.dismiss(targets);
-    final ids = [for (final alert in targets) alert.id];
-    showAlertsMenuSnackBar(
-      context,
-      message: context.l10n.alertsDismissed(targets.length),
-      onUndo: () => notifier.restoreDismissed(ids),
-    );
-  }
-
   String _dayLabel(BuildContext context, String key) {
     if (key == 'Unknown') return context.l10n.unknown;
     final d = DateTime.tryParse(key);
@@ -441,21 +427,17 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     final requestItems =
         sortP14Alerts(childFiltered.where(isP14RequestAlert));
 
-    final alertsBadge = computeP14BadgeCount(alertItems);
+    final alertsBadge =
+        computeP14BadgeCount(alertItems.where((alert) => !bulk.isCleared(alert)));
     final requestsBadge = computeP14BadgeCount(requestItems);
 
     final activeItems =
         _segment == P14Segment.alerts ? alertItems : requestItems;
 
-    // Epic #1305: both actions act on what the Alerts tab shows right now — the current child chip
-    // and the current tab. Requests are the other tab's work, so they are never targets.
+    // The read action follows the current child filter in the Alerts tab.
     final markReadTargets = [
       for (final alert in alertItems)
         if (!alert.acknowledged && !bulk.isRead(alert)) alert,
-    ];
-    final dismissTargets = [
-      for (final alert in alertItems)
-        if (!bulk.isDismissed(alert) && !alert.isOpenSos) alert,
     ];
     final selectedChildName = _selectedChildId == null
         ? null
@@ -496,13 +478,8 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
               markAllReadLabel: scopedChildName == null
                   ? l10n.alertsMarkAllRead
                   : l10n.alertsMarkAllReadFor(scopedChildName),
-              dismissAllLabel: scopedChildName == null
-                  ? l10n.alertsDismissAll
-                  : l10n.alertsDismissAllFor(scopedChildName),
               canMarkAllRead: markReadTargets.isNotEmpty,
-              canDismissAll: alertItems.isNotEmpty,
               onMarkAllRead: () => _markAllRead(markReadTargets),
-              onDismissAll: () => _dismissAll(dismissTargets),
             ),
         ],
       ),
@@ -870,6 +847,7 @@ class _P14AlertRowCard extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final isAppBlocked = alert.category == 'app_blocked';
+    final isChildDeleted = alert.category == 'child_deleted';
 
     String title;
     if (isAppBlocked) {
@@ -887,6 +865,12 @@ class _P14AlertRowCard extends ConsumerWidget {
         l10n: l10n,
         childName: childName,
         identity: identity,
+      );
+    } else if (isChildDeleted) {
+      title = formatChildDeletedAlertTitle(
+        alert,
+        l10n,
+        isEnglish: context.localeName.startsWith('en'),
       );
     } else if (alert.hasSocialCountSummary) {
       final appName = alert.metadata['app']?.toString().trim() ?? '';
@@ -984,7 +968,14 @@ class _P14AlertRowCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (childName != null && childName!.trim().isNotEmpty)
+                  if (isChildDeleted)
+                    Icon(
+                      Icons.person_remove,
+                      key: ValueKey('p14-child-deleted-icon-${alert.id}'),
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    )
+                  else if (childName != null && childName!.trim().isNotEmpty)
                     Text(
                       firstStrongIsolate(childName!.trim()),
                       style: theme.textTheme.labelMedium?.copyWith(

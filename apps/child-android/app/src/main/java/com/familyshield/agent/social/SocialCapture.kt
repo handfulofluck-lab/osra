@@ -137,30 +137,32 @@ class SocialCapture @Inject constructor(
         if (scheduleTrailing && appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             scheduleTrailingCapture(pkg, rootProvider, nowMs)
         }
-        synchronized(lock) {
-            if (!SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) return
-            lastCaptureAt[SocialHeuristics.debounceKey(appKey)] = nowMs
-        }
         val generationBefore = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
-        val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
-        var rereadHeader: String? = null
         // osra-security#107: never read a root that belongs to another app (also covers the deferred trailing read).
+        // An absent/foreign root must not consume the next real row's debounce slot.
         val root = rootProvider()?.let { candidate ->
             if (candidate.packageName?.toString() == pkg) candidate else { candidate.recycle(); null }
-        }
-        if (root != null) {
-            try {
-                collectVisibleText(root, StringBuilder(), texts)
-                if (appKey == "whatsapp") {
-                    val headers = runCatching {
-                        root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
-                    }.getOrDefault(emptyList())
-                    rereadHeader = headers.singleOrNull()?.text?.toString()?.trim()
-                    headers.forEach { it.recycle() }
-                }
-            } finally {
+        } ?: return
+        synchronized(lock) {
+            if (!SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) {
                 root.recycle()
+                return
             }
+            lastCaptureAt[SocialHeuristics.debounceKey(appKey)] = nowMs
+        }
+        val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
+        var rereadHeader: String? = null
+        try {
+            collectVisibleText(root, StringBuilder(), texts)
+            if (appKey == "whatsapp") {
+                val headers = runCatching {
+                    root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
+                }.getOrDefault(emptyList())
+                rereadHeader = headers.singleOrNull()?.text?.toString()?.trim()
+                headers.forEach { it.recycle() }
+            }
+        } finally {
+            root.recycle()
         }
         val generationAfter = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
         synchronized(lock) {

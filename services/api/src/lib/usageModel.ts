@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { getRedis } from "../redis.js";
+import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
+import { wakeRevokedDeviceDetached } from "./push/notify.js";
 import { stripAlertLocation } from "./alertLocation.js";
 import { hostOf, isExcludedSiteHost, siteVisitRetentionDays } from "./siteNames.js";
 
@@ -444,7 +445,7 @@ export interface EraseResult {
  * revocation nobody can see.
  */
 export async function eraseChildData(childId: string, deviceTokenTtlSeconds: number): Promise<EraseResult> {
-  const devices = await prisma.device.findMany({ where: { childId }, select: { id: true } });
+  const devices = await prisma.device.findMany({ where: { childId }, select: { id: true, pushToken: true, platform: true } });
   const deviceIds = devices.map((d) => d.id);
   const [, ...results] = await prisma.$transaction([
     // Serialize against child-wide internet requests before deleting their rows or device commands.
@@ -476,9 +477,13 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
 
   const redis = getRedis();
   const nowIso = new Date().toISOString();
-  for (const id of deviceIds) {
-    await markDeviceRevoked(id, nowIso, deviceTokenTtlSeconds);
-    await redis.del(`device:${id}:telemetry`, `device:${id}:command-queue`).catch(() => {});
+  for (const device of devices) {
+    await markDeviceRevoked(device.id, nowIso, deviceTokenTtlSeconds);
+    await redis.del(`device:${device.id}:telemetry`, `device:${device.id}:command-queue`).catch(() => {});
+    // #1129: wake the revoked phone after revocation is published so it hits `401 device_revoked`
+    // and runs its local unlink promptly instead of waiting for the next 15-30 minute poll tick.
+    await publishJson(`device:${device.id}:commands`, { type: "device_revoked", deviceId: device.id, ts: nowIso }).catch(() => {});
+    wakeRevokedDeviceDetached(device);
   }
   // Today's and yesterday's usage cache (the key carries a 2-day TTL).
   const t = utcDay();
