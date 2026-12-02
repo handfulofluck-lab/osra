@@ -754,7 +754,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const parsed = InstalledAppsSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const device = (req as unknown as { device: { id: string; childId: string } }).device;
+    const device = (req as unknown as { device: { id: string; childId: string; protectionRemovedAt?: Date | null } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
 
     const apps = normalizeInstalledApps(parsed.data.apps);
@@ -763,7 +763,12 @@ export async function deviceRoutes(app: FastifyInstance) {
       prisma.deviceApp.deleteMany({ where: { deviceId: id } }),
       prisma.device.update({
         where: { id },
-        data: { lastSeen: reportedAt, status: "online", appsReportedAt: reportedAt, appsVersion: parsed.data.version },
+        data: {
+          lastSeen: reportedAt,
+          ...(device?.protectionRemovedAt == null ? { status: "online" } : {}),
+          appsReportedAt: reportedAt,
+          appsVersion: parsed.data.version,
+        },
       }),
     ];
     if (apps.length > 0) {
@@ -903,8 +908,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // within seconds instead of staying on "pending". Never carry `row.payload` (may hold a witness
     // code before clearing) or free-text `detail`.
     const device = (req as unknown as {
-      device?: { childId?: string; child?: { familyId?: string } };
+      device?: PolledDevice & { childId?: string; child?: { familyId?: string } };
     }).device;
+    // #1454 item 1: a phone confirming a command (e.g. Locate) is alive — refresh lastSeen/status.
+    if (device) await touchLastSeen(device);
     const familyId = device?.child?.familyId ?? (user as { familyId?: string }).familyId;
     if (familyId) {
       // Best-effort after the durable DB write (#968 review): the shared Redis client has no command
@@ -1280,7 +1287,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const parsed = ActivityBatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const device = (req as unknown as { device: { id: string; childId: string } }).device;
+    const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
     // Filter out live-activity heartbeat snapshots from persistent historical log (BUG-002), then apply
@@ -1333,6 +1340,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         // Best-effort live update: ingestion must not fail when the realtime bus is down.
       }
     }
+    // #1454 item 1: live-activity heartbeats and call/SMS batches prove the phone is alive.
+    await touchLastSeen(device);
     return reply.code(202).send({ accepted: parsed.data.events.length });
   });
 

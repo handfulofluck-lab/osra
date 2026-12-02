@@ -1191,6 +1191,34 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
     );
   }
 }
+/// #1454 item 1: picks the primary device shown for a child's Home card Seen/battery line.
+///
+/// Prefers non-iOS devices when present (matching existing control selection), and within
+/// the candidate pool prefers an online device over an offline one and the newest `lastSeen`
+/// over an older stale row so an active phone is never masked by a 103h-old row.
+Device? selectPrimaryHomeDevice(List<Device> devices) {
+  if (devices.isEmpty) return null;
+  final nonIos = [
+    for (final d in devices)
+      if (d.platform.toLowerCase() != 'ios') d,
+  ];
+  final pool = nonIos.isNotEmpty ? nonIos : devices;
+  Device best = pool.first;
+  for (var i = 1; i < pool.length; i++) {
+    final candidate = pool[i];
+    if (candidate.isOnline != best.isOnline) {
+      if (candidate.isOnline) best = candidate;
+      continue;
+    }
+    final candSeen = candidate.lastSeen;
+    final bestSeen = best.lastSeen;
+    if (candSeen != null && (bestSeen == null || candSeen.isAfter(bestSeen))) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 class HomeP07ChildCard extends ConsumerStatefulWidget {
   final Child child;
   final FamilyOverview overview;
@@ -1441,7 +1469,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     const iosBonusReady = false;
     final iosInternetReady =
         iosOnly && devices.any((d) => deviceRunsControl(d, 'pause_internet'));
-    final primaryDevice = nonIosDevices.firstOrNull ?? devices.firstOrNull;
+    final primaryDevice = selectPrimaryHomeDevice(devices);
     final primaryHistory = primaryDevice != null
         ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
             const <DeviceCommand>[])

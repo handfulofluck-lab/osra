@@ -290,11 +290,16 @@ export async function locationRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "device_revoked" });
     }
 
-    // A device that pings is alive — keep lastSeen fresh for the parent app.
+    // A device that pings is alive — keep lastSeen fresh for the parent app while preserving
+    // #1422's rule that a PIN-removed-protection device stays offline until Device Admin returns.
     try {
+      const pingedAt = new Date();
+      const deviceRow = await prisma.device
+        .findUnique({ where: { id: effectiveDeviceId }, select: { protectionRemovedAt: true } })
+        .catch(() => null);
       await prisma.device.update({
         where: { id: effectiveDeviceId },
-        data: { lastSeen: new Date(), status: "online" },
+        data: deviceRow?.protectionRemovedAt ? { lastSeen: pingedAt } : { lastSeen: pingedAt, status: "online" },
       });
     } catch {
       // best-effort
