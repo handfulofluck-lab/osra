@@ -216,6 +216,7 @@ void main() {
     double scale = 1.0,
     int timelineCount = 3,
     Object? insightsOverride,
+    FakeRoute? activityOverride,
   }) async {
     tester.view.physicalSize = Size(width, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -230,6 +231,7 @@ void main() {
         final d = req.query['days'] as int? ?? 7;
         return cannedInsights(days: d, timelineCount: timelineCount);
       },
+      if (activityOverride != null) 'GET /v1/reports/activity': activityOverride,
     });
     final baseTheme =
         brightness == Brightness.dark ? AppTheme.dark : AppTheme.light;
@@ -323,6 +325,56 @@ void main() {
     );
   });
 
+  // Mutant: leaving call and text detail under Social makes the Insights
+  // action absent, even while the Daily timeline and usage data are present.
+  testWidgets('Insights opens calls and texts without visiting Social',
+      (tester) async {
+    final api = await pumpInsights(tester);
+    final callsAndTexts = find.widgetWithText(ExpansionTile, 'Phone calls & texts');
+    final dailyTimeline = find.byKey(const ValueKey('insightsTimelineSection'));
+
+    expect(callsAndTexts, findsOneWidget);
+    expect(dailyTimeline, findsOneWidget);
+    expect(tester.getTopLeft(callsAndTexts).dy, lessThan(tester.getTopLeft(dailyTimeline).dy));
+    expect(api.calls('GET', '/v1/social/events'), isEmpty);
+    expect(api.calls('GET', '/v1/reports/activity'), isEmpty);
+
+    await tester.tap(callsAndTexts);
+    await tester.pumpAndSettle();
+
+    final activityRequests = api.calls('GET', '/v1/reports/activity');
+    expect(activityRequests.map((r) => r.query['type']), containsAll(['call', 'sms']));
+    expect(activityRequests.every((r) => r.query['childId'] == 'child-1'), isTrue);
+    expect(activityRequests.every((r) => DateTime.tryParse('${r.query['from']}') != null), isTrue);
+    expect(api.calls('GET', '/v1/social/events'), isEmpty);
+
+    final firstWindow = DateTime.parse(activityRequests.first.query['from'] as String);
+    await tester.tap(find.text('14d'));
+    await tester.pumpAndSettle();
+    final changedWindow = DateTime.parse(
+      api.calls('GET', '/v1/reports/activity').last.query['from'] as String,
+    );
+    expect(firstWindow.difference(changedWindow).inHours, closeTo(7 * 24, 1));
+  });
+
+  // Mutant: replacing the guarded detail request with an empty list hides
+  // the permission refusal and leaves the parent thinking nothing happened.
+  testWidgets('Calls and texts keeps the Social access refusal in Insights',
+      (tester) async {
+    await pumpInsights(
+      tester,
+      activityOverride: (_) => const FakeHttpError(
+        403,
+        {'error': 'permission_required', 'permission': 'social'},
+      ),
+    );
+    await tester.tap(find.text('Phone calls & texts'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your family owner can give you access to this.'), findsOneWidget);
+    expect(find.text('No phone calls or texts yet'), findsNothing);
+  });
+
   testWidgets('renders limit rings, category donut, time/category sorting, trend line, and timeline',
       (tester) async {
     final api = await pumpInsights(tester);
@@ -387,7 +439,7 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('insightsTimelineSection')),
-      250,
+      -250,
       scrollable: scrollable,
     );
     await tester.pumpAndSettle();
@@ -481,7 +533,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('social, call, and sms timeline rows open their destination in 1 tap',
+  testWidgets('concerns link to the exact event and calls and texts expand in Insights',
       (tester) async {
     final now = DateTime.utc(2026, 11, 29, 10, 0);
     final payload = cannedInsights();
@@ -570,13 +622,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('timelineTap-call-1')));
     await tester.pumpAndSettle();
-    expect(pushed.last, '/child/child-1/social');
+    expect(find.text('No phone calls or texts yet'), findsOneWidget);
+    expect(pushed, hasLength(1));
 
-    router.pop();
+    await tester.tap(find.text('Phone calls & texts'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('timelineTap-sms-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('timelineTap-sms-1')));
     await tester.pumpAndSettle();
-    expect(pushed.last, '/child/child-1/social');
+    expect(find.text('No phone calls or texts yet'), findsOneWidget);
+    expect(pushed, hasLength(1));
   });
 
   testWidgets('surfaces ErrorRetryView on 500 rather than silently hiding server errors',

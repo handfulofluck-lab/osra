@@ -418,6 +418,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             },
         )
         rules.addRulesChangedListener(rulesChanged)
+        // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
+        onUserPresentLockCheck()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -602,7 +604,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // unresolved framework package are neither.
         if (foreground != null && foreground != packageName) {
             // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
-            social.onAccessibilityEvent(event)
+            social.onAccessibilityEvent(event, { rootInActiveWindow })
             // #1305 item 4: YouTube searches (app field + youtube.com results address), same gates as comments.
             searches.onAccessibilityEvent(event, { rootInActiveWindow })
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")

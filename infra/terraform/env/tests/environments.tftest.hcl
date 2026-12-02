@@ -48,6 +48,22 @@ mock_provider "aws" {
       arn = "arn:aws:logs:eu-central-1:000000000000:log-group:test"
     }
   }
+  mock_resource "aws_lb_listener" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:listener/app/test/1/1"
+    }
+  }
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:eu-central-1:000000000000:certificate/devices"
+      domain_validation_options = [{
+        domain_name           = "devices.api.example.test"
+        resource_record_name  = "_x.devices.api.example.test."
+        resource_record_type  = "CNAME"
+        resource_record_value = "_y.acm-validations.aws."
+      }]
+    }
+  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:eu-central-1:000000000000:key/test"
@@ -1956,4 +1972,156 @@ run "loadtest_mode_refuses_another_state_bucket" {
   }
 
   expect_failures = [data.terraform_remote_state.base]
+}
+
+run "staging_sms_wires_sender_mirror_secret_and_task_role" {
+  command = apply
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_sms = {
+      origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
+      email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_DEPLOYMENT_SCOPE"]) == "staging",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_PROVIDER"]) == "aws",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_ORIGINATION_IDENTITY"]) == "phone-4c6310c56c94479594eee67366a16efb",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_REGION"]) == "eu-north-1",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == "OSRA_STAGING_SMS_EMAIL_MIRROR"]) == "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV",
+      length(aws_iam_role.staging_api_task) == 1,
+      aws_ecs_task_definition.api.task_role_arn == aws_iam_role.staging_api_task[0].arn,
+      strcontains(aws_iam_role_policy.staging_api_sms_and_ses[0].policy, "sms-voice:SendTextMessage"),
+      strcontains(aws_iam_role_policy.staging_sms_api_execution[0].policy, "osra-staging/sms-email-mirror-Z95MQV"),
+    ])
+    error_message = "staging_sms must wire SMS_PROVIDER=aws, SMS_ORIGINATION_IDENTITY, OSRA_STAGING_SMS_EMAIL_MIRROR secret, and task-role sms-voice:SendTextMessage in staging"
+  }
+}
+
+run "production_refuses_staging_sms" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    base_state_key           = "production/base/terraform.tfstate"
+    staging_sms = {
+      origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
+      email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV"
+    }
+  }
+
+  expect_failures = [var.staging_sms]
+}
+
+# #1398: routine device check-ins on their own hostname, on an ALB without WAF that forwards nothing else.
+run "device_hostname_off_by_default" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_lb.devices) == 0 && length(aws_lb_listener_rule.devices) == 0 && output.device_api_url == ""
+    error_message = "the device hostname must not exist unless device_hostname_enabled is set"
+  }
+}
+
+run "device_hostname_serves_only_device_routes_without_waf" {
+  command = apply
+
+  # The mock gives every target group the same ARN, which would collapse the service's two
+  # load_balancer blocks into one set element.
+  override_resource {
+    target = aws_lb_target_group.devices
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-dev/2"
+      arn_suffix = "targetgroup/test-dev/2"
+    }
+  }
+
+  variables {
+    api_image               = "example/api:test"
+    device_hostname_enabled = true
+    waf_enabled             = true
+  }
+
+  assert {
+    condition     = length(aws_lb.devices) == 1 && output.device_api_url == "https://devices.api.example.test"
+    error_message = "device hostname ALB and URL missing"
+  }
+  assert {
+    condition     = aws_lb_listener.devices_https[0].default_action[0].type == "fixed-response" && aws_lb_listener.devices_https[0].default_action[0].fixed_response[0].status_code == "404"
+    error_message = "anything not listed must answer 404 on the device hostname"
+  }
+  assert {
+    condition     = alltrue([for r in aws_lb_listener_rule.devices : length(r.condition) == 2])
+    error_message = "every device rule needs both a path and a method condition"
+  }
+  assert {
+    condition     = alltrue([for g in local.device_route_groups : length(g.paths) + length(g.methods) <= 5])
+    error_message = "an ALB rule allows at most 5 condition values"
+  }
+  assert {
+    condition     = alltrue([for g in local.device_route_groups : alltrue([for p in g.paths : length(regexall("auth|pair|controls|account|billing|/ack|history", p)) == 0])])
+    error_message = "the device hostname must never forward sign-in, pairing, parent controls, account, billing or acks"
+  }
+  assert {
+    condition     = local.device_route_groups["device-reads"].methods == ["GET"]
+    error_message = "rules and blocklists are GET only on the device hostname (PUT/PATCH are parent actions)"
+  }
+  assert {
+    condition     = length(aws_wafv2_web_acl_association.api) == 1 && aws_wafv2_web_acl_association.api[0].resource_arn == aws_lb.main.arn
+    error_message = "the WAF stays on the main ALB only"
+  }
+  assert {
+    condition     = length(aws_ecs_service.api[0].load_balancer) == 2
+    error_message = "the API tasks must serve both target groups"
+  }
+  assert {
+    condition     = length(aws_appautoscaling_policy.requests_devices) == 1
+    error_message = "autoscaling must also track device-host requests"
+  }
+  assert {
+    condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "DEVICE_API_HOST=devices.api.example.test")
+    error_message = "the API must advertise the device hostname"
+  }
 }

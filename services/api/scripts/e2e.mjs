@@ -479,7 +479,7 @@ check("unpaired device's JWT is revoked (401)", revokedUse.status === 401);
 // --- 12. GDPR export + erasure ---
 const exp = await call("GET", "/v1/family/export", { token });
 check("GDPR export downloads JSON", exp.status === 200 && !!exp.data?.family?.children);
-const erased = await call("DELETE", `/v1/family/children/${sam.id}`, { token });
+const erased = await call("DELETE", `/v1/family/children/${sam.id}`, { token, body: { password: "CorrectHorseBatteryStaple!" } });
 check("GDPR erasure cascade", erased.status === 200 && erased.data?.erased === true);
 check("erasure reports the deleted devices and per-table row counts (ADR-0013)", Array.isArray(erased.data?.deletedDevices) && erased.data.deletedDevices.includes(agentId) && erased.data?.rows?.activityEvent >= 4 && erased.data?.rows?.webVisit >= 2 && erased.data?.rows?.appUsageDaily >= 3 && erased.data?.rows?.socialEvent >= 1, JSON.stringify(erased.data?.rows ?? null));
 // The erased child's agent token is revoked like an unpair (#56): its 10-year JWT must now 401.

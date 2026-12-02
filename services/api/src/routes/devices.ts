@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { getRedis, getJson, setJson, setJsonNx } from "../redis.js";
+import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
 import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
@@ -30,6 +30,7 @@ import { siteNamesEnabled } from "../lib/siteNames.js";
 
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { markDeviceRevoked } from "../lib/deviceRevocation.js";
+import { wakeRevokedDeviceDetached } from "../lib/push/notify.js";
 import { PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
@@ -806,6 +807,30 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     const ackCapable = (req.query as { ack?: string })?.ack === "1";
     const commands = await claimPendingCommands(id, { ackCapable });
+    if (commands.length > 0) {
+      // #1305 item 27: status-only fetch logging (no payloads, reset codes, or PII) and
+      // best-effort `command_delivered` family event so parent apps move off "Pending" right away.
+      console.info(
+        `[commands] fetch device=${id} count=${commands.length} ackCapable=${ackCapable} types=${commands.map((c) => c.type).join(",")}`,
+      );
+      const familyId =
+        (device as unknown as { child?: { familyId?: string } })?.child?.familyId ??
+        (user as { familyId?: string }).familyId;
+      if (familyId) {
+        void publishFamilyEvent(familyId, {
+          type: "command_delivered",
+          payload: {
+            deviceId: id,
+            count: commands.length,
+            commandIds: commands.map((c) => c.id),
+            ...(device?.childId ? { childId: device.childId } : {}),
+          },
+        }).catch((err) => {
+          const errorKind = err instanceof Error && err.name ? err.name : "Error";
+          req.log.warn({ familyId, deviceId: id, errorKind }, "command_delivered publish failed");
+        });
+      }
+    }
     reply.header(POLL_AFTER_HEADER, String(pollAfterSeconds(device)));
     // #383: a wake that failed with a dead token cleared the row; say so, so the phone re-uploads the
     // token it still holds instead of waiting for Firebase to rotate it.
@@ -822,7 +847,11 @@ export async function deviceRoutes(app: FastifyInstance) {
     const parsed = AckSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const row = await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
-    if (!row) return reply.code(404).send({ error: "no_delivered_command" });
+    if (!row) {
+      console.info(`[commands] ack device=${id} commandId=${commandId} outcome=not_delivered status=${parsed.data.status}`);
+      return reply.code(404).send({ error: "no_delivered_command" });
+    }
+    console.info(`[commands] ack device=${id} commandId=${row.id} type=${row.type} status=${row.status}`);
     // #935: push `command_acked` on the family channel so the parent app refreshes command delivery
     // within seconds instead of staying on "pending". Never carry `row.payload` (may hold a witness
     // code before clearing) or free-text `detail`.
@@ -843,7 +872,8 @@ export async function deviceRoutes(app: FastifyInstance) {
           ...(device?.childId ? { childId: device.childId } : {}),
         },
       }).catch((err) => {
-        req.log.warn({ err, familyId, deviceId: id, commandId: row.id }, "command_acked publish failed");
+        const errorKind = err instanceof Error && err.name ? err.name : "Error";
+        req.log.warn({ familyId, deviceId: id, commandId: row.id, errorKind }, "command_acked publish failed");
       });
     }
     return { command: row };
@@ -1248,6 +1278,9 @@ export async function deviceRoutes(app: FastifyInstance) {
   /** Unenroll a device from the family; revokes its long-lived JWT (handoff item 4). */
   app.delete("/:id", { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device" })] }, async (req) => {
     const { id } = req.params as { id: string };
+    const target = (
+      req as unknown as { device?: { id?: string; pushToken?: string | null; platform?: string | null } }
+    ).device;
     await prisma.device.delete({ where: { id } });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys
@@ -1255,6 +1288,15 @@ export async function deviceRoutes(app: FastifyInstance) {
     // `device:live:<id>` for the positive one — and the write fails closed: an unpair that could not
     // publish its revocation must not report success.
     await markDeviceRevoked(id);
+    // #1129 / #539: wake the revoked phone after revocation is published so it hits `401 device_revoked`
+    // and completes local unlink promptly instead of waiting for the next periodic poll tick.
+    const nowIso = new Date().toISOString();
+    await publishJson(`device:${id}:commands`, { type: "device_revoked", deviceId: id, ts: nowIso }).catch(() => undefined);
+    wakeRevokedDeviceDetached({
+      id,
+      pushToken: target?.pushToken ?? null,
+      platform: target?.platform ?? "android",
+    });
     return { deleted: true, id };
   });
 

@@ -135,6 +135,17 @@ object MiuiBackgroundPopupPolicy {
     }
 
     /**
+     * #1287 finding 3: the OS's current verdict, read fresh and never from the stored confirmation.
+     * A [MiuiPopupState.DENIED] here is the state the OVERLAY step names instead of leaving the parent
+     * with a step that silently stays open after they turned the switch on.
+     */
+    fun currentState(context: Context): MiuiPopupState = classifyState(
+        Build.MANUFACTURER,
+        checkOpMode(context, OP_BACKGROUND_START_ACTIVITY),
+        checkOpMode(context, OP_SHOW_WHEN_LOCKED),
+    )
+
+    /**
      * Issue #1235: true when the onboarding OVERLAY step should offer the parent-confirmation
      * button (Xiaomi-family phone, AOSP overlay already granted, MIUI op 10021 unreadable, and
      * parent has not confirmed yet).

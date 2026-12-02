@@ -34,7 +34,9 @@ describe("alerts routes", () => {
     const res = await app.inject({ method: "GET", url: "/v1/alerts?page=1&limit=2", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     expect(res.json().items[0].metadata.providerOutcomes).toEqual(providerOutcomes);
-    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { child: { familyId: "fam-1" }, heldDuringSetup: false } }));
+    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { OR: [{ child: { familyId: "fam-1" } }, { familyId: "fam-1" }], heldDuringSetup: false },
+    }));
     const body = res.json();
     expect(body.items).toHaveLength(2);
     expect(body.meta).toEqual({ total: 7, page: 1, limit: 2 });

@@ -47,7 +47,7 @@ export async function runBlockedAttemptSummarySweep(
 
   for (const row of rows) {
     const familyId = row.child?.familyId;
-    if (!familyId) continue;
+    if (!familyId || !row.childId) continue;
     const rawMeta = (row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
       ? row.metadata
       : {}) as Record<string, unknown>;
