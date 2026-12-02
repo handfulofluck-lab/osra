@@ -50,9 +50,19 @@ export const SCAN_BATCH_MAX = 6;
 
 const ScanBatchSchema = z.object({ items: z.array(z.unknown()).min(1).max(SCAN_BATCH_MAX) });
 
+const MAX_EVENT_IDS_QUERY = 25;
+
 const EventsQuerySchema = z.object({
   childId: z.string().min(1),
   eventId: z.string().min(1).optional(),
+  eventIds: z
+    .string()
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean))
+    .refine((ids) => ids.length >= 1 && ids.length <= MAX_EVENT_IDS_QUERY, {
+      message: `eventIds must contain between 1 and ${MAX_EVENT_IDS_QUERY} non-empty IDs`,
+    })
+    .transform((ids) => [...new Set(ids)])
+    .optional(),
   app: z.string().optional(),
   severity: z.enum(["info", "warning", "critical"]).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(50),
@@ -653,7 +663,12 @@ export async function socialRoutes(app: FastifyInstance) {
       const m = a.metadata && typeof a.metadata === "object" && !Array.isArray(a.metadata)
         ? (a.metadata as Record<string, unknown>)
         : null;
-      return m?.primarySocialEventId === txOutcome.eventId || m?.latestSourceEventId === txOutcome.eventId;
+      const groupedIds = Array.isArray(m?.sourceEventIds) ? m.sourceEventIds : [];
+      return (
+        m?.primarySocialEventId === txOutcome.eventId ||
+        m?.latestSourceEventId === txOutcome.eventId ||
+        groupedIds.includes(txOutcome.eventId)
+      );
     });
     if (linked) {
       const existingMeta = linked.metadata && typeof linked.metadata === "object" && !Array.isArray(linked.metadata)
@@ -790,7 +805,7 @@ export async function socialRoutes(app: FastifyInstance) {
     const rows = await prisma.socialEvent.findMany({
       where: {
         childId: q.childId,
-        ...(q.eventId ? { id: q.eventId } : {}),
+        ...(q.eventId ? { id: q.eventId } : q.eventIds ? { id: { in: q.eventIds } } : {}),
         ...(q.app ? { app: q.app } : {}),
         ...(q.severity ? { severity: q.severity } : {}),
       },

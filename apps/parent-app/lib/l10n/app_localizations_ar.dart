@@ -484,6 +484,27 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noDevicesRegistered => 'لا توجد أجهزة مسجّلة';
 
   @override
+  String get removeDevice => 'إزالة الجهاز';
+
+  @override
+  String removeDeviceConfirmTitle(String device) {
+    return 'إزالة $device؟';
+  }
+
+  @override
+  String get removeDeviceConfirmBody =>
+      'ستتوقف حماية هذا الهاتف. لاستخدامه مرة أخرى، يجب إقرانه من جديد.';
+
+  @override
+  String removeDeviceSuccess(String device) {
+    return 'تمت إزالة $device.';
+  }
+
+  @override
+  String get removeDeviceFailed =>
+      'تعذّرت إزالة الجهاز. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
   String lastSeenLabel(String time) {
     return 'آخر ظهور: $time';
   }
@@ -5085,7 +5106,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String deleteChildFailed(String child) {
-    return 'تعذّرت إزالة $child. تحقّق من اتصالك وحاول مجددًا. لم يُحذف أي شيء.';
+    return 'تعذّر التأكد من إتمام إزالة $child. تحقّق من قائمة العائلة قبل المحاولة مجددًا.';
   }
 
   @override

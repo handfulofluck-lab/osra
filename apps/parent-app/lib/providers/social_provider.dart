@@ -27,22 +27,52 @@ final socialConcernProvider = FutureProvider.autoDispose
         (ref, target) =>
             _fetchSocialEvents(ref, target.childId, eventId: target.eventId));
 
+/// #1349: authoritative grouped previews for an alert (`sourceEventIds`), under the same child
+/// and Social read permissions. Falls back to single `eventId` query when only one ID is present.
+final socialConcernGroupProvider = FutureProvider.autoDispose
+    .family<List<SocialConcernEvent>, ({String childId, String eventIdsKey})>(
+        (ref, target) {
+  final ids = target.eventIdsKey
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toSet()
+      .toList();
+  if (ids.isEmpty) return Future.value(const <SocialConcernEvent>[]);
+  if (ids.length == 1) {
+    return _fetchSocialEvents(ref, target.childId, eventId: ids.first);
+  }
+  return _fetchSocialEvents(ref, target.childId, eventIds: ids);
+});
+
 Future<List<SocialConcernEvent>> _fetchSocialEvents(Ref ref, String childId,
-    {String? eventId}) async {
+    {String? eventId, List<String>? eventIds}) async {
   final api = ref.watch(apiClientProvider);
   final cancelToken = CancelToken();
   ref.onDispose(cancelToken.cancel);
   final startedRevisions =
       ref.read(socialVoteRevisionRegistryProvider).snapshot();
+  final requestedIds = eventIds?.where((s) => s.isNotEmpty).toList();
   final res = await api.raw
       .get('/v1/social/events', cancelToken: cancelToken, queryParameters: {
     'childId': childId,
-    'limit': eventId == null ? 50 : 1,
+    'limit': eventId != null
+        ? 1
+        : (requestedIds != null && requestedIds.isNotEmpty
+            ? requestedIds.length
+            : 50),
     if (eventId != null) 'eventId': eventId,
+    if (eventId == null && requestedIds != null && requestedIds.isNotEmpty)
+      'eventIds': requestedIds.join(','),
   });
   if (cancelToken.isCancelled) return const [];
+  final allowedIds = requestedIds == null ? null : requestedIds.toSet();
   final events = _itemsOf(res.data, SocialConcernEvent.fromJson)
-      .where((event) => eventId == null || event.id == eventId)
+      .where((event) {
+        if (eventId != null) return event.id == eventId;
+        if (allowedIds != null) return allowedIds.contains(event.id);
+        return true;
+      })
       .toList();
   for (final event in events) {
     ref

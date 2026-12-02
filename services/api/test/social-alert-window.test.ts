@@ -52,6 +52,7 @@ interface StoredAlert {
   attemptCount: number;
   acknowledged: boolean;
   createdAt: Date;
+  lastActivityAt: Date;
 }
 
 /**
@@ -225,6 +226,7 @@ describe("social alert per-contact window (#1029)", () => {
         attemptCount: Number(args.data.attemptCount ?? 1),
         acknowledged: false,
         createdAt: new Date(),
+        lastActivityAt: args.data.lastActivityAt instanceof Date ? args.data.lastActivityAt : new Date(),
       };
       alerts.set(row.id, row);
       return structuredClone(row);
@@ -253,6 +255,9 @@ describe("social alert per-contact window (#1029)", () => {
         ...(args.data.metadata !== undefined
           ? { metadata: structuredClone(args.data.metadata as Record<string, unknown>) }
           : {}),
+        ...(args.data.lastActivityAt instanceof Date
+          ? { lastActivityAt: args.data.lastActivityAt }
+          : {}),
       };
       alerts.set(next.id, next);
       return { count: 1 };
@@ -268,6 +273,9 @@ describe("social alert per-contact window (#1029)", () => {
         ...(args.data.acknowledged !== undefined ? { acknowledged: Boolean(args.data.acknowledged) } : {}),
         ...(args.data.metadata !== undefined
           ? { metadata: structuredClone(args.data.metadata as Record<string, unknown>) }
+          : {}),
+        ...(args.data.lastActivityAt instanceof Date
+          ? { lastActivityAt: args.data.lastActivityAt }
           : {}),
       };
       alerts.set(next.id, next);
@@ -1347,6 +1355,35 @@ describe("social alert per-contact window (#1029)", () => {
       const sweep = await runSocialAlertSummarySweep(new Date());
       expect(sweep.pushed).toHaveLength(1);
       expect(pushRounds()).toBe(2);
+      await app.close();
+    });
+
+    // Mutant: omitting `sourceEventIds` or `lastActivityAt` updates in `socialAlertWindow.ts`
+    // fails the authoritative grouped-event ID list or leaves `lastActivityAt` stuck at `createdAt` (#1349).
+    it("accumulates authoritative sourceEventIds and advances lastActivityAt on grouped updates (#1349)", async () => {
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      let seq = 0;
+      prismaMock.socialEvent.create.mockImplementation((async (args: { data: Record<string, unknown> }) => {
+        seq += 1;
+        return { id: `se-group-${seq}`, ...args.data };
+      }) as never);
+
+      const t0 = new Date("2026-12-02T10:00:00Z").getTime();
+      vi.setSystemTime(t0);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Alex2", text: "msg 1" });
+      vi.setSystemTime(t0 + 60_000);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Alex2", text: "msg 2" });
+      vi.setSystemTime(t0 + 120_000);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Alex2", text: "msg 3" });
+
+      expect(alerts.size).toBe(1);
+      const alert = [...alerts.values()][0]!;
+      expect(alert.metadata.primarySocialEventId).toBe("se-group-1");
+      expect(alert.metadata.latestSourceEventId).toBe("se-group-3");
+      expect(alert.metadata.sourceEventIds).toEqual(["se-group-1", "se-group-2", "se-group-3"]);
+      expect(alert.lastActivityAt.toISOString()).toBe("2026-12-02T10:02:00.000Z");
+      expect(alert.lastActivityAt.getTime()).toBeGreaterThan(alert.createdAt.getTime());
       await app.close();
     });
   });
