@@ -112,7 +112,8 @@ class Parent {
 
   /// True while the parent must still confirm their address: the banner shows and the server holds back
   /// child data and pairing.
-  bool get needsEmailVerification => emailVerificationRequired && !emailVerified;
+  bool get needsEmailVerification =>
+      emailVerificationRequired && !emailVerified;
 
   factory Parent.fromJson(Map<String, dynamic> json) => Parent(
         id: _str(json['id']),
@@ -122,7 +123,9 @@ class Parent {
         role: _str(json['role'], 'owner'),
         mfaEnabled: _bool(json['mfaEnabled']),
         permissions: _strList(json['permissions']),
-        emailVerified: json['emailVerified'] is bool ? json['emailVerified'] as bool : true,
+        emailVerified: json['emailVerified'] is bool
+            ? json['emailVerified'] as bool
+            : true,
         emailVerificationRequired: json['emailVerificationRequired'] == true,
       );
 }
@@ -1377,6 +1380,37 @@ class TimeRequestResolution {
   }
 }
 
+@immutable
+class AccessRequestResolution {
+  final String action;
+  final String actorName;
+  final String actorParentId;
+  final DateTime resolvedAt;
+
+  const AccessRequestResolution({
+    required this.action,
+    required this.actorName,
+    required this.actorParentId,
+    required this.resolvedAt,
+  });
+
+  static AccessRequestResolution? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final action = _str(json['action']);
+    final resolvedAt = DateTime.tryParse(_str(json['resolvedAt']));
+    if ((action != 'allowed' && action != 'kept_blocked') ||
+        resolvedAt == null) {
+      return null;
+    }
+    return AccessRequestResolution(
+      action: action,
+      actorName: _str(json['actorName']).trim(),
+      actorParentId: _str(json['actorParentId']),
+      resolvedAt: resolvedAt,
+    );
+  }
+}
+
 /// One alert as the parent app reads it. [AlertFix] is #672: the SOS's own location, when it has one.
 @immutable
 class Alert {
@@ -1394,6 +1428,7 @@ class Alert {
   final bool acknowledged;
   final int attemptCount;
   final TimeRequestResolution? timeRequestResolution;
+  final AccessRequestResolution? accessRequestResolution;
 
   const Alert({
     required this.id,
@@ -1410,6 +1445,7 @@ class Alert {
     this.acknowledged = false,
     this.attemptCount = 1,
     this.timeRequestResolution,
+    this.accessRequestResolution,
   });
 
   factory Alert.fromJson(Map<String, dynamic> json) => Alert(
@@ -1430,6 +1466,8 @@ class Alert {
         attemptCount: _int(json['attemptCount'], 1),
         timeRequestResolution:
             TimeRequestResolution.fromJson(json['timeRequestResolution']),
+        accessRequestResolution:
+            AccessRequestResolution.fromJson(json['accessRequestResolution']),
       );
 
   Alert copyWith({
@@ -1438,6 +1476,7 @@ class Alert {
     DateTime? lastActivityAt,
     bool? acknowledged,
     TimeRequestResolution? timeRequestResolution,
+    AccessRequestResolution? accessRequestResolution,
   }) =>
       Alert(
         id: id,
@@ -1455,6 +1494,8 @@ class Alert {
         attemptCount: attemptCount,
         timeRequestResolution:
             timeRequestResolution ?? this.timeRequestResolution,
+        accessRequestResolution:
+            accessRequestResolution ?? this.accessRequestResolution,
       );
 
   int? get requestedScreenTimeMinutes {
@@ -1831,7 +1872,8 @@ class InsightsAppEntry {
     this.dailyLimitMinutes,
   });
 
-  factory InsightsAppEntry.fromJson(Map<String, dynamic> json) => InsightsAppEntry(
+  factory InsightsAppEntry.fromJson(Map<String, dynamic> json) =>
+      InsightsAppEntry(
         packageId: _str(json['packageId']),
         name: _str(json['name'], _str(json['packageId'])),
         category: _str(json['category'], 'other'),
@@ -1885,7 +1927,8 @@ class InsightsTrendPoint {
     this.limitMinutes = 0,
   });
 
-  factory InsightsTrendPoint.fromJson(Map<String, dynamic> json) => InsightsTrendPoint(
+  factory InsightsTrendPoint.fromJson(Map<String, dynamic> json) =>
+      InsightsTrendPoint(
         day: _str(json['day']),
         minutes: _int(json['minutes']),
         limitMinutes: _int(json['limitMinutes']),
@@ -1937,7 +1980,8 @@ class InsightsAppLimitRing {
     this.limitMinutes = 0,
   });
 
-  factory InsightsAppLimitRing.fromJson(Map<String, dynamic> json) => InsightsAppLimitRing(
+  factory InsightsAppLimitRing.fromJson(Map<String, dynamic> json) =>
+      InsightsAppLimitRing(
         packageId: _str(json['packageId']),
         name: _str(json['name'], _str(json['packageId'])),
         category: _str(json['category'], 'other'),
@@ -1969,7 +2013,8 @@ class InsightsTimelineItem {
     this.severity,
   });
 
-  factory InsightsTimelineItem.fromJson(Map<String, dynamic> json) => InsightsTimelineItem(
+  factory InsightsTimelineItem.fromJson(Map<String, dynamic> json) =>
+      InsightsTimelineItem(
         id: _str(json['id']),
         ts: DateTime.tryParse(_str(json['ts'])),
         kind: _str(json['kind'], 'app_usage'),
