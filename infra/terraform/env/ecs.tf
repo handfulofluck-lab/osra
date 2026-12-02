@@ -102,6 +102,9 @@ resource "aws_ecs_task_definition" "api" {
         # aps-environment=production, and a sandbox token sent there fails with BadDeviceToken. Key and team
         # ids are not secrets but stay out of the repo; they come from tfvars.
         local.loadtest_env,
+        # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
+        # check-ins there; unset = phones keep using the main hostname.
+        local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
         var.apns_enabled ? [
           { name = "APNS_KEY_ID", value = var.apns_key_id },
           { name = "APNS_TEAM_ID", value = var.apns_team_id },
@@ -324,6 +327,16 @@ resource "aws_ecs_service" "api" {
     container_port   = 3000
   }
 
+  # #1398: the same tasks also serve the device hostname's target group (device_host.tf).
+  dynamic "load_balancer" {
+    for_each = local.device_host_enabled ? [1] : []
+    content {
+      target_group_arn = aws_lb_target_group.devices[0].arn
+      container_name   = "api"
+      container_port   = 3000
+    }
+  }
+
   lifecycle {
     ignore_changes = [desired_count]
   }
@@ -332,6 +345,7 @@ resource "aws_ecs_service" "api" {
     aws_db_instance.main,
     aws_elasticache_replication_group.main,
     aws_lb_listener.http,
+    aws_lb_listener_rule.devices,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
     aws_iam_role_policy.staging_qa_api_execution,
