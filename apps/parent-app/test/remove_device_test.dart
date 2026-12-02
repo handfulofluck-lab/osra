@@ -85,6 +85,24 @@ void main() {
     expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsOneWidget);
   });
 
+  testWidgets('co-parent without devices permission cannot open Remove device', (tester) async {
+    await _pump(
+      tester,
+      parent: const {'role': 'co-parent', 'permissions': <String>['alerts']},
+    );
+
+    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsNothing);
+  });
+
+  testWidgets('co-parent with devices permission keeps Remove device', (tester) async {
+    await _pump(
+      tester,
+      parent: const {'role': 'co-parent', 'permissions': <String>['devices']},
+    );
+
+    expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsOneWidget);
+  });
+
   testWidgets('Arabic confirmation uses localized copy and cancel sends nothing', (tester) async {
     final fixture = await _pump(
       tester,
