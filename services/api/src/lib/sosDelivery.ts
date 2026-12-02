@@ -37,7 +37,7 @@ const MAX_SMS_CHILD_NAME = 40;
 
 export interface SosAlertLike {
   id: string;
-  childId: string;
+  childId: string | null;
   category: string;
   createdAt?: Date | string;
   metadata?: unknown;
@@ -58,6 +58,7 @@ export type SosPhoneResolver = (parent: SosRecipientParent) => Promise<string | 
 export interface SosOutOfBandOutcome {
   eligibleParents: number;
   emailSent: number;
+  emailUnconfigured: number;
   emailFailed: number;
   smsAccepted: number;
   smsDisabled: number;
@@ -353,6 +354,7 @@ export async function dispatchSosOutOfBandChannels(
   const outcome: SosOutOfBandOutcome = {
     eligibleParents: 0,
     emailSent: 0,
+    emailUnconfigured: 0,
     emailFailed: 0,
     smsAccepted: 0,
     smsDisabled: 0,
@@ -415,8 +417,9 @@ export async function dispatchSosOutOfBandChannels(
             });
             msg.idempotencyKey = `sos-email:${alert.id}:${parent.id}`;
             const res = await emailSender.send(msg);
-            if (res.ok) outcome.emailSent += 1;
-            else outcome.emailFailed += 1;
+            if (!res.ok) outcome.emailFailed += 1;
+            else if (emailSender.name === "console" || res.delivered === false) outcome.emailUnconfigured += 1;
+            else outcome.emailSent += 1;
           } catch {
             outcome.emailFailed += 1;
           }
@@ -460,7 +463,7 @@ export async function dispatchSosOutOfBandChannels(
     );
 
     console.info(
-      `[sos] out-of-band outcome eligible=${outcome.eligibleParents} emailSent=${outcome.emailSent} emailFailed=${outcome.emailFailed} smsAccepted=${outcome.smsAccepted} smsDisabled=${outcome.smsDisabled} smsTempFail=${outcome.smsTemporarilyFailed} smsPermFail=${outcome.smsPermanentlyFailed} smsRateLimited=${outcome.smsRateLimited} smsDeduped=${outcome.smsDeduplicated} smsNoPhone=${outcome.smsSkippedNoPhone}`,
+      `[sos] out-of-band outcome eligible=${outcome.eligibleParents} emailSent=${outcome.emailSent} emailUnconfigured=${outcome.emailUnconfigured} emailFailed=${outcome.emailFailed} smsAccepted=${outcome.smsAccepted} smsDisabled=${outcome.smsDisabled} smsTempFail=${outcome.smsTemporarilyFailed} smsPermFail=${outcome.smsPermanentlyFailed} smsRateLimited=${outcome.smsRateLimited} smsDeduped=${outcome.smsDeduplicated} smsNoPhone=${outcome.smsSkippedNoPhone}`,
     );
     return outcome;
   } catch {

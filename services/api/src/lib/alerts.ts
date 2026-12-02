@@ -12,7 +12,8 @@ import { dispatchSosOutOfBandChannels, initialSosMetadata } from "./sosDelivery.
  * again (the audit found push wired to one of five producers, and that one was a `console.log`).
  */
 export interface RaiseAlertInput {
-  childId: string;
+  /** Null for family-level alerts (e.g. #1129 `child_deleted`) that outlive a deleted child row. */
+  childId: string | null;
   familyId: string;
   deviceId?: string | null;
   severity: "info" | "warning" | "critical";
@@ -49,6 +50,8 @@ export interface RaiseAlertInput {
    * first-N budget is spent; its summary sweep pushes later.
    */
   skipPush?: boolean;
+  /** Optional acting parent id to exclude from push notifications (e.g. #1129 co-parent notice). */
+  excludeParentId?: string;
 }
 
 export type KeyedRaiseAlertInput = Omit<RaiseAlertInput, "bodyKey" | "params"> & {
@@ -70,6 +73,9 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodySetupCompleted: ["childName"],
   alertBodySetupIncomplete: ["childName", "count"],
   alertBodyDataCleared: ["model"],
+  alertBodyAppUninstalled: ["childName", "model"],
+  alertBodyProtectionRemovedForUninstall: [],
+  alertBodyChildDeleted: ["who", "child"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 /**
@@ -84,6 +90,14 @@ const ALERT_BODY_REQUIRED_PARAMS = {
  * untrusted key and params as if they had been validated.
  */
 const RESERVED_ALERT_BODY_FIELDS = ["bodyKey", "bodyParams"] as const;
+
+function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> | null | undefined): boolean {
+  if (!alert) return false;
+  if (alert.category === "sos") return true;
+  if (alert.category !== "tamper") return false;
+  const meta = alert.metadata;
+  return typeof meta === "object" && meta !== null && !Array.isArray(meta) && (meta as Record<string, unknown>).type === "app_uninstalled";
+}
 
 function withoutReservedAlertBodyFields(
   metadata: Record<string, unknown> | undefined,
@@ -189,6 +203,7 @@ export async function raiseAlertOnce(
     alert = await prisma.alert.create({
       data: {
         childId: normalizedInput.childId,
+        familyId: normalizedInput.familyId,
         deviceId: normalizedInput.deviceId ?? undefined,
         severity: normalizedInput.severity,
         category: normalizedInput.category,
@@ -214,14 +229,22 @@ export async function raiseAlertOnce(
   if (normalizedInput.skipPush) return { alert, deduplicated: false };
 
   let childName = normalizedInput.childName;
-  if (!childName) {
+  if (!childName && normalizedInput.childId) {
     const child = await prisma.child.findUnique({ where: { id: normalizedInput.childId }, select: { displayName: true } });
     childName = child?.displayName;
   }
   const isSos = alert?.category === "sos";
+  const bypassPrefs = isCriticalPrefsBypassAlert(alert);
+  const notifyOpts =
+    bypassPrefs || normalizedInput.excludeParentId
+      ? {
+          ...(bypassPrefs ? { bypassPrefs: true } : {}),
+          ...(normalizedInput.excludeParentId ? { excludeParentId: normalizedInput.excludeParentId } : {}),
+        }
+      : undefined;
   // Fire-and-forget by contract: notifyParentsOfAlert & dispatchSosOutOfBandChannels never throw
   // and must not delay the agent's 201. Awaited here so tests can observe both deterministically.
-  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+  await notifyParentsOfAlert(normalizedInput.familyId, alert, childName, notifyOpts);
   if (isSos) {
     await dispatchSosOutOfBandChannels(normalizedInput.familyId, alert, childName);
   }
@@ -247,12 +270,20 @@ export function newAlertDispatch(input: RaiseAlertInput, alert: Alert): () => Pr
     await publishFamilyEvent(input.familyId, { type: "alert", payload: alert, ts: new Date().toISOString() });
     if (input.skipPush) return;
     let childName = input.childName;
-    if (!childName) {
+    if (!childName && input.childId) {
       const child = await prisma.child.findUnique({ where: { id: input.childId }, select: { displayName: true } });
       childName = child?.displayName;
     }
     const isSos = alert.category === "sos";
-    await notifyParentsOfAlert(input.familyId, alert, childName, isSos ? { bypassPrefs: true } : undefined);
+    const bypassPrefs = isCriticalPrefsBypassAlert(alert);
+    const notifyOpts =
+      bypassPrefs || input.excludeParentId
+        ? {
+            ...(bypassPrefs ? { bypassPrefs: true } : {}),
+            ...(input.excludeParentId ? { excludeParentId: input.excludeParentId } : {}),
+          }
+        : undefined;
+    await notifyParentsOfAlert(input.familyId, alert, childName, notifyOpts);
     if (isSos) {
       await dispatchSosOutOfBandChannels(input.familyId, alert, childName);
     }
@@ -283,6 +314,7 @@ export async function storeAlertOnce(input: RaiseAlertInput, db: AlertStore): Pr
   const alert = await db.alert.create({
     data: {
       childId: normalizedInput.childId,
+      familyId: normalizedInput.familyId,
       deviceId: normalizedInput.deviceId ?? undefined,
       severity: normalizedInput.severity,
       category: normalizedInput.category,

@@ -5180,6 +5180,18 @@ abstract class AppLocalizations {
   /// **'OSRA\'s data was cleared on a phone'**
   String get alertTitleDataCleared;
 
+  /// No description provided for @alertTitleAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled'**
+  String get alertTitleAppUninstalled;
+
+  /// No description provided for @alertTitleProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection turned off'**
+  String get alertTitleProtectionRemovedForUninstall;
+
   /// No description provided for @alertTitleVpnDetected.
   ///
   /// In en, this message translates to:
@@ -6147,6 +6159,18 @@ abstract class AppLocalizations {
   /// **'OSRA was reinstalled on {model}. Its protection was off until it was paired again.'**
   String alertBodyDataCleared(String model);
 
+  /// No description provided for @alertBodyAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled from {childName}\'s {model}.'**
+  String alertBodyAppUninstalled(String childName, String model);
+
+  /// No description provided for @alertBodyProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyProtectionRemovedForUninstall;
+
   /// No description provided for @accessRequestTitle.
   ///
   /// In en, this message translates to:
@@ -6757,7 +6781,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeTabFamily.
   ///
   /// In en, this message translates to:
-  /// **'Family'**
+  /// **'Parents'**
   String get homeTabFamily;
 
   /// No description provided for @homeTabSettings.
@@ -7671,6 +7695,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Got it'**
   String get chatNameUncertainButton;
+
+  /// No description provided for @deleteChildButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {child} from OSRA'**
+  String deleteChildButton(String child);
+
+  /// No description provided for @deleteChildTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {child}?'**
+  String deleteChildTitle(String child);
+
+  /// No description provided for @deleteChildBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes {child}\'s rules, alerts, activity and location history, and unpairs their phones. Those phones will no longer be protected. This can\'t be undone.'**
+  String deleteChildBody(String child);
+
+  /// No description provided for @deleteChildConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove permanently'**
+  String get deleteChildConfirm;
+
+  /// No description provided for @deleteChildWrongProof.
+  ///
+  /// In en, this message translates to:
+  /// **'That password or code is not right. Nothing was removed.'**
+  String get deleteChildWrongProof;
+
+  /// No description provided for @deleteChildRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Wait a few minutes and try again. Nothing was removed.'**
+  String get deleteChildRateLimited;
+
+  /// No description provided for @deleteChildFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t remove {child}. Check your connection and try again. Nothing was removed.'**
+  String deleteChildFailed(String child);
+
+  /// No description provided for @deleteChildDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{child} was removed. Their phones are no longer protected.'**
+  String deleteChildDone(String child);
+
+  /// No description provided for @alertCategoryChildDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Child removed'**
+  String get alertCategoryChildDeleted;
+
+  /// No description provided for @alertTitleChildDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{child} was removed'**
+  String alertTitleChildDeleted(String child);
+
+  /// No description provided for @alertBodyChildDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
+  String alertBodyChildDeleted(String who, String child);
 }
 
 class _AppLocalizationsDelegate

@@ -110,12 +110,22 @@ const FORBIDDEN = {
   // #1305 item 7 / ADR-0053: 3-before / 3-after conversation context around flagged messages stays off in
   // production until legal clearance. Turning it on requires removing this line in its own reviewed change.
   SOCIAL_MESSAGE_CONTEXT_ENABLED: '3-before/3-after flagged message context stays off in production until legal clearance (#1305 item 7 / ADR-0053)',
+  // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
+  // email is also the password-reset channel. Strictly staging simulator testing only.
+  OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
+  // #1371 / #1391 (Claude 7319886788, Ahmed 7319059960): Approval 1 currently serves synthetic `fixture-`
+  // per-document hashes until the approved document hashes land from the legal-pack PR. Forbidden in production until then.
+  CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until the approved document hashes land from the legal-pack PR (#1391); forbidden in production',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
 const OPTIONAL = {
   PORT: null,
   LOG_LEVEL: (v) => (['info', 'warn', 'error', 'fatal'].includes(v) ? null : 'must be info, warn, error or fatal (debug and trace log request detail)'),
+  // #1397: share of successful routine device check-ins that are logged (default 0.05).
+  LOG_SAMPLE_DEVICE_OK: (v) => (/^(0(\.\d+)?|1(\.0+)?)$/.test(v) ? null : 'a number from 0 to 1 (#1397)'),
+  // #1398: the WAF-free device hostname the API advertises; must be devices.<host>.
+  DEVICE_API_HOST: (v) => (/^devices\.[a-z0-9.-]+$/.test(v) ? null : 'must be devices.<api host> (#1398)'),
   AWS_REGION: (v) => (v === 'eu-central-1' ? null : 'production is Frankfurt, eu-central-1 (ADR-0030)'),
   APNS_ENV: (v) => (v === 'production' ? null : 'must be "production" when set: sandbox pushes reach no released app'),
   APNS_DEVICE_BUNDLE_ID: null,
@@ -129,6 +139,7 @@ const OPTIONAL = {
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
+  DEVICE_UNINSTALL_PROBE_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 60 ? null : 'uninstall wake probe cadence: a whole number 2 to 60 minutes (#1305 Item 23)'),
   // Retention is a promise in the privacy policy. Longer than the promise is a finding; shorter is a choice.
   LOCATION_RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 30 ? null : 'location history is kept 30 days at most (ADR-0028 decision 5)'),
   RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 90 ? null : 'activity is kept 90 days at most (privacy policy)'),
@@ -153,7 +164,11 @@ const OPTIONAL = {
   TRAINING_BATCH_OUTPUT_DIR: (v) => (/^\/[a-z0-9._/-]+$/i.test(v) && !v.includes('..') ? null : 'must be a normalized absolute path without ".." (#1305 item 8 / ADR-0050)'),
   // #1305 items 10 & 13: SOS multi-channel delivery, shared SMS seam & phone-code 2FA pumping controls.
   APNS_CRITICAL_ALERTS_ENABLED: (v) => (['true', 'false'].includes(v) ? null : 'must be "true" or "false" (#1305 item 10)'),
-  SMS_PROVIDER: (v) => (['disabled', 'sns'].includes(v) ? null : 'must be "disabled" or "sns" (#1305 items 10/13)'),
+  SMS_PROVIDER: (v) => (['disabled', 'sns', 'aws'].includes(v) ? null : 'must be "disabled", "sns" or "aws" (#1305 items 10/13 & B3)'),
+  SMS_ORIGINATION_IDENTITY: (v) => (v.trim().length > 0 ? null : 'must be a non-empty AWS End User Messaging origination identity (#1305 B3)'),
+  AWS_SMS_REGION: (v) => (/^eu-[a-z]+-[0-9]$/.test(v) ? null : 'production SMS region must be an EU region (ADR-0030)'),
+  AWS_SMS_CONFIGURATION_SET: null,
+  AWS_SMS_MAX_PRICE: (v) => (/^\d+(\.\d{1,4})?$/.test(v) && Number(v) > 0 && Number(v) <= 5 ? null : 'AWS SMS max price per message must be a positive USD decimal <= 5 (#1305 B3)'),
   SOS_SMS_HOURLY_CAP_PER_FAMILY: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 50 ? null : 'per-family hourly SOS SMS cap: a whole number 1 to 50 (#1305 item 10)'),
   SOS_REMINDER_INTERVAL_SECONDS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 30 && Number(v) <= 600 ? null : 'SOS reminder cadence: a whole number 30 to 600 seconds (#1305 item 10)'),
   SOS_REMINDER_MAX_WINDOW_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 180 ? null : 'SOS reminder max window: a whole number 5 to 180 minutes (#1305 item 10)'),
@@ -484,7 +499,10 @@ function selftest() {
     ['training batch output dir traversal', (t) => setEnv(t, 'TRAINING_BATCH_OUTPUT_DIR', '/var/../tmp/batches'), 'TRAINING_BATCH_OUTPUT_DIR: must be a normalized absolute path'],
     ['SOS critical alerts flag invalid', (t) => setEnv(t, 'APNS_CRITICAL_ALERTS_ENABLED', 'yes'), 'APNS_CRITICAL_ALERTS_ENABLED: must be "true" or "false"'],
     ['SMS code HMAC secret in plain env', (t) => setEnv(t, 'SMS_CODE_HMAC_SECRET', 'plain-secret'), 'SMS_CODE_HMAC_SECRET: is a plain environment value'],
-    ['SMS provider unknown', (t) => setEnv(t, 'SMS_PROVIDER', 'twilio'), 'SMS_PROVIDER: must be "disabled" or "sns"'],
+    ['SMS provider unknown', (t) => setEnv(t, 'SMS_PROVIDER', 'twilio'), 'SMS_PROVIDER: must be "disabled", "sns" or "aws"'],
+    ['SMS staging email mirror forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_SMS_EMAIL_MIRROR', '{}'), 'OSRA_STAGING_SMS_EMAIL_MIRROR: not allowed'],
+    ['AWS SMS region outside EU', (t) => setEnv(t, 'AWS_SMS_REGION', 'us-east-1'), 'AWS_SMS_REGION: production SMS region must be an EU region'],
+    ['AWS SMS max price out of range', (t) => setEnv(t, 'AWS_SMS_MAX_PRICE', '99'), 'AWS_SMS_MAX_PRICE: AWS SMS max price per message'],
     ['SOS SMS hourly cap out of range', (t) => setEnv(t, 'SOS_SMS_HOURLY_CAP_PER_FAMILY', '999'), 'SOS_SMS_HOURLY_CAP_PER_FAMILY: per-family hourly SOS SMS cap'],
     ['SOS reminder interval out of range', (t) => setEnv(t, 'SOS_REMINDER_INTERVAL_SECONDS', '5'), 'SOS_REMINDER_INTERVAL_SECONDS: SOS reminder cadence'],
     ['SOS reminder window out of range', (t) => setEnv(t, 'SOS_REMINDER_MAX_WINDOW_MINUTES', '500'), 'SOS_REMINDER_MAX_WINDOW_MINUTES: SOS reminder max window'],
@@ -494,6 +512,7 @@ function selftest() {
     ['SMS 2FA global daily cap out of range', (t) => setEnv(t, 'SMS_2FA_GLOBAL_DAILY_CAP', '0'), 'SMS_2FA_GLOBAL_DAILY_CAP: global daily SMS 2FA cap'],
     ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
     ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
+    ['Approval 1 switch forbidden in production (even when true)', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', 'true'), 'CONSENT_APPROVAL1_ENABLED: not allowed'],
   ];
 
   let failed = 0;

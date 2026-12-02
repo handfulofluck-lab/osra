@@ -23,6 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
+  task_role_arn            = local.staging_sms_enabled ? aws_iam_role.staging_api_task[0].arn : null
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -73,10 +74,20 @@ resource "aws_ecs_task_definition" "api" {
         # telemetry that filled memory would make revocation writes fail. Logouts answering 5xx because of a
         # counter is the trade this flag refuses. Staging carries it so #346's reviewer can measure the Flip4.
         var.environment == "staging" ? [{ name = "IDLE_BUDGET_COUNTING", value = "1" }] : [],
-        local.staging_qa_armed ? [
+        # #1371 / #1305: Approval 1 ships ON for Wednesday's staging test; production stays off until
+        # final per-document page hashes and release gates clear (Claude 7315706505).
+        var.environment == "staging" ? [{ name = "CONSENT_APPROVAL1_ENABLED", value = "true" }] : [],
+        local.staging_qa_armed || local.staging_sms_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
+        ] : [],
+        local.staging_qa_armed ? [
           { name = "OSRA_STAGING_QA_ANALYZER_ENABLED", value = "1" },
           { name = "OSRA_STAGING_QA_ANALYZER_URL", value = "http://${local.staging_qa_dns}:8000" },
+        ] : [],
+        local.staging_sms_enabled ? [
+          { name = "AWS_REGION", value = var.region },
+          { name = "SMS_PROVIDER", value = "aws" },
+          { name = "SMS_ORIGINATION_IDENTITY", value = var.staging_sms.origination_identity },
         ] : [],
         # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
         local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
@@ -91,6 +102,9 @@ resource "aws_ecs_task_definition" "api" {
         # aps-environment=production, and a sandbox token sent there fails with BadDeviceToken. Key and team
         # ids are not secrets but stay out of the repo; they come from tfvars.
         local.loadtest_env,
+        # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
+        # check-ins there; unset = phones keep using the main hostname.
+        local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
         var.apns_enabled ? [
           { name = "APNS_KEY_ID", value = var.apns_key_id },
           { name = "APNS_TEAM_ID", value = var.apns_team_id },
@@ -133,6 +147,9 @@ resource "aws_ecs_task_definition" "api" {
           { name = "OSRA_STAGING_QA_CHILD_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:child_id::" },
           { name = "OSRA_STAGING_QA_DEVICE_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:device_id::" },
         ]) : [],
+        local.staging_sms_enabled ? [
+          { name = "OSRA_STAGING_SMS_EMAIL_MIRROR", valueFrom = var.staging_sms.email_mirror_secret_arn },
+        ] : [],
       )
 
       logConfiguration = {
@@ -310,6 +327,16 @@ resource "aws_ecs_service" "api" {
     container_port   = 3000
   }
 
+  # #1398: the same tasks also serve the device hostname's target group (device_host.tf).
+  dynamic "load_balancer" {
+    for_each = local.device_host_enabled ? [1] : []
+    content {
+      target_group_arn = aws_lb_target_group.devices[0].arn
+      container_name   = "api"
+      container_port   = 3000
+    }
+  }
+
   lifecycle {
     ignore_changes = [desired_count]
   }
@@ -318,9 +345,12 @@ resource "aws_ecs_service" "api" {
     aws_db_instance.main,
     aws_elasticache_replication_group.main,
     aws_lb_listener.http,
+    aws_lb_listener_rule.devices,
     aws_secretsmanager_secret_version.database_url,
     aws_ecs_service.staging_qa_analyzer,
     aws_iam_role_policy.staging_qa_api_execution,
+    aws_iam_role_policy.staging_api_sms_and_ses,
+    aws_iam_role_policy.staging_sms_api_execution,
   ]
 
   tags = {

@@ -3301,6 +3301,12 @@ class AppLocalizationsAr extends AppLocalizations {
       'مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف';
 
   @override
+  String get alertTitleAppUninstalled => 'أُزيل تطبيق OSRA';
+
+  @override
+  String get alertTitleProtectionRemovedForUninstall => 'أُوقفت حماية OSRA';
+
+  @override
   String get alertTitleVpnDetected => 'تم اكتشاف شبكة VPN';
 
   @override
@@ -4042,6 +4048,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertBodyAppUninstalled(String childName, String model) {
+    return 'أُزيل تطبيق OSRA من جهاز $model الخاص بـ $childName.';
+  }
+
+  @override
+  String get alertBodyProtectionRemovedForUninstall =>
+      'استُخدم رمز PIN للوالدين لإيقاف حماية OSRA على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
+
+  @override
   String accessRequestTitle(String child, String app) {
     return 'طلب من $child لاستخدام $app';
   }
@@ -4472,7 +4487,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeTabHome => 'الرئيسية';
 
   @override
-  String get homeTabFamily => 'العائلة';
+  String get homeTabFamily => 'أولياء الأمور';
 
   @override
   String get homeTabSettings => 'الإعدادات';
@@ -5041,4 +5056,53 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatNameUncertainButton => 'حسنًا';
+
+  @override
+  String deleteChildButton(String child) {
+    return 'إزالة $child من تطبيق أسرة';
+  }
+
+  @override
+  String deleteChildTitle(String child) {
+    return 'إزالة $child؟';
+  }
+
+  @override
+  String deleteChildBody(String child) {
+    return 'سيُحذف نهائيًا كل ما يخص $child: القواعد والتنبيهات والنشاط وسجل المواقع، ويُلغى ربط كل هاتف مقترن. لن تكون تلك الهواتف محمية بعد ذلك. ولا يمكن التراجع عن ذلك.';
+  }
+
+  @override
+  String get deleteChildConfirm => 'إزالة نهائية';
+
+  @override
+  String get deleteChildWrongProof =>
+      'كلمة المرور أو الرمز غير صحيح. لم يُحذف أي شيء.';
+
+  @override
+  String get deleteChildRateLimited =>
+      'محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا. لم يُحذف أي شيء.';
+
+  @override
+  String deleteChildFailed(String child) {
+    return 'تعذّرت إزالة $child. تحقّق من اتصالك وحاول مجددًا. لم يُحذف أي شيء.';
+  }
+
+  @override
+  String deleteChildDone(String child) {
+    return 'تمت إزالة $child، ولم تعد الهواتف التي كانت مقترنة محمية.';
+  }
+
+  @override
+  String get alertCategoryChildDeleted => 'إزالة طفل';
+
+  @override
+  String alertTitleChildDeleted(String child) {
+    return 'تمت إزالة $child';
+  }
+
+  @override
+  String alertBodyChildDeleted(String who, String child) {
+    return 'تمت إزالة $child من عائلتك في خدمة أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
+  }
 }
