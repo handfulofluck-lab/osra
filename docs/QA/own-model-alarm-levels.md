@@ -1,8 +1,7 @@
-# Own-Model Alarm Levels (#1137) and v11/v11b Swap-Prep Routing
+# Own-Model Alarm Levels (#1137) and Approved v11 Staging Routing
 
-> **HOLD — DO NOT ENABLE LIVE BEFORE ALL PRE-SWAP GATES PASS.**
-> The default live staging config remains `services/ai-engine/serving-v9-v9b.json` (SHA-256 `b6ee77c288a403a6cafa8676fd9e4b8aaa1ce692f8e81b54160f69090b33025b`).
-> `services/ai-engine/serving-v11-swap-prep.json` is strictly opt-in behind `OSRA_OWN_MODEL_SERVING_CONFIG` + `OSRA_OWN_MODEL_SERVING_CONFIG_SHA256`.
+> The default serving config remains `services/ai-engine/serving-v9-v9b.json` (SHA-256 `b6ee77c288a403a6cafa8676fd9e4b8aaa1ce692f8e81b54160f69090b33025b`).
+> `services/ai-engine/serving-v11-swap-prep.json` is opt-in behind `OSRA_OWN_MODEL_SERVING_CONFIG` + `OSRA_OWN_MODEL_SERVING_CONFIG_SHA256`.
 
 ## 1. Per-Language Live Alarm Levels (Issue #1137)
 
@@ -20,20 +19,24 @@ The live alarm cut-offs agreed under `#1137` (deployed 26 Nov 2026 on `osra-stag
 
 Severity mapping remains unchanged (`own_model_service.py`): unflagged -> `info`, flagged with top flagged score `< 0.85` -> `warning`, flagged with top flagged score `>= 0.85` -> `critical`.
 
-## 2. Candidate v11 / v11b Swap-Prep Per-Language Routing
+## 2. Approved Staging v11 Per-Language Routing (#1305 `7328509743`, #1206)
 
 File: `services/ai-engine/serving-v11-swap-prep.json`
-Canonical LF SHA-256: `244f5e0e56a5d2a722bd2712d6179bc645b1c41a0de56eb28b0b6dcc277b3f9c`
+Canonical LF SHA-256: `2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f`
 
-| Language | Candidate Model | Hybrid Second-Look | Rationale (27 Nov rescore reports, #1206) |
+K31-Mac's independent rescore (`#1305` `7326864985`) matched all 24 comparisons within `0.043` pp (limit `0.5` pp). Claude approved staging rollout (`#1305` `7328509743`) for **`en`, `id`, `ms` -> `v11`** with `ar`/`fr` staying on `v9b`, `tr`/`ur` staying on `v9`, and live `#1137` alarm levels unchanged:
+
+| Language | Staging Model | Hybrid Second-Look | Rationale (#1305 `7328509743`, rescore `7326864985`) |
 |---|---|---|---|
-| `en` | `v11b` (1-line toggle to `v11`) | No | `v11` / `v11b` improve over `v9`; changing `"en": "v11b"` to `"en": "v11"` + updating SHA-256 toggles cleanly |
-| `ar` | `v11b` | No | Best Arabic scores across Test C, H2, and Test D |
-| `id` | `v11` | No | Strong gain over `v9` on Test D |
-| `ms` | `v11` | No | `v11` gained strongly over `v9`; `v11b` regressed on Malay, so `ms` stays on `v11` |
-| `ur` | `v11b` | No | `v11b` dropped the noisy Urdu batch and recovered above `v9` on Test D and pilot |
-| `tr` | `v9` | No | Stays on `v9` |
+| `en` | **`v11`** | No | Approved staging rollout; independent rescore PASS (`87.73%/13.33%` Test D, `89.29%/9.29%` Bureau) |
+| `id` | **`v11`** | No | Approved staging rollout; independent rescore PASS (`65.73%/11.73%` Test D, `94.29%/8.57%` Bureau) |
+| `ms` | **`v11`** | No | Approved staging rollout; independent rescore PASS (`58.16%/8.82%` Test D, `92.14%/11.43%` Bureau) |
+| `ar` | `v9b` | No | Stays on `v9b` |
 | `fr` | `v9b` | **Yes (`hybrid_second_look_langs: ["fr"]`)** | Stays on `v9b` paired with Frankfurt GPT OSS (`openai.gpt-oss-20b-1:0`) when `OSRA_STAGING_QA_ENGINE=both` |
+| `tr` | `v9` | No | Stays on `v9` |
+| `ur` | `v9` | No | Stays on `v9` |
+
+`own_model_service.py`, `staging_own_model.py`, `staging_qa.py`, `stagingProviderOutcomes.ts`, and `staging_model_archives.tf` also accept `v11b` so any future approved `v11b` config needs only a JSON + SHA pin update.
 
 ### ADR-0046 Boundary Preserved
 
@@ -41,12 +44,9 @@ Canonical LF SHA-256: `244f5e0e56a5d2a722bd2712d6179bc645b1c41a0de56eb28b0b6dcc2
 - `hybrid_second_look_langs` (`["fr"]`) is declarative metadata validated by `own_model_service.load_serving_config()`, exposed on `/health/own-model`, and queryable via `staging_qa.requires_hybrid_second_look(lang, config)`.
 - French hybrid scoring runs GPT OSS (`openai.gpt-oss-20b-1:0`) strictly in approved `both` windows with the pinned Frankfurt Bedrock VPC endpoint.
 
-## 3. Pre-Swap Gates (Required Before Removing Draft / Enabling Live)
+## 3. Staging Rollout Inputs (AWS Operator Only — Claude or Codex)
 
-1. **Monday 30 Nov `14:00 UAE` live test completes** with live `v9`/`v9b` untouched.
-2. **Independent rescore match (Task 1, Kimi-Mac)** on both `reports/rescore/v11/rescore-v11.tgz` (`555c1c2d...a9a762`) and `reports/rescore/v11b/rescore-v11b.tgz` (`1229ebe5...1186b2eb`) matches within **0.5 pt** per language and per test set.
-3. **Legal clearance**: `v11` and `v11b` remain research checkpoints until written legal review covers licence-unclear training sources (#1206).
-4. **AWS operator inputs (Claude or Codex only)** once gates 1–3 clear:
-   - Upload verified `own-model/v11.tar.gz` and `own-model/v11b.tar.gz` to the private Stockholm `staging_model_archives` bucket.
-   - Supply `v11_sha256`, `v11b_sha256`, `v11_model_sha256`, `v11b_model_sha256`, `thresholds_sha256 = "244f5e0e56a5d2a722bd2712d6179bc645b1c41a0de56eb28b0b6dcc277b3f9c"`, `serving_config_path = "serving-v11-swap-prep.json"`, and `serving_config_sha256 = "244f5e0e56a5d2a722bd2712d6179bc645b1c41a0de56eb28b0b6dcc277b3f9c"` in `var.staging_qa_model_archives`.
-   - Confirm `OSRA_OWN_MODEL_PRELOAD_TAGS` loads all four checkpoints cleanly within container memory and `startPeriod = 300` s (or adjust task CPU/RAM in a separate approved Terraform change before enabling `allow_read = true`).
+1. Publish the merged `main` commit via `.github/workflows/staging-qa-analyzer-publish.yml` (`osra-staging/qa-ai-engine:<main-sha>`).
+2. Ensure verified `own-model/v11.tar.gz` is present in the private Stockholm `staging_model_archives` bucket alongside `v9.tar.gz` and `v9b.tar.gz` (`v11b` stays `null` — only 3 checkpoints load).
+3. Supply `v11_sha256`, `v11_model_sha256`, `thresholds_sha256 = "2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f"`, `serving_config_path = "serving-v11-swap-prep.json"`, and `serving_config_sha256 = "2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f"` in `var.staging_qa_model_archives` (producing `OSRA_OWN_MODEL_PRELOAD_TAGS=v11,v9,v9b`).
+4. Note: `v11` / `v11b` remain staging/research checkpoints until written legal review covers licence-unclear training sources (#1206).

@@ -502,15 +502,15 @@ def test_v11_swap_prep_config_matches_pinned_sha_routing_and_1137_alarm_levels()
     cfg = svc.load_serving_config(svc.SWAP_PREP_V11_CONFIG_PATH, expected_sha256=svc.SWAP_PREP_V11_CONFIG_SHA256)
     assert cfg.sha256 == svc.SWAP_PREP_V11_CONFIG_SHA256
     assert cfg.model_by_lang == {
-        "en": "v11b",
-        "ar": "v11b",
+        "en": "v11",
+        "ar": "v9b",
         "fr": "v9b",
         "id": "v11",
         "ms": "v11",
         "tr": "v9",
-        "ur": "v11b",
+        "ur": "v9",
     }
-    assert cfg.active_tags == ("v11", "v11b", "v9", "v9b")
+    assert cfg.active_tags == ("v11", "v9", "v9b")
     assert cfg.hybrid_second_look_langs == frozenset({"fr"})
     # Live #1137 per-language alarm cut-offs (not the 23 Nov over-high 0.98/0.995 cut-offs).
     assert cfg.thresholds["en"]["cyberbullying"] == 0.7
@@ -553,13 +553,13 @@ def test_v11_swap_prep_routes_each_language_and_supports_en_v11_toggle(armed_env
     assert health.json()["hybrid_second_look_langs"] == ["fr"]
 
     expected_routes = [
-        ("en", "osra-own-v11b", "v11b"),
-        ("ar", "osra-own-v11b", "v11b"),
-        ("ur", "osra-own-v11b", "v11b"),
+        ("en", "osra-own-v11", "v11"),
         ("id", "osra-own-v11", "v11"),
         ("ms", "osra-own-v11", "v11"),
-        ("tr", "osra-own-v9", "v9"),
+        ("ar", "osra-own-v9b", "v9b"),
         ("fr", "osra-own-v9b", "v9b"),
+        ("tr", "osra-own-v9", "v9"),
+        ("ur", "osra-own-v9", "v9"),
     ]
     for lang, expected_model, expected_tag in expected_routes:
         calls.clear()
@@ -571,34 +571,34 @@ def test_v11_swap_prep_routes_each_language_and_supports_en_v11_toggle(armed_env
         assert body["thresholds_sha256"] == svc.SWAP_PREP_V11_CONFIG_SHA256
         assert calls == [(expected_tag, "synthetic check")]
 
-    # Verify #1137 en cyberbullying cut-off (0.70): 0.69 safe, 0.71 warning.
-    stub_models["v11b"] = svc.LoadedModel(
-        tag="v11b", model_name="osra-own-v11b", model_sha256="d" * 64,
+    # Verify #1137 en cyberbullying cut-off (0.70) on v11: 0.69 safe, 0.71 warning.
+    stub_models["v11"] = svc.LoadedModel(
+        tag="v11", model_name="osra-own-v11", model_sha256="c" * 64,
         scorer=lambda _: _zero_probs(cyberbullying=0.69),
     )
     monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(models=stub_models))
     assert client.post(PATH, json=_payload("borderline", lang="en")).json()["flagged"] is False
-    stub_models["v11b"] = svc.LoadedModel(
-        tag="v11b", model_name="osra-own-v11b", model_sha256="d" * 64,
+    stub_models["v11"] = svc.LoadedModel(
+        tag="v11", model_name="osra-own-v11", model_sha256="c" * 64,
         scorer=lambda _: _zero_probs(cyberbullying=0.71),
     )
     monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(models=stub_models))
     en_flag = client.post(PATH, json=_payload("bullying", lang="en")).json()
     assert en_flag["flagged"] is True and en_flag["flagged_categories"] == ["cyberbullying"]
 
-    # Verify 1-line switch of `en` from `v11b` to `v11`.
+    # Verify 1-line switch of `en` to `v11b` also loads cleanly when explicitly pinned.
     raw_cfg = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
-    raw_cfg["model_by_lang"]["en"] = "v11"
-    en_v11_path = tmp_path / "serving-v11-en-v11.json"
-    en_v11_bytes = (json.dumps(raw_cfg, indent=1) + "\n").encode("utf-8")
-    en_v11_path.write_bytes(en_v11_bytes)
-    en_v11_sha = hashlib.sha256(en_v11_bytes).hexdigest()
-    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", str(en_v11_path))
-    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", en_v11_sha)
+    raw_cfg["model_by_lang"]["en"] = "v11b"
+    en_v11b_path = tmp_path / "serving-v11-en-v11b.json"
+    en_v11b_bytes = (json.dumps(raw_cfg, indent=1) + "\n").encode("utf-8")
+    en_v11b_path.write_bytes(en_v11b_bytes)
+    en_v11b_sha = hashlib.sha256(en_v11b_bytes).hexdigest()
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG", str(en_v11b_path))
+    monkeypatch.setenv("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", en_v11b_sha)
     monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(models=stub_models))
-    res_en_v11 = client.post(PATH, json=_payload("english check", lang="en"))
-    assert res_en_v11.status_code == 200
-    assert res_en_v11.json()["model"] == "osra-own-v11"
+    res_en_v11b = client.post(PATH, json=_payload("english check", lang="en"))
+    assert res_en_v11b.status_code == 200
+    assert res_en_v11b.json()["model"] == "osra-own-v11b"
 
 
 def test_serving_config_rejects_unpinned_custom_config_and_invalid_tags_or_hybrid(monkeypatch, tmp_path):

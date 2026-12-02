@@ -70,4 +70,4 @@ Leaving the CPU selector unset or setting it to `0` selects the existing hosted 
 
 For the staging OSRA-only run, the CPU call has eight seconds, the collector nine and the API request ten. The approval expiry can shorten any call. Bedrock and parallel comparison retain their two-second collector deadline.
 
-For the `#1137` per-language alarm cut-offs and the opt-in `v11`/`v11b` swap-prep routing config (`services/ai-engine/serving-v11-swap-prep.json`, disabled by default until post-test rescore and legal clearance), see [`own-model-alarm-levels.md`](own-model-alarm-levels.md).
+For the `#1137` per-language alarm cut-offs and the opt-in `v11` staging routing config (`services/ai-engine/serving-v11-swap-prep.json`, enabled via `OSRA_OWN_MODEL_SERVING_CONFIG` + `OSRA_OWN_MODEL_SERVING_CONFIG_SHA256`), see [`own-model-alarm-levels.md`](own-model-alarm-levels.md).

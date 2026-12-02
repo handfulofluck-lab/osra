@@ -66,9 +66,9 @@ DEFAULT_SERVING_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v9-v9b.
 # Canonical LF SHA-256 of serving-v9-v9b.json (Windows CRLF copy on PC is 12cccbf4e1700d82...).
 SERVING_CONFIG_SHA256 = "b6ee77c288a403a6cafa8676fd9e4b8aaa1ce692f8e81b54160f69090b33025b"
 
-# Candidate v11/v11b per-language swap-prep config (opt-in via OSRA_OWN_MODEL_SERVING_CONFIG).
+# Approved v11 per-language rollout config (en/id/ms -> v11, ar/fr -> v9b, tr/ur -> v9; opt-in via OSRA_OWN_MODEL_SERVING_CONFIG).
 SWAP_PREP_V11_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v11-swap-prep.json"
-SWAP_PREP_V11_CONFIG_SHA256 = "244f5e0e56a5d2a722bd2712d6179bc645b1c41a0de56eb28b0b6dcc277b3f9c"
+SWAP_PREP_V11_CONFIG_SHA256 = "2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f"
 
 REGION_DEFAULT = "eu-central-1"
 MAX_REQUEST_BYTES = 8192

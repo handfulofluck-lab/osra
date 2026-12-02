@@ -1,12 +1,12 @@
 {
  "model_by_lang": {
-  "en": "v11b",
-  "ar": "v11b",
+  "en": "v11",
+  "ar": "v9b",
   "fr": "v9b",
   "id": "v11",
   "ms": "v11",
   "tr": "v9",
-  "ur": "v11b"
+  "ur": "v9"
  },
  "hybrid_second_look_langs": [
   "fr"
