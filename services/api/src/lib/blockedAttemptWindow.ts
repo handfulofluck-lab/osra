@@ -63,6 +63,18 @@ export function blockedGroupPrefix(kind: BlockedKind, subject: string, day: stri
   return `grp:${kind}:${subject}:${day}:`;
 }
 
+const CHILD_REQUEST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function accessRequestId(metadata: Record<string, unknown>): string | null {
+  if (metadata.requestType !== "access" || typeof metadata.requestId !== "string") return null;
+  const id = metadata.requestId;
+  return CHILD_REQUEST_UUID.test(id) ? id.toLowerCase() : null;
+}
+
+function blockedRequestPrefix(childId: string, kind: BlockedKind, subject: string, requestId: string): string {
+  return `request:${childId}:${kind}:${subject}:${requestId}:`;
+}
+
 /**
  * One accepted attempt in a group (#1222, lead 00:35 UAE: "each attempt still listed"). Newest first, capped at
  * BLOCKED_ATTEMPTS_CAP; the full total stays in alert.attemptCount. `site` only when site names are on; `app` is the
@@ -210,9 +222,15 @@ async function rememberSeen(redis: ReturnType<typeof getRedis>, input: RecordBlo
     .catch(() => undefined);
 }
 
-function openRow(childId: string, category: string, prefix: string) {
+function openRow(childId: string, category: string, prefix: string, requestId: string | null) {
   return prisma.alert.findFirst({
-    where: { childId, category, dedupeKey: { startsWith: prefix }, heldDuringSetup: false },
+    where: {
+      childId,
+      category,
+      dedupeKey: { startsWith: prefix },
+      heldDuringSetup: false,
+      ...(requestId ? { acknowledged: false } : {}),
+    },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -227,11 +245,14 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const kind = blockedKindFor(input.category) as BlockedKind;
   const subject = blockedSubject(kind, input.metadata, input.siteNames);
   const day = familyLocalDay(now, input.timeZone);
-  const prefix = blockedGroupPrefix(kind, subject, day);
+  const requestId = accessRequestId(input.metadata);
+  const prefix = requestId
+    ? blockedRequestPrefix(input.childId, kind, subject, requestId)
+    : blockedGroupPrefix(kind, subject, day);
   const redis = getRedis();
 
   const retryResult = async (): Promise<RecordBlockedAttemptResult | null> => {
-    const existing = await openRow(input.childId, input.category, prefix);
+    const existing = await openRow(input.childId, input.category, prefix, requestId);
     return existing ? { alert: existing, created: false, pushed: false, retry: true } : null;
   };
   const claim = await claimAttempt(redis, input);
@@ -242,7 +263,7 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
     throw Object.assign(new Error("blocked attempt already in flight"), { statusCode: 409 });
   }
   try {
-    return await recordClaimed(input, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, redis });
+    return await recordClaimed(input, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, redis });
   } catch (err) {
     await releaseClaim(redis, claim);
     throw err;
@@ -259,16 +280,17 @@ interface AttemptContext {
   subject: string;
   day: string;
   prefix: string;
+  requestId: string | null;
   redis: ReturnType<typeof getRedis>;
 }
 
 async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptContext): Promise<RecordBlockedAttemptResult> {
-  const { env, nowMs, nowIso, windowMs, kind, subject, day, prefix, redis } = ctx;
+  const { env, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, redis } = ctx;
   const entry = attemptEntry(kind, subject, input.metadata, nowIso);
   const pushNow = await takeSocialPushBudget(redis, input.childId, blockedBudgetName(kind), env);
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const open = await openRow(input.childId, input.category, prefix);
+    const open = await openRow(input.childId, input.category, prefix, requestId);
     const group = open ? parseBlockedGroup(open.metadata) : null;
     const latestMs = group ? Date.parse(group.latestAt) : Number.NaN;
     if (open && group && Number.isFinite(latestMs) && nowMs - latestMs < windowMs) {
@@ -295,6 +317,7 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
         ...(summaryDueAt ? { summaryDueAt } : {}),
       };
       if (pushNow) delete nextGroup.summaryDueAt;
+      const clearsInheritedAccess = prevMeta.requestType === "access" && input.metadata.requestType !== "access";
       const nextMetadata: Record<string, unknown> = {
         ...prevMeta,
         ...input.metadata,
@@ -302,13 +325,26 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
         blockGroup: nextGroup,
         ...(pushNow ? nextPushDelivery(prevMeta, nowIso) : {}),
       };
+      if (clearsInheritedAccess) {
+        delete nextMetadata.requestId;
+        if (input.metadata.requestType === undefined) delete nextMetadata.requestType;
+      }
+      const ordinaryCopy = clearsInheritedAccess && input.metadata.requestType === undefined
+        ? { title: input.title, body: input.body }
+        : {};
       const res = await prisma.alert.updateMany({
         where: { id: open.id, attemptCount: prevCount },
-        data: { attemptCount: nextCount, acknowledged: false, metadata: nextMetadata as Prisma.InputJsonValue },
+        data: {
+          ...ordinaryCopy,
+          attemptCount: nextCount,
+          acknowledged: false,
+          metadata: nextMetadata as Prisma.InputJsonValue,
+        },
       });
       if (res.count !== 1) continue;
       const updated = (await prisma.alert.findUnique({ where: { id: open.id } })) ?? {
         ...open,
+        ...ordinaryCopy,
         attemptCount: nextCount,
         acknowledged: false,
         metadata: nextMetadata as Prisma.JsonValue,
@@ -344,18 +380,21 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
         // A silent row carries sequence 0, so the parent app shows nothing for it until its summary.
         ...(pushNow ? nextPushDelivery(undefined, nowIso) : { pushDeliverySeq: 0 }),
       },
-      dedupeKey: `${prefix}${nowMs}`,
+      dedupeKey: requestId ? prefix : `${prefix}${nowMs}`,
       attemptCount: 1,
       childName: input.childName ?? undefined,
       skipPush: !pushNow,
     });
-    if (deduplicated) continue;
+    if (deduplicated) {
+      if (requestId) return { alert, created: false, pushed: false, retry: true };
+      continue;
+    }
     await rememberSeen(redis, input);
     return { alert, created: true, pushed: pushNow, retry: false };
   }
 
   // Every compare-and-set lost to a concurrent attempt: report the newest row rather than fail the device.
-  const latest = await openRow(input.childId, input.category, prefix);
+  const latest = await openRow(input.childId, input.category, prefix, requestId);
   if (!latest) throw new Error("blocked attempt could not be recorded");
   return { alert: latest, created: false, pushed: false, retry: false };
 }
