@@ -8,8 +8,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Bundle
+import android.net.Uri
 import android.net.VpnService
+import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -54,8 +55,12 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.network.dto.ParentCallContactDto
 import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.ui.block.BlockedAppCopy
+import com.familyshield.agent.ui.callparent.CallParentChooser
+import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.ui.block.BlockedAppScreen
 import com.familyshield.agent.ui.block.StillOpenAppUi
 import com.familyshield.agent.ui.request.AskParentActivity
@@ -100,6 +105,7 @@ class BlockActivity : ComponentActivity() {
     // label and both actions then follow the block that is actually in front.
     private var request by mutableStateOf(BlockRequest())
     private var appLabel by mutableStateOf("")
+    private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private val session = BlockSession(
         labelOf = { pkg -> applicationLabel(pkg) },
         onChanged = { newRequest, newLabel ->
@@ -191,9 +197,21 @@ class BlockActivity : ComponentActivity() {
                                 }
                             },
                             onOpenAllowedApp = { pkg -> openStillOpenTarget(pkg) },
-                            onCallParent = { openDialer() },
+                            onCallParent = ::openParentDialer,
                             onSendSos = { openSos() },
                             onExitHome = { goHome() },
+                        )
+                    }
+                    if (callParentChoices.isNotEmpty()) {
+                        CallParentChooser(
+                            title = stringResource(R.string.c02_call_parent),
+                            closeLabel = stringResource(R.string.c02_rules_close),
+                            contacts = callParentChoices,
+                            onDismiss = { callParentChoices = emptyList() },
+                            onContactSelected = { contact ->
+                                callParentChoices = emptyList()
+                                openDialer(contact.phoneE164)
+                            },
                         )
                     }
                 }
@@ -434,9 +452,19 @@ class BlockActivity : ComponentActivity() {
         }
     }
 
-    private fun openDialer() {
+    private fun openParentDialer() {
+        when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.Dial -> openDialer(decision.phoneE164)
+            is CallParentDecision.Choose -> callParentChoices = decision.contacts
+        }
+    }
+
+    private fun openDialer(phoneE164: String? = null) {
         runCatching {
-            startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(Intent(Intent.ACTION_DIAL).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                phoneE164?.let { data = Uri.parse(CallParentPolicy.dialUri(it)) }
+            })
         }
     }
 
