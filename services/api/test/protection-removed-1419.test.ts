@@ -102,6 +102,51 @@ describe("#1419 protection removed with the parent PIN — route", () => {
     await app.close();
   });
 
+  it("refuses a report from before this row's pairing (osra-security#112)", async () => {
+    // A re-pair is a new Device row; a queued event from the old enrollment arrives under the new
+    // credentials with an instant before `pairedAt`. It must not silence the new enrollment's notice.
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({ ...DEVICE, pairedAt: new Date("2026-12-02T09:00:00.000Z") });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/protection-removed",
+      headers: deviceHeader(app),
+      payload: { reason: "parent_pin", at: "2026-12-02T08:59:59.000Z" },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: "protection_removal_before_pairing" });
+    expect(prismaMock.device.update).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("accepts a report at or after this row's pairing, and on a pending row with no anchor", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({ ...DEVICE, pairedAt: new Date("2026-12-02T09:00:00.000Z") });
+
+    const atPair = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/protection-removed",
+      headers: deviceHeader(app),
+      payload: { reason: "parent_pin", at: "2026-12-02T09:00:00.000Z" },
+    });
+    expect(atPair.statusCode).toBe(204);
+
+    // A pending row (no accepted request yet, `pairedAt` null) has no anchor to bind against.
+    prismaMock.device.update.mockClear();
+    prismaMock.device.findUnique.mockResolvedValue({ ...DEVICE, pairedAt: null });
+    const pending = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/protection-removed",
+      headers: deviceHeader(app),
+      payload: { reason: "parent_pin", at: "2026-12-02T08:00:00.000Z" },
+    });
+    expect(pending.statusCode).toBe(204);
+    expect(prismaMock.device.update).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
   it("refuses a device token for another device, and a parent token (403)", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);

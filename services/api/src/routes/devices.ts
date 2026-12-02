@@ -653,7 +653,18 @@ export async function deviceRoutes(app: FastifyInstance) {
       })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const device = (req as unknown as { device?: { childId?: string } }).device;
+    const device = (req as unknown as { device?: { childId?: string; pairedAt?: Date | null } }).device;
+    // osra-security#112 (Codex, Ahmed): bind the report to the enrollment that could have produced it.
+    // A re-pair is a NEW Device row and `pairedAt` is its anchor, so a report queued under an older
+    // pairing arrives (under the new credentials) with an instant before that anchor: refuse it rather
+    // than let it silence the new enrollment's setup notice. Strict on purpose — a phone whose clock
+    // was behind at pairing can have a genuine removal refused; it keeps the local state and only the
+    // notice may fire. A pending row has no anchor (`pairedAt` null); the child's enrollment key is the
+    // control there.
+    const pairedAt = device?.pairedAt ?? null;
+    if (pairedAt && new Date(parsed.data.at).getTime() < pairedAt.getTime()) {
+      return reply.code(400).send({ error: "protection_removal_before_pairing" });
+    }
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
     await prisma.device.update({
       where: { id },
