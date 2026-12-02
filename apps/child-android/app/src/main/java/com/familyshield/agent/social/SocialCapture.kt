@@ -213,10 +213,17 @@ class SocialCapture @Inject constructor(
                 }
                 return
             }
-            val (contact, message) = SocialHeuristics.extractContactAndMessage(texts.mapNotNull { it.text })
-            val redacted = message?.let { TextRedaction.redact(it) } ?: return
+            // #958: scan the newest visible message as well as the longest, so a short harmful reply
+            // below an older long bubble is not lost. The queue's dedupe drops repeats across reads.
+            val (contact, messages) = SocialHeuristics.extractCandidates(
+                texts.mapNotNull { it.text },
+                draftTexts = texts.filter { it.isEditable }.mapNotNull { it.text },
+            )
+            if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
-            queue.enqueue(appKey, contact, redacted)
+            for (message in messages) {
+                queue.enqueue(appKey, contact, TextRedaction.redact(message))
+            }
         }
     }
 

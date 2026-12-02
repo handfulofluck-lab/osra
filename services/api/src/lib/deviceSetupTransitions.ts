@@ -16,6 +16,7 @@ import {
   completionDedupeKey,
   incompleteDedupeKey,
   legacyIncompleteDedupeKey,
+  reportedMissingAndroidGrants,
   requiredMissingGrants,
   setupIncompleteDue,
   setupNoticeKeys,
@@ -234,6 +235,26 @@ function metadataObject(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
+/** M5: after setup, an authenticated capability report can be the only signal that protection lost a grant. */
+export async function alertMissingPermissionsFromReport(
+  device: SetupTransitionDevice,
+  capabilities: unknown,
+  now: Date,
+): Promise<void> {
+  if (!device.setupCompletedAt || !device.child?.familyId || !reportedMissingAndroidGrants(capabilities).length) return;
+  await raisePhoneSetupNotice(device.id, device.pairedAt, {
+    childId: device.childId,
+    familyId: device.child.familyId,
+    deviceId: device.id,
+    severity: "warning",
+    category: "tamper",
+    title: "Phone setup needs attention",
+    body: "Some required permissions are still missing on this device.",
+    metadata: { type: "setup_incomplete_permissions" },
+    childName: device.child.displayName,
+  }, now, "capability-report");
+}
+
 /**
  * #1208 + Codex (osra-security#82): the phone's own setup notice, decided under the Device row lock.
  * - First setup still open: the pairing's one notice (shared or pre-#1208 key) dedupes it; otherwise it is stored.
@@ -255,6 +276,7 @@ export async function raisePhoneSetupNotice(
   pairedAt: Date | null | undefined,
   input: RaiseAlertInput,
   now: Date = new Date(),
+  source: "phone-notice" | "capability-report" = "phone-notice",
 ): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> {
   let outcome: PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT;
   let clearWait = false;
@@ -262,11 +284,14 @@ export async function raisePhoneSetupNotice(
   try {
     outcome = await withSetupLock(deviceId, async (tx, state): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> => {
       if (!state.setupCompletedAt) {
+        if (source === "capability-report") return null;
         const existing = await findSetupNotice(tx, deviceId, pairedAt);
         if (existing) return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: false };
         return { ...(await storeAlertOnce(input, tx)), upgrade: false };
       }
-      if ((requiredMissingGrants(state.capabilities)?.length ?? 0) === 0) {
+      const reportedMissing = source === "capability-report" ? reportedMissingAndroidGrants(state.capabilities) : null;
+      if ((reportedMissing ?? requiredMissingGrants(state.capabilities) ?? []).length === 0) {
+        if (source === "capability-report") return null;
         const firstSeen = await noticeFirstSeen(deviceId, now);
         const reportedAt = state.capabilitiesReportedAt ? new Date(state.capabilitiesReportedAt).getTime() : null;
         if (firstSeen !== null && (reportedAt === null || reportedAt < firstSeen) &&
@@ -278,6 +303,9 @@ export async function raisePhoneSetupNotice(
       }
       clearWait = true;
       const sharedKey = incompleteDedupeKey(deviceId);
+      const noticeMetadata = reportedMissing
+        ? { ...input.metadata, missingGrants: reportedMissing.join(", ") }
+        : input.metadata;
       // Codex (osra-security#82, 7205450617 point 2): the pairing's one notice may still live under the pre-#1208
       // per-episode key. Look it up by both keys, so a legacy row is re-raised in place (same id, same key) instead
       // of a second row being stored under the shared key.
@@ -292,7 +320,7 @@ export async function raisePhoneSetupNotice(
             severity: input.severity,
             title: input.title,
             body: input.body,
-            metadata: { ...(input.metadata ?? {}), ...nextPushDelivery(metadataObject(existing.metadata), nowIso) } as Prisma.InputJsonValue,
+            metadata: { ...noticeMetadata, ...nextPushDelivery(metadataObject(existing.metadata), nowIso) } as Prisma.InputJsonValue,
             acknowledged: false,
             heldDuringSetup: false,
             createdAt: now,
@@ -304,7 +332,7 @@ export async function raisePhoneSetupNotice(
         ...input,
         dedupeKey: sharedKey,
         heldDuringSetup: false,
-        metadata: { ...(input.metadata ?? {}), ...nextPushDelivery(null, nowIso) },
+        metadata: { ...noticeMetadata, ...nextPushDelivery(null, nowIso) },
       }, tx);
       return { ...stored, upgrade: true };
     });

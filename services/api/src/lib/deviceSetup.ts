@@ -57,6 +57,12 @@ export function requiredMissingGrants(raw: unknown): GrantKey[] | null {
   return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] !== "granted");
 }
 
+export function reportedMissingAndroidGrants(raw: unknown): GrantKey[] {
+  const capabilities = parsedCapabilities(raw);
+  if (!capabilities || capabilities.client.app !== "child-android") return [];
+  return requiredGrantsFor(capabilities).filter((grant) => capabilities.grants[grant] === "missing");
+}
+
 export function shouldHoldTamperDuringSetup(
   device: SetupDevice,
   category: string,
