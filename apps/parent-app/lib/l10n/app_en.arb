@@ -204,6 +204,25 @@
   "devices": "Devices",
   "pairADevice": "Pair a device",
   "noDevicesRegistered": "No devices registered",
+  "removeDevice": "Remove device",
+  "removeDeviceConfirmTitle": "Remove {device}?",
+  "@removeDeviceConfirmTitle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceConfirmBody": "This phone will stop being protected. To use it again, you must pair it again.",
+  "removeDeviceSuccess": "{device} was removed.",
+  "@removeDeviceSuccess": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceFailed": "Couldn't remove the device. Check your connection and try again.",
   "lastSeenLabel": "Last seen: {time}",
   "@lastSeenLabel": {
     "placeholders": {
