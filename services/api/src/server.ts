@@ -45,6 +45,7 @@ import { AUTH_RATE_LIMIT, registerRateLimits, trustProxyFromEnv } from "./lib/ra
 import { getRedis } from "./redis.js";
 import { LOGGER_SERIALIZERS } from "./lib/logRedaction.js";
 import { REDACT_PATHS, registerRequestLog } from "./lib/requestLog.js";
+import { registerDeviceHostHeader } from "./lib/deviceHost.js";
 import { assertCorsConfigured } from "./lib/corsConfig.js";
 import { assertDatabaseTls } from "./lib/databaseTls.js";
 import { assertStagingAiScope } from "./lib/stagingQaModel.js";
@@ -126,6 +127,9 @@ app.addHook("preHandler", emailVerificationReadGuard);
 // shape the server might not understand), every response carries X-OSRA-Update, and a device's own
 // request records its build. CLIENT_POLICY ships empty, so nothing is refused.
 registerClientHeader(app);
+
+// #1398: tell phones the WAF-free device hostname when Terraform serves one (DEVICE_API_HOST).
+registerDeviceHostHeader(app);
 
 // Issue #790: a device created by an approved pairing claim is PENDING (`Device.pairedAt` null) and
 // invisible to its family until a request from it is accepted. The rule lives in one global hook rather
