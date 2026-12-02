@@ -173,9 +173,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('removeChildConfirmButton')));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Check your connection and try again. Nothing was removed.'),
+        find.text(
+          "We couldn't confirm whether \u2068Alex\u2069 was removed. Check your family list before trying again.",
+        ),
         findsOneWidget,
       );
+      expect(find.textContaining('Nothing was removed'), findsNothing);
     });
 
     testWidgets('shows spinner + readOnly fields while saving, then routes to / with snackbar on 200', (tester) async {
@@ -266,6 +269,87 @@ void main() {
         final confirmY = tester.getTopLeft(find.byKey(const ValueKey('removeChildConfirmButton'))).dy;
         expect(confirmY, greaterThan(cancelY), reason: 'destructive button must be last when stacked');
       }
+    });
+
+    testWidgets('lost DELETE response (no HTTP response) shows unconfirmed copy and never claims nothing was removed in EN or AR (#1408)', (tester) async {
+      // Mutant: restoring "Nothing was removed." / "لم يُحذف أي شيء" to deleteChildFailed
+      // breaks both the negative and exact-string assertions below when a committed DELETE loses its reply.
+      for (final locale in [const Locale('en'), const Locale('ar')]) {
+        var deleteAttempted = false;
+        final api = buildClient(
+          onDeleteChild: (_) {
+            deleteAttempted = true;
+            return const FakeNetworkError();
+          },
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [apiClientProvider.overrideWithValue(api)],
+            child: localizedTestApp(
+              const RemoveChildScreen(childId: 'child-1'),
+              locale: locale,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byKey(const ValueKey('removeChildPasswordField')), 'CorrectPass!');
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('removeChildConfirmButton')));
+        await tester.pumpAndSettle();
+
+        expect(deleteAttempted, isTrue);
+        if (locale.languageCode == 'en') {
+          expect(find.textContaining('Nothing was removed'), findsNothing);
+          expect(
+            find.text(
+              "We couldn't confirm whether \u2068Alex\u2069 was removed. Check your family list before trying again.",
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(find.textContaining('لم يُحذف أي شيء'), findsNothing);
+          expect(
+            find.text(
+              'تعذّر التأكد من إتمام إزالة \u2068Alex\u2069. تحقّق من قائمة العائلة قبل المحاولة مجددًا.',
+            ),
+            findsOneWidget,
+          );
+        }
+      }
+    });
+
+    testWidgets('Arabic 401 and 429 explicit server rejections keep لم يُحذف أي شيء (#1408)', (tester) async {
+      // Mutant: removing "لم يُحذف أي شيء" from deleteChildWrongProof or deleteChildRateLimited fails below.
+      var statusToReturn = 401;
+      var errorCode = 'reauth_failed';
+      final api = buildClient(
+        onDeleteChild: (_) => FakeHttpError(statusToReturn, {'error': errorCode}),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: localizedTestApp(
+            const RemoveChildScreen(childId: 'child-1'),
+            locale: const Locale('ar'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const ValueKey('removeChildPasswordField')), 'bad-pass');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('removeChildConfirmButton')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('لم يُحذف أي شيء'), findsOneWidget);
+
+      statusToReturn = 429;
+      errorCode = 'too_many_requests';
+      await tester.tap(find.byKey(const ValueKey('removeChildConfirmButton')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('لم يُحذف أي شيء'), findsOneWidget);
     });
   });
 
