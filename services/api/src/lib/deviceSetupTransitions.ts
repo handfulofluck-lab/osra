@@ -16,10 +16,12 @@ import {
   completionDedupeKey,
   incompleteDedupeKey,
   legacyIncompleteDedupeKey,
+  reportedMissingAndroidGrants,
   requiredMissingGrants,
   setupIncompleteDue,
   setupNoticeKeys,
   SETUP_WINDOW_MS,
+  withoutParentRemovedAdmin,
   type SetupDevice,
 } from "./deviceSetup.js";
 
@@ -81,6 +83,9 @@ export interface SetupLockState {
   setupCompletedAt: Date | null;
   capabilities: unknown;
   capabilitiesReportedAt: Date | null;
+  /** #1419: a PIN-authorised removal excuses the missing Device Admin grant (and the setup notice). */
+  protectionRemovedAt: Date | null;
+  pairedAt: Date | null;
 }
 
 const SETUP_TX = { maxWait: 5_000, timeout: 20_000 } as const;
@@ -101,12 +106,15 @@ export async function withSetupLock<T>(
 ): Promise<T | null> {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<SetupLockState[]>`
-      SELECT "setupCompletedAt", "capabilities", "capabilitiesReportedAt" FROM "Device" WHERE "id" = ${deviceId} FOR NO KEY UPDATE`;
+      SELECT "setupCompletedAt", "capabilities", "capabilitiesReportedAt", "protectionRemovedAt", "pairedAt"
+      FROM "Device" WHERE "id" = ${deviceId} FOR NO KEY UPDATE`;
     if (!rows?.[0]) return null;
     return fn(tx, {
       setupCompletedAt: rows[0].setupCompletedAt ?? null,
       capabilities: rows[0].capabilities ?? null,
       capabilitiesReportedAt: rows[0].capabilitiesReportedAt ?? null,
+      protectionRemovedAt: rows[0].protectionRemovedAt ?? null,
+      pairedAt: rows[0].pairedAt ?? null,
     });
   }, SETUP_TX);
 }
@@ -234,6 +242,29 @@ function metadataObject(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
+/** M5: after setup, an authenticated capability report can be the only signal that protection lost a grant. */
+export async function alertMissingPermissionsFromReport(
+  device: SetupTransitionDevice,
+  capabilities: unknown,
+  now: Date,
+): Promise<void> {
+  // #1419 (Ahmed finding 1): after a PIN removal, Device Admin is missing on purpose. If it is the only
+  // missing grant, there is nothing to tell a parent who asked for protection to be off.
+  const missing = withoutParentRemovedAdmin(reportedMissingAndroidGrants(capabilities), device.protectionRemovedAt);
+  if (!device.setupCompletedAt || !device.child?.familyId || !missing.length) return;
+  await raisePhoneSetupNotice(device.id, device.pairedAt, {
+    childId: device.childId,
+    familyId: device.child.familyId,
+    deviceId: device.id,
+    severity: "warning",
+    category: "tamper",
+    title: "Phone setup needs attention",
+    body: "Some required permissions are still missing on this device.",
+    metadata: { type: "setup_incomplete_permissions" },
+    childName: device.child.displayName,
+  }, now, "capability-report");
+}
+
 /**
  * #1208 + Codex (osra-security#82): the phone's own setup notice, decided under the Device row lock.
  * - First setup still open: the pairing's one notice (shared or pre-#1208 key) dedupes it; otherwise it is stored.
@@ -255,6 +286,7 @@ export async function raisePhoneSetupNotice(
   pairedAt: Date | null | undefined,
   input: RaiseAlertInput,
   now: Date = new Date(),
+  source: "phone-notice" | "capability-report" = "phone-notice",
 ): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> {
   let outcome: PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT;
   let clearWait = false;
@@ -262,11 +294,26 @@ export async function raisePhoneSetupNotice(
   try {
     outcome = await withSetupLock(deviceId, async (tx, state): Promise<PhoneSetupNoticeOutcome | null | typeof AWAIT_REPORT> => {
       if (!state.setupCompletedAt) {
+        if (source === "capability-report") return null;
+        // #1419 (Ahmed finding 1): a parent who removed protection with the PIN asked for protection to be
+        // off; the pairing's setup-incomplete notice would be the same false alarm one layer down. Suppress
+        // it while the record stands. A re-pair is a new row, and Device Admin granted again clears it.
+        if (state.protectionRemovedAt) return null;
         const existing = await findSetupNotice(tx, deviceId, pairedAt);
         if (existing) return { alert: existing, deduplicated: true, dispatch: NO_DISPATCH, upgrade: false };
         return { ...(await storeAlertOnce(input, tx)), upgrade: false };
       }
-      if ((requiredMissingGrants(state.capabilities)?.length ?? 0) === 0) {
+      // #1419 (Ahmed finding 1): an authorised PIN removal excuses the missing Device Admin grant, which is
+      // the only grant it explains. Other missing grants still make this a real notice.
+      const reportedMissing = source === "capability-report"
+        ? reportedMissingAndroidGrants(state.capabilities)
+        : null;
+      const missing = withoutParentRemovedAdmin(
+        reportedMissing ?? requiredMissingGrants(state.capabilities) ?? [],
+        state.protectionRemovedAt,
+      );
+      if (missing.length === 0) {
+        if (source === "capability-report") return null;
         const firstSeen = await noticeFirstSeen(deviceId, now);
         const reportedAt = state.capabilitiesReportedAt ? new Date(state.capabilitiesReportedAt).getTime() : null;
         if (firstSeen !== null && (reportedAt === null || reportedAt < firstSeen) &&
@@ -278,6 +325,9 @@ export async function raisePhoneSetupNotice(
       }
       clearWait = true;
       const sharedKey = incompleteDedupeKey(deviceId);
+      const noticeMetadata = reportedMissing
+        ? { ...input.metadata, missingGrants: missing.join(", ") }
+        : input.metadata;
       // Codex (osra-security#82, 7205450617 point 2): the pairing's one notice may still live under the pre-#1208
       // per-episode key. Look it up by both keys, so a legacy row is re-raised in place (same id, same key) instead
       // of a second row being stored under the shared key.
@@ -292,7 +342,7 @@ export async function raisePhoneSetupNotice(
             severity: input.severity,
             title: input.title,
             body: input.body,
-            metadata: { ...(input.metadata ?? {}), ...nextPushDelivery(metadataObject(existing.metadata), nowIso) } as Prisma.InputJsonValue,
+            metadata: { ...noticeMetadata, ...nextPushDelivery(metadataObject(existing.metadata), nowIso) } as Prisma.InputJsonValue,
             acknowledged: false,
             heldDuringSetup: false,
             createdAt: now,
@@ -304,7 +354,7 @@ export async function raisePhoneSetupNotice(
         ...input,
         dedupeKey: sharedKey,
         heldDuringSetup: false,
-        metadata: { ...(input.metadata ?? {}), ...nextPushDelivery(null, nowIso) },
+        metadata: { ...noticeMetadata, ...nextPushDelivery(null, nowIso) },
       }, tx);
       return { ...stored, upgrade: true };
     });
@@ -337,6 +387,8 @@ export async function runDeviceSetupCheck(now: Date = new Date()): Promise<Setup
       pairedAt: true,
       setupCompletedAt: true,
       capabilities: true,
+      // #1419 (Ahmed finding 2): without this the sweep reads `undefined` and the suppression never applies.
+      protectionRemovedAt: true,
       child: { select: { familyId: true, displayName: true } },
     },
   });

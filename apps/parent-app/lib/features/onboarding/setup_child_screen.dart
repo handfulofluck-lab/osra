@@ -25,12 +25,13 @@ class SetupChildScreen extends ConsumerStatefulWidget {
 }
 
 class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
-  static const _methods = ['sms_plus', 'kba', 'face_match', 'credit_card'];
-
   final _name = TextEditingController();
   final _birthYear = TextEditingController();
-  String _method = _methods.first;
+  final _consentFocus = FocusNode();
+  final _consentTileKey = GlobalKey();
   late String _jurisdiction;
+  bool _affirmed = false;
+  String? _consentError;
   bool _busy = false;
   String? _error;
 
@@ -44,6 +45,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
   void dispose() {
     _name.dispose();
     _birthYear.dispose();
+    _consentFocus.dispose();
     super.dispose();
   }
 
@@ -65,6 +67,13 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       setState(() => _error = l10n.onboardingBirthYearInvalid);
       return;
     }
+    if (!_affirmed) {
+      setState(() => _consentError = l10n.p04GuardianRequired);
+      _consentFocus.requestFocus();
+      final tile = _consentTileKey.currentContext;
+      if (tile != null) Scrollable.ensureVisible(tile);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -73,7 +82,10 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       final res = await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': name,
         'birthYear': year,
-        'consent': {'method': _method, 'jurisdiction': _jurisdiction},
+        // F2 (#1305, Ahmed's review): the wizard is the path a new parent takes for their first
+        // child, so it attests the same way P-04 does — the guardian checkbox is the attestation
+        // and no method picker can name a check that never ran (#1291).
+        'consent': {'method': 'checkbox_attestation', 'jurisdiction': _jurisdiction},
       });
       final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : const <String, dynamic>{};
       final child = data['child'] is Map ? Map<String, dynamic>.from(data['child'] as Map) : const <String, dynamic>{};
@@ -91,19 +103,34 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     }
   }
 
-  /// A way back without a dead end: sign out and return to the sign-in step.
-  /// Progress already saved on the server stays on the account.
+  // #1363 (Hydrogen's B1): Back must never end the session. The router deliberately keeps a
+  // half-set-up account inside the wizard (`app.dart`, "a half-set-up account must not be left on the
+  // dashboard"), so the only exits the design allows are finishing it or signing out. The back arrow
+  // and the system gesture are therefore inert on this step; signing out is its own explicit button,
+  // requested by Claude on #1365 so a parent can still switch accounts.
+
+  /// A way out without a dead end: sign out and return to the sign-in step, behind the existing
+  /// confirm dialog. Progress already saved on the server stays on the account.
   Future<void> _leaveSetup() async {
     final l10n = context.l10n;
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        key: const ValueKey('onboardingLeaveDialog'),
         scrollable: true,
         title: Text(l10n.onboardingLeaveTitle),
         content: Text(l10n.onboardingLeaveBody),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.onboardingLeaveStay)),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(l10n.onboardingLeaveConfirm)),
+          TextButton(
+            key: const ValueKey('onboardingLeaveStay'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.onboardingLeaveStay),
+          ),
+          FilledButton(
+            key: const ValueKey('onboardingLeaveConfirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.onboardingLeaveConfirm),
+          ),
         ],
       ),
     );
@@ -113,6 +140,17 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     if (mounted) context.go('/sign-in');
   }
 
+  Widget _signOutButton(AppLocalizations l10n) {
+    // No Center/Expanded here: in a Scaffold's bottomNavigationBar the height constraint is bounded, so an
+    // Align/Center would expand to the whole screen and leave the body zero pixels tall (#1365, seen in CI).
+    return TextButton.icon(
+      key: const ValueKey('onboardingSignOut'),
+      onPressed: _busy ? null : _leaveSetup,
+      icon: const Icon(Icons.logout),
+      label: Text(l10n.settingsSignOut),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -120,9 +158,13 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.onboardingChildTitle),
-        leading: BackButton(onPressed: _busy ? null : _leaveSetup),
+        // #1363: no Back action, so the arrow is not shown rather than shown-and-dead.
+        automaticallyImplyLeading: false,
       ),
-      body: SafeArea(
+      body: PopScope(
+        // #1363: the hardware/gesture back must not leave a half-set-up account with nowhere to go.
+        canPop: false,
+        child: SafeArea(
         child: family.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => _LoadFailed(
@@ -141,6 +183,21 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
             }
             return _buildForm(context, l10n);
           },
+        ),
+        ),
+      ),
+      // #1365 (Claude): the back arrow never signs out, so the switch-account path is this explicit
+      // button — the existing Sign out string and the existing confirm dialog, outside the scroll body
+      // so the P-04 form and the legacy form both show it.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.xs),
+          child: Align(
+            alignment: Alignment.center,
+            heightFactor: 1,
+            child: _signOutButton(l10n),
+          ),
         ),
       ),
     );
@@ -210,20 +267,34 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
         // before it can be translated; it stays English, as on the dashboard.
         Text(l10n.consentNotice, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: AppSpace.md),
-        FieldQuestion(
-          text: l10n.consentMethodLabel,
-          child: DropdownButtonFormField<String>(
-          key: const ValueKey('onboardingConsentMethod'),
-          initialValue: _method,
-          isExpanded: true,
-          // See consent_step.dart: `isDense` defaults to true here and clips a wrapped selected value
-          // at large text (#874, Arabic Language Bureau).
-          isDense: false,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
-          items: [for (final m in _methods) DropdownMenuItem(value: m, child: Text(l10n.consentMethod(m)))],
-          onChanged: _busy ? null : (v) => setState(() => _method = v ?? _methods.first),
-          ),
+        // F2 (#1305, Ahmed's review): the wizard attests like P-04 — guardian checkbox only, and no
+        // method picker that could name a check that never ran (#1291).
+        CheckboxListTile(
+          key: _consentTileKey,
+          focusNode: _consentFocus,
+          value: _affirmed,
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          onChanged: _busy
+              ? null
+              : (value) => setState(() {
+                    _affirmed = value ?? false;
+                    if (_affirmed) _consentError = null;
+                  }),
+          title: Text(l10n.p04GuardianConfirm),
         ),
+        if (_consentError != null)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Text(
+                _consentError!,
+                key: const ValueKey('onboardingConsentError'),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger),
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpace.md),
         FieldQuestion(
           text: l10n.jurisdictionLabel,

@@ -312,6 +312,12 @@ variable "waf_enabled" {
   default     = false
 }
 
+variable "device_hostname_enabled" {
+  description = "Serve routine child-device check-ins on devices.<api domain>, a second ALB without WAF that forwards only those routes (#1398). Needs release mode (certificate + DNS)."
+  type        = bool
+  default     = false
+}
+
 variable "waf_rate_limit" {
   description = "Requests per 5 minutes per client IP before the rate rule matches."
   type        = number
@@ -420,6 +426,8 @@ variable "staging_qa_analyzer" {
     allow_android_sources     = optional(bool, false)
     own_model_task_size       = optional(bool, false)
     engine                    = optional(string, "bedrock")
+    # #1319 Task 6: lets a staging QA parent mark their own email verified (API refuses outside staging scope).
+    email_verification_fixture = optional(bool, false)
   })
   default  = null
   nullable = true
@@ -457,5 +465,30 @@ variable "staging_qa_analyzer" {
       ])
     )
     error_message = "QA prompt, approval, and pairing must use separate full Secrets Manager references in the pinned Stockholm staging account."
+  }
+}
+
+variable "staging_sms" {
+  description = "Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3). Refused outside Stockholm staging."
+  type = object({
+    origination_identity    = string
+    email_mirror_secret_arn = string
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition = var.staging_sms == null ? true : (
+      var.environment == "staging" &&
+      var.region == "eu-north-1" &&
+      var.assume_role_arn == "" &&
+      length(var.allowed_account_ids) == 1 &&
+      can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity)) &&
+      startswith(
+        var.staging_sms.email_mirror_secret_arn,
+        "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-email-mirror-",
+      )
+    )
+    error_message = "staging_sms requires Stockholm staging, a pinned account, a simulator phone-* origination identity, and the full osra-staging/sms-email-mirror-* Secrets Manager ARN."
   }
 }

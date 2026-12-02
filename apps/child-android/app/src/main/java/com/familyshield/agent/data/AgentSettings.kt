@@ -45,6 +45,7 @@ class AgentSettings @Inject constructor(
         getString = { key -> secure.getString(key) },
     )
 
+    private val pairingGeneration = PairingGeneration()
     @Volatile private var deviceIdCache: String? = null
     @Volatile private var deviceIdLoaded: Boolean = false
     @Volatile private var childIdCache: String? = null
@@ -59,6 +60,8 @@ class AgentSettings @Inject constructor(
     // restart the confirmation clock. Same cold-start pattern as the token cache above.
     @Volatile private var firstRevokedCache: Long? = null
     @Volatile private var firstRevokedLoaded: Boolean = false
+    @Volatile private var unlinkPendingCache: Boolean = false
+    @Volatile private var unlinkPendingLoaded: Boolean = false
 
     /** Returns the enrolled device id, or null when not yet provisioned. */
     suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
@@ -150,11 +153,29 @@ class AgentSettings @Inject constructor(
      * idempotent, so re-running it is safe.
      */
     suspend fun setUnlinkPending(pending: Boolean) {
+        unlinkPendingCache = pending
+        unlinkPendingLoaded = true
         store.edit { it[KEY_UNLINK_PENDING] = pending }
     }
 
     /** True when an unlink was started and not finished; see [setUnlinkPending]. */
-    suspend fun unlinkPending(): Boolean = store.data.first()[KEY_UNLINK_PENDING] ?: false
+    suspend fun unlinkPending(): Boolean = (store.data.first()[KEY_UNLINK_PENDING] ?: false).also {
+        unlinkPendingCache = it
+        unlinkPendingLoaded = true
+    }
+
+    /** Synchronous snapshot of durable unlink-pending state for service teardown and recovery gates. */
+    fun unlinkPendingSync(): Boolean {
+        if (!unlinkPendingLoaded) {
+            synchronized(this) {
+                if (!unlinkPendingLoaded) {
+                    unlinkPendingCache = runBlocking { store.data.first()[KEY_UNLINK_PENDING] ?: false }
+                    unlinkPendingLoaded = true
+                }
+            }
+        }
+        return unlinkPendingCache
+    }
 
     /**
      * Synchronous snapshot of the persisted first revocation answer, for [com.familyshield.agent.network
@@ -286,6 +307,7 @@ class AgentSettings @Inject constructor(
         if (hmacSecret != null) hmacCache = hmacSecret
         baseUrlLoaded = true
         tokenLoaded = true
+        pairingGeneration.advance()
         return true
     }
 
@@ -320,6 +342,7 @@ class AgentSettings @Inject constructor(
         com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
         com.familyshield.agent.enforcement.AttemptCounter.clear(context)
         com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
         // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
         // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
         // for an hour on the first typo afterwards.
@@ -333,6 +356,8 @@ class AgentSettings @Inject constructor(
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
+        pairingGeneration.advance()
     }
 
     /**
@@ -358,6 +383,22 @@ class AgentSettings @Inject constructor(
     /** Records that an install_request alert was raised for [packageId] at [nowMs] (Feature #8). */
     suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
+    }
+
+    /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
+    suspend fun lastLocationFixMs(): Long? =
+        read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT))?.toLongOrNull()
+
+    /**
+     * #1361: the same value for a non-suspend scheduling call site (`WorkScheduler` runs from
+     * receivers). Follows the existing `consentPausedSync`/`consentPauseEpochSync` pattern.
+     */
+    fun lastLocationFixMsSync(): Long? =
+        runBlocking { read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)) }?.toLongOrNull()
+
+    /** #1357 (M6): records a successful location upload so the 4-hour fallback stays quiet. */
+    suspend fun recordLocationFix(nowMs: Long) {
+        store.edit { it[stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)] = nowMs.toString() }
     }
 
     /** Returns the epoch-ms of the last tamper/VPN alert of [type], or null (Features #19/#20). */
@@ -414,6 +455,12 @@ class AgentSettings @Inject constructor(
 
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
+
+    fun pairingGenerationSync(): String? = pairingGeneration.current()
+
+    fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {
+        pairingGeneration.addListener { listener(childIdCache, deviceIdCache) }
+    }
 
     /**
      * Persists the pause flag with the withdrawal counter and the re-grant time (issue #257 review), so
@@ -596,6 +643,8 @@ class AgentSettings @Inject constructor(
 
         /** Issue #1162: when the first `device_revoked` answer arrived, cleared once it is used or disproved. */
         private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
+        /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
+        private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")

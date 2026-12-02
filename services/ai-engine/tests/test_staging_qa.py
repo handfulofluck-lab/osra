@@ -582,3 +582,30 @@ def test_provider_deadline_for_staging_mode(setup_qa, monkeypatch, mode, expires
     assert remaining == [pytest.approx(expected, abs=0.2)]
     if mode == "own" and expires_in == 60:
         assert 8 < remaining[0] < 10 < 30
+
+
+def test_scored_outcome_accepts_v11_models_and_hybrid_helper_flags_french_only():
+    # Mutant: omitting v11/v11b from ScoredOutcome.model or enabling hybrid second-look outside French breaks this.
+    import own_model_service as svc
+    from pydantic import ValidationError
+
+    probs = {label: 0.1 for label in CATEGORIES if label != "safe"}
+    for tag in ("v11", "v11b"):
+        outcome = staging_qa.ScoredOutcome(
+            model=tag, language="ar" if tag == "v11b" else "ms", flagged=False,
+            severity="info", categories=probs, flagged_categories=[],
+        )
+        assert outcome.model == tag
+
+    with pytest.raises(ValidationError):
+        staging_qa.ScoredOutcome(
+            model="v10", language="en", flagged=False,
+            severity="info", categories=probs, flagged_categories=[],
+        )
+
+    default_cfg = svc.load_serving_config()
+    swap_cfg = svc.load_serving_config(svc.SWAP_PREP_V11_CONFIG_PATH, expected_sha256=svc.SWAP_PREP_V11_CONFIG_SHA256)
+    for lang in ("en", "ar", "fr", "id", "ms", "tr", "ur"):
+        assert staging_qa.requires_hybrid_second_look(lang, default_cfg) is False
+        assert staging_qa.requires_hybrid_second_look(lang, swap_cfg) is (lang == "fr")
+    assert staging_qa.requires_hybrid_second_look(None, swap_cfg) is False

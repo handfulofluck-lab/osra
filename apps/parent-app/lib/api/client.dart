@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'client_identity.dart';
+
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
 ///
 /// These routes authenticate with a credential in the request (a password, a
@@ -48,10 +50,14 @@ bool shouldRefreshOn401(RequestOptions options, [Response<dynamic>? response]) {
   final scoped = options.extra['authToken'];
   if (scoped is String && scoped.isNotEmpty) return false;
   if (options.extra['retried'] == true) return false;
+  final data = response?.data;
+  final error = data is Map ? data['error'] : null;
+  // #1129 / #442: a 401 reauth refusal on any route (e.g. `DELETE /v1/family/children/:id`,
+  // `DELETE /v1/family`, `DELETE /v1/me`) means the password or TOTP code was wrong, not that the
+  // session expired. Refreshing would replay the wrong proof and burn another rate-limit slot.
+  if (error == 'reauth_failed' || error == 'mfa_reenroll_required') return false;
   final path = options.path;
   if (path.startsWith('/v1/auth/')) {
-    final data = response?.data;
-    final error = data is Map ? data['error'] : null;
     if (error != 'unauthorized' && error != 'session_revoked') return false;
   }
   if (path == '/v1/auth/mfa/reset/cancel') {
@@ -64,7 +70,7 @@ bool shouldRefreshOn401(RequestOptions options, [Response<dynamic>? response]) {
 
 class ApiClient {
   static const _base = String.fromEnvironment('API_BASE', defaultValue: '');
-  final _dio = Dio(BaseOptions(baseUrl: _base));
+  final _dio = createParentDio(_base);
   final _storage = const FlutterSecureStorage();
   Future<String?>? _refreshFuture;
 
