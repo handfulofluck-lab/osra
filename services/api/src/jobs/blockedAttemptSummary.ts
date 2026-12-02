@@ -34,8 +34,15 @@ export async function runBlockedAttemptSummarySweep(
       category: { in: [...BLOCKED_GROUP_CATEGORIES] },
       createdAt: { gte: new Date(nowMs - LOOKBACK_MS) },
       heldDuringSetup: false,
+      // #1433: an answered access request is not waiting for anything. A summary that stamped it
+      // unacknowledged again put the card back on Home, where a parent could re-answer a decision
+      // they had already taken. Filtered here and guarded again below.
+      accessRequestResolution: { is: null },
     },
-    include: { child: { select: { familyId: true, displayName: true } } },
+    include: {
+      child: { select: { familyId: true, displayName: true } },
+      accessRequestResolution: { select: { alertId: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
   if (!Array.isArray(rows)) return { checked: 0, pushed: [] };
@@ -46,6 +53,8 @@ export async function runBlockedAttemptSummarySweep(
   const pushed: BlockedSummaryPushed[] = [];
 
   for (const row of rows) {
+    // Belt and braces with the `where` above: an answered request is never summarised.
+    if (row.accessRequestResolution) continue;
     const familyId = row.child?.familyId;
     if (!familyId || !row.childId) continue;
     const rawMeta = (row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
