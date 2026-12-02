@@ -908,6 +908,36 @@ abstract class AppLocalizations {
   /// **'No devices registered'**
   String get noDevicesRegistered;
 
+  /// No description provided for @removeDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove device'**
+  String get removeDevice;
+
+  /// No description provided for @removeDeviceConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {device}?'**
+  String removeDeviceConfirmTitle(String device);
+
+  /// No description provided for @removeDeviceConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone will stop being protected. To use it again, you must pair it again.'**
+  String get removeDeviceConfirmBody;
+
+  /// No description provided for @removeDeviceSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} was removed.'**
+  String removeDeviceSuccess(String device);
+
+  /// No description provided for @removeDeviceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t remove the device. Check your connection and try again.'**
+  String get removeDeviceFailed;
+
   /// No description provided for @lastSeenLabel.
   ///
   /// In en, this message translates to:
