@@ -103,6 +103,15 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
       return;
     }
     setState(() => _submitting = true);
+    // #1173: mark onboarding in progress before registration authenticates so
+    // P-01 Welcome -> /create-account never fires the notification permission
+    // prompt before email verification and family setup finish.
+    if (widget.onboarding) {
+      final onboarding = ref.read(onboardingProvider);
+      if (!onboarding.complete && !onboarding.inProgress) {
+        await ref.read(onboardingProvider.notifier).begin();
+      }
+    }
     await ref.read(authProvider.notifier).register(
           email: _email.text.trim(),
           password: _password.text,

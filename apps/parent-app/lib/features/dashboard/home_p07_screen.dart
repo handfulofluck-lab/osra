@@ -17,7 +17,9 @@ import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
+import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/alerts_off_banner.dart';
 import '../../widgets/error_retry_view.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
@@ -410,6 +412,10 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         final visibleChildren = activeFilter == null
             ? overview.children
             : overview.children.where((c) => c.id == activeFilter).toList();
+        final showAlertsOff = ref.watch(
+          notificationPermissionControllerProvider
+              .select((s) => s.showAlertsOffBanner),
+        );
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -441,6 +447,10 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              if (showAlertsOff)
+                const AlertsOffBanner(
+                  margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
+                ),
               _NeedsYouSection(
                 overview: overview,
                 selectedChildId: activeFilter,

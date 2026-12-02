@@ -180,12 +180,16 @@ class NotificationPermissionState {
     this.lastPushOutcome,
   });
 
-  /// True when OS notifications are explicitly off (`false`) or the push source
-  /// reported a permission denial (`PushRegistrationOutcome.denied`).
+  /// True when OS notifications are explicitly off (`false`), push permission
+  /// was denied, or notifications are enabled on a real device (`true`) yet
+  /// push registration could not obtain a token (`unavailable` or `noToken`)
+  /// (#1173).
   bool get showAlertsOffBanner =>
       osNotificationsEnabled == false ||
-      (osNotificationsEnabled == null &&
-          lastPushOutcome == PushRegistrationOutcome.denied);
+      lastPushOutcome == PushRegistrationOutcome.denied ||
+      (osNotificationsEnabled == true &&
+          (lastPushOutcome == PushRegistrationOutcome.unavailable ||
+              lastPushOutcome == PushRegistrationOutcome.noToken));
 
   NotificationPermissionState copyWith({
     Object? osNotificationsEnabled = _unset,
@@ -300,13 +304,17 @@ class NotificationPermissionController
         final alreadyPrompted =
             prefs?.getBool(kPushPermissionPromptedKey) ?? false;
 
+        if (_disposed || !_isReadyForAlerts()) return;
+
         if (!alreadyPrompted && enabled != true) {
           final requested = await platform.requestPermission();
           if (requested != null) {
             enabled = requested;
-            try {
-              await prefs?.setBool(kPushPermissionPromptedKey, true);
-            } catch (_) {}
+            if (!_disposed && _isReadyForAlerts()) {
+              try {
+                await prefs?.setBool(kPushPermissionPromptedKey, true);
+              } catch (_) {}
+            }
           }
         }
 
@@ -400,6 +408,10 @@ final notificationLifecycleSyncProvider = Provider<void>((ref) {
     authProvider.select((s) => s.isAuthenticated),
     (_, __) => unawaited(controller.evaluate(readyForAlerts: isReady())),
   );
+  ref.listen<bool>(
+    authProvider.select((s) => s.parent?.needsEmailVerification ?? false),
+    (_, __) => unawaited(controller.evaluate(readyForAlerts: isReady())),
+  );
   ref.listen<(bool, bool)>(
     onboardingProvider.select((s) => (s.loaded, s.inProgress)),
     (_, __) => unawaited(controller.evaluate(readyForAlerts: isReady())),
@@ -412,9 +424,12 @@ final notificationLifecycleSyncProvider = Provider<void>((ref) {
 });
 
 /// Shared readiness predicate for launch, foreground resume, and FCM token
-/// refresh: authenticated and past first-run family setup (#1173).
+/// refresh: authenticated, email-verified, and past first-run family setup (#1173).
 bool isReadyForPushAlerts({
   required AuthState auth,
   required OnboardingState onboarding,
 }) =>
-    auth.isAuthenticated && onboarding.loaded && !onboarding.inProgress;
+    auth.isAuthenticated &&
+    !(auth.parent?.needsEmailVerification ?? false) &&
+    onboarding.loaded &&
+    !onboarding.inProgress;
