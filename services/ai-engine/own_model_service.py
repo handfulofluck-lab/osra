@@ -60,9 +60,15 @@ MANIFEST_FILES: tuple[str, ...] = (
     "special_tokens_map.json",
 )
 
+SUPPORTED_MODEL_TAGS: tuple[str, ...] = ("v9", "v9b", "v11", "v11b")
+
 DEFAULT_SERVING_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v9-v9b.json"
 # Canonical LF SHA-256 of serving-v9-v9b.json (Windows CRLF copy on PC is 12cccbf4e1700d82...).
 SERVING_CONFIG_SHA256 = "b6ee77c288a403a6cafa8676fd9e4b8aaa1ce692f8e81b54160f69090b33025b"
+
+# Approved v11 per-language rollout config (en/id/ms -> v11, ar/fr -> v9b, tr/ur -> v9; opt-in via OSRA_OWN_MODEL_SERVING_CONFIG).
+SWAP_PREP_V11_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v11-swap-prep.json"
+SWAP_PREP_V11_CONFIG_SHA256 = "2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f"
 
 REGION_DEFAULT = "eu-central-1"
 MAX_REQUEST_BYTES = 8192
@@ -155,6 +161,14 @@ class ServingConfig:
     max_len: int
     activation: str
     sha256: str
+    hybrid_second_look_langs: frozenset[str] = frozenset()
+
+    @property
+    def active_tags(self) -> tuple[str, ...]:
+        return tuple(sorted(set(self.model_by_lang.values())))
+
+    def languages_for_tag(self, tag: str) -> frozenset[str]:
+        return frozenset(lang for lang, mapped in self.model_by_lang.items() if mapped == tag)
 
 
 @dataclass(frozen=True)
@@ -245,7 +259,7 @@ def load_serving_config(
 
     model_by_lang: dict[str, str] = {}
     for lang, tag in model_by_lang_raw.items():
-        if not isinstance(lang, str) or tag not in ("v9", "v9b"):
+        if not isinstance(lang, str) or tag not in SUPPORTED_MODEL_TAGS:
             raise AdapterUnavailable(f"unsupported model tag for language {lang!r}")
         model_by_lang[lang] = tag
 
@@ -269,6 +283,18 @@ def load_serving_config(
     if set(model_by_lang) != set(thresholds):
         raise AdapterUnavailable("serving config model_by_lang and thresholds languages do not match")
 
+    hybrid_raw = raw.get("hybrid_second_look_langs")
+    hybrid_second_look_langs: frozenset[str] = frozenset()
+    if hybrid_raw is not None:
+        if (
+            not isinstance(hybrid_raw, list)
+            or not all(isinstance(lang, str) for lang in hybrid_raw)
+            or len(set(hybrid_raw)) != len(hybrid_raw)
+            or any(lang not in model_by_lang for lang in hybrid_raw)
+        ):
+            raise AdapterUnavailable("serving config hybrid_second_look_langs must list unique supported languages")
+        hybrid_second_look_langs = frozenset(hybrid_raw)
+
     return ServingConfig(
         model_by_lang=model_by_lang,
         thresholds=thresholds,
@@ -276,6 +302,7 @@ def load_serving_config(
         max_len=max_len,
         activation=activation,
         sha256=actual_sha,
+        hybrid_second_look_langs=hybrid_second_look_langs,
     )
 
 
@@ -529,10 +556,18 @@ class OwnModelRegistry:
     def get_config(self) -> ServingConfig:
         with self._lock:
             if self._config is None:
-                cfg_path = Path(
-                    os.environ.get("OSRA_OWN_MODEL_SERVING_CONFIG", str(DEFAULT_SERVING_CONFIG_PATH))
-                )
+                raw_cfg_path = os.environ.get("OSRA_OWN_MODEL_SERVING_CONFIG")
+                if raw_cfg_path:
+                    cfg_path = Path(raw_cfg_path)
+                    if not cfg_path.is_absolute() and not cfg_path.is_file():
+                        cfg_path = Path(__file__).resolve().parent / cfg_path
+                else:
+                    cfg_path = DEFAULT_SERVING_CONFIG_PATH
                 expected_sha = os.environ.get("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", SERVING_CONFIG_SHA256)
+                if raw_cfg_path and not expected_sha:
+                    raise AdapterUnavailable(
+                        "pinned OSRA_OWN_MODEL_SERVING_CONFIG_SHA256 is required for custom serving config"
+                    )
                 self._config = load_serving_config(cfg_path, expected_sha256=expected_sha or None)
             return self._config
 
@@ -691,12 +726,15 @@ def health_own_model() -> dict:
     required = required_preload_tags()
     if required and not all(tag in loaded for tag in required):
         raise HTTPException(status_code=503, detail="model_not_ready")
-    return {
+    payload = {
         "ok": True,
         "thresholds_sha256": cfg.sha256,
         "languages": sorted(cfg.model_by_lang),
         "loaded_models": loaded,
     }
+    if cfg.hybrid_second_look_langs:
+        payload["hybrid_second_look_langs"] = sorted(cfg.hybrid_second_look_langs)
+    return payload
 
 
 def effective_inference_timeout_seconds(env: Mapping[str, str] | None = None) -> float:

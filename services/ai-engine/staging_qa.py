@@ -80,12 +80,23 @@ class ScoredOutcome(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     status: Literal["scored"] = "scored"
-    model: Literal["openai.gpt-oss-20b-1:0", "v9", "v9b", "v9+v9b"]
+    model: Literal["openai.gpt-oss-20b-1:0", "v9", "v9b", "v9+v9b", "v11", "v11b"]
     language: Literal["en", "id", "ms", "tr", "ur", "ar", "fr", "uncertain"] | None = None
     flagged: bool
     severity: Literal["info", "warning", "critical"]
     categories: dict[str, float]
     flagged_categories: list[str]
+
+
+def requires_hybrid_second_look(lang: str | None, config=None) -> bool:
+    """Return True when the active serving config pairs `lang` with GPT OSS hybrid second-look (e.g. `fr`)."""
+    if not lang:
+        return False
+    if config is None:
+        from own_model_service import get_registry
+
+        config = get_registry().get_config()
+    return lang in config.hybrid_second_look_langs
 
 
 class UnavailableOutcome(BaseModel):
