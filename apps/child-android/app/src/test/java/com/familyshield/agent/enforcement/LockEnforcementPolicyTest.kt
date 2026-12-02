@@ -502,6 +502,30 @@ class LockEnforcementPolicyTest {
         )
     }
 
+    @Test
+    fun `late accessibility binding catches up the post-PIN lock check after setup`() {
+        val serviceFile = java.io.File("src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+            .takeIf { it.isFile }
+            ?: java.io.File("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val src = serviceFile.readText()
+            .replace(Regex("/\\*.*?\\*/"), "")
+            .replace(Regex("(?m)//.*$"), "")
+        val connected = src.substringAfter("override fun onServiceConnected()")
+            .substringBefore("override fun onUnbind(")
+        val runningAt = connected.indexOf("isRunning = true")
+        val callsAt = connected.indexOf("calls.onConnected()")
+        val rulesAt = connected.indexOf("rules.addRulesChangedListener")
+        val catchUpAt = connected.indexOf("onUserPresentLockCheck()")
+
+        assertTrue("service must be marked running before the catch-up", runningAt >= 0 && runningAt < catchUpAt)
+        assertTrue("call/media setup must precede the catch-up", callsAt >= 0 && callsAt < catchUpAt)
+        assertTrue("rule listener setup must precede the catch-up", rulesAt >= 0 && rulesAt < catchUpAt)
+
+        val userPresentFn = src.substringAfter("private fun onUserPresentLockCheck()")
+            .substringBefore("private fun enforceLockState(")
+        assertTrue("the catch-up must retain the keyguard guard", userPresentFn.contains("isKeyguardLocked"))
+    }
+
     /**
      * osra-security#95/#97 L4: LockEmergencyDialPolicy chooses the OS emergency dialer when a
      * handler resolves and falls back to Intent.ACTION_DIAL otherwise, using only the public-SDK
@@ -545,10 +569,10 @@ class LockEnforcementPolicyTest {
         assertTrue(
             "LockActivity must wire onEmergencyCall and onCallParent into OverlayScreen",
             lockSrc.contains("onEmergencyCall = ::openEmergencyDialer") &&
-                lockSrc.contains("onCallParent = ::openDialer"),
+                lockSrc.contains("onCallParent = ::openCallParent"),
         )
         val openEmergencyFn = lockSrc.substringAfter("private fun openEmergencyDialer()")
-            .substringBefore("private fun openDialer()")
+            .substringBefore("private fun openCallParent()")
         assertTrue(
             "openEmergencyDialer must use LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION and fall back to openDialer()",
             openEmergencyFn.contains("LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION") &&

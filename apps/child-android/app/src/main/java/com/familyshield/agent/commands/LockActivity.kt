@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -54,6 +55,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.ui.callparent.CallParentChooser
+import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.enforcement.AndroidPackageFacts
 import com.familyshield.agent.enforcement.KeyguardPolicy
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
@@ -129,6 +134,7 @@ object LockEmergencyDialPolicy {
 class LockActivity : ComponentActivity() {
 
     private val allowedAppsState = mutableStateOf<List<AlwaysAllowedShortcut>>(emptyList())
+    private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -236,13 +242,30 @@ class LockActivity : ComponentActivity() {
                 setContent {
                     MaterialTheme {
                         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
-                            OverlayScreen(
-                                mode = decision.mode,
-                                alwaysAllowedApps = allowedAppsState.value,
-                                onOpenAllowedApp = ::openAllowedApp,
-                                onEmergencyCall = ::openEmergencyDialer,
-                                onCallParent = ::openDialer,
-                            )
+                            Box {
+                                OverlayScreen(
+                                    mode = decision.mode,
+                                    alwaysAllowedApps = allowedAppsState.value,
+                                    onOpenAllowedApp = ::openAllowedApp,
+                                    onEmergencyCall = ::openEmergencyDialer,
+                                    onCallParent = ::openCallParent,
+                                )
+                                // #1394 review (Claude, 7319905824): the parent button uses the same
+                                // policy and chooser as BlockActivity. One parent is dialled directly;
+                                // two or more open the chooser instead of guessing.
+                                if (callParentChoices.value.isNotEmpty()) {
+                                    CallParentChooser(
+                                        title = stringResource(R.string.c02_call_parent),
+                                        closeLabel = stringResource(R.string.c02_rules_close),
+                                        contacts = callParentChoices.value,
+                                        onDismiss = { callParentChoices.value = emptyList() },
+                                        onContactSelected = { contact ->
+                                            callParentChoices.value = emptyList()
+                                            openParentDialer(contact.phoneE164)
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -314,9 +337,35 @@ class LockActivity : ComponentActivity() {
         openDialer()
     }
 
+    /**
+     * #1394 review (Claude, 7319905824): only the "Call a parent" button moves onto the shared policy.
+     * One parent is dialled directly; several open [CallParentChooser], as BlockActivity does. The
+     * emergency control keeps [openEmergencyDialer] and is not routed through this at all.
+     */
+    private fun openCallParent() {
+        val rules = EntryPointAccessors.fromApplication(
+            applicationContext,
+            WorkerEntryPoint::class.java,
+        ).ruleRepository()
+        when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.Dial -> openParentDialer(decision.phoneE164)
+            is CallParentDecision.Choose -> callParentChoices.value = decision.contacts
+        }
+    }
+
     private fun openDialer() {
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** The parent number, when the policy picked one; the emergency path keeps [openDialer] untouched. */
+    private fun openParentDialer(phoneE164: String?) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                phoneE164?.let { data = Uri.parse(CallParentPolicy.dialUri(it)) }
+            })
         }
     }
 

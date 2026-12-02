@@ -95,7 +95,7 @@ class LocationServiceCadenceWiringTest {
         assertTrue("a non-2xx answer must still throw", poll.contains("if (!response.isSuccessful) throw HttpException(response)"))
         assertTrue(poll.contains("serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])"))
         assertTrue("a failed poll falls back to 60 s", poll.contains("serverPollMs = IdleCadence.DEFAULT_POLL_MS"))
-        assertTrue("the 428 still reaches ConsentState", poll.contains("consentState.onPollFailure(it)"))
+        assertTrue("the 428 still reaches ConsentState", poll.contains("consentState.onPollFailure(e)"))
     }
 
     /** Mutant: post live activity on every tick again and a screen-off phone sends one a minute (12 of 23 in phase A). */

@@ -113,6 +113,9 @@ const FORBIDDEN = {
   // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
+  // #1371 / #1391 (Claude 7319886788, Ahmed 7319059960): Approval 1 currently serves synthetic `fixture-`
+  // per-document hashes until the approved document hashes land from the legal-pack PR. Forbidden in production until then.
+  CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until the approved document hashes land from the legal-pack PR (#1391); forbidden in production',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
@@ -134,6 +137,7 @@ const OPTIONAL = {
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
+  DEVICE_UNINSTALL_PROBE_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 60 ? null : 'uninstall wake probe cadence: a whole number 2 to 60 minutes (#1305 Item 23)'),
   // Retention is a promise in the privacy policy. Longer than the promise is a finding; shorter is a choice.
   LOCATION_RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 30 ? null : 'location history is kept 30 days at most (ADR-0028 decision 5)'),
   RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 90 ? null : 'activity is kept 90 days at most (privacy policy)'),
@@ -506,6 +510,7 @@ function selftest() {
     ['SMS 2FA global daily cap out of range', (t) => setEnv(t, 'SMS_2FA_GLOBAL_DAILY_CAP', '0'), 'SMS_2FA_GLOBAL_DAILY_CAP: global daily SMS 2FA cap'],
     ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
     ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
+    ['Approval 1 switch forbidden in production (even when true)', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', 'true'), 'CONSENT_APPROVAL1_ENABLED: not allowed'],
   ];
 
   let failed = 0;

@@ -1687,6 +1687,8 @@ class PairingActivity : ComponentActivity() {
                         text = getString(R.string.status_remove_protection)
                         setOnClickListener {
                             requirePin(TamperGuardActivity.REASON_REMOVE) {
+                                com.familyshield.agent.security.UninstallAlertNotifier
+                                    .postProtectionRemovedImmediately(applicationContext)
                                 deviceAdmin.removeAdmin()
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
