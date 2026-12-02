@@ -463,6 +463,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noDevicesRegistered => 'No devices registered';
 
   @override
+  String get removeDevice => 'Remove device';
+
+  @override
+  String removeDeviceConfirmTitle(String device) {
+    return 'Remove $device?';
+  }
+
+  @override
+  String get removeDeviceConfirmBody =>
+      'This phone will stop being protected. To use it again, you must pair it again.';
+
+  @override
+  String removeDeviceSuccess(String device) {
+    return '$device was removed.';
+  }
+
+  @override
+  String get removeDeviceFailed =>
+      'Couldn\'t remove the device. Check your connection and try again.';
+
+  @override
   String lastSeenLabel(String time) {
     return 'Last seen: $time';
   }
