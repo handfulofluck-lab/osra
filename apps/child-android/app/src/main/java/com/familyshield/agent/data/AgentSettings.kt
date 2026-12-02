@@ -552,6 +552,28 @@ class AgentSettings @Inject constructor(
         store.edit { it[KEY_FUTURE_SMS_SEEN] = entries.joinToString("\u0000") }
     }
 
+    /** #1435: bounded ordered list of opaque SMS row keys already persisted to Insights (crash-retry dedupe). */
+    suspend fun smsInsightsCommittedIds(): List<String> =
+        read(KEY_SMS_INSIGHTS_COMMITTED)
+            ?.split('\u0000')
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+
+    suspend fun setSmsInsightsCommittedIds(entries: List<String>) {
+        store.edit { it[KEY_SMS_INSIGHTS_COMMITTED] = entries.joinToString("\u0000") }
+    }
+
+    /** #1435: bounded ordered list of opaque SMS row keys durably admitted to SocialScanQueue (restart-safe dedupe). */
+    suspend fun smsScanCommittedIds(): List<String> =
+        read(KEY_SMS_SCAN_COMMITTED)
+            ?.split('\u0000')
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+
+    suspend fun setSmsScanCommittedIds(entries: List<String>) {
+        store.edit { it[KEY_SMS_SCAN_COMMITTED] = entries.joinToString("\u0000") }
+    }
+
     /**
      * Issue #225: the last observation of whether the OSRA accessibility service was effectively
      * enabled, or null when it has never been observed. The tamper alert is raised only on a
@@ -677,6 +699,9 @@ class AgentSettings @Inject constructor(
         private val KEY_INSTALLED_APPS_REPORTED_AT = stringPreferencesKey("installed_apps_reported_at")
         // Issue #264 (F1): future-dated texts already imported (`\u0000`-separated `date|id|digest`).
         private val KEY_FUTURE_SMS_SEEN = stringPreferencesKey("comms_sms_future_seen")
+        // Issue #1435: durable crash-retry dedupe markers (`\u0000`-separated opaque row keys, never text/numbers).
+        private val KEY_SMS_INSIGHTS_COMMITTED = stringPreferencesKey("comms_sms_insights_committed")
+        private val KEY_SMS_SCAN_COMMITTED = stringPreferencesKey("comms_sms_scan_committed")
         // Issue #319: the FCM registration token this install received, and the one the server last took.
         private val KEY_PUSH_TOKEN = stringPreferencesKey("push_token")
         private val KEY_PUSH_TOKEN_UPLOADED = stringPreferencesKey("push_token_uploaded")

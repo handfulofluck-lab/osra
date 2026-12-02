@@ -534,8 +534,7 @@ class CommsLogger @Inject constructor(
             dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()))
             return@withLock
         }
-        val events = mutableListOf<CommsEventEntity>()
-        val scans = mutableListOf<CommsSmsScanPolicy.ScanCandidate>()
+        val harvestedRows = mutableListOf<CommsSmsHarvestCommitter.HarvestedSmsRow>()
         val seenScanIds = HashSet<String>()
         var newest: Long = from
         // Issue #264 (F1): identities of future-dated rows already imported, pruned to those the
@@ -585,16 +584,7 @@ class CommsLogger @Inject constructor(
                         if (CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
                             val rawBody = it.getString(2) ?: ""
                             val smsType = it.getInt(3)
-                            events.add(
-                                CommsEventEntity(
-                                    type = "sms",
-                                    number = address,
-                                    direction = smsDirection(smsType),
-                                    bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
-                                    timestamp = ts,
-                                ),
-                            )
-                            CommsSmsScanPolicy.decide(
+                            val candidate = CommsSmsScanPolicy.decide(
                                 captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
                                 consentPaused = consent.isPaused(),
                                 monitoringEnabled = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
@@ -603,9 +593,20 @@ class CommsLogger @Inject constructor(
                                 address = address,
                                 rawBody = rawBody,
                                 timestampMs = ts,
-                            )?.let { candidate ->
-                                if (seenScanIds.add(candidate.occurrenceId)) scans += candidate
-                            }
+                            )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
+                            harvestedRows.add(
+                                CommsSmsHarvestCommitter.HarvestedSmsRow(
+                                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address),
+                                    event = CommsEventEntity(
+                                        type = "sms",
+                                        number = address,
+                                        direction = smsDirection(smsType),
+                                        bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
+                                        timestamp = ts,
+                                    ),
+                                    scanCandidate = candidate,
+                                ),
+                            )
                         }
                         futureSeen = CommsFutureSmsPolicy.remember(futureSeen, entry)
                         futureSeenChanged = true
@@ -619,16 +620,7 @@ class CommsLogger @Inject constructor(
                     if (tracked) continue
                     val rawBody = it.getString(2) ?: ""
                     val smsType = it.getInt(3)
-                    events.add(
-                        CommsEventEntity(
-                            type = "sms",
-                            number = address,
-                            direction = smsDirection(smsType),
-                            bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
-                            timestamp = ts,
-                        ),
-                    )
-                    CommsSmsScanPolicy.decide(
+                    val candidate = CommsSmsScanPolicy.decide(
                         captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
                         consentPaused = consent.isPaused(),
                         monitoringEnabled = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
@@ -637,9 +629,20 @@ class CommsLogger @Inject constructor(
                         address = address,
                         rawBody = rawBody,
                         timestampMs = ts,
-                    )?.let { candidate ->
-                        if (seenScanIds.add(candidate.occurrenceId)) scans += candidate
-                    }
+                    )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
+                    harvestedRows.add(
+                        CommsSmsHarvestCommitter.HarvestedSmsRow(
+                            dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address),
+                            event = CommsEventEntity(
+                                type = "sms",
+                                number = address,
+                                direction = smsDirection(smsType),
+                                bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
+                                timestamp = ts,
+                            ),
+                            scanCandidate = candidate,
+                        ),
+                    )
                 }
             }
         } catch (e: SecurityException) {
@@ -650,21 +653,33 @@ class CommsLogger @Inject constructor(
             }
             return@withLock
         }
-        persist(events, CommsWatermarkPolicy.nextWatermark(newest, now), KEY_SMS_WATERMARK, now)
-        for (candidate in scans) {
-            scanQueue.enqueue(
-                app = candidate.app,
-                contact = candidate.contact,
-                text = candidate.text,
-                nowMs = now,
-                source = candidate.source,
-                occurrenceId = candidate.occurrenceId,
-            )
-        }
+        val outcome = CommsSmsHarvestCommitter.commit(
+            rows = harvestedRows,
+            watermarkToCommit = CommsWatermarkPolicy.nextWatermark(newest, now),
+            loadInsightsSeen = { settings.smsInsightsCommittedIds() },
+            saveInsightsSeen = { settings.setSmsInsightsCommittedIds(it) },
+            loadScanSeen = { settings.smsScanCommittedIds() },
+            saveScanSeen = { settings.setSmsScanCommittedIds(it) },
+            insertInsights = { db.commsEventDao().insert(it) },
+            onInsightsInserted = { maybeAlertUnknownContact(it.number, now) },
+            admitScanDurable = { candidate ->
+                scanQueue.enqueueDurable(
+                    app = candidate.app,
+                    contact = candidate.contact,
+                    text = candidate.text,
+                    nowMs = now,
+                    source = candidate.source,
+                    occurrenceId = candidate.occurrenceId,
+                )
+            },
+            commitWatermark = { watermark ->
+                db.agentStateDao().set(AgentStateEntity(KEY_SMS_WATERMARK, watermark))
+            },
+        )
         // Issue #264 (F1): recording the identities is what makes "import once" true rather than "import
-        // every five minutes". It is written after the rows are queued so a crash between the two loses
-        // one duplicate at worst, never a message.
-        if (futureSeenChanged) settings.setFutureSmsSeen(futureSeen)
+        // every five minutes". Written only after the harvest committed cleanly so a failed scan admission
+        // retries future rows too.
+        if (outcome.watermarkCommitted && futureSeenChanged) settings.setFutureSmsSeen(futureSeen)
     }
 
     private suspend fun persist(events: List<CommsEventEntity>, newest: Long, watermarkKey: String, now: Long) {

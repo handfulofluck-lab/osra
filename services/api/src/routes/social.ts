@@ -313,6 +313,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
   const { childId, deviceId, app: appName, contact, text, source, contactUncertain } = parsed.data;
+  const isSmsApp = appName.trim().toLowerCase() === "sms";
+  const isSmsSource = source === "sms";
+  if (isSmsApp !== isSmsSource) {
+    return { ok: false, reason: "invalid_sms_source", status: 400 };
+  }
 
   if (device) {
     if (device.childId !== childId) return { ok: false, reason: "cross_child_forbidden", status: 400 };
@@ -327,7 +332,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     where: { id: childId },
     include: {
       family: { select: { timezone: true, ...(allChildren && { region: true }) } },
-      ruleSet: (crossAppQa || contextEnabled) && { select: { socialMonitoring: true } },
+      ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
     },
   });
   if (!child) return { ok: false, reason: "child_not_found", status: 404 };
@@ -337,6 +342,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!consent.active) {
     const reason = consent.reason ?? "parental_consent_required";
     return { ok: false, reason, status: 428, body: { error: reason, childId } };
+  }
+  // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
+  // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
+  if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
+    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
 
   const childAge = typeof (child as { birthYear?: number }).birthYear === "number"

@@ -40,9 +40,11 @@ class CommsSmsScanWiringTest {
         assertTrue("harvestSms must gate SMS scans on BuildConfig.CAPTURE_CALL_SMS", harvest.contains("BuildConfig.CAPTURE_CALL_SMS"))
         assertTrue("harvestSms must gate SMS scans on consent.isPaused()", harvest.contains("consent.isPaused()"))
         assertTrue("harvestSms must gate SMS scans on rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY)", harvest.contains("rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY)"))
-        assertTrue("harvestSms must enqueue candidates with occurrenceId and source", harvest.contains("scanQueue.enqueue("))
+        assertTrue("harvestSms must commit via CommsSmsHarvestCommitter", harvest.contains("CommsSmsHarvestCommitter.commit("))
+        assertTrue("harvestSms must admit scans durably via scanQueue.enqueueDurable", harvest.contains("scanQueue.enqueueDurable("))
         assertTrue("harvestSms must pass candidate.occurrenceId for dedupe", harvest.contains("occurrenceId = candidate.occurrenceId"))
         assertTrue("harvestSms must pass candidate.source", harvest.contains("source = candidate.source"))
+        assertFalse("harvestSms must not use fire-and-forget scanQueue.enqueue", harvest.contains("scanQueue.enqueue("))
     }
 
     @Test

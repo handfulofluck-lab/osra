@@ -143,6 +143,128 @@ describe("SMS AI scan path (#1435)", () => {
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
   });
 
+  it("refuses SMS scans with 403 social_monitoring_disabled on both single and batch routes when sms switch is off or unset, with zero analyzer/usage/event/alert writes", async () => {
+    // Mutant (osra-security#113): only checking socialMonitoring inside stagingQaModel lets ordinary analyzer,
+    // localKeywordCheck, recordScanUsage, socialEvent.create, and alert.create run when sms=false or missing.
+    const analyze = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ flagged: true, severity: "critical", categories: { self_harm: 0.99 } }),
+    }));
+    vi.stubGlobal("fetch", analyze);
+    prismaMock.device.findUnique.mockResolvedValue({ id: DEVICE_ID, childId: CHILD.id, internalSecret: DEVICE_KEY });
+
+    const app = await buildApp(socialRoutes, "/v1/social");
+
+    for (const socialMonitoring of [{ sms: false }, {}, null]) {
+      prismaMock.child.findUnique.mockResolvedValue({
+        ...CHILD,
+        ruleSet: socialMonitoring === null ? null : { socialMonitoring },
+      });
+
+      // Single-item route (even with a text that matches localKeywordCheck!)
+      const singleRaw = JSON.stringify({
+        childId: CHILD.id,
+        deviceId: DEVICE_ID,
+        app: "sms",
+        contact: "+971501234567",
+        text: "seriously you should kill yourself",
+        source: "sms",
+      });
+      const singleRes = await app.inject({
+        method: "POST",
+        url: "/v1/social/scan",
+        headers: { "content-type": "application/json", ...signV2(DEVICE_KEY, singleRaw) },
+        payload: singleRaw,
+      });
+      expect(singleRes.statusCode).toBe(403);
+      expect(singleRes.json()).toMatchObject({ error: "social_monitoring_disabled" });
+
+      // Batch route returns permanent item-level rejection for already-queued rows
+      const batchRaw = JSON.stringify({
+        deviceId: DEVICE_ID,
+        items: [{
+          childId: CHILD.id,
+          deviceId: DEVICE_ID,
+          app: "sms",
+          contact: "+971501234567",
+          text: "seriously you should kill yourself",
+          source: "sms",
+        }],
+      });
+      const batchRes = await app.inject({
+        method: "POST",
+        url: "/v1/social/scan",
+        headers: { "content-type": "application/json", ...signV2(DEVICE_KEY, batchRaw) },
+        payload: batchRaw,
+      });
+      expect(batchRes.statusCode).toBe(200);
+      expect(batchRes.json().results).toEqual([{ ok: false, reason: "social_monitoring_disabled" }]);
+    }
+
+    expect(analyze).not.toHaveBeenCalled();
+    expect(prismaMock.aiScanUsage.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("enforces strict app/source binding for SMS on both single and batch routes before analyzer or retention", async () => {
+    // Mutant (osra-security#113): omitting the route-level app/source check lets app='sms' + source='screen'
+    // or app='whatsapp' + source='sms' enter the ordinary analyzer / local keyword path.
+    const analyze = vi.fn();
+    vi.stubGlobal("fetch", analyze);
+    prismaMock.device.findUnique.mockResolvedValue({ id: DEVICE_ID, childId: CHILD.id, internalSecret: DEVICE_KEY });
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: DEFAULT_RULESET.socialMonitoring } });
+
+    const app = await buildApp(socialRoutes, "/v1/social");
+
+    for (const mismatch of [
+      { app: "sms", source: "screen" },
+      { app: "sms", source: "notification" },
+      { app: "sms" },
+      { app: "whatsapp", source: "sms" },
+    ]) {
+      const singleRaw = JSON.stringify({
+        childId: CHILD.id,
+        deviceId: DEVICE_ID,
+        contact: "+971501234567",
+        text: "kill yourself",
+        ...mismatch,
+      });
+      const singleRes = await app.inject({
+        method: "POST",
+        url: "/v1/social/scan",
+        headers: { "content-type": "application/json", ...signV2(DEVICE_KEY, singleRaw) },
+        payload: singleRaw,
+      });
+      expect(singleRes.statusCode).toBe(400);
+      expect(singleRes.json()).toMatchObject({ error: "invalid_sms_source" });
+
+      const batchRaw = JSON.stringify({
+        deviceId: DEVICE_ID,
+        items: [{
+          childId: CHILD.id,
+          deviceId: DEVICE_ID,
+          contact: "+971501234567",
+          text: "kill yourself",
+          ...mismatch,
+        }],
+      });
+      const batchRes = await app.inject({
+        method: "POST",
+        url: "/v1/social/scan",
+        headers: { "content-type": "application/json", ...signV2(DEVICE_KEY, batchRaw) },
+        payload: batchRaw,
+      });
+      expect(batchRes.statusCode).toBe(200);
+      expect(batchRes.json().results).toEqual([{ ok: false, reason: "invalid_sms_source" }]);
+    }
+
+    expect(analyze).not.toHaveBeenCalled();
+    expect(prismaMock.aiScanUsage.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
   it("routes enabled SMS captures through stagingQaModel while failing closed on opt-out or mismatched source", () => {
     // Mutant: omitting "sms" from ANDROID_MONITORED_APPS or source='sms' from eligibleCaptureSource returns null.
     const now = Date.parse("2026-12-03T00:00:00Z");

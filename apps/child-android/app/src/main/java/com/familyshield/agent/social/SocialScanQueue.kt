@@ -144,27 +144,49 @@ class SocialScanQueue @Inject constructor(
     ) {
         if (text.isBlank()) return
         scope.launch {
-            mutex.withLock {
-                if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId)) return@withLock
-                if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
-                    return@withLock // NOTE: over rate — drop; the next user action re-captures.
-                }
-                pruneLocked(nowMs)
-                val inserted = runCatching {
-                    dao.insert(com.familyshield.agent.data.db.PendingScanEntity(app = app, contact = contact, text = text, source = source, createdAt = nowMs, contactUncertain = contactUncertain))
-                }
-                if (inserted.isSuccess) {
-                    dedupe.record(app, contact, text, nowMs, source, occurrenceId)
-                    if (contextEnabled && !occurrenceId.isNullOrBlank()) {
-                        synchronized(contextLock) {
-                            rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
-                        }
-                    }
-                }
-                if (flushJob == null) {
-                    flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
+            enqueueDurable(app, contact, text, nowMs, source, occurrenceId, contactUncertain)
+        }
+    }
+
+    /**
+     * #1435: suspending durable queue admission under [mutex]. Returns `true` only once the row is
+     * durably inserted into Room (or was already deduped in this session), and `false` if rate-limited
+     * or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
+     * hold their watermark and retry on the next harvest.
+     */
+    suspend fun enqueueDurable(
+        app: String,
+        contact: String?,
+        text: String,
+        nowMs: Long = System.currentTimeMillis(),
+        source: String = ScanQueuePolicy.SOURCE_SCREEN,
+        occurrenceId: String? = null,
+        contactUncertain: Boolean = false,
+    ): Boolean {
+        if (text.isBlank()) return true
+        return mutex.withLock {
+            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId)) return@withLock true
+            if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
+                return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
+            }
+            pruneLocked(nowMs)
+            val inserted = runCatching {
+                dao.insert(com.familyshield.agent.data.db.PendingScanEntity(app = app, contact = contact, text = text, source = source, createdAt = nowMs, contactUncertain = contactUncertain))
+            }
+            if (inserted.isFailure) {
+                if (inserted.exceptionOrNull() is CancellationException) throw inserted.exceptionOrNull()!!
+                return@withLock false
+            }
+            dedupe.record(app, contact, text, nowMs, source, occurrenceId)
+            if (contextEnabled && !occurrenceId.isNullOrBlank()) {
+                synchronized(contextLock) {
+                    rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
                 }
             }
+            if (flushJob == null) {
+                flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
+            }
+            true
         }
     }
 
