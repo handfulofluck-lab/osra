@@ -194,8 +194,12 @@ class _OverviewTab extends ConsumerWidget {
         // The pull gesture needs something scrollable even when the content fits: `AlwaysScrollable` keeps it
         // working on a short page and at a large text scale alike.
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.lg),
+        // #1427: add the bottom system inset so the trailing Remove child button clears Android's 3-button nav bar.
+        padding: EdgeInsetsDirectional.fromSTEB(
+            AppSpace.lg,
+            AppSpace.sm,
+            AppSpace.lg,
+            AppSpace.lg + MediaQuery.paddingOf(context).bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -976,8 +980,11 @@ class _AppsTab extends ConsumerWidget {
       ),
       data: (ruleSet) {
         return ListView(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-              AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.lg),
+          padding: EdgeInsetsDirectional.fromSTEB(
+              AppSpace.lg,
+              AppSpace.sm,
+              AppSpace.lg,
+              AppSpace.lg + MediaQuery.paddingOf(context).bottom),
           children: [
             // F1 (UI/UX Bureau 7043461404, Arabic Bureau 7043544512): a mixed family always sees both headings, in
             // both states. Without the iPhone heading above the empty card, the card reads as being about all the
@@ -1190,7 +1197,11 @@ class _LocationTab extends ConsumerWidget {
         onRetry: () => ref.invalidate(locationProvider(childId)),
       ),
       data: (p) => ListView(
-        padding: const EdgeInsets.all(AppSpace.lg),
+        padding: EdgeInsetsDirectional.fromSTEB(
+            AppSpace.lg,
+            AppSpace.lg,
+            AppSpace.lg,
+            AppSpace.lg + MediaQuery.paddingOf(context).bottom),
         children: [
           if (locate != null) ...[
             Align(alignment: AlignmentDirectional.centerStart, child: locate),

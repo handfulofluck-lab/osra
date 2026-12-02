@@ -129,7 +129,13 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         error: family.hasError ? friendlyErrorText(l10n, family.error!, () => l10n.familyLoadFailed) : null,
         onRetry: () => ref.invalidate(familyProvider),
         child: ListView(
-        padding: const EdgeInsets.all(AppSpace.lg),
+        // #1427: keep destructive delete/cancel buttons above Android's 3-button nav bar.
+        padding: EdgeInsetsDirectional.fromSTEB(
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.lg + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Card(
             color: context.tokens.surfaceVariant,
