@@ -77,6 +77,12 @@ resource "aws_ecs_task_definition" "api" {
         # #1371 / #1305: Approval 1 ships ON for Wednesday's staging test; production stays off until
         # final per-document page hashes and release gates clear (Claude 7315706505).
         var.environment == "staging" ? [{ name = "CONSENT_APPROVAL1_ENABLED", value = "true" }] : [],
+        # #1479 / ADR-0053: 3-before / 3-after context for flagged messages, staging test families only.
+        # Karim cleared it for staging (#1325); check-production-taskdef.mjs forbids it in production.
+        var.environment == "staging" ? [{ name = "SOCIAL_MESSAGE_CONTEXT_ENABLED", value = "true" }] : [],
+        # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
+        # only when the parent consents. Production stays parked until counsel clears it (ADR-0043).
+        var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
         local.staging_qa_armed || local.staging_sms_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
         ] : [],
