@@ -107,6 +107,51 @@ _ENGLISH_WORD_RE = re.compile(
     r"want|need|will|would|could|should|for|but|all|can|out|one|two|see|get|now|come|here|there|good|bad)\b",
     re.IGNORECASE,
 )
+# #1437: short English abuse ("fuck off", "stfu bitch", "go die") carries none of the function
+# words above, so it fell through to "language not determined" and was never scored. These tokens
+# only choose the calibrated `en` route; they never raise an alert by themselves.
+_ENGLISH_ABUSE_RE = re.compile(
+    r"\b(?:f+u+c*k+\w*|fck\w*|fk|stfu|gtfo|kys|wtf|bitch\w*|whore\w*|cunt\w*|"
+    r"ass|asshole\w*|dumbass\w*|moron\w*|ugly|dead|freak\w*|worthless|pathetic|shut|piss|ya'?ll)\b"
+    # "die" alone is the German/Dutch article ("die Katze"), so it only counts after an English cue.
+    r"|\b(?:go|just|pls|plz|please|u|you|should|gonna)\s+die\b",
+    re.IGNORECASE,
+)
+# Left out on purpose (Codex, osra-security#72): words that are also ordinary words elsewhere,
+# e.g. "dick" (German "thick"), "slut" (Swedish "end"), "retard" (French "delay"), "fat" (Swedish
+# "dish"), "idiot" (German, French, Swedish), "u"/"ur" (Croatian, Swedish). English abuse that
+# uses them still routes through a function word ("you fat slut").
+# #1437: Arabizi (Arabic written in Latin letters, with digits for Arabic sounds: 3=ع, 7=ح, 5=خ,
+# 2=ء, 6=ط, 9=ص) had no route, so every Arabizi message was dropped as undetermined.
+# Digit words: a leading Arabizi digit plus 2+ letters ("3ashan", not the ordinals "2nd"/"3rd"), or
+# a digit between letters in a word of 4+ characters ("athb7ak", "m3ak"; "ps5", "s23",
+# "h2o", "co2", "b2b", "fifa23" never match). A trailing digit after 4+ letters ("bashe3") only
+# supports, because "level5" or "player2" look the same. 8 and 4 are left out ("gr8", "b4").
+_ARABIZI_DIGIT_WORD_RE = re.compile(
+    r"\b(?!(?:2nd|3rd)\b)[235679][a-z]{2,}\b|\b(?=[a-z0-9]{4,}\b)[a-z]+[235679][a-z]+\b",
+    re.IGNORECASE,
+)
+# Strong words are Arabizi only. Supporting particles also occur in French, Indonesian, Malay and
+# Spanish ("il va la", "ya la nanti", "Ana la vio"), so they never route on their own (Neon, #1484
+# 7378602234; Codex, osra-security#72).
+_ARABIZI_STRONG_WORD_RE = re.compile(
+    r"\b(?:enta|inta|enti|inti|wallah|wallahi|walla|yalla|habibi|habibti|shu|sho|eish|"
+    r"mesh|mish|msh|kalb|ibn|ghabi|tafeh|tafih|7mar|7mara|hmar|7ayawan|mo5|mukh|bokra|bukra|"
+    r"madrasa|ra7|raa7|moot|mout|betak|beitak|rasak|nafsak|marra|lak|leh|lesh|leish|kaman|kman|"
+    r"la2|sa7)\b",
+    re.IGNORECASE,
+)
+_ARABIZI_SUPPORTING_WORD_RE = re.compile(
+    r"\b(?:ya|yaa|el|il|w|bas|mara|ma|shi|la|ana)\b|\b[a-z]{4,}[235679]\b", re.IGNORECASE
+)
+_LATIN_LETTERS_RE = re.compile(r"[A-Za-z]")
+
+
+def _looks_like_arabizi(text: str) -> bool:
+    strong = {m.lower() for m in _ARABIZI_DIGIT_WORD_RE.findall(text)}
+    strong |= {m.lower() for m in _ARABIZI_STRONG_WORD_RE.findall(text)}
+    supporting = {m.lower() for m in _ARABIZI_SUPPORTING_WORD_RE.findall(text)}
+    return len(strong) >= 1 and len(strong | supporting) >= 2
 UNCALIBRATED_LANGUAGE_REASON = "uncalibrated: language not determined"
 
 logger = logging.getLogger(__name__)
@@ -311,7 +356,8 @@ def detect_language(text: str) -> str | None:
     """Deterministic lightweight router when caller omits `lang`.
 
     Routes Arabic (`ar`) and French (`fr`) to `v9b`; Urdu Nastaliq (`ur`), Turkish (`tr`),
-    Indonesian (`id`), Malay (`ms`), and English (`en`) to `v9`.
+    Indonesian (`id`), Malay (`ms`), and English (`en`) to `v9`. Arabizi (Arabic in Latin letters,
+    #1437) routes to `ar`, and short English abuse with no function words routes to `en`.
     Returns `None` when the language cannot be determined reliably (ambiguous short Latin
     text or un-disambiguated shared Indonesian/Malay words), so the caller can return an
     explicit `"uncalibrated: language not determined"` outcome instead of borrowing
@@ -334,6 +380,10 @@ def detect_language(text: str) -> str | None:
     if id_hits > 0 and ms_hits > 0:
         return None
     if _ENGLISH_WORD_RE.search(text):
+        return "en"
+    if _LATIN_LETTERS_RE.search(text) and _looks_like_arabizi(text):
+        return "ar"
+    if _ENGLISH_ABUSE_RE.search(text):
         return "en"
     return None
 

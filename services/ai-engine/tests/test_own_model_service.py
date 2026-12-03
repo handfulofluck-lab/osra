@@ -730,3 +730,58 @@ def test_serving_config_rejects_unpinned_custom_config_and_invalid_tags_or_hybri
         p.write_bytes(b)
         with pytest.raises(svc.AdapterUnavailable, match="hybrid_second_look_langs"):
             svc.load_serving_config(p, expected_sha256=hashlib.sha256(b).hexdigest())
+
+
+SHORT_ENGLISH_ABUSE = ("fuck off", "stfu bitch", "go die", "kys", "bitch")
+ARABIZI_ABUSE = ("ya kalb ya 7aqeer", "enta 7mar w ghabi", "wallah la adrobak", "ra7 athb7ak", "ibn el kalb", "ana ra7 athb7ak")
+STILL_UNDETERMINED = (
+    "ok haha 123", "saya yang ini", "math homework", "la la land", "gr8 b4", "lol",
+    # Neon #1484 7378602234: shared French/Indonesian/Malay particles and gaming/chemistry tokens.
+    "il va la", "il aime la glace", "la fille a ma carte", "ma mere est la", "ya la nanti", "saya ya ma",
+    "ps5 s23", "fifa23 ps5", "h2o co2", "2nd 3rd", "b2b b2c", "bawa ps5 dan s23", "level5 player2",
+    # Codex osra-security#72: Spanish name + particle, German/Dutch article "die".
+    "Ana la llama", "Ana la vio", "die Katze", "die kat",
+    "dick und doof", "der dicke hund", "en retard", "retard avion", "filmen är slut", "slutstation",
+    "fat med frukt", "slutt", "du bist ein idiot", "ur huset",
+)
+
+
+def test_1437_short_abuse_and_arabizi_get_a_calibrated_route():
+    # #1437: these carried no function words, so detect_language returned None and the own-model
+    # route answered "uncertain" with no alert. They must now reach a calibrated language.
+    for text in SHORT_ENGLISH_ABUSE:
+        assert svc.detect_language(text) == "en", text
+    for text in ARABIZI_ABUSE:
+        assert svc.detect_language(text) == "ar", text
+    # osra-security#72 still holds: text with no language signal stays undetermined.
+    for text in STILL_UNDETERMINED:
+        assert svc.detect_language(text) is None, text
+
+
+def test_1437_short_abuse_is_scored_and_alerts_through_request(armed_env, monkeypatch):
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    calls: list[tuple[str, str]] = []
+
+    def score_v9(text: str):
+        calls.append(("v9", text))
+        return _zero_probs(cyberbullying=0.99)
+
+    def score_v9b(text: str):
+        calls.append(("v9b", text))
+        return _zero_probs(cyberbullying=0.99)
+
+    monkeypatch.setattr(svc, "_registry", _make_stub_registry(v9_scorer=score_v9, v9b_scorer=score_v9b))
+    client = TestClient(svc.own_model_app)
+
+    body = client.post(PATH, json=_payload("stfu bitch")).json()
+    assert body["status"] == "scored"
+    assert body["lang"] == "en"
+    assert body["flagged"] is True
+    assert body["flagged_categories"] == ["cyberbullying"]
+
+    body = client.post(PATH, json=_payload("ya kalb ya 7aqeer")).json()
+    assert body["status"] == "scored"
+    assert body["lang"] == "ar"
+    assert body["model"] == "osra-own-v9b"
+    assert body["flagged"] is True
+    assert calls == [("v9", "stfu bitch"), ("v9b", "ya kalb ya 7aqeer")]
