@@ -1,0 +1,4 @@
+### Android child — scan each captured chat line separately (#1426)
+- Notification `bigText`/`text` fallback and selected open-chat blocks now queue one non-empty line at a time in on-screen order. WhatsApp directions, occurrence dedupe and staged context stay attached to each line, and the event cap keeps the newest 20 lines after splitting.
+- Non-WhatsApp capture keeps its bounded longest/newest candidate selection and editable/focused draft exclusion. #1464's repeat/history, scroll-back, trailing and queue behavior is preserved.
+- Six regressions failed before the change across the corrected 123-test focused runs, then passed 123/123. The app table uses the registry at merge time (13 keys, or 14 if Facebook Lite lands first). No server-AI score or physical-device result is claimed; combined-build pre-flight owns that evidence.

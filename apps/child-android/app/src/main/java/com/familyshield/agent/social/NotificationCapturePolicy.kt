@@ -43,7 +43,17 @@ object NotificationCapturePolicy {
     )
 
     /** One thing worth scanning: the app key the backend knows, the sender, and the newest line. */
-    data class Capture(val appKey: String, val contact: String?, val text: String, val key: String, val postedAtMs: Long)
+    data class Capture(
+        val appKey: String,
+        val contact: String?,
+        val text: String,
+        val key: String,
+        val postedAtMs: Long,
+        val occurrenceId: String = "",
+    )
+
+    fun occurrenceIdOf(capture: Capture): String =
+        capture.occurrenceId.ifBlank { "${capture.key}:${capture.postedAtMs}" }
 
     /** One `EXTRA_MESSAGES` entry as the adapter hands it over: the line, and its own time when it has one. */
     data class Entry(val text: CharSequence?, val atMs: Long?)
@@ -153,7 +163,7 @@ object NotificationCapturePolicy {
         private val clock: () -> Long = System::currentTimeMillis,
     ) {
 
-        private data class Seen(val lastAtMs: Long, val touchedAtMs: Long, val texts: ArrayDeque<String>)
+        private data class Seen(val lastAtMs: Long, val touchedAtMs: Long, val occurrences: ArrayDeque<String>)
 
         /** Insertion order is touch order: the least recently touched key is the first one. */
         private val seen = LinkedHashMap<String, Seen>()
@@ -177,37 +187,49 @@ object NotificationCapturePolicy {
             if (lines.isEmpty()) return emptyList()
 
             val state = seen[snapshot.key]
+            val indexedLines = lines.withIndex()
             val fresh = when {
                 lines.any { it.atMs != null } -> {
                     val lastAt = state?.lastAtMs ?: 0L
-                    lines.filter { it.atMs != null && it.atMs > lastAt }
+                    indexedLines.filter { line ->
+                        val atMs = line.value.atMs
+                        atMs != null && atMs > lastAt
+                    }
                 }
-                // No timestamps on this platform path: compare text against what this notification already
-                // produced. Bounded, so a chatty thread cannot grow the map without limit.
-                else -> lines.filter { line -> state?.texts?.contains(line.text) != true }
+                // No timestamps on this platform path: compare occurrence ids, so repeated text at a new
+                // position is not mistaken for a redraw. Bounded, so a chatty thread cannot grow the map.
+                else -> indexedLines.filter { line -> state?.occurrences?.contains(occurrenceId(snapshot, line.index)) != true }
             }
             if (fresh.isEmpty()) return emptyList()
 
             val lastAt = lines.mapNotNull { it.atMs }.maxOrNull() ?: state?.lastAtMs ?: 0L
-            val texts = state?.texts ?: ArrayDeque()
+            val occurrences = state?.occurrences ?: ArrayDeque()
             fresh.forEach { line ->
-                if (texts.size >= maxLinesPerKey) texts.removeFirst()
-                texts.addLast(line.text)
+                if (occurrences.size >= maxLinesPerKey) occurrences.removeFirst()
+                occurrences.addLast(occurrenceId(snapshot, line.index))
             }
-            remember(snapshot.key, Seen(lastAtMs = lastAt, touchedAtMs = clock(), texts = texts))
+            remember(snapshot.key, Seen(lastAtMs = lastAt, touchedAtMs = clock(), occurrences = occurrences))
 
-            return fresh.map {
+            return fresh.map { indexed ->
                 Capture(
                     appKey = appKey,
                     contact = ScanQueuePolicy.contactOf(snapshot.title),
-                    text = it.text,
+                    text = indexed.value.text,
                     key = snapshot.key,
-                    postedAtMs = it.atMs ?: snapshot.postedAtMs,
+                    postedAtMs = indexed.value.atMs ?: snapshot.postedAtMs,
+                    occurrenceId = occurrenceId(snapshot, indexed.index),
                 )
             }
         }
 
         private data class Line(val text: String, val atMs: Long?)
+
+        private fun occurrenceId(snapshot: Snapshot, index: Int): String {
+            val line = linesOf(snapshot)[index]
+            val atMs = line.atMs
+            if (atMs != null) return "${snapshot.key}:$atMs:$index"
+            return "${snapshot.key}:fallback:$index:${ConversationCapturePolicy.occurrenceSignature(line.text)}"
+        }
 
         /** Drops entries older than [ttlMs]; called on every access so an idle key cannot outlive its use. */
         private fun prune() {
@@ -227,18 +249,24 @@ object NotificationCapturePolicy {
 
         /**
          * The message entries, with their timestamps when the notification carries them, falling back to the
-         * single `bigText`/`text` pair for apps that do not use MessagingStyle. [ScanQueuePolicy.cleanText]
+         * `bigText`/`text` lines for apps that do not use MessagingStyle. [ScanQueuePolicy.cleanText]
          * drops placeholders line by line, which is the difference from the old behaviour: a burst whose newest
          * line was "3 new messages" used to hide the real messages behind it.
          */
         private fun linesOf(snapshot: Snapshot): List<Line> {
-            val fromMessages = snapshot.messages.mapIndexedNotNull { index, raw ->
-                val text = ScanQueuePolicy.cleanText(raw) ?: return@mapIndexedNotNull null
-                Line(text, snapshot.messageTimesMs.getOrNull(index))
+            val fromMessages = snapshot.messages.flatMapIndexed { index, raw ->
+                ScanQueuePolicy.textLines(raw).mapNotNull(ScanQueuePolicy::cleanText).map { text ->
+                    Line(text, snapshot.messageTimesMs.getOrNull(index))
+                }
             }
             if (fromMessages.isNotEmpty()) return fromMessages
-            val fallback = ScanQueuePolicy.cleanText(snapshot.bigText) ?: ScanQueuePolicy.cleanText(snapshot.text)
-            return if (fallback != null) listOf(Line(fallback, null)) else emptyList()
+            val bigTextLines = ScanQueuePolicy.textLines(snapshot.bigText).mapNotNull(ScanQueuePolicy::cleanText)
+            val fallback = if (bigTextLines.isNotEmpty()) {
+                bigTextLines
+            } else {
+                ScanQueuePolicy.textLines(snapshot.text).mapNotNull(ScanQueuePolicy::cleanText)
+            }
+            return fallback.map { Line(it, null) }
         }
     }
 }
