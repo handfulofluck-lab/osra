@@ -525,4 +525,8 @@
     <string name="location_off_block_title">Turn Location back on</string>
     <string name="location_off_block_body">Your parent needs location on to keep you safe. Turn it on to keep using your phone.</string>
     <string name="location_off_open_settings">Open location settings</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
+    <string name="call_parent_no_number_title">No parent phone number yet</string>
+    <string name="call_parent_no_number_body">Ask a parent to add their phone number in the OSRA parent app so you can call them from here. Emergency calls always work.</string>
 </resources>

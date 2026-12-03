@@ -5195,4 +5195,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.';
   }
+
+  @override
+  String get homeAddPhoneTitle => 'أضف رقم هاتفك';
+
+  @override
+  String get homeAddPhoneBody =>
+      'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 }

@@ -7905,6 +7905,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{command} couldn\'t run because Location is turned off on {device}. Turn Location on in the phone\'s settings and try again.'**
   String commandRefusedLocationServicesDisabled(String command, String device);
+
+  /// No description provided for @homeAddPhoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your phone number'**
+  String get homeAddPhoneTitle;
+
+  /// No description provided for @homeAddPhoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
+  String get homeAddPhoneBody;
 }
 
 class _AppLocalizationsDelegate

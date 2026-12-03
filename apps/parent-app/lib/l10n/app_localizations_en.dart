@@ -4901,4 +4901,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
   }
+
+  @override
+  String get homeAddPhoneTitle => 'Add your phone number';
+
+  @override
+  String get homeAddPhoneBody =>
+      'Add a verified phone number so your child can reach you when they tap Call a parent.';
 }

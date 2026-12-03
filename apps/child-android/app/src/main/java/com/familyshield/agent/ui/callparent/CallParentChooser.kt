@@ -66,3 +66,36 @@ fun CallParentChooser(
         },
     )
 }
+
+/**
+ * #1440: shown when the child taps "Call a parent" before any parent has added a verified phone
+ * number, replacing the previous empty dialer launch.
+ */
+@Composable
+fun CallParentNoNumberDialog(
+    title: String,
+    body: String,
+    closeLabel: String,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+            )
+        },
+        text = {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = closeLabel)
+            }
+        },
+    )
+}

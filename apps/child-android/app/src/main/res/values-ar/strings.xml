@@ -546,4 +546,8 @@
     <string name="location_off_block_title">أعِد تشغيل الموقع</string>
     <string name="location_off_block_body">يحتاج أهلك إلى تشغيل الموقع ليطمئنوا عليك. شغّله لتتابع استخدام هاتفك.</string>
     <string name="location_off_open_settings">فتح إعدادات الموقع</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet (pending Arabic Bureau review). -->
+    <string name="call_parent_no_number_title">لا يوجد رقم هاتف لأهلك بعد</string>
+    <string name="call_parent_no_number_body">اطلب من أهلك إضافة رقم هاتف في تطبيق OSRA للوالدين لتتمكّن من الاتصال بهم من هنا. مكالمات الطوارئ تعمل دائماً.</string>
 </resources>
