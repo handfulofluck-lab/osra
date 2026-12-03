@@ -275,6 +275,32 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(entries(rows[0]).map((e) => e.at)).toEqual([5, 3, 0].map((m) => at(m).toISOString()));
   });
 
+  it("#1432 an access request pushes after the blocked-attempt budget is spent, once", async () => {
+    // Fail-first: before the fix, the request spent or was refused by the #1222 budget, so the parent who
+    // had already seen "tried to open TikTok" was never told the child was asking. Mutants: push through
+    // takeSocialPushBudget, or drop the per-request slot so a lost-response retry pushes twice.
+    for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m);
+    expect(pushes).toHaveLength(3); // the budget is spent: the 4th attempt is silent
+
+    const requestId = "9f4c2f0e-6d3a-4b7e-9a51-2c8e7d1f4b60";
+    const request = {
+      title: "Access requested",
+      body: "Child requested access to com.zhiliaoapp.musically",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId },
+    };
+    await attempt("app_blocked", 4, request);
+    expect(pushes).toHaveLength(4);
+    const requestRow = rows.find((r) => r.title === "Access requested")!;
+    expect(pushes[3].id).toBe(requestRow.id);
+    expect(requestRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+    expect(requestRow.metadata.requestId).toBe(requestId);
+
+    // The same request delivered again must not push again or schedule a summary.
+    await attempt("app_blocked", 5, request);
+    expect(pushes).toHaveLength(4);
+    expect(requestRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+  });
+
   it("#1299 keeps an ordinary attempt out of a resolved UUID request and leaves that request resolved", async () => {
     // Mutant: select only by child/subject/day, or set acknowledged=false on the resolved request.
     const requestId = "4b59672f-c84f-4a4f-b84e-c9ad264e9521";

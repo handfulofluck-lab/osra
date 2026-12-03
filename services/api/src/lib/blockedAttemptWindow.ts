@@ -215,6 +215,20 @@ async function releaseClaim(redis: ReturnType<typeof getRedis>, claim: Claim): P
   if (claim && claim !== "lost") await redis.del(claim.key).catch(() => undefined);
 }
 
+/** #1432: one push per access request, outside the social push budget. Redis down pushes rather than drops. */
+const ACCESS_REQUEST_PUSH_PREFIX = "push:access-request:";
+async function takeAccessRequestPushSlot(
+  redis: ReturnType<typeof getRedis>,
+  childId: string,
+  requestId: string,
+): Promise<boolean> {
+  try {
+    return (await redis.set(`${ACCESS_REQUEST_PUSH_PREFIX}${childId}:${requestId}`, "1", "EX", 24 * 60 * 60, "NX")) === "OK";
+  } catch {
+    return true;
+  }
+}
+
 async function rememberSeen(redis: ReturnType<typeof getRedis>, input: RecordBlockedAttemptInput): Promise<void> {
   if (!input.deviceId || !input.producerKey || !input.producerAttemptCount) return;
   await redis
@@ -287,7 +301,13 @@ interface AttemptContext {
 async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptContext): Promise<RecordBlockedAttemptResult> {
   const { env, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, redis } = ctx;
   const entry = attemptEntry(kind, subject, input.metadata, nowIso);
-  const pushNow = await takeSocialPushBudget(redis, input.childId, blockedBudgetName(kind), env);
+  // #1432: a child's access request is a question, not an attempt. It pushes outside the #1222
+  // blocked-attempt budget, once per requestId, so the four attempts that usually precede it cannot
+  // spend the notification it needs. Plain attempts keep the budget.
+  const accessRequest = requestId !== null;
+  const pushNow = accessRequest
+    ? await takeAccessRequestPushSlot(redis, input.childId, requestId)
+    : await takeSocialPushBudget(redis, input.childId, blockedBudgetName(kind), env);
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const open = await openRow(input.childId, input.category, prefix, requestId);
@@ -299,7 +319,9 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
         : {}) as Record<string, unknown>;
       const prevCount = open.attemptCount ?? 1;
       const nextCount = prevCount + 1;
-      const summaryDueAt = pushNow
+      // #1432: a request row is never rolled into the 10-minute summary — the parent either got the
+      // question when it was asked, or the child is still waiting; a second update only folds into the row.
+      const summaryDueAt = pushNow || accessRequest
         ? undefined
         : group.summaryPending && group.summaryDueAt
           ? group.summaryDueAt
@@ -313,7 +335,7 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
         attempts: withAttempt(group.attempts, entry),
         pushedCount: pushNow ? nextCount : group.pushedCount,
         ...(pushNow ? { lastPushAt: nowIso } : {}),
-        summaryPending: !pushNow,
+        summaryPending: pushNow ? false : accessRequest ? group.summaryPending : true,
         ...(summaryDueAt ? { summaryDueAt } : {}),
       };
       if (pushNow) delete nextGroup.summaryDueAt;
