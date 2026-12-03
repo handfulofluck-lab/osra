@@ -411,11 +411,11 @@ resource "aws_appautoscaling_policy" "requests" {
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
       predefined_metric_type = "ALBRequestCountPerTarget"
-      # Requests per target per minute. 1000 is a staging-sized trigger; production should tune
-      # this from measured per-family traffic (ADR-0028's requests-per-child model).
+      # Requests per target per minute (ADR-0056): a task handled about 70 req/s healthy in the 1 Dec 2026
+      # load test; production targets 2,400 (40 req/s, ~60% of that), staging keeps the cautious 1,000.
       resource_label = "${aws_lb.main.arn_suffix}/${aws_lb_target_group.api.arn_suffix}"
     }
-    target_value       = 1000
+    target_value       = var.api_requests_per_target
     scale_in_cooldown  = 300
     scale_out_cooldown = 60
   }

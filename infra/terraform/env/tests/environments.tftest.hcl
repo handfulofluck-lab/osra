@@ -195,6 +195,10 @@ run "staging_defaults_are_unchanged" {
     error_message = "staging must not create WAF, alarm topic or the production alarms"
   }
   assert {
+    condition     = aws_appautoscaling_policy.requests[0].target_tracking_scaling_policy_configuration[0].target_value == 1000
+    error_message = "staging keeps the cautious 1,000 requests per task per minute by default (ADR-0056)"
+  }
+  assert {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 1 && aws_cloudwatch_metric_alarm.redis_memory[0].alarm_name == "osra-staging-redis-memory-70"
     error_message = "staging's Redis memory alarm must keep its name"
   }
