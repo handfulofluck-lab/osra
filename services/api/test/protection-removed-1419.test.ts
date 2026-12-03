@@ -206,15 +206,16 @@ describe("#1419 protection removed — telemetry keeps it off the online list", 
     });
 
     expect(res.statusCode).toBe(202);
-    expect(prismaMock.device.update).toHaveBeenCalledWith(
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "dev-1" },
+        where: { id: "dev-1", protectionRemovedAt: { not: null } },
         data: expect.objectContaining({ status: "offline" }),
       }),
     );
-    // The record is not cleared while the admin stays gone.
+    // The record is not cleared while the admin stays gone, and metadata write leaves status untouched.
     const updateData = prismaMock.device.update.mock.calls.at(-1)?.[0]?.data as Record<string, unknown>;
     expect(updateData).not.toHaveProperty("protectionRemovedAt", null);
+    expect(updateData.status).toBeUndefined();
     await app.close();
   });
 

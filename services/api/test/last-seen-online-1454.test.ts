@@ -391,4 +391,43 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
       data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
     });
   });
+
+  it("POST /:id/telemetry with stale protectionRemovedAt guards status offline on protectionRemovedAt: { not: null } so a newer recovery stays online (osra-security#115)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    const staleRemoval = new Date("2026-12-02T09:00:00.000Z");
+    // Request read the stale removal marker before a concurrent Device Admin re-grant cleared it.
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      status: "offline",
+      protectionRemovedAt: staleRemoval,
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cons-1",
+      childId: "child-1",
+      jurisdiction: "AE",
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    prismaMock.device.update.mockResolvedValue({ id: "dev-1" });
+    // Concurrent recovery already cleared protectionRemovedAt to null in DB -> conditional offline write matches 0 rows.
+    prismaMock.device.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/telemetry",
+      headers: deviceHeader(app),
+      payload: { batteryPct: 62 },
+    });
+    await app.close();
+
+    expect(res.statusCode).toBe(202);
+    expect(prismaMock.device.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.device.update.mock.calls[0][0].data.status).toBeUndefined();
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: { not: null } },
+      data: { status: "offline" },
+    });
+  });
 });

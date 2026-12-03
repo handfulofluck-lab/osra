@@ -1181,16 +1181,15 @@ export async function deviceRoutes(app: FastifyInstance) {
     const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
     const priorRemovedAt = (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
     const protectionOff = protectionOffAt(priorRemovedAt, adminGranted);
-    // osra-security#115: never write `status: "online"` or clear `protectionRemovedAt` from an
-    // earlier request snapshot. Metadata writes update timestamps/capabilities (and may safely write
-    // `status: "offline"` while protection is known off); every `status: "online"` transition runs
-    // in a conditional `updateMany` in the same transaction so a newer PIN removal committed after
-    // the read always wins.
+    // osra-security#115: never write `status` or clear `protectionRemovedAt` from an earlier request
+    // snapshot. First write updates metadata only (`lastSeen`, battery, grants, capabilities, boot);
+    // second awaited write transitions `status` atomically via a conditional `updateMany` guarded on
+    // `protectionRemovedAt` at write time in BOTH directions so neither a newer PIN removal nor a
+    // newer Device Admin recovery is ever overwritten by a stale snapshot.
     await prisma.device.update({
       where: { id },
       data: {
         lastSeen: now,
-        ...(protectionOff ? { status: "offline" } : {}),
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
@@ -1219,7 +1218,14 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
       },
     });
-    if (!protectionOff) {
+    if (protectionOff) {
+      // osra-security#115: write `status: "offline"` ONLY if `protectionRemovedAt` is still non-null
+      // at write time — a stale telemetry request must never overwrite a newer Device Admin recovery.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: { not: null } },
+        data: { status: "offline" },
+      });
+    } else {
       // #1419 + osra-security#115: Device Admin granted again ends an already-known suppression ONLY
       // when `protectionRemovedAt` still equals `priorRemovedAt` at write time; without adminGranted,
       // `status: "online"` requires `protectionRemovedAt: null` at write time.
