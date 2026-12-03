@@ -7,6 +7,7 @@ import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_freshness.dart';
@@ -130,6 +131,11 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
       ref.invalidate(rulesProvider(widget.childId));
       // Issue #475: the family snapshot carries the rules version the "applied on the phone" line compares.
       ref.invalidate(familyProvider);
+      // Issue #1439: unblocking an app clears its auto-blocked websites server-side; refresh cached
+      // report/web-filter providers so blocked-site lists drop the unblocked app's domains immediately.
+      ref.invalidate(reportSummaryProvider);
+      ref.invalidate(childInsightsProvider);
+      ref.invalidate(webHistoryProvider);
       if (!mounted) return;
       setState(() => _sentTo = app.packageId);
       final text = switch (rule?.action) {

@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { hostOf, isExcludedSiteHost } from "./siteNames.js";
 import { dayKey, usageSeries, utcDay, type UsageDay } from "./usageModel.js";
 
@@ -741,6 +742,7 @@ export async function buildChildInsights(
       ? {
           topBlockedDomains: readWeb
             ? [...blockedDomains.entries()]
+                .filter(([domain]) => !isAutoBlockedAppDomainHidden(domain, ruleSet))
                 .sort((a, b) => b[1] - a[1])
                 .slice(0, TOP_BLOCKED_LIMIT)
                 .map(([domain, count]) => ({ domain, count }))

@@ -162,10 +162,17 @@ class CommandDispatcher @Inject constructor(
                     ),
                 )
                 scope.launch {
-                    val beforeWebFilter = runCatching { rules.currentRules()?.webFilter }.getOrNull()
+                    val beforeRules = runCatching { rules.currentRules() }.getOrNull()
+                    val beforeWebFilter = beforeRules?.webFilter
+                    val beforeAppRules = beforeRules?.appRules.orEmpty()
                     var afterWebFilter: com.familyshield.agent.network.dto.WebFilterRuleDto? = null
+                    var afterAppRules: List<com.familyshield.agent.network.dto.AppRuleDto> = emptyList()
                     val failed = refreshThenReload(
-                        refresh = { afterWebFilter = rules.refresh()?.webFilter },
+                        refresh = {
+                            val refreshed = rules.refresh()
+                            afterWebFilter = refreshed?.webFilter
+                            afterAppRules = refreshed?.appRules.orEmpty()
+                        },
                         // #848 (Kimi): a rule edit must not revive a filter that is not running — that
                         // would also undo a paused state or a consent the child has not given yet. The
                         // refresh still lands; the next start applies it.
@@ -174,18 +181,32 @@ class CommandDispatcher @Inject constructor(
                     // #826 happened because the parent's change was live nowhere and nothing said so.
                     // A failed step is logged rather than swallowed.
                     for (stage in failed) Log.w(TAG, "rules_updated: $stage failed; the change may not be live yet")
-                    // #1224: briefly switch an active MODE_DNS tunnel through MODE_SINKHOLE_ALL (~1 s)
-                    // when a domain or category is newly blocked so open TCP/QUIC browser tabs drop.
+                    // #1224 + #1439: briefly switch an active MODE_DNS tunnel through MODE_SINKHOLE_ALL (~1 s)
+                    // when a domain, category, or app-derived domain is newly blocked so open TCP/QUIC tabs drop;
+                    // when an app or domain is unblocked without a new block, re-establish MODE_DNS in place so
+                    // OS/browser resolvers drop cached 0.0.0.0 sinkhole entries immediately.
                     if ("refresh" !in failed) {
-                        runCatching {
+                        val resetTriggered = runCatching {
                             com.familyshield.agent.vpn.WebFilterConnectionReset.resetIfNeeded(
                                 context = context,
                                 rules = rules,
                                 consent = consent,
                                 before = beforeWebFilter,
                                 after = afterWebFilter,
+                                beforeAppRules = beforeAppRules,
+                                afterAppRules = afterAppRules,
                             )
-                        }.onFailure { Log.w(TAG, "rules_updated: brief tunnel reset failed", it) }
+                        }.onFailure { Log.w(TAG, "rules_updated: brief tunnel reset failed", it) }.getOrDefault(false)
+                        if (!resetTriggered &&
+                            com.familyshield.agent.vpn.WebFilterConnectionReset.hasRemovedBlockedDomains(
+                                before = beforeWebFilter,
+                                after = afterWebFilter,
+                                beforeAppRules = beforeAppRules,
+                                afterAppRules = afterAppRules,
+                            )
+                        ) {
+                            com.familyshield.agent.vpn.FilterVpnService.flushDnsCache(context)
+                        }
                     }
                 }
                 CommandOutcome.Applied()

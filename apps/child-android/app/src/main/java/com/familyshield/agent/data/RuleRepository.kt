@@ -65,6 +65,10 @@ class RuleRepository @Inject constructor(
         rulesAppliedListeners += listener
     }
 
+    fun removeRulesAppliedListener(listener: () -> Unit) {
+        rulesAppliedListeners -= listener
+    }
+
     /** Issue #444 C4: told after each successful rule sync, so a newly blocked app that is playing is paused. */
     private val rulesChangedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
