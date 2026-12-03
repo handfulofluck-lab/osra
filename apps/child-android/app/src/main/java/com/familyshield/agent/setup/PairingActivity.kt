@@ -1448,7 +1448,33 @@ class PairingActivity : ComponentActivity() {
                     runCatching { startActivity(plan.fallbackIntent) }
                 }
             }
-            else -> grants.fixIntent(g)?.let { runCatching { startActivity(it) } }
+            else -> grants.fixIntent(g)?.let { intent ->
+                if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
+                    val outcome = AccessibilitySettingsIntent.launchWithFallback(
+                        primary = intent,
+                        fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
+                            Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                        launch = { startActivity(it) },
+                    )
+                    outcome.primaryFailure?.let {
+                        android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
+                    }
+                    outcome.fallbackFailure?.let {
+                        android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
+                    }
+                    if (!outcome.launched) {
+                        android.widget.Toast.makeText(
+                            this,
+                            R.string.setup_accessibility_settings_unavailable,
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    Unit
+                } else {
+                    runCatching { startActivity(intent) }
+                }
+            }
         }
     }
 

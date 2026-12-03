@@ -988,6 +988,10 @@ run "production_settings" {
     error_message = "production must not carry the staging-only idle-budget counter (#346)"
   }
   assert {
+    condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "SOCIAL_MESSAGE_CONTEXT_ENABLED") && !strcontains(aws_ecs_task_definition.api.container_definitions, "CONSENT_AI_IMPROVEMENT_VISIBLE")
+    error_message = "production must not carry the staging-only message-context or AI-improvement switches (#1479, #1472)"
+  }
+  assert {
     condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "SEED_DEMO_PASSWORD")
     error_message = "production tasks must not receive the demo password"
   }
