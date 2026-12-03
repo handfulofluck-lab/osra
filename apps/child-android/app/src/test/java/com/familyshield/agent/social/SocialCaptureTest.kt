@@ -1420,6 +1420,10 @@ class SocialCaptureTest {
                 rows += scan.copy(id = id)
                 return id
             }
+            override suspend fun insertOccurrenceMarker(
+                marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
+            ): Long = error("Unexpected SMS occurrence marker insert in Instagram/chat-only fixture")
+            override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
             override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
             override suspend fun bumpAttempts(id: Long) {}
