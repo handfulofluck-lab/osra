@@ -20,6 +20,21 @@ that appears in a commit is considered leaked and must be rotated.
 | `WINDOWS_CODESIGN_PFX_B64`, `WINDOWS_CODESIGN_PASSWORD` | agent-desktop | Authenticode signing of the MSIX/exe (Phase 5) |
 | `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_*` | child-ios, parent-app iOS | Signing and TestFlight upload (Phase 5) |
 | `OSRA_CI_TEST_KEYSTORE_B64`, `OSRA_CI_TEST_KEYSTORE_PASSWORD`, `OSRA_CI_TEST_KEY_ALIAS`, `OSRA_CI_TEST_KEY_PASSWORD` | child and parent Android debug builds on `main` | The dedicated CI-only test signer, in the protected `ci-test` environment. Never a Play upload, Full release or other production key |
+| `OSRA_STAGING_MANIFEST_ED25519_PEM` | Child Full staging update manifest on `main` | Separate staging-only Ed25519 key with `keyId: s1`, in the protected `ci-test` environment. Codex provisions it only after Karim approves; it is never the production `m1`/`m2` key. Its value never appears in logs, artifacts, releases or comments |
+
+The staging manifest is signed with detached `latest.json.sig` (base64 Ed25519 over the exact `latest.json`
+bytes), not an inline `signature` field. It carries `keyId: s1`, package/version/minSdk from actual APK
+badging, APK SHA-256 and size, `releasedAt`, `expiresAt` (+30 days) and informational
+`minSupportedVersionCode: 2`. The rolling `staging-child-latest` release holds
+`osra-child-full-staging.apk`, `latest.json` and `latest.json.sig`; the APK is uploaded before the manifest
+so a failed APK upload cannot publish a new pointer. The app-side `s1` public-key pin and the test that
+production refuses `s1` belong to Codex's updater PR. This documentation contains no public or private key
+values.
+
+The only staging URL hosts are `github.com` for the exact release asset and
+`release-assets.githubusercontent.com` for its observed GitHub asset redirect. HTTPS is mandatory, with no
+userinfo, explicit port, arbitrary host or arbitrary redirect. Redirect query parameters required by the
+asset CDN are not logged. Production keeps ADR-0039's offline `m1`/`m2` keys and `osratech.com` rules.
 
 The public `OSRA_CI_TEST_CERT_SHA256` environment variable holds only the expected certificate fingerprint,
 not key material. Karim or Codex provisions the four secrets and this variable in `ci-test`, restricts that

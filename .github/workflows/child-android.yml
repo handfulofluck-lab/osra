@@ -15,6 +15,8 @@ on:
       - "scripts/check-child-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
+      - "scripts/staging-update-manifest.mjs"
+      - "scripts/check-staging-update-manifest.mjs"
       - ".github/workflows/child-android.yml"
   pull_request:
     paths:
@@ -24,6 +26,8 @@ on:
       - "scripts/check-child-staging-build.mjs"
       - "scripts/ci-test-signing.sh"
       - "scripts/check-ci-test-signing.mjs"
+      - "scripts/staging-update-manifest.mjs"
+      - "scripts/check-staging-update-manifest.mjs"
       - ".github/workflows/child-android.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -345,4 +349,32 @@ jobs:
           OSRA_FULL_KEYSTORE_PASSWORD: ""
           OSRA_FULL_KEY_ALIAS: ""
           OSRA_FULL_KEY_PASSWORD: ""
-        run: bash ../../scripts/build-child-staging-apk.sh
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+          STAGING_APK_OUT: ${{ github.ref == 'refs/heads/main' && format('{0}/staging-child-latest/osra-child-full-staging.apk', runner.temp) || '' }}
+        run: |
+          source ../../scripts/ci-test-signing.sh
+          bash ../../scripts/build-child-staging-apk.sh
+      - name: Publish rolling staging update
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          STAGING_APK_OUT: ${{ runner.temp }}/staging-child-latest/osra-child-full-staging.apk
+          OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASED_AT: ${{ github.run_started_at }}
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump badging "$STAGING_APK_OUT" > "$RUNNER_TEMP/staging-child-badging.txt"
+          node scripts/staging-update-manifest.mjs \
+            --apk "$STAGING_APK_OUT" \
+            --badging "$RUNNER_TEMP/staging-child-badging.txt" \
+            --url "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk" \
+            --released-at "$RELEASED_AT" \
+            --output-dir "$RUNNER_TEMP/staging-child-latest" \
+            --publish
+          test -f "$RUNNER_TEMP/staging-child-latest/latest.json"
+          test -f "$RUNNER_TEMP/staging-child-latest/latest.json.sig"

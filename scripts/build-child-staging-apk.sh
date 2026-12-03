@@ -161,4 +161,31 @@ with open(sys.argv[1], "rb") as handle:
         digest.update(chunk)
 print(f"{digest.hexdigest()} *{sys.argv[1]}")
 PY
+
+if [[ -n "${STAGING_APK_OUT:-}" ]]; then
+  if [[ "${GITHUB_REF:-}" != "refs/heads/main" ]]; then
+    echo "::error::STAGING_APK_OUT is only valid on refs/heads/main"
+    exit 1
+  fi
+  for NAME in OSRA_CI_TEST_KEYSTORE OSRA_CI_TEST_KEY_ALIAS OSRA_CI_TEST_KEYSTORE_PASSWORD OSRA_CI_TEST_KEY_PASSWORD OSRA_CI_TEST_CERT_SHA256; do
+    if [[ -z "${!NAME:-}" ]]; then
+      echo "::error::${NAME} is required to sign the rolling staging APK"
+      exit 1
+    fi
+  done
+  mkdir -p "$(dirname "$STAGING_APK_OUT")"
+  if [[ "$APKSIGNER" == *.bat ]]; then
+    cmd.exe //c "$APKSIGNER" sign --ks "$OSRA_CI_TEST_KEYSTORE" --ks-key-alias "$OSRA_CI_TEST_KEY_ALIAS" --ks-pass env:OSRA_CI_TEST_KEYSTORE_PASSWORD --key-pass env:OSRA_CI_TEST_KEY_PASSWORD --out "$STAGING_APK_OUT" "$APK"
+    cmd.exe //c "$APKSIGNER" verify --print-certs "$STAGING_APK_OUT" > "$SIGNER_LOG"
+  else
+    "$APKSIGNER" sign --ks "$OSRA_CI_TEST_KEYSTORE" --ks-key-alias "$OSRA_CI_TEST_KEY_ALIAS" --ks-pass env:OSRA_CI_TEST_KEYSTORE_PASSWORD --key-pass env:OSRA_CI_TEST_KEY_PASSWORD --out "$STAGING_APK_OUT" "$APK"
+    "$APKSIGNER" verify --print-certs "$STAGING_APK_OUT" > "$SIGNER_LOG"
+  fi
+  grep -Fxi "Signer #1 certificate SHA-256 digest: ${OSRA_CI_TEST_CERT_SHA256}" "$SIGNER_LOG" > /dev/null || {
+    echo "::error::rolling staging APK signer does not match OSRA_CI_TEST_CERT_SHA256"
+    exit 1
+  }
+  echo "Rolling staging APK signed with the CI-test identity: $STAGING_APK_OUT"
+fi
+
 echo "Child Full staging APK verified: package, versionCode ${BUILD_NUMBER}, targetSdk 35, generated Firebase values equal input config, packaged google_app_id and gcm_defaultSenderId resources present, INTERNET, BIND_NOTIFICATION_LISTENER_SERVICE, and signer"

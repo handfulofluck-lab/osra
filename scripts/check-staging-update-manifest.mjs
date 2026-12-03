@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, verify } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
+
+const api = await import("./staging-update-manifest.mjs").catch(() => ({}));
+const RELEASED_AT = "2026-12-03T12:00:00.000Z";
+const APK_URL = "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk";
+const BADGING = "package: name='com.osratech.child.full' versionCode='1754' versionName='0.2.0-full'\nsdkVersion:'26'\ntargetSdkVersion:'35'\n";
+const TEST_TEMP = fs.mkdtempSync(path.join(os.tmpdir(), "osra-staging-manifest-tests-"));
+after(() => fs.rmSync(TEST_TEMP, { recursive: true, force: true }));
+const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+const PRIVATE_PEM = privateKey.export({ type: "pkcs8", format: "pem" });
+const PUBLIC_PEM = publicKey.export({ type: "spki", format: "pem" });
+
+function fixture(name = "case") {
+  const dir = fs.mkdtempSync(path.join(TEST_TEMP, `${name}-`));
+  const apkPath = path.join(dir, "app-full-release.apk");
+  fs.writeFileSync(apkPath, "synthetic-apk-bytes");
+  return {
+    dir,
+    apkPath,
+    args: ["--apk", apkPath, "--badging", BADGING, "--url", APK_URL, "--released-at", RELEASED_AT, "--output-dir", dir],
+  };
+}
+
+function manifestEnv(overrides = {}) {
+  return {
+    GITHUB_REF: "refs/heads/main",
+    GH_TOKEN: "synthetic-placeholder",
+    OSRA_STAGING_MANIFEST_ED25519_PEM: PRIVATE_PEM,
+    ...overrides,
+  };
+}
+
+test("manifest uses APK facts and a detached signature over exact JSON bytes", () => {
+  assert.equal(typeof api.buildManifest, "function");
+  assert.equal(typeof api.signManifest, "function");
+  const { dir, apkPath, args } = fixture("signed");
+  const manifest = api.buildManifest(args);
+  assert.deepEqual(manifest, {
+    schema: 1,
+    packageName: "com.osratech.child.full",
+    versionCode: 1754,
+    versionName: "0.2.0-full",
+    url: APK_URL,
+    sha256: createHash("sha256").update("synthetic-apk-bytes").digest("hex"),
+    size: 19,
+    minSdk: 26,
+    releasedAt: RELEASED_AT,
+    expiresAt: "2027-01-02T12:00:00.000Z",
+    minSupportedVersionCode: 2,
+    keyId: "s1",
+  });
+  const signed = api.signManifest(manifest, PRIVATE_PEM);
+  assert.equal(signed.json.toString("utf8"), `${JSON.stringify(manifest, null, 2)}\n`);
+  assert.equal("signature" in manifest, false);
+  assert.ok(verify(null, signed.json, PUBLIC_PEM, Buffer.from(signed.signature.toString("utf8").trim(), "base64")));
+  assert.equal(signed.signature.toString("utf8").endsWith("\n"), true);
+  assert.equal(fs.statSync(apkPath).size, 19);
+  assert.equal(fs.existsSync(dir), true);
+});
+
+test("manifest rejects a foreign package, off-site URL and invalid release time", () => {
+  assert.equal(typeof api.buildManifest, "function");
+  for (const [name, mutate, expected] of [
+    ["package", (args) => { args[3] = BADGING.replace("com.osratech.child.full", "com.osratech.child"); }, /packageName/],
+    ["url", (args) => { args[5] = "https://example.invalid/update.apk"; }, /url/],
+    ["date", (args) => { args[7] = "not-a-date"; }, /releasedAt/],
+  ]) {
+    const { args } = fixture(name);
+    mutate(args);
+    assert.throws(() => api.buildManifest(args), expected, name);
+  }
+});
+
+test("staging URL trust accepts only the exact release URL and observed asset CDN", () => {
+  assert.equal(typeof api.assertStagingUrl, "function");
+  assert.doesNotThrow(() => api.assertStagingUrl(APK_URL));
+  assert.doesNotThrow(() => api.assertStagingUrl("https://release-assets.githubusercontent.com/github-production-release-asset/id/file?required=signed-query", { allowAssetCdn: true }));
+  for (const [name, value, options] of [
+    ["http", "http://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk", {}],
+    ["host", "https://objects.githubusercontent.com/file", { allowAssetCdn: true }],
+    ["userinfo", "https://user@release-assets.githubusercontent.com/file", { allowAssetCdn: true }],
+    ["port", "https://release-assets.githubusercontent.com:443/file", { allowAssetCdn: true }],
+    ["query", `${APK_URL}?unexpected=1`, {}],
+    ["cdn disabled", "https://release-assets.githubusercontent.com/file", {}],
+  ]) {
+    assert.throws(() => api.assertStagingUrl(value, options), /url|https|host|userinfo|port|query/, name);
+  }
+});
+
+test("publication requires main, the named key and token before any release call", () => {
+  assert.equal(typeof api.main, "function");
+  const { args } = fixture("guards");
+  for (const [name, env, expected] of [
+    ["ref", manifestEnv({ GITHUB_REF: "refs/pull/1418/merge" }), /GITHUB_REF/],
+    ["key", manifestEnv({ OSRA_STAGING_MANIFEST_ED25519_PEM: undefined }), /OSRA_STAGING_MANIFEST_ED25519_PEM/],
+    ["token", manifestEnv({ GH_TOKEN: undefined }), /GH_TOKEN/],
+  ]) {
+    let calls = 0;
+    const run = () => { calls += 1; return { status: 0 }; };
+    assert.throws(() => api.main([...args, "--publish"], env, run), expected, name);
+    assert.equal(calls, 0, name);
+  }
+});
+
+test("publication creates the rolling release when needed and uploads APK before manifest", () => {
+  assert.equal(typeof api.main, "function");
+  const { args } = fixture("publish");
+  const calls = [];
+  const run = (argv) => {
+    calls.push(argv);
+    return { status: argv[1] === "view" ? 1 : 0 };
+  };
+  const output = api.main([...args, "--publish"], manifestEnv(), run);
+  assert.equal(calls.length, 4);
+  assert.deepEqual(calls[0].slice(0, 2), ["release", "view"]);
+  assert.deepEqual(calls[1].slice(0, 2), ["release", "create"]);
+  assert.deepEqual(calls[2].slice(0, 2), ["release", "upload"]);
+  assert.ok(calls[2].includes(output.apkPath));
+  assert.deepEqual(calls[3].slice(0, 2), ["release", "upload"]);
+  assert.ok(calls[3].includes(output.jsonPath));
+  assert.ok(calls[3].includes(output.signaturePath));
+  assert.ok(calls.every((argv) => argv.includes("--clobber") === argv[1].startsWith("upload")));
+  assert.ok(!JSON.stringify(calls).includes(PRIVATE_PEM));
+});
+
+test("an APK upload failure prevents any manifest upload", () => {
+  assert.equal(typeof api.main, "function");
+  const { args } = fixture("failed-upload");
+  const calls = [];
+  const run = (argv) => {
+    calls.push(argv);
+    return { status: argv[1] === "upload" ? 1 : 0 };
+  };
+  assert.throws(() => api.main([...args, "--publish"], manifestEnv(), run), /upload/);
+  assert.equal(calls.filter((argv) => argv[1] === "upload").length, 1);
+});

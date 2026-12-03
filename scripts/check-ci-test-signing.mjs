@@ -210,3 +210,27 @@ test("workflow helper is executable in the Git index, not only through bash", ()
   assert.equal(result.status, 0, output(result));
   assert.match(result.stdout.trim(), /^100755 [0-9a-f]{40} 0\tscripts\/ci-test-signing\.sh$/);
 });
+
+test("staging APK is re-signed with the CI-test key without logging passwords or changing fullRelease", () => {
+  const script = fs.readFileSync("scripts/build-child-staging-apk.sh", "utf8");
+  assert.match(script, /STAGING_APK_OUT/);
+  assert.match(script, /sign[\s\S]*--ks "\$OSRA_CI_TEST_KEYSTORE"/);
+  assert.match(script, /--ks-pass env:OSRA_CI_TEST_KEYSTORE_PASSWORD/);
+  assert.match(script, /--key-pass env:OSRA_CI_TEST_KEY_PASSWORD/);
+  assert.match(script, /OSRA_CI_TEST_CERT_SHA256/);
+  assert.doesNotMatch(script, /--ks-pass pass:|--key-pass pass:/);
+  const gradle = fs.readFileSync("apps/child-android/app/build.gradle.kts", "utf8");
+  assert.doesNotMatch(gradle, /buildTypes \{\n(?:.|\n)*?staging \{/);
+});
+
+test("rolling staging publication is main-only and includes the detached manifest signature", () => {
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  assert.match(workflow, /STAGING_APK_OUT: \$\{\{ github\.ref == 'refs\/heads\/main' && .*runner\.temp.* \|\| '' \}\}/);
+  assert.match(workflow, /- name: Publish rolling staging update[\s\S]*?if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /OSRA_STAGING_MANIFEST_ED25519_PEM: \$\{\{ secrets\.OSRA_STAGING_MANIFEST_ED25519_PEM \}\}/);
+  assert.match(workflow, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.match(workflow, /scripts\/staging-update-manifest\.mjs/);
+  assert.match(workflow, /latest\.json\.sig/);
+  assert.ok(workflow.includes(`      - "scripts/staging-update-manifest.mjs"`));
+  assert.ok(workflow.includes(`      - "scripts/check-staging-update-manifest.mjs"`));
+});
