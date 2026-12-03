@@ -1871,6 +1871,75 @@ describe("auth routes", () => {
     }
   });
 
+  it("#1443: turning on 2FA keeps the enrolling device signed in and revokes only the other sessions", async () => {
+    // Mutant: drop the session re-issue in `/mfa/verify` -> no `token`/`refreshToken` in the body and the
+    // enrolling phone's next request is a 401 (Karim's 2 Dec iPhone sign-out).
+    const app = await buildApp(async (a) => {
+      await a.register(authRoutes, { prefix: "/v1/auth" });
+      await a.register(meRoutes, { prefix: "/v1/me" });
+    });
+    wireRedisStore();
+    try {
+      const passwordHash = await argon2.hash(PASSWORD);
+      let sv = 0;
+      let mfaEnabled = false;
+      let mfaSecret: string | null = null;
+      const row = () => ({
+        id: "parent-1", familyId: "fam-1", email: registerBody.email, displayName: "Demo Parent", role: "owner",
+        permissions: [], passwordHash, mfaEnabled, mfaSecret, sessionVersion: sv,
+      });
+      prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
+        where.email === registerBody.email || where.id === "parent-1" ? row() : null);
+      prismaMock.parent.findMany.mockImplementation(async () => [{ id: "parent-1", sessionVersion: sv }]);
+      prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+        if (typeof data.mfaEnabled === "boolean") mfaEnabled = data.mfaEnabled;
+        if ("mfaSecret" in data) mfaSecret = (data.mfaSecret as string | null) ?? null;
+        if (data.sessionVersion !== undefined) sv += 1;
+        return row();
+      });
+      prismaMock.parentMfaRecoveryCode.count.mockResolvedValue(0);
+      prismaMock.parentMfaRecoveryCode.deleteMany.mockResolvedValue({ count: 0 });
+      prismaMock.parentMfaRecoveryCode.createMany.mockResolvedValue({ count: 10 });
+      prismaMock.parentPushToken.findMany.mockResolvedValue([]);
+      prismaMock.parentPushToken.deleteMany.mockResolvedValue({ count: 0 });
+
+      const login = async () => {
+        const res = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: registerBody.email, password: PASSWORD } });
+        expect(res.statusCode).toBe(200);
+        return res.json() as { token: string; refreshToken: string };
+      };
+      const phoneA = await login(); // the phone that turns 2FA on
+      const phoneB = await login(); // another signed-in phone
+      const probe = (token: string) =>
+        app.inject({ method: "GET", url: "/v1/me/push-tokens", headers: { authorization: `Bearer ${token}` } });
+      const refresh = (refreshToken: string) =>
+        app.inject({ method: "POST", url: "/v1/auth/token/refresh", payload: { refreshToken } });
+
+      const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: { authorization: `Bearer ${phoneA.token}` }, payload: {} });
+      expect(enroll.statusCode).toBe(200);
+      const code = totpAtCounter(enroll.json().secret as string, Math.floor(Date.now() / 1000 / 30));
+      const verify = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers: { authorization: `Bearer ${phoneA.token}` }, payload: { code } });
+      expect(verify.statusCode).toBe(200);
+      const body = verify.json();
+      expect(body).toMatchObject({ ok: true, mfaEnabled: true, otherSessionsSignedOut: true });
+      expect(body.recoveryCodes).toHaveLength(10);
+      expect(typeof body.token).toBe("string");
+      expect(typeof body.refreshToken).toBe("string");
+      expect(sv).toBe(1);
+
+      // The re-issued pair is live: the access token reads, and the refresh token rotates.
+      expect((await probe(body.token)).statusCode).toBe(200);
+      expect((await refresh(body.refreshToken)).statusCode).toBe(200);
+      // Everything minted before the switch is dead, including phone A's own old pair.
+      expect((await probe(phoneA.token)).statusCode).toBe(401);
+      expect((await probe(phoneB.token)).statusCode).toBe(401);
+      expect((await refresh(phoneA.refreshToken)).statusCode).toBe(401);
+      expect((await refresh(phoneB.refreshToken)).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("returns MFA recovery codes on /mfa/verify even if push-row cleanup fails, while generation fencing blocks push delivery to pre-MFA registrations", async () => {
     // Mutant A: let `parentPushToken.deleteMany` failure abort `/v1/auth/mfa/verify` -> 500 loses the one-time plaintext recovery codes.
     // Mutant B: omit `sessionVersion` filtering in `notifyParentsOfAlert` -> surviving pre-MFA push rows still receive alert pushes after cleanup fails.

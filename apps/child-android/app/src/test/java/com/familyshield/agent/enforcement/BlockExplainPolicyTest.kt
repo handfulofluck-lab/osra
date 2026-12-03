@@ -65,6 +65,7 @@ class BlockExplainPolicyTest {
         assertEquals("15", payload.metadata["minutes"])
         assertEquals(minecraft, payload.metadata["packageId"])
         assertEquals("daily_limit", payload.metadata["reason"])
+        assertNull("time requests must not gain access-request identity", payload.metadata["requestId"])
     }
 
     @Test

@@ -8,9 +8,8 @@ import android.provider.Settings
  * "Downloaded apps" and then OSRA on their own. On Android 13+ `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` goes
  * straight to our own service's switch.
  *
- * Only the *choice* lives here, as plain data: the JVM unit suite has no `Intent` (the android.jar stub throws),
- * and the behaviour worth a row is "which screen, on which API level, when an OEM skin does not implement the
- * details activity". [GrantChecks] turns the choice into an Intent.
+ * Intent selection and fallback control flow live here as plain data, so the JVM suite needs no Android `Intent`.
+ * [GrantChecks] builds the primary Intent and [PairingActivity] adapts that choice and its fallback for the device.
  */
 object AccessibilitySettingsIntent {
 
@@ -33,9 +32,8 @@ object AccessibilitySettingsIntent {
 
     /**
      * The details screen when the platform has it (API 33+) *and* something on this device resolves it; the
-     * general list otherwise. The resolvability check is the OEM-skin guard: MIUI/HyperOS and some OnePlus builds
-     * ship Settings without the details activity, and an unresolvable intent would strand the parent with a dead
-     * button.
+     * general list otherwise. Resolvability does not prove that Android will permit the start, so [PairingActivity]
+     * also uses [launchWithFallback] to catch a refused details launch and open the general list immediately.
      */
     fun chooseAction(sdkInt: Int = Build.VERSION.SDK_INT, resolvesDetails: Boolean): Choice =
         if (sdkInt >= Build.VERSION_CODES.TIRAMISU && resolvesDetails) {
@@ -43,4 +41,30 @@ object AccessibilitySettingsIntent {
         } else {
             Choice(Settings.ACTION_ACCESSIBILITY_SETTINGS, withComponent = false)
         }
+
+    fun fallbackAction(action: String): String? =
+        if (action == ACTION_DETAILS) Settings.ACTION_ACCESSIBILITY_SETTINGS else null
+
+    data class LaunchOutcome(
+        val launched: Boolean,
+        val primaryFailure: Exception?,
+        val fallbackFailure: Exception?,
+    )
+
+    fun <T> launchWithFallback(primary: T, fallback: T?, launch: (T) -> Unit): LaunchOutcome {
+        try {
+            launch(primary)
+            return LaunchOutcome(launched = true, primaryFailure = null, fallbackFailure = null)
+        } catch (primaryFailure: Exception) {
+            if (fallback == null) {
+                return LaunchOutcome(launched = false, primaryFailure = primaryFailure, fallbackFailure = null)
+            }
+            try {
+                launch(fallback)
+                return LaunchOutcome(launched = true, primaryFailure = primaryFailure, fallbackFailure = null)
+            } catch (fallbackFailure: Exception) {
+                return LaunchOutcome(launched = false, primaryFailure = primaryFailure, fallbackFailure = fallbackFailure)
+            }
+        }
+    }
 }

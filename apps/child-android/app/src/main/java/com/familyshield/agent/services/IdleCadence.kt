@@ -62,6 +62,9 @@ object IdleCadence {
      */
     const val RESTRICTED_POLL_MS: Long = 10L * 1000L
 
+    /** While one revoked answer awaits confirmation, keep the next poll inside UnlinkPolicy's stale window. */
+    const val REVOCATION_PENDING_POLL_CAP_MS: Long = 65L * 1000L
+
     /** How often the poll loop wakes to check [pollDue]; a tick with nothing due sends nothing. */
     const val POLL_TICK_MS: Long = 15L * 1000L
 
@@ -87,10 +90,18 @@ object IdleCadence {
      * @param restricted a lock, a pause or a paused internet is active ([com.familyshield.agent.enforcement.LockState.isActive]).
      *   A restriction wins over both the server and the screen: a parent who just asked for the phone
      *   to stop is the parent most likely to ask again in seconds.
+     * @param revocationPending one revoked answer awaits confirmation; cap the interval below UnlinkPolicy's
+     *   stale window while composing with the existing interactive cap and leaving ordinary cadence unchanged.
      */
-    fun effectivePollMs(serverPollMs: Long, interactive: Boolean, restricted: Boolean = false): Long = when {
+    fun effectivePollMs(
+        serverPollMs: Long,
+        interactive: Boolean,
+        restricted: Boolean = false,
+        revocationPending: Boolean = false,
+    ): Long = when {
         restricted -> RESTRICTED_POLL_MS
         interactive -> minOf(serverPollMs, INTERACTIVE_POLL_CAP_MS)
+        revocationPending -> minOf(serverPollMs, REVOCATION_PENDING_POLL_CAP_MS)
         else -> serverPollMs
     }
 
@@ -99,9 +110,16 @@ object IdleCadence {
      * (`SystemClock.elapsedRealtime()`), so a wall-clock change can neither stall nor flood the poll.
      * [lastPollAtMs] null means this service has not polled yet: poll on the first tick.
      */
-    fun pollDue(lastPollAtMs: Long?, nowMs: Long, serverPollMs: Long, interactive: Boolean, restricted: Boolean = false): Boolean {
+    fun pollDue(
+        lastPollAtMs: Long?,
+        nowMs: Long,
+        serverPollMs: Long,
+        interactive: Boolean,
+        restricted: Boolean = false,
+        revocationPending: Boolean = false,
+    ): Boolean {
         if (lastPollAtMs == null) return true
-        return nowMs - lastPollAtMs >= effectivePollMs(serverPollMs, interactive, restricted)
+        return nowMs - lastPollAtMs >= effectivePollMs(serverPollMs, interactive, restricted, revocationPending)
     }
 
     /**
