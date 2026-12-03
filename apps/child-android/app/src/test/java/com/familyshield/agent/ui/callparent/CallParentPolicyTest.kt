@@ -2,8 +2,9 @@ package com.familyshield.agent.ui.callparent
 
 import com.familyshield.agent.network.dto.ParentCallContactDto
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class CallParentPolicyTest {
 
@@ -11,12 +12,20 @@ class CallParentPolicyTest {
     private val dad = ParentCallContactDto(displayName = "Dad", phoneE164 = "+15550100002")
 
     @Test
-    fun `zero contacts chooses the empty dialer`() {
-        // Mutant: requiring a contact for the empty path removes the existing generic dialer behavior.
+    fun `zero contacts chooses NoNumber instead of an empty dialer`() {
+        // #1440: tapping Call a parent in a new family must explain no parent phone number is set
+        // rather than launching ACTION_DIAL with no number.
         val decision = CallParentPolicy.decide(emptyList())
 
-        assertEquals(CallParentDecision.Dial(null), decision)
-        assertNull((decision as CallParentDecision.Dial).dialUri)
+        assertEquals(CallParentDecision.NoNumber, decision)
+    }
+
+    @Test
+    fun `contacts with blank phone numbers are ignored and fall back to NoNumber`() {
+        val blank = ParentCallContactDto(displayName = "Mom", phoneE164 = "   ")
+
+        assertEquals(CallParentDecision.NoNumber, CallParentPolicy.decide(listOf(blank)))
+        assertEquals(CallParentDecision.Dial(dad.phoneE164), CallParentPolicy.decide(listOf(blank, dad)))
     }
 
     @Test
@@ -61,5 +70,30 @@ class CallParentPolicyTest {
 
         assertEquals(dad.phoneE164, selected.phoneE164)
         assertEquals("tel:+15550100002", selected.dialUri)
+    }
+
+    @Test
+    fun `all three Call-a-parent screens handle NoNumber with CallParentNoNumberDialog`() {
+        val mainJava = locateMainJava()
+        val screens = listOf(
+            "com/familyshield/agent/commands/LockActivity.kt",
+            "com/familyshield/agent/enforcement/BlockActivity.kt",
+            "com/familyshield/agent/setup/PairingActivity.kt",
+        )
+        for (rel in screens) {
+            val text = File(mainJava, rel).readText()
+            assertTrue("$rel must handle CallParentDecision.NoNumber", text.contains("CallParentDecision.NoNumber"))
+            assertTrue("$rel must render CallParentNoNumberDialog", text.contains("CallParentNoNumberDialog("))
+        }
+    }
+
+    private fun locateMainJava(): File {
+        val candidates = listOf(
+            File("src/main/java"),
+            File("app/src/main/java"),
+            File("apps/child-android/app/src/main/java"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate src/main/java from ${File(".").absolutePath}")
     }
 }

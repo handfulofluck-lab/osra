@@ -7492,6 +7492,12 @@ abstract class AppLocalizations {
   /// **'Not confirmed yet. Open the link in the email first, then try again.'**
   String get verifyEmailNotYet;
 
+  /// No description provided for @verifyEmailCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check your email confirmation. Try again.'**
+  String get verifyEmailCheckFailed;
+
   /// #1305 item 12: asks for a fresh verification link.
   ///
   /// In en, this message translates to:
@@ -7869,6 +7875,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
   String alertBodyChildDeleted(String who, String child);
+
+  /// No description provided for @alertTitleLocationDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Location turned off'**
+  String get alertTitleLocationDisabled;
+
+  /// No description provided for @alertBodyLocationDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Location services were turned off on this device. Other apps are blocked until location is turned back on.'**
+  String get alertBodyLocationDisabled;
+
+  /// No description provided for @alertTitleLocationRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Location turned back on'**
+  String get alertTitleLocationRestored;
+
+  /// No description provided for @alertBodyLocationRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Location is back on for this device. Normal use has resumed.'**
+  String get alertBodyLocationRestored;
+
+  /// No description provided for @commandRefusedLocationServicesDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'{command} couldn\'t run because Location is turned off on {device}. Turn Location on in the phone\'s settings and try again.'**
+  String commandRefusedLocationServicesDisabled(String command, String device);
+
+  /// No description provided for @homeAddPhoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your phone number'**
+  String get homeAddPhoneTitle;
+
+  /// No description provided for @homeAddPhoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
+  String get homeAddPhoneBody;
 }
 
 class _AppLocalizationsDelegate
