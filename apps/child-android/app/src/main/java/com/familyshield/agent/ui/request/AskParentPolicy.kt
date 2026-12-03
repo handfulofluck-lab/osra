@@ -51,17 +51,21 @@ object AskParentPolicy {
     fun buildTimeRequest(
         requestedMinutes: Int,
         idempotencyToken: String,
+        requestId: String? = null,
     ): AskTimeRequestPayload {
         val mins = normalizeMinutes(requestedMinutes)
         val token = idempotencyToken.trim().ifEmpty { "default" }
         return AskTimeRequestPayload(
             title = "Screen time requested",
             body = "Child asked for $mins more minutes of screen time",
-            metadata = mapOf(
-                "requestType" to "time",
-                "minutes" to mins.toString(),
-                "reason" to "daily_limit",
-            ),
+            metadata = buildMap {
+                put("requestType", "time")
+                put("minutes", mins.toString())
+                put("reason", "daily_limit")
+                // #1486 review (Codex): the server projects metadata.requestId onto the decision, so C-03 can
+                // tell the reply to THIS request apart from an earlier request's reply that syncs late.
+                requestId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("requestId", it) }
+            },
             dedupeKey = "child_time_request:$token",
         )
     }

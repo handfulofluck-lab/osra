@@ -264,6 +264,55 @@ class RequestReplyPolicyTest {
     }
 
     @Test
+    fun `C-03 an earlier decline first synchronized AFTER the new request does not answer it`() {
+        // Codex #1486 re-check: the previous request's decline was not yet in the pre-send snapshot and lands
+        // inside the skew window after sending. With request ids, only the matching decision answers.
+        val lateEarlierDecline = RequestDecisionDto(
+            requestType = "time",
+            decision = "decline",
+            requestId = "req-old",
+            resolvedAt = "2026-12-03T08:02:20Z",
+        )
+        val legacyDecline = RequestDecisionDto(requestType = "time", decision = "decline", resolvedAt = "2026-12-03T08:03:00Z")
+        assertEquals(
+            TimeRequestReply(TimeRequestReplyKind.WAITING),
+            RequestReplyPolicy.resolveTimeRequestReply(
+                isWaiting = true,
+                pendingSentAtMs = sentAtMs,
+                baselineBonusMinutes = 0,
+                currentBonusMinutes = 0,
+                decisions = listOf(lateEarlierDecline, legacyDecline),
+                excludedDecisionKeys = emptySet(),
+                activeRequestId = "req-new",
+            ),
+        )
+        val ownDecline = lateEarlierDecline.copy(requestId = "req-new", resolvedAt = "2026-12-03T08:04:30Z")
+        assertEquals(
+            TimeRequestReply(TimeRequestReplyKind.DECLINED),
+            RequestReplyPolicy.resolveTimeRequestReply(
+                isWaiting = true,
+                pendingSentAtMs = sentAtMs,
+                baselineBonusMinutes = 0,
+                currentBonusMinutes = 0,
+                decisions = listOf(lateEarlierDecline, ownDecline),
+                activeRequestId = "req-new",
+            ),
+        )
+        val ownGrant = RequestDecisionDto(requestType = "time", decision = "grant", minutes = 30, requestId = "req-new", resolvedAt = "2026-12-03T08:05:00Z")
+        assertEquals(
+            TimeRequestReply(TimeRequestReplyKind.GRANTED, grantedMinutes = 30),
+            RequestReplyPolicy.resolveTimeRequestReply(
+                isWaiting = true,
+                pendingSentAtMs = sentAtMs,
+                baselineBonusMinutes = 0,
+                currentBonusMinutes = 0,
+                decisions = listOf(lateEarlierDecline, ownGrant),
+                activeRequestId = "req-new",
+            ),
+        )
+    }
+
+    @Test
     fun `BlockActivity, AskParentActivity, RuleRepository, and CommandDispatcher wire live #1295 updates`() {
         // Mutant: remove rulesChangedListener subscription from BlockActivity or AskParentActivity,
         // drop rulesChangedListeners fire from RuleRepository.addBonusMinutes, or omit
@@ -290,6 +339,8 @@ class RequestReplyPolicyTest {
         assertFalse(repoSrc.contains("bonusMinutesToday = serverMinutes"))
         assertTrue(askSrc.contains("excludedDecisionKeys = pendingSeenDecisionKeys()"))
         assertTrue(askSrc.contains("RequestReplyPolicy.timeDecisionKeys("))
+        assertTrue(askSrc.contains("activeRequestId = pendingRequestId()"))
+        assertTrue(askSrc.contains("requestId = requestId,"))
 
         val dispatcherSrc = locate("src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         val bonusBranch = dispatcherSrc.substringAfter("\"bonus_time\" ->").substringBefore("\"wind_down\" ->")

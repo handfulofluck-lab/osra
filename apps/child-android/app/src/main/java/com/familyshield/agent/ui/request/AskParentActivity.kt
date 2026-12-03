@@ -112,6 +112,7 @@ class AskParentActivity : ComponentActivity() {
             decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty(),
             liveGrantedMinutes = liveGrantedMinutes,
             excludedDecisionKeys = pendingSeenDecisionKeys(),
+            activeRequestId = pendingRequestId(),
         )
         if (resolved != null && resolved.kind != TimeRequestReplyKind.WAITING) {
             clearPendingRequest(this)
@@ -258,9 +259,11 @@ class AskParentActivity : ComponentActivity() {
     private fun sendRequest(minutes: Int) {
         if (sendState == AskSendState.SENDING || sendState == AskSendState.SENT) return
         val normalized = AskParentPolicy.normalizeMinutes(minutes)
+        val requestId = UUID.randomUUID().toString()
         val payload = AskParentPolicy.buildTimeRequest(
             requestedMinutes = normalized,
             idempotencyToken = sessionIdempotencyToken,
+            requestId = requestId,
         )
         sendState = AskSendState.SENDING
         // #1486 review (Codex): remember the replies already visible before this request goes out, so an
@@ -289,7 +292,7 @@ class AskParentActivity : ComponentActivity() {
                     rules.bonusMinutesTodaySnapshot(),
                     rules.cachedRules()?.bonusMinutesToday ?: 0,
                 )
-                recordPendingRequest(normalized, System.currentTimeMillis(), baseline, seenBeforeSend)
+                recordPendingRequest(normalized, System.currentTimeMillis(), baseline, seenBeforeSend, requestId)
                 uiCopy = buildCopy()
                 sendState = AskSendState.SENT
             }.onFailure { err ->
@@ -306,14 +309,18 @@ class AskParentActivity : ComponentActivity() {
         sentAtMs: Long,
         baselineBonusMinutes: Int,
         seenDecisionKeys: Set<String>,
+        requestId: String,
     ) {
         prefs().edit()
             .putInt(KEY_PENDING_MINUTES, minutes)
             .putLong(KEY_PENDING_SENT_AT, sentAtMs)
             .putInt(KEY_BASELINE_BONUS, baselineBonusMinutes)
             .putStringSet(KEY_SEEN_DECISIONS, HashSet(seenDecisionKeys))
+            .putString(KEY_REQUEST_ID, requestId)
             .apply()
     }
+
+    private fun pendingRequestId(): String? = prefs().getString(KEY_REQUEST_ID, null)
 
     private fun pendingSeenDecisionKeys(): Set<String> =
         prefs().getStringSet(KEY_SEEN_DECISIONS, null)?.toSet().orEmpty()
@@ -334,6 +341,7 @@ class AskParentActivity : ComponentActivity() {
         private const val KEY_PENDING_SENT_AT = "pending_sent_at_ms"
         private const val KEY_BASELINE_BONUS = "baseline_bonus_minutes"
         private const val KEY_SEEN_DECISIONS = "seen_decision_keys"
+        private const val KEY_REQUEST_ID = "pending_request_id"
         private const val PENDING_WINDOW_MS = 2L * 60L * 60L * 1000L
         private val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
