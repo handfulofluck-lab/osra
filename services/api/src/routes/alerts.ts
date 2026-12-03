@@ -11,23 +11,8 @@ import { incompleteDedupeKey, shouldHoldTamperDuringSetup, type SetupDevice } fr
 import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
-import { cleanByName } from "../lib/actingAdult.js";
-import { notifyDevicesForRequestDecision } from "../lib/ruleSync.js";
 import { resolveTimeRequest, timeDecisionSchema, timeRequestMinutes } from "../lib/timeRequests.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
-
-function isAppAccessRequestAlert(alert: {
-  category?: unknown;
-  title?: unknown;
-  metadata?: unknown;
-} | undefined): boolean {
-  if (!alert || alert.category !== "app_blocked") return false;
-  const meta = alert.metadata && typeof alert.metadata === "object" ? (alert.metadata as Record<string, unknown>) : null;
-  if (!meta) return false;
-  const marked = meta.requestType === "access";
-  const legacy = meta.requestType == null && alert.title === "Access requested";
-  return marked || legacy;
-}
 
 const ListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -115,16 +100,7 @@ export async function alertsRoutes(app: FastifyInstance) {
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
     const target = (
       req as unknown as {
-        alert?: {
-          id?: string;
-          childId?: string | null;
-          heldDuringSetup?: boolean;
-          acknowledged?: boolean;
-          category: string;
-          title?: string;
-          metadata: unknown;
-          accessRequestResolution?: unknown;
-        };
+        alert?: { id?: string; heldDuringSetup?: boolean; acknowledged?: boolean; category: string; metadata: unknown };
       }
     ).alert;
     if (target?.heldDuringSetup) return reply.code(404).send({ error: "not_found" });
@@ -133,48 +109,18 @@ export async function alertsRoutes(app: FastifyInstance) {
     }
     const { id } = req.params as { id: string };
     // Replay of an already-acknowledged alert is idempotent: return the current row without re-writing
-    // or re-broadcasting `sos_dismissed` or recording a duplicate access-request denial.
+    // or re-broadcasting `sos_dismissed`.
     if (target?.acknowledged === true) {
       const perms = await guardianPermissions(req);
       return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target };
     }
     // #1305 Item 10: for SOS alerts, gate the `acknowledged: false -> true` transition atomically so
     // concurrent dismiss taps across parent devices broadcast `sos_dismissed` at most once.
-    // #1295: for an unacknowledged app access request (parent tapped Keep blocked on an already-blocked
-    // app, so PATCH /rules saw no transition), atomically transition `acknowledged: false -> true`,
-    // record the explicit `kept_blocked` resolution, and wake the child's phone to refresh live.
     let alert: any;
     let shouldBroadcastDismissal = false;
-    let shouldNotifyAccessDenied = false;
     if (target?.category === "sos") {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
       shouldBroadcastDismissal = (transitioned?.count ?? 0) > 0;
-      alert = (await prisma.alert.findUnique({
-        where: { id },
-        include: { timeRequestResolution: true, accessRequestResolution: true },
-      })) ?? { ...target, id, acknowledged: true };
-    } else if (isAppAccessRequestAlert(target) && !target?.accessRequestResolution) {
-      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
-      if ((transitioned?.count ?? 0) > 0) {
-        const { sub } = req.user as AuthedUser & { sub?: string };
-        const parent = sub
-          ? await prisma.parent.findUnique({ where: { id: sub }, select: { displayName: true } })
-          : null;
-        const actorName = cleanByName(parent?.displayName) ?? "Parent";
-        await prisma.accessRequestResolution.create({
-          data: {
-            alertId: id,
-            action: "kept_blocked",
-            actorName,
-            actorParentId: sub ?? "parent",
-            resolvedAt: new Date(),
-          },
-        }).catch((err: unknown) => {
-          const code = (err as { code?: string } | null)?.code;
-          if (code !== "P2002") throw err;
-        });
-        shouldNotifyAccessDenied = Boolean(target?.childId);
-      }
       alert = (await prisma.alert.findUnique({
         where: { id },
         include: { timeRequestResolution: true, accessRequestResolution: true },
@@ -193,9 +139,6 @@ export async function alertsRoutes(app: FastifyInstance) {
         payload: { alertId: alert.id },
         ts: new Date().toISOString(),
       }).catch(() => undefined);
-    }
-    if (shouldNotifyAccessDenied && target?.childId) {
-      void notifyDevicesForRequestDecision(target.childId, "access_request_denied").catch(() => undefined);
     }
     // Issue #672 review (Claude's B1b): the ack returns the row, so a guardian holding `alerts` without
     // `location` would read the place here even though the list withholds it. Same rule, same helper.

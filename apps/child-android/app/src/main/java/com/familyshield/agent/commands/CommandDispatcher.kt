@@ -251,8 +251,6 @@ class CommandDispatcher @Inject constructor(
                 rules.refreshAsync()
                 val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
                 com.familyshield.agent.ui.home.ChildHomeStore.clearPendingRequest(context)
-                com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
-                com.familyshield.agent.enforcement.RequestDecisionNotifier.notifyTimeGranted(mins)
                 com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
                     context,
                     com.familyshield.agent.ui.home.ChildDecisionRecord(
