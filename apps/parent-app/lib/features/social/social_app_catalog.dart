@@ -16,6 +16,7 @@ const kSocialApps = <SocialAppInfo>[
   (appKey: 'reddit', label: 'Reddit', packageIds: ['com.reddit.frontpage']),
   (appKey: 'messenger', label: 'Messenger', packageIds: ['com.facebook.orca']),
   (appKey: 'facebook', label: 'Facebook', packageIds: ['com.facebook.katana']), // #1358
+  (appKey: 'facebook_lite', label: 'Facebook Lite', packageIds: ['com.facebook.lite']), // #1470
 ];
 
 String? socialAppKeyForPackage(String packageId) {
