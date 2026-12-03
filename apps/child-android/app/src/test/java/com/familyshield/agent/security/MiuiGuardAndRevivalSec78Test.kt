@@ -990,10 +990,10 @@ class MiuiGuardAndRevivalSec78Test {
         assertTrue(osEval.isGranted)
         assertEquals(BatteryGrantSource.OS_OBSERVED, osEval.grantSource)
 
-        // 4. UI/UX & Arabic Bureau autostart confirmation wiring + strings.
+        // 4. UI/UX & Arabic Bureau autostart confirmation wiring + strings (#1423 adds miui_autostart_confirm_hint).
         val pairingSrc = stripLineComments(source("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt"))
         val stepBody = methodBody(pairingSrc, "private fun showPermissionStep(")
-        assertTrue(stepBody.contains("showMiuiAutostartConfirm -> null"))
+        assertTrue(stepBody.contains("R.string.miui_autostart_confirm_hint"))
         assertTrue(stepBody.contains("showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)"))
         val enXml = source("app/src/main/res/values/strings.xml")
         val arXml = source("app/src/main/res/values-ar/strings.xml")

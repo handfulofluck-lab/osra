@@ -27,6 +27,12 @@ redis_node_type   = "cache.t4g.micro"
 # your own address (for example "203.0.113.7/32") or use release mode.
 allowed_cidrs = ["0.0.0.0/0"]
 
+# WAF and audit logs run in staging too, not only in production (Karim, 2 Dec 2026: "from the beginning,
+# not after beta"). The WAF's per-IP rate rule stays in count mode here; flow, WAF and PostgreSQL logs are
+# kept exactly 90 days, as in production. About US$15-30 a month. Leave both true.
+waf_enabled        = true
+audit_logs_enabled = true
+
 # Optional CORS allowlist for browser callers; empty keeps the API's permissive staging default.
 cors_origin = ""
 
