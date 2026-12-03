@@ -30,6 +30,7 @@ import shutil
 import tarfile
 import tempfile
 import threading
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -387,6 +388,32 @@ def detect_language(text: str) -> str | None:
     return None
 
 
+LATIN_FALLBACK_LANGS = ("en", "id", "ms")
+
+
+def _has_latin_letter(text: str) -> bool:
+    """True when the text holds an actual Latin letter (Codex on #1429: a code-point range also
+    catches signs such as the multiplication and division signs)."""
+    return any(ch.isalpha() and unicodedata.name(ch, "").startswith("LATIN ") for ch in text)
+
+
+def strict_latin_fallback(cfg) -> tuple[str, dict[str, float]] | None:
+    """Route undetermined Latin text to `en`'s model with the strictest per-category cut-off.
+
+    The returned language is the ROUTING language (whose model and receipt checks apply), not a
+    detection result; each use is logged as `own model language fallback reason=language_not_determined`.
+
+    Only Latin languages served by the same model tag as `en` contribute, so a cut-off is never
+    applied to a model it was not calibrated for. Returns None when `en` is not served.
+    """
+    if "en" not in cfg.model_by_lang or "en" not in cfg.thresholds:
+        return None
+    tag = cfg.model_by_lang["en"]
+    langs = [lang for lang in LATIN_FALLBACK_LANGS
+             if cfg.model_by_lang.get(lang) == tag and lang in cfg.thresholds]
+    return "en", {label: max(float(cfg.thresholds[lang][label]) for lang in langs) for label in LABELS}
+
+
 def validate_probs(raw_probs: Mapping[str, float]) -> dict[str, float]:
     """Validate that scorer output covers exactly LABELS with finite probabilities in [0, 1]."""
     if not isinstance(raw_probs, Mapping):
@@ -671,8 +698,18 @@ class OwnModelRegistry:
             raise AdapterUnavailable("no text to score")
         cfg = self.get_config()
         resolved_lang = lang if lang is not None else detect_language(text)
+        thresholds = None
         if resolved_lang is None:
-            raise UncertainLanguageError(cfg.sha256)
+            # Karim 30 Nov "never drop": undetermined Latin text (slang, Arabizi, short lines) is still
+            # scored. osra-security#72 still holds: it never borrows a lower cut-off, it takes the
+            # strictest cut-off per category across the Latin languages served by the same model.
+            # Codex on #1429: only Latin-letter text falls back. Digits-only, emoji-only and other
+            # scripts (e.g. Cyrillic) keep the explicit uncertain result.
+            fallback = strict_latin_fallback(cfg) if _has_latin_letter(text) else None
+            if fallback is None:
+                raise UncertainLanguageError(cfg.sha256)
+            resolved_lang, thresholds = fallback
+            logger.info("own model language fallback reason=language_not_determined lang=%s strict=1", resolved_lang)
         if resolved_lang not in cfg.model_by_lang or resolved_lang not in cfg.thresholds:
             raise AdapterUnavailable(f"unsupported language {resolved_lang!r}")
         tag = cfg.model_by_lang[resolved_lang]
@@ -684,7 +721,7 @@ class OwnModelRegistry:
         except Exception as exc:
             raise AdapterUnavailable(f"scoring failed: {type(exc).__name__}") from exc
         probs = validate_probs(raw_probs)
-        flagged = apply_thresholds(probs, cfg.thresholds[resolved_lang])
+        flagged = apply_thresholds(probs, thresholds or cfg.thresholds[resolved_lang])
         return resolved_lang, loaded, probs, flagged, cfg.sha256
 
     def loaded_summary(self) -> dict[str, str]:
