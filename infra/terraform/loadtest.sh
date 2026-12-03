@@ -20,7 +20,9 @@
 # terraform.tfvars, so a staging file next to them would quietly fill values (same rule as production).
 set -euo pipefail
 
-HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# With MSYS_NO_PATHCONV=1 (below) Git Bash no longer turns /c/... into C:/... for terraform.exe, so take the
+# Windows form from pwd -W where it exists (Git Bash); elsewhere pwd -W fails and plain pwd is used.
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && { pwd -W 2>/dev/null || pwd; })
 STAGING_ACCOUNT=222207908538
 : "${AWS_PROFILE:=osra-staging}"
 : "${AWS_REGION:=eu-north-1}"
