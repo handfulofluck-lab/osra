@@ -26,7 +26,7 @@ class PermissionGuideWiringTest {
     @Test fun `the guide result always launches the grant once`() {
         val cb = pairing.substringAfter("private val guideLauncher").substringBefore("\n    }\n")
         assertTrue(cb.contains("PermissionGuideGate.grantAfterGuide("))
-        assertEquals(1, Regex("launchGrant\\(").findAll(cb).count())
+        assertEquals(1, Regex("triggerGrant\\(").findAll(cb).count())
         assertTrue(!cb.contains("resultCode"))
     }
 

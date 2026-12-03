@@ -131,7 +131,7 @@ class PairingActivity : ComponentActivity() {
             pendingGrant = pendingGuideGrant?.name,
         )
         pendingGuideGrant = null
-        OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { launchGrant(it) }
+        OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { triggerGrant(it) }
     }
 
     /**
@@ -1309,7 +1309,7 @@ class PairingActivity : ComponentActivity() {
                     } else {
                         getString(R.string.setup_grant_button, getString(g.titleRes))
                     },
-                    onGrant = { triggerGrant(g) },
+                    onGrant = { requestGrant(g) },
                 )
             },
             footerLabel = when {
@@ -1422,7 +1422,7 @@ class PairingActivity : ComponentActivity() {
         replaceWithCompose {
             OnboardingPermissionStepScreen(
                 copy = copy,
-                onGrant = { triggerGrant(g) },
+                onGrant = { requestGrant(g) },
                 onOpenAppInfo = if (restrictedGuide != null) {
                     { runCatching { startActivity(grants.appInfoIntent()) } }
                 } else {
@@ -1470,7 +1470,8 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
-    private fun triggerGrant(g: OnboardingPolicy.Grant) {
+    /** Plays the permission guide first when allowed (Full staging), then always [triggerGrant]. */
+    private fun requestGrant(g: OnboardingPolicy.Grant) {
         if (PermissionGuideGate.shouldShow(
                 enabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
                 sdk = Build.VERSION.SDK_INT,
@@ -1487,10 +1488,10 @@ class PairingActivity : ComponentActivity() {
                 pendingGuideGrant = null
             }
         }
-        launchGrant(g)
+        triggerGrant(g)
     }
 
-    private fun launchGrant(g: OnboardingPolicy.Grant) {
+    private fun triggerGrant(g: OnboardingPolicy.Grant) {
         when (g) {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
             OnboardingPolicy.Grant.WEB_FILTER -> {
@@ -1565,7 +1566,7 @@ class PairingActivity : ComponentActivity() {
         OnboardingPolicy.oemHint(g, Build.MANUFACTURER)?.let { container.addView(label(it)) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))
-            setOnClickListener { triggerGrant(g) }
+            setOnClickListener { requestGrant(g) }
         }
         container.addView(button)
     }
