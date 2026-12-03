@@ -25,7 +25,8 @@ that appears in a commit is considered leaked and must be rotated.
 The separate `publish-staging` job runs only on `refs/heads/main` after `child-android` and is the workflow's only
 job with `contents: write`. It materialises the real Firebase config from `CHILD_GOOGLE_SERVICES_JSON_B64` and
 uses the CI-test signing identity for this staging-only release. The exact output APK is signer-checked, its
-SHA-256 is logged and passed as `--expected-sha256`, and a mismatch stops before any release call. The ordinary
+SHA-256 is logged and passed as `--expected-sha256`, and publication refuses a missing/mismatched digest. Before
+any release call, the detached signature must also verify against `OSRA_FULL_UPDATE_STAGING_KEY`. The ordinary
 child job keeps synthetic Firebase proof without re-signing, publication or release-write permission. The public
 updater pin is read from repository variable `OSRA_FULL_UPDATE_STAGING_KEY`; no public or private key value is
 recorded here.

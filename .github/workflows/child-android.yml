@@ -373,8 +373,6 @@ jobs:
     environment: ci-test
     permissions:
       contents: write
-    env:
-      STAGING_APK_OUT: ${{ runner.temp }}/staging-child-latest/osra-child-full-staging.apk
     defaults:
       run:
         working-directory: apps/child-android
@@ -385,6 +383,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Set staging APK output path
+        run: echo "STAGING_APK_OUT=$RUNNER_TEMP/staging-child-latest/osra-child-full-staging.apk" >> "$GITHUB_ENV"
       - name: Materialise real staging Firebase config
         env:
           GOOGLE_SERVICES_B64: ${{ secrets.CHILD_GOOGLE_SERVICES_JSON_B64 }}
@@ -426,6 +426,7 @@ jobs:
         working-directory: .
         env:
           OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASED_AT: ${{ github.run_started_at }}
         run: |

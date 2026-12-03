@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { createHash, createPrivateKey, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,6 +10,8 @@ const APK_ASSET_NAME = "osra-child-full-staging.apk";
 const APK_URL = `https://github.com/${RELEASE_REPO}/releases/download/${RELEASE_TAG}/${APK_ASSET_NAME}`;
 const ASSET_CDN_HOST = "release-assets.githubusercontent.com";
 const PRIVATE_KEY_ENV = "OSRA_STAGING_MANIFEST_ED25519_PEM";
+const PUBLIC_KEY_ENV = "OSRA_FULL_UPDATE_STAGING_KEY";
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 const EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
 
 function parseArgs(argv) {
@@ -108,12 +110,28 @@ export function main(argv, env = process.env, run = runGh) {
   const args = parseArgs(argv);
   const publish = args.has("--publish");
   if (publish && env.GITHUB_REF !== "refs/heads/main") throw new Error("GITHUB_REF must be refs/heads/main for publication");
+  if (publish && !args.has("--expected-sha256")) throw new Error("--expected-sha256 is required for publication");
   const privateKeyPem = env[PRIVATE_KEY_ENV];
   if (!privateKeyPem) throw new Error(`${PRIVATE_KEY_ENV} is required`);
   if (publish && !env.GH_TOKEN) throw new Error("GH_TOKEN is required for publication");
 
   const manifest = buildManifest(argv);
   const signed = signManifest(manifest, privateKeyPem);
+  if (publish) {
+    const publicKeyHex = env[PUBLIC_KEY_ENV];
+    if (!publicKeyHex || !/^[0-9A-Fa-f]{64}$/.test(publicKeyHex)) {
+      throw new Error(`${PUBLIC_KEY_ENV} must be 64 hexadecimal characters for publication`);
+    }
+    const publicKey = createPublicKey({
+      key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(publicKeyHex, "hex")]),
+      format: "der",
+      type: "spki",
+    });
+    const signatureBytes = Buffer.from(signed.signature.toString("utf8").trim(), "base64");
+    if (!verify(null, signed.json, publicKey, signatureBytes)) {
+      throw new Error(`detached manifest signature does not match ${PUBLIC_KEY_ENV}`);
+    }
+  }
   const outputDir = args.get("--output-dir");
   fs.mkdirSync(outputDir, { recursive: true });
   const apkPath = path.join(outputDir, APK_ASSET_NAME);

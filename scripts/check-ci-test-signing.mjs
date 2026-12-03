@@ -246,12 +246,21 @@ test("rolling publication is a separate main-only job with write permission nowh
   assert.match(publish, /OSRA_STAGING_MANIFEST_ED25519_PEM: \$\{\{ secrets\.OSRA_STAGING_MANIFEST_ED25519_PEM \}\}/);
   assert.match(publish, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
   assert.match(publish, /latest\.json\.sig/);
+  const publicationStep = publish.split("- name: Publish rolling staging update")[1];
+  assert.match(publicationStep, /OSRA_FULL_UPDATE_STAGING_KEY: \$\{\{ vars\.OSRA_FULL_UPDATE_STAGING_KEY \}\}/);
 });
 
 test("publication builds with real Firebase config and publishes the signer-checked exact APK", () => {
   // Mutant: synthetic config, an unchecked output, or a missing logged hash publishes bytes the verifier did not approve.
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
   const publish = workflowJob(workflow, "publish-staging");
+  assert.doesNotMatch(publish, /env:\s*\n\s*STAGING_APK_OUT: \$\{\{ runner\.temp \}\}/);
+  before(
+    publish,
+    'echo "STAGING_APK_OUT=$RUNNER_TEMP/staging-child-latest/osra-child-full-staging.apk" >> "$GITHUB_ENV"',
+    "- name: Materialise real staging Firebase config",
+    "runner.temp is not available in job-level env; set the output path through GITHUB_ENV before the build",
+  );
   assert.match(publish, /GOOGLE_SERVICES_B64: \$\{\{ secrets\.CHILD_GOOGLE_SERVICES_JSON_B64 \}\}/);
   assert.match(publish, /if \[ -z "\$GOOGLE_SERVICES_B64" \][\s\S]*?exit 1/);
   assert.doesNotMatch(publish, /CI_SYNTHETIC|osra-synthetic-child|synthetic-api-key/);
@@ -287,9 +296,13 @@ test("synthetic staging proof cannot publish or re-sign from the ordinary child 
   assert.ok(workflow.includes(`      - "scripts/check-staging-update-manifest.mjs"`));
 });
 
-test("updater staging inputs are confined to the staging proof, not the production build", () => {
+test("updater staging inputs are confined to the staging proof and real publish build, not production", () => {
+  // Mutant: removing one value from either job must fail that job independently, not pass on the other job's copy.
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
-  const staging = workflow.split("- name: Prove staging Child Full APK")[1].split("- name: Publish rolling staging update")[0];
+  const child = workflowJob(workflow, "child-android");
+  const publish = workflowJob(workflow, "publish-staging");
+  const synthetic = child.split("- name: Prove staging Child Full APK")[1];
+  const real = publish.split("- name: Build and signer-check staging Child Full APK")[1].split("- name: Verify exact staging APK signer")[0];
   for (const expected of [
     "OSRA_FULL_UPDATE_CHANNEL: staging",
     "OSRA_FULL_UPDATE_STAGING_KEY_ID: s1",
@@ -297,8 +310,9 @@ test("updater staging inputs are confined to the staging proof, not the producti
     "OSRA_FULL_UPDATE_STAGING_RELEASE: https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest",
     "OSRA_FULL_UPDATE_STAGING_ASSET_HOST: release-assets.githubusercontent.com",
   ]) {
-    assert.ok(staging.includes(expected), `staging proof is missing ${expected}`);
+    assert.ok(synthetic.includes(expected), `synthetic staging proof is missing ${expected}`);
+    assert.ok(real.includes(expected), `real publish build is missing ${expected}`);
   }
-  const production = workflow.split("- name: Unit tests & build")[1].split("- name: Debug APKs")[0];
+  const production = child.split("- name: Unit tests & build")[1].split("- name: Debug APKs")[0];
   assert.doesNotMatch(production, /OSRA_FULL_UPDATE_(?:CHANNEL|STAGING)/);
 });

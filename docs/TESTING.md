@@ -597,7 +597,9 @@ For the staging update contract, run `node --test scripts/check-staging-update-m
 `node --test scripts/check-ci-test-signing.mjs`. The tests generate only throwaway Ed25519 material, verify the
 exact manifest bytes and signature, reject foreign packages/hosts/explicit ports, confine release-write permission
 to the separate main-only job, and prove that a failed APK upload prevents manifest upload. The workflow records
-the final APK SHA-256 and passes it as `--expected-sha256`; a mismatch stops before any release call.
+the final APK SHA-256 and passes it as `--expected-sha256`; publication refuses a missing/mismatched digest or a
+detached signature that does not match `OSRA_FULL_UPDATE_STAGING_KEY` before any release call. The output path is
+set through `GITHUB_ENV`, not the unavailable job-level `runner.temp` expression context.
 `scripts/staging-update-manifest.mjs` requires the named CI-test key for signing and the built-in `GITHUB_TOKEN`
 only for publication on `refs/heads/main`; local contract tests never create a release or use real key material. |
 | `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates) |

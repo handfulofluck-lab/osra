@@ -14,6 +14,8 @@ after(() => fs.rmSync(TEST_TEMP, { recursive: true, force: true }));
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const PRIVATE_PEM = privateKey.export({ type: "pkcs8", format: "pem" });
 const PUBLIC_PEM = publicKey.export({ type: "spki", format: "pem" });
+const PUBLIC_KEY_HEX = publicKey.export({ type: "spki", format: "der" }).subarray(-32).toString("hex");
+const APK_SHA256 = createHash("sha256").update("synthetic-apk-bytes").digest("hex");
 
 function fixture(name = "case") {
   const dir = fs.mkdtempSync(path.join(TEST_TEMP, `${name}-`));
@@ -33,6 +35,7 @@ function manifestEnv(overrides = {}) {
     GITHUB_REF: "refs/heads/main",
     GH_TOKEN: "synthetic-placeholder",
     OSRA_STAGING_MANIFEST_ED25519_PEM: PRIVATE_PEM,
+    OSRA_FULL_UPDATE_STAGING_KEY: PUBLIC_KEY_HEX,
     ...overrides,
   };
 }
@@ -104,7 +107,7 @@ test("publication requires main, the named key and token before any release call
   ]) {
     let calls = 0;
     const run = () => { calls += 1; return { status: 0 }; };
-    assert.throws(() => api.main([...args, "--publish"], env, run), expected, name);
+    assert.throws(() => api.main([...args, "--expected-sha256", APK_SHA256, "--publish"], env, run), expected, name);
     assert.equal(calls, 0, name);
   }
 });
@@ -117,7 +120,7 @@ test("publication creates the rolling release when needed and uploads APK before
     calls.push(argv);
     return { status: argv[1] === "view" ? 1 : 0 };
   };
-  const output = api.main([...args, "--publish"], manifestEnv(), run);
+  const output = api.main([...args, "--expected-sha256", APK_SHA256, "--publish"], manifestEnv(), run);
   assert.equal(calls.length, 4);
   assert.deepEqual(calls[0].slice(0, 2), ["release", "view"]);
   assert.deepEqual(calls[1].slice(0, 2), ["release", "create"]);
@@ -138,7 +141,7 @@ test("an APK upload failure prevents any manifest upload", () => {
     calls.push(argv);
     return { status: argv[1] === "upload" ? 1 : 0 };
   };
-  assert.throws(() => api.main([...args, "--publish"], manifestEnv(), run), /upload/);
+  assert.throws(() => api.main([...args, "--expected-sha256", APK_SHA256, "--publish"], manifestEnv(), run), /upload/);
   assert.equal(calls.filter((argv) => argv[1] === "upload").length, 1);
 });
 
@@ -177,6 +180,11 @@ test("signed-build SHA-256 is enforced before any release call", () => {
   let calls = 0;
   const run = () => { calls += 1; return { status: 0 }; };
   assert.throws(
+    () => api.main([...args, "--publish"], manifestEnv(), run),
+    /--expected-sha256 is required for publication/,
+  );
+  assert.equal(calls, 0);
+  assert.throws(
     () => api.main([...args, "--expected-sha256", "0".repeat(64), "--publish"], manifestEnv(), run),
     /APK SHA-256 does not match the signed-build log/,
   );
@@ -185,4 +193,22 @@ test("signed-build SHA-256 is enforced before any release call", () => {
   const expected = createHash("sha256").update("synthetic-apk-bytes").digest("hex");
   const output = api.main([...args, "--expected-sha256", expected], manifestEnv(), run);
   assert.equal(output.manifest.sha256, expected);
+});
+
+
+test("publication rejects a mismatched manifest key pair before any release call", () => {
+  // Mutant: sign and publish without checking the configured public half and clients reject the update signature.
+  const { args } = fixture("wrong-public-key");
+  const other = generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "der" }).subarray(-32).toString("hex");
+  let calls = 0;
+  const run = () => { calls += 1; return { status: 0 }; };
+  assert.throws(
+    () => api.main(
+      [...args, "--expected-sha256", APK_SHA256, "--publish"],
+      manifestEnv({ OSRA_FULL_UPDATE_STAGING_KEY: other }),
+      run,
+    ),
+    /detached manifest signature does not match OSRA_FULL_UPDATE_STAGING_KEY/,
+  );
+  assert.equal(calls, 0);
 });
