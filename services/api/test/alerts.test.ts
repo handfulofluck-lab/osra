@@ -35,7 +35,7 @@ describe("alerts routes", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().items[0].metadata.providerOutcomes).toEqual(providerOutcomes);
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { OR: [{ child: { familyId: "fam-1" } }, { familyId: "fam-1" }], heldDuringSetup: false },
+      where: { familyId: "fam-1", heldDuringSetup: false },
     }));
     const body = res.json();
     expect(body.items).toHaveLength(2);
@@ -630,7 +630,7 @@ describe("alerts routes", () => {
       headers: authHeader(app),
     });
     expect(res.statusCode).toBe(200);
-    const expectedWhere = { child: { familyId: "fam-1" }, heldDuringSetup: false, childId: "child-1", severity: "critical", category: "sos" };
+    const expectedWhere = { familyId: "fam-1", childId: "child-1", heldDuringSetup: false, severity: "critical", category: "sos" };
     expect(prismaMock.alert.count).toHaveBeenCalledWith({ where: expectedWhere });
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expectedWhere }));
     await app.close();
