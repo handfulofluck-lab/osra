@@ -94,6 +94,7 @@ object RequestReplyPolicy {
         decisions: List<RequestDecisionDto>,
         liveGrantedMinutes: Int? = null,
         excludedDecisionKeys: Set<String> = emptySet(),
+        activeRequestId: String? = null,
     ): TimeRequestReply? {
         if (!isWaiting) return null
         if (liveGrantedMinutes != null && liveGrantedMinutes > 0) {
@@ -110,6 +111,11 @@ object RequestReplyPolicy {
             // #1486 review (Codex): a reply already visible before this request was sent answers an
             // earlier request, even when its timestamp falls inside the clock-skew window.
             if (decisionKey(entry) in excludedDecisionKeys) continue
+            // #1486 review (Codex): when this request carries an id, only a decision with the same id answers it.
+            // A decision with another id, or with none (an older request), belongs to a different request even
+            // if it was first synchronized after this one was sent.
+            val reqId = activeRequestId?.trim()?.takeIf { it.isNotEmpty() }
+            if (reqId != null && entry.requestId?.trim() != reqId) continue
             val resolvedMs = parseIsoMs(entry.resolvedAt) ?: continue
             if (resolvedMs < pendingSentAtMs - CLOCK_SKEW_MS) continue
             if (entry.decision.equals("grant", ignoreCase = true)) {

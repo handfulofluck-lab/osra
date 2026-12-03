@@ -36,6 +36,15 @@ class AskParentPolicyTest {
     }
 
     @Test
+    fun `buildTimeRequest carries the per-send requestId so C-03 matches only its own reply (#1486)`() {
+        val withId = AskParentPolicy.buildTimeRequest(requestedMinutes = 15, idempotencyToken = "abc-123", requestId = "req-1")
+        assertEquals("req-1", withId.metadata["requestId"])
+        assertEquals("time", withId.metadata["requestType"])
+        val withoutId = AskParentPolicy.buildTimeRequest(requestedMinutes = 15, idempotencyToken = "abc-123")
+        assertNull(withoutId.metadata["requestId"])
+    }
+
+    @Test
     fun `canSend enforces daily limit, single pending request, and allows retry after send failure`() {
         assertTrue(AskParentPolicy.canSend(hasDailyLimit = true, hasPendingWaiting = false, isSending = false))
         assertFalse(AskParentPolicy.canSend(hasDailyLimit = false, hasPendingWaiting = false, isSending = false))
