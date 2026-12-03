@@ -20,7 +20,15 @@ that appears in a commit is considered leaked and must be rotated.
 | `WINDOWS_CODESIGN_PFX_B64`, `WINDOWS_CODESIGN_PASSWORD` | agent-desktop | Authenticode signing of the MSIX/exe (Phase 5) |
 | `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_*` | child-ios, parent-app iOS | Signing and TestFlight upload (Phase 5) |
 | `OSRA_CI_TEST_KEYSTORE_B64`, `OSRA_CI_TEST_KEYSTORE_PASSWORD`, `OSRA_CI_TEST_KEY_ALIAS`, `OSRA_CI_TEST_KEY_PASSWORD` | child and parent Android debug builds on `main` | The dedicated CI-only test signer, in the protected `ci-test` environment. Never a Play upload, Full release or other production key |
-| `OSRA_STAGING_MANIFEST_ED25519_PEM` | Child Full staging update manifest on `main` | Separate staging-only Ed25519 key with `keyId: s1`, in the protected `ci-test` environment. Codex provisions it only after Karim approves; it is never the production `m1`/`m2` key. Its value never appears in logs, artifacts, releases or comments |
+| `OSRA_STAGING_MANIFEST_ED25519_PEM` | Child Full staging update manifest on `main` | Separate staging-only Ed25519 key with `keyId: s1`, provisioned by Codex in the protected `ci-test` environment after Karim's approval. It is never the production `m1`/`m2` key. Its value never appears in logs, artifacts, releases or comments |
+
+The separate `publish-staging` job runs only on `refs/heads/main` after `child-android` and is the workflow's only
+job with `contents: write`. It materialises the real Firebase config from `CHILD_GOOGLE_SERVICES_JSON_B64` and
+uses the CI-test signing identity for this staging-only release. The exact output APK is signer-checked, its
+SHA-256 is logged and passed as `--expected-sha256`, and a mismatch stops before any release call. The ordinary
+child job keeps synthetic Firebase proof without re-signing, publication or release-write permission. The public
+updater pin is read from repository variable `OSRA_FULL_UPDATE_STAGING_KEY`; no public or private key value is
+recorded here.
 
 The staging manifest is signed with detached `latest.json.sig` (base64 Ed25519 over the exact `latest.json`
 bytes), not an inline `signature` field. It carries `keyId: s1`, package/version/minSdk from actual APK

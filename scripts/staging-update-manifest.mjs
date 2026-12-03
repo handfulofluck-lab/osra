@@ -20,7 +20,7 @@ function parseArgs(argv) {
       args.set(name, true);
       continue;
     }
-    if (!["--apk", "--badging", "--url", "--released-at", "--output-dir"].includes(name)) {
+    if (!["--apk", "--badging", "--url", "--released-at", "--output-dir", "--expected-sha256"].includes(name)) {
       throw new Error(`unknown argument: ${name}`);
     }
     const value = argv[index + 1];
@@ -67,13 +67,18 @@ export function buildManifest(argv) {
   const url = args.get("--url");
   assertStagingUrl(url);
   const apkPath = args.get("--apk");
+  const sha256 = createHash("sha256").update(fs.readFileSync(apkPath)).digest("hex");
+  const expectedSha256 = args.get("--expected-sha256");
+  if (expectedSha256 !== undefined && expectedSha256 !== sha256) {
+    throw new Error("APK SHA-256 does not match the signed-build log");
+  }
   return {
     schema: 1,
     packageName,
     versionCode,
     versionName,
     url,
-    sha256: createHash("sha256").update(fs.readFileSync(apkPath)).digest("hex"),
+    sha256,
     size: fs.statSync(apkPath).size,
     minSdk,
     releasedAt: releasedAt.toISOString(),

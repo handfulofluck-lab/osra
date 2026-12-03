@@ -169,3 +169,20 @@ test("an APK already at the release asset path does not copy onto itself", () =>
   assert.equal(fs.existsSync(output.jsonPath), true);
   assert.equal(fs.existsSync(output.signaturePath), true);
 });
+
+
+test("signed-build SHA-256 is enforced before any release call", () => {
+  // Mutant: omit the expected-digest comparison and a changed/wrong APK can be published beside the verification log.
+  const { args } = fixture("expected-hash");
+  let calls = 0;
+  const run = () => { calls += 1; return { status: 0 }; };
+  assert.throws(
+    () => api.main([...args, "--expected-sha256", "0".repeat(64), "--publish"], manifestEnv(), run),
+    /APK SHA-256 does not match the signed-build log/,
+  );
+  assert.equal(calls, 0);
+
+  const expected = createHash("sha256").update("synthetic-apk-bytes").digest("hex");
+  const output = api.main([...args, "--expected-sha256", expected], manifestEnv(), run);
+  assert.equal(output.manifest.sha256, expected);
+});

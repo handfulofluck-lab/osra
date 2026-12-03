@@ -37,6 +37,9 @@ concurrency:
   group: child-android-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 # **Do not rename this file.** Play's versionCode comes from this workflow's `run_number`; renaming or
 # recreating the workflow restarts the counter at 1, and Play then refuses every upload until the new count
 # passes the old one again. See the `OSRA_VERSION_CODE` line on the build step.
@@ -359,19 +362,75 @@ jobs:
           OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
           OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
-          STAGING_APK_OUT: ${{ github.ref == 'refs/heads/main' && format('{0}/staging-child-latest/osra-child-full-staging.apk', runner.temp) || '' }}
         run: |
           source ../../scripts/ci-test-signing.sh
           bash ../../scripts/build-child-staging-apk.sh
+
+  publish-staging:
+    needs: child-android
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ci-test
+    permissions:
+      contents: write
+    env:
+      STAGING_APK_OUT: ${{ runner.temp }}/staging-child-latest/osra-child-full-staging.apk
+    defaults:
+      run:
+        working-directory: apps/child-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Materialise real staging Firebase config
+        env:
+          GOOGLE_SERVICES_B64: ${{ secrets.CHILD_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_B64" ]; then
+            echo "::error::CHILD_GOOGLE_SERVICES_JSON_B64 is required for the real staging build"
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_B64" | base64 -d > app/google-services.json
+          echo "Real staging Firebase config materialised (values withheld)"
+      - name: Build and signer-check staging Child Full APK
+        env:
+          OSRA_FULL_UPDATE_CHANNEL: staging
+          OSRA_FULL_UPDATE_STAGING_KEY_ID: s1
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
+          OSRA_FULL_UPDATE_STAGING_RELEASE: https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest
+          OSRA_FULL_UPDATE_STAGING_ASSET_HOST: release-assets.githubusercontent.com
+          API_BASE: https://api.staging.osratech.com
+          BUILD_NUMBER: ${{ github.run_number }}
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: |
+          source ../../scripts/ci-test-signing.sh
+          export OSRA_FULL_KEYSTORE="$OSRA_CI_TEST_KEYSTORE"
+          export OSRA_FULL_KEYSTORE_PASSWORD="$OSRA_CI_TEST_KEYSTORE_PASSWORD"
+          export OSRA_FULL_KEY_ALIAS="$OSRA_CI_TEST_KEY_ALIAS"
+          export OSRA_FULL_KEY_PASSWORD="$OSRA_CI_TEST_KEY_PASSWORD"
+          export OSRA_EXPECTED_SIGNER_SHA256="$OSRA_CI_TEST_CERT_SHA256"
+          bash ../../scripts/build-child-staging-apk.sh
+      - name: Verify exact staging APK signer
+        env:
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: |
+          ../../scripts/ci-test-signing.sh --verify "$STAGING_APK_OUT"
       - name: Publish rolling staging update
-        if: github.ref == 'refs/heads/main'
         working-directory: .
         env:
-          STAGING_APK_OUT: ${{ runner.temp }}/staging-child-latest/osra-child-full-staging.apk
           OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASED_AT: ${{ github.run_started_at }}
         run: |
+          APK_SHA256=$(sha256sum "$STAGING_APK_OUT" | awk '{print $1}')
+          echo "Verified staging APK SHA-256: $APK_SHA256"
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           "$AAPT" dump badging "$STAGING_APK_OUT" > "$RUNNER_TEMP/staging-child-badging.txt"
           node scripts/staging-update-manifest.mjs \
@@ -380,6 +439,7 @@ jobs:
             --url "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk" \
             --released-at "$RELEASED_AT" \
             --output-dir "$RUNNER_TEMP/staging-child-latest" \
+            --expected-sha256 "$APK_SHA256" \
             --publish
           test -f "$RUNNER_TEMP/staging-child-latest/latest.json"
           test -f "$RUNNER_TEMP/staging-child-latest/latest.json.sig"

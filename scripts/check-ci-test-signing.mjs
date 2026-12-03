@@ -223,14 +223,66 @@ test("staging APK is re-signed with the CI-test key without logging passwords or
   assert.doesNotMatch(gradle, /buildTypes \{\n(?:.|\n)*?staging \{/);
 });
 
-test("rolling staging publication is main-only and includes the detached manifest signature", () => {
+function workflowJob(workflow, name) {
+  const match = workflow.match(new RegExp(`^  ${name}:\\n`, "m"));
+  assert.ok(match, `${name} job is missing`);
+  const rest = workflow.slice(match.index + match[0].length);
+  const next = rest.search(/^  [a-z][a-z0-9-]*:\n/m);
+  return next === -1 ? rest : rest.slice(0, next);
+}
+
+test("rolling publication is a separate main-only job with write permission nowhere else", () => {
+  // Mutant: inline publication or job-level write permission on child-android gives PRs release authority.
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
-  assert.match(workflow, /STAGING_APK_OUT: \$\{\{ github\.ref == 'refs\/heads\/main' && .*runner\.temp.* \|\| '' \}\}/);
-  assert.match(workflow, /- name: Publish rolling staging update[\s\S]*?if: github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow, /OSRA_STAGING_MANIFEST_ED25519_PEM: \$\{\{ secrets\.OSRA_STAGING_MANIFEST_ED25519_PEM \}\}/);
-  assert.match(workflow, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.match(workflow, /scripts\/staging-update-manifest\.mjs/);
-  assert.match(workflow, /latest\.json\.sig/);
+  const child = workflowJob(workflow, "child-android");
+  const publish = workflowJob(workflow, "publish-staging");
+  assert.match(workflow, /^permissions:\s*\n  contents: read/m);
+  assert.match(publish, /needs: child-android/);
+  assert.match(publish, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(publish, /environment: ci-test/);
+  assert.match(publish, /permissions:\s*\n\s*contents: write/);
+  assert.doesNotMatch(child, /contents: write|name: Publish rolling staging update/);
+  assert.equal([...workflow.matchAll(/contents: write/g)].length, 1);
+  assert.match(publish, /OSRA_STAGING_MANIFEST_ED25519_PEM: \$\{\{ secrets\.OSRA_STAGING_MANIFEST_ED25519_PEM \}\}/);
+  assert.match(publish, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.match(publish, /latest\.json\.sig/);
+});
+
+test("publication builds with real Firebase config and publishes the signer-checked exact APK", () => {
+  // Mutant: synthetic config, an unchecked output, or a missing logged hash publishes bytes the verifier did not approve.
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  const publish = workflowJob(workflow, "publish-staging");
+  assert.match(publish, /GOOGLE_SERVICES_B64: \$\{\{ secrets\.CHILD_GOOGLE_SERVICES_JSON_B64 \}\}/);
+  assert.match(publish, /if \[ -z "\$GOOGLE_SERVICES_B64" \][\s\S]*?exit 1/);
+  assert.doesNotMatch(publish, /CI_SYNTHETIC|osra-synthetic-child|synthetic-api-key/);
+  for (const expected of [
+    'OSRA_FULL_KEYSTORE="$OSRA_CI_TEST_KEYSTORE"',
+    'OSRA_FULL_KEYSTORE_PASSWORD="$OSRA_CI_TEST_KEYSTORE_PASSWORD"',
+    'OSRA_FULL_KEY_ALIAS="$OSRA_CI_TEST_KEY_ALIAS"',
+    'OSRA_FULL_KEY_PASSWORD="$OSRA_CI_TEST_KEY_PASSWORD"',
+    'OSRA_EXPECTED_SIGNER_SHA256="$OSRA_CI_TEST_CERT_SHA256"',
+  ]) {
+    assert.ok(publish.includes(expected), `real staging signer wiring is missing ${expected}`);
+  }
+  assert.match(publish, /sha256sum "\$STAGING_APK_OUT"/);
+  assert.match(publish, /--expected-sha256 "\$APK_SHA256"/);
+  before(
+    publish,
+    'ci-test-signing.sh --verify "$STAGING_APK_OUT"',
+    "- name: Publish rolling staging update",
+    "the exact output APK is not signer-checked before publication",
+  );
+});
+
+test("synthetic staging proof cannot publish or re-sign from the ordinary child job", () => {
+  // Mutant: restore main-only STAGING_APK_OUT in the synthetic child job and synthetic Firebase reaches the release.
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  const child = workflowJob(workflow, "child-android");
+  const publish = workflowJob(workflow, "publish-staging");
+  assert.match(child, /Prepare synthetic staging Firebase config/);
+  assert.match(child, /CI_SYNTHETIC: "1"/);
+  assert.doesNotMatch(child, /STAGING_APK_OUT:|name: Publish rolling staging update/);
+  assert.doesNotMatch(publish, /Prepare synthetic staging Firebase config|CI_SYNTHETIC|osra-synthetic-child/);
   assert.ok(workflow.includes(`      - "scripts/staging-update-manifest.mjs"`));
   assert.ok(workflow.includes(`      - "scripts/check-staging-update-manifest.mjs"`));
 });
