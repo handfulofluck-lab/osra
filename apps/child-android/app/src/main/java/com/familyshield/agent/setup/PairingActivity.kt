@@ -1294,9 +1294,15 @@ class PairingActivity : ComponentActivity() {
         val showMiuiConfirm = g == OnboardingPolicy.Grant.OVERLAY &&
             !row.granted &&
             MiuiBackgroundPopupPolicy.needsParentConfirmation(this)
-        val showMiuiAutostartConfirm = g == OnboardingPolicy.Grant.BATTERY &&
-            !row.granted &&
-            MiuiAutostartPolicy.needsParentConfirmation(this)
+        val miuiBatteryEval = if (g == OnboardingPolicy.Grant.BATTERY && !row.granted) {
+            MiuiAutostartPolicy.evaluateForDevice(this)
+        } else {
+            null
+        }
+        val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||
+            (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted && MiuiAccessibilityRecoveryPolicy.needsUnreadableAutostartConfirm(this))
+        val promoteMiuiBatteryConfirm = miuiBatteryEval != null &&
+            MiuiAutostartPolicy.shouldPromoteConfirmButton(miuiBatteryEval)
         // #1287 finding 3: the OS can still read the switch as off after the parent turned it on. In that
         // state the step stays open and names the second switch instead of looking idle.
         val miuiStillOff = g == OnboardingPolicy.Grant.OVERLAY &&
@@ -1317,7 +1323,7 @@ class PairingActivity : ComponentActivity() {
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)
-                showMiuiAutostartConfirm -> null
+                g == OnboardingPolicy.Grant.BATTERY && showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_hint)
                 else -> null
             },
             confirmButton = when {
@@ -1325,6 +1331,7 @@ class PairingActivity : ComponentActivity() {
                 showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)
                 else -> null
             },
+            confirmAsPrimary = promoteMiuiBatteryConfirm,
             stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_off) else null,
             skipLabel = if (!row.required) getString(R.string.setup_skip) else null,
             checklistLabel = getString(R.string.setup_checklist_button),
@@ -1659,7 +1666,9 @@ class PairingActivity : ComponentActivity() {
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_open_accessibility)
-                        setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        setOnClickListener {
+                            grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let { runCatching { startActivity(it) } }
+                        }
                     },
                 )
                 val rows = currentOnboardingRows()
