@@ -78,16 +78,38 @@ export async function touchLastSeen(
   // when `lastSeen` is still inside the 5-minute throttle window.
   const recoverOffline = canMarkOnline && device.status === "offline";
   if (!recoverOffline && !lastSeenIsStale(device.lastSeen, now)) return;
+  const cutoff = new Date(now.getTime() - LAST_SEEN_REFRESH_MS);
   try {
     if (recoverOffline) {
-      await prisma.device.updateMany({
+      const updated = await prisma.device.updateMany({
         where: { id: device.id, status: "offline", protectionRemovedAt: null },
         data: { lastSeen: now, status: "online" },
       });
+      if (updated?.count === 0 && lastSeenIsStale(device.lastSeen, now)) {
+        // osra-security#115: concurrent PIN removal committed between auth read and write;
+        // refresh timestamp only without touching status.
+        await prisma.device.updateMany({
+          where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: { not: null } },
+          data: { lastSeen: now },
+        });
+      }
+    } else if (canMarkOnline) {
+      // osra-security#115: every online transition is conditional on `protectionRemovedAt: null`
+      // at write time — never trusted solely from an earlier request snapshot.
+      const updated = await prisma.device.updateMany({
+        where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: null },
+        data: { lastSeen: now, status: "online" },
+      });
+      if (updated?.count === 0) {
+        await prisma.device.updateMany({
+          where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: { not: null } },
+          data: { lastSeen: now },
+        });
+      }
     } else {
       await prisma.device.updateMany({
-        where: { id: device.id, lastSeen: { lt: new Date(now.getTime() - LAST_SEEN_REFRESH_MS) } },
-        data: canMarkOnline ? { lastSeen: now, status: "online" } : { lastSeen: now },
+        where: { id: device.id, lastSeen: { lt: cutoff } },
+        data: { lastSeen: now },
       });
     }
   } catch (err) {

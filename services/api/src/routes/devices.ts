@@ -765,10 +765,15 @@ export async function deviceRoutes(app: FastifyInstance) {
         where: { id },
         data: {
           lastSeen: reportedAt,
-          ...(device?.protectionRemovedAt == null ? { status: "online" } : {}),
           appsReportedAt: reportedAt,
           appsVersion: parsed.data.version,
         },
+      }),
+      // osra-security#115: gate status -> "online" on `protectionRemovedAt: null` at write time
+      // inside the same transaction rather than trusting the earlier request snapshot.
+      prisma.device.updateMany({
+        where: { id, protectionRemovedAt: null },
+        data: { status: "online" },
       }),
     ];
     if (apps.length > 0) {

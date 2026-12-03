@@ -137,15 +137,16 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
     expect(arg.data.lastSeen).toBeInstanceOf(Date);
   });
 
-  it("location ping refreshes lastSeen and keeps PIN-removed-protection device offline (#1422)", async () => {
+  it("location ping refreshes lastSeen and keeps PIN-removed-protection device offline even when marker commits concurrently (osra-security#115)", async () => {
     const app = await buildApp(locationRoutes, "/v1/location");
     prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", family: { region: "AE" } });
+    // Earlier auth read still saw protectionRemovedAt: null, but PIN removal committed before the write.
     prismaMock.device.findUnique.mockResolvedValue({
       id: "dev-1",
       childId: "child-1",
-      status: "offline",
+      status: "online",
       lastSeen: FRESH_30S(),
-      protectionRemovedAt: new Date("2026-12-02T10:00:00Z"),
+      protectionRemovedAt: null,
     });
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "cons-1",
@@ -164,7 +165,9 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
       accuracyM: 12,
       timestamp: new Date(),
     });
-    prismaMock.device.update.mockResolvedValue({ id: "dev-1" });
+    prismaMock.device.updateMany
+      .mockResolvedValueOnce({ count: 0 }) // conditional online write matched 0 rows (protectionRemovedAt is set in DB)
+      .mockResolvedValueOnce({ count: 1 }); // timestamp-only fallback
 
     const res = await app.inject({
       method: "POST",
@@ -175,9 +178,124 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
     await app.close();
 
     expect(res.statusCode).toBe(201);
+    expect(prismaMock.device.update).not.toHaveBeenCalled();
+    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(2);
+    expect(prismaMock.device.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: "dev-1", protectionRemovedAt: null },
+      data: { lastSeen: expect.any(Date), status: "online" },
+    });
+    expect(prismaMock.device.updateMany.mock.calls[1][0]).toEqual({
+      where: { id: "dev-1" },
+      data: { lastSeen: expect.any(Date) },
+    });
+  });
+
+  it("location ping never fails open to online when the device DB write throws (osra-security#115)", async () => {
+    const app = await buildApp(locationRoutes, "/v1/location");
+    prismaMock.child.findUnique.mockResolvedValue({ id: "child-1", familyId: "fam-1", family: { region: "AE" } });
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      status: "offline",
+      lastSeen: FRESH_30S(),
+      protectionRemovedAt: null,
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cons-1",
+      childId: "child-1",
+      jurisdiction: "AE",
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    prismaMock.geofence.findMany.mockResolvedValue([]);
+    prismaMock.locationPing.create.mockResolvedValue({
+      id: "ping-1",
+      childId: "child-1",
+      deviceId: "dev-1",
+      lat: 25.2,
+      lng: 55.27,
+      accuracyM: 12,
+      timestamp: new Date(),
+    });
+    prismaMock.device.updateMany.mockRejectedValueOnce(new Error("db connection lost"));
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/location/ping",
+      headers: deviceHeader(app),
+      payload: { lat: 25.2, lng: 55.27, accuracyM: 12 },
+    });
+    await app.close();
+
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.device.update).not.toHaveBeenCalled();
+    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(1);
+    expect(prismaMock.device.updateMany.mock.calls[0][0].where).toMatchObject({
+      id: "dev-1",
+      protectionRemovedAt: null,
+    });
+  });
+
+  it("touchLastSeen stale heartbeat gates online on protectionRemovedAt: null at write time and refreshes timestamp only on concurrent PIN removal (osra-security#115)", async () => {
+    prismaMock.device.updateMany
+      .mockResolvedValueOnce({ count: 0 }) // concurrent PIN removal set protectionRemovedAt before write
+      .mockResolvedValueOnce({ count: 1 }); // timestamp-only fallback
+    const now = new Date("2026-12-03T02:00:00Z");
+    await touchLastSeen(
+      {
+        id: "dev-1",
+        status: "online",
+        lastSeen: new Date(now.getTime() - LAST_SEEN_REFRESH_MS - 10_000),
+        protectionRemovedAt: null, // stale request snapshot
+      },
+      now,
+    );
+
+    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(2);
+    expect(prismaMock.device.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: "dev-1", protectionRemovedAt: null },
+      data: { lastSeen: now, status: "online" },
+    });
+    expect(prismaMock.device.updateMany.mock.calls[1][0]).toMatchObject({
+      where: { id: "dev-1", protectionRemovedAt: { not: null } },
+      data: { lastSeen: now },
+    });
+    expect(prismaMock.device.updateMany.mock.calls[1][0].data.status).toBeUndefined();
+  });
+
+  it("POST /:id/apps gates online on protectionRemovedAt: null inside the transaction rather than trusting the earlier snapshot (osra-security#115)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      status: "online",
+      protectionRemovedAt: null, // stale snapshot before concurrent PIN removal
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cons-1",
+      childId: "child-1",
+      jurisdiction: "AE",
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    prismaMock.device.update.mockResolvedValue({ id: "dev-1" });
+    prismaMock.device.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/apps",
+      headers: deviceHeader(app),
+      payload: { version: 1, apps: [] },
+    });
+    await app.close();
+
+    expect(res.statusCode).toBe(202);
     expect(prismaMock.device.update).toHaveBeenCalledTimes(1);
-    const arg = prismaMock.device.update.mock.calls[0][0];
-    expect(arg.data.lastSeen).toBeInstanceOf(Date);
-    expect(arg.data.status).toBeUndefined();
+    expect(prismaMock.device.update.mock.calls[0][0].data.status).toBeUndefined();
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: null },
+      data: { status: "online" },
+    });
   });
 });

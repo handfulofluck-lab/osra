@@ -291,18 +291,22 @@ export async function locationRoutes(app: FastifyInstance) {
     }
 
     // A device that pings is alive — keep lastSeen fresh for the parent app while preserving
-    // #1422's rule that a PIN-removed-protection device stays offline until Device Admin returns.
+    // #1422's rule (osra-security#115): gate status -> "online" on `protectionRemovedAt: null`
+    // at write time with no prior read that could go stale or fail open.
     try {
       const pingedAt = new Date();
-      const deviceRow = await prisma.device
-        .findUnique({ where: { id: effectiveDeviceId }, select: { protectionRemovedAt: true } })
-        .catch(() => null);
-      await prisma.device.update({
-        where: { id: effectiveDeviceId },
-        data: deviceRow?.protectionRemovedAt ? { lastSeen: pingedAt } : { lastSeen: pingedAt, status: "online" },
+      const online = await prisma.device.updateMany({
+        where: { id: effectiveDeviceId, protectionRemovedAt: null },
+        data: { lastSeen: pingedAt, status: "online" },
       });
+      if (online?.count === 0) {
+        await prisma.device.updateMany({
+          where: { id: effectiveDeviceId },
+          data: { lastSeen: pingedAt },
+        });
+      }
     } catch {
-      // best-effort
+      // best-effort: never flip status when the write fails
     }
 
     const last = createdPings[createdPings.length - 1];
