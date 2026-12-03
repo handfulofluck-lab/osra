@@ -52,7 +52,7 @@ class LocationServiceCadenceWiringTest {
         assertTrue("the loop waits one IdleCadence tick per turn", loop.contains("delay(IdleCadence.pollTickMs("))
         assertTrue(
             "the loop polls only when IdleCadence.pollDue says so, with the server's interval and the screen state",
-            loop.contains("IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted)"),
+            loop.contains("IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)"),
         )
         assertTrue("the clock is monotonic, so a clock change cannot stall the poll", loop.contains("SystemClock.elapsedRealtime()"))
         assertFalse("the fixed 60 s poll constant is gone", source.contains("COMMAND_POLL_INTERVAL_MS"))
@@ -73,7 +73,7 @@ class LocationServiceCadenceWiringTest {
         )
         assertTrue(
             "the state reaches the due rule",
-            loop.contains("IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted)"),
+            loop.contains("IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)"),
         )
         assertTrue(
             "and the tick is taken after the poll, so a lock set by the poll shortens the wait",
@@ -134,6 +134,14 @@ class LocationServiceCadenceWiringTest {
     fun `locate_now still flushes at once`() {
         val locate = body("private suspend fun locateNowOnce(")
         assertTrue(locate.contains("runCatching { flushPings() }"))
+    }
+
+    @Test
+    fun `the service poll passes a pending revocation into the due rule`() {
+        // Mutant: leave the due rule at 600 s and UnlinkPolicy expires the first answer instead of confirming it.
+        val loop = onStart
+        assertTrue(loop.contains("val revocationPending = commandPoller.revocationPending()"))
+        assertTrue(loop.contains("IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)"))
     }
 
     /** Walks up from the Gradle working directory (the `app` module) to the repository root. */
