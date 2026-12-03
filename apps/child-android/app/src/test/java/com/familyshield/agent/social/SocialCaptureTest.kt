@@ -160,7 +160,7 @@ class SocialCaptureTest {
 
     @Test
     fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
-        // #958 + the all-apps rule: WhatsApp has its own open-chat path; the other twelve share this one.
+        // #958 + the all-apps rule: WhatsApp has its own open-chat path; the other thirteen share this one.
         val packages = mapOf(
             "instagram" to "com.instagram.android",
             "tiktok" to "com.zhiliaoapp.musically",
@@ -174,6 +174,7 @@ class SocialCaptureTest {
             "reddit" to "com.reddit.frontpage",
             "messenger" to "com.facebook.orca",
             "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
         )
         assertEquals(MonitoredApps.APP_KEYS - "whatsapp", packages.keys)
         val longBubble = "Hey, how was school today and did you finish the science assignment?"
