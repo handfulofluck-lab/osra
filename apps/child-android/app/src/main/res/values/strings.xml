@@ -121,6 +121,7 @@
     <string name="c05_pair_code_hint">6-digit code</string>
     <string name="c05_pair_connect">Connect</string>
     <string name="c05_pair_scan_qr">Scan QR code</string>
+    <string name="c05_pair_scan_qr_required">Scan the QR code on your parent\'s phone to connect.</string>
     <string name="c05_checks_title">What OSRA checks</string>
     <string name="c05_checks_badge">Never hidden</string>
     <string name="c05_checks_screen_time_title">Your screen time and routines</string>

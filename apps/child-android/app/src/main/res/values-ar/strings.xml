@@ -130,6 +130,7 @@
     <string name="c05_pair_code_hint">رمز من 6 أرقام</string>
     <string name="c05_pair_connect">ربط</string>
     <string name="c05_pair_scan_qr">مسح رمز QR</string>
+    <string name="c05_pair_scan_qr_required">امسح رمز QR من هاتف أهلك للربط.</string>
     <string name="c05_checks_title">ما الذي يتابعه تطبيق أسرة</string>
     <string name="c05_checks_badge">لا شيء مخفي</string>
     <string name="c05_checks_screen_time_title">وقت شاشتك وروتينك اليومي</string>

@@ -819,6 +819,10 @@ class PairingActivity : ComponentActivity() {
             builtInUrl = com.familyshield.agent.BuildConfig.API_BASE,
             typed = prefillServer,
         )
+        val serverMode = PairingServerFieldPolicy.c05ServerMode(
+            field = serverField,
+            isDebug = com.familyshield.agent.BuildConfig.DEBUG,
+        )
         val presetServer = serverField.value
         val presetName = prefillName.trim()
         composeServer = presetServer
@@ -844,9 +848,25 @@ class PairingActivity : ComponentActivity() {
             scanQrButton = getString(R.string.c05_pair_scan_qr),
             wipeNotice = if (dataClearedDetected()) getString(R.string.wipe_detected_notice) else null,
             scannedReview = reviewCopy,
+            serverLabel = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                getString(R.string.pair_server_label)
+            } else {
+                null
+            },
+            serverHint = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                getString(R.string.pair_server_hint)
+            } else {
+                null
+            },
+            serverGuidance = if (serverMode == PairingServerFieldPolicy.C05ServerMode.REQUIRE_QR_SCAN) {
+                getString(R.string.c05_pair_scan_qr_required)
+            } else {
+                null
+            },
         )
 
         replaceWithCompose {
+            var serverUrl by remember(scanned, prefillServer) { mutableStateOf(presetServer) }
             var code by remember(scanned, prefillCode) { mutableStateOf(scanned?.code ?: prefillCode) }
             var isConnecting by remember { mutableStateOf(false) }
             var waitingMessage by remember { mutableStateOf<String?>(null) }
@@ -859,6 +879,16 @@ class PairingActivity : ComponentActivity() {
                     code = updated
                     composeCode = updated
                     if (errorMessage != null) errorMessage = null
+                },
+                serverUrl = serverUrl,
+                onServerChange = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                    { updated ->
+                        serverUrl = updated
+                        composeServer = updated
+                        if (errorMessage != null) errorMessage = null
+                    }
+                } else {
+                    null
                 },
                 onConnect = {
                     val targetServer: String
@@ -873,8 +903,15 @@ class PairingActivity : ComponentActivity() {
                         targetServer = request.serverUrl
                         targetCode = request.code
                         targetName = request.deviceName
+                    } else if (serverMode == PairingServerFieldPolicy.C05ServerMode.REQUIRE_QR_SCAN) {
+                        errorMessage = getString(R.string.c05_pair_scan_qr_required)
+                        return@OnboardingPairingStepScreen
                     } else {
-                        targetServer = presetServer
+                        targetServer = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                            serverUrl
+                        } else {
+                            presetServer
+                        }
                         targetCode = code
                         targetName = presetName
                     }
