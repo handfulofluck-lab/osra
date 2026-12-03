@@ -510,4 +510,8 @@
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
+    <string name="call_parent_no_number_title">No parent phone number yet</string>
+    <string name="call_parent_no_number_body">Ask a parent to add their phone number in the OSRA parent app so you can call them from here. Emergency calls always work.</string>
 </resources>

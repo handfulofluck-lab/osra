@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
@@ -17,10 +18,12 @@ import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
+import '../../providers/phone_mfa_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../settings/phone_verify_screen.dart';
 import '../settings/settings_screen.dart'
     show SettingsP22Body, p22SettingsEnabledProvider;
 import '../alerts/time_request_actions.dart';
@@ -525,6 +528,19 @@ class _ChildFilterChipsRow extends StatelessWidget {
 bool _isRequestAlert(Alert a) =>
     a.category == 'install_request' || isParentDecisionAlert(a);
 
+/// #1440: Only owners and co-parents populate `parentCall.contacts` in `ruleSync.ts`.
+/// Show the Home "Needs you" prompt when their verified phone number is still missing,
+/// and stay quiet while status is loading/unavailable or for guardians.
+@visibleForTesting
+bool shouldShowAddPhoneNeedsYouCard({
+  required String? parentRole,
+  required PhoneMfaStatus? phoneStatus,
+}) {
+  if (parentRole != 'owner' && parentRole != 'co-parent') return false;
+  if (phoneStatus == null) return false;
+  return !phoneStatus.phoneVerified;
+}
+
 class _NeedsYouSection extends ConsumerWidget {
   final FamilyOverview overview;
   final String? selectedChildId;
@@ -560,6 +576,15 @@ class _NeedsYouSection extends ConsumerWidget {
 
     final finishSetupWidget = _buildFinishSetupBanner(context, ref);
 
+    final parentRole = ref.watch(authProvider.select((s) => s.parent?.role));
+    final phoneStatus = (parentRole == 'owner' || parentRole == 'co-parent')
+        ? ref.watch(phoneMfaStatusProvider).valueOrNull
+        : null;
+    final showAddPhoneCard = shouldShowAddPhoneNeedsYouCard(
+      parentRole: parentRole,
+      phoneStatus: phoneStatus,
+    );
+
     final unacked = ref.watch(unacknowledgedAlertsProvider).valueOrNull?.items ??
         const <Alert>[];
     final bulk = ref.watch(alertsBulkProvider);
@@ -593,6 +618,7 @@ class _NeedsYouSection extends ConsumerWidget {
       if (pairSession != null && hasPendingPairClaim)
         _HomePairingClaimCard(session: pairSession, claim: pairClaim),
       if (finishSetupWidget != null) finishSetupWidget,
+      if (showAddPhoneCard) _buildAddPhoneBanner(context, ref),
       for (final req in requestAlerts)
         _HomeChildRequestCard(
           key: ValueKey('homeRequestCard-${req.id}'),
@@ -703,6 +729,67 @@ class _NeedsYouSection extends ConsumerWidget {
                 ),
                 onPressed: openApproval,
                 child: Text(l10n.mfaResetPendingReview),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddPhoneBanner(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Card(
+      key: const ValueKey('homeAddPhoneCard'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.phone_outlined, size: 20),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.homeAddPhoneTitle,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        l10n.homeAddPhoneBody,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.tonal(
+                key: const ValueKey('homeAddPhoneButton'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(kMinInteractiveDimension, 48),
+                ),
+                onPressed: () async {
+                  await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => const PhoneVerifyScreen(isChange: false),
+                    ),
+                  );
+                  if (context.mounted) {
+                    ref.invalidate(phoneMfaStatusProvider);
+                  }
+                },
+                child: Text(l10n.phoneAddButton),
               ),
             ),
           ],

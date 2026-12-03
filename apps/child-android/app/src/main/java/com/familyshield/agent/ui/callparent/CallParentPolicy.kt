@@ -4,9 +4,12 @@ import com.familyshield.agent.network.dto.ParentCallContactDto
 import com.familyshield.agent.ui.home.AdultsNameFormatter
 
 sealed interface CallParentDecision {
-    data class Dial(val phoneE164: String?) : CallParentDecision {
-        val dialUri: String?
-            get() = phoneE164?.let(CallParentPolicy::dialUri)
+    /** #1440: no parent has added a verified phone number yet — explain instead of opening an empty dialer. */
+    data object NoNumber : CallParentDecision
+
+    data class Dial(val phoneE164: String) : CallParentDecision {
+        val dialUri: String
+            get() = CallParentPolicy.dialUri(phoneE164)
     }
 
     data class Choose(val contacts: List<ParentCallContactDto>) : CallParentDecision
@@ -18,10 +21,13 @@ data class CallParentContactPresentation(
 )
 
 object CallParentPolicy {
-    fun decide(contacts: List<ParentCallContactDto>): CallParentDecision = when (contacts.size) {
-        0 -> CallParentDecision.Dial(null)
-        1 -> dial(contacts[0])
-        else -> CallParentDecision.Choose(contacts)
+    fun decide(contacts: List<ParentCallContactDto>): CallParentDecision {
+        val usable = contacts.filter { it.phoneE164.isNotBlank() }
+        return when (usable.size) {
+            0 -> CallParentDecision.NoNumber
+            1 -> dial(usable[0])
+            else -> CallParentDecision.Choose(usable)
+        }
     }
 
     fun dial(contact: ParentCallContactDto): CallParentDecision.Dial =

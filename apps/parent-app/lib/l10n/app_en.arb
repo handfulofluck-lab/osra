@@ -3177,5 +3177,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "homeAddPhoneTitle": "Add your phone number",
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
 }

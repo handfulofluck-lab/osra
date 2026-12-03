@@ -531,4 +531,8 @@
     <string name="c03_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c03_no_daily_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c03_footer_honest">سيظهر الرد في «الطلبات». يمكن إرسال طلب واحد فقط في كل مرة.</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet (pending Arabic Bureau review). -->
+    <string name="call_parent_no_number_title">لا يوجد رقم هاتف لأهلك بعد</string>
+    <string name="call_parent_no_number_body">اطلب من أهلك إضافة رقم هاتف في تطبيق OSRA للوالدين لتتمكّن من الاتصال بهم من هنا. مكالمات الطوارئ تعمل دائماً.</string>
 </resources>

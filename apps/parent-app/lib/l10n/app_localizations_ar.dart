@@ -5126,4 +5126,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String alertBodyChildDeleted(String who, String child) {
     return 'تمت إزالة $child من عائلتك في خدمة أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
   }
+
+  @override
+  String get homeAddPhoneTitle => 'أضف رقم هاتفك';
+
+  @override
+  String get homeAddPhoneBody =>
+      'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 }

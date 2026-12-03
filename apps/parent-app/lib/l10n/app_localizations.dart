@@ -7791,6 +7791,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
   String alertBodyChildDeleted(String who, String child);
+
+  /// No description provided for @homeAddPhoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your phone number'**
+  String get homeAddPhoneTitle;
+
+  /// No description provided for @homeAddPhoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
+  String get homeAddPhoneBody;
 }
 
 class _AppLocalizationsDelegate

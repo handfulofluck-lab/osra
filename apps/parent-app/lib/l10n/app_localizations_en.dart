@@ -4832,4 +4832,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyChildDeleted(String who, String child) {
     return '$who removed $child from your family on OSRA. $child\'s data was deleted and their phones are no longer protected. If this was a mistake, $who can add $child again and pair their phones.';
   }
+
+  @override
+  String get homeAddPhoneTitle => 'Add your phone number';
+
+  @override
+  String get homeAddPhoneBody =>
+      'Add a verified phone number so your child can reach you when they tap Call a parent.';
 }

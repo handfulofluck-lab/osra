@@ -65,6 +65,7 @@ import com.familyshield.agent.network.dto.ParentCallContactDto
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.ui.callparent.CallParentChooser
 import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
 import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.security.AdminEnrolmentMessages
 import com.familyshield.agent.security.AdminEnrolmentPolicy
@@ -1563,6 +1564,14 @@ class PairingActivity : ComponentActivity() {
                             },
                         )
                     }
+                    if (showNoParentNumberDialog) {
+                        CallParentNoNumberDialog(
+                            title = stringResource(R.string.call_parent_no_number_title),
+                            body = stringResource(R.string.call_parent_no_number_body),
+                            closeLabel = stringResource(R.string.c01_close),
+                            onDismiss = { showNoParentNumberDialog = false },
+                        )
+                    }
                 }
                 return@launch
             }
@@ -1902,6 +1911,7 @@ class PairingActivity : ComponentActivity() {
 
     private fun openParentDialer() {
         when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.NoNumber -> showNoParentNumberDialog = true
             is CallParentDecision.Dial -> openDialer(decision.phoneE164)
             is CallParentDecision.Choose -> callParentChoices = decision.contacts
         }
@@ -1917,6 +1927,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
+    private var showNoParentNumberDialog by mutableStateOf(false)
     private val childHomeSendState = androidx.compose.runtime.mutableStateOf(
         com.familyshield.agent.ui.home.TimeRequestSendState.IDLE,
     )
