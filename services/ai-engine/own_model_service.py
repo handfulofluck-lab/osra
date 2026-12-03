@@ -110,13 +110,16 @@ _ENGLISH_WORD_RE = re.compile(
 # words above, so it fell through to "language not determined" and was never scored. These tokens
 # only choose the calibrated `en` route; they never raise an alert by themselves.
 _ENGLISH_ABUSE_RE = re.compile(
-    r"\b(?:f+u+c*k+\w*|fck\w*|fk|stfu|gtfo|kys|wtf|bitch\w*|slut\w*|whore\w*|cunt\w*|dick\w*|"
-    r"ass|asshole\w*|dumbass\w*|idiot\w*|moron\w*|retard\w*|ugly|fat|dead|freak\w*|"
-    r"worthless|pathetic|shut|piss|u|ur|ure|ya'?ll)\b"
+    r"\b(?:f+u+c*k+\w*|fck\w*|fk|stfu|gtfo|kys|wtf|bitch\w*|whore\w*|cunt\w*|"
+    r"ass|asshole\w*|dumbass\w*|moron\w*|ugly|dead|freak\w*|worthless|pathetic|shut|piss|ya'?ll)\b"
     # "die" alone is the German/Dutch article ("die Katze"), so it only counts after an English cue.
     r"|\b(?:go|just|pls|plz|please|u|you|should|gonna)\s+die\b",
     re.IGNORECASE,
 )
+# Left out on purpose (Codex, osra-security#72): words that are also ordinary words elsewhere,
+# e.g. "dick" (German "thick"), "slut" (Swedish "end"), "retard" (French "delay"), "fat" (Swedish
+# "dish"), "idiot" (German, French, Swedish), "u"/"ur" (Croatian, Swedish). English abuse that
+# uses them still routes through a function word ("you fat slut").
 # #1437: Arabizi (Arabic written in Latin letters, with digits for Arabic sounds: 3=ع, 7=ح, 5=خ,
 # 2=ء, 6=ط, 9=ص) had no route, so every Arabizi message was dropped as undetermined.
 # Digit words: a leading Arabizi digit plus 2+ letters ("3ashan", not the ordinals "2nd"/"3rd"), or

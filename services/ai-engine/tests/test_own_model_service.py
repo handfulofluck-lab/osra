@@ -700,6 +700,8 @@ STILL_UNDETERMINED = (
     "ps5 s23", "fifa23 ps5", "h2o co2", "2nd 3rd", "b2b b2c", "bawa ps5 dan s23", "level5 player2",
     # Codex osra-security#72: Spanish name + particle, German/Dutch article "die".
     "Ana la llama", "Ana la vio", "die Katze", "die kat",
+    "dick und doof", "der dicke hund", "en retard", "retard avion", "filmen är slut", "slutstation",
+    "fat med frukt", "slutt", "du bist ein idiot", "ur huset",
 )
 
 
