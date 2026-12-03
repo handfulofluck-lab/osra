@@ -15,13 +15,30 @@ internal object ConversationCapturePolicy {
         val parentViewIdResourceName: String = "",
         val conversationRowKey: String? = null,
         val windowId: Int? = null,
+        /** #1476 (Kimi Code): adapter position of the list item this node sits in, when the list exposes it. */
+        val listItemIndex: Int? = null,
     )
 
     data class Conversation(
         val contact: String?,
         val messages: List<String>,
         val directions: List<Direction?> = emptyList(),
-    )
+        /**
+         * #1476 (Kimi Code): viewport-transition evidence beyond text. [listItemCount] is the conversation
+         * list's adapter item count and [itemIndexes] the adapter position of each message row. A real new
+         * message grows the count; a static redraw, a keyboard resize or a scroll does not.
+         */
+        val listItemCount: Int? = null,
+        val itemIndexes: List<Int?> = emptyList(),
+    ) {
+        /** True only when the list exposes positions and the last message row is the list's last item. */
+        val liveTailVisible: Boolean
+            get() {
+                val count = listItemCount ?: return false
+                val last = itemIndexes.lastOrNull() ?: return false
+                return count > 0 && last == count - 1
+            }
+    }
     data class Capture(
         val appKey: String,
         val contact: String?,
@@ -32,7 +49,11 @@ internal object ConversationCapturePolicy {
         val contactUncertain: Boolean = true,
     )
 
-    fun parse(nodes: List<VisibleNode>, packageId: String = "com.whatsapp"): Conversation? {
+    fun parse(
+        nodes: List<VisibleNode>,
+        packageId: String = "com.whatsapp",
+        listItemCount: Int? = null,
+    ): Conversation? {
         if (nodes.isEmpty()) return null
         val hasMessageRow = nodes.any { matches(it.viewIdResourceName, "conversation_text_row", packageId) }
         if (!hasMessageRow) return null
@@ -48,6 +69,8 @@ internal object ConversationCapturePolicy {
             contact = contact,
             messages = messageRows.map { it.second },
             directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
+            listItemCount = listItemCount?.takeIf { it > 0 },
+            itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
         )
     }
 
@@ -77,6 +100,9 @@ internal object ConversationCapturePolicy {
             // Bounded chronological record of seen runs; `null` marks a disjoint viewport jump
             // so earlier viewports cannot accidentally concatenate across a jump.
             val history: List<String?> = emptyList(),
+            // #1476: list item count the last time the live tail was on screen (null when the list
+            // exposes no positions). Growth since then is real append evidence.
+            val tailItemCount: Int? = null,
         )
 
         private val seen = LinkedHashMap<String, Seen>()
@@ -108,9 +134,45 @@ internal object ConversationCapturePolicy {
             // this conversation (static redraw, scrolling back to an earlier viewport even when
             // its first line matches the current tail's last line, or scrolling back down to the
             // live tail), nothing is new and we preserve `lastTail` and `history` unchanged.
+            val tailVisible = conversation.liveTailVisible
+            // #1476 (Kimi Code): list item count from the previous event, kept only while the live tail stays
+            // on screen. Scrolling away drops it, because older pages load at the top while scrolled up and
+            // would shift every position; positions are only compared across consecutive live-tail events.
+            val previousTailCount = previous?.tailItemCount
+            val nextTailCount = if (tailVisible) conversation.listItemCount else null
+            // Rows whose adapter position is at or after the previous item count were appended since the last
+            // event: real new occurrences even when their text repeats lines already seen.
+            val appendedIndexes = if (tailVisible && previousTailCount != null) {
+                conversation.messages.indices.filter { i ->
+                    val position = conversation.itemIndexes.getOrNull(i)
+                    position != null && position >= previousTailCount
+                }
+            } else {
+                emptyList()
+            }
             if (previous != null && (containsSublist(lastTail, conversation.messages) || containsSublist(history, conversation.messages))) {
-                remember(key, Seen(signatures, nextId, clock(), lastTail, history))
-                return emptyList()
+                if (true) { // FAIL-FIRST MUTANT: pre-#1476 behaviour, ignore list evidence
+                    remember(key, Seen(signatures, nextId, clock(), lastTail, history, nextTailCount))
+                    return emptyList()
+                }
+                // A reduced or repeated live viewport whose text was all seen before, but the list grew:
+                // the appended rows are new occurrences (e.g. the child sends another "ok").
+                val appendedCaptures = appendedIndexes.map { index ->
+                    Capture(
+                        appKey,
+                        conversation.contact,
+                        conversation.messages[index],
+                        "$key\u0000${nextId++}",
+                        direction = conversation.directions.getOrNull(index),
+                    )
+                }
+                val grownHistory = (history + appendedIndexes.map { conversation.messages[it] })
+                    .let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
+                remember(
+                    key,
+                    Seen(signatures, nextId, clock(), conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT), grownHistory, nextTailCount),
+                )
+                return appendedCaptures
             }
             // Longest suffix of the live tail matching a prefix of the current viewport.
             // Indices before `overlap` are already on screen; indices at/after `overlap` capture
@@ -162,7 +224,7 @@ internal object ConversationCapturePolicy {
                     }
                 }
             }.let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
-            remember(key, Seen(signatures, nextId, clock(), nextTail, nextHistory))
+            remember(key, Seen(signatures, nextId, clock(), nextTail, nextHistory, nextTailCount))
             return captures
         }
 
