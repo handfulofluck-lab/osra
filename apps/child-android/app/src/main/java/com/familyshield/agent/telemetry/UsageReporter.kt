@@ -76,6 +76,13 @@ class UsageReporter @Inject constructor(
 
     /** Records one foreground transition at [ts] (epoch millis); safe to call on the main thread. */
     fun recordForeground(pkg: String, ts: Long) {
+        if (!ScreenOnUsagePolicy.shouldCountScreenTime(isScreenInteractive(), isKeyguardLocked())) {
+            // #1442 (Ahmed 7369995060, Claude 7370842824): screen-off or lock-screen events
+            // (e.g. `com.android.systemui` wakes) must close any open interval and never open a new one.
+            activeForegroundPkg = null
+            recordOwnWindow(ts)
+            return
+        }
         val prevPkg = lastPkg
         val prevTs = lastTs
         lastPkg = pkg

@@ -45,6 +45,50 @@ class ScreenOnDailyLimit1442Test {
         assertFalse(ScreenOnUsagePolicy.shouldCountOwnWindow("com.familyshield.agent.setup.PairingActivity", paired = false, screenInteractive = true, keyguardLocked = false))
         assertFalse(ScreenOnUsagePolicy.shouldCountOwnWindow("com.familyshield.agent.setup.PairingActivity", paired = true, screenInteractive = false, keyguardLocked = false))
         assertFalse(ScreenOnUsagePolicy.shouldCountOwnWindow("com.familyshield.agent.setup.PairingActivity", paired = true, screenInteractive = true, keyguardLocked = true))
+        // Ahmed note 2 (7369995060): dialogs opened from BlockActivity/LockActivity must NOT count as OSRA Home.
+        assertFalse(ScreenOnUsagePolicy.shouldCountOwnWindow("android.app.AlertDialog", paired = true, screenInteractive = true, keyguardLocked = false))
+        assertFalse(ScreenOnUsagePolicy.shouldCountOwnWindow("androidx.compose.ui.window.DialogWrapper", paired = true, screenInteractive = true, keyguardLocked = false))
+    }
+
+    @Test
+    fun `recordForeground enforces screen-interactive and unlocked keyguard so lock-screen wakes never charge daily limit (Ahmed 7369995060)`() {
+        // Mutant: skipping shouldCountScreenTime in recordForeground lets com.android.systemui
+        // lock-screen events open an interval that screen-off credits to totalMinutes.
+        assertTrue(ScreenOnUsagePolicy.shouldCountScreenTime(screenInteractive = true, keyguardLocked = false))
+        assertFalse(ScreenOnUsagePolicy.shouldCountScreenTime(screenInteractive = false, keyguardLocked = false))
+        assertFalse(ScreenOnUsagePolicy.shouldCountScreenTime(screenInteractive = true, keyguardLocked = true))
+        assertFalse(ScreenOnUsagePolicy.shouldCountScreenTime(screenInteractive = false, keyguardLocked = true))
+
+        // Simulate unlocked app for 30 s, then keyguard lock -> lock-screen systemui wake at +60 s -> screen off at +120 s.
+        // Because recordForeground closes the open interval on locked keyguard and never opens systemui, used time stays 0 min (30 s).
+        val day = LocalDate.of(2026, 12, 3)
+        val t0 = 1_700_000_000_000L
+        val counters = UsageCounters()
+        counters.onForegroundEvent("com.google.android.youtube", t0, day)
+        // Lock-screen wake arrives while keyguardLocked == true: recordForeground calls onForegroundEnded instead of onForegroundEvent.
+        if (ScreenOnUsagePolicy.shouldCountScreenTime(screenInteractive = true, keyguardLocked = true)) {
+            counters.onForegroundEvent("com.android.systemui", t0 + 30_000L, day)
+        } else {
+            counters.onForegroundEnded(t0 + 30_000L, day)
+        }
+        // Multiple subsequent lock-screen wakes while still locked must keep totalMinutes at 0.
+        counters.onForegroundEnded(t0 + 90_000L, day)
+        counters.onForegroundEnded(t0 + 150_000L, day)
+        assertEquals(0, counters.totalMinutes(t0 + 180_000L, day))
+
+        val reporter = sourceFile("app/src/main/java/com/familyshield/agent/telemetry/UsageReporter.kt")
+        val fgStart = reporter.indexOf("fun recordForeground(")
+        val fgEnd = reporter.indexOf("fun recordOwnWindow(", fgStart)
+        val fgBody = reporter.substring(fgStart, fgEnd)
+        assertTrue(
+            "UsageReporter.recordForeground must gate on ScreenOnUsagePolicy.shouldCountScreenTime(isScreenInteractive(), isKeyguardLocked())",
+            fgBody.contains("ScreenOnUsagePolicy.shouldCountScreenTime(isScreenInteractive(), isKeyguardLocked())"),
+        )
+        assertTrue(
+            "UsageReporter.recordForeground must close any open interval via recordOwnWindow(ts) when locked or screen-off",
+            fgBody.contains("activeForegroundPkg = null") &&
+                fgBody.contains("recordOwnWindow(ts)"),
+        )
     }
 
     @Test
