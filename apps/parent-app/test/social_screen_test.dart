@@ -216,7 +216,7 @@ void main() {
 
   group('Monitoring toggles', () {
     testWidgets(
-        'the shared catalog covers all 13 monitored apps and keys X as twitter',
+        'the shared catalog covers all 14 monitored apps and keys X as twitter',
         (tester) async {
       expect(
         kSocialApps.map((a) => a.appKey).toList(),
@@ -233,7 +233,8 @@ void main() {
           'telegram',
           'reddit',
           'messenger',
-          'facebook'
+          'facebook',
+          'facebook_lite'
         ],
       );
       expect(socialAppIcon('twitter'), Icons.alternate_email);
@@ -320,7 +321,7 @@ void main() {
           find.text(
               'OSRA only flags concerning messages. It never shows you every chat.'),
           findsOneWidget);
-      expect(find.text('Not on Alex\'s phone (10)'), findsOneWidget);
+      expect(find.text('Not on Alex\'s phone (11)'), findsOneWidget);
       expect(socialAppRow('instagram'), findsNothing);
       expect(tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data, 'Off');
       expect(tester.widget<Text>(find.text('WhatsApp')).maxLines, 1);
@@ -340,7 +341,7 @@ void main() {
       expect(telegramTop, lessThan(whatsappTop));
       expect(whatsappTop, lessThan(youtubeTop));
 
-      await tester.tap(find.text('Not on Alex\'s phone (10)'));
+      await tester.tap(find.text('Not on Alex\'s phone (11)'));
       await tester.pumpAndSettle();
       expect(socialAppRow('reddit'), findsOneWidget);
       await chooseSocialApp(tester, 'reddit', on: false);
@@ -504,7 +505,7 @@ void main() {
               findsOneWidget);
         } else {
           expect(find.text('Check messages in'), findsOneWidget);
-          expect(find.text('Not on Alex\'s phone (11)'), findsOneWidget);
+          expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
           expect(find.text('Comments and chats'), findsOneWidget);
           expect(
               find.text(

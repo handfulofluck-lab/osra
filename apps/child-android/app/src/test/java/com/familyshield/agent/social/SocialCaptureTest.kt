@@ -174,6 +174,7 @@ class SocialCaptureTest {
             "reddit" to "com.reddit.frontpage",
             "messenger" to "com.facebook.orca",
             "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
         )
         assertEquals(MonitoredApps.APP_KEYS - "whatsapp", packages.keys)
         val longBubble = "Hey, how was school today and did you finish the science assignment?"

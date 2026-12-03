@@ -107,7 +107,8 @@ void main() {
       'telegram',
       'reddit',
       'messenger',
-      'facebook'
+      'facebook',
+      'facebook_lite'
     ]);
   });
 
@@ -115,7 +116,7 @@ void main() {
       'a new child with no stored X choice preselects installed apps only',
       (tester) async {
     await pump(tester, installedKeys: {'whatsapp', 'youtube'});
-    await tester.tap(find.text('Not on Alex\'s phone (11)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     for (final app in kSocialApps
         .where((app) => !{'whatsapp', 'youtube'}.contains(app.appKey))) {
@@ -141,7 +142,7 @@ void main() {
       installedKeys: {'whatsapp', 'youtube'},
       socialMonitoring: {for (final app in kSocialApps) app.appKey: true},
     );
-    await tester.tap(find.text('Not on Alex\'s phone (11)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -169,7 +170,7 @@ void main() {
         installedKeys: {'whatsapp', 'youtube'},
         deferredRules: rules.future,
       );
-      await tester.tap(find.text('Not on Alex\'s phone (11)'));
+      await tester.tap(find.text('Not on Alex\'s phone (12)'));
       await tester.pumpAndSettle();
       if (selectAll) {
         await tester.tap(find.text('Select all'));
@@ -220,11 +221,11 @@ void main() {
         isTrue);
     expect(
         find.byKey(const ValueKey('setupMonitoring_instagram')), findsNothing);
-    expect(find.text('Not on Alex\'s phone (11)'), findsOneWidget);
+    expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
 
     await tester.tap(find.text('Select all'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Not on Alex\'s phone (11)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     for (final app in kSocialApps) {
       final tile = tester.widget<CheckboxListTile>(
@@ -393,7 +394,7 @@ void main() {
         expect(find.textContaining('غير مثبّتة على هاتف'), findsOneWidget);
         expect(find.text('التعليقات والمحادثات'), findsOneWidget);
       } else {
-        expect(find.text('Not on Alex\'s phone (11)'), findsOneWidget);
+        expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
         expect(find.text('Comments and chats'), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
