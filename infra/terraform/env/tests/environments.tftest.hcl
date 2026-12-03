@@ -1921,8 +1921,12 @@ run "loadtest_mode_is_off_by_default" {
       length(aws_ecs_task_definition.loadtest_k6) == 0,
       length(aws_security_group.loadtest_k6) == 0,
       length(aws_vpc_security_group_ingress_rule.alb_from_loadtest_nat) == 0,
+      length(aws_ecs_task_definition.loadtest_runner) == 0,
+      length(aws_iam_role.loadtest_runner) == 0,
+      length(aws_ecs_task_definition.loadtest_guard) == 0,
+      length(aws_iam_role.loadtest_guard) == 0,
     ])
-    error_message = "staging and production get no load-test setting, sidecar, generator or ALB rule"
+    error_message = "staging and production get no load-test setting, sidecar, generator, runner, guard or ALB rule"
   }
 }
 
@@ -1951,6 +1955,38 @@ run "loadtest_mode_wires_the_stub_the_limit_and_the_generators" {
       aws_ecs_task_definition.api.family == "osra-loadtest-api",
     ])
     error_message = "loadtest_mode sets the scope, the raised limit, the stub sidecar, warn logging, the k6 task and the NAT-only ALB rule"
+  }
+}
+
+run "loadtest_runner_and_deadline_guard" {
+  command = apply
+
+  variables {
+    environment           = "loadtest"
+    api_image             = "example/api:test"
+    loadtest_mode         = true
+    allowed_cidrs         = ["203.0.113.7/32"]
+    base_state_key        = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc = "2026-12-01T05:00:00"
+    loadtest_k6_cpu       = 2048
+  }
+
+  assert {
+    condition = alltrue([
+      length(aws_ecs_task_definition.loadtest_runner) == 1,
+      aws_ecs_task_definition.loadtest_runner[0].task_role_arn == aws_iam_role.loadtest_runner[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
+      length(aws_ecs_task_definition.loadtest_guard) == 1,
+      aws_ecs_task_definition.loadtest_guard[0].task_role_arn == aws_iam_role.loadtest_guard[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_guard[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
+      aws_ecs_task_definition.loadtest_k6[0].cpu == "2048",
+      aws_iam_role.loadtest_runner[0].name == "osra-loadtest-runner",
+      aws_iam_role.loadtest_guard[0].name == "osra-loadtest-guard",
+      # Both roles trust ECS tasks only: the guard policy lets osra-loadtest-* roles be passed to nothing else.
+      jsondecode(aws_iam_role.loadtest_runner[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
+      jsondecode(aws_iam_role.loadtest_guard[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
+    ])
+    error_message = "the runner and the deadline guard are ECS tasks with their own ECS-only roles, armed for the given UTC time"
   }
 }
 
