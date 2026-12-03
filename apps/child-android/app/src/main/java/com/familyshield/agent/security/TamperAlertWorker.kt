@@ -220,7 +220,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_BLOCK_BYPASS to "A blocked app stayed visible in picture-in-picture or split screen after the block screen was shown twice.",
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
             TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
-            TYPE_LOCATION_RESTORED to "Location services were turned back on on this device. Normal access has resumed.",
+            TYPE_LOCATION_RESTORED to "Location is back on for this device. Normal use has resumed.",
         )
 
         /** Issue #175: a block bypass also names the app and the layout, so the parent knows what stayed on screen. */
