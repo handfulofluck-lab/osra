@@ -4,12 +4,7 @@ import kotlin.math.abs
 
 /** Bounded occurrence and cross-source dedupe, recorded only after durable queue admission. */
 class ScanDedupeTracker {
-    private data class Receipt(
-        val source: String,
-        val occurrenceId: String?,
-        val atMs: Long,
-        var matchedCrossSourceOccurrenceId: String? = null,
-    )
+    private data class Receipt(val source: String, val occurrenceId: String?, val atMs: Long)
 
     private val recent = LinkedHashMap<String, MutableList<Receipt>>()
 
@@ -25,17 +20,7 @@ class ScanDedupeTracker {
         val receipts = recent[canonicalHash(app, contact, text)].orEmpty()
         if (occurrenceId == null && receipts.any { it.source == source }) return false
         if (occurrenceId != null && receipts.any { it.source == source && it.occurrenceId == occurrenceId }) return false
-        if (occurrenceId == null) {
-            return receipts.none { it.source != source && abs(nowMs - it.atMs) <= CROSS_SOURCE_DEDUPE_WINDOW_MS }
-        }
-        // #1453: match cross-source copies 1-to-1 instead of blocking all identical text for 10 minutes.
-        // The first screen copy of a line already scanned from a notification consumes that receipt once;
-        // subsequent distinct lines with the same text inside an open chat count and upload.
-        val crossCandidates = receipts.filter { it.source != source && abs(nowMs - it.atMs) <= CROSS_SOURCE_DEDUPE_WINDOW_MS }
-        if (crossCandidates.any { it.matchedCrossSourceOccurrenceId == occurrenceId }) return false
-        val unclaimed = crossCandidates.firstOrNull { it.matchedCrossSourceOccurrenceId == null } ?: return true
-        unclaimed.matchedCrossSourceOccurrenceId = occurrenceId
-        return false
+        return receipts.none { it.source != source && abs(nowMs - it.atMs) <= CROSS_SOURCE_DEDUPE_WINDOW_MS }
     }
 
     fun record(

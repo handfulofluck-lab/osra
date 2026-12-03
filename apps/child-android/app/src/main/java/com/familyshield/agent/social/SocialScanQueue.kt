@@ -53,7 +53,6 @@ class SocialScanQueue @Inject constructor(
     private val sendTimestamps = ArrayDeque<Long>()
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
-    private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
 
     /** #1305 item 7 (ADR-0051): strictly in-memory bounded 3-before / 3-after context buffer. */
@@ -200,15 +199,8 @@ class SocialScanQueue @Inject constructor(
                         rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
                     }
                 }
-                val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
-                    OPEN_CHAT_FLUSH_DELAY_MS
-                } else {
-                    FLUSH_DELAY_MS
-                }
-                if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
-                    flushJob?.cancel()
-                    flushDelayMs = targetDelayMs
-                    flushJob = scope.launch { delay(targetDelayMs); flush() }
+                if (flushJob == null) {
+                    flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
                 }
             }
             true
@@ -226,7 +218,6 @@ class SocialScanQueue @Inject constructor(
             val callerJob = currentCoroutineContext()[Job]
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
             flushJob = null
-            flushDelayMs = Long.MAX_VALUE
             val now = System.currentTimeMillis()
             runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -411,11 +402,8 @@ class SocialScanQueue @Inject constructor(
         /** osra-security#113 (#1435): batch item refusal reasons that delete the queued row immediately. */
         val IMMEDIATE_DROP_REASONS: Set<String> = setOf("social_monitoring_disabled", "invalid_sms_source")
 
-        /** Quiet period before a notification/background batch is flushed. */
+        /** Quiet period before a batch is flushed. */
         const val FLUSH_DELAY_MS: Long = 3000L
-
-        /** #1453: shorter flush delay for open-chat screen lines so parent alerts do not lag behind live chats. */
-        const val OPEN_CHAT_FLUSH_DELAY_MS: Long = 500L
 
         /** A hash is considered a duplicate within this window. */
         const val DEDUPE_WINDOW_MS: Long = 10 * 60_000L

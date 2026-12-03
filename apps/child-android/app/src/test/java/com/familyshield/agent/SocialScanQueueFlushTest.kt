@@ -162,26 +162,6 @@ class SocialScanQueueFlushTest {
     }
 
     @Test
-    fun `open-chat screen line flushes well before the legacy 3s delay even when a slower timer was armed (#1453)`() = runBlocking {
-        // Mutant: keeping FLUSH_DELAY_MS (3000 ms) for SOURCE_SCREEN causes elapsed >= 3000 ms.
-        val dao = FakePendingScanDao()
-        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
-        val posted = CompletableDeferred<Unit>()
-        val queue = queue(dao, posts, posted)
-
-        // First enqueue a slower notification, then an open-chat screen line immediately after.
-        val now = System.currentTimeMillis()
-        queue.enqueue("whatsapp", "Alex", "notif line", nowMs = now, source = "notification", occurrenceId = "n-1")
-        val startedAt = System.nanoTime()
-        queue.enqueue("whatsapp", "Alex", "open chat line", nowMs = now + 50L, source = "screen", occurrenceId = "s-1")
-
-        withTimeout(2_000) { posted.await() }
-        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-        assertTrue("Expected open-chat flush faster than 2000ms (legacy 3000ms), took ${elapsedMs}ms", elapsedMs < 2_000L)
-        assertTrue(posts.single().items.any { it.text == "open chat line" })
-    }
-
-    @Test
     fun `permanent SMS refusal deletes the queued row immediately with zero second send`() = runBlocking {
         // Mutant: counting down social_monitoring_disabled / HTTP 403 via bumpAttempts leaves the SMS row queued for resends.
         val dao = FakePendingScanDao()

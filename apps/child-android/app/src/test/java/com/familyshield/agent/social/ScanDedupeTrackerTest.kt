@@ -101,31 +101,4 @@ class ScanDedupeTrackerTest {
 
         admit(tracker, 1_000L + ScanDedupeTracker.DEDUPE_WINDOW_MS + 1L, "notification", "n-1")
     }
-
-    @Test
-    fun `open-chat repeat lines after a notification echo count and upload across all monitored apps while re-posted notification stays dropped (#1453)`() {
-        // Mutant: keeping global 10-min cross-source block drops s-2 and s-3 inside an open chat.
-        for (appKey in MonitoredApps.APP_KEYS) {
-            val tracker = ScanDedupeTracker()
-            assertTrue(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1"))
-            tracker.record(appKey, "Alex", "send pics", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1")
-
-            // Exact same notification re-posted within 10 minutes stays dropped.
-            assertFalse(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 5_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1"))
-
-            // First screen read of that existing notification line is dropped once as cross-source echo.
-            assertFalse(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 10_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1"))
-            // Re-checking the same echoed screen occurrence still stays dropped.
-            assertFalse(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 11_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-1"))
-
-            // New repeat lines sent inside the open chat count and upload immediately.
-            assertTrue(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 20_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-2"))
-            tracker.record(appKey, "Alex", "send pics", 20_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-2")
-            assertTrue(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 30_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-3"))
-            tracker.record(appKey, "Alex", "send pics", 30_000L, ScanQueuePolicy.SOURCE_SCREEN, "s-3")
-
-            // Re-posting the original notification still remains dropped inside the 10-minute window.
-            assertFalse(appKey, tracker.canEnqueue(appKey, "Alex", "send pics", 60_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, "n-1"))
-        }
-    }
 }

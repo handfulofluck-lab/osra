@@ -58,7 +58,6 @@ class SocialCapture @Inject constructor(
     private val trailingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val trailingJobs = HashMap<String, Job>()
     private val lastWhatsAppEventAt = HashMap<String, Long>()
-    private val firstPendingEventAt = HashMap<String, Long>()
     private val pendingRootProviders = HashMap<String, () -> AccessibilityNodeInfo?>()
 
     init {
@@ -214,11 +213,11 @@ class SocialCapture @Inject constructor(
                 }
                 return
             }
-            // #958 / osra-security#116: preserve the bounded longest+newest + UI-noise + draft-exclusion
-            // admission boundary for non-WhatsApp apps (never expand to arbitrary feed/comment nodes).
+            // #958: scan the newest visible message as well as the longest, so a short harmful reply
+            // below an older long bubble is not lost. The queue's dedupe drops repeats across reads.
             val (contact, messages) = SocialHeuristics.extractCandidates(
                 texts.mapNotNull { it.text },
-                draftTexts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text },
+                draftTexts = texts.filter { it.isEditable }.mapNotNull { it.text },
             )
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
@@ -235,7 +234,6 @@ class SocialCapture @Inject constructor(
     ) {
         synchronized(lock) {
             lastWhatsAppEventAt[pkg] = nowMs
-            firstPendingEventAt.putIfAbsent(pkg, nowMs)
             pendingRootProviders[pkg] = rootProvider
             if (trailingJobs[pkg]?.isActive == true) return
             trailingJobs[pkg] = trailingScope.launch {
@@ -243,25 +241,20 @@ class SocialCapture @Inject constructor(
                     val waitMs = synchronized(lock) {
                         val now = System.currentTimeMillis()
                         val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
-                        val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
                         val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
-                        val quietTarget = minOf(lastEventAt + TRAILING_QUIET_MS, firstAt + TRAILING_MAX_WAIT_MS)
-                        maxOf(quietTarget, lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) - now
+                        maxOf(lastEventAt + TRAILING_QUIET_MS, lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) - now
                     }
                     if (waitMs > 0) delay(waitMs)
                     val pending = synchronized(lock) {
                         val now = System.currentTimeMillis()
                         val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
-                        val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
                         val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
-                        val quietTarget = minOf(lastEventAt + TRAILING_QUIET_MS, firstAt + TRAILING_MAX_WAIT_MS)
-                        if (now < quietTarget || now < lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) {
+                        if (now < lastEventAt + TRAILING_QUIET_MS || now < lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) {
                             null
                         } else {
                             pendingRootProviders.remove(pkg)?.also {
                                 trailingJobs.remove(pkg)
                                 lastWhatsAppEventAt.remove(pkg)
-                                firstPendingEventAt.remove(pkg)
                             }
                         }
                     }
@@ -278,7 +271,6 @@ class SocialCapture @Inject constructor(
         synchronized(lock) {
             trailingJobs.remove(pkg)?.cancel()
             lastWhatsAppEventAt.remove(pkg)
-            firstPendingEventAt.remove(pkg)
             pendingRootProviders.remove(pkg)
         }
     }
@@ -288,17 +280,14 @@ class SocialCapture @Inject constructor(
             trailingJobs.values.forEach { it.cancel() }
             trailingJobs.clear()
             lastWhatsAppEventAt.clear()
-            firstPendingEventAt.clear()
             pendingRootProviders.clear()
         }
     }
 
-    internal fun cancelDisabledTrailing() {
-        synchronized(lock) {
-            trailingJobs.keys.filter { pkg ->
-                MonitoredApps.appKeyFor(pkg)?.let(rules::socialMonitoringEnabled) == false
-            }.forEach(::cancelTrailing)
-        }
+    private fun cancelDisabledTrailing() {
+        trailingJobs.keys.filter { pkg ->
+            MonitoredApps.appKeyFor(pkg)?.let(rules::socialMonitoringEnabled) == false
+        }.forEach(::cancelTrailing)
     }
 
     /** Depth-first collection of visible text/content-desc, stopping at [MAX_CAPTURE_CHARS]. */
@@ -352,7 +341,5 @@ class SocialCapture @Inject constructor(
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
         private const val TRAILING_QUIET_MS = 600L
-        /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
-        const val TRAILING_MAX_WAIT_MS: Long = 2000L
     }
 }
