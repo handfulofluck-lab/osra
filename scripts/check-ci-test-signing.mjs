@@ -142,6 +142,35 @@ test("fingerprint verification accepts the expected signer for both APKs", () =>
   assert.match(output(result), /2 debug APK signer\(s\) verified/);
 });
 
+test("fingerprint verification reads the SDK-range signer label newer apksigner prints", () => {
+  const temp = scratch();
+  const signer = path.join(temp, "fake-apksigner");
+  fs.writeFileSync(signer, `#!/usr/bin/env bash
+printf 'Signer (minSdkVersion=24, maxSdkVersion=2147483647) certificate DN: CN=OSRA CI test\\n'
+printf 'Signer (minSdkVersion=24, maxSdkVersion=2147483647) certificate SHA-256 digest: %s\\n' '${DIGEST}'
+`);
+  fs.chmodSync(signer, 0o755);
+  const apk = path.join(temp, "debug.apk");
+  fs.writeFileSync(apk, "synthetic-apk");
+  const result = run([HELPER, "--verify", apk], { ...mainEnv(temp), APKSIGNER: signer });
+  assert.equal(result.status, 0, output(result));
+  assert.match(output(result), /1 debug APK signer\(s\) verified/);
+});
+
+test("fingerprint verification finds apksigner under ANDROID_SDK_ROOT when ANDROID_HOME is empty", () => {
+  const temp = scratch();
+  const { signer, calls, apks } = signerFixture(temp, DIGEST);
+  const tools = path.join(temp, "sdk", "build-tools", "35.0.0");
+  fs.mkdirSync(tools, { recursive: true });
+  fs.copyFileSync(signer, path.join(tools, "apksigner"));
+  fs.chmodSync(path.join(tools, "apksigner"), 0o755);
+  const env = { ...mainEnv(temp), ANDROID_HOME: "", ANDROID_SDK_ROOT: path.join(temp, "sdk"), CALL_LOG: calls };
+  delete env.APKSIGNER;
+  const result = run([HELPER, "--verify", ...apks], env);
+  assert.equal(result.status, 0, output(result));
+  assert.match(output(result), /2 debug APK signer\(s\) verified/);
+});
+
 function debugBlock(text) {
   const match = text.match(/^        debug \{\n([\s\S]*?)^        \}$/m);
   assert.ok(match, "debug build type missing");

@@ -1,0 +1,2 @@
+### Fixed
+- Main CI: the debug-APK signer check (#1441) failed on both child-android and parent-app with "could not read the debug APK certificate". The helper now finds apksigner under ANDROID_HOME, ANDROID_SDK_ROOT, the hosted SDK path or PATH. It also reads the SDK-range signer label that newer apksigner prints, and on failure it prints apksigner's own output so the next failure explains itself.
