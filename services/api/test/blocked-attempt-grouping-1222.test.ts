@@ -53,6 +53,12 @@ function installRedis(now: () => number) {
     return "OK";
   });
   redis.del = vi.fn(async (...keys: string[]) => keys.reduce((n, k) => n + (kv.delete(k) ? 1 : 0), 0));
+  // Compare-and-delete (SOCIAL_PENDING_RELEASE_SCRIPT): delete KEYS[1] only while it still holds ARGV[1].
+  redis.eval = vi.fn(async (_script: string, _n: number, key: string, token: string) => {
+    if (live(key)?.v !== token) return 0;
+    kv.delete(key);
+    return 1;
+  });
 }
 
 let nowMs = clock;
@@ -377,6 +383,28 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     await expect(attempt("app_blocked", 1, timeRequest)).rejects.toThrow("database unavailable");
     expect((await attempt("app_blocked", 1.1, timeRequest)).pushed).toBe(true);
     expect(pushes).toHaveLength(2);
+  });
+
+  it("#1488 a write that outlasts its reservation cannot release a later request's replacement slot", async () => {
+    // Codex #1488: request A takes the time-request slot, its write stalls past the cooldown, request B takes
+    // the replacement slot and pushes, then A's write fails. Mutant: release with a plain DEL (deletes B's slot,
+    // so request C inside B's cooldown pushes a duplicate).
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    let failA: (err: Error) => void = () => undefined;
+    a.create.mockImplementationOnce(() => new Promise((_resolve, reject) => { failA = reject; }));
+    const first = attempt("app_blocked", 0, timeRequest);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const b = await attempt("app_blocked", 2, timeRequest); // > 60 s cooldown later: A's slot has expired
+    expect(b.pushed).toBe(true);
+    const pushesAfterB = pushes.length;
+
+    failA(new Error("database write timed out"));
+    await expect(first).rejects.toThrow("database write timed out");
+
+    const c = await attempt("app_blocked", 2.5, timeRequest); // inside B's cooldown
+    expect(c.pushed).toBe(false);
+    expect(pushes).toHaveLength(pushesAfterB);
   });
 
   it("#1432 a request still pushes when Redis is down", async () => {
