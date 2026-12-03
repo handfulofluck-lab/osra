@@ -323,6 +323,12 @@ variable "waf_enabled" {
   default     = false
 }
 
+variable "device_hostname_enabled" {
+  description = "Serve routine child-device check-ins on devices.<api domain>, a second ALB without WAF that forwards only those routes (#1398). Needs release mode (certificate + DNS)."
+  type        = bool
+  default     = false
+}
+
 variable "waf_rate_limit" {
   description = "Requests per 5 minutes per client IP before the rate rule matches."
   type        = number

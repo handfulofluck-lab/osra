@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { getRedis, getJson, setJson, setJsonNx } from "../redis.js";
+import { getRedis, getJson, publishJson, setJson, setJsonNx } from "../redis.js";
 import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requireParent, requirePermission, sanitizeDevice } from "../middleware/requireFamily.js";
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
@@ -14,6 +14,7 @@ import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingA
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { protectionOffAt } from "../lib/deviceSetup.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -30,11 +31,17 @@ import { siteNamesEnabled } from "../lib/siteNames.js";
 
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { markDeviceRevoked } from "../lib/deviceRevocation.js";
+import { wakeRevokedDeviceDetached } from "../lib/push/notify.js";
 import { PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
-import { completeDeviceSetupIfReady, evaluateDeviceSetupIncomplete, type SetupTransitionDevice } from "../lib/deviceSetupTransitions.js";
+import {
+  alertMissingPermissionsFromReport,
+  completeDeviceSetupIfReady,
+  evaluateDeviceSetupIncomplete,
+  type SetupTransitionDevice,
+} from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
@@ -629,6 +636,47 @@ export async function deviceRoutes(app: FastifyInstance) {
     };
   });
 
+  /**
+   * #1419: the parent removed protection on this phone with the PIN, and the phone says so.
+   *
+   * Device-authenticated, own device only, same preHandlers as telemetry. Only `parent_pin` is accepted:
+   * anything else would be an unauthorised removal wearing an authorised label, and that stays a tamper
+   * alert. The record suppresses the setup-incomplete reminder (Device Admin is a required grant and its
+   * absence is the point), and takes the phone off the online list at once.
+   */
+  app.post("/:id/protection-removed", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = z
+      .object({
+        reason: z.literal("parent_pin"),
+        at: z.string().datetime(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device?: { childId?: string; pairedAt?: Date | null } }).device;
+    // osra-security#112 (Codex, Ahmed): bind the report to the enrollment that could have produced it.
+    // A re-pair is a NEW Device row and `pairedAt` is its anchor, so a report queued under an older
+    // pairing arrives (under the new credentials) with an instant before that anchor: refuse it rather
+    // than let it silence the new enrollment's setup notice. Strict on purpose — a phone whose clock
+    // was behind at pairing can have a genuine removal refused; it keeps the local state and only the
+    // notice may fire. A pending row has no anchor (`pairedAt` null); the child's enrollment key is the
+    // control there.
+    const pairedAt = device?.pairedAt ?? null;
+    if (pairedAt && new Date(parsed.data.at).getTime() < pairedAt.getTime()) {
+      return reply.code(400).send({ error: "protection_removal_before_pairing" });
+    }
+    if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    await prisma.device.update({
+      where: { id },
+      data: {
+        protectionRemovedAt: new Date(parsed.data.at),
+        protectionRemovedReason: "parent_pin",
+        status: "offline",
+      },
+    });
+    return reply.code(204).send();
+  });
+
   /** Return one device with its latest telemetry payload merged in. */
   // NOTE: there is no telemetry table in the schema; agents POST to /:id/telemetry and the
   // latest payload is kept in Redis under `device:<id>:telemetry`, merged into this response.
@@ -806,6 +854,30 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     const ackCapable = (req.query as { ack?: string })?.ack === "1";
     const commands = await claimPendingCommands(id, { ackCapable });
+    if (commands.length > 0) {
+      // #1305 item 27: status-only fetch logging (no payloads, reset codes, or PII) and
+      // best-effort `command_delivered` family event so parent apps move off "Pending" right away.
+      console.info(
+        `[commands] fetch device=${id} count=${commands.length} ackCapable=${ackCapable} types=${commands.map((c) => c.type).join(",")}`,
+      );
+      const familyId =
+        (device as unknown as { child?: { familyId?: string } })?.child?.familyId ??
+        (user as { familyId?: string }).familyId;
+      if (familyId) {
+        void publishFamilyEvent(familyId, {
+          type: "command_delivered",
+          payload: {
+            deviceId: id,
+            count: commands.length,
+            commandIds: commands.map((c) => c.id),
+            ...(device?.childId ? { childId: device.childId } : {}),
+          },
+        }).catch((err) => {
+          const errorKind = err instanceof Error && err.name ? err.name : "Error";
+          req.log.warn({ familyId, deviceId: id, errorKind }, "command_delivered publish failed");
+        });
+      }
+    }
     reply.header(POLL_AFTER_HEADER, String(pollAfterSeconds(device)));
     // #383: a wake that failed with a dead token cleared the row; say so, so the phone re-uploads the
     // token it still holds instead of waiting for Firebase to rotate it.
@@ -822,7 +894,11 @@ export async function deviceRoutes(app: FastifyInstance) {
     const parsed = AckSchema.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const row = await ackDeviceCommand(id, commandId, parsed.data.status, parsed.data.detail);
-    if (!row) return reply.code(404).send({ error: "no_delivered_command" });
+    if (!row) {
+      console.info(`[commands] ack device=${id} commandId=${commandId} outcome=not_delivered status=${parsed.data.status}`);
+      return reply.code(404).send({ error: "no_delivered_command" });
+    }
+    console.info(`[commands] ack device=${id} commandId=${row.id} type=${row.type} status=${row.status}`);
     // #935: push `command_acked` on the family channel so the parent app refreshes command delivery
     // within seconds instead of staying on "pending". Never carry `row.payload` (may hold a witness
     // code before clearing) or free-text `detail`.
@@ -843,7 +919,8 @@ export async function deviceRoutes(app: FastifyInstance) {
           ...(device?.childId ? { childId: device.childId } : {}),
         },
       }).catch((err) => {
-        req.log.warn({ err, familyId, deviceId: id, commandId: row.id }, "command_acked publish failed");
+        const errorKind = err instanceof Error && err.name ? err.name : "Error";
+        req.log.warn({ familyId, deviceId: id, commandId: row.id, errorKind }, "command_acked publish failed");
       });
     }
     return { command: row };
@@ -945,6 +1022,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         lastSeen?: Date | null;
         lastBootAt?: Date | null;
         lastBootCount?: number | null;
+        protectionRemovedAt?: Date | null;
         child?: { familyId?: string; displayName?: string };
       };
     }).device;
@@ -1085,11 +1163,19 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     // A device that reports telemetry is alive: refresh lastSeen/battery so the
     // parent app shows a meaningful "online" state. `now` is the instant the boot comparison above used.
+    // #1419: unless its protection was removed with the PIN and Device Admin is still gone — that phone is
+    // deliberately unprotected, so it leaves the online list at the removal and stays off it until it pairs
+    // again or reports the admin granted again.
+    const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
+    const protectionOff = protectionOffAt(
+      (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null,
+      adminGranted,
+    );
     await prisma.device.update({
       where: { id },
       data: {
         lastSeen: now,
-        status: "online",
+        status: protectionOff ? "offline" : "online",
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
@@ -1103,6 +1189,9 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(capabilitiesOk
           ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
           : {}),
+        // #1419: Device Admin granted again ends the suppression (the other end is a new pairing, whose
+        // `pairedAt` is simply newer than the record).
+        ...(adminGranted ? { protectionRemovedAt: null, protectionRemovedReason: null } : {}),
         // Issue #867: a new boot and a first report both write the baseline that the next tick compares
         // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
         // nothing — not even a moved instant, which here means the clock moved rather than the phone.
@@ -1124,6 +1213,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (capabilitiesOk && capabilitiesParsed) {
       await completeDeviceSetupIfReady(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup completion failed (telemetry)"));
+      await alertMissingPermissionsFromReport(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
+        .catch((err) => req.log.warn({ err, deviceId: id }, "device permission notice failed (telemetry)"));
     }
     if (boot.kind === "new_boot" && bootFamilyId) {
       // Issue #867 / #889: the restart itself, reported by the phone because the 30-minute silence window
@@ -1248,6 +1339,9 @@ export async function deviceRoutes(app: FastifyInstance) {
   /** Unenroll a device from the family; revokes its long-lived JWT (handoff item 4). */
   app.delete("/:id", { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device" })] }, async (req) => {
     const { id } = req.params as { id: string };
+    const target = (
+      req as unknown as { device?: { id?: string; pushToken?: string | null; platform?: string | null } }
+    ).device;
     await prisma.device.delete({ where: { id } });
     // Security state, not residue (#56, ADR-0032): once the row is gone, the row's absence is what
     // makes the device's 10-year JWT answer 401 (server.ts preHandler, and the hook below). The keys
@@ -1255,6 +1349,15 @@ export async function deviceRoutes(app: FastifyInstance) {
     // `device:live:<id>` for the positive one — and the write fails closed: an unpair that could not
     // publish its revocation must not report success.
     await markDeviceRevoked(id);
+    // #1129 / #539: wake the revoked phone after revocation is published so it hits `401 device_revoked`
+    // and completes local unlink promptly instead of waiting for the next periodic poll tick.
+    const nowIso = new Date().toISOString();
+    await publishJson(`device:${id}:commands`, { type: "device_revoked", deviceId: id, ts: nowIso }).catch(() => undefined);
+    wakeRevokedDeviceDetached({
+      id,
+      pushToken: target?.pushToken ?? null,
+      platform: target?.platform ?? "android",
+    });
     return { deleted: true, id };
   });
 

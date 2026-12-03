@@ -62,6 +62,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0053](0053-flagged-message-context-window.md) | Bounded 3-before / 3-after encrypted conversation context around flagged messages, staging-only (`OSRA_DEPLOYMENT_SCOPE=staging` + `SOCIAL_MESSAGE_CONTEXT_ENABLED=true`, forbidden in production until legal clearance), in-memory Android rolling/post-context buffer wiped on disable/consent/re-pair (#1305 item 7) | proposed |
 | [0056](0056-api-scaling-from-load-test.md) | API autoscaling from the 1 Dec 2026 load test: scale at 2,400 requests per task per minute (40 req/s) with CPU 60%, size the task range from expected peak (production 2–20 at launch), Fargate quota ≥ 2 × ceiling; database size left to the re-test | proposed |
 | [0054](0054-whatsapp-uncertain-chat-identity.md) | WhatsApp open-chat capture uses a same-snapshot, HMAC-keyed continuous-visit identity; uncertain messages still scan with `contactUncertain`, never join verified context or a certain contact's alert window, and show the approved parent explanation (#1305 item 6) | accepted |
+| [0055](0055-access-request-resolution.md) | Keep blocked writes an explicit block; access requests receive one durable, transactionally reconciled outcome and a per-request identity (#1299); supersedes ADR-0048's Deny/lifecycle clauses | accepted |
 
 ## Writing a new ADR
 

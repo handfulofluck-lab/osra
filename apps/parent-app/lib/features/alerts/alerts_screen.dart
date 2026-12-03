@@ -335,7 +335,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       }
       return;
     }
-    if (alert.category == 'app_blocked') {
+    if (alert.category == 'app_blocked' || alert.category == 'child_deleted') {
       final router = GoRouter.maybeOf(context);
       if (router != null) {
         router.push('/alerts/${Uri.encodeComponent(alert.id)}', extra: alert);

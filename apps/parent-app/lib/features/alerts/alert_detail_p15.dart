@@ -61,6 +61,7 @@ class AlertDetailP15Body extends ConsumerStatefulWidget {
 
 class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
   final _coachKey = GlobalKey();
+  bool _subMessagesExpanded = false;
 
   @override
   void initState() {
@@ -138,15 +139,27 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
 
     final primary = alert.metadata['primarySocialEventId'];
     final concernId = primary is String ? primary.trim() : '';
+    final sourceIds = alert.socialSourceEventIds;
     final eventsProvider = concernId.isEmpty || isIphoneOnly
         ? null
-        : socialConcernProvider((childId: alert.childId, eventId: concernId));
+        : socialConcernGroupProvider(
+            (childId: alert.childId, eventIdsKey: sourceIds.join(',')),
+          );
     final eventsAsync = eventsProvider == null
         ? const AsyncData<List<SocialConcernEvent>>([])
         : ref.watch(eventsProvider);
-    final exactEvent = eventsAsync.asData?.value
+    final resolvedEvents = eventsAsync.asData?.value ?? const <SocialConcernEvent>[];
+    final exactEvent = resolvedEvents
         .where((event) => event.id == concernId && event.preview.isNotEmpty)
         .firstOrNull;
+    final additionalEvents = exactEvent == null
+        ? const <SocialConcernEvent>[]
+        : resolvedEvents
+            .where((event) =>
+                event.id != exactEvent.id &&
+                sourceIds.contains(event.id) &&
+                event.preview.isNotEmpty)
+            .toList();
     final contactUncertain =
         alert.contactUncertain || (exactEvent?.contactUncertain ?? false);
     final contactName = contactUncertain ? null : alert.socialContactName;
@@ -292,7 +305,7 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                   const SizedBox(height: AppSpace.md),
                   if (eventsAsync.isLoading)
                     const Center(child: CircularProgressIndicator())
-                  else if (exactEvent != null)
+                  else if (exactEvent != null) ...[
                     SocialContextThread(
                       flaggedText: exactEvent.preview,
                       severity: exactEvent.severity,
@@ -303,7 +316,84 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                       after: contactUncertain
                           ? const []
                           : exactEvent.contextAfter.take(3).toList(),
-                    )
+                    ),
+                    if (additionalEvents.isNotEmpty) ...[
+                      const SizedBox(height: AppSpace.sm),
+                      Divider(height: 1, color: tokens.border),
+                      const SizedBox(height: AppSpace.xs),
+                      InkWell(
+                        key: const ValueKey('p15GroupedSubMessagesToggle'),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        onTap: () => setState(
+                          () => _subMessagesExpanded = !_subMessagesExpanded,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpace.xs,
+                            horizontal: AppSpace.xs,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l10n.socialAlertCountTitle(
+                                    additionalEvents.length,
+                                    appDisplay,
+                                  ),
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: tokens.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                _subMessagesExpanded
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                color: tokens.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_subMessagesExpanded)
+                        Column(
+                          key: const ValueKey('p15GroupedSubMessagesList'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final sub in additionalEvents) ...[
+                              const SizedBox(height: AppSpace.sm),
+                              if (sub.createdAt != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 2),
+                                  child: Text(
+                                    formatAlertLocalTime(
+                                      sub.createdAt!,
+                                      l10n: l10n,
+                                      localeName: context.localeName,
+                                      now: widget.nowProvider?.call(),
+                                    ),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: tokens.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              SocialContextThread(
+                                flaggedText: sub.preview,
+                                severity: sub.severity,
+                                flaggedDirection: sub.flaggedDirection,
+                                before: contactUncertain
+                                    ? const []
+                                    : sub.contextBefore.take(3).toList(),
+                                after: contactUncertain
+                                    ? const []
+                                    : sub.contextAfter.take(3).toList(),
+                              ),
+                            ],
+                          ],
+                        ),
+                    ],
+                  ]
                   else if (eventsProvider != null &&
                       availability == SocialPreviewAvailability.transientError)
                     PreviewRetryCard(
