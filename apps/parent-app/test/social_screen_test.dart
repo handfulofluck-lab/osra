@@ -239,6 +239,10 @@ void main() {
       );
       expect(socialAppIcon('twitter'), Icons.alternate_email);
       expect(socialAppIcon('x'), Icons.alternate_email);
+      // #1470: the Lite row needs its own icon assertion — without this the "icon removed" mutant is
+      // blind, and the Facebook control proves the two rows share the glyph deliberately.
+      expect(socialAppIcon('facebook'), Icons.facebook);
+      expect(socialAppIcon('facebook_lite'), Icons.facebook);
     });
 
     testWidgets(
