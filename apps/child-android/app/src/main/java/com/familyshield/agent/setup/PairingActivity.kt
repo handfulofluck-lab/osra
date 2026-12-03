@@ -832,6 +832,10 @@ class PairingActivity : ComponentActivity() {
             builtInUrl = com.familyshield.agent.BuildConfig.API_BASE,
             typed = prefillServer,
         )
+        val serverMode = PairingServerFieldPolicy.c05ServerMode(
+            field = serverField,
+            isDebug = com.familyshield.agent.BuildConfig.DEBUG,
+        )
         val presetServer = serverField.value
         val presetName = prefillName.trim()
         composeServer = presetServer
@@ -857,9 +861,25 @@ class PairingActivity : ComponentActivity() {
             scanQrButton = getString(R.string.c05_pair_scan_qr),
             wipeNotice = if (dataClearedDetected()) getString(R.string.wipe_detected_notice) else null,
             scannedReview = reviewCopy,
+            serverLabel = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                getString(R.string.pair_server_label)
+            } else {
+                null
+            },
+            serverHint = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                getString(R.string.pair_server_hint)
+            } else {
+                null
+            },
+            serverGuidance = if (serverMode == PairingServerFieldPolicy.C05ServerMode.REQUIRE_QR_SCAN) {
+                getString(R.string.c05_pair_scan_qr_required)
+            } else {
+                null
+            },
         )
 
         replaceWithCompose {
+            var serverUrl by remember(scanned, prefillServer) { mutableStateOf(presetServer) }
             var code by remember(scanned, prefillCode) { mutableStateOf(scanned?.code ?: prefillCode) }
             var isConnecting by remember { mutableStateOf(false) }
             var waitingMessage by remember { mutableStateOf<String?>(null) }
@@ -872,6 +892,16 @@ class PairingActivity : ComponentActivity() {
                     code = updated
                     composeCode = updated
                     if (errorMessage != null) errorMessage = null
+                },
+                serverUrl = serverUrl,
+                onServerChange = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                    { updated ->
+                        serverUrl = updated
+                        composeServer = updated
+                        if (errorMessage != null) errorMessage = null
+                    }
+                } else {
+                    null
                 },
                 onConnect = {
                     val targetServer: String
@@ -886,8 +916,15 @@ class PairingActivity : ComponentActivity() {
                         targetServer = request.serverUrl
                         targetCode = request.code
                         targetName = request.deviceName
+                    } else if (serverMode == PairingServerFieldPolicy.C05ServerMode.REQUIRE_QR_SCAN) {
+                        errorMessage = getString(R.string.c05_pair_scan_qr_required)
+                        return@OnboardingPairingStepScreen
                     } else {
-                        targetServer = presetServer
+                        targetServer = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                            serverUrl
+                        } else {
+                            presetServer
+                        }
                         targetCode = code
                         targetName = presetName
                     }
@@ -1148,8 +1185,16 @@ class PairingActivity : ComponentActivity() {
 
     /** Runs [action] only after the parent PIN is verified on the guard screen; no PIN yet → runs at once. */
     private fun requirePin(reason: String, action: () -> Unit) {
-        if (!pinStore.isConfigured()) { action(); return }
-        pendingGuardedAction = action
+        requirePinWithStatus(reason) { _ -> action() }
+    }
+
+    /**
+     * Same gate as [requirePin], passing `pinVerified = true` ONLY when the parent PIN was verified
+     * by [TamperGuardActivity] (`RESULT_OK`), and `false` on the no-PIN path.
+     */
+    private fun requirePinWithStatus(reason: String, action: (pinVerified: Boolean) -> Unit) {
+        if (!pinStore.isConfigured()) { action(false); return }
+        pendingGuardedAction = { action(true) }
         guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))
     }
 
@@ -1748,10 +1793,10 @@ class PairingActivity : ComponentActivity() {
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_remove_protection)
                         setOnClickListener {
-                            requirePin(TamperGuardActivity.REASON_REMOVE) {
+                            requirePinWithStatus(TamperGuardActivity.REASON_REMOVE) { pinVerified ->
                                 com.familyshield.agent.security.UninstallAlertNotifier
                                     .postProtectionRemovedImmediately(applicationContext)
-                                deviceAdmin.removeAdmin()
+                                deviceAdmin.removeAdmin(pinVerified = pinVerified)
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
                                     showStatus()
@@ -1782,12 +1827,14 @@ class PairingActivity : ComponentActivity() {
             // Captured once: the claim body and the fingerprint recorded after Allow must describe the
             // same report, or a resume would re-send one the server already stored.
             val capabilityReport = capabilityReporter.report()
+            val deviceFingerprint = DeviceInstallationFingerprint.forContext(applicationContext)
             val body = JSONObject()
                 .put("code", code)
                 .put("platform", "android")
                 .put("model", Build.MODEL ?: "unknown")
                 .put("osVersion", Build.VERSION.RELEASE ?: "unknown")
                 .put("deviceName", deviceName.ifBlank { Build.MODEL ?: "android-device" })
+                .apply { deviceFingerprint?.let { put("deviceFingerprint", it) } }
                 .apply { if (dataClearedDetected()) put("dataCleared", true) }
                 // ADR-0034 A2: the same strict report a paired phone sends in telemetry. Absent when this
                 // build cannot name itself, and the server then claims the phone without one rather than
@@ -2006,6 +2053,16 @@ class PairingActivity : ComponentActivity() {
         childHomeRefreshJob = lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
                 if (!isChildHomeEligible()) return@repeatOnLifecycle
+                // #1442: ensure unlocked time spent directly on OSRA Child Home counts toward the
+                // daily screen-on timer even if Accessibility did not emit a fresh window event.
+                if (settings.isPairedSync()) {
+                    runCatching {
+                        dagger.hilt.android.EntryPointAccessors.fromApplication(
+                            applicationContext,
+                            com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                        ).usageReporter().recordOwnHome(System.currentTimeMillis())
+                    }
+                }
                 val controller = childHomeRefreshController ?: com.familyshield.agent.ui.home.ChildHomeRefreshController(
                     addRulesChangedListener = { listener -> rules.addRulesChangedListener(listener) },
                     removeRulesChangedListener = { listener -> rules.removeRulesChangedListener(listener) },
@@ -2123,6 +2180,7 @@ class PairingActivity : ComponentActivity() {
             now = now,
             minutesUsedToday = usageSnapshot,
             localBonusMinutes = bonusMinutes,
+            totalMinutesOverride = rules.totalMinutesUsedToday(),
         )
         val windDownMins = com.familyshield.agent.ui.home.ChildHomeStore.windDownMinutesLeft(this, nowMs)
         val nextRoutine = com.familyshield.agent.ui.home.ChildHomePolicy.nextRoutine(ruleSet, now)

@@ -462,10 +462,10 @@ void main() {
     }
   });
 
-  // Mutant: removing grouped event loading or the collapsible sub-messages disclosure in
-  // `AlertDetailP15Body` fails the toggle/expanded sub-message assertions (#1349).
+  // Mutant: selecting `primarySocialEventId` instead of `newestSocialEventId` or defaulting
+  // `_subMessagesExpanded` to false fails newest-first ordering and combined-screen visibility (#1430).
   testWidgets(
-      'grouped social alert loads authoritative sourceEventIds and shows collapsible compact sub-messages (#1349)',
+      'grouped social alert shows newest flagged message first with older messages visible below on one screen (#1430)',
       (tester) async {
     final requestedQueries = <Map<String, dynamic>>[];
     final groupedAlert = Alert(
@@ -516,6 +516,15 @@ void main() {
         requestedQueries.add(Map<String, dynamic>.from(req.query));
         return {
           'items': [
+            // Deliberately returned out of order to verify client-side newest-first sorting.
+            {
+              'id': 'ev-1',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Primary grouped excerpt',
+              'createdAt': '2026-12-02T10:00:00Z',
+            },
             {
               'id': 'ev-3',
               'childId': 'child-1',
@@ -531,14 +540,6 @@ void main() {
               'contact': 'Jay',
               'preview': 'Second grouped excerpt',
               'createdAt': '2026-12-02T10:01:00Z',
-            },
-            {
-              'id': 'ev-1',
-              'childId': 'child-1',
-              'app': 'whatsapp',
-              'contact': 'Jay',
-              'preview': 'Primary grouped excerpt',
-              'createdAt': '2026-12-02T10:00:00Z',
             },
             {
               'id': 'unlinked-event',
@@ -561,20 +562,101 @@ void main() {
       isTrue,
       reason: 'Expected grouped eventIds query, got $requestedQueries',
     );
-    expect(find.text('Primary grouped excerpt'), findsOneWidget);
-    // Collapsed by default: sub-messages are hidden until tapped, unlinked never appears.
+    // #1430: newest message is shown first AND older messages are immediately visible below on one screen.
+    expect(find.text('Third grouped excerpt'), findsOneWidget);
     expect(find.byKey(const ValueKey('p15GroupedSubMessagesToggle')), findsOneWidget);
-    expect(find.text('Second grouped excerpt'), findsNothing);
-    expect(find.text('Third grouped excerpt'), findsNothing);
+    expect(find.byKey(const ValueKey('p15GroupedSubMessagesList')), findsOneWidget);
+    expect(find.text('Second grouped excerpt'), findsOneWidget);
+    expect(find.text('Primary grouped excerpt'), findsOneWidget);
     expect(find.text('Should never appear'), findsNothing);
 
+    final newestY = tester.getTopLeft(find.text('Third grouped excerpt')).dy;
+    final secondY = tester.getTopLeft(find.text('Second grouped excerpt')).dy;
+    final oldestY = tester.getTopLeft(find.text('Primary grouped excerpt')).dy;
+    expect(newestY, lessThan(secondY));
+    expect(secondY, lessThan(oldestY));
+
+    // Toggle collapses older messages while keeping the newest message on top.
     await tester.tap(find.byKey(const ValueKey('p15GroupedSubMessagesToggle')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('p15GroupedSubMessagesList')), findsOneWidget);
     expect(find.text('Third grouped excerpt'), findsOneWidget);
-    expect(find.text('Second grouped excerpt'), findsOneWidget);
-    expect(find.text('Should never appear'), findsNothing);
+    expect(find.byKey(const ValueKey('p15GroupedSubMessagesList')), findsNothing);
+    expect(find.text('Second grouped excerpt'), findsNothing);
+    expect(find.text('Primary grouped excerpt'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'P-15 grouped alert without latestSourceEventId uses last stored sourceEventIds entry over older primary outside the list (#1430)',
+    (tester) async {
+      // Codex #1459 compatibility fixture: when `latestSourceEventId` is absent and an older
+      // `primarySocialEventId` sits outside a capped `sourceEventIds` list, `newestSocialEventId`
+      // must pick the last valid ID from `metadata['sourceEventIds']`, never the appended primary.
+      final alert = Alert(
+        id: 'a-1430-compat',
+        childId: 'child-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: '3 messages from Jay on WhatsApp',
+        body: '3 messages from Jay on WhatsApp',
+        createdAt: DateTime.utc(2026, 12, 2, 10, 0),
+        lastActivityAt: DateTime.utc(2026, 12, 2, 10, 5),
+        acknowledged: false,
+        metadata: const {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'flaggedCount': 3,
+          'primarySocialEventId': 'ev-old-primary',
+          'sourceEventIds': ['ev-mid', 'ev-newest'],
+        },
+      );
+      expect(alert.newestSocialEventId, 'ev-newest');
+
+      final api = FakeApiClient({
+        'GET /v1/social/events': (_) => {
+          'items': [
+            {
+              'id': 'ev-old-primary',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Old primary excerpt',
+              'createdAt': '2026-12-02T10:00:00Z',
+            },
+            {
+              'id': 'ev-mid',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Middle retained excerpt',
+              'createdAt': '2026-12-02T10:01:00Z',
+            },
+            {
+              'id': 'ev-newest',
+              'childId': 'child-1',
+              'app': 'whatsapp',
+              'contact': 'Jay',
+              'preview': 'Newest retained excerpt',
+              'createdAt': '2026-12-02T10:02:00Z',
+            },
+          ],
+        },
+      });
+
+      await tester.pumpWidget(_harness(api: api, alert: alert, p15Enabled: true));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Newest retained excerpt'), findsOneWidget);
+      expect(find.text('Middle retained excerpt'), findsOneWidget);
+      expect(find.text('Old primary excerpt'), findsOneWidget);
+
+      final newestY = tester.getTopLeft(find.text('Newest retained excerpt')).dy;
+      final midY = tester.getTopLeft(find.text('Middle retained excerpt')).dy;
+      final oldY = tester.getTopLeft(find.text('Old primary excerpt')).dy;
+      expect(newestY, lessThan(midY));
+      expect(midY, lessThan(oldY));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

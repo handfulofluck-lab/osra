@@ -369,16 +369,17 @@ class ChildHomePolicyTest {
     }
 
     @Test
-    fun `daily budget excludes launcher, SystemUI and Settings and agrees with RuleEngine (#1283)`() {
-        // Mutant: reverting ChildHomePolicy.timeBudget to `minutesUsedToday.values.sum()` raises
-        // usedMinutes from 45 to 999 and drops remainingMinutes from 135 to 0.
+    fun `daily budget counts all screen-on time including OSRA Home, launcher, SystemUI and Settings and agrees with RuleEngine (#1442)`() {
+        // Mutant (#1442, supersedes #1283): excluding OSRA Home, launcher, SystemUI, or Settings
+        // drops usedMinutes from 100 to 45 and leaves remainingMinutes frozen while sitting on OSRA Home.
         val rules = RuleSetDto(
             screenTime = ScreenTimeRuleDto(dailyLimitMinutes = 180, weekendLimitMinutes = 180),
         )
         val usage = mapOf(
-            "com.sec.android.app.launcher" to 600,
-            "com.android.systemui" to 240,
-            "com.android.settings" to 114,
+            com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET to 15,
+            "com.sec.android.app.launcher" to 20,
+            "com.android.systemui" to 10,
+            "com.android.settings" to 10,
             "com.whatsapp" to 20,
             "com.android.chrome" to 25,
         )
@@ -388,10 +389,10 @@ class ChildHomePolicyTest {
             minutesUsedToday = usage,
             localBonusMinutes = 0,
         )
-        assertEquals(45, budget.usedMinutes)
-        assertEquals(135, budget.remainingMinutes)
+        assertEquals(100, budget.usedMinutes)
+        assertEquals(80, budget.remainingMinutes)
 
-        // Escape-surface guard: browsers, video, messaging, and app stores are never excluded.
+        // UsageStatsManager backfill guard still never skips real apps.
         assertFalse(com.familyshield.agent.enforcement.EssentialPackages.isExcludedFromDailyBudget("com.android.chrome"))
         assertFalse(com.familyshield.agent.enforcement.EssentialPackages.isExcludedFromDailyBudget("com.google.android.youtube"))
         assertFalse(com.familyshield.agent.enforcement.EssentialPackages.isExcludedFromDailyBudget("com.android.vending"))

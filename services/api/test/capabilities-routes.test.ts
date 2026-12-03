@@ -60,6 +60,10 @@ describe("ADR-0034 claim 9 — a bad report costs the field, not the upload", ()
         data: expect.objectContaining({ status: "online" }),
       }),
     );
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: null },
+      data: { status: "online" },
+    });
     // And the bad report was NOT written.
     const written = prismaMock.device.update.mock.calls.at(-1)?.[0]?.data ?? {};
     expect(written.capabilities).toBeUndefined();
