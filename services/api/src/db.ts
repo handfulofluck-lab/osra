@@ -9,7 +9,7 @@ export const prisma = new PrismaClient({
  * 29 Nov 2026 load test (chaos B): after an RDS Multi-AZ failover the pool kept sockets to the old primary.
  * Every query then waited out the pool timeout (P2024) for as long as the task lived, 55+ minutes, until the
  * service was redeployed. Prisma reconnects lazily after `$disconnect()`, resolving the endpoint again, so
- * the transient-error path in `errorHandler.ts` calls this. At most once per `minIntervalMs` so a burst
+ * the broken-connection path in `errorHandler.ts` calls this (not busy-pool P2024/P2028, #1327 review). At most once per `minIntervalMs` so a burst
  * of errors resets once, not thousands of times.
  */
 let lastReset = 0;

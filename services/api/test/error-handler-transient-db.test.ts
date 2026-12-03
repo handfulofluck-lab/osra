@@ -8,7 +8,7 @@ vi.mock("../src/db.js", async () => {
 });
 import Fastify from "fastify";
 import { Prisma } from "@prisma/client";
-import { isTransientDbError, registerErrorHandler } from "../src/lib/errorHandler.js";
+import { isBrokenConnectionError, isTransientDbError, registerErrorHandler } from "../src/lib/errorHandler.js";
 import { _resetPoolThrottleForTests, resetPrismaPool } from "../src/db.js";
 
 beforeEach(() => { disconnect.mockClear(); _resetPoolThrottleForTests(); });
@@ -48,11 +48,25 @@ describe("transient database errors answer 503 so clients retry", () => {
 });
 
 describe("a dead connection pool is dropped so it can heal (chaos B, 29 Nov 2026)", () => {
-  it("a transient error resets the pool once, however many follow", async () => {
-    for (let i = 0; i < 5; i++) await replyFor(known("P2024"));
+  it("a broken-connection error resets the pool once, however many follow", async () => {
+    for (let i = 0; i < 5; i++) await replyFor(known("P1017"));
     await vi.waitFor(() => expect(disconnect).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 20));
     expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("a busy-pool timeout (P2024/P2028) answers 503 but never resets a healthy pool (#1327 review)", async () => {
+    expect(await replyFor(known("P2024"))).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
+    expect(await replyFor(known("P2028"))).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
+    expect(await replyFor(known("P1008"))).toEqual({ status: 503, body: { error: "temporarily_unavailable" } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it("isBrokenConnectionError covers only broken connections", () => {
+    for (const c of ["P1001", "P1002", "P1017"]) expect(isBrokenConnectionError(known(c))).toBe(true);
+    for (const c of ["P2024", "P2028", "P1008", "P2002"]) expect(isBrokenConnectionError(known(c))).toBe(false);
+    expect(isBrokenConnectionError(new Prisma.PrismaClientInitializationError("down", "test"))).toBe(true);
   });
 
   it("a real input error does not touch the pool", async () => {

@@ -18,6 +18,23 @@ export function isTransientDbError(error: unknown): boolean {
 }
 
 /**
+ * Codes that mean the connection itself is broken (server unreachable, connect timed out, server closed the
+ * socket), so the pool may hold dead sockets, as after an RDS failover. Only these reset the shared pool.
+ * P2024/P2028 (pool or transaction wait timed out) also happen on a healthy but busy database; resetting
+ * then would abort other requests' valid transactions (Codex's healthy-pool control on #1327), so they stay
+ * 503-and-retry only. A pool stuck on P2024 after a failover is recycled by the #1404 readiness check.
+ */
+const BROKEN_CONNECTION_CODES = new Set(["P1001", "P1002", "P1017"]);
+
+export function isBrokenConnectionError(error: unknown): boolean {
+  const e = error as { code?: unknown; errorCode?: unknown; name?: unknown } | null;
+  if (!e) return false;
+  if (e.name === "PrismaClientInitializationError") return true;
+  for (const c of [e.code, e.errorCode]) if (typeof c === "string" && BROKEN_CONNECTION_CODES.has(c)) return true;
+  return false;
+}
+
+/**
  * Global error handler: sanitize database / Prisma internal errors to avoid leaking stack traces or
  * schema internals.
  *
@@ -33,9 +50,10 @@ export function registerErrorHandler(app: FastifyInstance): void {
     // Checked first: these are Prisma-shaped too, but a retry can succeed, so they must be a 5xx.
     if (isTransientDbError(error)) {
       req.log.error(error);
-      // A pool stuck on dead sockets (e.g. after a database failover) never heals by itself: drop it.
+      // A pool stuck on dead sockets (e.g. after a database failover) never heals by itself: drop it, but only
+      // when the connection is known broken (see BROKEN_CONNECTION_CODES).
       // Imported lazily: test helpers import this file while mocking db.js, and a static import would cycle.
-      void import("../db.js")
+      if (isBrokenConnectionError(error)) void import("../db.js")
         .then((db) => {
           if (typeof db.resetPrismaPool === "function" && db.resetPrismaPool()) {
             req.log.warn("transient database error: Prisma connection pool reset");
