@@ -103,26 +103,40 @@ class SocialCapture @Inject constructor(
         pkg: String,
         activeProvider: () -> AccessibilityNodeInfo?,
     ): Pair<() -> AccessibilityNodeInfo?, () -> Unit> {
-        val window = java.util.concurrent.atomic.AtomicReference<android.view.accessibility.AccessibilityWindowInfo?>()
+        val lifecycleLock = Any()
+        var window: android.view.accessibility.AccessibilityWindowInfo? = null
+        var closed = false
         val provider = {
             val candidate = activeProvider()
             if (candidate?.packageName?.toString() == pkg) {
                 candidate
             } else {
                 candidate?.recycle()
-                val currentWindow = window.get() ?: runCatching {
-                    val source = event.source
-                    try {
-                        source?.window
-                    } finally {
-                        source?.recycle()
+                synchronized(lifecycleLock) {
+                    if (closed) {
+                        null
+                    } else {
+                        if (window == null) {
+                            window = runCatching {
+                                val source = event.source
+                                try {
+                                    source?.window
+                                } finally {
+                                    source?.recycle()
+                                }
+                            }.getOrNull()
+                        }
+                        runCatching { window?.root }.getOrNull()
                     }
-                }.getOrNull().also { window.set(it) }
-                runCatching { currentWindow?.root }.getOrNull()
+                }
             }
         }
         val cleanup = {
-            runCatching { window.getAndSet(null)?.recycle() }
+            synchronized(lifecycleLock) {
+                closed = true
+                runCatching { window?.recycle() }
+                window = null
+            }
             Unit
         }
         return provider to cleanup
