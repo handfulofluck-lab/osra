@@ -130,6 +130,24 @@ class MessageContextBufferTest {
         assertEquals(0, buf.pendingWindowCount)
     }
 
+    @Test
+    fun `sweep keeps immediate after lines beyond eight history entries`() {
+        // Mutant: retain only eight entries and the flagged line's real successors are replaced by later history.
+        val increasing = MessageContextBuffer()
+        for (index in 1..20) {
+            increasing.onLine(line(scopeA, "occ-$index", index.toLong(), Direction.INBOUND, "line $index"))
+        }
+        val initial = increasing.onConcerningReceipt("occ-1", "receipt-long", 21_000L)
+        assertEquals(listOf("line 2", "line 3", "line 4"), initial!!.after.map { it.text })
+
+        val sameTime = MessageContextBuffer()
+        for (index in 1..20) {
+            sameTime.onLine(line(scopeA, "occ-$index", 1_000L, Direction.INBOUND, "line $index"))
+        }
+        val sameInitial = sameTime.onConcerningReceipt("occ-1", "receipt-same", 1_500L)
+        assertEquals(listOf("line 2", "line 3", "line 4"), sameInitial!!.after.map { it.text })
+    }
+
     // Mutant: accepting an expired receipt or failing to close at 10 minutes fails this test.
     @Test
     fun `discards expired receipt and closes pending window after 10 minutes`() {

@@ -555,8 +555,8 @@ class _SocialAlertDetailBodyState
       if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
     ];
 
-    final primary = alert.metadata['primarySocialEventId'];
-    final concernId = primary is String && primary.isNotEmpty ? primary : null;
+    // #1430: open on the newest grouped concern when available, falling back to primarySocialEventId.
+    final concernId = alert.newestSocialEventId;
     final eventsProvider = concernId == null
         ? socialEventsProvider(alert.childId)
         : socialConcernProvider((childId: alert.childId, eventId: concernId));

@@ -4,6 +4,7 @@ package com.familyshield.agent.social
 internal object ConversationCapturePolicy {
     const val MAX_MESSAGES_PER_EVENT: Int = 20
     private const val MAX_OCCURRENCE_SIGNATURES: Int = 128
+    private const val MAX_HISTORY_ENTRIES: Int = 256
 
     data class VisibleNode(
         val text: String?,
@@ -14,13 +15,30 @@ internal object ConversationCapturePolicy {
         val parentViewIdResourceName: String = "",
         val conversationRowKey: String? = null,
         val windowId: Int? = null,
+        /** #1476 (Kimi Code): adapter position of the list item this node sits in, when the list exposes it. */
+        val listItemIndex: Int? = null,
     )
 
     data class Conversation(
         val contact: String?,
         val messages: List<String>,
         val directions: List<Direction?> = emptyList(),
-    )
+        /**
+         * #1476 (Kimi Code): viewport-transition evidence beyond text. [listItemCount] is the conversation
+         * list's adapter item count and [itemIndexes] the adapter position of each message row. A real new
+         * message grows the count; a static redraw, a keyboard resize or a scroll does not.
+         */
+        val listItemCount: Int? = null,
+        val itemIndexes: List<Int?> = emptyList(),
+    ) {
+        /** True only when the list exposes positions and the last message row is the list's last item. */
+        val liveTailVisible: Boolean
+            get() {
+                val count = listItemCount ?: return false
+                val last = itemIndexes.lastOrNull() ?: return false
+                return count > 0 && last == count - 1
+            }
+    }
     data class Capture(
         val appKey: String,
         val contact: String?,
@@ -31,7 +49,11 @@ internal object ConversationCapturePolicy {
         val contactUncertain: Boolean = true,
     )
 
-    fun parse(nodes: List<VisibleNode>, packageId: String = "com.whatsapp"): Conversation? {
+    fun parse(
+        nodes: List<VisibleNode>,
+        packageId: String = "com.whatsapp",
+        listItemCount: Int? = null,
+    ): Conversation? {
         if (nodes.isEmpty()) return null
         val hasMessageRow = nodes.any { matches(it.viewIdResourceName, "conversation_text_row", packageId) }
         if (!hasMessageRow) return null
@@ -41,12 +63,16 @@ internal object ConversationCapturePolicy {
             matches(it.viewIdResourceName, "message_text", packageId) &&
                 matches(it.parentViewIdResourceName, "conversation_text_row", packageId) &&
                 !it.isEditable && !it.isFocused && !it.text.isNullOrBlank()
-        }.map { it to it.text!!.trim() }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
+        }.flatMap { node ->
+            ScanQueuePolicy.textLines(node.text).map { text -> node to text }
+        }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
         return Conversation(
             contact = contact,
             messages = messageRows.map { it.second },
             directions = messageRows.map { (node, _) -> directionFor(node.conversationRowKey, nodes, packageId) },
+            listItemCount = listItemCount?.takeIf { it > 0 },
+            itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
         )
     }
 
@@ -72,6 +98,13 @@ internal object ConversationCapturePolicy {
             val signatures: LinkedHashSet<String>,
             var nextOccurrenceId: Long,
             val touchedAtMs: Long,
+            val lastVisible: List<String> = emptyList(),
+            // Bounded chronological record of seen runs; `null` marks a disjoint viewport jump
+            // so earlier viewports cannot accidentally concatenate across a jump.
+            val history: List<String?> = emptyList(),
+            // #1476: list item count the last time the live tail was on screen (null when the list
+            // exposes no positions). Growth since then is real append evidence.
+            val tailItemCount: Int? = null,
         )
 
         private val seen = LinkedHashMap<String, Seen>()
@@ -97,13 +130,67 @@ internal object ConversationCapturePolicy {
             val signatures = previous?.signatures ?: LinkedHashSet()
             var nextId = previous?.nextOccurrenceId ?: 1L
             val captures = mutableListOf<Capture>()
+            val lastTail = previous?.lastVisible.orEmpty()
+            val history = previous?.history.orEmpty()
+            // #1453: If the current viewport is a contiguous slice of any already-seen run in
+            // this conversation (static redraw, scrolling back to an earlier viewport even when
+            // its first line matches the current tail's last line, or scrolling back down to the
+            // live tail), nothing is new and we preserve `lastTail` and `history` unchanged.
+            val tailVisible = conversation.liveTailVisible
+            // #1476 (Kimi Code): list item count from the previous event, kept only while the live tail stays
+            // on screen. Scrolling away drops it, because older pages load at the top while scrolled up and
+            // would shift every position; positions are only compared across consecutive live-tail events.
+            val previousTailCount = previous?.tailItemCount
+            val nextTailCount = if (tailVisible) conversation.listItemCount else null
+            // Rows whose adapter position is at or after the previous item count were appended since the last
+            // event: real new occurrences even when their text repeats lines already seen.
+            val appendedIndexes = if (tailVisible && previousTailCount != null) {
+                conversation.messages.indices.filter { i ->
+                    val position = conversation.itemIndexes.getOrNull(i)
+                    position != null && position >= previousTailCount
+                }
+            } else {
+                emptyList()
+            }
+            if (previous != null && (containsSublist(lastTail, conversation.messages) || containsSublist(history, conversation.messages))) {
+                if (appendedIndexes.isEmpty()) {
+                    remember(key, Seen(signatures, nextId, clock(), lastTail, history, nextTailCount))
+                    return emptyList()
+                }
+                // A reduced or repeated live viewport whose text was all seen before, but the list grew:
+                // the appended rows are new occurrences (e.g. the child sends another "ok").
+                val appendedCaptures = appendedIndexes.map { index ->
+                    Capture(
+                        appKey,
+                        conversation.contact,
+                        conversation.messages[index],
+                        "$key\u0000${nextId++}",
+                        direction = conversation.directions.getOrNull(index),
+                    )
+                }
+                val grownHistory = (history + appendedIndexes.map { conversation.messages[it] })
+                    .let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
+                remember(
+                    key,
+                    Seen(signatures, nextId, clock(), conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT), grownHistory, nextTailCount),
+                )
+                return appendedCaptures
+            }
+            // Longest suffix of the live tail matching a prefix of the current viewport.
+            // Indices before `overlap` are already on screen; indices at/after `overlap` capture
+            // newly appended lines (including 3+ consecutive repeats and alternating repeats).
+            val overlap = if (previous == null) 0 else longestSuffixPrefixOverlap(lastTail, conversation.messages)
             conversation.messages.forEachIndexed { index, text ->
                 val previousText = conversation.messages.getOrNull(index - 1)
                 val nextText = conversation.messages.getOrNull(index + 1)
                 val predecessor = occurrenceSignature("P\u0000$previousText\u0000$text")
                 val successor = occurrenceSignature("S\u0000$text\u0000$nextText")
-                val isNew = predecessor !in signatures &&
-                    (index == conversation.messages.lastIndex || successor !in signatures)
+                val isNew = when {
+                    previous == null -> true
+                    overlap > 0 -> index >= overlap
+                    else -> predecessor !in signatures &&
+                        (index == conversation.messages.lastIndex || successor !in signatures)
+                }
                 if (isNew) {
                     captures += Capture(
                         appKey,
@@ -119,8 +206,55 @@ internal object ConversationCapturePolicy {
             while (signatures.size > MAX_OCCURRENCE_SIGNATURES) {
                 signatures.remove(signatures.first())
             }
-            remember(key, Seen(signatures, nextId, clock()))
+            // Preserve the live tail when scrolling back into already-seen history (overlap == 0 and
+            // nothing new), so scrolling back down to the tail later never re-emits seen lines.
+            val nextTail = if (previous == null || overlap > 0 || captures.isNotEmpty()) {
+                conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT)
+            } else {
+                lastTail
+            }
+            val nextHistory = buildList<String?> {
+                addAll(history)
+                when {
+                    previous == null -> addAll(conversation.messages)
+                    overlap > 0 -> {
+                        for (i in overlap until conversation.messages.size) add(conversation.messages[i])
+                    }
+                    captures.isNotEmpty() -> {
+                        if (isNotEmpty()) add(null)
+                        addAll(conversation.messages)
+                    }
+                }
+            }.let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
+            remember(key, Seen(signatures, nextId, clock(), nextTail, nextHistory, nextTailCount))
             return captures
+        }
+
+        private fun containsSublist(haystack: List<String?>, needle: List<String>): Boolean {
+            if (needle.isEmpty() || needle.size > haystack.size) return false
+            outer@ for (start in 0..(haystack.size - needle.size)) {
+                for (i in needle.indices) {
+                    if (haystack[start + i] != needle[i]) continue@outer
+                }
+                return true
+            }
+            return false
+        }
+
+        private fun longestSuffixPrefixOverlap(previous: List<String>, current: List<String>): Int {
+            val maxLen = minOf(previous.size, current.size)
+            for (len in maxLen downTo 1) {
+                var matches = true
+                val start = previous.size - len
+                for (i in 0 until len) {
+                    if (previous[start + i] != current[i]) {
+                        matches = false
+                        break
+                    }
+                }
+                if (matches) return len
+            }
+            return 0
         }
 
         fun forgetApp(appKey: String) {

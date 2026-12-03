@@ -53,6 +53,12 @@ function installRedis(now: () => number) {
     return "OK";
   });
   redis.del = vi.fn(async (...keys: string[]) => keys.reduce((n, k) => n + (kv.delete(k) ? 1 : 0), 0));
+  // Compare-and-delete (SOCIAL_PENDING_RELEASE_SCRIPT): delete KEYS[1] only while it still holds ARGV[1].
+  redis.eval = vi.fn(async (_script: string, _n: number, key: string, token: string) => {
+    if (live(key)?.v !== token) return 0;
+    kv.delete(key);
+    return 1;
+  });
 }
 
 let nowMs = clock;
@@ -273,6 +279,141 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].metadata.latestAt).toBe(at(5).toISOString());
     expect((rows[0].metadata.blockGroup as Record<string, unknown>).latestAt).toBe(at(5).toISOString());
     expect(entries(rows[0]).map((e) => e.at)).toEqual([5, 3, 0].map((m) => at(m).toISOString()));
+  });
+
+  it("#1432 an access request pushes after the blocked-attempt budget is spent, once", async () => {
+    // Fail-first: before the fix, the request spent or was refused by the #1222 budget, so the parent who
+    // had already seen "tried to open TikTok" was never told the child was asking. Mutants: push through
+    // takeSocialPushBudget, or drop the per-request slot so a lost-response retry pushes twice.
+    for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m);
+    expect(pushes).toHaveLength(3); // the budget is spent: the 4th attempt is silent
+
+    const requestId = "9f4c2f0e-6d3a-4b7e-9a51-2c8e7d1f4b60";
+    const request = {
+      title: "Access requested",
+      body: "Child requested access to com.zhiliaoapp.musically",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId },
+    };
+    await attempt("app_blocked", 4, request);
+    expect(pushes).toHaveLength(4);
+    const requestRow = rows.find((r) => r.title === "Access requested")!;
+    expect(pushes[3].id).toBe(requestRow.id);
+    expect(requestRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+    expect(requestRow.metadata.requestId).toBe(requestId);
+
+    // The same request delivered again must not push again or schedule a summary.
+    await attempt("app_blocked", 5, request);
+    expect(pushes).toHaveLength(4);
+    expect(requestRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+  });
+
+  const timeRequest = {
+    title: "Screen time requested",
+    body: "Child asked for 15 more minutes of screen time",
+    metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "time", reason: "daily_limit", minutes: "15" },
+  };
+  const accessRequest = (requestId: string) => ({
+    title: "Access requested",
+    body: "Child requested access to com.zhiliaoapp.musically",
+    metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId },
+  });
+
+  it("#1432 a more-time request pushes after the blocked-attempt budget is spent, in its own row, with a cooldown", async () => {
+    // Fail-first (Ahmed, review 7378405280): a time request has no requestId, so it went through the #1222
+    // budget, stayed silent once spent and folded into the plain-attempts row. Mutants: key the request slot
+    // on requestId only, drop the cooldown, or route time requests through takeSocialPushBudget.
+    for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m);
+    expect(pushes).toHaveLength(3);
+
+    const first = await attempt("app_blocked", 4, timeRequest);
+    expect(first.pushed).toBe(true);
+    expect(pushes).toHaveLength(4);
+    expect(rows).toHaveLength(2);
+    const plainRow = rows.find((r) => r.title === "Blocked")!;
+    const timeRow = rows.find((r) => r.title === "Screen time requested")!;
+    expect(plainRow.attemptCount).toBe(4); // the request did not count as a plain attempt
+    expect(pushes[3].id).toBe(timeRow.id);
+    expect(timeRow.metadata).toMatchObject({ requestType: "time", reason: "daily_limit", minutes: "15" });
+    expect(timeRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+
+    // A second tap inside the cooldown folds into the same row without a second push.
+    const again = await attempt("app_blocked", 4.5, timeRequest);
+    expect(again.pushed).toBe(false);
+    expect(pushes).toHaveLength(4);
+    expect(timeRow.attemptCount).toBe(2);
+    expect(timeRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+
+    // After the cooldown the still-waiting child can remind the parent once more.
+    const later = await attempt("app_blocked", 6, timeRequest);
+    expect(later.pushed).toBe(true);
+    expect(pushes).toHaveLength(5);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("#1432 requests do not spend the plain-attempt budget", async () => {
+    // Mutant: take the social budget as well as the request slot.
+    await attempt("app_blocked", 0);
+    await attempt("app_blocked", 1);
+    await attempt("app_blocked", 2, timeRequest);
+    await attempt("app_blocked", 3, accessRequest("0b7e2d4c-3f1a-4c8e-9d2b-6a5f4e3c2b1a"));
+    expect(pushes).toHaveLength(4);
+
+    // The third plain attempt still has its budget slot; the fourth is the first silent one.
+    expect((await attempt("app_blocked", 4)).pushed).toBe(true);
+    expect((await attempt("app_blocked", 5)).pushed).toBe(false);
+    expect(pushes).toHaveLength(5);
+  });
+
+  it("#1432 a request retried after a failed write still pushes", async () => {
+    // Mutant: keep the per-request push slot when the row write throws (the retry would then be silent for 24h).
+    const request = accessRequest("5d1c9e7a-2b4f-4a6d-8c3e-1f0a9b8c7d6e");
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    a.create.mockRejectedValueOnce(new Error("database unavailable"));
+    await expect(attempt("app_blocked", 0, request)).rejects.toThrow("database unavailable");
+    expect(pushes).toHaveLength(0);
+    expect(rows).toHaveLength(0);
+
+    const retry = await attempt("app_blocked", 0.1, request);
+    expect(retry.pushed).toBe(true);
+    expect(pushes).toHaveLength(1);
+    expect(rows).toHaveLength(1);
+
+    // The same for a time request inside its cooldown.
+    a.create.mockRejectedValueOnce(new Error("database unavailable"));
+    await expect(attempt("app_blocked", 1, timeRequest)).rejects.toThrow("database unavailable");
+    expect((await attempt("app_blocked", 1.1, timeRequest)).pushed).toBe(true);
+    expect(pushes).toHaveLength(2);
+  });
+
+  it("#1488 a write that outlasts its reservation cannot release a later request's replacement slot", async () => {
+    // Codex #1488: request A takes the time-request slot, its write stalls past the cooldown, request B takes
+    // the replacement slot and pushes, then A's write fails. Mutant: release with a plain DEL (deletes B's slot,
+    // so request C inside B's cooldown pushes a duplicate).
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    let failA: (err: Error) => void = () => undefined;
+    a.create.mockImplementationOnce(() => new Promise((_resolve, reject) => { failA = reject; }));
+    const first = attempt("app_blocked", 0, timeRequest);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const b = await attempt("app_blocked", 2, timeRequest); // > 60 s cooldown later: A's slot has expired
+    expect(b.pushed).toBe(true);
+    const pushesAfterB = pushes.length;
+
+    failA(new Error("database write timed out"));
+    await expect(first).rejects.toThrow("database write timed out");
+
+    const c = await attempt("app_blocked", 2.5, timeRequest); // inside B's cooldown
+    expect(c.pushed).toBe(false);
+    expect(pushes).toHaveLength(pushesAfterB);
+  });
+
+  it("#1432 a request still pushes when Redis is down", async () => {
+    // Mutant: treat a Redis error on the request slot as "already pushed".
+    const redis = getRedis() as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    redis.set.mockRejectedValue(new Error("redis down"));
+    expect((await attempt("app_blocked", 0, timeRequest)).pushed).toBe(true);
+    expect((await attempt("app_blocked", 1, accessRequest("7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d"))).pushed).toBe(true);
+    expect(pushes).toHaveLength(2);
   });
 
   it("#1299 keeps an ordinary attempt out of a resolved UUID request and leaves that request resolved", async () => {

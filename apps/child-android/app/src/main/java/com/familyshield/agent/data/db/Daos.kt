@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 
 /** Data access for unsent location pings. */
 @Dao
@@ -71,6 +72,77 @@ interface CommsEventDao {
     /** Deletes every event (called after a successful upload). */
     @Query("DELETE FROM comms_events")
     suspend fun clear()
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
+
+    /**
+     * #1435 (Codex #1457 7365713703): prunes only markers whose row timestamp is at or below
+     * [maxPrunableTs] (the committed checkpoint watermark), so rows not yet excluded from future
+     * harvests can never lose their idempotency markers.
+     */
+    @Query(
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND committedAtMs <= :maxPrunableTs AND rowid NOT IN " +
+            "(SELECT rowid FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC, rowid DESC LIMIT :keep)",
+    )
+    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long)
+
+    @Query("SELECT * FROM sms_harvest_occurrences WHERE stage = 'pending_outbound' ORDER BY committedAtMs ASC")
+    suspend fun pendingOutboundWatch(): List<SmsHarvestOccurrenceEntity>
+
+    @Query("DELETE FROM sms_harvest_occurrences WHERE stage = 'pending_outbound' AND occurrenceId IN (:rowIds)")
+    suspend fun removePendingOutboundWatch(rowIds: List<String>)
+
+    @Query("DELETE FROM sms_harvest_occurrences WHERE stage = 'pending_outbound'")
+    suspend fun clearPendingOutboundWatch()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgentState(entity: AgentStateEntity)
+
+    /**
+     * #1435 (osra-security#117): atomically clears the pending-outbound SMS watch set, resets
+     * every comms watermark/floor, and advances `comms_consent_epoch` last — all inside one
+     * SQLite transaction so a crash or DB error can never leave old watch entries behind an
+     * already-acknowledged consent epoch.
+     */
+    @Transaction
+    suspend fun resetCommsConsentAtomically(
+        resetEntries: List<AgentStateEntity>,
+        consentEpochEntry: AgentStateEntity,
+    ) {
+        com.familyshield.agent.comms.CommsSmsHarvestCommitter.applyConsentReset(
+            clearPendingWatch = { clearPendingOutboundWatch() },
+            resetWatermarksAndFloors = {
+                for (entry in resetEntries) {
+                    upsertAgentState(entry)
+                }
+            },
+            commitConsentEpoch = { upsertAgentState(consentEpochEntry) },
+        )
+    }
+
+    /**
+     * #1435: atomically records the durable occurrence key and inserts the SMS Insights row in a
+     * single SQLite transaction. Returns `true` when inserted now, `false` when already admitted.
+     * Pruning runs only after the harvest watermark has durably committed (Codex #1457).
+     */
+    @Transaction
+    suspend fun insertSmsOnce(
+        occurrenceId: String,
+        event: CommsEventEntity,
+        committedAtMs: Long,
+    ): Boolean {
+        val inserted = insertOccurrenceMarker(
+            SmsHarvestOccurrenceEntity(
+                stage = "insights",
+                occurrenceId = occurrenceId,
+                committedAtMs = committedAtMs,
+            ),
+        )
+        if (inserted == -1L) return false
+        insert(event)
+        return true
+    }
 }
 
 /** Plan 2.6: the durable scan queue. */
@@ -78,6 +150,39 @@ interface CommsEventDao {
 interface PendingScanDao {
     @Insert
     suspend fun insert(scan: PendingScanEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
+
+    @Query(
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND committedAtMs <= :maxPrunableTs AND rowid NOT IN " +
+            "(SELECT rowid FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC, rowid DESC LIMIT :keep)",
+    )
+    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long)
+
+    /**
+     * #1435: atomically records the durable occurrence key and inserts the pending scan row in a
+     * single SQLite transaction. Returns `true` when newly admitted, `false` when already admitted
+     * (idempotent across crashes/restarts even if the row was already flushed and deleted).
+     * Pruning runs only after the harvest watermark has durably committed (Codex #1457).
+     */
+    @Transaction
+    suspend fun insertOnce(
+        occurrenceId: String,
+        scan: PendingScanEntity,
+        committedAtMs: Long,
+    ): Boolean {
+        val inserted = insertOccurrenceMarker(
+            SmsHarvestOccurrenceEntity(
+                stage = "scan",
+                occurrenceId = occurrenceId,
+                committedAtMs = committedAtMs,
+            ),
+        )
+        if (inserted == -1L) return false
+        insert(scan)
+        return true
+    }
 
     /** Oldest rows first, so a backlog drains in order. */
     @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC LIMIT :limit")

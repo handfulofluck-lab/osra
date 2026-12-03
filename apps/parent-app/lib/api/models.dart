@@ -1603,6 +1603,26 @@ class Alert {
     return ordered;
   }
 
+  /// #1430: newest SocialEvent ID linked to this alert (prefers `latestSourceEventId`,
+  /// falling back to the last valid ID in stored `metadata['sourceEventIds']`, then
+  /// `primarySocialEventId`). Reads stored `sourceEventIds` directly instead of
+  /// `socialSourceEventIds` (which appends `primarySocialEventId`) so an older primary
+  /// outside the retained list never wins over newer retained IDs.
+  String? get newestSocialEventId {
+    final latest = metadata['latestSourceEventId'];
+    if (latest is String && latest.trim().isNotEmpty) return latest.trim();
+    final rawList = metadata['sourceEventIds'];
+    if (rawList is List) {
+      for (var i = rawList.length - 1; i >= 0; i--) {
+        final item = rawList[i];
+        if (item is String && item.trim().isNotEmpty) return item.trim();
+      }
+    }
+    final primary = metadata['primarySocialEventId'];
+    if (primary is String && primary.trim().isNotEmpty) return primary.trim();
+    return null;
+  }
+
   /// #1029: true when this social alert carries running-count aggregate metadata (or attemptCount > 1)
   /// and an app name so the card/detail renders `socialAlertCountTitle` + `socialAlertCountSub`.
   bool get hasSocialCountSummary {
