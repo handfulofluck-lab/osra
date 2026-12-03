@@ -14,7 +14,6 @@ import '../../l10n/l10n.dart';
 import 'command_messages.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
-import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
 import '../rules/rules_behind_banner.dart';
 import '../../providers/world_class_provider.dart';
@@ -28,12 +27,13 @@ import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
 import '../rules/active_window.dart';
 import '../social/social_screen.dart' show SocialSectionsView, socialAppLabel;
+import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
-import 'phone_setup_section.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'pending_command_watcher.dart';
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
 class ChildDetailScreen extends ConsumerWidget {
@@ -53,8 +53,16 @@ class ChildDetailScreen extends ConsumerWidget {
     ref.watch(wsProvider);
     final overview = ref.watch(familyProvider).valueOrNull;
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
+    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final rulesBehind = child != null &&
+        child.rulesVersion != null &&
+        child.appliedRulesVersion != null &&
+        child.appliedRulesVersion! < child.rulesVersion!;
     final l10n = context.l10n;
-    return DefaultTabController(
+    return PendingCommandWatcher(
+      deviceIds: [for (final d in devices) d.id],
+      rulesBehind: rulesBehind,
+      child: DefaultTabController(
       length: 5,
       initialIndex: initialTab.clamp(0, 4),
       child: Scaffold(
@@ -150,13 +158,23 @@ class ChildDetailScreen extends ConsumerWidget {
         body: TabBarView(
           children: [
             _OverviewTab(childId: childId),
-            _AppsTab(childId: childId),
+            // #1220: rule snackbars belong to the Apps tab, not the detail route.
+            // A messenger and surface of its own keep them here, so switching
+            // tabs or opening the Web filter editor takes the snackbar off
+            // screen with the tab instead of re-hosting it on the next screen.
+            ScaffoldMessenger(
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: _AppsTab(childId: childId),
+              ),
+            ),
             _SocialTab(childId: childId),
             _LocationTab(childId: childId),
             _AlertsTab(childId: childId),
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -171,8 +189,8 @@ class _OverviewTab extends ConsumerWidget {
     final overview = ref.watch(familyProvider).valueOrNull;
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
     final devices = overview?.devicesFor(childId) ?? const <Device>[];
-    final internetPaused =
-        ref.watch(internetPausedProvider(childId)).valueOrNull ?? false;
+    final canManageDevices = overview?.parent.role == 'owner' ||
+        overview?.parent.permissions.contains('devices') == true;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
@@ -256,15 +274,22 @@ class _OverviewTab extends ConsumerWidget {
                           final platformLabel =>
                             '$platformLabel · ${_statusLabel(context, d)}',
                         }),
-                        trailing: d.batteryPct > 0
-                            ? Chip(
-                                visualDensity: VisualDensity.compact,
-                                avatar: Icon(
-                                    d.batteryPct <= 20
-                                        ? Icons.battery_alert
-                                        : Icons.battery_std,
-                                    size: 14),
-                                label: Text('${d.batteryPct}%'),
+                        trailing: canManageDevices
+                            ? PopupMenuButton<String>(
+                                key: ValueKey('deviceActionsMenu-${d.id}'),
+                                tooltip: l10n.removeDevice,
+                                icon: const Icon(Icons.more_vert),
+                                onSelected: (value) {
+                                  if (value == 'remove') {
+                                    _confirmRemoveDevice(context, ref, d);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: 'remove',
+                                    child: Text(l10n.removeDevice),
+                                  ),
+                                ],
                               )
                             : null,
                       ),
@@ -273,14 +298,30 @@ class _OverviewTab extends ConsumerWidget {
                             AppSpace.lg, 0, AppSpace.lg, AppSpace.xs),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                              l10n.lastSeenLabel(
-                                  formatLastSeen(context, d.lastSeen)),
-                              style: Theme.of(context).textTheme.bodySmall),
+                          child: Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: AppSpace.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                  l10n.lastSeenLabel(
+                                      formatLastSeen(context, d.lastSeen)),
+                                  style: Theme.of(context).textTheme.bodySmall),
+                              if (d.batteryPct > 0)
+                                Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: Icon(
+                                      d.batteryPct <= 20
+                                          ? Icons.battery_alert
+                                          : Icons.battery_std,
+                                      size: 14),
+                                  label: Text('${d.batteryPct}%'),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                      // ADR-0034 decision 3: what this phone says it can do, and what is missing.
-                      PhoneSetupSection(device: d, childName: child?.displayName),
+                      // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
                       // ADR-0037 PR B3c: the iPhone's app groups, each with a Block switch.
                       AppGroupsSection(device: d),
                       // Plan 3.6: the latest command's real state, straight from the
@@ -302,8 +343,9 @@ class _OverviewTab extends ConsumerWidget {
                           children: [
                             // #969: name the scope of each group, so a parent knows which commands reach one
                             // handset and which reach the family.
-                            // U59 + U60 (#650, 7119037302, 7047663129): 2-column tonal action grid with 48 dp
-                            // targets and a single server-confirmed Pause/Resume device control.
+                            // U60 (#650, 7119037302): 2-column tonal action grid with 48 dp targets. U59's
+                            // Pause/Resume pair is retired: it sent a whole-phone block under a word now
+                            // reserved for the internet (#1317 review, Claude's 12:20 ruling).
                             _ScopeLabel(
                               key: const ValueKey('scopeThisDevice'),
                               label: l10n.scopeThisDevice,
@@ -321,26 +363,9 @@ class _OverviewTab extends ConsumerWidget {
                             // which state it is in; the wording is the Arabic Language Bureau's per-device copy, not
                             // the command-history keys, which describe a delivery state rather than a device.
                             _DeviceControlLine(deviceId: d.id),
-                            const SizedBox(height: AppSpace.sm),
-                            _ScopeLabel(
-                              key: const ValueKey('scopeAllDevices'),
-                              label: l10n.scopeAllDevices,
-                            ),
-                            const SizedBox(height: AppSpace.xs),
-                            SizedBox(
-                              width: double.infinity,
-                              child: _deviceTonalButton(
-                                key: ValueKey('deviceAction-internet-${d.id}'),
-                                onPressed: () => _toggleInternet(
-                                    context, ref, childId, internetPaused, d),
-                                icon: internetPaused
-                                    ? Icons.wifi
-                                    : Icons.wifi_off,
-                                label: internetPaused
-                                    ? l10n.commandResumeInternet
-                                    : l10n.commandPauseInternet,
-                              ),
-                            ),
+                            // #1317 review (Claude's 12:20 placement ruling): the child-wide internet action
+                            // is gone from the device card. The child card on the home screen keeps it, and
+                            // this card now offers only what reaches this handset (#1305 item 2).
                           ],
                         ),
                       ),
@@ -364,6 +389,34 @@ class _OverviewTab extends ConsumerWidget {
                 onTap: () => context.push('/child/$childId/consent'),
               ),
             ),
+            // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
+            // Hidden (not disabled) for co-parents and guardians; sits below a divider at the end.
+            if (overview.parent.role == 'owner' && child != null) ...[
+              const SizedBox(height: AppSpace.md),
+              const Divider(),
+              const SizedBox(height: AppSpace.xs),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  key: const ValueKey('removeChildEntryButton'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(
+                    l10n.deleteChildButton(
+                      firstStrongIsolate(child.displayName),
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  onPressed: () => context.push(
+                    '/child/$childId/remove',
+                    extra: child.displayName,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -375,40 +428,40 @@ class _OverviewTab extends ConsumerWidget {
       d.isOnline ? context.l10n.statusOnline : context.l10n.statusOffline;
 }
 
-/// U59 (#650, #50 7047663129): server-confirmed pause/resume state for a single handset.
+/// `#1305` work item 2: one handset's internet pause state, read from the same durable queue.
 @immutable
-class DevicePauseControlState {
-  /// True only when the newest acknowledged pause/resume command is `pause`.
-  final bool confirmedPaused;
+class DeviceInternetControlState {
+  /// True only when the newest acknowledged internet command on this handset is `pause_internet`.
+  final bool paused;
 
-  /// True when the newest pause/resume command overall is `pending` or `delivered`.
+  /// True when the newest internet command overall is `pending` or `delivered`.
   final bool waiting;
 
-  /// The waiting command (`'pause'` or `'resume'`) when [waiting] is true.
+  /// The waiting command (`'pause_internet'` or `'resume_internet'`) when [waiting] is true.
   final String? pendingCommand;
 
-  const DevicePauseControlState({
-    required this.confirmedPaused,
+  const DeviceInternetControlState({
+    required this.paused,
     required this.waiting,
     this.pendingCommand,
   });
 
-  /// The single action the device card exposes: `'resume'` when server-confirmed paused,
-  /// otherwise `'pause'`.
-  String get activeCommand => confirmedPaused ? 'resume' : 'pause';
+  /// The action this handset's control sends next.
+  String get activeCommand => paused ? 'resume_internet' : 'pause_internet';
 }
 
-/// Resolves the single server-confirmed Pause/Resume control state from [history] (U59).
-///
-/// Only the newest `acked` pause/resume command flips [DevicePauseControlState.confirmedPaused],
-/// and only the newest pause/resume command overall decides [DevicePauseControlState.waiting]
-/// (so an old unconfirmed row never blocks the button after a newer acked row, #969 F1).
-DevicePauseControlState resolveDevicePauseControlState(
-    List<DeviceCommand> history) {
+DeviceInternetControlState resolveDeviceInternetControlState(
+        List<DeviceCommand> history) =>
+    _resolveToggleControlState(history, 'pause_internet', 'resume_internet');
+
+/// One server-confirmed two-command toggle, read from the durable queue: only the newest `acked`
+/// command flips the label, and only the newest command overall decides waiting (the #969 F1 rule).
+DeviceInternetControlState _resolveToggleControlState(
+    List<DeviceCommand> history, String onCommand, String offCommand) {
   DeviceCommand? newest;
   DeviceCommand? newestAcked;
   for (final c in history) {
-    if (c.type != 'pause' && c.type != 'resume') continue;
+    if (c.type != onCommand && c.type != offCommand) continue;
     final after = newest?.createdAt;
     if (newest == null ||
         after == null ||
@@ -424,11 +477,11 @@ DevicePauseControlState resolveDevicePauseControlState(
       }
     }
   }
-  final confirmedPaused = newestAcked?.type == 'pause';
+  final paused = newestAcked?.type == onCommand;
   final waiting = newest != null &&
       (newest.status == 'pending' || newest.status == 'delivered');
-  return DevicePauseControlState(
-    confirmedPaused: confirmedPaused,
+  return DeviceInternetControlState(
+    paused: paused,
     waiting: waiting,
     pendingCommand: waiting ? newest.type : null,
   );
@@ -528,9 +581,9 @@ class _DeviceActionsSection extends ConsumerWidget {
     final history =
         ref.watch(deviceCommandHistoryProvider(device.id)).valueOrNull ??
             const <DeviceCommand>[];
-    final pauseState = resolveDevicePauseControlState(history);
+    final internetState = resolveDeviceInternetControlState(history);
 
-    final pauseWidget = _buildPauseControl(context, pauseState);
+    final internetWidget = _buildInternetControl(context, internetState);
     final historyButton = _deviceTonalButton(
       key: ValueKey('deviceAction-history-${device.id}'),
       onPressed: onOpenHistory,
@@ -563,52 +616,35 @@ class _DeviceActionsSection extends ConsumerWidget {
         icon: Icons.lock_open,
         label: l10n.unlock,
       ),
-      if (!pauseState.waiting) ...[
-        pauseWidget,
-        historyButton,
-      ],
+      // #1305 item 2: this handset's own internet, and the only internet control on this card.
+      internetWidget,
+      historyButton,
     ];
 
-    if (!pauseState.waiting) {
-      return _DeviceActionGrid(children: pairChildren);
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DeviceActionGrid(children: pairChildren),
-        const SizedBox(height: AppSpace.xs),
-        SizedBox(
-          key: ValueKey('deviceAction-pauseFullRow-${device.id}'),
-          width: double.infinity,
-          child: pauseWidget,
-        ),
-        const SizedBox(height: AppSpace.xs),
-        SizedBox(width: double.infinity, child: historyButton),
-      ],
-    );
+    return _DeviceActionGrid(children: pairChildren);
   }
 
-  Widget _buildPauseControl(
-      BuildContext context, DevicePauseControlState state) {
+  /// #1305 item 2: pauses or resumes the internet on this handset only, with the same
+  /// server-confirmed rule as the device pause: the label flips only on an `acked` command,
+  /// and a queued one says so instead of looking idle.
+  Widget _buildInternetControl(
+      BuildContext context, DeviceInternetControlState state) {
     final l10n = context.l10n;
     final command = state.activeCommand;
-    final label = state.waiting
-        ? (state.pendingCommand == 'resume'
-            ? l10n.commandResumingDevice
-            : l10n.commandPausingDevice)
-        : (state.confirmedPaused
-            ? l10n.commandResumeDevice
-            : l10n.commandPauseDevice);
+    // #1317 review (Codex): the waiting state keeps the internet wording and shows the pending
+    // tooltip; the generic "Pausing device…" keys read like a whole-phone lock and would misname
+    // an internet-only action.
+    final label =
+        state.paused ? l10n.commandResumeInternet : l10n.commandPauseInternet;
     final button = _deviceTonalButton(
       key: ValueKey('deviceAction-$command-${device.id}'),
       onPressed: state.waiting ? null : () => onSend(command),
-      icon: state.confirmedPaused ? Icons.play_circle : Icons.pause_circle,
+      icon: state.paused ? Icons.wifi : Icons.wifi_off,
       label: label,
     );
     if (!state.waiting) return button;
     return Tooltip(
-      key: ValueKey('controlPending-${state.pendingCommand}'),
+      key: ValueKey('internetControlPending-${state.pendingCommand}'),
       message: l10n.statusPending,
       child: button,
     );
@@ -689,6 +725,12 @@ class _BonusTimeCardState extends ConsumerState<_BonusTimeCard> {
       // Issue #475 follow-up: a bonus grant bumps rulesVersion (`controls.ts:88`), so the family
       // snapshot has to be refetched or the "not picked up yet" line can never appear after "+15 min".
       ref.invalidate(familyProvider);
+      // #1305 item 27: also refresh each device's command history so the queued `bonus_time` row
+      // appears and transitions to confirmed without waiting for a manual pull-to-refresh.
+      final devices = ref.read(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
+      for (final device in devices) {
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.bonusGranted(minutes))),
@@ -783,6 +825,10 @@ class _WindDownCard extends ConsumerWidget {
         '/v1/controls/children/$childId/wind-down',
         data: {'minutes': minutes},
       );
+      final devices = ref.read(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[];
+      for (final device in devices) {
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.windDownConfirm(minutes))),
@@ -900,44 +946,6 @@ Future<void> _postCommand(BuildContext context, WidgetRef ref, Device device, St
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
     commandRefusalText(l10n, command, device.model, reason);
-
-/// Pauses/resumes the internet for [childId]'s devices (Feature #11); the
-/// status flips optimistically and reverts when the POST fails. The snackbar
-/// reports a queued command, not a delivered one.
-Future<void> _toggleInternet(BuildContext context, WidgetRef ref,
-    String childId, bool paused, Device device) async {
-  final l10n = context.l10n;
-  try {
-    if (paused) {
-      await resumeInternet(ref, childId);
-    } else {
-      await pauseInternet(ref, childId);
-    }
-    ref.invalidate(deviceCommandHistoryProvider(device.id));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(l10n.netQueued(
-                paused ? l10n.resume : l10n.pause, device.model))),
-      );
-    }
-  } on ControlsRefusal catch (r) {
-    // Issue #437 A2: a refused pause/resume says why, through the same mapping every write uses.
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(l10n, r.error, () => l10n.commandFailed),
-      );
-    }
-  } catch (e) {
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        friendlyErrorText(l10n, e, () => l10n.commandFailed),
-      );
-    }
-  }
-}
 
 class _AppsTab extends ConsumerWidget {
   final String childId;
@@ -1431,7 +1439,10 @@ Future<void> showAppInsightSheet(BuildContext context, String packageId) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => _AppInsightSheet(packageId: packageId),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: _AppInsightSheet(packageId: packageId),
+    ),
   );
 }
 
@@ -1587,6 +1598,7 @@ class AlertTile extends ConsumerWidget {
                         .format(alert.createdAt!.toLocal()),
                   ),
                 );
+      final isChildDeleted = alert.category == 'child_deleted';
       titleText = isAppBlocked
           ? appAlertTitle(
               alert: alert,
@@ -1594,12 +1606,18 @@ class AlertTile extends ConsumerWidget {
               childName: child?.displayName ?? l10n.childFallback,
               identity: identity,
             )
-          : l10n.alertTitleFor(
-              alert.category,
-              alert.title,
-              isEnglish: context.localeName.startsWith('en'),
-              tamperType: alert.metadata['type']?.toString(),
-            );
+          : isChildDeleted
+              ? formatChildDeletedAlertTitle(
+                  alert,
+                  l10n,
+                  isEnglish: context.localeName.startsWith('en'),
+                )
+              : l10n.alertTitleFor(
+                  alert.category,
+                  alert.title,
+                  isEnglish: context.localeName.startsWith('en'),
+                  tamperType: alert.metadata['type']?.toString(),
+                );
       socialLatestLine = null;
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
@@ -1636,12 +1654,19 @@ class AlertTile extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (socialContactLine != null)
-            Text(
-              socialContactLine,
-              key: ValueKey('alert-contact-${alert.id}'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: mutedStyle,
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    socialContactLine,
+                    key: ValueKey('alert-contact-${alert.id}'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: mutedStyle,
+                  ),
+                ),
+                if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+              ],
             ),
           if (genericSubtitleText != null) Text(genericSubtitleText),
           if (socialLatestLine != null)
@@ -1671,8 +1696,14 @@ class AlertTile extends ConsumerWidget {
             ListTile(
               leading: isAppBlocked
                   ? AppAlertLeading(alert: alert, identity: identity)
-                  : Icon(Icons.circle,
-                      color: severityColor(alert.severity, context), size: 14),
+                  : alert.category == 'child_deleted'
+                      ? Icon(
+                          Icons.person_remove,
+                          key: ValueKey('alert-child-deleted-icon-${alert.id}'),
+                          color: severityColor(alert.severity, context),
+                        )
+                      : Icon(Icons.circle,
+                          color: severityColor(alert.severity, context), size: 14),
               title: isTimeRequest
                   ? Text(titleText,
                       softWrap: true, overflow: TextOverflow.visible)
@@ -1722,6 +1753,58 @@ class AlertTile extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+Future<void> _confirmRemoveDevice(
+    BuildContext context, WidgetRef ref, Device device) async {
+  final l10n = context.l10n;
+  final isolatedModel = firstStrongIsolate(device.model);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      scrollable: true,
+      title: Text(l10n.removeDeviceConfirmTitle(isolatedModel)),
+      content: Text(l10n.removeDeviceConfirmBody),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('removeDeviceConfirmButton'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.removeDevice),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  await _deleteDevice(context, ref, device);
+}
+
+Future<void> _deleteDevice(
+    BuildContext context, WidgetRef ref, Device device) async {
+  final l10n = context.l10n;
+  final isolatedModel = firstStrongIsolate(device.model);
+  try {
+    await ref.read(apiClientProvider).raw.delete('/v1/devices/${device.id}');
+    ref.invalidate(familyProvider);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.removeDeviceSuccess(isolatedModel))),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    showErrorSnackBar(
+      context,
+      friendlyErrorText(l10n, e, () => l10n.removeDeviceFailed),
+      onRetry: () => _confirmRemoveDevice(context, ref, device),
     );
   }
 }

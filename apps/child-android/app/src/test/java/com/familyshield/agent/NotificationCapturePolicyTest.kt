@@ -51,6 +51,27 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
+    fun `facebook and facebook lite are separate keys on the notification path`() {
+        // #1358/#1470: the notification path derives its app key from MonitoredApps, so this is the
+        // witness that a Facebook or Lite notification reaches the scanner under its own key.
+        val c = NotificationCapturePolicy.decide(
+            snap(pkg = "com.facebook.katana", title = "Sara", text = "are you coming on friday?"),
+        )
+        assertEquals("facebook", c?.appKey)
+        assertEquals("Sara", c?.contact)
+        assertEquals("are you coming on friday?", c?.text)
+        // #1470: Lite uses the same MessagingStyle/extras layout as Facebook; the shared parser reads it.
+        val lite = NotificationCapturePolicy.decide(
+            snap(pkg = "com.facebook.lite", title = "Sara", text = "are you coming on friday?"),
+        )
+        assertEquals("facebook_lite", lite?.appKey)
+        assertEquals("Sara", lite?.contact)
+        assertEquals("are you coming on friday?", lite?.text)
+        // A package nobody added is still refused.
+        assertNull(NotificationCapturePolicy.decide(snap(pkg = "com.facebook.lite2")))
+    }
+
+    @Test
     fun `an app that is not monitored is never captured`() {
         assertNull(NotificationCapturePolicy.decide(snap(pkg = "com.android.systemui", title = "USB", text = "charging")))
         assertNull(NotificationCapturePolicy.decide(snap(pkg = "com.spotify.music")))

@@ -42,6 +42,9 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
 
   String _region = 'US';
   bool _accepted = false;
+
+  /// F1 (#1305): the separate, unticked AI-training opt-in. Not required, and only rendered when the
+  /// server serves the box and the build was compiled with the flag on.
   bool _consentMissing = false;
   bool _submitting = false;
   bool _obscured = true;
@@ -74,7 +77,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
     await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
   }
 
-  Future<void> _submit(ConsentCopy copy, ConsentPurpose purpose) async {
+  Future<void> _submit(ConsentCopy copy) async {
     // The keyboard's Done reaches this method directly, past the button's own guard, so the guard lives
     // here too: a second submit while one is in flight would register twice (#862 Antigravity).
     if (_submitting || ref.read(authProvider).loading) return;
@@ -106,8 +109,15 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
           displayName: _displayName.text.trim(),
           familyName: _familyName.text.trim(),
           region: _region,
-          consentTextVersion: copy.textVersion,
-          consentLocale: Localizations.localeOf(context).languageCode,
+          // Approval 1 carries its own approved pack version; the legacy row keeps its own.
+          consentTextVersion: (copy.approval1?.textVersion.isNotEmpty ?? false)
+              ? copy.approval1!.textVersion
+              : copy.textVersion,
+          // Approval 1 records the locale of the copy that was actually served, not the phone's UI
+          // locale, so the ledger cannot claim a wording the parent never saw (Codex on #1390).
+          consentLocale: (copy.approval1?.locale.isNotEmpty ?? false)
+              ? copy.approval1!.locale
+              : Localizations.localeOf(context).languageCode,
         );
     if (!mounted) return;
     final error = ref.read(authProvider).error;
@@ -175,8 +185,38 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
             ),
           ),
           data: (data) {
+            final approval1 = data.approval1;
             final purpose = data.termsPrivacy;
-            if (purpose == null) {
+            // A block that is present but incomplete is an error, not the legacy row: accepting it would
+            // record a version the app could not show (Codex on #1390).
+            if (data.approval1Invalid) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpace.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.onboardingNoNetwork, textAlign: TextAlign.center),
+                      const SizedBox(height: AppSpace.md),
+                      TextButton(
+                        key: const ValueKey('approval1Retry'),
+                        onPressed: () => ref.invalidate(consentCopyProvider(locale)),
+                        child: Text(l10n.retry),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            // #1371: with an approved Approval 1 pack the screen renders that instead - and only when
+            // the server serves the whole block. A copy with neither is not something a parent can
+            // accept.
+            // F1 (#1305) is withheld, not merely off: the server refuses a saved
+            // `ai_improvement` grant at sign-up (`consent_purpose_not_offered`) because no build has
+            // shown approved wording yet, so rendering the box would offer a consent that fails
+            // account creation. The box and its gate come back with the server half (#1322) and the
+            // lawyer-approved text; the pure gate keeps its tests meanwhile.
+            if (approval1 == null && purpose == null) {
               // A copy without the required purpose is not something a parent can accept: say so and let
               // them retry, never a permission sentence that means nothing on this screen.
               return Center(
@@ -268,7 +308,7 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     controller: _familyName,
                     focusNode: _familyNameFocus,
                     textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(data, purpose),
+                    onSubmitted: (_) => _submit(data),
                     decoration: InputDecoration(
                       labelText: l10n.familyNameLabel,
                       // Co-parents see this name, so the field says so (UI/UX recommendation).
@@ -301,40 +341,97 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     onChanged: (v) => setState(() => _region = v ?? 'US'),
                   ),
                   const SizedBox(height: AppSpace.lg),
-                  CheckboxListTile(
-                    key: _consentTileKey,
-                    focusNode: _consentFocus,
-                    value: _accepted,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    contentPadding: EdgeInsets.zero,
-                    onChanged: (v) => setState(() {
-                      _accepted = v ?? false;
-                      if (_accepted) _consentMissing = false;
-                    }),
-                    title: Text(purpose.plainText, key: const ValueKey('consentTermsText')),
-                  ),
-                  // The links sit under the row, not inside it: a tap meant for a link must never tick the
-                  // box (UI/UX Bureau). Their words come from the copy's own markdown, so no legal or
-                  // Arabic string is authored here.
-                  Wrap(
-                    spacing: AppSpace.md,
-                    children: [
-                      if (purpose.termsLabel.isNotEmpty)
-                        TextButton(
-                          key: const ValueKey('consentTermsLink'),
-                          style: consentLinkStyle(context),
-                          onPressed: () => _openLink(purpose.termsUrl),
-                          child: Text(purpose.termsLabel),
-                        ),
-                      if (purpose.privacyLabel.isNotEmpty)
-                        TextButton(
-                          key: const ValueKey('consentPrivacyLink'),
-                          style: consentLinkStyle(context),
-                          onPressed: () => _openLink(purpose.privacyUrl),
-                          child: Text(purpose.privacyLabel),
-                        ),
+                  if (approval1 != null) ...[
+                    // #1371 Approval 1 (Schedule 3.3): every string below is the server's, rendered
+                    // verbatim. The app carries no legal copy, and a document the notice does not name
+                    // gets no button rather than an invented label.
+                    Text(
+                      approval1.title,
+                      key: const ValueKey('approval1Title'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                      approval1.plainNotice,
+                      key: const ValueKey('approval1Notice'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpace.sm),
+                    // Claude's order on #1371: notice, then the unticked box, then the links and the
+                    // billing addendum. The box comes before the links so a parent reads the acceptance
+                    // before tapping a document.
+                    CheckboxListTile(
+                      key: _consentTileKey,
+                      focusNode: _consentFocus,
+                      value: _accepted,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      onChanged: (v) => setState(() {
+                        _accepted = v ?? false;
+                        if (_accepted) _consentMissing = false;
+                      }),
+                      title: Text(
+                        approval1.checkboxLabel,
+                        key: const ValueKey('approval1CheckboxLabel'),
+                      ),
+                    ),
+                    Wrap(
+                      spacing: AppSpace.md,
+                      children: [
+                        for (final entry in approval1.documents.entries)
+                          if (approval1.labelFor(entry.key) case final label?)
+                            TextButton(
+                              key: ValueKey('approval1Link-${entry.key}'),
+                              style: consentLinkStyle(context),
+                              onPressed: () => _openLink(entry.value.href),
+                              child: Text(label),
+                            ),
+                      ],
+                    ),
+                    if (approval1.billingAddendum case final addendum?) ...[
+                      Text(
+                        addendum,
+                        key: const ValueKey('approval1BillingAddendum'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: AppSpace.sm),
                     ],
-                  ),
+                  ] else ...[
+                    CheckboxListTile(
+                      key: _consentTileKey,
+                      focusNode: _consentFocus,
+                      value: _accepted,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      onChanged: (v) => setState(() {
+                        _accepted = v ?? false;
+                        if (_accepted) _consentMissing = false;
+                      }),
+                      title: Text(purpose!.plainText, key: const ValueKey('consentTermsText')),
+                    ),
+                    // The links sit under the row, not inside it: a tap meant for a link must never tick
+                    // the box (UI/UX Bureau). Their words come from the copy's own markdown, so no legal
+                    // or Arabic string is authored here.
+                    Wrap(
+                      spacing: AppSpace.md,
+                      children: [
+                        if (purpose.termsLabel.isNotEmpty)
+                          TextButton(
+                            key: const ValueKey('consentTermsLink'),
+                            style: consentLinkStyle(context),
+                            onPressed: () => _openLink(purpose.termsUrl),
+                            child: Text(purpose.termsLabel),
+                          ),
+                        if (purpose.privacyLabel.isNotEmpty)
+                          TextButton(
+                            key: const ValueKey('consentPrivacyLink'),
+                            style: consentLinkStyle(context),
+                            onPressed: () => _openLink(purpose.privacyUrl),
+                            child: Text(purpose.privacyLabel),
+                          ),
+                      ],
+                    ),
+                  ],
                   if (_consentMissing)
                     Semantics(
                       liveRegion: true,
@@ -372,9 +469,18 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                     constraints: const BoxConstraints(minHeight: 52),
                     child: FilledButton(
                       key: const ValueKey('createAccountButton'),
-                      // Never greyed out: the box's error is the answer, not a disabled button.
-                      onPressed: auth.loading || _submitting ? null : () => _submit(data, purpose),
-                      child: Text(l10n.createAccount, textAlign: TextAlign.center),
+                      // Approval 1: the acceptance action stays inactive until the box is ticked (its
+                      // label is the server's acceptLabel). The legacy row keeps the older rule - the
+                      // box's error is the answer, not a disabled button.
+                      onPressed: auth.loading || _submitting || (approval1 != null && !_accepted)
+                          ? null
+                          : () => _submit(data),
+                      child: Text(
+                        (approval1?.acceptLabel.isNotEmpty ?? false)
+                            ? approval1!.acceptLabel
+                            : l10n.createAccount,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
                 ],

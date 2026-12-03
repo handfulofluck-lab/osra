@@ -8,6 +8,9 @@ import com.familyshield.agent.network.dto.InstalledAppsDto
 import com.familyshield.agent.network.dto.LocationPingBatchDto
 import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.network.dto.SearchEventDto
+import com.familyshield.agent.network.dto.SocialContextUploadDto
+import com.familyshield.agent.network.dto.SocialContextUploadResultDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanBatchResultDto
 import com.familyshield.agent.network.dto.SocialScanDto
@@ -111,9 +114,20 @@ interface ApiService {
     @POST("v1/social/scan")
     suspend fun postSocialScanBatch(@Body batch: SocialScanBatchDto): SocialScanBatchResultDto
 
+    /** #1305 item 7 (ADR-0051): uploads receipt-authorized 3-before / 3-after context (HMAC-signed). */
+    @POST("v1/social/context")
+    suspend fun postSocialContext(@Body body: SocialContextUploadDto): SocialContextUploadResultDto
+
     /** Uploads a batch of call/SMS (Feature #6) or app_usage live-activity (Feature #29) events (device JWT). */
     @POST("v1/devices/{id}/activity")
     suspend fun postActivityEvents(@Path("id") deviceId: String, @Body batch: ActivityEventBatchDto)
+
+    /**
+     * #1305 item 4: one search the child made (YouTube app field or a YouTube results address). HMAC-signed by
+     * SignatureInterceptor; the server scores it, stores it as `search:<engine>` and alerts on a concerning one.
+     */
+    @POST("v1/content/search-event")
+    suspend fun postSearchEvent(@Body event: SearchEventDto): okhttp3.ResponseBody
 }
 
 /** `ack=1` on the command poll: this build acks every command it is given (issue #231). */

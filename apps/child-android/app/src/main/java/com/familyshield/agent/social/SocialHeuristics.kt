@@ -36,4 +36,40 @@ object SocialHeuristics {
         }
         return contact to message
     }
+
+    /**
+     * #958: returns `(contact, messages)` for the non-WhatsApp screen path. Keeps
+     * [extractContactAndMessage]'s longest node first, and also adds the newest non-noise node when
+     * it differs, so a long older bubble can no longer shadow a short harmful reply in the same chat.
+     * [draftTexts] (the compose box) are never picked as the newest candidate: an unsent draft is
+     * not a message.
+     */
+    fun extractCandidates(texts: List<String>, draftTexts: Collection<String> = emptyList()): Pair<String?, List<String>> {
+        val cleaned = texts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return null to emptyList()
+        val drafts = draftTexts.map { it.trim() }.toSet()
+        val (contact, longest) = extractContactAndMessage(cleaned)
+        val result = ArrayList<String>(2)
+        if (!longest.isNullOrBlank() && !isUiNoise(longest)) result.add(longest)
+        val newest = cleaned.lastOrNull {
+            it != contact && it != longest && it !in drafts &&
+                it.length >= MIN_NEWEST_CANDIDATE_CHARS && !isUiNoise(it)
+        }
+        if (newest != null) result.add(newest)
+        if (result.isEmpty() && !longest.isNullOrBlank()) result.add(longest)
+        return contact to result
+    }
+
+    /** True when [node] looks like UI chrome or a timestamp rather than message content. */
+    private fun isUiNoise(node: String): Boolean {
+        val lower = node.lowercase()
+        return lower in UI_CHROME_LABELS || TIME_STAMP_RE.matches(lower)
+    }
+
+    private const val MIN_NEWEST_CANDIDATE_CHARS = 3
+    private val TIME_STAMP_RE = Regex("^\\d{1,2}:\\d{2}(\\s*[ap]m)?$")
+    private val UI_CHROME_LABELS = setOf(
+        "typing...", "typing…", "online", "today", "yesterday", "type a message", "message",
+        "search", "delivered", "read", "sent", "unread",
+    )
 }

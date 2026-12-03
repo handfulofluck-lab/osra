@@ -34,7 +34,9 @@ describe("alerts routes", () => {
     const res = await app.inject({ method: "GET", url: "/v1/alerts?page=1&limit=2", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     expect(res.json().items[0].metadata.providerOutcomes).toEqual(providerOutcomes);
-    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { child: { familyId: "fam-1" }, heldDuringSetup: false } }));
+    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { OR: [{ child: { familyId: "fam-1" } }, { familyId: "fam-1" }], heldDuringSetup: false },
+    }));
     const body = res.json();
     expect(body.items).toHaveLength(2);
     expect(body.meta).toEqual({ total: 7, page: 1, limit: 2 });
@@ -532,9 +534,66 @@ describe("alerts routes", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ skip: 40, take: 20, orderBy: { createdAt: "desc" } }),
+      expect.objectContaining({ skip: 40, take: 20, orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }] }),
     );
     expect(res.json().meta).toEqual({ total: 100, page: 3, limit: 20 });
+    await app.close();
+  });
+
+  // Mutant: reverting GET /v1/alerts to `orderBy: { createdAt: "desc" }` drops an older-created
+  // grouped alert with newer activity off page 1 behind 50 newer ordinary alerts (#1349).
+  it("orders alerts by lastActivityAt desc with id tie-breaker before pagination (#1349)", async () => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    const olderCreatedButNewestActivity = {
+      id: "alert-grouped",
+      createdAt: new Date("2026-12-02T08:00:00Z"),
+      lastActivityAt: new Date("2026-12-02T12:00:00Z"),
+      metadata: { latestAt: "2026-12-02T12:00:00Z", flaggedCount: 3 },
+    };
+    const ordinaryAlerts = Array.from({ length: 50 }, (_, idx) => {
+      const minute = String(idx).padStart(2, "0");
+      const ts = new Date(`2026-12-02T10:${minute}:00Z`);
+      return { id: `alert-ord-${minute}`, createdAt: ts, lastActivityAt: ts, metadata: {} };
+    });
+    const allRows = [olderCreatedButNewestActivity, ...ordinaryAlerts];
+
+    prismaMock.alert.count.mockResolvedValue(allRows.length);
+    prismaMock.alert.findMany.mockImplementation((async ({ orderBy, skip = 0, take = 20 }: {
+      orderBy?: Array<Record<string, "asc" | "desc">> | Record<string, "asc" | "desc">;
+      skip?: number;
+      take?: number;
+    }) => {
+      const specs = Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : [];
+      const sorted = [...allRows].sort((a, b) => {
+        for (const spec of specs) {
+          const [field, dir] = Object.entries(spec)[0]!;
+          const av = (a as Record<string, unknown>)[field];
+          const bv = (b as Record<string, unknown>)[field];
+          const cmp = av instanceof Date && bv instanceof Date
+            ? av.getTime() - bv.getTime()
+            : String(av).localeCompare(String(bv));
+          if (cmp !== 0) return dir === "desc" ? -cmp : cmp;
+        }
+        return 0;
+      });
+      return sorted.slice(skip, skip + take);
+    }) as never);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/alerts?page=1&limit=20",
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
+        skip: 0,
+        take: 20,
+      }),
+    );
+    expect(res.json().items[0].id).toBe("alert-grouped");
+    expect(res.json().items).toHaveLength(20);
     await app.close();
   });
 
@@ -809,7 +868,13 @@ describe("SOS location on an internal alert (issue #672)", () => {
 
     expect(res.statusCode).toBe(201);
     const stored = prismaMock.alert.create.mock.calls[0][0].data.metadata as Record<string, unknown>;
-    expect(stored).toEqual({ deviceId: "dev-1" });
+    expect(stored).toEqual({
+      deviceId: "dev-1",
+      sosDeliveryId: expect.any(String),
+      sosDeliverySeq: 1,
+      sosLastRemindedAt: expect.any(String),
+      sosRemindedCount: 0,
+    });
     await app.close();
   });
 });
