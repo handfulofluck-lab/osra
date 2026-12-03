@@ -656,11 +656,13 @@ class CommsLogger @Inject constructor(
         val outcome = CommsSmsHarvestCommitter.commit(
             rows = harvestedRows,
             watermarkToCommit = CommsWatermarkPolicy.nextWatermark(newest, now),
-            loadInsightsSeen = { settings.smsInsightsCommittedIds() },
-            saveInsightsSeen = { settings.setSmsInsightsCommittedIds(it) },
-            loadScanSeen = { settings.smsScanCommittedIds() },
-            saveScanSeen = { settings.setSmsScanCommittedIds(it) },
-            insertInsights = { db.commsEventDao().insert(it) },
+            admitInsightsOnce = { occurrenceId, event ->
+                db.commsEventDao().insertSmsOnce(
+                    occurrenceId = occurrenceId,
+                    event = event,
+                    committedAtMs = now,
+                )
+            },
             onInsightsInserted = { maybeAlertUnknownContact(it.number, now) },
             admitScanDurable = { candidate ->
                 scanQueue.enqueueDurable(

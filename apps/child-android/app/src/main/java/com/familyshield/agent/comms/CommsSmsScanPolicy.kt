@@ -46,12 +46,28 @@ object CommsSmsScanPolicy {
     fun contactLabel(address: String?): String? = address?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
-     * Stable occurrence id keyed on `Telephony.Sms._ID` when available so a single SMS row
+     * Stable opaque occurrence id keyed on `Telephony.Sms._ID` when available so a single SMS row
      * transitioning `OUTBOX -> SENT` or re-observed within the dedupe window is never scanned twice,
      * while two distinct SMS rows with identical harmful text each get scanned.
+     *
+     * When `rowId <= 0`, hashes the normalized address (never storing a raw phone number in durable
+     * occurrence keys).
      */
     fun occurrenceId(rowId: Long, timestampMs: Long, address: String?): String =
-        if (rowId > 0L) "sms:$rowId" else "sms:ts:$timestampMs:${contactLabel(address).orEmpty()}"
+        if (rowId > 0L) "sms:$rowId" else "sms:ts:$timestampMs:${hashAddress(contactLabel(address))}"
+
+    private fun hashAddress(address: String?): String {
+        if (address.isNullOrEmpty()) return "none"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(address.toByteArray(Charsets.UTF_8))
+        return buildString(16) {
+            for (i in 0 until 8) {
+                val v = digest[i].toInt() and 0xff
+                append("0123456789abcdef"[v ushr 4])
+                append("0123456789abcdef"[v and 0x0f])
+            }
+        }
+    }
 
     /** Redacts PII with [TextRedaction] and caps the result to [MAX_SCAN_TEXT_UTF8_BYTES] UTF-8 bytes. */
     fun redactAndBound(rawBody: String?, maxUtf8Bytes: Int = MAX_SCAN_TEXT_UTF8_BYTES): String? {

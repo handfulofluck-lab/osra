@@ -170,21 +170,37 @@ class SocialScanQueue @Inject constructor(
                 return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
             }
             pruneLocked(nowMs)
-            val inserted = runCatching {
-                dao.insert(com.familyshield.agent.data.db.PendingScanEntity(app = app, contact = contact, text = text, source = source, createdAt = nowMs, contactUncertain = contactUncertain))
-            }
-            if (inserted.isFailure) {
-                if (inserted.exceptionOrNull() is CancellationException) throw inserted.exceptionOrNull()!!
-                return@withLock false
-            }
-            dedupe.record(app, contact, text, nowMs, source, occurrenceId)
-            if (contextEnabled && !occurrenceId.isNullOrBlank()) {
-                synchronized(contextLock) {
-                    rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
+            val entity = com.familyshield.agent.data.db.PendingScanEntity(
+                app = app,
+                contact = contact,
+                text = text,
+                source = source,
+                createdAt = nowMs,
+                contactUncertain = contactUncertain,
+            )
+            val newlyInsertedResult = runCatching {
+                if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
+                    dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = nowMs)
+                } else {
+                    dao.insert(entity)
+                    true
                 }
             }
-            if (flushJob == null) {
-                flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
+            if (newlyInsertedResult.isFailure) {
+                if (newlyInsertedResult.exceptionOrNull() is CancellationException) throw newlyInsertedResult.exceptionOrNull()!!
+                return@withLock false
+            }
+            val newlyInserted = newlyInsertedResult.getOrDefault(false)
+            dedupe.record(app, contact, text, nowMs, source, occurrenceId)
+            if (newlyInserted) {
+                if (contextEnabled && !occurrenceId.isNullOrBlank()) {
+                    synchronized(contextLock) {
+                        rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
+                    }
+                }
+                if (flushJob == null) {
+                    flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
+                }
             }
             true
         }
@@ -230,6 +246,8 @@ class SocialScanQueue @Inject constructor(
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
+                isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
+                isImmediateDropException = { e -> e is retrofit2.HttpException && e.code() == 403 },
             ).send(batch)
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
@@ -254,6 +272,14 @@ class SocialScanQueue @Inject constructor(
                     }
                     if (upload != null) contextUploads += upload
                 }
+            }
+            // osra-security#113 (#1435): server refused for good (monitoring switch off / invalid SMS source / 403) —
+            // delete at once so no second send occurs.
+            for (row in outcome.dropped) {
+                synchronized(contextLock) {
+                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                }
+                runCatching { dao.delete(row.id) }
             }
             // The server will never take these: count them down to the drop.
             for (row in outcome.rejected) {
@@ -373,6 +399,9 @@ class SocialScanQueue @Inject constructor(
     }
 
     companion object {
+        /** osra-security#113 (#1435): batch item refusal reasons that delete the queued row immediately. */
+        val IMMEDIATE_DROP_REASONS: Set<String> = setOf("social_monitoring_disabled", "invalid_sms_source")
+
         /** Quiet period before a batch is flushed. */
         const val FLUSH_DELAY_MS: Long = 3000L
 

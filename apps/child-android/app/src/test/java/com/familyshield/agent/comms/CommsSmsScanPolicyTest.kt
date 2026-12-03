@@ -191,20 +191,30 @@ class CommsSmsScanPolicyTest {
                 timestampMs = 1_700_000_009_000L,
             ),
         )
-        assertTrue(RuleRepository.socialMonitoringEnabled(null, CommsSmsScanPolicy.APP_KEY))
+        // osra-security#113 (#1435): sms fails CLOSED on missing key or unsynced rules (null) while other apps keep default ON.
+        assertFalse(RuleRepository.socialMonitoringEnabled(null, CommsSmsScanPolicy.APP_KEY))
+        assertFalse(RuleRepository.socialMonitoringEnabled(emptyMap(), CommsSmsScanPolicy.APP_KEY))
         assertFalse(RuleRepository.socialMonitoringEnabled(mapOf("sms" to false), CommsSmsScanPolicy.APP_KEY))
-        assertNull(
-            CommsSmsScanPolicy.decide(
-                captureCallSmsEnabled = true,
-                consentPaused = false,
-                monitoringEnabled = RuleRepository.socialMonitoringEnabled(mapOf("sms" to false), CommsSmsScanPolicy.APP_KEY),
-                rowId = 82L,
-                smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
-                address = "+971501234567",
-                rawBody = "harmful",
-                timestampMs = 1_700_000_010_000L,
-            ),
-        )
+        assertTrue(RuleRepository.socialMonitoringEnabled(mapOf("sms" to true), CommsSmsScanPolicy.APP_KEY))
+        assertTrue(RuleRepository.socialMonitoringEnabled(null, "whatsapp"))
+        for (flags in listOf<Map<String, Boolean>?>(null, emptyMap(), mapOf("sms" to false))) {
+            assertNull(
+                CommsSmsScanPolicy.decide(
+                    captureCallSmsEnabled = true,
+                    consentPaused = false,
+                    monitoringEnabled = RuleRepository.socialMonitoringEnabled(flags, CommsSmsScanPolicy.APP_KEY),
+                    rowId = 82L,
+                    smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+                    address = "+971501234567",
+                    rawBody = "harmful",
+                    timestampMs = 1_700_000_010_000L,
+                ),
+            )
+        }
+        // Fallback occurrenceId (non-positive rowId) must never include the raw phone number.
+        val fallbackId = CommsSmsScanPolicy.occurrenceId(0L, 1_700_000_010_000L, "+971501234567")
+        assertFalse("fallback occurrenceId must not contain raw phone number", fallbackId.contains("971501234567"))
+        assertTrue("fallback occurrenceId must be deterministic", fallbackId == CommsSmsScanPolicy.occurrenceId(0L, 1_700_000_010_000L, "+971501234567"))
     }
 
     @Test

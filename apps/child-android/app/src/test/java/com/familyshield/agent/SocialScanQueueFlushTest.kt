@@ -161,6 +161,84 @@ class SocialScanQueueFlushTest {
         assertTrue(posts.single().items.single().contactUncertain)
     }
 
+    @Test
+    fun `permanent SMS refusal deletes the queued row immediately with zero second send`() = runBlocking {
+        // Mutant: counting down social_monitoring_disabled / HTTP 403 via bumpAttempts leaves the SMS row queued for resends.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val api = Mockito.mock(
+            ApiService::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                if (inv.method.name != "postSocialScanBatch") {
+                    throw UnsupportedOperationException(inv.method.name)
+                }
+                val batch = inv.getArgument<SocialScanBatchDto>(0)
+                posts += batch
+                SocialScanBatchResultDto(
+                    batch.items.map { SocialScanItemResultDto(ok = false, reason = "social_monitoring_disabled") },
+                )
+            },
+        )
+        val settings = Mockito.mock(AgentSettings::class.java)
+        val rules = Mockito.mock(RuleRepository::class.java)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(settings.childId()).thenReturn("child")
+        Mockito.`when`(settings.deviceId()).thenReturn("device")
+        val queue = SocialScanQueue(api, settings, rules, dao, context)
+        val now = System.currentTimeMillis()
+
+        assertTrue(queue.enqueueDurable("sms", "+971501234567", "redacted body", nowMs = now, source = "sms", occurrenceId = "sms:501"))
+        assertEquals(1, dao.rows().size)
+
+        queue.flush()
+        assertEquals("first flush attempted once", 1, posts.size)
+        assertEquals("row deleted immediately on social_monitoring_disabled", emptyList<PendingScanEntity>(), dao.rows())
+
+        queue.flush()
+        assertEquals("no second send on subsequent flush", 1, posts.size)
+
+        // Also verify whole-request HTTP 403 drops SMS row immediately.
+        val http403Posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val http403Api = Mockito.mock(
+            ApiService::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                if (inv.method.name != "postSocialScanBatch") {
+                    throw UnsupportedOperationException(inv.method.name)
+                }
+                http403Posts += inv.getArgument<SocialScanBatchDto>(0)
+                throw retrofit2.HttpException(
+                    retrofit2.Response.error<SocialScanBatchResultDto>(
+                        403,
+                        okhttp3.ResponseBody.create(null, """{"error":"social_monitoring_disabled"}"""),
+                    ),
+                )
+            },
+        )
+        val queue403 = SocialScanQueue(http403Api, settings, rules, dao, context)
+        assertTrue(queue403.enqueueDurable("sms", "+971501234567", "redacted body 2", nowMs = now + 1_000L, source = "sms", occurrenceId = "sms:502"))
+        assertEquals(1, dao.rows().size)
+        queue403.flush()
+        assertEquals(1, http403Posts.size)
+        assertEquals("row deleted immediately on HTTP 403", emptyList<PendingScanEntity>(), dao.rows())
+        queue403.flush()
+        assertEquals("no second send after HTTP 403 drop", 1, http403Posts.size)
+    }
+
+    @Test
+    fun `SMS enqueueDurable is atomically idempotent across fresh queue restarts`() = runBlocking {
+        // Mutant (Codex #1457): separating DB insert from marker persistence admits duplicate rows when restarted.
+        val dao = FakePendingScanDao()
+        val posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val firstQueue = queue(dao, posts)
+        assertTrue(firstQueue.enqueueDurable("sms", "+971501234567", "harmful text", nowMs = 20_000L, source = "sms", occurrenceId = "sms:777"))
+        assertEquals(1, dao.rows().size)
+
+        // Fresh SocialScanQueue simulates process restart with empty in-memory dedupe state.
+        val restartedQueue = queue(dao, posts)
+        assertTrue(restartedQueue.enqueueDurable("sms", "+971501234567", "harmful text", nowMs = 21_000L, source = "sms", occurrenceId = "sms:777"))
+        assertEquals("durable occurrence key prevents duplicate queued row after restart", 1, dao.rows().size)
+    }
+
     private fun queue(
         dao: PendingScanDao,
         posts: MutableList<SocialScanBatchDto>,
@@ -199,6 +277,7 @@ class SocialScanQueueFlushTest {
         val deleted = CompletableDeferred<Unit>()
         val oldestEntered = CompletableDeferred<Unit>()
         private val data = Collections.synchronizedList(initialRows.toMutableList())
+        private val markers = Collections.synchronizedSet(HashSet<Pair<String, String>>())
         private var nextId = initialRows.maxOfOrNull { it.id }?.plus(1) ?: 1
 
         override suspend fun insert(scan: PendingScanEntity): Long {
@@ -212,6 +291,11 @@ class SocialScanQueueFlushTest {
             inserted.complete(Unit)
             return id
         }
+
+        override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long =
+            if (markers.add(marker.stage to marker.occurrenceId)) 1L else -1L
+
+        override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int) {}
 
         override suspend fun oldest(limit: Int): List<PendingScanEntity> {
             oldestEntered.complete(Unit)

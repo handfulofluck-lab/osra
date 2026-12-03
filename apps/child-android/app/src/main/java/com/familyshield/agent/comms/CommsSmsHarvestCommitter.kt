@@ -3,23 +3,21 @@ package com.familyshield.agent.comms
 import com.familyshield.agent.data.db.CommsEventEntity
 
 /**
- * #1435: crash-safe, restart-idempotent commit coordinator for harvested SMS rows.
+ * #1435: crash-safe, atomically idempotent commit coordinator for harvested SMS rows.
  *
- * Ordering invariant (Codex #1457 review):
- *  1. Persist each row's Insights [CommsEventEntity] once (skipped on retry if its opaque
- *     [HarvestedSmsRow.dedupeKey] is already in durable `insightsSeen`).
- *  2. Durably admit each eligible [CommsSmsScanPolicy.ScanCandidate] to `SocialScanQueue`
- *     (skipped on retry if its `occurrenceId` is already in durable `scanSeen`).
- *  3. Advance the SMS watermark **only after** every row's Insights persistence AND durable scan
+ * Ordering invariant (Codex #1457 reviews 7360235099 & 7361668361):
+ *  1. Atomically admit each row's Insights [CommsEventEntity] keyed by opaque
+ *     [HarvestedSmsRow.dedupeKey] (inside a single Room `@Transaction` via
+ *     `CommsEventDao.insertSmsOnce`, so a crash at any point cannot duplicate the row on retry).
+ *     [onInsightsInserted] fires only when the row is newly inserted.
+ *  2. Atomically admit each eligible [CommsSmsScanPolicy.ScanCandidate] to `SocialScanQueue`
+ *     keyed by `candidate.occurrenceId` (inside a single Room `@Transaction` via
+ *     `PendingScanDao.insertOnce`, so a crash after insert and before watermark commit cannot
+ *     duplicate the queued scan on retry with fresh in-memory state).
+ *  3. Advance the SMS watermark **only after** every row's Insights admission AND durable scan
  *     admission have succeeded.
- *
- * If the process stops or Room fails between Insights persistence and scan admission, the
- * watermark does not advance; the next harvest re-reads the row, skips the duplicate Insights
- * write, completes durable scan admission, and then advances the watermark.
  */
 object CommsSmsHarvestCommitter {
-
-    const val MAX_TRACKED_IDS: Int = 200
 
     data class HarvestedSmsRow(
         val dedupeKey: String,
@@ -36,11 +34,7 @@ object CommsSmsHarvestCommitter {
     suspend fun commit(
         rows: List<HarvestedSmsRow>,
         watermarkToCommit: Long,
-        loadInsightsSeen: suspend () -> List<String>,
-        saveInsightsSeen: suspend (List<String>) -> Unit,
-        loadScanSeen: suspend () -> List<String>,
-        saveScanSeen: suspend (List<String>) -> Unit,
-        insertInsights: suspend (CommsEventEntity) -> Unit,
+        admitInsightsOnce: suspend (occurrenceId: String, event: CommsEventEntity) -> Boolean,
         onInsightsInserted: suspend (CommsEventEntity) -> Unit,
         admitScanDurable: suspend (CommsSmsScanPolicy.ScanCandidate) -> Boolean,
         commitWatermark: suspend (Long) -> Unit,
@@ -51,21 +45,17 @@ object CommsSmsHarvestCommitter {
             return Outcome(insightsInserted = 0, scansAdmitted = 0, watermarkCommitted = committed)
         }
 
-        val insightsSeen = loadInsightsSeen().toMutableList()
-        val scanSeen = loadScanSeen().toMutableList()
         var insightsInserted = 0
         var scansAdmitted = 0
 
         for (row in rows) {
-            if (row.dedupeKey !in insightsSeen) {
-                insertInsights(row.event)
+            val newlyInserted = admitInsightsOnce(row.dedupeKey, row.event)
+            if (newlyInserted) {
                 onInsightsInserted(row.event)
                 insightsInserted += 1
-                appendBounded(insightsSeen, row.dedupeKey)
-                saveInsightsSeen(insightsSeen.toList())
             }
             val candidate = row.scanCandidate
-            if (candidate != null && candidate.occurrenceId !in scanSeen) {
+            if (candidate != null) {
                 val admitted = admitScanDurable(candidate)
                 if (!admitted) {
                     return Outcome(
@@ -75,8 +65,6 @@ object CommsSmsHarvestCommitter {
                     )
                 }
                 scansAdmitted += 1
-                appendBounded(scanSeen, candidate.occurrenceId)
-                saveScanSeen(scanSeen.toList())
             }
         }
 
@@ -88,13 +76,5 @@ object CommsSmsHarvestCommitter {
             scansAdmitted = scansAdmitted,
             watermarkCommitted = true,
         )
-    }
-
-    private fun appendBounded(list: MutableList<String>, key: String) {
-        list.remove(key)
-        list.add(key)
-        while (list.size > MAX_TRACKED_IDS) {
-            list.removeAt(0)
-        }
     }
 }

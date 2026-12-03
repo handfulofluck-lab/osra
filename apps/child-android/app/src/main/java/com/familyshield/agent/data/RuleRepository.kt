@@ -339,11 +339,16 @@ class RuleRepository @Inject constructor(
         fun isEssentialApp(packageId: String): Boolean = EssentialPackages.isEssential(packageId)
 
         /**
-         * Issue #1035: a missing `socialMonitoring` key means the parent never turned that app off, so the
-         * default is ON and only an explicit `false` disables it. Pure, so the default is pinned by a test
-         * rather than by reading the elvis in the instance getter. Canonical `twitter` wins over legacy `x`.
+         * Issue #1035: for existing social apps, a missing `socialMonitoring` key means the parent never
+         * turned that app off (default ON, only an explicit `false` disables it; canonical `twitter` wins
+         * over legacy `x`).
+         *
+         * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
+         * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
+         * or unsynced rules (`flags == null`) returns `false`.
          */
         fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
+            if (appKey == "sms") return flags?.get("sms") == true
             flags ?: return true
             flags[appKey]?.let { return it }
             if (appKey == "twitter") flags["x"]?.let { return it }

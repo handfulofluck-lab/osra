@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 
 /** Data access for unsent location pings. */
 @Dao
@@ -71,6 +72,39 @@ interface CommsEventDao {
     /** Deletes every event (called after a successful upload). */
     @Query("DELETE FROM comms_events")
     suspend fun clear()
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
+
+    @Query(
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND occurrenceId NOT IN " +
+            "(SELECT occurrenceId FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC LIMIT :keep)",
+    )
+    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int)
+
+    /**
+     * #1435: atomically records the durable occurrence key and inserts the SMS Insights row in a
+     * single SQLite transaction. Returns `true` when inserted now, `false` when already admitted.
+     */
+    @Transaction
+    suspend fun insertSmsOnce(
+        occurrenceId: String,
+        event: CommsEventEntity,
+        committedAtMs: Long,
+        keepMarkers: Int = 500,
+    ): Boolean {
+        val inserted = insertOccurrenceMarker(
+            SmsHarvestOccurrenceEntity(
+                stage = "insights",
+                occurrenceId = occurrenceId,
+                committedAtMs = committedAtMs,
+            ),
+        )
+        if (inserted == -1L) return false
+        insert(event)
+        pruneOccurrenceMarkers("insights", keepMarkers)
+        return true
+    }
 }
 
 /** Plan 2.6: the durable scan queue. */
@@ -78,6 +112,40 @@ interface CommsEventDao {
 interface PendingScanDao {
     @Insert
     suspend fun insert(scan: PendingScanEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
+
+    @Query(
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND occurrenceId NOT IN " +
+            "(SELECT occurrenceId FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC LIMIT :keep)",
+    )
+    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int)
+
+    /**
+     * #1435: atomically records the durable occurrence key and inserts the pending scan row in a
+     * single SQLite transaction. Returns `true` when newly admitted, `false` when already admitted
+     * (idempotent across crashes/restarts even if the row was already flushed and deleted).
+     */
+    @Transaction
+    suspend fun insertOnce(
+        occurrenceId: String,
+        scan: PendingScanEntity,
+        committedAtMs: Long,
+        keepMarkers: Int = 500,
+    ): Boolean {
+        val inserted = insertOccurrenceMarker(
+            SmsHarvestOccurrenceEntity(
+                stage = "scan",
+                occurrenceId = occurrenceId,
+                committedAtMs = committedAtMs,
+            ),
+        )
+        if (inserted == -1L) return false
+        insert(scan)
+        pruneOccurrenceMarkers("scan", keepMarkers)
+        return true
+    }
 
     /** Oldest rows first, so a backlog drains in order. */
     @Query("SELECT * FROM pending_scans ORDER BY createdAt ASC LIMIT :limit")
