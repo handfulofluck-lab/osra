@@ -121,7 +121,7 @@ class SearchQueryPolicyTest {
 
     // MARK: #1436 web search engines in every browser
 
-    private fun search(address: String) = SearchQueryPolicy.searchResultsQuery(address)
+    private fun search(address: String?) = SearchQueryPolicy.searchResultsQuery(address)
 
     @Test
     fun `every listed engine's results address gives its id and the query`() {
