@@ -748,6 +748,42 @@ object WebFilterConnectionReset {
     ): Boolean =
         (effectiveBlockedDomains(before, beforeAppRules) - effectiveBlockedDomains(after, afterAppRules)).isNotEmpty()
 
+    /**
+     * #1439 (Codex 7362373793): lifecycle decision for `ACTION_FLUSH_DNS_CACHE` when a stop may
+     * race with a pending flush intent.
+     */
+    enum class DnsFlushAction { APPLY, IGNORE, STOP_UNESTABLISHED }
+
+    fun decideDnsCacheFlush(
+        targetInstanceId: Long,
+        currentInstanceId: Long,
+        serviceStopping: Boolean,
+        stopRequested: Boolean,
+        activeMode: String?,
+        hadEstablishedTunnel: Boolean,
+        internetPaused: Boolean,
+        consentPaused: Boolean,
+        transientResetActive: Boolean,
+    ): DnsFlushAction {
+        if (targetInstanceId <= 0L || targetInstanceId != currentInstanceId || serviceStopping || stopRequested) {
+            return if (activeMode == null && !hadEstablishedTunnel) {
+                DnsFlushAction.STOP_UNESTABLISHED
+            } else {
+                DnsFlushAction.IGNORE
+            }
+        }
+        return if (
+            activeMode == FilterVpnService.MODE_DNS &&
+            !internetPaused &&
+            !consentPaused &&
+            !transientResetActive
+        ) {
+            DnsFlushAction.APPLY
+        } else {
+            DnsFlushAction.IGNORE
+        }
+    }
+
     /** Reset for a new web block or a change to an already applied SafeSearch setting. */
     fun shouldResetConnections(
         before: WebFilterRuleDto?,

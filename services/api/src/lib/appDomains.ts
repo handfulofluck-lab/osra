@@ -92,3 +92,20 @@ export function isAutoBlockedAppDomainHidden(
   }
   return true;
 }
+
+/**
+ * Returns canonical registrable app domains that can be excluded directly at the DB query level
+ * for `blockedOnly` history queries: each domain is hidden under `ruleSet` AND has no manual
+ * subdomain block in `ruleSet.blockedDomains` that would be shadowed by a suffix match.
+ */
+export function hiddenAutoBlockedAppDomains(
+  ruleSet: RuleSetBlockView | null | undefined,
+): string[] {
+  if (!ruleSet) return [];
+  const manual = Array.isArray(ruleSet.blockedDomains)
+    ? ruleSet.blockedDomains.filter((v): v is string => typeof v === "string").map(normalizeDomain).filter(Boolean)
+    : [];
+  return ALL_APP_DOMAINS.filter(
+    (d) => isAutoBlockedAppDomainHidden(d, ruleSet) && !manual.some((m) => domainMatches(m, d)),
+  );
+}

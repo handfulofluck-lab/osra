@@ -231,4 +231,58 @@ describe("#1439 unblock app web-filter sync and parent blocked-list parity", () 
     }));
     expect(wakeSpy).toHaveBeenCalledWith(DEVICE_ID, "cmd-rules-5");
   });
+
+  it("blocked-only web-history applies limit to visible rows so newer unblocked-app hits never displace manual blocks (Codex 7362373793)", async () => {
+    // Mutant: taking `limit` rows before filtering hidden app domains returns `[]` when limit=1 and the newest hit is telegram.org.
+    const newer = new Date("2026-12-02T12:05:00Z");
+    const older = new Date("2026-12-02T12:00:00Z");
+    const allRows = [
+      { id: "v-new", childId: CHILD_ID, ts: newer, domain: "telegram.org", url: "telegram.org", blocked: true, category: "app" },
+      { id: "v-old", childId: CHILD_ID, ts: older, domain: "manual-block.example", url: "manual-block.example", blocked: true, category: "custom" },
+    ];
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      ...BASE_RULESET,
+      appRules: [],
+      blockedDomains: ["manual-block.example"],
+    });
+    prismaMock.webVisit.findMany.mockImplementation(async (args?: { skip?: number; take?: number; where?: Record<string, unknown> }) => {
+      // Simulate both DB NOT exclusion and bounded skip/take paging faithfully.
+      const skip = args?.skip ?? 0;
+      const take = args?.take ?? allRows.length;
+      const notOr = (args?.where?.NOT as { OR?: Array<{ domain?: { equals?: string; endsWith?: string } }> } | undefined)?.OR ?? [];
+      const filtered = allRows.filter((row) => {
+        const d = row.domain.toLowerCase();
+        return !notOr.some((cond) => {
+          const eq = cond.domain?.equals?.toLowerCase();
+          const ew = cond.domain?.endsWith?.toLowerCase();
+          return (eq !== undefined && d === eq) || (ew !== undefined && d.endsWith(ew));
+        });
+      });
+      return filtered.slice(skip, skip + take);
+    });
+
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+    const res = await app.inject({
+      method: "GET",
+      url: `/v1/reports/web?childId=${CHILD_ID}&days=7&blocked=true&limit=1`,
+      headers: authHeader(app, FAM_ID, PARENT_ID),
+    });
+    expect(res.statusCode).toBe(200);
+    const visits = res.json().items as Array<{ domain: string }>;
+    expect(visits.map((v) => v.domain)).toEqual(["manual-block.example"]);
+
+    // Also verify bounded paging when DB NOT is absent (e.g. a manual subdomain on telegram.org disables DB NOT for telegram.org).
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      ...BASE_RULESET,
+      appRules: [],
+      blockedDomains: ["special.telegram.org", "manual-block.example"],
+    });
+    const resSub = await app.inject({
+      method: "GET",
+      url: `/v1/reports/web?childId=${CHILD_ID}&days=7&blocked=true&limit=1`,
+      headers: authHeader(app, FAM_ID, PARENT_ID),
+    });
+    expect(resSub.statusCode).toBe(200);
+    expect((resSub.json().items as Array<{ domain: string }>).map((v) => v.domain)).toEqual(["manual-block.example"]);
+  });
 });

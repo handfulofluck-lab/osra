@@ -148,15 +148,30 @@ class FilterVpnService : VpnService() {
             ACTION_RELOAD -> { reloadConfig(); return START_STICKY }
             ACTION_FLUSH_VISITS -> { flushSiteVisits(); return START_STICKY }
             ACTION_FLUSH_DNS_CACHE -> {
-                if (!serviceStopping &&
-                    tunnelMode == MODE_DNS &&
-                    !rules.isInternetPaused() &&
-                    !consent.isPaused() &&
-                    transientResetController.activeTransientEpochOnServiceThread() == null
+                val targetInstance = intent.getLongExtra(EXTRA_TARGET_INSTANCE_ID, 0L)
+                when (
+                    WebFilterConnectionReset.decideDnsCacheFlush(
+                        targetInstanceId = targetInstance,
+                        currentInstanceId = instanceId,
+                        serviceStopping = serviceStopping,
+                        stopRequested = stopRequestedFromCaller || explicitStopRequested,
+                        activeMode = tunnelMode,
+                        hadEstablishedTunnel = hadEstablishedTunnel.get(),
+                        internetPaused = rules.isInternetPaused(),
+                        consentPaused = consent.isPaused(),
+                        transientResetActive = transientResetController.activeTransientEpochOnServiceThread() != null,
+                    )
                 ) {
-                    openTunnelForMode(MODE_DNS, buildCommittedPolicySnapshot())
+                    WebFilterConnectionReset.DnsFlushAction.APPLY -> {
+                        openTunnelForMode(MODE_DNS, buildCommittedPolicySnapshot())
+                        return START_STICKY
+                    }
+                    WebFilterConnectionReset.DnsFlushAction.STOP_UNESTABLISHED -> {
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                    WebFilterConnectionReset.DnsFlushAction.IGNORE -> return START_STICKY
                 }
-                return START_STICKY
             }
             ACTION_RESET_CONNECTIONS -> {
                 val reqId = intent.getStringExtra(EXTRA_RESET_REQUEST_ID)
@@ -775,11 +790,19 @@ class FilterVpnService : VpnService() {
         /**
          * #1439: re-establishes an already-running `MODE_DNS` tunnel (never starting a stopped service,
          * #848) so Android's netd/browser resolvers drop cached `0.0.0.0` sinkhole answers immediately
-         * when an app or site is unblocked.
+         * when an app or site is unblocked. Bound to [currentInstanceId] so a racing `stop()` never
+         * revives or re-opens a tunnel on a new service instance (Codex 7362373793).
          */
         fun flushDnsCache(context: Context) {
-            if (!isRunning || tunnelMode != MODE_DNS || !VpnState.isEnabled(context) || !isPrepared(context)) return
-            runCatching { context.startService(Intent(context, FilterVpnService::class.java).setAction(ACTION_FLUSH_DNS_CACHE)) }
+            val targetInstance = currentInstanceId
+            if (!isRunning || targetInstance <= 0L || tunnelMode != MODE_DNS || !VpnState.isEnabled(context) || !isPrepared(context)) return
+            runCatching {
+                context.startService(
+                    Intent(context, FilterVpnService::class.java)
+                        .setAction(ACTION_FLUSH_DNS_CACHE)
+                        .putExtra(EXTRA_TARGET_INSTANCE_ID, targetInstance),
+                )
+            }
         }
 
         /**

@@ -3,6 +3,7 @@ package com.familyshield.agent.vpn
 import com.familyshield.agent.network.dto.AppRuleDto
 import com.familyshield.agent.network.dto.WebFilterRuleDto
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,6 +55,69 @@ class UnblockAppWebFilterSyncTest {
         assertTrue("FilterVpnService must remove its listener in onDestroy", vpn.contains("rules.removeRulesAppliedListener("))
         assertTrue("FilterVpnService must define ACTION_FLUSH_DNS_CACHE", vpn.contains("const val ACTION_FLUSH_DNS_CACHE"))
         assertTrue("FilterVpnService must expose flushDnsCache(context)", vpn.contains("fun flushDnsCache("))
+        assertTrue("flushDnsCache must bind EXTRA_TARGET_INSTANCE_ID to currentInstanceId", vpn.contains(".setAction(ACTION_FLUSH_DNS_CACHE)") && vpn.contains("EXTRA_TARGET_INSTANCE_ID"))
+        assertTrue("ACTION_FLUSH_DNS_CACHE must consult WebFilterConnectionReset.decideDnsCacheFlush", vpn.contains("WebFilterConnectionReset.decideDnsCacheFlush("))
+    }
+
+    @Test
+    fun `decideDnsCacheFlush stops unestablished instances on stop race and only applies on matching active MODE_DNS`() {
+        // Mutant (Codex 7362373793): omitting targetInstanceId or stopRequested allows a raced flush to revive a stopped service.
+        assertEquals(
+            WebFilterConnectionReset.DnsFlushAction.APPLY,
+            WebFilterConnectionReset.decideDnsCacheFlush(
+                targetInstanceId = 7L,
+                currentInstanceId = 7L,
+                serviceStopping = false,
+                stopRequested = false,
+                activeMode = FilterVpnService.MODE_DNS,
+                hadEstablishedTunnel = true,
+                internetPaused = false,
+                consentPaused = false,
+                transientResetActive = false,
+            ),
+        )
+        assertEquals(
+            WebFilterConnectionReset.DnsFlushAction.STOP_UNESTABLISHED,
+            WebFilterConnectionReset.decideDnsCacheFlush(
+                targetInstanceId = 7L,
+                currentInstanceId = 8L,
+                serviceStopping = false,
+                stopRequested = false,
+                activeMode = null,
+                hadEstablishedTunnel = false,
+                internetPaused = false,
+                consentPaused = false,
+                transientResetActive = false,
+            ),
+        )
+        assertEquals(
+            WebFilterConnectionReset.DnsFlushAction.IGNORE,
+            WebFilterConnectionReset.decideDnsCacheFlush(
+                targetInstanceId = 7L,
+                currentInstanceId = 7L,
+                serviceStopping = false,
+                stopRequested = true,
+                activeMode = FilterVpnService.MODE_DNS,
+                hadEstablishedTunnel = true,
+                internetPaused = false,
+                consentPaused = false,
+                transientResetActive = false,
+            ),
+        )
+        assertEquals(
+            WebFilterConnectionReset.DnsFlushAction.IGNORE,
+            WebFilterConnectionReset.decideDnsCacheFlush(
+                targetInstanceId = 7L,
+                currentInstanceId = 7L,
+                serviceStopping = false,
+                stopRequested = false,
+                activeMode = FilterVpnService.MODE_SINKHOLE_ALL,
+                hadEstablishedTunnel = true,
+                internetPaused = false,
+                consentPaused = false,
+                transientResetActive = false,
+            ),
+        )
     }
 
     @Test

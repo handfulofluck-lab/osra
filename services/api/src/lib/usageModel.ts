@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
+import { hiddenAutoBlockedAppDomains, isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
@@ -282,23 +282,69 @@ export async function usageSeries(childId: string, days: number, at: Date = new 
 /** Browsing history, newest first. */
 export async function webHistory(childId: string, days: number, limit: number, opts: { blockedOnly?: boolean; domain?: string } = {}, at: Date = new Date()) {
   const since = new Date(at.getTime() - days * MS_PER_DAY);
-  const [rows, ruleSet] = await Promise.all([
-    prisma.webVisit.findMany({
+  if (!opts.blockedOnly) {
+    return prisma.webVisit.findMany({
       where: {
         childId,
         ts: { gte: since },
-        ...(opts.blockedOnly ? { blocked: true } : {}),
         ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
       },
-      orderBy: { ts: "desc" },
+      orderBy: [{ ts: "desc" }, { id: "desc" }],
       take: limit,
-    }),
-    opts.blockedOnly
-      ? prisma.ruleSet.findUnique({ where: { childId }, select: { appRules: true, blockedDomains: true } })
-      : Promise.resolve(null),
-  ]);
-  if (!opts.blockedOnly || !ruleSet) return rows;
-  return rows.filter((row) => !isAutoBlockedAppDomainHidden(row.domain, ruleSet));
+    });
+  }
+  const ruleSet = await prisma.ruleSet.findUnique({
+    where: { childId },
+    select: { appRules: true, blockedDomains: true },
+  });
+  const hiddenDomains = hiddenAutoBlockedAppDomains(ruleSet);
+  const where: Prisma.WebVisitWhereInput = {
+    childId,
+    ts: { gte: since },
+    blocked: true,
+    ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
+    ...(hiddenDomains.length > 0
+      ? {
+          NOT: {
+            OR: hiddenDomains.flatMap((d) => [
+              { domain: { equals: d, mode: "insensitive" as const } },
+              { domain: { endsWith: `.${d}`, mode: "insensitive" as const } },
+            ]),
+          },
+        }
+      : {}),
+  };
+  if (!ruleSet) {
+    return prisma.webVisit.findMany({
+      where,
+      orderBy: [{ ts: "desc" }, { id: "desc" }],
+      take: limit,
+    });
+  }
+  // #1439 (Codex 7362373793): apply `limit` to visible rows rather than pre-filter rows so a
+  // newer burst of hidden unblocked-app hits cannot displace older manually blocked sites.
+  const maxPages = 20;
+  const pageSize = Math.max(limit, 25);
+  const visible: Awaited<ReturnType<typeof prisma.webVisit.findMany>> = [];
+  let skip = 0;
+  for (let page = 0; page < maxPages && visible.length < limit; page += 1) {
+    const batch = await prisma.webVisit.findMany({
+      where,
+      orderBy: [{ ts: "desc" }, { id: "desc" }],
+      skip,
+      take: pageSize,
+    });
+    if (batch.length === 0) break;
+    for (const row of batch) {
+      if (!isAutoBlockedAppDomainHidden(row.domain, ruleSet)) {
+        visible.push(row);
+        if (visible.length >= limit) break;
+      }
+    }
+    if (batch.length < pageSize) break;
+    skip += batch.length;
+  }
+  return visible.slice(0, limit);
 }
 
 /**
