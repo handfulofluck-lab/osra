@@ -13,6 +13,33 @@ export const SOCIAL_ALERT_WINDOW_MS = SOCIAL_ALERT_WINDOW_SECONDS * 1000;
 /** Default budget a concurrent replica waits for `__pending__` before handing off to the deferred queue. */
 export const DEFAULT_PENDING_WAIT_MS = 5_000;
 
+/** #1349: maximum authoritative grouped SocialEvent IDs persisted on one Alert metadata row. */
+export const MAX_GROUPED_SOURCE_EVENT_IDS = 25;
+
+function mergeSourceEventIds(
+  existingMetaObj: Record<string, unknown>,
+  incomingIds: Array<string | undefined>,
+): string[] {
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  const pushId = (raw: unknown) => {
+    if (typeof raw !== "string") return;
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    ordered.push(trimmed);
+  };
+  if (Array.isArray(existingMetaObj.sourceEventIds)) {
+    for (const id of existingMetaObj.sourceEventIds) pushId(id);
+  }
+  pushId(existingMetaObj.primarySocialEventId);
+  pushId(existingMetaObj.latestSourceEventId);
+  for (const id of incomingIds) pushId(id);
+  if (ordered.length <= MAX_GROUPED_SOURCE_EVENT_IDS) return ordered;
+  // Always keep primarySocialEventId at index 0 plus the newest remaining events.
+  return [ordered[0]!, ...ordered.slice(-(MAX_GROUPED_SOURCE_EVENT_IDS - 1))];
+}
+
 /**
  * Issue #1061: staging-only switch — one push per flagged message instead of the 10-minute window.
  *
@@ -566,6 +593,12 @@ async function applyObservationsToAlert(
     effectiveWindowEnd = existingMeta?.windowEndsAt ?? state?.windowEndsAt ?? ctx.windowEndsAtIso;
     const effectiveLatestAt =
       existingMeta?.latestAt && existingMeta.latestAt > latestObservedAt ? existingMeta.latestAt : latestObservedAt;
+    const nextSourceEventIds = mergeSourceEventIds(
+      existingMetaObj,
+      unapplied.map((o) => o.sourceEventId),
+    );
+    const parsedActivityMs = Date.parse(effectiveLatestAt);
+    const nextLastActivityAt = Number.isFinite(parsedActivityMs) ? new Date(parsedActivityMs) : new Date(ctx.nowMs);
 
     const nextMetadata: Record<string, unknown> = {
       ...existingMetaObj,
@@ -576,6 +609,7 @@ async function applyObservationsToAlert(
       flaggedCount: nextCount,
       latestAt: effectiveLatestAt,
       ...(latestSourceEventId ? { latestSourceEventId } : {}),
+      ...(nextSourceEventIds.length > 0 ? { sourceEventIds: nextSourceEventIds } : {}),
       windowStartedAt: effectiveWindowStart,
       windowEndsAt: effectiveWindowEnd,
       pushedCount: nextPushedCount,
@@ -596,6 +630,7 @@ async function applyObservationsToAlert(
       attemptCount: nextCount,
       body: nextBody,
       acknowledged: false,
+      lastActivityAt: nextLastActivityAt,
       metadata: nextMetadata as Prisma.InputJsonValue,
     };
     const casRes = await prisma.alert.updateMany({
@@ -809,8 +844,15 @@ export async function recordFlaggedSocialAlert(
               concernTypes,
               flaggedCount: 1,
               latestAt: nowIso,
-              // The alert link stays on its original event while feedback follows the latest event.
-              ...(sourceEventId ? { primarySocialEventId: sourceEventId, latestSourceEventId: sourceEventId } : {}),
+              // The alert link stays on its original event while feedback follows the latest event;
+              // #1349 also keeps the authoritative list of grouped event IDs for compact detail display.
+              ...(sourceEventId
+                ? {
+                    primarySocialEventId: sourceEventId,
+                    latestSourceEventId: sourceEventId,
+                    sourceEventIds: [sourceEventId],
+                  }
+                : {}),
               windowStartedAt: nowIso,
               windowEndsAt: windowEndsAtIso,
               // #1139: past the (child, app) budget a new card is written and published but not pushed;

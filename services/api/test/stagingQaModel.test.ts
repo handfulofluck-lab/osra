@@ -188,4 +188,55 @@ describe("consented staging own-model scoring", () => {
   ])("does not authorize an ineligible capture: %j", (override) => {
     expect(stagingQaModel({ ...sample, ...override }, broad, now)).toBeNull();
   });
+
+  it("restricts screen captures to OSRA_STAGING_QA_SCREEN_APPS while keeping notifications unchanged", () => {
+    // Mutant: ignoring OSRA_STAGING_QA_SCREEN_APPS in all-children mode would allow screen+instagram.
+    const whatsappOnly = { ...broad, OSRA_STAGING_QA_SCREEN_APPS: "whatsapp" };
+    expect(stagingQaModel({ ...sample, app: "whatsapp", source: "screen", socialMonitoring: { whatsapp: true } }, whatsappOnly, now)).not.toBeNull();
+    expect(stagingQaModel({ ...sample, app: "instagram", source: "screen", socialMonitoring: { instagram: true } }, whatsappOnly, now)).toBeNull();
+    expect(stagingQaModel({ ...sample, app: "instagram", source: "notification", socialMonitoring: { instagram: true } }, whatsappOnly, now)).not.toBeNull();
+    expect(stagingQaModel({ ...sample, app: "whatsapp", source: "screen", socialMonitoring: { whatsapp: false } }, whatsappOnly, now)).toBeNull();
+  });
+});
+
+describe("OSRA_STAGING_QA_SCREEN_APPS allowlist (#1305 item 6 fallback)", () => {
+  it("routes listed screen apps in QA-device mode while keeping notification behaviour unchanged", () => {
+    // Mutant: dropping screenApps handling when OSRA_STAGING_QA_ANDROID_SOURCES is unset/0 would return null for screen+whatsapp.
+    const qaScreenEnv = { ...env, OSRA_STAGING_QA_SCREEN_APPS: "whatsapp" };
+    expect(stagingQaModel({ ...capture, app: "whatsapp", source: "screen" }, qaScreenEnv, now)?.fixtureNumber).toBe(1);
+    expect(stagingQaModel({ ...capture, app: "instagram", source: "screen" }, qaScreenEnv, now)).toBeNull();
+    expect(stagingQaModel({ ...capture, app: "whatsapp", source: "notification" }, qaScreenEnv, now)?.fixtureNumber).toBe(1);
+    expect(stagingQaModel({ ...capture, app: "instagram", source: "notification" }, qaScreenEnv, now)).toBeNull();
+    // Explicit "0" behaves the same as unset for OSRA_STAGING_QA_ANDROID_SOURCES.
+    expect(stagingQaModel({ ...capture, app: "whatsapp", source: "screen" }, { ...qaScreenEnv, OSRA_STAGING_QA_ANDROID_SOURCES: "0" }, now)?.fixtureNumber).toBe(1);
+  });
+
+  it("restricts screen captures in cross-app mode (OSRA_STAGING_QA_ANDROID_SOURCES=1) without altering notifications", () => {
+    // Mutant: skipping the screenApps check when androidSources==="1" would allow screen+instagram.
+    const crossAppScreenEnv = {
+      ...env,
+      OSRA_STAGING_QA_ANDROID_SOURCES: "1",
+      OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: "1",
+      OSRA_STAGING_QA_SCREEN_APPS: "whatsapp, telegram",
+    };
+    expect(stagingQaModel({ ...capture, app: "whatsapp", source: "screen", socialMonitoring: { whatsapp: true } }, crossAppScreenEnv, now)).not.toBeNull();
+    expect(stagingQaModel({ ...capture, app: "telegram", source: "screen", socialMonitoring: { telegram: true } }, crossAppScreenEnv, now)).not.toBeNull();
+    expect(stagingQaModel({ ...capture, app: "instagram", source: "screen", socialMonitoring: { instagram: true } }, crossAppScreenEnv, now)).toBeNull();
+    expect(stagingQaModel({ ...capture, app: "instagram", source: "notification", socialMonitoring: { instagram: true } }, crossAppScreenEnv, now)).not.toBeNull();
+    expect(stagingQaModel({ ...capture, app: "whatsapp", source: "notification", socialMonitoring: { whatsapp: true } }, crossAppScreenEnv, now)).not.toBeNull();
+  });
+
+  it.each(["", "   ", "unknown", "whatsapp,unknown", "whatsapp,"])(
+    "fails closed for screen captures on empty or invalid OSRA_STAGING_QA_SCREEN_APPS=%j while keeping notifications unchanged",
+    (badValue) => {
+      // Mutant: ignoring invalid/empty values instead of failing closed would allow screen captures through.
+      const qaBad = { ...env, OSRA_STAGING_QA_SCREEN_APPS: badValue };
+      expect(stagingQaModel({ ...capture, app: "whatsapp", source: "screen" }, qaBad, now)).toBeNull();
+      expect(stagingQaModel({ ...capture, app: "whatsapp", source: "notification" }, qaBad, now)?.fixtureNumber).toBe(1);
+
+      const crossBad = { ...env, OSRA_STAGING_QA_ANDROID_SOURCES: "1", OSRA_STAGING_QA_SCREEN_APPS: badValue };
+      expect(stagingQaModel({ ...capture, app: "whatsapp", source: "screen", socialMonitoring: { whatsapp: true } }, crossBad, now)).toBeNull();
+      expect(stagingQaModel({ ...capture, app: "whatsapp", source: "notification", socialMonitoring: { whatsapp: true } }, crossBad, now)?.fixtureNumber).toBe(1);
+    },
+  );
 });

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -59,7 +61,11 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.ServerUrls
+import com.familyshield.agent.network.dto.ParentCallContactDto
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.ui.callparent.CallParentChooser
+import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.security.AdminEnrolmentMessages
 import com.familyshield.agent.security.AdminEnrolmentPolicy
 import com.familyshield.agent.security.DeviceAdminManager
@@ -1405,7 +1411,33 @@ class PairingActivity : ComponentActivity() {
                     runCatching { startActivity(plan.fallbackIntent) }
                 }
             }
-            else -> grants.fixIntent(g)?.let { runCatching { startActivity(it) } }
+            else -> grants.fixIntent(g)?.let { intent ->
+                if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
+                    val outcome = AccessibilitySettingsIntent.launchWithFallback(
+                        primary = intent,
+                        fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
+                            Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                        launch = { startActivity(it) },
+                    )
+                    outcome.primaryFailure?.let {
+                        android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
+                    }
+                    outcome.fallbackFailure?.let {
+                        android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
+                    }
+                    if (!outcome.launched) {
+                        android.widget.Toast.makeText(
+                            this,
+                            R.string.setup_accessibility_settings_unavailable,
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    Unit
+                } else {
+                    runCatching { startActivity(intent) }
+                }
+            }
         }
     }
 
@@ -1528,11 +1560,7 @@ class PairingActivity : ComponentActivity() {
                 replaceWithCompose {
                     com.familyshield.agent.ui.home.ChildHomeScreen(
                         copy = childHomeCopyState.value ?: initialCopy,
-                        onCallParent = {
-                            runCatching {
-                                startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
-                        },
+                        onCallParent = ::openParentDialer,
                         onRequestMoreTime = { minutes -> sendChildHomeTimeRequest(minutes) },
                         onSendSos = {
                             runCatching {
@@ -1549,6 +1577,18 @@ class PairingActivity : ComponentActivity() {
                         },
                         requestSendState = childHomeSendState.value,
                     )
+                    if (callParentChoices.isNotEmpty()) {
+                        CallParentChooser(
+                            title = stringResource(R.string.c01_call_parent),
+                            closeLabel = stringResource(R.string.c01_close),
+                            contacts = callParentChoices,
+                            onDismiss = { callParentChoices = emptyList() },
+                            onContactSelected = { contact ->
+                                callParentChoices = emptyList()
+                                openDialer(contact.phoneE164)
+                            },
+                        )
+                    }
                 }
                 return@launch
             }
@@ -1673,6 +1713,8 @@ class PairingActivity : ComponentActivity() {
                         text = getString(R.string.status_remove_protection)
                         setOnClickListener {
                             requirePin(TamperGuardActivity.REASON_REMOVE) {
+                                com.familyshield.agent.security.UninstallAlertNotifier
+                                    .postProtectionRemovedImmediately(applicationContext)
                                 deviceAdmin.removeAdmin()
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
@@ -1884,6 +1926,23 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    private fun openParentDialer() {
+        when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.Dial -> openDialer(decision.phoneE164)
+            is CallParentDecision.Choose -> callParentChoices = decision.contacts
+        }
+    }
+
+    private fun openDialer(phoneE164: String? = null) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                phoneE164?.let { data = Uri.parse(CallParentPolicy.dialUri(it)) }
+            })
+        }
+    }
+
+    private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
     private val childHomeSendState = androidx.compose.runtime.mutableStateOf(
         com.familyshield.agent.ui.home.TimeRequestSendState.IDLE,
     )

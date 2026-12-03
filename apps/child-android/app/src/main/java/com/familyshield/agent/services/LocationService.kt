@@ -178,12 +178,15 @@ class LocationService : Service() {
             // ticks every 15 s so turning the screen on brings the next poll forward.
             // #673: while a lock or a pause is up the interval is 10 s, and the tick is taken after the
             // poll so a state the poll itself set (a `lock` it just dispatched) shortens the next wait.
+            // A pending revocation caps the in-service interval at 65 s so its first answer cannot age
+            // past UnlinkPolicy's stale window while the confirmation worker is delayed.
             serviceScope.launch {
                 var lastPollAtMs: Long? = null
                 while (isActive) {
                     val now = SystemClock.elapsedRealtime()
                     val restricted = LockState.isActive(this@LocationService)
-                    if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted)) {
+                    val revocationPending = commandPoller.revocationPending()
+                    if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)) {
                         lastPollAtMs = now
                         pollCommandsOnce()
                     }
@@ -454,14 +457,14 @@ class LocationService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    /** Drain pending device commands and dispatch them; errors are logged, never thrown. */
+    /** Drain pending device commands and dispatch them; non-cancellation errors are logged, never thrown. */
     private suspend fun pollCommandsOnce() {
         val deviceId = settings.deviceId() ?: return
-        runCatching {
+        try {
             val response = api.getCommandsWithCadence(deviceId)
             // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
             // reach the shared path or the unlink never fires.
-            if (commandPoller.onPollAnswer(response)) return@runCatching
+            if (commandPoller.onPollAnswer(response)) return
             if (!response.isSuccessful) throw HttpException(response) // keeps the 428 consent path
             // #383: a token the server cleared is re-sent from here, because this poll is the one that
             // runs on a paired phone (the worker skips its own while this service is up).
@@ -469,21 +472,33 @@ class LocationService : Service() {
             // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
             serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
             consentState.onPollStatus(200)
-            for (command in response.body().orEmpty()) {
-                runCatching {
+            val commands = response.body().orEmpty()
+            if (commands.isNotEmpty()) {
+                Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
+            }
+            com.familyshield.agent.commands.CommandBatchRunner.dispatchAll(
+                commands = commands,
+                dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatch(command.type, data, command.id)
-                }.onFailure { Log.w(TAG, "command failed: ${command.type}", it) }
-            }
-        }.onFailure {
+                    dispatcher.dispatchAndAck(command.type, data, command.id)
+                },
+                onFailure = { command, error ->
+                    Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
+                },
+            )
+        } catch (e: CancellationException) {
+            throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
+        } catch (e: Exception) {
             serverPollMs = IdleCadence.DEFAULT_POLL_MS // no answer to go by: back to 60 s
-            consentState.onPollFailure(it) // ADR-0008 §3: 428 = consent withdrawn, pause collection
+            consentState.onPollFailure(e) // ADR-0008 §3: 428 = consent withdrawn, pause collection
             // Issue #260: a 428 is the *expected* answer while consent is withdrawn, and ConsentState
             // already logs the transition once. Logging the whole HttpException stack every 60 seconds
             // buried the lines that mattered in a phone log that was read during a real investigation.
-            if (ConsentPolicy.httpStatusOf(it) == 428) return@onFailure
-            Log.w(TAG, "command poll failed", it)
+            if (ConsentPolicy.httpStatusOf(e) == 428) return
+            val http = (e as? HttpException)?.code()
+            val detail = if (http != null) "http=$http" else "error=${e.javaClass.simpleName}"
+            Log.w(TAG, "command poll failed $detail")
         }
     }
 

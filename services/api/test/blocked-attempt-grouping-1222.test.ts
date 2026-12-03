@@ -26,6 +26,7 @@ type Row = {
   attemptCount: number; metadata: Record<string, unknown>; createdAt: Date; acknowledged: boolean;
   heldDuringSetup: boolean; severity: string; title: string; body: string;
   child?: { familyId: string; displayName: string };
+  accessRequestResolution?: { alertId: string } | null;
 };
 
 let clock = Date.parse("2026-11-26T18:00:00.000Z");
@@ -60,6 +61,7 @@ function installPrisma() {
   a.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
     const dk = where.dedupeKey as string | { startsWith: string };
     const match = rows.filter((r) => r.childId === (where.childId ?? r.childId) && r.category === where.category &&
+      (where.acknowledged === undefined || r.acknowledged === where.acknowledged) &&
       (typeof dk === "string" ? r.dedupeKey === dk : r.dedupeKey?.startsWith(dk.startsWith)));
     return match.sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())[0] ?? null;
   });
@@ -75,8 +77,15 @@ function installPrisma() {
     return { count: 1 };
   });
   a.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => rows.find((r) => r.id === where.id) ?? null);
-  a.findMany.mockImplementation(async () =>
-    rows.map((r) => ({ ...r, child: { familyId: "fam-1", displayName: "Kid" } })).sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
+  a.findMany.mockImplementation(async ({ where }: { where?: Record<string, any> } = {}) =>
+    rows
+      .filter((r) => !(where?.accessRequestResolution?.is === null && r.accessRequestResolution))
+      .map((r) => ({
+        ...r,
+        child: { familyId: "fam-1", displayName: "Kid" },
+        accessRequestResolution: r.accessRequestResolution ?? null,
+      }))
+      .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
 }
 
 function attempt(category: "web_threat" | "app_blocked", minutes: number, extra: Partial<Parameters<typeof recordBlockedAttempt>[0]> = {}) {
@@ -116,6 +125,29 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(pushes).toHaveLength(4);
     expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 5, summaryPending: false });
     expect(rows[0].metadata.pushDeliverySeq).toBe(4);
+  });
+
+  it("#1433 an answered access request is never summarised and stays acknowledged", async () => {
+    // Fail-first: the sweep used to write acknowledged:false on every due row, so a request the parent
+    // had already answered came back as a Home card. Mutants: drop the where filter and the loop guard,
+    // or keep the summary's un-acknowledge.
+    for (const m of [0, 1, 2, 3, 4]) await attempt("app_blocked", m);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true, summaryDueAt: at(12).toISOString() });
+    // The parent answered the request this alert carried: the resolution is what makes it answered.
+    rows[0].accessRequestResolution = { alertId: rows[0].id };
+    rows[0].acknowledged = true;
+    const pushesBefore = pushes.length;
+
+    nowMs = at(12).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(12), env);
+
+    expect(run.pushed).toHaveLength(0);
+    expect(pushes).toHaveLength(pushesBefore);
+    expect(rows[0].acknowledged).toBe(true);
+    // Untouched: no pushedCount, no push delivery fields, the summary stays pending for a row that is not answered.
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
+    expect(rows[0].accessRequestResolution).toEqual({ alertId: rows[0].id });
   });
 
   it("Ahmed's row: two blocked-site attempts 10 minutes apart are two alerts, the second one pushed", async () => {
@@ -241,5 +273,125 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(rows[0].metadata.latestAt).toBe(at(5).toISOString());
     expect((rows[0].metadata.blockGroup as Record<string, unknown>).latestAt).toBe(at(5).toISOString());
     expect(entries(rows[0]).map((e) => e.at)).toEqual([5, 3, 0].map((m) => at(m).toISOString()));
+  });
+
+  it("#1299 keeps an ordinary attempt out of a resolved UUID request and leaves that request resolved", async () => {
+    // Mutant: select only by child/subject/day, or set acknowledged=false on the resolved request.
+    const requestId = "4b59672f-c84f-4a4f-b84e-c9ad264e9521";
+    await attempt("app_blocked", 0, {
+      title: "Access requested",
+      body: "Child requested access to com.zhiliaoapp.musically",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId },
+    });
+    rows[0].acknowledged = true;
+
+    await attempt("app_blocked", 1);
+    await attempt("app_blocked", 2);
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ acknowledged: true, attemptCount: 1, title: "Access requested" });
+    expect(rows[0].metadata).toMatchObject({ requestType: "access", requestId });
+    expect(rows[1]).toMatchObject({ acknowledged: false, attemptCount: 2, title: "Blocked", body: "Blocked" });
+    expect(rows[1].metadata).not.toHaveProperty("requestType");
+    expect(rows[1].metadata).not.toHaveProperty("requestId");
+  });
+
+  it("#1299 strips an inherited access identity and actionable title when an ordinary attempt updates a legacy group", async () => {
+    // Mutant: keep spreading prevMeta without deleting access fields, or leave title='Access requested'
+    // (the parent's legacy title fallback would still render request actions).
+    const requestId = "e6a19029-e016-475f-b275-e85f026a5f6d";
+    rows.push({
+      id: "legacy-request", childId: "child-1", deviceId: "dev-1", category: "app_blocked",
+      dedupeKey: "grp:app:com.zhiliaoapp.musically:2026-11-26:legacy", attemptCount: 1,
+      metadata: {
+        packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId,
+        latestAt: at(0).toISOString(),
+        blockGroup: {
+          kind: "app", day: "2026-11-26", firstAt: at(0).toISOString(), latestAt: at(0).toISOString(),
+          pushedCount: 1, summaryPending: false, attempts: [{ at: at(0).toISOString(), app: "TikTok" }],
+        },
+      },
+      createdAt: at(0), acknowledged: false, heldDuringSetup: false, severity: "info",
+      title: "Access requested", body: "Child requested access to com.zhiliaoapp.musically",
+    });
+
+    const result = await attempt("app_blocked", 1);
+
+    expect(result.created).toBe(false);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ attemptCount: 2, title: "Blocked", body: "Blocked" });
+    expect(rows[0].metadata).not.toHaveProperty("requestType");
+    expect(rows[0].metadata).not.toHaveProperty("requestId");
+    expect(rows[0].metadata).toMatchObject({ packageId: "com.zhiliaoapp.musically", appName: "TikTok" });
+  });
+
+  it("#1299 does not reopen a resolved request on retry and gives a new UUID a distinct row", async () => {
+    // Mutant: omit the acknowledged=false open-row predicate, or omit requestId from the row identity.
+    const firstId = "650c1c1c-8b28-4ff0-9739-0f79f268a194";
+    const secondId = "db873ca2-75ca-43a7-8559-70e04297c1c8";
+    const first = await attempt("app_blocked", 0, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+    rows[0].acknowledged = true;
+
+    const retry = await attempt("app_blocked", 1, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+    expect(retry.alert.id).toBe(first.alert.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ acknowledged: true, attemptCount: 1 });
+
+    const second = await attempt("app_blocked", 2, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: secondId },
+    });
+    expect(second.created).toBe(true);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.metadata.requestId)).toEqual([firstId, secondId]);
+    expect(rows.map((row) => row.attemptCount)).toEqual([1, 1]);
+    expect(rows[0].acknowledged).toBe(true);
+    expect(rows[1].acknowledged).toBe(false);
+  });
+
+  it("#1299 folds an interleaved retry into its own open UUID row", async () => {
+    // Mutant: use the newest subject/day row regardless of requestId; the retry then increments request B.
+    const firstId = "bd3a5e20-0ec2-4f4a-9209-2a54f2f40853";
+    const secondId = "0e47f263-e2ad-4ad3-9152-cecf7a7d6667";
+    await attempt("app_blocked", 0, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+    await attempt("app_blocked", 1, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: secondId },
+    });
+    const retry = await attempt("app_blocked", 2, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+
+    expect(retry.created).toBe(false);
+    expect(rows).toHaveLength(2);
+    const first = rows.find((row) => row.metadata.requestId === firstId)!;
+    const second = rows.find((row) => row.metadata.requestId === secondId)!;
+    expect(retry.alert.id).toBe(first.id);
+    expect(first.attemptCount).toBe(2);
+    expect(second.attemptCount).toBe(1);
+    expect(first.metadata.latestAt).toBe(at(2).toISOString());
+    expect(second.metadata.latestAt).toBe(at(1).toISOString());
+  });
+
+  it("#1299 leaves time-request grouping and metadata unchanged", async () => {
+    // Control: applying UUID identity to requestType=time would split this pair or add an access identity.
+    for (const minute of [0, 1]) {
+      await attempt("app_blocked", minute, {
+        title: "Screen time requested",
+        body: "Child asked for 15 more minutes of screen time",
+        metadata: {
+          packageId: "com.zhiliaoapp.musically", requestType: "time", reason: "daily_limit", minutes: "15",
+        },
+      });
+    }
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].attemptCount).toBe(2);
+    expect(rows[0].metadata).toMatchObject({ requestType: "time", reason: "daily_limit", minutes: "15" });
+    expect(rows[0].metadata).not.toHaveProperty("requestId");
   });
 });
