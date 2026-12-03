@@ -83,10 +83,15 @@ export async function alertsRoutes(app: FastifyInstance) {
     const parsed = ListQuerySchema.safeParse(req.query ?? {});
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const query = parsed.data;
+    // #1506 (3 Dec load test): scope by the denormalised `Alert.familyId` only. The old
+    // `OR: [{ child: { familyId } }, { familyId }]` joined Child and defeated every index, so each
+    // parent refresh full-scanned "Alert" (142,793 scans / 8.1 billion rows in the soak). Every
+    // producer writes `familyId` (raiseAlert / storeAlertOnce take it as required) and migrations
+    // 0053 + 0058 backfill older rows, so this predicate returns the same rows and uses
+    // `Alert_familyId_lastActivityAt_id_idx` for both the count and the ordered page.
     const where = {
-      ...(query.childId
-        ? { child: { familyId: user.familyId }, childId: query.childId }
-        : { OR: [{ child: { familyId: user.familyId } }, { familyId: user.familyId }] }),
+      familyId: user.familyId,
+      ...(query.childId ? { childId: query.childId } : {}),
       heldDuringSetup: false,
       ...(query.severity ? { severity: query.severity } : {}),
       ...(query.category ? { category: query.category } : {}),

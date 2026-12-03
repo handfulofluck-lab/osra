@@ -390,10 +390,10 @@ describe("GET /v1/alerts family-level alerts (#1129)", () => {
     expect(res.json().items).toHaveLength(1);
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          OR: [{ child: { familyId: "fam-1" } }, { familyId: "fam-1" }],
+        where: {
+          familyId: "fam-1",
           heldDuringSetup: false,
-        }),
+        },
       }),
     );
     await app.close();
