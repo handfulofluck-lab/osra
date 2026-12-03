@@ -78,8 +78,8 @@ class CommandDispatcher @Inject constructor(
      * [EnforceabilityPolicy] finds a path that can actually show the screen. `unlock`/`resume` are
      * always `ok` and carry `detail.screen = dismissed|not_showing` instead (issue #233 review).
      */
-    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null) {
-        val outcome = executeCommand(type, data, commandId)
+    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null, issuedAtIso: String? = null) {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso)
         reportOutcome(commandId, outcome)
     }
 
@@ -88,14 +88,24 @@ class CommandDispatcher @Inject constructor(
      * (`CommandPoller`, `CommandPollWorker`, `PushWakeHandler`, `LocationService`) never finish
      * and yield their wake-lock before the HTTP `POST /ack` completes.
      */
-    suspend fun dispatchAndAck(type: String, data: Map<String, String>, commandId: String? = null) {
-        val outcome = executeCommand(type, data, commandId)
+    suspend fun dispatchAndAck(
+        type: String,
+        data: Map<String, String>,
+        commandId: String? = null,
+        issuedAtIso: String? = null,
+    ) {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso)
         val id = commandId?.takeIf { it.isNotBlank() } ?: return
         val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
         ackSender.sendOnce(id, ack)
     }
 
-    private fun executeCommand(type: String, data: Map<String, String>, commandId: String?): CommandOutcome {
+    private fun executeCommand(
+        type: String,
+        data: Map<String, String>,
+        commandId: String?,
+        issuedAtIso: String?,
+    ): CommandOutcome {
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
             if (consent.isPaused()) {
@@ -107,20 +117,28 @@ class CommandDispatcher @Inject constructor(
             return CommandOutcome.Applied()
         }
         return CommandAckPolicy.outcomeOf(
-            { runHandler(type, data, commandId) },
+            { runHandler(type, data, commandId, issuedAtIso) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
     }
 
     /** Runs one handler and says what the ack should claim. Every outcome is acked or deferred. */
-    private fun runHandler(type: String, data: Map<String, String>, commandId: String?): CommandOutcome =
+    private fun runHandler(
+        type: String,
+        data: Map<String, String>,
+        commandId: String?,
+        issuedAtIso: String?,
+    ): CommandOutcome =
         when (type) {
             "lock" -> lock()
-            "unlock" -> unlock()
+            "unlock" -> unlock(issuedAtIso = issuedAtIso)
             // NOTE: pause/resume reuse the overlay mechanics with paused messaging —
             // a paused device shows the full-screen overlay until resumed.
+            // #1445 (Claude 7370842551): resume ends a manual Pause ONLY and never lifts an active
+            // scheduled bedtime lock; only an explicit parent `unlock` issued during tonight's
+            // bedtime window suppresses it.
             "pause" -> pause()
-            "resume" -> unlock()
+            "resume" -> resume()
             "ring" -> { ring(); CommandOutcome.Applied() }
             "sos_clear" -> { sosClear(); CommandOutcome.Applied() }
             "stop_ring" -> { Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND); CommandOutcome.Applied() }
@@ -465,7 +483,24 @@ class CommandDispatcher @Inject constructor(
      * with `detail.screen = dismissed|not_showing`: a refusal here fired exactly when the unlock had
      * worked, telling the parent the phone was still covered.
      */
-    private fun unlock(): CommandOutcome {
+    private fun unlock(issuedAtIso: String? = null): CommandOutcome {
+        // #1445 + osra-security#118: suppress tonight's bedtime lock ONLY for an explicit `unlock`
+        // whose server issue timestamp (`ts`) falls inside the same active bedtime window.
+        com.familyshield.agent.enforcement.BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
+            ruleSet = rules.cachedRules(),
+            commandType = "unlock",
+            issuedAtIso = issuedAtIso,
+            handledAt = java.time.ZonedDateTime.now(),
+        )?.let { windowId ->
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
+        }
+        return clearManualOverlay()
+    }
+
+    /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
+    private fun resume(): CommandOutcome = clearManualOverlay()
+
+    private fun clearManualOverlay(): CommandOutcome {
         windDownJob?.cancel()
         windDownJob = null
         com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)

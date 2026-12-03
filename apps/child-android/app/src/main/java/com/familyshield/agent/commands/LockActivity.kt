@@ -162,6 +162,20 @@ class LockActivity : ComponentActivity() {
      * broadcast. The background path needs nothing new: [onResume] already finishes when [LockState]
      * no longer holds a locking mode.
      */
+    private fun currentEffectiveMode(): String {
+        val manual = LockState.mode(this)
+        if (LockEnforcementPolicy.isLockingMode(manual) && manual != MODE_BEDTIME) return manual
+        return runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolveEffectiveMode(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(manual)
+    }
+
     private val unlinkedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DeviceUnlinker.ACTION_UNLINKED) return
@@ -196,10 +210,10 @@ class LockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Issue #233 review (F2): an instance restored from Recents may still be drawing a mode the
-        // parent already cleared (unlock, or resume_internet's dismiss). LockState is the truth, so a
-        // stale instance finishes instead of re-asserting a restriction that is no longer stored.
-        val decision = LockScreenPolicy.resolve(LockState.mode(this), intent.getStringExtra(EXTRA_MODE))
+        // Issue #233 review (F2) / #1445: an instance restored from Recents may still be drawing a
+        // mode the parent already cleared or a bedtime window that ended. The effective lock mode
+        // (manual LockState or active scheduled bedtime) is the truth.
+        val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
         if (decision !is LockScreenPolicy.Decision.Show) finish()
         else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
     }
@@ -228,7 +242,7 @@ class LockActivity : ComponentActivity() {
         // intent let a replayed MODE_UNLOCK — queued on an activity record a refused `lock` created
         // and never started — finish a lock screen a later `lock` had just raised (measured on the
         // Flip4, 2026-10-20: 5 ms after on_create, with the `lock` ack saying via=overlay).
-        when (val decision = LockScreenPolicy.resolve(LockState.mode(this), intent.getStringExtra(EXTRA_MODE))) {
+        when (val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))) {
             is LockScreenPolicy.Decision.Show -> {
                 // Issue #87: never draw over the keyguard. The bouncer must stay reachable so the
                 // owner can enter their PIN; LockState keeps the mode and AccessibilityMonitorService
@@ -281,7 +295,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun loadAlwaysAllowedShortcuts(mode: String): List<AlwaysAllowedShortcut> {
-        if (mode != MODE_LOCKED && mode != MODE_PAUSED) return emptyList()
+        if (!LockEnforcementPolicy.isLockingMode(mode)) return emptyList()
         val packages = runCatching {
             EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .ruleRepository()
@@ -381,6 +395,9 @@ class LockActivity : ComponentActivity() {
         /** Shows the paused overlay (same mechanics, paused messaging). */
         const val MODE_PAUSED: String = "paused"
 
+        /** Shows the scheduled bedtime lock overlay (#1445). */
+        const val MODE_BEDTIME: String = com.familyshield.agent.enforcement.BedtimeLockPolicy.MODE_BEDTIME
+
         /** Shows the pause-internet overlay (Feature #11); stays up until resume_internet dismisses it. */
         const val MODE_PAUSED_INTERNET: String = "paused_internet"
 
@@ -424,11 +441,13 @@ private fun OverlayScreen(
 ) {
     val title = when (mode) {
         LockActivity.MODE_PAUSED -> R.string.lock_paused_title
+        LockActivity.MODE_BEDTIME -> R.string.c02_reason_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_title
         else -> R.string.lock_locked_title
     }
     val subtitle = when (mode) {
         LockActivity.MODE_PAUSED -> R.string.lock_paused_body
+        LockActivity.MODE_BEDTIME -> R.string.c02_subtitle_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_body
         else -> R.string.lock_locked_body
     }

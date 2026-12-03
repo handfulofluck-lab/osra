@@ -481,7 +481,7 @@ class LocationService : Service() {
                 dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(command.type, data, command.id)
+                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts)
                 },
                 onFailure = { command, error ->
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
