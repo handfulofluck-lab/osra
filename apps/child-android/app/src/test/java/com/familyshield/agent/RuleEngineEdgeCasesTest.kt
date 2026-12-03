@@ -129,13 +129,46 @@ class RuleEngineEdgeCasesTest {
     }
 
     @Test
-    fun `app-level allow overrides bedtime (documented parent override)`() {
+    fun `app-level allow overrides category blocklist but still obeys bedtime, school hours, and daily limit (#1444)`() {
+        // Mutant: returning ALLOW early on appRule.action == "allow" lets request-approved apps
+        // bypass bedtime, school hours, and the daily screen-time limit.
         val rs = base().copy(
+            screenTime = ScreenTimeRuleDto(
+                dailyLimitMinutes = 60,
+                weekendLimitMinutes = 60,
+                bedtimeStart = "21:00",
+                bedtimeEnd = "07:00",
+                schoolHours = SchoolHoursDto(start = "08:00", end = "15:00", days = listOf(1, 2, 3, 4, 5)),
+            ),
             appRules = listOf(AppRuleDto(packageId = "com.game", appName = "Game", action = "allow")),
         )
-        assertEquals(Decision.ALLOW, engine.evaluate(rs, "com.game", at(DayOfWeek.MONDAY, 22)))
-        // An app without an explicit allow is still blocked by bedtime.
-        assertEquals(Decision.BLOCK, engine.evaluate(rs, "com.other", at(DayOfWeek.MONDAY, 22)))
+        val blocklist = mapOf("com.game" to "games")
+        // Outside bedtime/school and under daily limit: explicit allow beats the category blocklist.
+        assertEquals(
+            Decision.ALLOW,
+            engine.evaluate(rs, "com.game", at(DayOfWeek.MONDAY, 16), minutesUsedToday = mapOf("com.game" to 10), blocklist = blocklist),
+        )
+        // During bedtime: still blocked even with explicit allow.
+        assertEquals(
+            Decision.BLOCK,
+            engine.evaluate(rs, "com.game", at(DayOfWeek.MONDAY, 22), blocklist = blocklist),
+        )
+        // During school hours: still blocked even with explicit allow.
+        assertEquals(
+            Decision.BLOCK,
+            engine.evaluate(rs, "com.game", at(DayOfWeek.MONDAY, 10), blocklist = blocklist),
+        )
+        // Daily limit reached: still blocked with TIME_LIMIT_REACHED even with explicit allow.
+        assertEquals(
+            Decision.TIME_LIMIT_REACHED,
+            engine.evaluate(rs, "com.game", at(DayOfWeek.MONDAY, 16), minutesUsedToday = mapOf("com.game" to 60), blocklist = blocklist),
+        )
+        // Only alwaysAllowedApps bypasses bedtime/school/daily limit.
+        val rsAlways = rs.copy(alwaysAllowedApps = listOf("com.game"))
+        assertEquals(
+            Decision.ALLOW,
+            engine.evaluate(rsAlways, "com.game", at(DayOfWeek.MONDAY, 22), minutesUsedToday = mapOf("com.game" to 60), blocklist = blocklist),
+        )
     }
 
     @Test
