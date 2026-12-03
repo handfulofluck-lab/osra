@@ -262,6 +262,35 @@ void main() {
     });
   });
 
+  group('rollback (Codex review on #1512)', () {
+    test('two rejected taps on one row restore the last confirmed value, in UI and cache', () async {
+      final api = _ScriptedApi([false, false]);
+      Map<String, NotificationLevel>? cached;
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (l) async => cached = {...l});
+      await notifier.load();
+      final a = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      final b = notifier.setLevel('geofence', NotificationLevel.quiet);
+      expect(await a, isFalse);
+      expect(await b, isFalse);
+      // Mutant: restoring the value on screen at tap time leaves the row at App only.
+      expect(notifier.state.levelOf('geofence'), NotificationLevel.alert);
+      expect(notificationLevelFor(cached ?? const {}, 'geofence'), NotificationLevel.alert);
+    });
+
+    test('an earlier success then a later rejection restores the earlier success', () async {
+      final api = _ScriptedApi([true, false]);
+      Map<String, NotificationLevel>? cached;
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (l) async => cached = {...l});
+      await notifier.load();
+      final a = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      final b = notifier.setLevel('geofence', NotificationLevel.quiet);
+      expect(await a, isTrue);
+      expect(await b, isFalse);
+      expect(notifier.state.levelOf('geofence'), NotificationLevel.appOnly);
+      expect(cached?['geofence'], NotificationLevel.appOnly);
+    });
+  });
+
   group('cache', () {
     test('a broken or hostile cache reads as "alert" everywhere, and locked categories ignore it', () {
       expect(decodeNotificationLevels('not json'), isEmpty);
@@ -377,5 +406,25 @@ class _GatedApi implements NotificationLevelsApi {
     final snapshot = {...server};
     await gate.future;
     return snapshot;
+  }
+}
+
+/// Answers each save with success or rejection in the scripted order; a success updates the server map.
+class _ScriptedApi implements NotificationLevelsApi {
+  _ScriptedApi(this.script);
+  final List<bool> script;
+  final Map<String, NotificationLevel> server = {};
+  int _i = 0;
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async =>
+      (categories: kNotificationCategories, levels: {...server}, familyPushMuted: false, receivesAlerts: true);
+
+  @override
+  Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async {
+    await Future<void>.delayed(Duration.zero);
+    if (!script[_i++]) throw StateError('rejected');
+    server[category] = level;
+    return {...server};
   }
 }

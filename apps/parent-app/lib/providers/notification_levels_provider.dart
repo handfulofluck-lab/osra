@@ -264,6 +264,7 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
     state = state.copyWith(loading: true, loadFailed: false);
     try {
       final result = await api.fetch();
+      _confirmed = result.levels;
       await writeCache(result.levels);
       if (!mounted) return;
       state = state.copyWith(
@@ -289,6 +290,11 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
   final Map<String, ({int seq, NotificationLevel level})> _pending = {};
   int _seq = 0;
 
+  /// The last map the server confirmed (load or a successful save). A rejected save restores from this,
+  /// never from the value on screen at tap time (Codex review on #1512: two rejected taps on one row left
+  /// it at the first tap's value).
+  Map<String, NotificationLevel> _confirmed = const {};
+
   Map<String, NotificationLevel> _withPending(Map<String, NotificationLevel> saved) =>
       {...saved, for (final e in _pending.entries) e.key: e.value.level};
 
@@ -296,7 +302,6 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
   /// the screen can say so.
   Future<bool> setLevel(String category, NotificationLevel level) {
     if (state.isLocked(category)) return Future.value(false);
-    final previous = state.levelOf(category);
     final seq = ++_seq;
     _pending[category] = (seq: seq, level: level);
     state = state.copyWith(levels: {...state.levels, category: level});
@@ -306,6 +311,7 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
       try {
         final saved = await api.save(category, level);
         if (_pending[category]?.seq == seq) _pending.remove(category);
+        _confirmed = saved;
         // Cache first: the parent may already have left the screen (autoDispose), and the Settings row and a
         // later screen open read this copy (Fable review). Answers arrive in tap order, so the last write wins
         // correctly.
@@ -314,10 +320,10 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
         result.complete(true);
       } catch (e) {
         logParentError(e);
-        final newest = _pending[category]?.seq == seq;
-        if (newest) _pending.remove(category);
-        // Put back only this row, and only if the parent has not changed it again since.
-        if (mounted && newest) state = state.copyWith(levels: {...state.levels, category: previous});
+        if (_pending[category]?.seq == seq) _pending.remove(category);
+        // Back to what the server last confirmed, with the parent's still-unsaved taps on top. The cache
+        // already holds the confirmed map, so screen and cache agree.
+        if (mounted) state = state.copyWith(levels: _withPending(_confirmed));
         result.complete(false);
       }
     });
