@@ -248,6 +248,8 @@ test("rolling publication is a separate main-only job with write permission nowh
   assert.match(publish, /latest\.json\.sig/);
   const publicationStep = publish.split("- name: Publish rolling staging update")[1];
   assert.match(publicationStep, /OSRA_FULL_UPDATE_STAGING_KEY: \$\{\{ vars\.OSRA_FULL_UPDATE_STAGING_KEY \}\}/);
+  assert.doesNotMatch(publish, /github\.run_started_at/);
+  assert.ok(publicationStep.includes("RELEASED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"));
 });
 
 test("publication builds with real Firebase config and publishes the signer-checked exact APK", () => {

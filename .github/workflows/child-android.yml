@@ -428,8 +428,8 @@ jobs:
           OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
           OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASED_AT: ${{ github.run_started_at }}
         run: |
+          RELEASED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           APK_SHA256=$(sha256sum "$STAGING_APK_OUT" | awk '{print $1}')
           echo "Verified staging APK SHA-256: $APK_SHA256"
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
