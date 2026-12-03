@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
@@ -5,7 +6,13 @@ import { publishFamilyEvent } from "../realtime/gateway.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { hostOf } from "./siteNames.js";
-import { nextPushDelivery, socialAlertWindowMs, socialAlertWindowSeconds, takeSocialPushBudget } from "./socialAlertWindow.js";
+import {
+  nextPushDelivery,
+  SOCIAL_PENDING_RELEASE_SCRIPT,
+  socialAlertWindowMs,
+  socialAlertWindowSeconds,
+  takeSocialPushBudget,
+} from "./socialAlertWindow.js";
 
 /**
  * #1222 (Karim, 26 Nov 22:56 UAE): blocked-site and blocked-app attempts follow the #1139 rule already
@@ -247,11 +254,21 @@ export function timeRequestPushKey(childId: string, kind: BlockedKind, subject: 
   return `${TIME_REQUEST_PUSH_PREFIX}${childId}:${kind}:${subject}`;
 }
 
-async function takeRequestPushSlot(redis: ReturnType<typeof getRedis>, key: string, ttlSeconds: number): Promise<boolean> {
+/**
+ * Takes the request push slot. Returns the owner token when this call holds the slot, `"fail-open"` when Redis is
+ * unreachable (push anyway, hold nothing, release nothing), or `null` when another call holds it (#1488 review:
+ * a delayed write's cleanup must never delete a replacement reservation taken after this one expired).
+ */
+async function takeRequestPushSlot(
+  redis: ReturnType<typeof getRedis>,
+  key: string,
+  ttlSeconds: number,
+): Promise<string | "fail-open" | null> {
+  const token = randomUUID();
   try {
-    return (await redis.set(key, "1", "EX", ttlSeconds, "NX")) === "OK";
+    return (await redis.set(key, token, "EX", ttlSeconds, "NX")) === "OK" ? token : null;
   } catch {
-    return true;
+    return "fail-open";
   }
 }
 
@@ -338,13 +355,16 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
     : timeRequest
       ? timeRequestPushKey(input.childId, kind, subject)
       : null;
-  const pushNow = slotKey
+  const slot = slotKey
     ? await takeRequestPushSlot(redis, slotKey, requestId ? 24 * 60 * 60 : TIME_REQUEST_PUSH_COOLDOWN_SECONDS)
-    : await takeSocialPushBudget(redis, input.childId, blockedBudgetName(kind), env);
+    : null;
+  const pushNow = slotKey ? slot !== null : await takeSocialPushBudget(redis, input.childId, blockedBudgetName(kind), env);
   // A slot taken by a call that then did not push (the write threw, or every compare-and-set lost) is given
-  // back, so the phone's retry of the same request still reaches the parent.
+  // back, so the phone's retry of the same request still reaches the parent. Only the owner token is released
+  // (atomic compare-and-delete), so a write that outlasts its reservation cannot delete a later call's slot.
   const releaseSlot = async () => {
-    if (slotKey && pushNow) await redis.del(slotKey).catch(() => undefined);
+    if (!slotKey || slot === null || slot === "fail-open") return;
+    await redis.eval(SOCIAL_PENDING_RELEASE_SCRIPT, 1, slotKey, slot).catch(() => undefined);
   };
   let result: RecordBlockedAttemptResult;
   try {
