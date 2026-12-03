@@ -89,11 +89,16 @@ verify_ci_test_signing() {
       printf '::error::debug APK is missing: %s\n' "$apk" >&2
       return 1
     fi
-    local certs
-    certs="$("$APKSIGNER" verify --print-certs "$apk" 2>&1 || true)"
-    # Newer apksigner builds label signers by SDK range ("Signer (minSdkVersion=…) certificate …")
-    # instead of "Signer #1 certificate …", so take the first certificate SHA-256 digest of either form.
-    actual="$(printf '%s\n' "$certs" | awk '/^Signer.*certificate SHA-256 digest:/{print $NF; exit}')"
+    local certs status=0
+    certs="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)" || status=$?
+    if (( status != 0 )); then
+      printf '::error::apksigner could not verify the debug APK (exit %s): %s\n' "$status" "$apk" >&2
+      printf '%s\n' "$certs" | head -20 >&2 || true
+      return 1
+    fi
+    # apksigner's heading for the first signer differs by Build Tools version: 35 prints
+    # "Signer #1 certificate …", 37 prints "V2 Signer: certificate …" (#1497), and some builds label by SDK range.
+    actual="$(printf '%s\n' "$certs" | awk '/^(Signer #1|V[0-9.]+ Signer( #1)?:|Signer \(minSdkVersion=[^)]*\)) certificate SHA-256 digest: /{print $NF; exit}')"
     if [[ ! "$actual" =~ ^[0-9A-Fa-f]{64}$ ]]; then
       printf '::error::could not read the debug APK certificate: %s\n' "$apk" >&2
       printf '%s\n' "$certs" | head -20 >&2 || true

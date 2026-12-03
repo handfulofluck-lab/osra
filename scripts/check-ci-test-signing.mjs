@@ -157,6 +157,75 @@ printf 'Signer (minSdkVersion=24, maxSdkVersion=2147483647) certificate SHA-256 
   assert.match(output(result), /1 debug APK signer\(s\) verified/);
 });
 
+for (const [label, line] of [
+  ["Build Tools 37 V2", "V2 Signer: certificate SHA-256 digest:"],
+  ["Build Tools 35 legacy", "Signer #1 certificate SHA-256 digest:"],
+]) {
+  for (const [digest, ok] of [[DIGEST, true], ["c".repeat(64), false]]) {
+    test(`fingerprint verification with the ${label} heading ${ok ? "accepts the expected" : "rejects a wrong"} signer`, () => {
+      const temp = scratch();
+      const signer = path.join(temp, "fake-apksigner");
+      fs.writeFileSync(signer, `#!/usr/bin/env bash
+printf 'Verifies\\n'
+printf '%s %s\\n' '${line}' '${digest}'
+`);
+      fs.chmodSync(signer, 0o755);
+      const apk = path.join(temp, "debug.apk");
+      fs.writeFileSync(apk, "synthetic-apk");
+      const result = run([HELPER, "--verify", apk], { ...mainEnv(temp), APKSIGNER: signer });
+      if (ok) {
+        assert.equal(result.status, 0, output(result));
+      } else {
+        assert.notEqual(result.status, 0);
+        assert.match(output(result), /does not match/);
+      }
+    });
+  }
+}
+
+test("fingerprint verification fails when apksigner itself rejects the APK, even if it printed a matching digest", () => {
+  const temp = scratch();
+  const signer = path.join(temp, "fake-apksigner");
+  fs.writeFileSync(signer, `#!/usr/bin/env bash
+printf 'V2 Signer: certificate SHA-256 digest: %s\\n' '${DIGEST}'
+echo 'DOES NOT VERIFY' >&2
+exit 1
+`);
+  fs.chmodSync(signer, 0o755);
+  const apk = path.join(temp, "debug.apk");
+  fs.writeFileSync(apk, "synthetic-apk");
+  const result = run([HELPER, "--verify", apk], { ...mainEnv(temp), APKSIGNER: signer });
+  assert.notEqual(result.status, 0);
+  assert.match(output(result), /apksigner could not verify/);
+});
+
+const STAGING_HELPERS = ["scripts/build-child-staging-apk.sh", "scripts/build-parent-staging-apk.sh"];
+for (const helper of STAGING_HELPERS) {
+  test(`${helper} matches the exact digest under V2, legacy and SDK-range headings only`, () => {
+    const src = fs.readFileSync(helper, "utf8");
+    assert.doesNotMatch(src, /grep -Fxi "Signer #1/);
+    const fn = src.match(/^signer_log_has_digest\(\) \{\n[\s\S]*?^\}$/m);
+    assert.ok(fn, "signer_log_has_digest missing");
+    const temp = scratch();
+    const cases = [
+      ["V2 Signer: certificate SHA-256 digest: " + DIGEST.toUpperCase(), true],
+      ["Signer #1 certificate SHA-256 digest: " + DIGEST, true],
+      ["Signer (minSdkVersion=24, maxSdkVersion=2147483647) certificate SHA-256 digest: " + DIGEST, true],
+      ["V2 Signer: certificate SHA-256 digest: " + "d".repeat(64), false],
+      ["Signer #2 certificate SHA-256 digest: " + DIGEST, false],
+      ["V2 Signer: public key SHA-256 digest: " + DIGEST, false],
+    ];
+    for (const [line, ok] of cases) {
+      const log = path.join(temp, "signer.log");
+      fs.writeFileSync(log, "Verifies\n" + line + "\n");
+      const script = path.join(temp, "probe.sh");
+      fs.writeFileSync(script, `set -euo pipefail\n${fn[0]}\nsigner_log_has_digest "$1" "$2"\n`);
+      const result = spawnSync("bash", [script, log, DIGEST], { encoding: "utf8" });
+      assert.equal(result.status === 0, ok, `${line}: ${result.stderr}`);
+    }
+  });
+}
+
 test("fingerprint verification finds apksigner under ANDROID_SDK_ROOT when ANDROID_HOME is empty", () => {
   const temp = scratch();
   const { signer, calls, apks } = signerFixture(temp, DIGEST);
