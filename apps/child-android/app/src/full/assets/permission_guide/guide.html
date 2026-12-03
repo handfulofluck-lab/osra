@@ -81,6 +81,12 @@ body{background:var(--page);color:var(--ink);font-family:var(--font);display:fle
 .skin-aosp .sw{height:1.6em;width:2.8em;border:.12em solid #74777F;background:#E1E2EC} .skin-aosp .sw::after{top:.27em;left:.3em;width:.82em;height:.82em;background:#74777F;box-shadow:none}
 .skin-aosp .sw.on{background:var(--s-acc);border-color:var(--s-acc)} .skin-aosp .sw.on::after{background:#fff;transform:translateX(1.05em) scale(1.3)}
 .skin-aosp .foot{flex-direction:column} .skin-aosp .fbtn{background:transparent;text-align:start;padding:.6em .3em}
+/* tints: UI layers that share a base look and differ in colour and shape */
+.phone.tint-coloros{--s-bg:#F5F5F5;--s-acc:#1FB45B;--s-off:#D9D9D9;--s-ink:#111;--s-sub:#808080} .tint-coloros .list{border-radius:1.2em} .tint-coloros .ttl{font-weight:700}
+.phone.tint-funtouch{--s-bg:#F7F8FA;--s-acc:#415FFF;--s-off:#D5D8E0;--s-ink:#16181D;--s-sub:#7B7F8A} .tint-funtouch .list{border-radius:1.1em} .tint-funtouch .ttl{font-weight:700;font-size:1.7em}
+.phone.tint-magicos{--s-bg:#F1F3F5;--s-acc:#256FFF;--s-off:#CED2D9;--s-ink:#1A1A1A;--s-sub:#7A7A7A} .tint-magicos .list{border-radius:1.3em} .tint-magicos .ttl{font-weight:500;font-size:1.7em}
+.phone.tint-xos{--s-bg:#FAFAFC;--s-card:#FAFAFC;--s-acc:#1A6DFF;--s-dlg:#FFFFFF}
+.tint-coloros .dbtn,.tint-funtouch .dbtn,.tint-magicos .dbtn{color:var(--s-acc)}
 /* overlays */
 .layer{position:absolute;inset:0;pointer-events:none;z-index:4}
 .ov{position:absolute;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;justify-content:center;padding:.7em}
@@ -136,6 +142,7 @@ body{background:var(--page);color:var(--ink);font-family:var(--font);display:fle
 const SK = { sk: 1 };
 const RESTRICTED = ['dlg', { t: 'Restricted setting', b: 'For your security, this setting is currently unavailable.', btns: [{ id: 'ok', t: 'OK' }] }];
 const DONE = ['osra', { done: 1 }];
+const HINT_MENU = 'Tap the three dots at the top right. On some phones this is a row lower on the same page.';
 const vpn = (cancel = 'Cancel') => [
   ['osra', {}],
   ['dlg', { t: 'Connection request', key: 1, b: 'OSRA wants to set up a VPN connection that allows it to monitor network traffic. Only accept if you trust the source.', btns: [{ id: 'no', t: cancel }, { id: 'ok', t: 'OK' }] }],
@@ -375,85 +382,129 @@ const PACKS = {
       { id: 'usb', title: 'USB debugging', btn: 'Open Developer options', need: 'if', when: 'Only when USB debugging is on', src: 'docs', ops: usb('Additional settings') },
     ],
   },
+};
 
-  /* ================= Fallback: stock Android, picked by Android version ================= */
-  aosp: {
-    name: 'Any other phone', maker: 'Fallback', os: 'Stock Android 13 to 16', skin: 'aosp', ratio: '9 / 20',
-    key: '* / stock / api 33-36',
+/* ================= Stock-based packs =================
+   OSRA opens each settings screen directly, so on most UI layers the parent lands on a screen that keeps Android's own
+   structure with the maker's look and a few renamed labels. stockPack() draws that flow; each UI layer passes its differences. */
+function stockPack(o = {}) {
+  const L = Object.assign({
+    a11yTitle: 'OSRA accessibility', a11ySwitch: 'Use OSRA accessibility', a11yList: null,
+    restricted: 'menu', appInfo: 'App info', appInfoRows: ['Notifications', 'Permissions', 'Storage & cache', 'App battery usage'],
+    usageList: 'Usage access', usageSwitch: 'Permit usage access',
+    overlayTitle: 'Display over other apps', overlaySwitch: 'Allow display over other apps',
+    adminTitle: 'Activate device admin app?', adminAct: 'Activate this device admin app', adminCancel: 'Cancel',
+    notifList: 'Device & app notifications', notifTitle: 'Notification access', notifSwitch: 'Allow notification access',
+    netTitle: 'Network & internet', netRows: ['Internet', 'SIMs'], dnsAuto: 'Automatic', locTitle: 'Location permission',
+    batteryTitle: 'Let app always run in background?', usbParent: 'System', src: 'aosp',
+  }, o.labels || {});
+  const src = L.src;
+  const a11yScr = (dim) => ['scr', { t: L.a11yTitle, rows: [{ id: 'sw', t: L.a11ySwitch, sw: 0, dim }], desc: 'OSRA uses this to block apps, keep limits and protect its own settings.' }];
+  const a11yOpen = L.a11yList
+    ? [['scr', { t: L.a11yList.t, sub: L.a11yList.sub, rows: [{ id: 'acc', t: 'OSRA accessibility', s: 'Off', ico: 1 }, SK, SK] }], ['tap', 'acc', 'Find OSRA accessibility and tap it.']]
+    : [];
+  const appInfoRows = L.appInfoRows.map((t) => ({ t }));
+  const restrictedOps = L.restricted === 'row'
+    ? [['scr', { t: L.appInfo, app: 1, rows: [...appInfoRows.slice(0, 3), { id: 'ars', t: 'Allow restricted settings' }] }],
+       ['tap', 'ars', 'Scroll down and tap Allow restricted settings.']]
+    : [['scr', { t: L.appInfo, more: 1, app: 1, rows: appInfoRows }],
+       ['tap', 'more', L.src === 'aosp' ? 'Tap the three dots at the top right.' : HINT_MENU],
+       ['menu', [{ id: 'ars', t: 'Allow restricted settings' }]],
+       ['tap', 'ars', 'Tap Allow restricted settings.'],
+       ['close']];
+  return {
+    name: o.name || 'Any other phone', maker: o.maker || 'Fallback', os: o.os || 'Stock Android 13 to 16', skin: o.skin || 'aosp', ratio: o.ratio || '9 / 20',
+    key: o.key || '* / stock / api 33-36',
     steps: [
-      { id: 'accessibility', title: 'Accessibility', btn: 'Allow accessibility', need: 'req', src: 'aosp',
+      { id: 'accessibility', title: 'Accessibility', btn: 'Allow accessibility', need: 'req', src,
         ops: [
-          ['scr', { t: 'OSRA accessibility', rows: [{ id: 'sw', t: 'Use OSRA accessibility', sw: 0, dim: 1 }], desc: 'OSRA uses this to block apps, keep limits and protect its own settings.' }],
+          ...a11yOpen, a11yScr(1),
           ['tap', 'sw', 'Tap the switch once.'],
           RESTRICTED,
           ['tap', 'ok', 'Android blocks it the first time. Tap OK.'],
           ['close'],
           ['osra', { btn: 'Open app info' }],
           ['tap', 'btn', 'Go back to OSRA and tap Open app info.'],
-          ['scr', { t: 'App info', more: 1, app: 1, rows: [{ t: 'Notifications' }, { t: 'Permissions' }, { t: 'Storage & cache' }, { t: 'App battery usage' }] }],
-          ['tap', 'more', 'Tap the three dots at the top right.'],
-          ['menu', [{ id: 'ars', t: 'Allow restricted settings' }]],
-          ['tap', 'ars', 'Tap Allow restricted settings.'],
-          ['close'],
+          ...restrictedOps,
           ['auth', 'Confirm with the phone’s screen lock or fingerprint.'],
           ['osra', { btn: 'Allow accessibility' }],
           ['tap', 'btn', 'Back in OSRA, tap Allow accessibility again.'],
-          ['scr', { t: 'OSRA accessibility', rows: [{ id: 'sw', t: 'Use OSRA accessibility', sw: 0 }], desc: 'OSRA uses this to block apps, keep limits and protect its own settings.' }],
+          ...a11yOpen, a11yScr(0),
           ['tap', 'sw', 'Turn the switch on.'],
           ['dlg', { t: 'Allow OSRA accessibility to have full control of your device?', b: A11Y_WARN, btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
           ['tap', 'allow', 'Tap Allow.'],
           ['close'], ['set', 'sw', { sw: 1 }],
           DONE,
         ] },
-      { id: 'usage', title: 'Usage access', btn: 'Allow usage access', need: 'req', src: 'aosp',
+      { id: 'usage', title: 'Usage access', btn: 'Allow usage access', need: 'req', src,
         ops: [
-          ['scr', { t: 'Usage access', rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK, SK] }],
+          ['scr', { t: L.usageList, rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK, SK] }],
           ['tap', 'osra', 'Find OSRA in the list and tap it.'],
-          ['scr', { t: 'Usage access', app: 1, rows: [{ id: 'sw', t: 'Permit usage access', sw: 0 }] }],
-          ['tap', 'sw', 'Turn on Permit usage access.'],
+          ['scr', { t: L.usageList, app: 1, rows: [{ id: 'sw', t: L.usageSwitch, sw: 0 }] }],
+          ['tap', 'sw', `Turn on ${L.usageSwitch}.`],
           ['set', 'sw', { sw: 1 }], DONE,
         ] },
-      { id: 'overlay', title: 'Display over other apps', btn: 'Allow display over apps', need: 'req', src: 'aosp',
+      { id: 'overlay', title: 'Display over other apps', btn: 'Allow display over apps', need: 'req', src,
         ops: [
-          ['scr', { t: 'Display over other apps', app: 1, rows: [{ id: 'sw', t: 'Allow display over other apps', sw: 0 }] }],
+          ['scr', { t: L.overlayTitle, app: 1, rows: [{ id: 'sw', t: L.overlaySwitch, sw: 0 }] }],
           ['tap', 'sw', 'Turn the switch on.'],
           ['set', 'sw', { sw: 1 }], DONE,
         ] },
-      { id: 'admin', title: 'Device admin', btn: 'Allow device admin', need: 'req', src: 'aosp',
+      { id: 'admin', title: 'Device admin', btn: 'Allow device admin', need: 'req', src,
         ops: [
-          ['scr', { t: 'Activate device admin app?', ...ADMIN_BODY, foot: [{ id: 'cancel', t: 'Cancel' }, { id: 'act', t: 'Activate this device admin app' }] }],
-          ['tap', 'act', 'Scroll down and tap Activate this device admin app.'],
+          ['scr', { t: L.adminTitle, ...ADMIN_BODY, foot: [{ id: 'cancel', t: L.adminCancel }, { id: 'act', t: L.adminAct }] }],
+          ['tap', 'act', `Scroll down and tap ${L.adminAct}.`],
           DONE,
         ] },
-      { id: 'webfilter', title: 'Web filter', btn: 'Allow web filter', need: 'req', src: 'aosp', ops: vpn() },
-      { id: 'location', title: 'Location', btn: 'Allow location all the time', need: 'req', src: 'aosp', ops: locFlow('Location permission') },
-      { id: 'dns', title: 'Private DNS', btn: 'Open Private DNS settings', need: 'if', when: 'Only when a DNS provider is set on the phone', src: 'aosp',
+      { id: 'webfilter', title: 'Web filter', btn: 'Allow web filter', need: 'req', src, ops: vpn() },
+      { id: 'location', title: 'Location', btn: 'Allow location all the time', need: 'req', src, ops: locFlow(L.locTitle) },
+      { id: 'dns', title: 'Private DNS', btn: 'Open Private DNS settings', need: 'if', when: 'Only when a DNS provider is set on the phone', src,
         ops: [
-          ['scr', { t: 'Network & internet', rows: [{ t: 'Internet' }, { t: 'SIMs' }, { t: 'Aeroplane mode', sw: 0 }, { t: 'VPN', s: 'None' }, { id: 'pdns', t: 'Private DNS', s: 'dns.example.net' }] }],
+          ['scr', { t: L.netTitle, rows: [...L.netRows.map((t) => ({ t })), { t: 'VPN', s: 'None' }, { id: 'pdns', t: 'Private DNS', s: 'dns.example.net' }] }],
           ['tap', 'pdns', 'Tap Private DNS.'],
-          ...dnsTail('Automatic'),
+          ...dnsTail(L.dnsAuto),
         ] },
-      { id: 'notifications', title: 'Notification access', btn: 'Allow notification access', need: 'req', src: 'aosp',
+      { id: 'notifications', title: 'Notification access', btn: 'Allow notification access', need: 'req', src,
         ops: [
-          ['scr', { t: 'Device & app notifications', rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK] }],
+          ['scr', { t: L.notifList, rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK] }],
           ['tap', 'osra', 'Find OSRA in the list and tap it.'],
-          ['scr', { t: 'Notification access', app: 1, rows: [{ id: 'sw', t: 'Allow notification access', sw: 0 }] }],
-          ['tap', 'sw', 'Turn on Allow notification access.'],
+          ['scr', { t: L.notifTitle, app: 1, rows: [{ id: 'sw', t: L.notifSwitch, sw: 0 }] }],
+          ['tap', 'sw', `Turn on ${L.notifSwitch}.`],
           ['dlg', { t: 'Allow notification access for OSRA?', b: NOTIF_WARN, btns: [{ id: 'no', t: 'Don’t allow' }, { id: 'allow', t: 'Allow' }] }],
           ['tap', 'allow', 'Tap Allow.'],
           ['close'], ['set', 'sw', { sw: 1 }], DONE,
         ] },
-      { id: 'battery', title: 'Battery', btn: 'Allow background use', need: 'rec', src: 'aosp',
+      { id: 'battery', title: 'Battery', btn: 'Allow background use', need: 'rec', src,
         ops: [
           ['osra', {}],
-          ['dlg', { t: 'Let app always run in background?', b: 'Allowing OSRA to always run in the background may reduce battery life. You can change this later from Settings > Apps.', btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
+          ['dlg', { t: L.batteryTitle, b: 'Allowing OSRA to always run in the background may reduce battery life. You can change this later from Settings > Apps.', btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
           ['tap', 'allow', 'Tap Allow so OSRA is not put to sleep.'],
           ['close'], DONE,
         ] },
-      { id: 'usb', title: 'USB debugging', btn: 'Open Developer options', need: 'if', when: 'Only when USB debugging is on', src: 'aosp', ops: usb('System') },
+      { id: 'usb', title: 'USB debugging', btn: 'Open Developer options', need: 'if', when: 'Only when USB debugging is on', src, ops: usb(L.usbParent) },
     ],
-  },
-};
+  };
+}
+/* Renames Google made in stock Android 15 and 16 (checked against the AOSP Settings strings). */
+const STOCK_15 = { notifList: 'Notification read, reply & control' };
+const STOCK_16 = { ...STOCK_15, usageList: 'App usage data', usageSwitch: 'Permit access to app usage data' };
+
+PACKS.aosp = stockPack({});
+PACKS.aosp15 = stockPack({ os: 'Stock Android 15', key: '* / stock / api 35', labels: STOCK_15 });
+PACKS.aosp16 = stockPack({ os: 'Stock Android 16', key: '* / stock / api 36', labels: STOCK_16 });
+/* ---- UI layers that keep Android's structure. Labels come from the makers' and parental-control vendors' published steps; not yet checked on a real phone. ---- */
+PACKS.coloros = stockPack({ name: 'OPPO, realme, OnePlus', maker: 'OPPO family', os: 'ColorOS, realme UI, OxygenOS 13 to 16', skin: 'card tint-coloros', key: 'oppo|realme|oneplus / coloros 13-16',
+  labels: { src: 'docs', a11yList: { t: 'Downloaded apps', sub: 'Accessibility' }, appInfoRows: ['Manage notifications', 'Permissions', 'Data usage', 'Battery usage'],
+    netTitle: 'Connection & sharing', netRows: ['Personal hotspot', 'Aeroplane mode'], usbParent: 'Additional settings' } });
+PACKS.funtouch = stockPack({ name: 'vivo, iQOO', maker: 'vivo', os: 'Funtouch OS 13 to 15, OriginOS', skin: 'card tint-funtouch', key: 'vivo|iqoo / funtouch 13-15',
+  labels: { src: 'docs', a11yList: { t: 'Downloaded apps', sub: 'Accessibility' }, appInfoRows: ['Notifications', 'Permissions', 'Storage', 'Battery'],
+    netTitle: 'Other networks & connections', netRows: ['Personal hotspot', 'Aeroplane mode'], usbParent: 'System' } });
+PACKS.magicos = stockPack({ name: 'HONOR', maker: 'HONOR', os: 'MagicOS 7 to 10', skin: 'card tint-magicos', key: 'honor / magicos 7-10',
+  labels: { src: 'docs', a11yList: { t: 'Installed services', sub: 'Accessibility' }, appInfoRows: ['Notifications', 'Permissions', 'Data usage', 'Power usage details'],
+    netTitle: 'More connections', netRows: ['NFC', 'HONOR Share'], usbParent: 'System & updates' } });
+PACKS.xos = stockPack({ name: 'Infinix, TECNO, itel', maker: 'Transsion', os: 'XOS, HiOS, itel OS 13 to 16', skin: 'aosp tint-xos', key: 'infinix|tecno|itel / xos-hios 13-16',
+  labels: { src: 'docs', a11yList: { t: 'Downloaded apps', sub: 'Accessibility' }, netTitle: 'More connections', netRows: ['Aeroplane mode', 'Hotspot & tethering'] } });
+
 
 /* ---------- Player: draws a settings screen from a script and animates the taps ---------- */
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -622,23 +673,81 @@ const GRANT_TO_STEP = { ACCESSIBILITY:'accessibility', USAGE_ACCESS:'usage', OVE
 /* ---------- Device detection ----------
    The app passes raw values; this table decides. Order: exact model, then UI family + version, then nearest pack of the same family, then stock Android by API level.
    To add a handset: add a pack to PACKS, then one line to MODEL_RULES and/or FAMILY_RULES. */
-const MODEL_RULES = [
-  // [pack, test on Build.DEVICE (codename), test on Build.MODEL]
-  ['flip4', /^b4q/i, /^SM-F721/i],                 // Galaxy Z Flip4
-  ['redmi', /^(rosemary|secret|maltose)$/i, /^M2101K7B/i], // Redmi Note 10S
+const TOP50 = [
+  // [handset, UI family, Build.MODEL test]  Source: Google Play supported-devices list, read 4 Dec 2026.
+  ["Samsung Galaxy Z Flip4", "oneui", /^(SM-F721)/i],
+  ["Samsung Galaxy A05", "oneui", /^(SM-A055)/i],
+  ["Samsung Galaxy A06", "oneui", /^(SM-A065)/i],
+  ["Samsung Galaxy A07", "oneui", /^(SM-A075)/i],
+  ["Samsung Galaxy A15", "oneui", /^(SM-A155)/i],
+  ["Samsung Galaxy A16", "oneui", /^(SM-A165)/i],
+  ["Samsung Galaxy A16 5G", "oneui", /^(SM-A166|SM-S166)/i],
+  ["Samsung Galaxy A17", "oneui", /^(SM-A175)/i],
+  ["Samsung Galaxy A17 5G", "oneui", /^(SM-A176|SM-S176)/i],
+  ["Samsung Galaxy A26 5G", "oneui", /^(SM-A266|SM-S266)/i],
+  ["Samsung Galaxy A36 5G", "oneui", /^(SM-A366|SM-S366)/i],
+  ["Samsung Galaxy A56 5G", "oneui", /^(SM-A566)/i],
+  ["Samsung Galaxy S25", "oneui", /^(SM-S931)/i],
+  ["Samsung Galaxy S25 Ultra", "oneui", /^(SM-S938)/i],
+  ["Samsung Galaxy S26 Ultra", "oneui", /^(SM-S948)/i],
+  ["Redmi Note 10S", "miui", /^(M2101K7BG|M2101K7BI|M2101K7BL|M2101K7BNY)$/i],
+  ["Redmi A3", "miui", /^(23129RN51H|23129RN51X|2312CRNCCL)$/i],
+  ["Redmi A5", "miui", /^(25028RN03A|25028RN03I|25028RN03L|25028RN03Y)$/i],
+  ["Redmi 13C", "miui", /^(23100RN82L|23106RN0DA|23108RN04Y|2311DRN14I)$/i],
+  ["Redmi 14C", "miui", /^(2409BRN2CA|2409BRN2CL|2409BRN2CY)$/i],
+  ["Redmi 15C", "miui", /^(25078RA3EA|25078RA3EE|25078RA3EL|25078RA3EY)$/i],
+  ["Redmi 13", "miui", /^(24040RN64Y|24049RN28L|2404ARN45A)$/i],
+  ["Redmi Note 13", "miui", /^(23124RA7EO|23129RA5FL|23129RAA4G)$/i],
+  ["Redmi Note 14", "miui", /^(24117RN76E|24117RN76G|24117RN76L|24117RN76O)$/i],
+  ["Redmi Note 14 Pro", "miui", /^(24090RA29C|24116RACCG)$/i],
+  ["POCO C75", "miui", /^(2410FPCC5G)$/i],
+  ["HONOR X7c", "magicos", /^(ALT-LX1|ALT-LX2|ALT-LX3)$/i],
+  ["HONOR X8c", "magicos", /^(ABR-LX1|ABR-LX2|ABR-LX3)$/i],
+  ["HONOR X9c", "magicos", /^(BRP-NX1)$/i],
+  ["HONOR X6c", "magicos", /^(NIC-LX1|NIC-LX2|NIC-LX3)$/i],
+  ["HONOR X7e", "magicos", /^(LAB-LX1|LAB-LX2|LAB-LX3)$/i],
+  ["TECNO SPARK Go 1", "hios", /^(TECNO KL4)/i],
+  ["TECNO SPARK Go 2", "hios", /^(TECNO KM4)/i],
+  ["TECNO SPARK 30C", "hios", /^(TECNO KL5)/i],
+  ["TECNO SPARK 40", "hios", /^(TECNO KM5)/i],
+  ["Infinix SMART 10", "xos", /^(Infinix X6725)/i],
+  ["Infinix HOT 50i", "xos", /^(Infinix X6531)/i],
+  ["Infinix HOT 60i", "xos", /^(Infinix X6728)/i],
+  ["OPPO A3x", "coloros", /^(CPH2641)$/i],
+  ["OPPO A60", "coloros", /^(CPH2631|CPH3669)$/i],
+  ["OPPO Reno13 5G", "coloros", /^(CPH2689)$/i],
+  ["vivo Y19s", "funtouch", /^(V2419|V2423)$/i],
+  ["vivo Y29", "funtouch", /^(V2434|V2435)$/i],
+  ["vivo Y04", "funtouch", /^(V2430|V2438|V2531|V2547)$/i],
+  ["realme C61", "realmeui", /^(RMX3930)$/i],
+  ["realme C75", "realmeui", /^(RMX3941)$/i],
+  ["realme Note 60", "realmeui", /^(RMX3933)$/i],
+  ["Motorola moto g05", "stock", /^(moto g05)$/i],
+  ["Motorola moto g15", "stock", /^(moto g15)$/i],
+  ["Pixel 9a", "stock", /^(Pixel 9a)$/i],
+];
+
+const EXACT = [ // handsets whose own screens were drawn: [pack, Build.DEVICE test, Build.MODEL test]
+  ['flip4', /^b4q/i, /^SM-F721/i],                          // Galaxy Z Flip4
+  ['redmi', /^(rosemary|secret|maltose)$/i, /^M2101K7B/i],  // Redmi Note 10S
 ];
 const FAMILY_RULES = [
-  // [family, minVersion, maxVersion, pack]  (versions are the UI layer's major version)
+  // [family, minVersion, maxVersion, pack]  (the UI layer's major version)
   ['oneui', 5, 8, 'flip4'],
-  ['miui', 13, 14, 'redmi'], ['hyperos', 1, 2, 'redmi'],
+  ['miui', 13, 14, 'redmi'], ['hyperos', 1, 3, 'redmi'],
+  ['coloros', 13, 16, 'coloros'], ['realmeui', 4, 7, 'coloros'], ['oxygenos', 13, 16, 'coloros'],
+  ['funtouch', 13, 16, 'funtouch'],
+  ['magicos', 7, 10, 'magicos'],
+  ['xos', 13, 16, 'xos'], ['hios', 13, 16, 'xos'],
 ];
+const stockKey = (sdk) => (sdk >= 36 ? 'aosp16' : sdk >= 35 ? 'aosp15' : 'aosp');
 const SDK_TO_ONEUI = { 33: 5, 34: 6, 35: 7, 36: 8 };
 function num(v) { const m = /(\d+)(?:\.(\d+))?/.exec(v || ''); return m ? parseFloat(m[1] + '.' + (m[2] || 0)) : 0; }
 function detectFamily(d) {
   const mk = ((d.maker || '') + ' ' + (d.brand || '')).toLowerCase(); const sdk = d.sdk || 0;
   if (/samsung/.test(mk)) { const raw = parseInt(d.oneui || '0', 10); return { family: 'oneui', version: raw >= 10000 ? Math.floor(raw / 10000) : (SDK_TO_ONEUI[sdk] || 0) }; }
   if (/xiaomi|redmi|poco/.test(mk)) return d.hyperos ? { family: 'hyperos', version: Math.floor(num(d.hyperos)) } : { family: 'miui', version: Math.floor(num(d.miui)) };
-  if (/realme/.test(mk)) return { family: 'realmeui', version: Math.floor(num(d.realmeui || d.coloros)) };
+  if (/realme/.test(mk)) return { family: 'realmeui', version: Math.floor(num(d.realmeui)) };
   if (/oneplus/.test(mk)) return { family: 'oxygenos', version: Math.floor(num(d.coloros)) };
   if (/oppo/.test(mk)) return { family: 'coloros', version: Math.floor(num(d.coloros)) };
   if (/vivo|iqoo/.test(mk)) return { family: 'funtouch', version: Math.floor(num(d.funtouch)) };
@@ -649,25 +758,17 @@ function detectFamily(d) {
   return { family: 'stock', version: 0 }; // Google, Motorola, Nokia/HMD, Sony and anything unknown
 }
 function resolveGuide(d) {
-  if (d.pack && PACKS[d.pack]) return { pack: d.pack, level: 'forced', family: PACKS[d.pack].skin, version: 0 };
   const f = detectFamily(d);
-  for (const [pack, dev, model] of MODEL_RULES) if ((d.device && dev.test(d.device)) || (d.model && model.test(d.model))) return { pack, level: 'model', ...f };
+  const known = d.model ? (TOP50.find((r) => r[2].test(d.model)) || [null])[0] : null;
+  const out = (pack, level) => ({ pack, level, family: f.family, version: f.version, handset: known });
+  if (d.pack && PACKS[d.pack]) return out(d.pack, 'forced');
+  for (const [pack, dev, model] of EXACT) if ((d.device && dev.test(d.device)) || (d.model && model.test(d.model))) return out(pack, 'model');
+  if (f.family === 'stock') return out(stockKey(d.sdk || 34), 'stock');
   const fam = FAMILY_RULES.filter((r) => r[0] === f.family);
   const hit = fam.find((r) => f.version >= r[1] && f.version <= r[2]);
-  if (hit) return { pack: hit[3], level: 'family', ...f };
-  if (fam.length) { // same family, version outside what we drew: take the nearest one
-    const near = fam.slice().sort((x, y) => Math.min(Math.abs(f.version - x[1]), Math.abs(f.version - x[2])) - Math.min(Math.abs(f.version - y[1]), Math.abs(f.version - y[2])))[0];
-    return { pack: near[3], level: 'family-nearest', ...f };
-  }
-  return { pack: 'aosp', level: 'stock', ...f };
-}
-/* Stock Android renamed some screens in 15 and 16. Apply the renames to the fallback pack only. */
-function aospFor(sdk) {
-  let s = JSON.stringify(PACKS.aosp);
-  if (sdk >= 35) s = s.split('Device & app notifications').join('Notification read, reply & control');
-  if (sdk >= 36) s = s.split('Permit usage access').join('Permit access to app usage data')
-    .split('"t":"Usage access"').join('"t":"App usage data"');
-  return JSON.parse(s);
+  if (hit) return out(hit[3], 'family');
+  if (fam.length) return out(fam[0][3], 'family-nearest'); // same UI layer, a version we have not drawn: closest we have
+  return out(stockKey(d.sdk || 34), 'stock-fallback');      // a UI layer with no pack yet (for example Huawei EMUI)
 }
 function host(name, arg) {
   try { if (window.OsraGuide && typeof window.OsraGuide[name] === 'function') { arg == null ? window.OsraGuide[name]() : window.OsraGuide[name](arg); return; } } catch (e) {}
@@ -684,7 +785,7 @@ function host(name, arg) {
   try { if (window.OsraGuide && window.OsraGuide.onResolved) window.OsraGuide.onResolved(JSON.stringify({ ...res, step: stepId || null })); } catch (e) {}
   if (!stepId) return host('onUnavailable', 'unknown-grant');
   if (sdk && sdk < 33) return host('onUnavailable', 'android-below-13');
-  const pack = key === 'aosp' ? aospFor(sdk || 34) : PACKS[key];
+  const pack = PACKS[key];
   const step = pack.steps.find((s) => s.id === stepId);
   if (!step) return host('onUnavailable', 'no-guide-for-step');
   const $ = (s) => document.querySelector(s);

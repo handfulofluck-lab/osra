@@ -57,6 +57,8 @@ class PermissionGuideActivity : ComponentActivity() {
             .appendQueryParameter("coloros", prop("ro.build.version.oplusrom"))
             .appendQueryParameter("magic", prop("ro.build.version.magic"))
             .appendQueryParameter("tranos", prop("ro.tranos.version"))
+            .appendQueryParameter("realmeui", prop("ro.build.version.realmeui"))
+            .appendQueryParameter("funtouch", prop("ro.vivo.os.version"))
             .build().toString()
         setContentView(view)
         view.loadUrl(url)
