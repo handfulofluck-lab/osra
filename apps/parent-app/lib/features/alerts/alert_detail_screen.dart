@@ -168,6 +168,12 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
       return l10n.alertBodyProtectionRemovedForUninstall;
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_disabled':
+      return l10n.alertBodyLocationDisabled;
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_restored':
+      return l10n.alertBodyLocationRestored;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');
@@ -549,8 +555,8 @@ class _SocialAlertDetailBodyState
       if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
     ];
 
-    final primary = alert.metadata['primarySocialEventId'];
-    final concernId = primary is String && primary.isNotEmpty ? primary : null;
+    // #1430: open on the newest grouped concern when available, falling back to primarySocialEventId.
+    final concernId = alert.newestSocialEventId;
     final eventsProvider = concernId == null
         ? socialEventsProvider(alert.childId)
         : socialConcernProvider((childId: alert.childId, eventId: concernId));

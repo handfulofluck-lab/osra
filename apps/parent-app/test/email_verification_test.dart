@@ -117,7 +117,7 @@ void main() {
   group('VerifyEmailScreen', () {
     Future<FakeApiClient> pump(
       WidgetTester tester, {
-      required List<Map<String, dynamic>> familyMeSequence,
+      required List<Object> familyMeSequence,
       Object? resend,
       Locale locale = const Locale('en'),
       bool dark = false,
@@ -165,6 +165,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.requests.where((r) => r.path == '/v1/family/me').length, before + 1);
       expect(find.text(en.verifyEmailNotYet), findsOneWidget);
+    });
+
+    testWidgets('temporary server failure on confirmation keeps the session and permits retry', (tester) async {
+      final api = await pump(tester, familyMeSequence: [
+        familyMe(verified: false, required: true),
+        const FakeHttpError(503),
+        familyMe(verified: true, required: true),
+      ]);
+      final container = ProviderScope.containerOf(tester.element(find.byType(VerifyEmailScreen)));
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      await tester.pumpAndSettle();
+      expect(api.requests.where((r) => r.path == '/v1/family/me'), hasLength(2));
+      // Replacing the confirmation recheck with cold-start restoration signs the parent out here.
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+      expect(container.read(authProvider).parent?.needsEmailVerification, isTrue);
+      expect(find.text(en.verifyEmailCheckFailed), findsOneWidget);
+      expect(find.text(en.verifyEmailNotYet), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      await tester.pumpAndSettle();
+      expect(container.read(authProvider).parent?.needsEmailVerification, isFalse);
+    });
+
+    testWidgets('a revoked session on confirmation returns the parent to signed out', (tester) async {
+      await pump(tester, familyMeSequence: [
+        familyMe(verified: false, required: true),
+        const FakeHttpError(401, {'error': 'session_revoked'}),
+      ]);
+      final container = ProviderScope.containerOf(tester.element(find.byType(VerifyEmailScreen)));
+      await tester.tap(find.byKey(const ValueKey('verifyEmailCheck')));
+      await tester.pumpAndSettle();
+      // Treating a revoked session as retryable would leave the parent signed in here.
+      expect(container.read(authProvider).isAuthenticated, isFalse);
+      expect(await const FlutterSecureStorage().read(key: 'jwt'), isNull);
     });
 
     testWidgets('once the server says verified, no "not yet" line and the parent no longer needs it',

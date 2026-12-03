@@ -133,6 +133,8 @@ extension AppLocalizationsLabels on AppLocalizations {
               alertTitleProtectionRemovedForUninstall,
             'setup_complete' => alertTitleSetupComplete,
             'setup_incomplete' => alertTitleSetupIncomplete,
+            'location_disabled' => alertTitleLocationDisabled,
+            'location_restored' => alertTitleLocationRestored,
             _ => alertTitleTamper,
           },
         'vpn_detected' => alertTitleVpnDetected,

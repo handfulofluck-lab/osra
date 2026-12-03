@@ -122,8 +122,11 @@ data class ScannedPairingReviewCopy(
 )
 
 /**
- * C-05 (#1208 B1): Words passed into [OnboardingPairingStepScreen] from Android resources.
- * Server URL and device name are preset and hidden in the C-05 flow.
+ * C-05 (#1208 B1, #1452): Words passed into [OnboardingPairingStepScreen] from Android resources.
+ * When a server URL is preset or scanned, [serverLabel] and [serverGuidance] stay null so the field
+ * remains hidden. On a debug build with no server preset/scanned, [serverLabel] + [serverHint]
+ * render an editable Server URL field; on a non-debug build with no server preset/scanned,
+ * [serverGuidance] directs the user to scan the parent's QR code.
  */
 data class PairingStepCopy(
     val brandLabel: String,
@@ -135,6 +138,9 @@ data class PairingStepCopy(
     val scanQrButton: String,
     val wipeNotice: String? = null,
     val scannedReview: ScannedPairingReviewCopy? = null,
+    val serverLabel: String? = null,
+    val serverHint: String? = null,
+    val serverGuidance: String? = null,
 )
 
 /**
@@ -1198,10 +1204,12 @@ private fun OsraTransparencyCard(
 }
 
 /**
- * C-05 (#1208 B1): Step 2 of 3 pairing hand-off screen on [OsraTheme] tokens, matching the
+ * C-05 (#1208 B1, #1452): Step 2 of 3 pairing hand-off screen on [OsraTheme] tokens, matching the
  * welcome, permission, and agreement step chrome in light and dark mode, RTL, and 320/200%.
- * Server URL and device name are preset and hidden; the existing QR scanner stays reachable via
- * [onScanQr].
+ * When a server is preset or scanned, the server field stays hidden; on debug builds without a
+ * preset/scanned server ([PairingStepCopy.serverLabel] + [onServerChange]), an editable Server URL
+ * field is shown; on non-debug builds without a preset/scanned server ([PairingStepCopy.serverGuidance]),
+ * the screen guides the user to scan the parent's QR code instead of asking for a missing field.
  */
 @Composable
 fun OnboardingPairingStepScreen(
@@ -1214,6 +1222,8 @@ fun OnboardingPairingStepScreen(
     isConnecting: Boolean = false,
     waitingMessage: String? = null,
     errorMessage: String? = null,
+    serverUrl: String = "",
+    onServerChange: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -1330,7 +1340,74 @@ fun OnboardingPairingStepScreen(
                             ),
                             color = palette.muted,
                         )
+                    } else if (copy.serverGuidance != null) {
+                        Text(
+                            text = copy.serverGuidance,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            color = palette.ink,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     } else {
+                        val serverLabel = copy.serverLabel
+                        if (serverLabel != null && onServerChange != null) {
+                            Text(
+                                text = serverLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    textDirection = TextDirection.Content,
+                                ),
+                                color = palette.ink,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            BasicTextField(
+                                value = serverUrl,
+                                onValueChange = onServerChange,
+                                singleLine = true,
+                                enabled = !isConnecting,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = palette.ink,
+                                    textDirection = TextDirection.Ltr,
+                                ),
+                                cursorBrush = SolidColor(palette.primary),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight)
+                                    .clip(RoundedCornerShape(radii.control))
+                                    .background(palette.page)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (errorMessage != null && serverUrl.isBlank()) palette.danger else palette.border,
+                                        shape = RoundedCornerShape(radii.control),
+                                    )
+                                    .padding(
+                                        horizontal = OsraTokens.spaces.md,
+                                        vertical = OsraTokens.spaces.sm,
+                                    ),
+                                decorationBox = { innerTextField ->
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        if (serverUrl.isEmpty() && copy.serverHint != null) {
+                                            Text(
+                                                text = copy.serverHint,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    textDirection = TextDirection.Content,
+                                                ),
+                                                color = palette.muted,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                            )
+                        }
                         Text(
                             text = copy.codeLabel,
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -1436,56 +1513,18 @@ fun OnboardingPairingStepScreen(
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
         ) {
             val review = copy.scannedReview
-            Button(
-                onClick = onConnect,
-                enabled = !isConnecting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-                shape = RoundedCornerShape(radii.control),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.primary,
-                    contentColor = palette.onPrimary,
-                ),
-            ) {
-                Text(
-                    text = review?.confirmButton ?: copy.connectButton,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        textDirection = TextDirection.Content,
-                    ),
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            if (review != null && onCancelScan != null) {
-                OutlinedButton(
-                    onClick = onCancelScan,
-                    enabled = !isConnecting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-                    shape = RoundedCornerShape(radii.control),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
-                ) {
-                    Text(
-                        text = review.cancelButton,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
-                        ),
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                OutlinedButton(
+            if (review == null && copy.serverGuidance != null) {
+                Button(
                     onClick = onScanQr,
                     enabled = !isConnecting,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
                     shape = RoundedCornerShape(radii.control),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
                 ) {
                     Text(
                         text = copy.scanQrButton,
@@ -1495,6 +1534,68 @@ fun OnboardingPairingStepScreen(
                         maxLines = 2,
                         textAlign = TextAlign.Center,
                     )
+                }
+            } else {
+                Button(
+                    onClick = onConnect,
+                    enabled = !isConnecting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                    shape = RoundedCornerShape(radii.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
+                ) {
+                    Text(
+                        text = review?.confirmButton ?: copy.connectButton,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                if (review != null && onCancelScan != null) {
+                    OutlinedButton(
+                        onClick = onCancelScan,
+                        enabled = !isConnecting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                    ) {
+                        Text(
+                            text = review.cancelButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onScanQr,
+                        enabled = !isConnecting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                    ) {
+                        Text(
+                            text = copy.scanQrButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

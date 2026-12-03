@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
@@ -5,7 +6,13 @@ import { publishFamilyEvent } from "../realtime/gateway.js";
 import { raiseAlertOnce } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 import { hostOf } from "./siteNames.js";
-import { nextPushDelivery, socialAlertWindowMs, socialAlertWindowSeconds, takeSocialPushBudget } from "./socialAlertWindow.js";
+import {
+  nextPushDelivery,
+  SOCIAL_PENDING_RELEASE_SCRIPT,
+  socialAlertWindowMs,
+  socialAlertWindowSeconds,
+  takeSocialPushBudget,
+} from "./socialAlertWindow.js";
 
 /**
  * #1222 (Karim, 26 Nov 22:56 UAE): blocked-site and blocked-app attempts follow the #1139 rule already
@@ -73,6 +80,20 @@ function accessRequestId(metadata: Record<string, unknown>): string | null {
 
 function blockedRequestPrefix(childId: string, kind: BlockedKind, subject: string, requestId: string): string {
   return `request:${childId}:${kind}:${subject}:${requestId}:`;
+}
+
+/**
+ * #1432 (Ahmed, review 7378405280): a more-time request is sent as `requestType: "time"` with no requestId
+ * (BlockExplainPolicy / BlockActivity on the child). It is a question too, so it gets its own row and push
+ * like an access request, keyed by child + subject since there is no id. Rows stay one per child and app
+ * while unanswered and less than a window apart; a fresh row starts once the parent answers.
+ */
+function isTimeRequest(metadata: Record<string, unknown>): boolean {
+  return metadata.requestType === "time";
+}
+
+function blockedTimeRequestPrefix(childId: string, kind: BlockedKind, subject: string): string {
+  return `request:${childId}:${kind}:${subject}:time:`;
 }
 
 /**
@@ -215,6 +236,42 @@ async function releaseClaim(redis: ReturnType<typeof getRedis>, claim: Claim): P
   if (claim && claim !== "lost") await redis.del(claim.key).catch(() => undefined);
 }
 
+/**
+ * #1432: a request pushes outside the social push budget. An access request takes one slot per requestId (24h);
+ * a more-time request has no id, so it takes a short cooldown per child + app (Ahmed's note 2: a child tapping
+ * "Ask" repeatedly cannot flood the parent). Redis down pushes rather than drops. A slot taken by a call that
+ * then did not push is released, so the retry still pushes.
+ */
+const ACCESS_REQUEST_PUSH_PREFIX = "push:access-request:";
+const TIME_REQUEST_PUSH_PREFIX = "push:time-request:";
+export const TIME_REQUEST_PUSH_COOLDOWN_SECONDS = 60;
+
+export function accessRequestPushKey(childId: string, requestId: string): string {
+  return `${ACCESS_REQUEST_PUSH_PREFIX}${childId}:${requestId}`;
+}
+
+export function timeRequestPushKey(childId: string, kind: BlockedKind, subject: string): string {
+  return `${TIME_REQUEST_PUSH_PREFIX}${childId}:${kind}:${subject}`;
+}
+
+/**
+ * Takes the request push slot. Returns the owner token when this call holds the slot, `"fail-open"` when Redis is
+ * unreachable (push anyway, hold nothing, release nothing), or `null` when another call holds it (#1488 review:
+ * a delayed write's cleanup must never delete a replacement reservation taken after this one expired).
+ */
+async function takeRequestPushSlot(
+  redis: ReturnType<typeof getRedis>,
+  key: string,
+  ttlSeconds: number,
+): Promise<string | "fail-open" | null> {
+  const token = randomUUID();
+  try {
+    return (await redis.set(key, token, "EX", ttlSeconds, "NX")) === "OK" ? token : null;
+  } catch {
+    return "fail-open";
+  }
+}
+
 async function rememberSeen(redis: ReturnType<typeof getRedis>, input: RecordBlockedAttemptInput): Promise<void> {
   if (!input.deviceId || !input.producerKey || !input.producerAttemptCount) return;
   await redis
@@ -222,14 +279,14 @@ async function rememberSeen(redis: ReturnType<typeof getRedis>, input: RecordBlo
     .catch(() => undefined);
 }
 
-function openRow(childId: string, category: string, prefix: string, requestId: string | null) {
+function openRow(childId: string, category: string, prefix: string, request: boolean) {
   return prisma.alert.findFirst({
     where: {
       childId,
       category,
       dedupeKey: { startsWith: prefix },
       heldDuringSetup: false,
-      ...(requestId ? { acknowledged: false } : {}),
+      ...(request ? { acknowledged: false } : {}),
     },
     orderBy: { createdAt: "desc" },
   });
@@ -246,13 +303,16 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
   const subject = blockedSubject(kind, input.metadata, input.siteNames);
   const day = familyLocalDay(now, input.timeZone);
   const requestId = accessRequestId(input.metadata);
+  const timeRequest = requestId === null && isTimeRequest(input.metadata);
   const prefix = requestId
     ? blockedRequestPrefix(input.childId, kind, subject, requestId)
-    : blockedGroupPrefix(kind, subject, day);
+    : timeRequest
+      ? blockedTimeRequestPrefix(input.childId, kind, subject)
+      : blockedGroupPrefix(kind, subject, day);
   const redis = getRedis();
 
   const retryResult = async (): Promise<RecordBlockedAttemptResult | null> => {
-    const existing = await openRow(input.childId, input.category, prefix, requestId);
+    const existing = await openRow(input.childId, input.category, prefix, requestId !== null || timeRequest);
     return existing ? { alert: existing, created: false, pushed: false, retry: true } : null;
   };
   const claim = await claimAttempt(redis, input);
@@ -263,7 +323,7 @@ export async function recordBlockedAttempt(input: RecordBlockedAttemptInput): Pr
     throw Object.assign(new Error("blocked attempt already in flight"), { statusCode: 409 });
   }
   try {
-    return await recordClaimed(input, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, redis });
+    return await recordClaimed(input, { env, now, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis });
   } catch (err) {
     await releaseClaim(redis, claim);
     throw err;
@@ -281,16 +341,49 @@ interface AttemptContext {
   day: string;
   prefix: string;
   requestId: string | null;
+  timeRequest: boolean;
   redis: ReturnType<typeof getRedis>;
 }
 
 async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptContext): Promise<RecordBlockedAttemptResult> {
-  const { env, nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, redis } = ctx;
+  const { env, kind, subject, requestId, timeRequest, redis } = ctx;
+  // #1432: a child's request (access or more time) is a question, not an attempt. It pushes outside the
+  // #1222 blocked-attempt budget, so the attempts that usually precede it cannot spend the notification it
+  // needs, and it never spends that budget itself. Plain attempts keep the budget.
+  const slotKey = requestId
+    ? accessRequestPushKey(input.childId, requestId)
+    : timeRequest
+      ? timeRequestPushKey(input.childId, kind, subject)
+      : null;
+  const slot = slotKey
+    ? await takeRequestPushSlot(redis, slotKey, requestId ? 24 * 60 * 60 : TIME_REQUEST_PUSH_COOLDOWN_SECONDS)
+    : null;
+  const pushNow = slotKey ? slot !== null : await takeSocialPushBudget(redis, input.childId, blockedBudgetName(kind), env);
+  // A slot taken by a call that then did not push (the write threw, or every compare-and-set lost) is given
+  // back, so the phone's retry of the same request still reaches the parent. Only the owner token is released
+  // (atomic compare-and-delete), so a write that outlasts its reservation cannot delete a later call's slot.
+  const releaseSlot = async () => {
+    if (!slotKey || slot === null || slot === "fail-open") return;
+    await redis.eval(SOCIAL_PENDING_RELEASE_SCRIPT, 1, slotKey, slot).catch(() => undefined);
+  };
+  let result: RecordBlockedAttemptResult;
+  try {
+    result = await writeAttempt(input, ctx, pushNow);
+  } catch (err) {
+    await releaseSlot();
+    throw err;
+  }
+  if (!result.pushed) await releaseSlot();
+  return result;
+}
+
+async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContext, pushNow: boolean): Promise<RecordBlockedAttemptResult> {
+  const { nowMs, nowIso, windowMs, kind, subject, day, prefix, requestId, timeRequest, redis } = ctx;
   const entry = attemptEntry(kind, subject, input.metadata, nowIso);
-  const pushNow = await takeSocialPushBudget(redis, input.childId, blockedBudgetName(kind), env);
+  const isRequest = requestId !== null || timeRequest;
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const open = await openRow(input.childId, input.category, prefix, requestId);
+    const open = await openRow(input.childId, input.category, prefix, isRequest);
     const group = open ? parseBlockedGroup(open.metadata) : null;
     const latestMs = group ? Date.parse(group.latestAt) : Number.NaN;
     if (open && group && Number.isFinite(latestMs) && nowMs - latestMs < windowMs) {
@@ -299,7 +392,9 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
         : {}) as Record<string, unknown>;
       const prevCount = open.attemptCount ?? 1;
       const nextCount = prevCount + 1;
-      const summaryDueAt = pushNow
+      // #1432: a request row is never rolled into the 10-minute summary — the parent either got the
+      // question when it was asked, or the child is still waiting; a second update only folds into the row.
+      const summaryDueAt = pushNow || isRequest
         ? undefined
         : group.summaryPending && group.summaryDueAt
           ? group.summaryDueAt
@@ -313,7 +408,7 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
         attempts: withAttempt(group.attempts, entry),
         pushedCount: pushNow ? nextCount : group.pushedCount,
         ...(pushNow ? { lastPushAt: nowIso } : {}),
-        summaryPending: !pushNow,
+        summaryPending: pushNow ? false : isRequest ? group.summaryPending : true,
         ...(summaryDueAt ? { summaryDueAt } : {}),
       };
       if (pushNow) delete nextGroup.summaryDueAt;
@@ -395,7 +490,7 @@ async function recordClaimed(input: RecordBlockedAttemptInput, ctx: AttemptConte
   }
 
   // Every compare-and-set lost to a concurrent attempt: report the newest row rather than fail the device.
-  const latest = await openRow(input.childId, input.category, prefix, requestId);
+  const latest = await openRow(input.childId, input.category, prefix, isRequest);
   if (!latest) throw new Error("blocked attempt could not be recorded");
   return { alert: latest, created: false, pushed: false, retry: false };
 }

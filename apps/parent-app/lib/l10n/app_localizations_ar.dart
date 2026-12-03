@@ -4940,6 +4940,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.';
 
   @override
+  String get verifyEmailCheckFailed =>
+      'تعذّر التحقّق من تأكيد بريدك الإلكتروني. حاول مرة أخرى.';
+
+  @override
   String get verifyEmailResend => 'إرسال رابط جديد';
 
   @override
@@ -5172,4 +5176,30 @@ class AppLocalizationsAr extends AppLocalizations {
   String alertBodyChildDeleted(String who, String child) {
     return 'تمت إزالة $child من عائلتك في خدمة أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
   }
+
+  @override
+  String get alertTitleLocationDisabled => 'تم إيقاف الموقع';
+
+  @override
+  String get alertBodyLocationDisabled =>
+      'تم إيقاف خدمات الموقع على هذا الهاتف. ستبقى التطبيقات الأخرى محجوبة حتى يُعاد تشغيل الموقع.';
+
+  @override
+  String get alertTitleLocationRestored => 'أُعيد تشغيل الموقع';
+
+  @override
+  String get alertBodyLocationRestored =>
+      'أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.';
+
+  @override
+  String commandRefusedLocationServicesDisabled(String command, String device) {
+    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.';
+  }
+
+  @override
+  String get homeAddPhoneTitle => 'أضف رقم هاتفك';
+
+  @override
+  String get homeAddPhoneBody =>
+      'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 }

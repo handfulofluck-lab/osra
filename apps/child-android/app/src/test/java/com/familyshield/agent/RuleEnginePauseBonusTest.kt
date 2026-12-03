@@ -116,24 +116,24 @@ class RuleEnginePauseBonusTest {
     }
 
     @Test
-    fun `daily budget excludes launcher, SystemUI and Settings but still counts child apps (#1283)`() {
-        // Mutant: reverting RuleEngine to `minutesUsedToday.values.sum()` turns the first
-        // assertion from ALLOW into TIME_LIMIT_REACHED because 600+240+114+30 >= 180.
+    fun `daily budget counts all screen-on time including OSRA Home, launcher, SystemUI and Settings (#1442)`() {
+        // Mutant (#1442, supersedes #1283): excluding OSRA Home, launcher, SystemUI or Settings
+        // turns the screen-on limit check from TIME_LIMIT_REACHED back into ALLOW.
         val rs = base().copy(
             screenTime = base().screenTime.copy(dailyLimitMinutes = 180, weekendLimitMinutes = 180),
         )
         val noonSat = at(DayOfWeek.SATURDAY, 12)
-        val mostlyChrome = mapOf(
-            "com.sec.android.app.launcher" to 600,
-            "com.android.systemui" to 240,
-            "com.android.settings" to 114,
-            "com.miui.home" to 45,
+        val underLimit = mapOf(
+            com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET to 20,
+            "com.sec.android.app.launcher" to 40,
+            "com.android.settings" to 10,
             "com.game" to 30,
         )
-        assertEquals(Decision.ALLOW, engine.evaluate(rs, "com.game", noonSat, mostlyChrome))
+        assertEquals(Decision.ALLOW, engine.evaluate(rs, "com.game", noonSat, underLimit))
 
-        // Real apps (including browsers) still count and enforce the 180-minute limit.
-        val overLimitRealApps = mostlyChrome + mapOf("com.android.chrome" to 150)
-        assertEquals(Decision.TIME_LIMIT_REACHED, engine.evaluate(rs, "com.game", noonSat, overLimitRealApps))
+        val atLimitWithScreenOn = underLimit + mapOf(
+            com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET to 100,
+        )
+        assertEquals(Decision.TIME_LIMIT_REACHED, engine.evaluate(rs, "com.game", noonSat, atLimitWithScreenOn))
     }
 }
