@@ -285,18 +285,8 @@ class SocialCapture @Inject constructor(
             )
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
-            val ordinals = mutableMapOf<String, Int>()
             for (message in messages) {
-                val redacted = TextRedaction.redact(message)
-                val signature = ConversationCapturePolicy.occurrenceSignature(message)
-                val ordinal = ordinals[signature] ?: 0
-                ordinals[signature] = ordinal + 1
-                queue.enqueue(
-                    appKey,
-                    contact,
-                    redacted,
-                    occurrenceId = "$appKey:screen:$signature:$ordinal",
-                )
+                queue.enqueue(appKey, contact, TextRedaction.redact(message))
             }
         }
     }

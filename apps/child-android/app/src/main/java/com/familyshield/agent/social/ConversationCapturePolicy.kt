@@ -63,9 +63,7 @@ internal object ConversationCapturePolicy {
             matches(it.viewIdResourceName, "message_text", packageId) &&
                 matches(it.parentViewIdResourceName, "conversation_text_row", packageId) &&
                 !it.isEditable && !it.isFocused && !it.text.isNullOrBlank()
-        }.flatMap { node ->
-            ScanQueuePolicy.textLines(node.text).map { text -> node to text }
-        }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
+        }.map { it to it.text!!.trim() }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
         return Conversation(
             contact = contact,

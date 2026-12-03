@@ -59,7 +59,7 @@ object SocialHeuristics {
         }
         if (newest != null) result.add(newest)
         if (result.isEmpty() && !longest.isNullOrBlank() && !isUiNoise(longest)) result.add(longest)
-        return contact to result.flatMap(ScanQueuePolicy::textLines)
+        return contact to result
     }
 
     /** True when [node] looks like UI chrome or a timestamp rather than message content. */
