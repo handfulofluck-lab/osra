@@ -112,7 +112,7 @@ object NotificationCapturePolicy {
     /**
      * Issue #1027 security review (`osra-security#73`): **scope is decided before any state is kept.**
      *
-     * [BurstTracker] remembers message text, so it must never see a notification the parent has not
+     * [BurstTracker] remembers message-derived occurrence IDs, so it must never see a notification the parent has not
      * designated: the eligibility check runs on the app key and sender — both derived from the snapshot
      * without touching the tracker — and only an eligible notification reaches [BurstTracker.newCaptures].
      * A removal releases the key instead of returning early, so a chat the parent de-scopes does not leave
@@ -152,8 +152,8 @@ object NotificationCapturePolicy {
      * rather than in a singleton so a process death simply re-reads the current notification (at worst one line
      * is scanned twice; the queue's content-hash dedupe still drops the repeat).
      *
-     * **Bounded on purpose** (`osra-security#73`): an entry holds message text, so its lifetime is capped by
-     * [ttlMs], its total size by [maxKeys] keys and [maxLinesPerKey] lines, and both are enforced on every
+     * **Bounded on purpose** (`osra-security#73`): an entry holds message-derived state, so its lifetime is capped by
+     * [ttlMs], its total size by [maxKeys] keys and [maxLinesPerKey] signed occurrences, and both are enforced on every
      * call rather than only on removal — a notification the user swipes away may never produce a removal at all.
      */
     class BurstTracker(
@@ -163,7 +163,18 @@ object NotificationCapturePolicy {
         private val clock: () -> Long = System::currentTimeMillis,
     ) {
 
-        private data class Seen(val lastAtMs: Long, val touchedAtMs: Long, val occurrences: ArrayDeque<String>)
+        private data class Seen(
+            val lastAtMs: Long,
+            val touchedAtMs: Long,
+            val occurrences: ArrayDeque<Occurrence>,
+            val nextSequence: Long = 0L,
+        )
+
+        private data class Occurrence(
+            val occurrenceId: String,
+            val atMs: Long? = null,
+            val textSignature: String? = null,
+        )
 
         /** Insertion order is touch order: the least recently touched key is the first one. */
         private val seen = LinkedHashMap<String, Seen>()
@@ -187,18 +198,15 @@ object NotificationCapturePolicy {
             if (lines.isEmpty()) return emptyList()
 
             val state = seen[snapshot.key]
+            if (lines.any { it.atMs != null }) {
+                return newTimestampedCaptures(snapshot, state, lines, appKey)
+            }
+
+            // No timestamps on this platform path: compare occurrence ids, so repeated text at a new
+            // position is not mistaken for a redraw. Bounded, so a chatty thread cannot grow the map.
             val indexedLines = lines.withIndex()
-            val fresh = when {
-                lines.any { it.atMs != null } -> {
-                    val lastAt = state?.lastAtMs ?: 0L
-                    indexedLines.filter { line ->
-                        val atMs = line.value.atMs
-                        atMs != null && (atMs > lastAt || state?.occurrences?.contains(occurrenceId(snapshot, line.index)) != true)
-                    }
-                }
-                // No timestamps on this platform path: compare occurrence ids, so repeated text at a new
-                // position is not mistaken for a redraw. Bounded, so a chatty thread cannot grow the map.
-                else -> indexedLines.filter { line -> state?.occurrences?.contains(occurrenceId(snapshot, line.index)) != true }
+            val fresh = indexedLines.filter { line ->
+                state?.occurrences?.any { it.occurrenceId == occurrenceId(snapshot, line.index) } != true
             }
             if (fresh.isEmpty()) return emptyList()
 
@@ -206,9 +214,17 @@ object NotificationCapturePolicy {
             val occurrences = state?.occurrences ?: ArrayDeque()
             fresh.forEach { line ->
                 if (occurrences.size >= maxLinesPerKey) occurrences.removeFirst()
-                occurrences.addLast(occurrenceId(snapshot, line.index))
+                occurrences.addLast(Occurrence(occurrenceId = occurrenceId(snapshot, line.index)))
             }
-            remember(snapshot.key, Seen(lastAtMs = lastAt, touchedAtMs = clock(), occurrences = occurrences))
+            remember(
+                snapshot.key,
+                Seen(
+                    lastAtMs = lastAt,
+                    touchedAtMs = clock(),
+                    occurrences = occurrences,
+                    nextSequence = state?.nextSequence ?: 0L,
+                ),
+            )
 
             return fresh.map { indexed ->
                 Capture(
@@ -224,12 +240,101 @@ object NotificationCapturePolicy {
 
         private data class Line(val text: String, val atMs: Long?)
 
+        private data class TimestampedLine(val text: String, val atMs: Long, val textSignature: String)
+
+        private fun newTimestampedCaptures(
+            snapshot: Snapshot,
+            state: Seen?,
+            lines: List<Line>,
+            appKey: String,
+        ): List<Capture> {
+            val current = lines.mapNotNull { line ->
+                val atMs = line.atMs ?: return@mapNotNull null
+                TimestampedLine(
+                    text = line.text,
+                    atMs = atMs,
+                    textSignature = ConversationCapturePolicy.occurrenceSignature(line.text),
+                )
+            }
+            val previous = state?.occurrences?.filter { it.atMs != null }.orEmpty()
+            val overlap = longestSuffixPrefixOverlap(previous, current)
+            val lastAt = state?.lastAtMs ?: 0L
+            var nextSequence = state?.nextSequence ?: 0L
+            val resolved = current.mapIndexed { index, line ->
+                if (index < overlap) {
+                    previous[previous.size - overlap + index]
+                } else {
+                    val occurrence = Occurrence(
+                        occurrenceId = timestampedOccurrenceId(snapshot, line, nextSequence),
+                        atMs = line.atMs,
+                        textSignature = line.textSignature,
+                    )
+                    nextSequence += 1
+                    occurrence
+                }
+            }
+            val unmatchedSuffix = resolved.zip(current).drop(overlap)
+            // The matched prefix is already seen. Newer and same-timestamp suffix occurrences are fresh;
+            // older suffix occurrences are scroll-back. Without timestamped history, admit as before.
+            val fresh = if (previous.isEmpty()) {
+                unmatchedSuffix
+            } else {
+                unmatchedSuffix.filter { it.second.atMs >= lastAt }
+            }
+            if (fresh.isEmpty()) return emptyList()
+
+            val occurrences = ArrayDeque<Occurrence>()
+            resolved.forEach { occurrence ->
+                if (occurrences.size >= maxLinesPerKey) occurrences.removeFirst()
+                occurrences.addLast(occurrence)
+            }
+            val newestAt = current.maxOf { it.atMs }
+            remember(
+                snapshot.key,
+                Seen(
+                    lastAtMs = maxOf(lastAt, newestAt),
+                    touchedAtMs = clock(),
+                    occurrences = occurrences,
+                    nextSequence = nextSequence,
+                ),
+            )
+
+            return fresh.map { (occurrence, line) ->
+                Capture(
+                    appKey = appKey,
+                    contact = ScanQueuePolicy.contactOf(snapshot.title),
+                    text = line.text,
+                    key = snapshot.key,
+                    postedAtMs = line.atMs,
+                    occurrenceId = occurrence.occurrenceId,
+                )
+            }
+        }
+
+        private fun longestSuffixPrefixOverlap(
+            previous: List<Occurrence>,
+            current: List<TimestampedLine>,
+        ): Int {
+            for (size in minOf(previous.size, current.size) downTo 1) {
+                val previousOffset = previous.size - size
+                if ((0 until size).all { index ->
+                        previous[previousOffset + index].atMs == current[index].atMs &&
+                            previous[previousOffset + index].textSignature == current[index].textSignature
+                    }
+                ) {
+                    return size
+                }
+            }
+            return 0
+        }
+
         private fun occurrenceId(snapshot: Snapshot, index: Int): String {
             val line = linesOf(snapshot)[index]
-            val atMs = line.atMs
-            if (atMs != null) return "${snapshot.key}:$atMs:$index"
             return "${snapshot.key}:fallback:$index:${ConversationCapturePolicy.occurrenceSignature(line.text)}"
         }
+
+        private fun timestampedOccurrenceId(snapshot: Snapshot, line: TimestampedLine, sequence: Long): String =
+            "${snapshot.key}:${line.atMs}:$sequence:${line.textSignature}"
 
         /** Drops entries older than [ttlMs]; called on every access so an idle key cannot outlive its use. */
         private fun prune() {

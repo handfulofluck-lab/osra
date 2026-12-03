@@ -466,6 +466,31 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
+    fun `a rolling timestamped window captures only its new line`() {
+        // Mutant: key timestamped identity by position and the shifted window suppresses "new".
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val initial = burst(listOf(1_000, 1_000), listOf("old", "repeat"))
+        val rolled = burst(listOf(1_000, 1_000), listOf("repeat", "new"))
+
+        assertEquals(listOf("old", "repeat"), tracker.newCaptures(initial).map { it.text })
+        assertEquals(listOf("new"), tracker.newCaptures(rolled).map { it.text })
+        assertEquals(0, tracker.newCaptures(rolled).size)
+    }
+
+    @Test
+    fun `a rolling timestamped window with duplicate messages captures only its new line`() {
+        // Mutant: key identity by timestamp and text and the initial duplicate collapses; key it by
+        // position and the shifted window suppresses "new".
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val initial = burst(listOf(1_000, 1_000), listOf("repeat", "repeat"))
+        val rolled = burst(listOf(1_000, 1_000), listOf("repeat", "new"))
+
+        assertEquals(listOf("repeat", "repeat"), tracker.newCaptures(initial).map { it.text })
+        assertEquals(listOf("new"), tracker.newCaptures(rolled).map { it.text })
+        assertEquals(0, tracker.newCaptures(rolled).size)
+    }
+
+    @Test
     fun `an appended repeat with the same timestamp captures once with a distinct occurrence id`() {
         // Mutant: filter timestamped lines only by atMs > lastAtMs and the appended repeat disappears.
         val tracker = NotificationCapturePolicy.BurstTracker()
