@@ -111,6 +111,7 @@ IconData socialAppIcon(String appKey) => switch (appKey) {
       'reddit' => Icons.forum_outlined,
       'messenger' => Icons.chat_bubble_outline,
       'facebook' => Icons.facebook, // #1358
+      'facebook_lite' => Icons.facebook, // #1470: the same glyph; the row label distinguishes it
       _ => Icons.apps,
     };
 
