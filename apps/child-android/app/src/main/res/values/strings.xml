@@ -511,7 +511,7 @@
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
 
-    <!-- #1438: full-screen block while system Location is turned off (pending UI/UX & Arabic Bureau review). -->
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
     <string name="location_off_block_pill">Location is off</string>
     <string name="location_off_block_title">Turn Location back on</string>
     <string name="location_off_block_body">Your parent needs location on to keep you safe. Turn it on to keep using your phone.</string>

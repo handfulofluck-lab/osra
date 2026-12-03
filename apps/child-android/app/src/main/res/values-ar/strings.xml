@@ -532,7 +532,7 @@
     <string name="c03_no_daily_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c03_footer_honest">سيظهر الرد في «الطلبات». يمكن إرسال طلب واحد فقط في كل مرة.</string>
 
-    <!-- #1438: full-screen block while system Location is turned off (pending UI/UX & Arabic Bureau review). -->
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
     <string name="location_off_block_pill">الموقع متوقف</string>
     <string name="location_off_block_title">أعِد تشغيل الموقع</string>
     <string name="location_off_block_body">يحتاج أهلك إلى تشغيل الموقع ليطمئنوا عليك. شغّله لتتابع استخدام هاتفك.</string>
