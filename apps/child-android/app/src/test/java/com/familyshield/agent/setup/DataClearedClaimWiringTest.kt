@@ -49,9 +49,14 @@ class DataClearedClaimWiringTest {
         )
         assertTrue(
             "the original pm-clear signature stays",
-            detection.contains(
-                "WipeDetector.dataCleared(deviceAdmin.isAdminActive(), paired = false, pinConfigured = pinStore.isConfigured())",
-            ),
+            detection.contains("WipeDetector.dataCleared(") &&
+                detection.contains("adminActive = deviceAdmin.isAdminActive()") &&
+                detection.contains("pinConfigured = pinStore.isConfigured()"),
+        )
+        // #1289: the setup marker must be what stops a first install reading as a wipe.
+        assertTrue(
+            "the detection consults this install's setup marker",
+            detection.contains("setupAdminGranted = settings.setupAdminGrantedSync()"),
         )
     }
 
