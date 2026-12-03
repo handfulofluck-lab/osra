@@ -73,7 +73,8 @@ describe("review fixes — auth hardening", () => {
       url: "/v1/auth/register",
       payload: { email: "Mixed@Case.com", password: PASSWORD, displayName: "K", familyName: "F", region: "US", consents: SIGNUP_CONSENTS },
     });
-    expect(reg.statusCode).toBe(201);
+    // ADR-0051: registration answers 202 (verification pending) for every address.
+    expect(reg.statusCode).toBe(202);
     expect(prismaMock.parent.findUnique).toHaveBeenCalledWith({ where: { email: "mixed@case.com" } });
 
     prismaMock.parent.findUnique.mockResolvedValue({ id: "p1", familyId: "fam-1", email: "mixed@case.com", mfaEnabled: false });

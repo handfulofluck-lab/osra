@@ -52,14 +52,24 @@ class CommandPoller @Inject constructor(
         // so a failed token upload does not turn a good poll red.
         syncPushToken(deviceId, response.headers()[PushTokenUploadPolicy.PUSH_TOKEN_HEADER])
         val commands = response.body().orEmpty()
-        commands.forEach { command ->
-            runCatching {
-                // NOTE: server payload values are untyped JSON; dispatcher takes strings.
-                val payload = command.payload?.mapValues { (_, v) -> v?.toString() ?: "" } ?: emptyMap()
-                dispatcher.dispatch(command.type, payload, command.id)
-            }.onFailure { Log.w(TAG, "command '${command.type}' failed; swallowed", it) }
+        if (commands.isNotEmpty()) {
+            Log.i(TAG, CommandLogFormat.fetchLine("poller", response.code(), commands.map { it.type }))
         }
+        CommandBatchRunner.dispatchAll(
+            commands = commands,
+            dispatchOne = { command ->
+                // NOTE: server payload values are untyped JSON; dispatcher takes strings.
+                val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
+                dispatcher.dispatchAndAck(command.type, payload, command.id)
+            },
+            onFailure = { command, error ->
+                Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))
+            },
+        )
     }
+
+    /** Whether one revoked answer is awaiting its confirming answer inside UnlinkPolicy's stale window. */
+    fun revocationPending(): Boolean = unlinkPolicy.pendingSinceMs() != null
 
     /**
      * Issue #465: the shared answer path for **every** poll, and the reason it is shared.
@@ -82,13 +92,18 @@ class CommandPoller @Inject constructor(
         // must never unlink a phone, so the decision reads the status and the body's error code.
         val code = DeviceRevoked.codeFromBody(runCatching { response.errorBody()?.string() }.getOrNull())
         if (!DeviceRevoked.isRevoked(response.code(), code)) return false
+        val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()
         if (unlinkPolicy.onDeviceRevoked(System.currentTimeMillis())) {
             unlinker.unlink()
             return true
         }
         // Issue #1073: the first answer is not a confirmation, so ask again shortly. Without this the second
         // answer waits for the worker's ~15-minute clamp and the phone stays linked up to ~30 minutes.
-        WorkScheduler.pollCommandsSoon(context)
+        // Only a new first answer replaces the unique work: early repeats keep their original deadline,
+        // while a first answer from the running follow-up itself still has a successor to confirm it.
+        if (unlinkPolicy.pendingSinceMs() != previousRevokedAtMs) {
+            WorkScheduler.pollCommandsSoon(context)
+        }
         return true
     }
 

@@ -28,7 +28,7 @@ export type ProviderModelSnapshot = {
 
 const harmful = ["cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech"];
 const languages = new Set(["en", "id", "ms", "tr", "ur", "ar", "fr", "uncertain"]);
-const ownModels = new Set(["v9", "v9b", "v9+v9b"]);
+const ownModels = new Set(["v9", "v9b", "v9+v9b", "v11", "v11b"]);
 const selected = (mode: ProviderMode): Provider[] => mode === "both" ? ["bedrock", "own"] : [mode];
 const unavailable = (reason: Reason = "unavailable"): Receipt => ({ status: "unavailable", reason });
 
