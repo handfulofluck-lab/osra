@@ -256,20 +256,61 @@ def test_indonesian_malay_and_ambiguous_short_text_routing_through_request(armed
     assert body_ms["flagged"] is True
     assert body_ms["flagged_categories"] == ["cyberbullying"]
 
+    # Karim 30 Nov "never drop" (2 Dec live miss): undetermined Latin text is still scored, on en's
+    # model with the strictest cut-off across en/id/ms. 0.65 flags id/ms but not the strict 0.98.
     calls.clear()
     for ambiguous in (AMBIGUOUS_SHORT_TEXT, AMBIGUOUS_SHARED_ID_MS):
         res_u = client.post(PATH, json=_payload(ambiguous))
         assert res_u.status_code == 200
         body_u = res_u.json()
-        assert body_u["status"] == "uncertain"
-        assert body_u["reason"] == svc.UNCALIBRATED_LANGUAGE_REASON
+        assert body_u["status"] == "scored"
+        assert body_u["lang"] == "en"
+        assert body_u["model"] == "osra-own-v9"
         assert body_u["flagged"] is False
-        assert body_u["severity"] == "info"
-        assert body_u["categories"] == {}
         assert body_u["flagged_categories"] == []
-        assert body_u["lang"] == "unknown"
-        assert body_u["model"] == "uncalibrated"
+    assert calls == [AMBIGUOUS_SHORT_TEXT, AMBIGUOUS_SHARED_ID_MS]
+
+
+def test_undetermined_latin_text_alerts_above_strictest_cutoff(armed_env, monkeypatch):
+    # A clearly harmful undetermined line must still alert (it used to return "uncertain" with no alert).
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    monkeypatch.setattr(svc, "_registry", _make_stub_registry(v9_scorer=lambda _: _zero_probs(cyberbullying=0.99)))
+    body = TestClient(svc.own_model_app).post(PATH, json=_payload(AMBIGUOUS_SHORT_TEXT)).json()
+    assert body["status"] == "scored"
+    assert body["lang"] == "en"
+    assert body["flagged"] is True
+    assert body["flagged_categories"] == ["cyberbullying"]
+
+
+@pytest.mark.parametrize("text", ["2 × 4", "8 ÷ 2", "2995 1234", "😀👍", "привет как"])
+def test_no_latin_letter_keeps_explicit_uncertain_result(armed_env, monkeypatch, text):
+    # Codex on #1429: digits-only, emoji-only and Cyrillic text must not be scored as English.
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    calls: list[str] = []
+    monkeypatch.setattr(svc, "_registry", _make_stub_registry(v9_scorer=lambda t: calls.append(t) or _zero_probs()))
+    body = TestClient(svc.own_model_app).post(PATH, json=_payload(text)).json()
+    assert body["status"] == "uncertain"
+    assert body["reason"] == svc.UNCALIBRATED_LANGUAGE_REASON
+    assert body["model"] == "uncalibrated"
     assert calls == []
+
+
+def test_strict_latin_fallback_takes_max_cutoff_and_skips_other_models():
+    labels = list(svc.LABELS)
+    cfg = type("Cfg", (), {})()
+    cfg.model_by_lang = {"en": "v11", "id": "v11", "ms": "v9", "ar": "v9b"}
+    cfg.thresholds = {
+        "en": {label: 0.9 for label in labels},
+        "id": {label: (0.95 if label == labels[0] else 0.5) for label in labels},
+        "ms": {label: 0.99 for label in labels},
+        "ar": {label: 0.99 for label in labels},
+    }
+    lang, cut = svc.strict_latin_fallback(cfg)
+    assert lang == "en"
+    assert cut[labels[0]] == 0.95  # id is stricter for this label
+    assert all(cut[label] == 0.9 for label in labels[1:])  # ms (other model) and ar never borrowed
+    cfg.model_by_lang = {"ar": "v9b"}
+    assert svc.strict_latin_fallback(cfg) is None
 
 
 def test_language_routing_selects_v9b_for_ar_fr_and_v9_for_others(armed_env, monkeypatch):
