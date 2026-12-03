@@ -59,7 +59,7 @@ class SocialCapture @Inject constructor(
     private val trailingJobs = HashMap<String, Job>()
     private val lastWhatsAppEventAt = HashMap<String, Long>()
     private val firstPendingEventAt = HashMap<String, Long>()
-    private val pendingRootProviders = HashMap<String, Pair<() -> AccessibilityNodeInfo?, () -> Unit>>()
+    private val pendingRootProviders = HashMap<String, () -> AccessibilityNodeInfo?>()
 
     init {
         setStagedChatLineSink(queue.stagedContextSink)
@@ -99,50 +99,6 @@ class SocialCapture @Inject constructor(
         nowMs: Long = System.currentTimeMillis(),
     ) = capture(event, rootProvider, nowMs, scheduleTrailing = true)
 
-    private fun rootProviderWithCleanup(
-        event: AccessibilityEvent,
-        pkg: String,
-        activeProvider: () -> AccessibilityNodeInfo?,
-    ): Pair<() -> AccessibilityNodeInfo?, () -> Unit> {
-        val lifecycleLock = Any()
-        var window: android.view.accessibility.AccessibilityWindowInfo? = null
-        var closed = false
-        val provider = {
-            val candidate = activeProvider()
-            if (candidate?.packageName?.toString() == pkg) {
-                candidate
-            } else {
-                candidate?.recycle()
-                synchronized(lifecycleLock) {
-                    if (closed) {
-                        null
-                    } else {
-                        if (window == null) {
-                            window = runCatching {
-                                val source = event.source
-                                try {
-                                    source?.window
-                                } finally {
-                                    source?.recycle()
-                                }
-                            }.getOrNull()
-                        }
-                        runCatching { window?.root }.getOrNull()
-                    }
-                }
-            }
-        }
-        val cleanup = {
-            synchronized(lifecycleLock) {
-                closed = true
-                runCatching { window?.recycle() }
-                window = null
-            }
-            Unit
-        }
-        return provider to cleanup
-    }
-
     private fun capture(
         event: AccessibilityEvent,
         rootProvider: () -> AccessibilityNodeInfo?,
@@ -150,22 +106,10 @@ class SocialCapture @Inject constructor(
         scheduleTrailing: Boolean,
     ) {
         val pkg = event.packageName?.toString() ?: return
-        val appKey = MonitoredApps.appKeyFor(pkg)
         // osra-security#107: only WhatsApp reads the live window root; every other app keeps the event source.
-        // If that root is null/foreign, the event's own window may still hold the conversation (for
-        // example when the IME is active). The same package check below applies to either candidate.
-        val (provider, cleanup) = if (appKey == "whatsapp") {
-            rootProviderWithCleanup(event, pkg, rootProvider)
-        } else {
-            ({ event.source }) to ({})
-        }
-        val keepWindowOpen = scheduleTrailing && appKey == "whatsapp" &&
-            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        try {
-            capture(pkg, event.eventType, provider, nowMs, scheduleTrailing, eventWindowCleanup = cleanup)
-        } finally {
-            if (!keepWindowOpen) cleanup()
-        }
+        val provider: () -> AccessibilityNodeInfo? =
+            if (MonitoredApps.appKeyFor(pkg) == "whatsapp") rootProvider else ({ event.source })
+        capture(pkg, event.eventType, provider, nowMs, scheduleTrailing)
     }
 
     private fun capture(
@@ -174,7 +118,6 @@ class SocialCapture @Inject constructor(
         rootProvider: () -> AccessibilityNodeInfo?,
         nowMs: Long,
         scheduleTrailing: Boolean,
-        eventWindowCleanup: () -> Unit = {},
     ) {
         if (consent.isPaused()) {
             onMonitoringPaused()
@@ -193,7 +136,7 @@ class SocialCapture @Inject constructor(
             return
         }
         if (scheduleTrailing && appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            scheduleTrailingCapture(pkg, rootProvider, nowMs, eventWindowCleanup = eventWindowCleanup)
+            scheduleTrailingCapture(pkg, rootProvider, nowMs)
         }
         val generationBefore = if (appKey == "whatsapp") identity.windowGeneration(pkg) else 0L
         // osra-security#107: never read a root that belongs to another app (also covers the deferred trailing read).
@@ -289,12 +232,11 @@ class SocialCapture @Inject constructor(
         pkg: String,
         rootProvider: () -> AccessibilityNodeInfo?,
         nowMs: Long,
-        eventWindowCleanup: () -> Unit,
     ) {
         synchronized(lock) {
             lastWhatsAppEventAt[pkg] = nowMs
             firstPendingEventAt.putIfAbsent(pkg, nowMs)
-            pendingRootProviders.put(pkg, rootProvider to eventWindowCleanup)?.second?.invoke()
+            pendingRootProviders[pkg] = rootProvider
             if (trailingJobs[pkg]?.isActive == true) return
             trailingJobs[pkg] = trailingScope.launch {
                 while (true) {
@@ -324,11 +266,7 @@ class SocialCapture @Inject constructor(
                         }
                     }
                     if (pending != null) {
-                        try {
-                            capture(pkg, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, pending.first, System.currentTimeMillis(), scheduleTrailing = false)
-                        } finally {
-                            pending.second()
-                        }
+                        capture(pkg, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, pending, System.currentTimeMillis(), scheduleTrailing = false)
                         break
                     }
                 }
@@ -341,7 +279,7 @@ class SocialCapture @Inject constructor(
             trailingJobs.remove(pkg)?.cancel()
             lastWhatsAppEventAt.remove(pkg)
             firstPendingEventAt.remove(pkg)
-            pendingRootProviders.remove(pkg)?.second?.invoke()
+            pendingRootProviders.remove(pkg)
         }
     }
 
@@ -351,7 +289,6 @@ class SocialCapture @Inject constructor(
             trailingJobs.clear()
             lastWhatsAppEventAt.clear()
             firstPendingEventAt.clear()
-            pendingRootProviders.values.forEach { it.second() }
             pendingRootProviders.clear()
         }
     }
