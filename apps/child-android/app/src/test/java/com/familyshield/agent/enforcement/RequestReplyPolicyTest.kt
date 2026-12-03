@@ -344,6 +344,12 @@ class RequestReplyPolicyTest {
         // #1486 review (Codex): retries reuse one attempt; it is cleared only when the request is answered.
         assertTrue(askSrc.contains("AskParentPolicy.attemptForSend("))
         assertTrue(askSrc.contains("current = sendAttempt,"))
+        // #1486 review (Codex): a retry sends and records the attempt's own duration; the picker is locked to it.
+        assertTrue(askSrc.contains("val normalized = attempt.minutes"))
+        assertTrue(askSrc.contains("lockedMinutes = sendAttempt?.minutes,"))
+        val screenSrc = locate("src/main/java/com/familyshield/agent/ui/request/AskParentScreen.kt").readText()
+        assertTrue(screenSrc.contains("val effectiveMinutes = lockedMinutes ?: selectedMinutes"))
+        assertEquals(2, Regex("onClick = \\{ if \\(lockedMinutes == null\\) selectedMinutes = option.minutes \\}").findAll(screenSrc).count())
         assertTrue(askSrc.contains("idempotencyToken = attempt.idempotencyToken,"))
         assertFalse(askSrc.contains("sessionIdempotencyToken"))
         assertEquals(2, Regex("sendState = AskSendState.IDLE\\s+sendAttempt = null").findAll(askSrc).count())
