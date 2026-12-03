@@ -14,6 +14,7 @@ import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingA
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
+import { protectionOffAt } from "../lib/deviceSetup.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -635,6 +636,47 @@ export async function deviceRoutes(app: FastifyInstance) {
     };
   });
 
+  /**
+   * #1419: the parent removed protection on this phone with the PIN, and the phone says so.
+   *
+   * Device-authenticated, own device only, same preHandlers as telemetry. Only `parent_pin` is accepted:
+   * anything else would be an unauthorised removal wearing an authorised label, and that stays a tamper
+   * alert. The record suppresses the setup-incomplete reminder (Device Admin is a required grant and its
+   * absence is the point), and takes the phone off the online list at once.
+   */
+  app.post("/:id/protection-removed", { preHandler: [requireFamily({ model: "device" }), requireDeviceRole, requireOwnDevice()] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = z
+      .object({
+        reason: z.literal("parent_pin"),
+        at: z.string().datetime(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const device = (req as unknown as { device?: { childId?: string; pairedAt?: Date | null } }).device;
+    // osra-security#112 (Codex, Ahmed): bind the report to the enrollment that could have produced it.
+    // A re-pair is a NEW Device row and `pairedAt` is its anchor, so a report queued under an older
+    // pairing arrives (under the new credentials) with an instant before that anchor: refuse it rather
+    // than let it silence the new enrollment's setup notice. Strict on purpose — a phone whose clock
+    // was behind at pairing can have a genuine removal refused; it keeps the local state and only the
+    // notice may fire. A pending row has no anchor (`pairedAt` null); the child's enrollment key is the
+    // control there.
+    const pairedAt = device?.pairedAt ?? null;
+    if (pairedAt && new Date(parsed.data.at).getTime() < pairedAt.getTime()) {
+      return reply.code(400).send({ error: "protection_removal_before_pairing" });
+    }
+    if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    await prisma.device.update({
+      where: { id },
+      data: {
+        protectionRemovedAt: new Date(parsed.data.at),
+        protectionRemovedReason: "parent_pin",
+        status: "offline",
+      },
+    });
+    return reply.code(204).send();
+  });
+
   /** Return one device with its latest telemetry payload merged in. */
   // NOTE: there is no telemetry table in the schema; agents POST to /:id/telemetry and the
   // latest payload is kept in Redis under `device:<id>:telemetry`, merged into this response.
@@ -980,6 +1022,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         lastSeen?: Date | null;
         lastBootAt?: Date | null;
         lastBootCount?: number | null;
+        protectionRemovedAt?: Date | null;
         child?: { familyId?: string; displayName?: string };
       };
     }).device;
@@ -1120,11 +1163,19 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     // A device that reports telemetry is alive: refresh lastSeen/battery so the
     // parent app shows a meaningful "online" state. `now` is the instant the boot comparison above used.
+    // #1419: unless its protection was removed with the PIN and Device Admin is still gone — that phone is
+    // deliberately unprotected, so it leaves the online list at the removal and stays off it until it pairs
+    // again or reports the admin granted again.
+    const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
+    const protectionOff = protectionOffAt(
+      (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null,
+      adminGranted,
+    );
     await prisma.device.update({
       where: { id },
       data: {
         lastSeen: now,
-        status: "online",
+        status: protectionOff ? "offline" : "online",
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
@@ -1138,6 +1189,9 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(capabilitiesOk
           ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
           : {}),
+        // #1419: Device Admin granted again ends the suppression (the other end is a new pairing, whose
+        // `pairedAt` is simply newer than the record).
+        ...(adminGranted ? { protectionRemovedAt: null, protectionRemovedReason: null } : {}),
         // Issue #867: a new boot and a first report both write the baseline that the next tick compares
         // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
         // nothing — not even a moved instant, which here means the clock moved rather than the phone.
