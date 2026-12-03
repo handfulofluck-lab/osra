@@ -154,7 +154,8 @@ class SosActivity : ComponentActivity() {
                     val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
                     if (!retryable || waitMs == null) {
                         // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
-                        Log.w(TAG, SosSendLogger.failureLine(err) + " handoff=queue")
+                        Log.w(TAG, SosSendLogger.failureLine(err))
+                        Log.i(TAG, "sos send handoff=queue")
                         return@launch
                     }
                     attempt += 1
