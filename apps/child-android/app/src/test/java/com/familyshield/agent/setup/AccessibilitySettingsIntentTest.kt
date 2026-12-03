@@ -4,6 +4,7 @@ import android.os.Build
 import android.provider.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,5 +57,78 @@ class AccessibilitySettingsIntentTest {
             )
             assertEquals("resolves=$resolves", Settings.ACTION_ACCESSIBILITY_SETTINGS, choice.action)
         }
+    }
+
+    @Test
+    fun `a successful details launch never opens the general list`() {
+        val attempts = mutableListOf<String>()
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "details",
+            fallback = "general",
+            launch = { attempts += it },
+        )
+
+        assertTrue(outcome.launched)
+        assertEquals(listOf("details"), attempts)
+        assertNull(outcome.primaryFailure)
+        assertNull(outcome.fallbackFailure)
+    }
+
+    @Test
+    fun `a refused details launch immediately opens the general list`() {
+        val attempts = mutableListOf<String>()
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "details",
+            fallback = "general",
+            launch = {
+                attempts += it
+                if (it == "details") throw SecurityException("OPEN_ACCESSIBILITY_DETAILS_SETTINGS required")
+            },
+        )
+
+        assertTrue(outcome.launched)
+        assertEquals(listOf("details", "general"), attempts)
+        assertTrue(outcome.primaryFailure is SecurityException)
+        assertNull(outcome.fallbackFailure)
+    }
+
+    @Test
+    fun `a failure of both screens is returned instead of swallowed`() {
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "details",
+            fallback = "general",
+            launch = { throw SecurityException("refused $it") },
+        )
+
+        assertFalse(outcome.launched)
+        assertTrue(outcome.primaryFailure is SecurityException)
+        assertTrue(outcome.fallbackFailure is SecurityException)
+    }
+
+    @Test
+    fun `a general-list failure is not retried as a duplicate launch`() {
+        val attempts = mutableListOf<String>()
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "general",
+            fallback = null,
+            launch = {
+                attempts += it
+                throw SecurityException("refused")
+            },
+        )
+
+        assertFalse(outcome.launched)
+        assertEquals(listOf("general"), attempts)
+        assertNull(outcome.fallbackFailure)
+    }
+
+    @Test
+    fun `only a details launch gets a general-list fallback`() {
+        assertEquals(
+            Settings.ACTION_ACCESSIBILITY_SETTINGS,
+            AccessibilitySettingsIntent.fallbackAction(AccessibilitySettingsIntent.ACTION_DETAILS),
+        )
+        assertNull(AccessibilitySettingsIntent.fallbackAction(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        assertNull(AccessibilitySettingsIntent.fallbackAction(""))
     }
 }

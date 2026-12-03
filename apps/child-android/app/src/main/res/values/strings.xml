@@ -169,6 +169,7 @@
     <string name="c05_grant_accessibility_title">Accessibility</string>
     <string name="c05_grant_accessibility_why">Lets OSRA block apps and keep limits. OSRA can\'t work without it.</string>
     <string name="c05_grant_accessibility_button">Allow accessibility</string>
+    <string name="setup_accessibility_settings_unavailable">Accessibility settings could not open. Open Settings → Accessibility → Downloaded apps → OSRA and turn OSRA on.</string>
     <string name="c05_grant_usage_title">Usage access</string>
     <string name="c05_grant_usage_why">Counts screen time for each app so limits are right.</string>
     <string name="c05_grant_usage_button">Allow usage access</string>
