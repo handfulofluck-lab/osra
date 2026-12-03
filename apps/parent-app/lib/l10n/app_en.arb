@@ -3181,7 +3181,7 @@
   "alertTitleLocationDisabled": "Location turned off",
   "alertBodyLocationDisabled": "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
   "alertTitleLocationRestored": "Location turned back on",
-  "alertBodyLocationRestored": "Location services were turned back on on this device. Normal access has resumed.",
+  "alertBodyLocationRestored": "Location is back on for this device. Normal use has resumed.",
   "commandRefusedLocationServicesDisabled": "{command} couldn't run because Location is turned off on {device}. Turn Location on in the phone's settings and try again.",
   "@commandRefusedLocationServicesDisabled": {
     "placeholders": {

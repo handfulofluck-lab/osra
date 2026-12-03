@@ -535,6 +535,6 @@
     <!-- #1438: full-screen block while system Location is turned off (pending UI/UX & Arabic Bureau review). -->
     <string name="location_off_block_pill">الموقع متوقف</string>
     <string name="location_off_block_title">أعِد تشغيل الموقع</string>
-    <string name="location_off_block_body">تم إشعار أهلك بإيقاف خدمة الموقع. أعِد تشغيل الموقع من الإعدادات السريعة أو من إعدادات الموقع لمتابعة استخدام هذا الهاتف.</string>
+    <string name="location_off_block_body">يحتاج أهلك إلى تشغيل الموقع ليطمئنوا عليك. شغّله لتتابع استخدام هاتفك.</string>
     <string name="location_off_open_settings">فتح إعدادات الموقع</string>
 </resources>

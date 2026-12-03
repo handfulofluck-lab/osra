@@ -4845,7 +4845,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertBodyLocationRestored =>
-      'Location services were turned back on on this device. Normal access has resumed.';
+      'Location is back on for this device. Normal use has resumed.';
 
   @override
   String commandRefusedLocationServicesDisabled(String command, String device) {

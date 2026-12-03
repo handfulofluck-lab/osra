@@ -7813,7 +7813,7 @@ abstract class AppLocalizations {
   /// No description provided for @alertBodyLocationRestored.
   ///
   /// In en, this message translates to:
-  /// **'Location services were turned back on on this device. Normal access has resumed.'**
+  /// **'Location is back on for this device. Normal use has resumed.'**
   String get alertBodyLocationRestored;
 
   /// No description provided for @commandRefusedLocationServicesDisabled.
