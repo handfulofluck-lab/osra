@@ -162,16 +162,6 @@ class RuleRepository @Inject constructor(
         notifyRulesChanged()
     }
 
-    private fun syncBonusMinutesFromServer(serverMinutes: Int) {
-        if (serverMinutes <= 0) return
-        synchronized(bonusLock) {
-            resetBonusIfNewDayLocked(LocalDate.now())
-            if (serverMinutes > bonusMinutesToday) {
-                bonusMinutesToday = serverMinutes
-            }
-        }
-    }
-
     /** Returns the bonus minutes granted today (0 after local midnight). */
     private fun bonusMinutes(): Int = synchronized(bonusLock) {
         resetBonusIfNewDayLocked(LocalDate.now())
@@ -295,7 +285,9 @@ class RuleRepository @Inject constructor(
             }.isSuccess
             if (!persisted) return@withLock cached
             cached = updated
-            syncBonusMinutesFromServer(updated.bonusMinutesToday)
+            // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
+            // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
+            // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
             rulesAppliedListeners.forEach { runCatching { it() } }
             // #864/#922 (Antigravity's review): the category pack is a store of its own, and it feeds BOTH
             // `blocklist.domains()` (the DNS sinkhole) and `blocklist.apps()` (`verdict`, RuleRepository.kt:116).

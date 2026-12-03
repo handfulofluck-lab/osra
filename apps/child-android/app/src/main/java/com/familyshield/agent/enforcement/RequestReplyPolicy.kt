@@ -93,6 +93,7 @@ object RequestReplyPolicy {
         currentBonusMinutes: Int,
         decisions: List<RequestDecisionDto>,
         liveGrantedMinutes: Int? = null,
+        excludedDecisionKeys: Set<String> = emptySet(),
     ): TimeRequestReply? {
         if (!isWaiting) return null
         if (liveGrantedMinutes != null && liveGrantedMinutes > 0) {
@@ -106,6 +107,9 @@ object RequestReplyPolicy {
         }
         for (entry in decisions) {
             if (!entry.requestType.equals("time", ignoreCase = true)) continue
+            // #1486 review (Codex): a reply already visible before this request was sent answers an
+            // earlier request, even when its timestamp falls inside the clock-skew window.
+            if (decisionKey(entry) in excludedDecisionKeys) continue
             val resolvedMs = parseIsoMs(entry.resolvedAt) ?: continue
             if (resolvedMs < pendingSentAtMs - CLOCK_SKEW_MS) continue
             if (entry.decision.equals("grant", ignoreCase = true)) {
@@ -118,6 +122,26 @@ object RequestReplyPolicy {
         }
         return TimeRequestReply(TimeRequestReplyKind.WAITING)
     }
+
+    /**
+     * Stable identity of a projected decision, used to remember which time replies were already
+     * visible when a C-03 request was sent (#1486 review: successive requests).
+     */
+    fun decisionKey(entry: RequestDecisionDto): String =
+        listOf(
+            entry.requestType.trim().lowercase(),
+            entry.decision.trim().lowercase(),
+            entry.requestId?.trim().orEmpty(),
+            entry.minutes?.toString().orEmpty(),
+            entry.resolvedAt.trim(),
+        ).joinToString("|")
+
+    /** Keys of the time-request replies visible in [decisions] (the pre-send snapshot). */
+    fun timeDecisionKeys(decisions: List<RequestDecisionDto>): Set<String> =
+        decisions.asSequence()
+            .filter { it.requestType.equals("time", ignoreCase = true) }
+            .map { decisionKey(it) }
+            .toSet()
 
     private fun parseIsoMs(iso: String): Long? =
         iso.trim().takeIf { it.isNotEmpty() }?.let { raw ->

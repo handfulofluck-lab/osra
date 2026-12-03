@@ -211,6 +211,59 @@ class RequestReplyPolicyTest {
     }
 
     @Test
+    fun `C-03 successive requests - a decline already seen before sending does not answer the new request`() {
+        // Codex #1486 review: parent declined the previous request 60 s before the child sent a new one; that
+        // decline is still in the rules snapshot and inside the clock-skew window. Mutant: drop the exclusion.
+        val previousDecline = RequestDecisionDto(
+            requestType = "time",
+            decision = "decline",
+            resolvedAt = "2026-12-03T08:02:20Z", // 60 s before sentAtMs (08:03:20Z)
+        )
+        val seen = RequestReplyPolicy.timeDecisionKeys(listOf(previousDecline))
+        assertEquals(
+            TimeRequestReply(TimeRequestReplyKind.WAITING),
+            RequestReplyPolicy.resolveTimeRequestReply(
+                isWaiting = true,
+                pendingSentAtMs = sentAtMs,
+                baselineBonusMinutes = 0,
+                currentBonusMinutes = 0,
+                decisions = listOf(previousDecline),
+                excludedDecisionKeys = seen,
+            ),
+        )
+        // The parent then declines the NEW request: that one is not in the pre-send snapshot.
+        val newDecline = RequestDecisionDto(
+            requestType = "time",
+            decision = "decline",
+            resolvedAt = "2026-12-03T08:04:30Z",
+        )
+        assertEquals(
+            TimeRequestReply(TimeRequestReplyKind.DECLINED),
+            RequestReplyPolicy.resolveTimeRequestReply(
+                isWaiting = true,
+                pendingSentAtMs = sentAtMs,
+                baselineBonusMinutes = 0,
+                currentBonusMinutes = 0,
+                decisions = listOf(newDecline, previousDecline),
+                excludedDecisionKeys = seen,
+            ),
+        )
+        // A grant of the new request after an earlier seen decline still resolves GRANTED.
+        val newGrant = RequestDecisionDto(requestType = "time", decision = "grant", minutes = 15, resolvedAt = "2026-12-03T08:05:00Z")
+        assertEquals(
+            TimeRequestReply(TimeRequestReplyKind.GRANTED, grantedMinutes = 15),
+            RequestReplyPolicy.resolveTimeRequestReply(
+                isWaiting = true,
+                pendingSentAtMs = sentAtMs,
+                baselineBonusMinutes = 0,
+                currentBonusMinutes = 0,
+                decisions = listOf(previousDecline, newGrant),
+                excludedDecisionKeys = seen,
+            ),
+        )
+    }
+
+    @Test
     fun `BlockActivity, AskParentActivity, RuleRepository, and CommandDispatcher wire live #1295 updates`() {
         // Mutant: remove rulesChangedListener subscription from BlockActivity or AskParentActivity,
         // drop rulesChangedListeners fire from RuleRepository.addBonusMinutes, or omit
@@ -229,9 +282,14 @@ class RequestReplyPolicyTest {
         assertTrue(askSrc.contains("RequestReplyPolicy.resolveTimeRequestReply("))
 
         val repoSrc = locate("src/main/java/com/familyshield/agent/data/RuleRepository.kt").readText()
-        val addBonusFn = repoSrc.substringAfter("fun addBonusMinutes(").substringBefore("private fun syncBonusMinutesFromServer(")
+        val addBonusFn = repoSrc.substringAfter("fun addBonusMinutes(").substringBefore("/** Returns the bonus minutes granted today")
         assertTrue(addBonusFn.contains("notifyRulesChanged()"))
         assertTrue(repoSrc.contains("private fun notifyRulesChanged()"))
+        // #1486 review (Ahmed): the server's cumulative bonusMinutesToday must never seed today's local bonus.
+        assertFalse(repoSrc.contains("syncBonusMinutesFromServer"))
+        assertFalse(repoSrc.contains("bonusMinutesToday = serverMinutes"))
+        assertTrue(askSrc.contains("excludedDecisionKeys = pendingSeenDecisionKeys()"))
+        assertTrue(askSrc.contains("RequestReplyPolicy.timeDecisionKeys("))
 
         val dispatcherSrc = locate("src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         val bonusBranch = dispatcherSrc.substringAfter("\"bonus_time\" ->").substringBefore("\"wind_down\" ->")
