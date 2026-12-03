@@ -4832,4 +4832,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyChildDeleted(String who, String child) {
     return '$who removed $child from your family on OSRA. $child\'s data was deleted and their phones are no longer protected. If this was a mistake, $who can add $child again and pair their phones.';
   }
+
+  @override
+  String get alertTitleLocationDisabled => 'Location turned off';
+
+  @override
+  String get alertBodyLocationDisabled =>
+      'Location services were turned off on this device. Other apps are blocked until location is turned back on.';
+
+  @override
+  String get alertTitleLocationRestored => 'Location turned back on';
+
+  @override
+  String get alertBodyLocationRestored =>
+      'Location services were turned back on on this device. Normal access has resumed.';
+
+  @override
+  String commandRefusedLocationServicesDisabled(String command, String device) {
+    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
+  }
 }

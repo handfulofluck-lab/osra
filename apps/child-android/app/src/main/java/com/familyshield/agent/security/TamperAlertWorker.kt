@@ -106,7 +106,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         AlertDto(
                             childId = childId,
                             deviceId = deviceId,
-                            severity = if (type == TYPE_SETUP_INCOMPLETE) "warning" else "critical",
+                            severity = severityFor(type),
                             category = "tamper",
                             title = TITLES[type] ?: "Protection was changed",
                             body = bodyFor(type, detail, guardWindow),
@@ -181,6 +181,10 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         const val TYPE_BLOCK_BYPASS = "block_bypass"
         /** Issue #1174: paired phone has not finished required onboarding permissions yet. */
         const val TYPE_SETUP_INCOMPLETE = "setup_incomplete_permissions"
+        /** Issue #1438: child turned system Location services off while protected. */
+        const val TYPE_LOCATION_DISABLED = "location_disabled"
+        /** Issue #1438: child turned system Location services back on after an off episode. */
+        const val TYPE_LOCATION_RESTORED = "location_restored"
         private const val KEY_TYPE = "type"
         private const val KEY_DETAIL = "detail"
         private const val KEY_EVENT_AT_MS = "event_at_ms"
@@ -191,6 +195,12 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val KEY_SCREENS = "screens"
         private const val TAG = "TamperAlertWorker"
 
+        internal fun severityFor(type: String): String = when (type) {
+            TYPE_SETUP_INCOMPLETE -> "warning"
+            TYPE_LOCATION_RESTORED -> "info"
+            else -> "critical"
+        }
+
         private val TITLES = mapOf(
             TYPE_ADMIN_REMOVED to "Device admin was removed",
             TYPE_GUARD_TRIGGERED to "Someone tried to remove protection",
@@ -199,6 +209,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_BLOCK_BYPASS to "A blocked app stayed on screen",
             TYPE_PIN_LOCKOUT to "Too many wrong parent-PIN tries",
             TYPE_SETUP_INCOMPLETE to "Setup is not finished yet",
+            TYPE_LOCATION_DISABLED to "Location was turned off",
+            TYPE_LOCATION_RESTORED to "Location was turned back on",
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
@@ -207,6 +219,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_VPN_REVOKED to "OSRA's web filter (VPN) was disconnected on this device — another VPN app took over or it was turned off in Settings. Web filtering is off until it is reconnected.",
             TYPE_BLOCK_BYPASS to "A blocked app stayed visible in picture-in-picture or split screen after the block screen was shown twice.",
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
+            TYPE_LOCATION_DISABLED to "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
+            TYPE_LOCATION_RESTORED to "Location services were turned back on on this device. Normal access has resumed.",
         )
 
         /** Issue #175: a block bypass also names the app and the layout, so the parent knows what stayed on screen. */
@@ -242,6 +256,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // without eventAtMs (<= 0) stay null rather than colliding on 0.
             TYPE_VPN_REVOKED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.vpnRevokedKey(deviceId, it) }
             TYPE_SETUP_INCOMPLETE -> deviceId?.takeIf { it.isNotBlank() }?.let { "setup_incomplete:$it" }
+            TYPE_LOCATION_DISABLED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationDisabledKey(deviceId, it) }
+            TYPE_LOCATION_RESTORED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.locationRestoredKey(deviceId, it) }
             else -> null
         }
 
@@ -283,23 +299,25 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             type == TYPE_ACCESSIBILITY_OFF && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             // #1305 Item 30: one work item per VPN revocation instant so a new disconnect cannot cancel an older retry.
             type == TYPE_VPN_REVOKED && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            // #1438: one work item per location off/on transition so a rapid toggle never cancels the off-alert retry.
+            (type == TYPE_LOCATION_DISABLED || type == TYPE_LOCATION_RESTORED) && windowStartMs > 0L ->
+                "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
         /**
          * #792 (Antigravity B1, to land with the #813 fold as Claude ordered): which instant names the work item.
-         * Event-keyed types carry their own event instant — block bypass, unbind (U1), lockout (B1), and VPN
-         * revocation (#1305 Item 30); everything else is aggregated by the guard window. `enqueue` read
-         * `windowStartMs` for every type but the bypass, and `TamperGuardActivity` enqueues a lockout with
-         * `windowStartMs = 0L` — so every lockout shared the static `tamper_alert_parent_pin_locked` name and
-         * a second lockout's `REPLACE` cancelled the first one's pending offline retry, while the row that
-         * called [uniqueWorkName] directly stayed green.
+         * Event-keyed types carry their own event instant — block bypass, unbind (U1), lockout (B1), VPN
+         * revocation (#1305 Item 30), and location off/on transitions (#1438); everything else is aggregated by
+         * the guard window.
          */
         internal fun workNameInstant(type: String, eventAtMs: Long, windowStartMs: Long): Long =
             if (type == TYPE_BLOCK_BYPASS ||
                 type == TYPE_PIN_LOCKOUT ||
                 type == TYPE_ACCESSIBILITY_OFF ||
-                type == TYPE_VPN_REVOKED
+                type == TYPE_VPN_REVOKED ||
+                type == TYPE_LOCATION_DISABLED ||
+                type == TYPE_LOCATION_RESTORED
             ) {
                 eventAtMs
             } else {
@@ -421,6 +439,78 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         }
                     }
                 }.onFailure { Log.w(TAG, "direct guard tamper alert failed; expedited worker will retry", it) }
+            }
+        }
+
+        /**
+         * #1438: enqueues the durable expedited [TamperAlertWorker] **and** attempts an immediate
+         * bounded (`4 s`) direct HTTP POST sharing [DISPATCH_MUTEX] and [TamperAlertDedupe] so the
+         * parent is alerted within seconds when location is turned off or back on, with guaranteed
+         * deduplication and offline WorkManager retry.
+         */
+        fun enqueueAndPostLocationEventImmediately(
+            context: Context,
+            type: String,
+            eventAtMs: Long,
+        ) {
+            if (type != TYPE_LOCATION_DISABLED && type != TYPE_LOCATION_RESTORED) return
+            val appContext = context.applicationContext
+            runCatching {
+                enqueue(
+                    context = appContext,
+                    type = type,
+                    eventAtMs = eventAtMs,
+                )
+            }.onFailure { Log.w(TAG, "could not enqueue expedited location tamper alert '$type'", it) }
+
+            directAlertScope.launch {
+                runCatching {
+                    kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
+                        val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
+                        val settings = entry.agentSettings()
+                        val childId = settings.childId() ?: return@withTimeout
+                        val deviceId = settings.deviceId()
+                        com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
+                        if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)) {
+                            return@withTimeout
+                        }
+                        val dedupeKey = dedupeKeyFor(
+                            type = type,
+                            deviceId = deviceId,
+                            guardWindow = null,
+                            app = "",
+                            layout = "",
+                            eventAtMs = eventAtMs,
+                            adminRemovedAtMs = 0L,
+                        )
+                        val dispatcher = TamperAlertDispatcher(
+                            wasPosted = { TamperState.isTamperAlertPosted(appContext, it) },
+                            recordPosted = { TamperState.markTamperAlertPosted(appContext, it) },
+                        )
+                        DISPATCH_MUTEX.withLock {
+                            val postedNow = dispatcher.dispatch(dedupeKey) {
+                                entry.apiService().postInternalAlert(
+                                    AlertDto(
+                                        childId = childId,
+                                        deviceId = deviceId,
+                                        severity = severityFor(type),
+                                        category = "tamper",
+                                        title = TITLES[type] ?: "Protection was changed",
+                                        body = bodyFor(type, "", null),
+                                        metadata = metadataFor(type, "", ""),
+                                        dedupeKey = dedupeKey,
+                                    ),
+                                )
+                            }
+                            if (postedNow) {
+                                Log.i(
+                                    TAG,
+                                    "location tamper alert '$type' sent directly (dedupeKey=${TamperAlertDedupe.maskDedupeKey(dedupeKey, deviceId)})",
+                                )
+                            }
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "direct location tamper alert '$type' failed; expedited worker will retry", it) }
             }
         }
     }

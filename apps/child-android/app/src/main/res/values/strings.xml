@@ -510,4 +510,10 @@
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
+
+    <!-- #1438: full-screen block while system Location is turned off (pending UI/UX & Arabic Bureau review). -->
+    <string name="location_off_block_pill">Location is off</string>
+    <string name="location_off_block_title">Turn Location back on</string>
+    <string name="location_off_block_body">Your parents were notified that Location was turned off. Turn Location back on in Quick Settings or Location settings to continue using this phone.</string>
+    <string name="location_off_open_settings">Open location settings</string>
 </resources>
