@@ -44,7 +44,15 @@ class RemoveProtectionReachable1304Test {
     @Test
     fun `device setup still PIN-gates Remove protection and Re-pair`() {
         val activity = source("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
-        assertTrue(activity.contains("requirePin(TamperGuardActivity.REASON_REMOVE)"))
+        // #1419 (Batch B) routes Remove protection through requirePinWithStatus, the same PIN gate that also
+        // reports whether the PIN was verified; either call keeps Remove protection behind the parent PIN.
+        assertTrue(
+            activity.contains("requirePin(TamperGuardActivity.REASON_REMOVE)") ||
+                activity.contains("requirePinWithStatus(TamperGuardActivity.REASON_REMOVE)"),
+        )
+        assertTrue(activity.contains("private fun requirePin(reason: String, action: () -> Unit) {\n        requirePinWithStatus(reason) { _ -> action() }"))
+        assertTrue(activity.contains("if (!pinStore.isConfigured()) { action(false); return }"))
+        assertTrue(activity.contains("guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))"))
         assertTrue(activity.contains("requirePin(TamperGuardActivity.REASON_REPAIR)"))
     }
 
