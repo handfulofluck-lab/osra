@@ -96,7 +96,9 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
   if (alert.category === "sos") return true;
   if (alert.category !== "tamper") return false;
   const meta = alert.metadata;
-  return typeof meta === "object" && meta !== null && !Array.isArray(meta) && (meta as Record<string, unknown>).type === "app_uninstalled";
+  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;
+  const record = meta as Record<string, unknown>;
+  return record.type === "app_uninstalled" || record.accessibilityState === "enabled_but_not_bound";
 }
 
 function withoutReservedAlertBodyFields(

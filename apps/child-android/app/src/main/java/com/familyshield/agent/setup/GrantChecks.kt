@@ -46,18 +46,27 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
         val pkg = Uri.parse("package:${context.packageName}")
         return when (grant) {
             OnboardingPolicy.Grant.ACCESSIBILITY -> {
-                val choice = AccessibilitySettingsIntent.chooseAction(
-                    resolvesDetails = context.packageManager.resolveActivity(
-                        Intent(AccessibilitySettingsIntent.ACTION_DETAILS), 0,
-                    ) != null,
-                )
-                Intent(choice.action).takeIf { choice.withComponent }?.putExtra(
-                    Intent.EXTRA_COMPONENT_NAME,
-                    AccessibilitySettingsIntent.componentExtra(
-                        context.packageName,
-                        AccessibilityMonitorService::class.java.name,
-                    ),
-                ) ?: Intent(choice.action)
+                // #1359: on MIUI when Accessibility is enabled-but-not-bound and Autostart is off,
+                // route to Autostart first so the parent lands on the step that can fix the restart
+                // refusal, then to Accessibility Settings once Autostart is allowed.
+                if (MiuiAccessibilityRecoveryPolicy.nextRecoveryActionForDevice(context) ==
+                    AccessibilityRecoveryAction.OPEN_MIUI_AUTOSTART
+                ) {
+                    MiuiAutostartPolicy.autostartIntent(context)
+                } else {
+                    val choice = AccessibilitySettingsIntent.chooseAction(
+                        resolvesDetails = context.packageManager.resolveActivity(
+                            Intent(AccessibilitySettingsIntent.ACTION_DETAILS), 0,
+                        ) != null,
+                    )
+                    Intent(choice.action).takeIf { choice.withComponent }?.putExtra(
+                        Intent.EXTRA_COMPONENT_NAME,
+                        AccessibilitySettingsIntent.componentExtra(
+                            context.packageName,
+                            AccessibilityMonitorService::class.java.name,
+                        ),
+                    ) ?: Intent(choice.action)
+                }
             }
             OnboardingPolicy.Grant.USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             OnboardingPolicy.Grant.OVERLAY -> if (!Settings.canDrawOverlays(context)) {
@@ -97,7 +106,7 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
             packageName = context.packageName,
             serviceClassName = AccessibilityMonitorService::class.java.name,
             isServiceRunning = AccessibilityMonitorService.isRunning,
-        )
+        ) && MiuiAccessibilityRecoveryPolicy.isListedInEnabledServiceList(context)
     }
 
     private fun usageAccessGranted(): Boolean {
