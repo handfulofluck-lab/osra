@@ -99,11 +99,20 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       id: "dev-1", childId: "child-1", parentId: undefined, status: "offline",
       child: { id: "child-1", familyId: "fam-1" },
     });
-    const updates: Array<Record<string, unknown>> = [];
+    const written: Record<string, unknown> = { status: "offline" };
     prismaMock.device.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
-      updates.push(data);
-      return { id: "dev-1", ...data };
+      Object.assign(written, data);
+      return { id: "dev-1", ...written };
     });
+    prismaMock.device.updateMany.mockImplementation(
+      async ({ where, data }: { where?: { protectionRemovedAt?: null }; data: Record<string, unknown> }) => {
+        if (where?.protectionRemovedAt === null) {
+          Object.assign(written, data);
+          return { count: 1 };
+        }
+        return { count: 0 };
+      },
+    );
 
     const posted = await app.inject({
       method: "POST",
@@ -112,14 +121,14 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       payload: { batteryPct: 42 },
     });
     expect(posted.statusCode).toBe(202);
-    const written = updates[0];
-    expect(written.status).toBe("online");
+    const writtenStatus = String(written.status);
+    expect(writtenStatus).toBe("online");
 
     // Read back the row the route wrote, honouring the job's `where` exactly as Postgres would: a
     // device is in the result only when its stored status matches the queried status.
     const firstSilence = new Date(NOW.getTime() - 45 * 60_000);
     const row = {
-      id: "dev-1", status: written.status as string, lastSeen: firstSilence,
+      id: "dev-1", status: writtenStatus, lastSeen: firstSilence,
       childId: "child-1", model: "Pixel 7a", child: { familyId: "fam-1", displayName: "Alex" },
     };
     prismaMock.device.findMany.mockImplementation(async ({ where }: { where: { status: string; lastSeen: { lt: Date } } }) =>
@@ -138,7 +147,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
 
     const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
     expect(prismaMock.device.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { status: written.status, lastSeen: { lt: expect.any(Date) } } }),
+      expect.objectContaining({ where: { status: writtenStatus, lastSeen: { lt: expect.any(Date) } } }),
     );
     expect(run).toEqual({ checked: 1, alerted: ["dev-1"] });
     expect(prismaMock.alert.create).toHaveBeenCalledWith(
@@ -166,7 +175,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       payload: { batteryPct: 41 },
     });
     expect(again.statusCode).toBe(202);
-    expect(updates.at(-1)?.status).toBe("online");
+    expect(written.status).toBe("online");
     const secondSilence = new Date(NOW.getTime() - 40 * 60_000);
     row.lastSeen = secondSilence;
     row.status = "online";

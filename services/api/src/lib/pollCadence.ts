@@ -45,6 +45,7 @@ export interface PolledDevice {
   platform?: string | null;
   pushToken?: string | null;
   lastSeen?: Date | null;
+  protectionRemovedAt?: Date | null;
 }
 
 export function pollAfterSeconds(device: PolledDevice | null | undefined): number {
@@ -69,11 +70,28 @@ export async function touchLastSeen(
   opts: { markOnline?: boolean } = {},
 ): Promise<void> {
   if (!lastSeenIsStale(device.lastSeen, now)) return;
+  const cutoff = new Date(now.getTime() - LAST_SEEN_REFRESH_MS);
+  // #1409 / #1419 / osra-security#115: check `protectionRemovedAt: null` at write time (never rely
+  // solely on a pre-read snapshot) so a concurrent PIN removal cannot be overwritten back to online.
+  const keepStatus = opts.markOnline === false || device.protectionRemovedAt != null;
   try {
-    await prisma.device.updateMany({
-      where: { id: device.id, lastSeen: { lt: new Date(now.getTime() - LAST_SEEN_REFRESH_MS) } },
-      data: opts.markOnline === false ? { lastSeen: now } : { lastSeen: now, status: "online" },
+    if (keepStatus) {
+      await prisma.device.updateMany({
+        where: { id: device.id, lastSeen: { lt: cutoff } },
+        data: { lastSeen: now },
+      });
+      return;
+    }
+    const markedOnline = await prisma.device.updateMany({
+      where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: null },
+      data: { lastSeen: now, status: "online" },
     });
+    if ((markedOnline?.count ?? 0) === 0) {
+      await prisma.device.updateMany({
+        where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: { not: null } },
+        data: { lastSeen: now },
+      });
+    }
   } catch (err) {
     console.warn(`[poll] lastSeen refresh failed device=${device.id}`, err);
   }
