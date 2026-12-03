@@ -312,4 +312,76 @@ class ConversationCapturePolicyTest {
         assertEquals(listOf(Direction.OUTBOUND), first.map { it.direction })
         assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
     }
+
+    // #1476 (Kimi Code): viewport-transition evidence. `count` is the list's adapter item count and
+    // `positions` the adapter position of each visible message row, as the accessibility tree exposes them.
+    private fun live(messages: List<String>, positions: List<Int?>, count: Int?) = ConversationCapturePolicy.Conversation(
+        contact = "Alex",
+        messages = messages,
+        directions = messages.map { Direction.OUTBOUND },
+        listItemCount = count,
+        itemIndexes = positions,
+    )
+
+    @Test
+    fun `a reduced live viewport that repeats a seen line still captures the child's new message (#1476 Kimi)`() {
+        // Fail-first: before #1476 the #1453 history check returned emptyList() here (no scan).
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        assertEquals(listOf("old", "ok"), tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(0, 1), 2)).map { it.text })
+        assertEquals(listOf("new"), tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3)).map { it.text })
+        // The child sends another "ok"; the reduced live viewport is just ["ok"] at the new last position.
+        val third = tracker.newCaptures("whatsapp", live(listOf("ok"), listOf(3), 4))
+        assertEquals(listOf("ok"), third.map { it.text })
+        assertEquals(listOf(Direction.OUTBOUND), third.map { it.direction })
+        // The same reduced viewport redrawn is not new again.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok"), listOf(3), 4)).size)
+    }
+
+    @Test
+    fun `repeated multi-line reduced live viewports capture every appended row (#1476 Kimi)`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(0, 1), 2))
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3))
+        val repeated = tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(3, 4), 5))
+        assertEquals(listOf("ok", "new"), repeated.map { it.text })
+        assertEquals(2, repeated.map { it.occurrenceId }.toSet().size)
+        // A date divider appended with the message grows the count by two but captures only the message row.
+        val afterDivider = tracker.newCaptures("whatsapp", live(listOf("new"), listOf(6), 7))
+        assertEquals(listOf("new"), afterDivider.map { it.text })
+    }
+
+    @Test
+    fun `static redraws, keyboard resizes and scroll-back with an unchanged list capture nothing (#1476 control)`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(0, 1), 2))
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3))
+        // Static redraw of the full viewport.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3)).size)
+        // Keyboard opens: the viewport shrinks to the last rows, the list does not grow.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(1, 2), 3)).size)
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("new"), listOf(2), 3)).size)
+        // Scroll back up to an earlier row, then down to the tail.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old"), listOf(0), 3)).size)
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(1, 2), 3)).size)
+    }
+
+    @Test
+    fun `older pages loaded while scrolled up never count as new rows at the tail (#1476 control)`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3))
+        // Scrolled to the top: WhatsApp prepends 20 older items, every position shifts by 20.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old"), listOf(20), 23)).size)
+        // Back at the tail: the count grew by 20 but nothing was appended, so nothing is captured.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(21, 22), 23)).size)
+        // The next real message at the tail is still captured, even though it repeats "ok".
+        assertEquals(listOf("ok"), tracker.newCaptures("whatsapp", live(listOf("ok"), listOf(23), 24)).map { it.text })
+    }
+
+    @Test
+    fun `without list positions the tracker keeps the #1453 text-only behaviour`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(null, null), null))
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null))
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null)).size)
+    }
 }

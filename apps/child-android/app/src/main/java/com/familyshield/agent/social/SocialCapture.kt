@@ -209,9 +209,10 @@ class SocialCapture @Inject constructor(
             lastCaptureAt[SocialHeuristics.debounceKey(appKey)] = nowMs
         }
         val texts = ArrayList<ConversationCapturePolicy.VisibleNode>()
+        val listEvidence = ListEvidence()
         var rereadHeader: String? = null
         try {
-            collectVisibleText(root, StringBuilder(), texts)
+            collectVisibleText(root, StringBuilder(), texts, listEvidence)
             if (appKey == "whatsapp") {
                 val headers = runCatching {
                     root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name")
@@ -235,7 +236,11 @@ class SocialCapture @Inject constructor(
                 return
             }
             if (appKey == "whatsapp") {
-                val conversation = ConversationCapturePolicy.parse(texts, packageId = pkg) ?: return
+                val conversation = ConversationCapturePolicy.parse(
+                    texts,
+                    packageId = pkg,
+                    listItemCount = listEvidence.itemCount,
+                ) ?: return
                 val assessment = identity.assess(
                     packageId = pkg,
                     nodes = texts,
@@ -365,17 +370,34 @@ class SocialCapture @Inject constructor(
     }
 
     /** Depth-first collection of visible text/content-desc, stopping at [MAX_CAPTURE_CHARS]. */
-    internal fun collectVisibleText(node: AccessibilityNodeInfo?, budget: StringBuilder, out: MutableList<ConversationCapturePolicy.VisibleNode>) {
-        collectVisibleText(node, budget, out, conversationRowKey = null)
+    internal fun collectVisibleText(
+        node: AccessibilityNodeInfo?,
+        budget: StringBuilder,
+        out: MutableList<ConversationCapturePolicy.VisibleNode>,
+        listEvidence: ListEvidence = ListEvidence(),
+    ) {
+        collectVisibleText(node, budget, out, conversationRowKey = null, listItemIndex = null, listEvidence = listEvidence)
     }
+
+    /**
+     * #1476 (Kimi Code): the scrollable list's adapter item count, read from its CollectionInfo. The largest
+     * scrollable collection on screen is the conversation list; null when none is exposed.
+     */
+    internal class ListEvidence(var itemCount: Int? = null)
 
     private fun collectVisibleText(
         node: AccessibilityNodeInfo?,
         budget: StringBuilder,
         out: MutableList<ConversationCapturePolicy.VisibleNode>,
         conversationRowKey: String?,
+        listItemIndex: Int?,
+        listEvidence: ListEvidence,
     ) {
         if (node == null || !node.isVisibleToUser || budget.length >= MAX_CAPTURE_CHARS) return
+        node.collectionInfo?.rowCount?.takeIf { it > 0 && node.isScrollable }?.let { rows ->
+            if (rows > (listEvidence.itemCount ?: 0)) listEvidence.itemCount = rows
+        }
+        val currentItemIndex = node.collectionItemInfo?.rowIndex?.takeIf { it >= 0 } ?: listItemIndex
         val currentRowKey = if (ConversationCapturePolicy.isConversationRow(node.viewIdResourceName.orEmpty())) {
             System.identityHashCode(node).toString()
         } else {
@@ -393,13 +415,14 @@ class SocialCapture @Inject constructor(
                     parentViewIdResourceName = node.parent?.viewIdResourceName.orEmpty(),
                     conversationRowKey = currentRowKey,
                     windowId = node.windowId,
+                    listItemIndex = currentItemIndex,
                 ),
             )
             budget.append(text).append('\n')
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i)
-            collectVisibleText(child, budget, out, currentRowKey)
+            collectVisibleText(child, budget, out, currentRowKey, currentItemIndex, listEvidence)
             child?.recycle()
             if (budget.length >= MAX_CAPTURE_CHARS) return
         }
