@@ -220,14 +220,18 @@ resource "aws_lb_target_group" "api" {
 
   health_check {
     enabled = true
-    # Liveness endpoint from services/api/src/routes/health.ts (intentionally dependency-free).
-    path                = "/health"
+    # Readiness from services/api/src/routes/health.ts: SELECT 1 through this task's own pool (3 s cap).
+    # 1 Dec 2026 load test: after a 94 s RDS failover every task kept a dead pool for 21 minutes while
+    # /health (liveness) stayed 200. 6 misses x 30 s = 3 minutes: longer than a normal Multi-AZ failover
+    # (60-120 s), so a blip replaces nothing, but a task stuck on dead sockets is replaced. If every task
+    # fails at once (the database itself down), the ALB fails open and keeps routing to all of them.
+    path                = "/health/ready"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
     timeout             = 5
     healthy_threshold   = 2
-    unhealthy_threshold = 3
+    unhealthy_threshold = 6
   }
 
   tags = {
@@ -407,11 +411,11 @@ resource "aws_appautoscaling_policy" "requests" {
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
       predefined_metric_type = "ALBRequestCountPerTarget"
-      # Requests per target per minute. 1000 is a staging-sized trigger; production should tune
-      # this from measured per-family traffic (ADR-0028's requests-per-child model).
+      # Requests per target per minute (ADR-0056): a task handled about 70 req/s healthy in the 1 Dec 2026
+      # load test; production targets 2,400 (40 req/s, ~60% of that), staging keeps the cautious 1,000.
       resource_label = "${aws_lb.main.arn_suffix}/${aws_lb_target_group.api.arn_suffix}"
     }
-    target_value       = 1000
+    target_value       = var.api_requests_per_target
     scale_in_cooldown  = 300
     scale_out_cooldown = 60
   }
