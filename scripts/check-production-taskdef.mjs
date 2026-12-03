@@ -137,6 +137,8 @@ const OPTIONAL = {
   DIGEST_HOUR: null,
   DIGEST_HOUR_UTC: null,
   ROLLUP_HOUR_UTC: null,
+  // Load shedding (1 Dec 2026 load test): 0 turns it off, which would bring back 60 s queueing under overload.
+  LOAD_SHED_MAX_IN_FLIGHT: (v) => (Number.isInteger(Number(v)) && Number(v) >= 20 && Number(v) <= 2000 ? null : 'requests in flight per task before a fast 503: a whole number 20 to 2000 (0 = off is not allowed in production)'),
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
@@ -427,6 +429,8 @@ function selftest() {
     ['legacy signature', (t) => setEnv(t, 'INTERNAL_SIGNING_ALLOW_V1', '0'), 'INTERNAL_SIGNING_ALLOW_V1: not allowed'],
     ['idle counter', (t) => setEnv(t, 'IDLE_BUDGET_COUNTING', '1'), 'IDLE_BUDGET_COUNTING: not allowed'],
     ['debug logging', (t) => setEnv(t, 'LOG_LEVEL', 'debug'), 'LOG_LEVEL: must be info'],
+    ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
+    ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],

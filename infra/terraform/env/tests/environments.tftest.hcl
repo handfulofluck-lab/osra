@@ -195,6 +195,11 @@ run "staging_defaults_are_unchanged" {
     error_message = "staging must not create WAF, alarm topic or the production alarms"
   }
   assert {
+    condition     = length(aws_cloudwatch_metric_alarm.alb_latency_p95) == 0 && length(aws_cloudwatch_metric_alarm.prisma_pool_timeout) == 0 && length(aws_cloudwatch_event_rule.rds_failover) == 0
+    error_message = "with alarms off, staging creates none of the load-test alarms"
+  }
+
+  assert {
     condition     = aws_appautoscaling_policy.requests[0].target_tracking_scaling_policy_configuration[0].target_value == 1000
     error_message = "staging keeps the cautious 1,000 requests per task per minute by default (ADR-0056)"
   }
@@ -1070,6 +1075,18 @@ run "production_settings" {
   assert {
     condition     = length(aws_flow_log.vpc) == 1 && length(aws_wafv2_web_acl_logging_configuration.api) == 1 && aws_db_instance.main.enabled_cloudwatch_logs_exports == toset(["postgresql"])
     error_message = "production needs VPC flow, WAF and PostgreSQL logs (#766 item 2)"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.alb_latency_p95[0].extended_statistic == "p95" && aws_cloudwatch_metric_alarm.alb_latency_p95[0].threshold == 2 && length(aws_cloudwatch_metric_alarm.alb_traffic_drop) == 1
+    error_message = "production must alarm on p95 answer time above 2 s and on a traffic drop (1 Dec 2026 load test: a failover showed no 5xx)"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.prisma_pool_timeout[0].pattern == "\"Timed out fetching a new connection from the connection pool\"" && aws_cloudwatch_metric_alarm.prisma_pool_timeout[0].threshold == 10
+    error_message = "production must count Prisma pool timeouts from the API log and alarm above 10 a minute"
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_event_rule.rds_failover[0].event_pattern, "failover") && aws_cloudwatch_event_target.rds_failover[0].arn == aws_sns_topic.alarms[0].arn
+    error_message = "an RDS failover must reach the alarm topic"
   }
   assert {
     condition     = length(aws_lb.main.access_logs) == 0 || !anytrue([for l in aws_lb.main.access_logs : l.enabled])
