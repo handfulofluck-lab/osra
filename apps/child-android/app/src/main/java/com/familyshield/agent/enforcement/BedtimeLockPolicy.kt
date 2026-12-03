@@ -8,6 +8,7 @@ import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.setup.SetupCompletionStore
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -58,6 +59,30 @@ object BedtimeLockPolicy {
             local.toLocalDate()
         }
         return "$startDate|$startStr-$endStr"
+    }
+
+    /**
+     * #1445 + osra-security#118 + Claude 7370842551:
+     * Returns the bedtime window id to suppress when a parent command is handled at [handledAt],
+     * or `null` when bedtime MUST stay enforced:
+     * - Only an explicit `"unlock"` command can suppress tonight's bedtime lock — `"resume"` ends
+     *   a manual Pause only and returns the phone to the active bedtime lock.
+     * - The command must carry a parseable ISO-8601 issue timestamp ([issuedAtIso]) that falls
+     *   inside the **same** active bedtime window as [handledAt]. A late-delivered afternoon or
+     *   previous-night unlock (or a command with no usable timestamp) clears any manual lock only.
+     */
+    fun bedtimeWindowToSuppressOnUnlock(
+        ruleSet: RuleSetDto?,
+        commandType: String,
+        issuedAtIso: String?,
+        handledAt: ZonedDateTime,
+    ): String? {
+        if (commandType != "unlock") return null
+        val rawTs = issuedAtIso?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val issuedAt = runCatching { Instant.parse(rawTs).atZone(handledAt.zone) }.getOrNull() ?: return null
+        val handledWindow = activeWindowId(ruleSet, handledAt) ?: return null
+        val issuedWindow = activeWindowId(ruleSet, issuedAt) ?: return null
+        return handledWindow.takeIf { it == issuedWindow }
     }
 
     /**
