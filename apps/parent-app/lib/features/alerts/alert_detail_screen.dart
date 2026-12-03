@@ -168,6 +168,12 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
       return l10n.alertBodyProtectionRemovedForUninstall;
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_disabled':
+      return l10n.alertBodyLocationDisabled;
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_restored':
+      return l10n.alertBodyLocationRestored;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');

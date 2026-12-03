@@ -18,6 +18,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
+ * #1436: searches on Google, Bing, DuckDuckGo, Yahoo, Yandex, Brave, Ecosia, Startpage and Baidu, read from the
+ * results address in every listed browser (normal and private tabs), go the same way with their engine's id and
+ * the parent's `web_search` switch instead of the YouTube one.
+ *
  * #1305 item 4: YouTube searches, from the YouTube app's own search field and from `youtube.com/results` in a
  * browser's address bar, sent to `POST /v1/content/search-event` (engine `youtube`). The server scores each one,
  * stores it for the parent's Social tab ("Searched: …") and raises the existing search alert on a concerning one.
@@ -51,11 +55,13 @@ class SearchCapture @Inject constructor(
         nowMs: Long = System.currentTimeMillis(),
     ) {
         val pkg = event.packageName?.toString() ?: return
-        if (consent.isPaused() || !rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)) {
+        if (consent.isPaused()) {
             tracker.clear()
             lastPackage = pkg
             return
         }
+        val youtubeOn = rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
+        if (!youtubeOn) tracker.clear()
         if (pkg != lastPackage) {
             // Leaving YouTube with a draft still in the field: it was never submitted, so it is dropped (osra#1331).
             if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) tracker.clear()
@@ -63,7 +69,7 @@ class SearchCapture @Inject constructor(
         }
         try {
             when {
-                SearchQueryPolicy.isYoutubeApp(pkg) -> onYoutube(event, root, nowMs)
+                SearchQueryPolicy.isYoutubeApp(pkg) -> if (youtubeOn) onYoutube(event, root, nowMs)
                 SearchQueryPolicy.isBrowser(pkg) -> onBrowser(pkg, root, nowMs)
             }
         } catch (e: RuntimeException) {
@@ -118,29 +124,67 @@ class SearchCapture @Inject constructor(
         if (nowMs - lastBrowserReadAt < BROWSER_READ_INTERVAL_MS && nowMs >= lastBrowserReadAt) return
         lastBrowserReadAt = nowMs
         val r = root() ?: return
+        var sawListedBar = false
         for (id in SearchQueryPolicy.BROWSER_ADDRESS_BAR_IDS[pkg].orEmpty()) {
             for (node in r.findAccessibilityNodeInfosByViewId(id)) {
+                sawListedBar = true
                 // A focused address bar is being edited; its text is a draft, not the page the child is on.
                 if (node.isFocused) continue
-                val query = SearchQueryPolicy.browserQuery(pkg, node.viewIdResourceName, node.text?.toString())
+                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString())
                     ?: continue
-                if (tracker.accept(query, nowMs)) send(query)
+                sendBrowserSearch(search, nowMs)
                 return
             }
         }
+        if (sawListedBar) return
+        // #1436: none of this browser's listed address-bar ids is on screen (a renamed id after a browser update, or
+        // a browser whose id we have not seen on a handset). Read a control whose id looks like an address bar.
+        val candidates = ArrayList<AccessibilityNodeInfo>()
+        collectAddressBarLike(r, candidates, depth = 0)
+        for (node in candidates) {
+            val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString(), allowLookalike = true)
+                ?: continue
+            sendBrowserSearch(search, nowMs)
+            return
+        }
     }
 
-    private fun send(query: String?) {
+    private fun collectAddressBarLike(node: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
+        // The toolbar sits near the top of the tree; the page's own nodes below it can run to thousands, so the walk
+        // stops at a shallow depth rather than reading the page every 750 ms.
+        if (depth > MAX_TOOLBAR_DEPTH || out.size >= MAX_CANDIDATES) return
+        if (node.isVisibleToUser && !node.isFocused && SearchQueryPolicy.isAddressBarLikeId(node.viewIdResourceName)) {
+            out.add(node)
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            collectAddressBarLike(child, out, depth + 1)
+        }
+    }
+
+    /**
+     * A YouTube results page stays under the parent's YouTube switch; a web engine's results page goes under the
+     * web-search switch (#1436, absent means on, like every social switch). Same dedupe for both.
+     */
+    private fun sendBrowserSearch(search: SearchQueryPolicy.BrowserSearch, nowMs: Long) {
+        val key = switchKey(search.engine)
+        if (!rules.socialMonitoringEnabled(key)) return
+        // YouTube keeps the bare query as its dedupe key, so the app field and a browser results page share it.
+        val dedupeKey = if (search.engine == YOUTUBE_ENGINE) search.query else "${search.engine}:${search.query}"
+        if (tracker.accept(dedupeKey, nowMs)) send(search.query, search.engine)
+    }
+
+    private fun send(query: String?, engine: String = YOUTUBE_ENGINE) {
         query ?: return
         scope.launch {
             val childId = settings.childId() ?: return@launch
             val deviceId = settings.deviceId() ?: return@launch
-            val dto = SearchEventDto(childId = childId, deviceId = deviceId, engine = ENGINE, query = query)
+            val dto = SearchEventDto(childId = childId, deviceId = deviceId, engine = engine, query = query)
             for ((attempt, wait) in RETRY_DELAYS_MS.withIndex()) {
                 if (wait > 0) delay(wait)
                 // osra-security#105: a retry can run minutes later. Consent paused or the parent's YouTube switch
                 // turned off in the meantime means the query is discarded, never sent.
-                if (!collectionAllowed()) return@launch
+                if (!collectionAllowed(engine)) return@launch
                 try {
                     api.postSearchEvent(dto).close()
                     return@launch
@@ -159,14 +203,20 @@ class SearchCapture @Inject constructor(
         }
     }
 
-    private fun collectionAllowed(): Boolean = !consent.isPaused() && rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
+    private fun collectionAllowed(engine: String): Boolean =
+        !consent.isPaused() && rules.socialMonitoringEnabled(switchKey(engine))
+
+    private fun switchKey(engine: String): String = if (engine == YOUTUBE_ENGINE) YOUTUBE_APP_KEY else WEB_SEARCH_KEY
 
     private companion object {
         const val TAG = "SearchCapture"
-        const val ENGINE = "youtube"
+        const val YOUTUBE_ENGINE = "youtube"
         const val YOUTUBE_APP_KEY = "youtube"
+        /** #1436: the parent's switch for web search engines (Google, Bing, …); absent means on. */
+        const val WEB_SEARCH_KEY = "web_search"
         const val BROWSER_READ_INTERVAL_MS = 750L
         const val MAX_DEPTH = 30
+        const val MAX_TOOLBAR_DEPTH = 12
         const val MAX_CANDIDATES = 40
         val RETRY_DELAYS_MS = longArrayOf(0L, 5_000L, 30_000L, 120_000L)
     }

@@ -60,6 +60,7 @@ import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.ui.block.BlockedAppCopy
 import com.familyshield.agent.ui.callparent.CallParentChooser
 import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
 import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.ui.block.BlockedAppScreen
 import com.familyshield.agent.ui.block.StillOpenAppUi
@@ -106,6 +107,7 @@ class BlockActivity : ComponentActivity() {
     private var request by mutableStateOf(BlockRequest())
     private var appLabel by mutableStateOf("")
     private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
+    private var showNoParentNumberDialog by mutableStateOf(false)
     private val session = BlockSession(
         labelOf = { pkg -> applicationLabel(pkg) },
         onChanged = { newRequest, newLabel ->
@@ -213,6 +215,14 @@ class BlockActivity : ComponentActivity() {
                                 callParentChoices = emptyList()
                                 openDialer(contact.phoneE164)
                             },
+                        )
+                    }
+                    if (showNoParentNumberDialog) {
+                        CallParentNoNumberDialog(
+                            title = stringResource(R.string.call_parent_no_number_title),
+                            body = stringResource(R.string.call_parent_no_number_body),
+                            closeLabel = stringResource(R.string.c02_rules_close),
+                            onDismiss = { showNoParentNumberDialog = false },
                         )
                     }
                 }
@@ -455,6 +465,7 @@ class BlockActivity : ComponentActivity() {
 
     private fun openParentDialer() {
         when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.NoNumber -> showNoParentNumberDialog = true
             is CallParentDecision.Dial -> openDialer(decision.phoneE164)
             is CallParentDecision.Choose -> callParentChoices = decision.contacts
         }
