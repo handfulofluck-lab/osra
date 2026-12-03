@@ -341,6 +341,12 @@ class RequestReplyPolicyTest {
         assertTrue(askSrc.contains("RequestReplyPolicy.timeDecisionKeys("))
         assertTrue(askSrc.contains("activeRequestId = pendingRequestId()"))
         assertTrue(askSrc.contains("requestId = requestId,"))
+        // #1486 review (Codex): retries reuse one attempt; it is cleared only when the request is answered.
+        assertTrue(askSrc.contains("AskParentPolicy.attemptForSend("))
+        assertTrue(askSrc.contains("current = sendAttempt,"))
+        assertTrue(askSrc.contains("idempotencyToken = attempt.idempotencyToken,"))
+        assertFalse(askSrc.contains("sessionIdempotencyToken"))
+        assertEquals(2, Regex("sendState = AskSendState.IDLE\\s+sendAttempt = null").findAll(askSrc).count())
 
         val dispatcherSrc = locate("src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         val bonusBranch = dispatcherSrc.substringAfter("\"bonus_time\" ->").substringBefore("\"wind_down\" ->")

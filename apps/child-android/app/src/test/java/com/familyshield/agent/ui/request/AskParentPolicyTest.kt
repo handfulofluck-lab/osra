@@ -2,6 +2,7 @@ package com.familyshield.agent.ui.request
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,6 +34,24 @@ class AskParentPolicyTest {
         assertNull("No child note metadata allowed (#1185)", payload.metadata["note"])
         assertNull("No per-app scope in this cut (G3)", payload.metadata["scope"])
         assertEquals("child_time_request:abc-123", payload.dedupeKey)
+    }
+
+    @Test
+    fun `a retry of the same send keeps one identity and a new request rotates it (#1486)`() {
+        var n = 0
+        val ids = { "id-${++n}" }
+        val first = AskParentPolicy.attemptForSend(current = null, seenDecisionKeys = setOf("old"), newId = ids)
+        val retry = AskParentPolicy.attemptForSend(current = first, seenDecisionKeys = setOf("old", "late"), newId = ids)
+        assertEquals(first, retry)
+        val firstPayload = AskParentPolicy.buildTimeRequest(15, first.idempotencyToken, first.requestId)
+        val retryPayload = AskParentPolicy.buildTimeRequest(15, retry.idempotencyToken, retry.requestId)
+        assertEquals(firstPayload.dedupeKey, retryPayload.dedupeKey)
+        assertEquals(firstPayload.metadata["requestId"], retryPayload.metadata["requestId"])
+
+        val next = AskParentPolicy.attemptForSend(current = null, seenDecisionKeys = setOf("old", "late"), newId = ids)
+        assertNotEquals(first.requestId, next.requestId)
+        assertNotEquals(first.idempotencyToken, next.idempotencyToken)
+        assertEquals(setOf("old", "late"), next.seenDecisionKeys)
     }
 
     @Test
