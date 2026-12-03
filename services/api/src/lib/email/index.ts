@@ -137,10 +137,18 @@ export class SesEmailSender implements EmailSender {
         status >= 500 ||
         e.name === "ThrottlingException" ||
         e.name === "TooManyRequestsException";
-      return { ok: false, reason: `${e.name ?? "error"}: ${(e.message ?? "").slice(0, 200)}`, retryable };
+      // #1450: the reason is logged by callers, and SES puts the recipient in some messages ("Email address is
+      // not verified … : someone@example.com"). Gate #637 keeps addresses out of the log, so they are masked here,
+      // once, for every caller — the error name and the rest of the text are what diagnose a failed send.
+      const text = redactEmailAddresses(e.message ?? "").slice(0, 200);
+      return { ok: false, reason: `${e.name ?? "error"}: ${text}`, retryable };
     }
   }
 }
+
+/** Replace every email address in a provider message with `[address]` (gate #637: no addresses in logs). */
+export const redactEmailAddresses = (text: string): string =>
+  text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[address]");
 
 const redactVerificationLinks = (text: string) =>
   text.replace(/https?:\/\/[^\s<>"']*\/verify-email\?token=[^\s<>"']*/g, "[verification link redacted]");

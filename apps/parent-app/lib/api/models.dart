@@ -2430,13 +2430,20 @@ class RecoveryCodeBatch {
   final List<String> codes;
   final DateTime? issuedAt;
 
-  const RecoveryCodeBatch({this.codes = const [], this.issuedAt});
+  /// #1443: `/mfa/verify` re-issued this phone's session (it has been stored),
+  /// so turning two-step verification on signed out only the other devices.
+  final bool sessionKept;
+
+  const RecoveryCodeBatch({this.codes = const [], this.issuedAt, this.sessionKept = false});
 
   factory RecoveryCodeBatch.fromJson(Map<String, dynamic> json) =>
       RecoveryCodeBatch(
         codes: _strList(json['recoveryCodes']),
         issuedAt: DateTime.tryParse(_str(json['recoveryCodesIssuedAt'])),
       );
+
+  RecoveryCodeBatch withSessionKept() =>
+      RecoveryCodeBatch(codes: codes, issuedAt: issuedAt, sessionKept: true);
 
   bool get isEmpty => codes.isEmpty;
 }

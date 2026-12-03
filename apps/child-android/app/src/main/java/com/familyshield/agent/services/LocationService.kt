@@ -219,12 +219,15 @@ class LocationService : Service() {
             // ticks every 15 s so turning the screen on brings the next poll forward.
             // #673: while a lock or a pause is up the interval is 10 s, and the tick is taken after the
             // poll so a state the poll itself set (a `lock` it just dispatched) shortens the next wait.
+            // A pending revocation caps the in-service interval at 65 s so its first answer cannot age
+            // past UnlinkPolicy's stale window while the confirmation worker is delayed.
             serviceScope.launch {
                 var lastPollAtMs: Long? = null
                 while (isActive) {
                     val now = SystemClock.elapsedRealtime()
                     val restricted = LockState.isActive(this@LocationService)
-                    if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted)) {
+                    val revocationPending = commandPoller.revocationPending()
+                    if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)) {
                         lastPollAtMs = now
                         pollCommandsOnce()
                     }
