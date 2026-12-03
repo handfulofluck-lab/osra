@@ -89,6 +89,29 @@ class DataClearedClaimWiringTest {
     }
 
     @Test
+    fun `the setup marker is committed before the render path reads it`() {
+        // Hydrogen's #1473 review: an unawaited `store.edit` lost the race against the read that decides the
+        // banner, so the false "data was cleared" notice could still appear on a first install.
+        val callback = pairing
+            .substringAfter("private val deviceAdminLauncher = registerForActivityResult")
+            .substringBefore("private fun launchAdminSheet")
+        val write = callback.indexOf("settings.markSetupAdminGrantedSync()")
+        assertTrue("the admin callback must commit this install's setup marker", write >= 0)
+        assertTrue(
+            "the marker must be committed before the render path runs",
+            callback.substring(write).contains("onPermissionOrActionReturned()"),
+        )
+        assertFalse(
+            "a launched write races the read (Hydrogen, #1473); the marker must be committed synchronously",
+            callback.contains("lifecycleScope.launch { settings.markSetupAdminGranted() }"),
+        )
+        assertTrue(
+            "AgentSettings keeps the synchronous variant beside the suspending one",
+            agentSettings.contains("fun markSetupAdminGrantedSync()"),
+        )
+    }
+
+    @Test
     fun `the secure-write failure notice has bilingual resources beside the wipe notice`() {
         listOf("values", "values-ar").forEach { folder ->
             val resources = sourceFile("app/src/main/res/$folder/strings.xml")

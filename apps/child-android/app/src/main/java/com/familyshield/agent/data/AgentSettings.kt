@@ -640,6 +640,16 @@ class AgentSettings @Inject constructor(
         store.edit { it[KEY_SETUP_ADMIN_GRANTED] = true }
     }
 
+    /**
+     * #1289 (Hydrogen's #1473 review): the ActivityResult callback must have the marker committed before the very
+     * next read — `onPermissionOrActionReturned()` and the `onResume()` that follows it both reach
+     * `dataClearedDetected()` → [setupAdminGrantedSync]. A launched write lets those read `false` and show the
+     * false "data was cleared" banner this fix exists to remove. Same `runBlocking` idiom as [setupAdminGrantedSync].
+     */
+    fun markSetupAdminGrantedSync() {
+        runBlocking { markSetupAdminGranted() }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {

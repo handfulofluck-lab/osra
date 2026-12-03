@@ -145,8 +145,10 @@ class PairingActivity : ComponentActivity() {
         // #1289: the setup flow is what granted admin here, so record it before the pairing screen renders.
         // `WipeDetector` reads this marker and stops reading "admin, unpaired, no PIN" as a `pm clear`; the
         // marker lives in our DataStore, which a real `pm clear` erases, so the real wipe is still flagged.
+        // The write is committed synchronously (Hydrogen's #1473 review): `onPermissionOrActionReturned()` and the
+        // `onResume()` right after it both read the marker, and a launched write raced them into the false banner.
         if (deviceAdmin.isAdminActive()) {
-            lifecycleScope.launch { settings.markSetupAdminGranted() }
+            settings.markSetupAdminGrantedSync()
         }
         onPermissionOrActionReturned()
     }

@@ -6,6 +6,6 @@
 
 **Fix:** the detector takes a fourth term, `setupAdminGranted` — recorded in the agent's DataStore when the setup flow's admin step completes, and read by `PairingActivity.dataClearedDetected()`. The marker lives in app data, so `adb shell pm clear` erases it: a real wipe still arrives with no marker and is still flagged (#81), and the claim still carries `dataCleared`.
 
-**Tests:** `WipeDetectorTest` gains the first-install case (admin from setup → no wipe) and keeps the real-wipe case (no marker → wipe); `DataClearedClaimWiringTest` pins that the detection consults the marker. Run: `cd apps/child-android && ./gradlew testDebugUnitTest`.
+**Tests:** `WipeDetectorTest` gains the first-install case (admin from setup → no wipe) and keeps the real-wipe case (no marker → wipe); `DataClearedClaimWiringTest` pins that the detection consults the marker **and that the marker is committed synchronously before the pairing screen renders** (Hydrogen's #1473 review: a `lifecycleScope.launch { store.edit }` let `onPermissionOrActionReturned()` and the following `onResume()` read `false` first, which could still show the false banner). Run: `cd apps/child-android && ./gradlew testDebugUnitTest`.
 
 **Not verified here:** the Android unit suite needs a JDK and Android SDK, neither of which is on the team Mac — CI's `child-android` job and Codex are the authority; see the PR.
