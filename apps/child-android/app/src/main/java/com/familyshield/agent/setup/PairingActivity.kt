@@ -1147,8 +1147,16 @@ class PairingActivity : ComponentActivity() {
 
     /** Runs [action] only after the parent PIN is verified on the guard screen; no PIN yet → runs at once. */
     private fun requirePin(reason: String, action: () -> Unit) {
-        if (!pinStore.isConfigured()) { action(); return }
-        pendingGuardedAction = action
+        requirePinWithStatus(reason) { _ -> action() }
+    }
+
+    /**
+     * Same gate as [requirePin], passing `pinVerified = true` ONLY when the parent PIN was verified
+     * by [TamperGuardActivity] (`RESULT_OK`), and `false` on the no-PIN path.
+     */
+    private fun requirePinWithStatus(reason: String, action: (pinVerified: Boolean) -> Unit) {
+        if (!pinStore.isConfigured()) { action(false); return }
+        pendingGuardedAction = { action(true) }
         guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))
     }
 
@@ -1739,10 +1747,10 @@ class PairingActivity : ComponentActivity() {
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_remove_protection)
                         setOnClickListener {
-                            requirePin(TamperGuardActivity.REASON_REMOVE) {
+                            requirePinWithStatus(TamperGuardActivity.REASON_REMOVE) { pinVerified ->
                                 com.familyshield.agent.security.UninstallAlertNotifier
                                     .postProtectionRemovedImmediately(applicationContext)
-                                deviceAdmin.removeAdmin()
+                                deviceAdmin.removeAdmin(pinVerified = pinVerified)
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
                                     showStatus()
