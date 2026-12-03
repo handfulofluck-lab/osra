@@ -128,6 +128,42 @@ class ConversationCapturePolicyTest {
     }
 
     @Test
+    fun `alternating repeat bubbles in an open chat capture newly appended pairs while suppressing redraws and scroll-back (#1453)`() {
+        // Codex #1453 finding: appending "Yes", "No" after "Ready", "Yes", "No", "Yes", "No" must capture both new lines.
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val initial = listOf("Ready", "Yes", "No", "Yes", "No")
+        val c1 = tracker.newCaptures("whatsapp", conversation("Alex", initial))
+        assertEquals(initial, c1.map { it.text })
+
+        // Static redraw of the exact same screen emits nothing.
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", initial)).size)
+
+        // Appending "Yes", "No" while top stays visible captures both new occurrences.
+        val appended = listOf("Ready", "Yes", "No", "Yes", "No", "Yes", "No")
+        val c2 = tracker.newCaptures("whatsapp", conversation("Alex", appended))
+        assertEquals(listOf("Yes", "No"), c2.map { it.text })
+        assertEquals(2, c2.map { it.occurrenceId }.toSet().size)
+        assertTrue((c2.map { it.occurrenceId } intersect c1.map { it.occurrenceId }.toSet()).isEmpty())
+
+        // Fixed-size viewport scrolling off the top while appending "Yes", "No" also captures both.
+        val trackerScrolled = ConversationCapturePolicy.SeenTracker()
+        trackerScrolled.newCaptures("whatsapp", conversation("Alex", initial))
+        val scrolledAppended = listOf("No", "Yes", "No", "Yes", "No")
+        val cScrolled = trackerScrolled.newCaptures("whatsapp", conversation("Alex", scrolledAppended))
+        assertEquals(listOf("Yes", "No"), cScrolled.map { it.text })
+
+        // Scrolling up into earlier history and then back down to the tail emits nothing.
+        val scrollTracker = ConversationCapturePolicy.SeenTracker()
+        scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("one", "two", "three", "four")))
+        assertEquals(
+            listOf("five"),
+            scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("two", "three", "four", "five"))).map { it.text },
+        )
+        assertEquals(0, scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("one", "two", "three"))).size)
+        assertEquals(0, scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("two", "three", "four", "five"))).size)
+    }
+
+    @Test
     fun `same text in two conversations is tracked independently`() {
         val tracker = ConversationCapturePolicy.SeenTracker()
 

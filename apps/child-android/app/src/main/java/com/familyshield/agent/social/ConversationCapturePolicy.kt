@@ -98,23 +98,26 @@ internal object ConversationCapturePolicy {
             val signatures = previous?.signatures ?: LinkedHashSet()
             var nextId = previous?.nextOccurrenceId ?: 1L
             val captures = mutableListOf<Capture>()
-            val lastVisible = previous?.lastVisible.orEmpty()
-            // #1453: longest suffix of the previous viewport matching a prefix of the current viewport.
-            // Indices before `overlap` are already on screen; indices at/after `overlap` include 3rd+
-            // consecutive identical lines that pairwise (prev, curr) signatures alone would collapse.
-            val overlap = longestSuffixPrefixOverlap(lastVisible, conversation.messages)
+            val lastTail = previous?.lastVisible.orEmpty()
+            // #1453: If the current viewport is a contiguous slice of the already-seen live tail
+            // (including a static redraw or scrolling back into the current tail), nothing is new.
+            if (previous != null && containsSublist(lastTail, conversation.messages)) {
+                remember(key, Seen(signatures, nextId, clock(), lastTail))
+                return emptyList()
+            }
+            // Longest suffix of the live tail matching a prefix of the current viewport.
+            // Indices before `overlap` are already on screen; indices at/after `overlap` capture
+            // newly appended lines (including 3+ consecutive repeats and alternating repeats).
+            val overlap = if (previous == null) 0 else longestSuffixPrefixOverlap(lastTail, conversation.messages)
             conversation.messages.forEachIndexed { index, text ->
                 val previousText = conversation.messages.getOrNull(index - 1)
                 val nextText = conversation.messages.getOrNull(index + 1)
                 val predecessor = occurrenceSignature("P\u0000$previousText\u0000$text")
                 val successor = occurrenceSignature("S\u0000$text\u0000$nextText")
-                val isNew = if (overlap > 0) {
-                    index >= overlap && (
-                        previousText == text ||
-                            (predecessor !in signatures && (index == conversation.messages.lastIndex || successor !in signatures))
-                        )
-                } else {
-                    predecessor !in signatures &&
+                val isNew = when {
+                    previous == null -> true
+                    overlap > 0 -> index >= overlap
+                    else -> predecessor !in signatures &&
                         (index == conversation.messages.lastIndex || successor !in signatures)
                 }
                 if (isNew) {
@@ -132,8 +135,26 @@ internal object ConversationCapturePolicy {
             while (signatures.size > MAX_OCCURRENCE_SIGNATURES) {
                 signatures.remove(signatures.first())
             }
-            remember(key, Seen(signatures, nextId, clock(), conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT)))
+            // Preserve the live tail when scrolling back into already-seen history (overlap == 0 and
+            // nothing new), so scrolling back down to the tail later never re-emits seen lines.
+            val nextTail = if (previous == null || overlap > 0 || captures.isNotEmpty()) {
+                conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT)
+            } else {
+                lastTail
+            }
+            remember(key, Seen(signatures, nextId, clock(), nextTail))
             return captures
+        }
+
+        private fun containsSublist(haystack: List<String>, needle: List<String>): Boolean {
+            if (needle.isEmpty() || needle.size > haystack.size) return false
+            outer@ for (start in 0..(haystack.size - needle.size)) {
+                for (i in needle.indices) {
+                    if (haystack[start + i] != needle[i]) continue@outer
+                }
+                return true
+            }
+            return false
         }
 
         private fun longestSuffixPrefixOverlap(previous: List<String>, current: List<String>): Int {

@@ -35,7 +35,6 @@ class SocialCapture @Inject constructor(
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
     private val conversationSeen = ConversationCapturePolicy.SeenTracker()
-    private val genericOpenChatSeen = ConversationCapturePolicy.SeenTracker()
     private val identity = ConversationIdentity()
     private val staged = StagedConversationCapture(
         eligible = {
@@ -68,14 +67,12 @@ class SocialCapture @Inject constructor(
             if (paused) synchronized(lock) {
                 cancelAllTrailing()
                 conversationSeen.clear()
-                genericOpenChatSeen.clear()
                 staged.invalidateAll()
             }
         }
         rules.addRulesAppliedListener {
             synchronized(lock) {
                 conversationSeen.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
-                genericOpenChatSeen.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
                 staged.retainOnly { scope ->
                     MonitoredApps.appKeyFor(scope.appPackage)?.let(rules::socialMonitoringEnabled) == true
                 }
@@ -86,7 +83,6 @@ class SocialCapture @Inject constructor(
             synchronized(lock) {
                 cancelAllTrailing()
                 conversationSeen.clear()
-                genericOpenChatSeen.clear()
                 staged.onPairingChanged()
             }
         }
@@ -178,7 +174,6 @@ class SocialCapture @Inject constructor(
             }
             if (!rules.socialMonitoringEnabled(appKey)) {
                 conversationSeen.forgetApp(appKey)
-                genericOpenChatSeen.forgetApp(appKey)
                 staged.invalidateAll()
                 return
             }
@@ -219,33 +214,16 @@ class SocialCapture @Inject constructor(
                 }
                 return
             }
-            // #958 / #1453: extract visible non-draft lines per line across all non-WhatsApp
-            // monitored apps and track occurrences so repeated open-chat lines get distinct
-            // occurrenceIds instead of falling into the 10-minute null-occurrence cooldown.
-            val drafts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text?.trim() }.toSet()
-            val allVisible = texts.mapNotNull { it.text?.trim()?.takeIf(String::isNotEmpty) }
-            val (contact, fallbackCandidates) = SocialHeuristics.extractCandidates(allVisible, draftTexts = drafts)
-            val perLineMessages = texts
-                .filter { !it.isEditable && !it.isFocused }
-                .mapNotNull { it.text?.trim()?.takeIf(String::isNotEmpty) }
-                .filter { it != contact && it !in drafts }
-                .takeLast(ConversationCapturePolicy.MAX_MESSAGES_PER_EVENT)
-            val messages = if (perLineMessages.isNotEmpty()) perLineMessages else fallbackCandidates
+            // #958 / osra-security#116: preserve the bounded longest+newest + UI-noise + draft-exclusion
+            // admission boundary for non-WhatsApp apps (never expand to arbitrary feed/comment nodes).
+            val (contact, messages) = SocialHeuristics.extractCandidates(
+                texts.mapNotNull { it.text },
+                draftTexts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text },
+            )
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
-            val captures = genericOpenChatSeen.newCaptures(
-                appKey,
-                ConversationCapturePolicy.Conversation(contact = contact, messages = messages),
-                packageId = pkg,
-            )
-            for (capture in captures) {
-                queue.enqueue(
-                    appKey,
-                    capture.contact,
-                    TextRedaction.redact(capture.text),
-                    source = ScanQueuePolicy.SOURCE_SCREEN,
-                    occurrenceId = capture.occurrenceId,
-                )
+            for (message in messages) {
+                queue.enqueue(appKey, contact, TextRedaction.redact(message))
             }
         }
     }
@@ -367,7 +345,6 @@ class SocialCapture @Inject constructor(
     fun onMonitoringPaused() = synchronized(lock) {
         cancelAllTrailing()
         conversationSeen.clear()
-        genericOpenChatSeen.clear()
         staged.invalidateAll()
     }
 

@@ -789,8 +789,10 @@ class SocialCaptureTest {
     }
 
     @Test
-    fun `all 12 non-WhatsApp monitored apps emit distinct occurrenceIds for repeated open-chat lines (#1453)`() {
-        // Mutant: passing occurrenceId=null on non-WhatsApp apps causes 10-min repeat drops in ScanDedupeTracker.
+    fun `non-WhatsApp feeds stay bounded to at most two non-noise candidates and exclude compose drafts (osra-security#116)`() {
+        // osra-security#116: preserve the bounded SocialHeuristics admission boundary on non-WhatsApp apps
+        // (no 20-line arbitrary visible-text expansion without row IDs/noise filtering) and exclude editable/focused
+        // compose drafts from EVERY branch of SocialHeuristics.extractCandidates.
         val samplePackagePerApp = mapOf(
             "instagram" to "com.instagram.android",
             "tiktok" to "com.zhiliaoapp.musically",
@@ -818,31 +820,37 @@ class SocialCaptureTest {
                 Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
             )
 
-            val firstScreen = node(null, "$packageId:id/root", children = listOf(
-                node("Peer", "$packageId:id/title"),
-                node("send pics", "$packageId:id/msg1"),
-            )).apply { Mockito.`when`(packageName).thenReturn(packageId) }
-            fire(capture, packageId, firstScreen, nowMs = 1_000L)
-
-            // Redraw of the exact same screen emits nothing new.
-            fire(capture, packageId, firstScreen, nowMs = 3_000L)
-
-            // Second identical line arrives inside the open chat.
-            val secondScreen = node(null, "$packageId:id/root", children = listOf(
-                node("Peer", "$packageId:id/title"),
-                node("send pics", "$packageId:id/msg1"),
-                node("send pics", "$packageId:id/msg2"),
-            )).apply { Mockito.`when`(packageName).thenReturn(packageId) }
-            fire(capture, packageId, secondScreen, nowMs = 5_000L)
+            // 20-line feed with UI chrome, timestamps, and an editable compose draft that happens to be the longest string.
+            val draftText = "unsent compose draft that is longer than every other visible string on the screen right now"
+            val feedChildren = buildList {
+                add(node("FeedTitle", "$packageId:id/title"))
+                add(node("Today", "$packageId:id/day"))
+                add(node("12:34", "$packageId:id/time"))
+                add(node("Online", "$packageId:id/status"))
+                repeat(15) { i ->
+                    add(node("feed caption item number $i", "$packageId:id/item_$i"))
+                }
+                add(node("newest visible reply", "$packageId:id/latest"))
+                add(node(draftText, "$packageId:id/compose", className = "android.widget.EditText", editable = true, focused = true))
+            }
+            val root = node(null, "$packageId:id/root", children = feedChildren).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            fire(capture, packageId, root, nowMs = 1_000L)
 
             val calls = enqueueInvocations(queue)
-            assertEquals("$appKey should enqueue 2 occurrences for 2 identical lines", 2, calls.size)
-            val id1 = calls[0].arguments[5] as? String
-            val id2 = calls[1].arguments[5] as? String
-            assertTrue("$appKey first occurrenceId must be non-blank", !id1.isNullOrBlank())
-            assertTrue("$appKey second occurrenceId must be non-blank", !id2.isNullOrBlank())
-            assertTrue("$appKey repeated lines must have distinct occurrenceIds", id1 != id2)
+            assertTrue("$appKey must stay bounded at <= 2 candidates per event, got ${calls.size}", calls.size <= 2)
+            val texts = calls.map { it.arguments[2] as String }
+            assertTrue("$appKey must never upload editable/focused draft text", draftText !in texts)
+            assertTrue("$appKey must never upload UI chrome or timestamps", texts.none { it in setOf("Today", "12:34", "Online") })
         }
+
+        // Direct SocialHeuristics check: even if the ONLY non-chrome string is an editable draft, zero candidates emit.
+        val (_, onlyDraft) = SocialHeuristics.extractCandidates(
+            texts = listOf("Today", "12:34", "super secret unsent draft message"),
+            draftTexts = listOf("super secret unsent draft message"),
+        )
+        assertTrue("Editable draft must be excluded even from longest/fallback branches, got $onlyDraft", onlyDraft.isEmpty())
     }
 
     @Test
