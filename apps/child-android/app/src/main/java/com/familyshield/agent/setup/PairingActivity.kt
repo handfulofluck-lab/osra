@@ -123,10 +123,15 @@ class PairingActivity : ComponentActivity() {
      * (Continue, Skip, no guide for this phone, Back), the permission screen opens exactly as before.
      */
     private var pendingGuideGrant: OnboardingPolicy.Grant? = null
-    private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val g = pendingGuideGrant ?: return@registerForActivityResult
+    private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
+        // which survives recreation through saved state.
+        val name = PermissionGuideGate.grantAfterGuide(
+            resultGrant = result.data?.getStringExtra(PermissionGuideGate.EXTRA_GRANT),
+            pendingGrant = pendingGuideGrant?.name,
+        )
         pendingGuideGrant = null
-        launchGrant(g)
+        OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { launchGrant(it) }
     }
 
     /**
@@ -342,6 +347,8 @@ class PairingActivity : ComponentActivity() {
             ?.let { name -> GuidedStage.values().firstOrNull { it.name == name } }
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
+        pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
+            ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -487,6 +494,7 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage?.let { outState.putString(KEY_GUIDED_STAGE, it.name) }
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
+        pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         if (skippedPermissionSteps.isNotEmpty()) {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
@@ -2587,6 +2595,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_STAGE = "guided_stage"
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
+        private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
 
         /** Feature #6 runtime permissions (declared in the manifest; prompted, not required). */

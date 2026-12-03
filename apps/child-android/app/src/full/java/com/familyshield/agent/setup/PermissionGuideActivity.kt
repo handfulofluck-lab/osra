@@ -1,11 +1,14 @@
 package com.familyshield.agent.setup
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,11 +25,13 @@ import androidx.activity.ComponentActivity
  */
 class PermissionGuideActivity : ComponentActivity() {
     private var web: WebView? = null
+    private var grant: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val grant = intent.getStringExtra(PermissionGuideGate.EXTRA_GRANT)
+        this.grant = grant
         if (grant.isNullOrBlank()) return done()
         val view = try {
             WebView(this)
@@ -42,9 +47,29 @@ class PermissionGuideActivity : ComponentActivity() {
         view.settings.blockNetworkLoads = true
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = true
+
+            // The page failed to load: go straight to the permission screen.
+            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
+                if (r.isForMainFrame) {
+                    Log.w(TAG, "guide page failed to load: ${e.errorCode}")
+                    done()
+                }
+            }
+
+            // The WebView renderer crashed or was killed: drop the view and go to the permission screen.
+            override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Log.w(TAG, "guide renderer gone (crash=${detail.didCrash()})")
+                if (web === v) {
+                    (v.parent as? android.view.ViewGroup)?.removeView(v)
+                    v.destroy()
+                    web = null
+                }
+                done()
+                return true
+            }
         }
         view.addJavascriptInterface(Bridge(), "OsraGuide")
-        val url = Uri.Builder().scheme("file").path("/android_asset/permission_guide/guide.html")
+        val query = Uri.Builder()
             .appendQueryParameter("grant", grant)
             .appendQueryParameter("sdk", Build.VERSION.SDK_INT.toString())
             .appendQueryParameter("maker", Build.MANUFACTURER.orEmpty())
@@ -59,7 +84,8 @@ class PermissionGuideActivity : ComponentActivity() {
             .appendQueryParameter("tranos", prop("ro.tranos.version"))
             .appendQueryParameter("realmeui", prop("ro.build.version.realmeui"))
             .appendQueryParameter("funtouch", prop("ro.vivo.os.version"))
-            .build().toString()
+            .build().encodedQuery.orEmpty()
+        val url = "$GUIDE_URL?$query"
         setContentView(view)
         view.loadUrl(url)
     }
@@ -86,7 +112,7 @@ class PermissionGuideActivity : ComponentActivity() {
 
     private fun done() {
         runOnUiThread {
-            setResult(RESULT_OK)
+            setResult(RESULT_OK, Intent().putExtra(PermissionGuideGate.EXTRA_GRANT, grant))
             if (!isFinishing) finish()
         }
     }
@@ -97,5 +123,6 @@ class PermissionGuideActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "PermissionGuide"
+        const val GUIDE_URL = "file:///android_asset/permission_guide/guide.html"
     }
 }

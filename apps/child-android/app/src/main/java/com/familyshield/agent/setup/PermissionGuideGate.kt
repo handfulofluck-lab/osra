@@ -29,6 +29,13 @@ object PermissionGuideGate {
     fun shouldShow(enabled: Boolean, sdk: Int, grant: String, alreadyShown: Boolean): Boolean =
         enabled && sdk >= MIN_SDK && grant in SUPPORTED && !alreadyShown
 
+    /**
+     * Which grant to open once the guide closes: the grant the guide echoed back, else the one the
+     * caller saved before launching (Back press, recreation). Every guide outcome opens Settings once.
+     */
+    fun grantAfterGuide(resultGrant: String?, pendingGrant: String?): String? =
+        resultGrant?.takeIf { it.isNotBlank() } ?: pendingGrant?.takeIf { it.isNotBlank() }
+
     fun alreadyShown(context: Context, grant: String): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("shown_$grant", false)
 

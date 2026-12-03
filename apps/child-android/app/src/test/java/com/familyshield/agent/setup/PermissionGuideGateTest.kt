@@ -28,6 +28,17 @@ class PermissionGuideGateTest {
         assertFalse(PermissionGuideGate.shouldShow(enabled = true, sdk = 34, grant = "", alreadyShown = false))
     }
 
+    @Test fun `every guide outcome opens the permission screen exactly once`() {
+        // Continue / Skip / no guide / load error / renderer gone: the guide echoes the grant.
+        assertEquals("BATTERY", PermissionGuideGate.grantAfterGuide(resultGrant = "BATTERY", pendingGrant = "BATTERY"))
+        // Back press: no result data, the pending grant opens Settings.
+        assertEquals("BATTERY", PermissionGuideGate.grantAfterGuide(resultGrant = null, pendingGrant = "BATTERY"))
+        // PairingActivity recreated while the guide was open: pending was lost, the echo still opens Settings.
+        assertEquals("OVERLAY", PermissionGuideGate.grantAfterGuide(resultGrant = "OVERLAY", pendingGrant = null))
+        assertEquals("OVERLAY", PermissionGuideGate.grantAfterGuide(resultGrant = "", pendingGrant = "OVERLAY"))
+        assertEquals(null, PermissionGuideGate.grantAfterGuide(resultGrant = null, pendingGrant = null))
+    }
+
     @Test fun `every supported name is a real onboarding grant`() {
         val grants = OnboardingPolicy.Grant.values().map { it.name }.toSet()
         assertEquals(emptySet<String>(), PermissionGuideGate.SUPPORTED - grants)
