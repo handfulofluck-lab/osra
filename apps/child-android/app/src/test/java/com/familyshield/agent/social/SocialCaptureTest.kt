@@ -1226,6 +1226,7 @@ class SocialCaptureTest {
             "reddit" to "com.reddit.frontpage",
             "messenger" to "com.facebook.orca",
             "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
         )
         assertEquals(MonitoredApps.APP_KEYS - "whatsapp", samplePackagePerApp.keys)
 
