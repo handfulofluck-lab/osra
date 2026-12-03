@@ -137,4 +137,14 @@ class ApiClient {
   }
 
   Dio get raw => _dio;
+
+  /// #1443: store a session the server re-issued in place of the one it just
+  /// revoked (today only `/mfa/verify` from a signed-in phone). Same keys as a
+  /// sign-in, so the next request and the next refresh use the new pair.
+  Future<void> storeSession(String token, String? refreshToken) async {
+    await _storage.write(key: 'jwt', value: token);
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      await _storage.write(key: 'refresh', value: refreshToken);
+    }
+  }
 }
