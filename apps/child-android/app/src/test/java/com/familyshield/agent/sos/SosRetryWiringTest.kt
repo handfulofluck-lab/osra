@@ -46,13 +46,17 @@ class SosRetryWiringTest {
 
     @Test
     fun `sendSos persists the SOS before the first try and stops the queue on success (#1507)`() {
-        val enqueueAt = sendSos.indexOf("SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)")
+        val enqueueAt = sendSos.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)")
         val loopAt = sendSos.indexOf("while (true)")
         assertTrue("the queue is filled before the fast tries", enqueueAt in 0 until loopAt)
         val successBlock = sendSos.substringAfter("api.postInternalAlert(alert)").substringBefore("return@launch")
         assertTrue(
             "a fast-try success cancels this tap's queue",
             successBlock.contains("SosRetryWorker.cancel(applicationContext, alert.dedupeKey)"),
+        )
+        assertTrue(
+            "an unconfirmed first enqueue is tried again before the activity lets go",
+            sendSos.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)"),
         )
     }
 
@@ -65,10 +69,14 @@ class SosRetryWiringTest {
         assertTrue("waits for a network", worker.contains("setRequiredNetworkType(NetworkType.CONNECTED)"))
         assertTrue("one tag per tap so a success cancels any link", worker.contains(".addTag(tagFor(key))"))
         assertTrue("a double enqueue of one link is a no-op", worker.contains("ExistingWorkPolicy.KEEP"))
+        assertTrue("every enqueue is awaited (Codex review)", worker.contains(".await()"))
+        assertTrue("the run ends through SosQueueStep", worker.contains("SosQueueStep.afterAttempt(outcome)"))
         assertTrue(
-            "WorkManager's own backoff (which grows to hours) is not the retry path",
-            !worker.contains("Result.retry()") && !worker.contains("setBackoffCriteria"),
+            "Result.retry is only the re-run when the successor could not be queued",
+            worker.contains("SosQueueStep.Next.RERUN_THIS_ATTEMPT -> {") &&
+                worker.split("Result.retry()").size == 2,
         )
+        assertTrue("the re-run backoff is short and linear", worker.contains("BackoffPolicy.LINEAR"))
         assertTrue("cancellation is rethrown, never swallowed as a failure", worker.contains("throw err"))
     }
 

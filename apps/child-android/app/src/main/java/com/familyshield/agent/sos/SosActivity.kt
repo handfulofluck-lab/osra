@@ -137,7 +137,7 @@ class SosActivity : ComponentActivity() {
             // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
             // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
             // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
-            SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
+            var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
             var attempt = 0
             while (true) {
                 try {
@@ -155,7 +155,9 @@ class SosActivity : ComponentActivity() {
                     if (!retryable || waitMs == null) {
                         // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
                         Log.w(TAG, SosSendLogger.failureLine(err))
-                        Log.i(TAG, "sos send handoff=queue")
+                        // #1507 (Codex review): the queue must be confirmed before the activity lets go.
+                        if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
+                        Log.i(TAG, "sos send handoff=queue queued=$queued")
                         return@launch
                     }
                     attempt += 1

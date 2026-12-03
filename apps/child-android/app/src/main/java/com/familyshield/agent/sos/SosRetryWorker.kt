@@ -2,6 +2,7 @@ package com.familyshield.agent.sos
 
 import android.content.Context
 import android.util.Log
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -10,6 +11,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.AlertDto
 import dagger.hilt.android.EntryPointAccessors
@@ -26,8 +28,12 @@ import kotlin.random.Random
  *
  * Each run is one attempt. A retryable failure (offline, timeout, 408/429/5xx) enqueues the next attempt with
  * [SosDeliveryPolicy.persistentDelayMs] (10 s doubling to 60 s, 5 min after the first half hour, jittered) and
- * ends this run; WorkManager's own backoff is not used because it would grow past several minutes. The chain
- * stops on delivery, on a validation 4xx (400, 422; 401/403 are retried, a token may have rotated), or [SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS] after the tap.
+ * ends this run once WorkManager has confirmed the next link; WorkManager's own backoff (which would grow past
+ * several minutes) is used only to re-run an attempt whose successor could not be queued. The chain stops on
+ * delivery, on a validation 4xx (400, 422; 401/403 are retried, a token may have rotated), or
+ * [SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS] after the tap. That 24 h limit is a delivery cutoff, checked
+ * when a run starts: a handset offline past it keeps the pending request in WorkManager's database until its
+ * next run, which then ends the chain without posting.
  *
  * Logs are status-only ([SosSendLogger], #1305 item 27): no coordinates, names, device ids or tokens.
  */
@@ -66,17 +72,26 @@ class SosRetryWorker(
         when (outcome) {
             SosDeliveryPolicy.Outcome.DELIVERED -> Log.i(TAG, SosSendLogger.successLine() + " via=queue")
             SosDeliveryPolicy.Outcome.REFUSED -> Log.w(TAG, "sos queue stopped: the server refused the alert")
-            SosDeliveryPolicy.Outcome.RETRY -> {
-                val delayMs = SosDeliveryPolicy.persistentDelayMs(
-                    retryIndex = queued.retryIndex,
-                    sinceTapMs = now - queued.tappedAtMs,
-                    jitter = Random.nextDouble(-1.0, 1.0),
-                )
-                Log.w(TAG, "sos queue retry ${queued.retryIndex + 1} in $delayMs ms")
-                schedule(applicationContext, queued.copy(retryIndex = queued.retryIndex + 1), delayMs)
+            SosDeliveryPolicy.Outcome.RETRY -> Unit
+        }
+        // #1507 (Codex review): this run ends only once the next link is confirmed queued. If WorkManager refuses
+        // it, the same attempt is re-run (Result.retry, 10 s linear backoff) so the SOS never has no pending work.
+        val next = SosQueueStep.afterAttempt(outcome) {
+            val delayMs = SosDeliveryPolicy.persistentDelayMs(
+                retryIndex = queued.retryIndex,
+                sinceTapMs = now - queued.tappedAtMs,
+                jitter = Random.nextDouble(-1.0, 1.0),
+            )
+            Log.w(TAG, "sos queue retry ${queued.retryIndex + 1} in $delayMs ms")
+            schedule(applicationContext, queued.copy(retryIndex = queued.retryIndex + 1), delayMs)
+        }
+        return when (next) {
+            SosQueueStep.Next.DONE -> Result.success()
+            SosQueueStep.Next.RERUN_THIS_ATTEMPT -> {
+                Log.w(TAG, "sos queue could not queue the next attempt; re-running this one")
+                Result.retry()
             }
         }
-        return Result.success()
     }
 
     companion object {
@@ -90,17 +105,24 @@ class SosRetryWorker(
 
         /**
          * Queues the first persistent attempt for one tap, [SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS] from
-         * now. Called before the activity's fast tries, so a closed app still delivers.
+         * now. Called before the activity's fast tries, so a closed app still delivers. Returns true only once
+         * WorkManager has confirmed the request (#1507 Codex review); the activity tries again on false.
          */
-        fun enqueue(context: Context, alert: AlertDto, tappedAtMs: Long) {
-            val key = alert.dedupeKey ?: return
-            runCatching {
+        suspend fun enqueue(context: Context, alert: AlertDto, tappedAtMs: Long): Boolean {
+            val key = alert.dedupeKey ?: return false
+            return try {
                 schedule(
                     context,
                     SosAlertCodec.Queued(alert = alert.copy(dedupeKey = key), tappedAtMs = tappedAtMs, retryIndex = 0),
                     SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS,
                 )
-            }.onFailure { Log.w(TAG, "sos queue could not be scheduled (${it.javaClass.simpleName})") }
+                true
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                Log.w(TAG, "sos queue could not be scheduled (${e.javaClass.simpleName})")
+                false
+            }
         }
 
         /** A fast try delivered the SOS: stop the queue for this tap. */
@@ -109,16 +131,24 @@ class SosRetryWorker(
             runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(tagFor(key)) }
         }
 
-        private fun schedule(context: Context, queued: SosAlertCodec.Queued, delayMs: Long) {
-            val key = queued.alert.dedupeKey ?: return
+        /**
+         * Enqueues one link and suspends until WorkManager has stored it: `enqueueUniqueWork` is asynchronous, and
+         * `Operation.await()` (work-runtime-ktx) throws if the enqueue failed, so callers never treat an unstored
+         * retry as durable.
+         */
+        private suspend fun schedule(context: Context, queued: SosAlertCodec.Queued, delayMs: Long) {
+            val key = queued.alert.dedupeKey ?: throw IllegalArgumentException("queued SOS without a dedupe key")
             val request = OneTimeWorkRequestBuilder<SosRetryWorker>()
                 .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInputData(Data.Builder().putAll(SosAlertCodec.encode(queued)).build())
                 .addTag(tagFor(key))
+                // Used only when a run could not queue its successor (SosQueueStep.RERUN_THIS_ATTEMPT).
+                .setBackoffCriteria(BackoffPolicy.LINEAR, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS, TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(uniqueNameFor(key, queued.retryIndex), ExistingWorkPolicy.KEEP, request)
+                .await()
         }
     }
 }
