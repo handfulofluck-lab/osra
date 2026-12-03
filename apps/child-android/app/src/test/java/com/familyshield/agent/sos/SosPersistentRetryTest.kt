@@ -50,15 +50,58 @@ class SosPersistentRetryTest {
     }
 
     @Test
-    fun `outcomes - no answer and transient codes retry, a terminal 4xx stops, success delivers`() {
+    fun `outcomes - success delivers and no HTTP answer retries`() {
         assertEquals(SosDeliveryPolicy.Outcome.DELIVERED, SosDeliveryPolicy.outcome(null, delivered = true))
         assertEquals(SosDeliveryPolicy.Outcome.RETRY, SosDeliveryPolicy.outcome(null, delivered = false))
+    }
+
+    @Test
+    fun `an expired or rotated device token (401) is retried, never dropped`() {
+        assertEquals(SosDeliveryPolicy.Outcome.RETRY, SosDeliveryPolicy.outcome(401, delivered = false))
+        assertTrue(SosDeliveryPolicy.isQueueRetryableStatus(401))
+    }
+
+    @Test
+    fun `a forbidden answer (403) is retried, never dropped`() {
+        assertEquals(SosDeliveryPolicy.Outcome.RETRY, SosDeliveryPolicy.outcome(403, delivered = false))
+        assertTrue(SosDeliveryPolicy.isQueueRetryableStatus(403))
+    }
+
+    @Test
+    fun `a timeout (408) and a rate limit (429) are retried like a 5xx`() {
         for (code in listOf(408, 429, 500, 502, 503, 504)) {
-            assertEquals(SosDeliveryPolicy.Outcome.RETRY, SosDeliveryPolicy.outcome(code, delivered = false))
+            assertEquals("$code", SosDeliveryPolicy.Outcome.RETRY, SosDeliveryPolicy.outcome(code, delivered = false))
         }
-        for (code in listOf(400, 401, 403, 404, 422)) {
-            assertEquals(SosDeliveryPolicy.Outcome.REFUSED, SosDeliveryPolicy.outcome(code, delivered = false))
+    }
+
+    @Test
+    fun `only a true validation 4xx stops the queue`() {
+        for (code in listOf(400, 404, 409, 413, 422)) {
+            assertEquals("$code", SosDeliveryPolicy.Outcome.REFUSED, SosDeliveryPolicy.outcome(code, delivered = false))
         }
+    }
+
+    @Test
+    fun `a token that expires mid-outage still ends in exactly one alert`() {
+        // 503 for 3 minutes, then 401 until the app holds a fresh token at 6 minutes, then 200.
+        val tap = 0L
+        var stored = 0
+        var now = tap + SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS
+        var retryIndex = 0
+        while (SosDeliveryPolicy.shouldKeepRetrying(now, tap)) {
+            val code = when {
+                now < 3 * 60_000L -> 503
+                now < 6 * 60_000L -> 401
+                else -> 200
+            }
+            if (code == 200) stored += 1
+            val outcome = SosDeliveryPolicy.outcome(if (code == 200) null else code, delivered = code == 200)
+            if (outcome != SosDeliveryPolicy.Outcome.RETRY) break
+            now += SosDeliveryPolicy.persistentDelayMs(retryIndex, now - tap, jitter = 0.0)
+            retryIndex += 1
+        }
+        assertEquals(1, stored)
+        assertTrue(now in 6 * 60_000L..7 * 60_000L)
     }
 
     @Test

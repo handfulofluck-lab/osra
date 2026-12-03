@@ -27,7 +27,7 @@ import kotlin.random.Random
  * Each run is one attempt. A retryable failure (offline, timeout, 408/429/5xx) enqueues the next attempt with
  * [SosDeliveryPolicy.persistentDelayMs] (10 s doubling to 60 s, 5 min after the first half hour, jittered) and
  * ends this run; WorkManager's own backoff is not used because it would grow past several minutes. The chain
- * stops on delivery, on a terminal 4xx, or [SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS] after the tap.
+ * stops on delivery, on a validation 4xx (400, 422; 401/403 are retried, a token may have rotated), or [SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS] after the tap.
  *
  * Logs are status-only ([SosSendLogger], #1305 item 27): no coordinates, names, device ids or tokens.
  */

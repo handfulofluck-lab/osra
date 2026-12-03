@@ -79,14 +79,23 @@ object SosDeliveryPolicy {
     enum class Outcome { DELIVERED, RETRY, REFUSED }
 
     /**
+     * Answers the persistent queue keeps retrying: everything [isRetryableStatus] retries (408, 429, 5xx) plus
+     * 401 and 403. An expired or rotated device token answers 401/403, and every request re-reads the stored token
+     * and re-signs (`DeviceAuthInterceptor`, `SignatureInterceptor`), so the next attempt carries whatever token the
+     * app holds by then. Dropping the SOS on an auth answer would lose it exactly when a token lapsed overnight.
+     */
+    fun isQueueRetryableStatus(code: Int): Boolean = isRetryableStatus(code) || code == 401 || code == 403
+
+    /**
      * One attempt's result: [httpCode] null means the request never got an HTTP answer (offline, timeout,
-     * connection reset), which is always worth another try. A terminal 4xx is the server refusing this alert;
-     * repeating it cannot help, so the queue stops there (and logs it) rather than loop for a day.
+     * connection reset), which is always worth another try. Only a true validation answer (400, 404, 409, 422 and
+     * the other 4xx outside [isQueueRetryableStatus]) stops the queue: the server read the alert and refused it,
+     * and repeating the same body cannot change that, so the queue logs it rather than loop for a day.
      */
     fun outcome(httpCode: Int?, delivered: Boolean): Outcome = when {
         delivered -> Outcome.DELIVERED
         httpCode == null -> Outcome.RETRY
-        isRetryableStatus(httpCode) -> Outcome.RETRY
+        isQueueRetryableStatus(httpCode) -> Outcome.RETRY
         else -> Outcome.REFUSED
     }
 }
