@@ -111,8 +111,10 @@ _ENGLISH_WORD_RE = re.compile(
 # only choose the calibrated `en` route; they never raise an alert by themselves.
 _ENGLISH_ABUSE_RE = re.compile(
     r"\b(?:f+u+c*k+\w*|fck\w*|fk|stfu|gtfo|kys|wtf|bitch\w*|slut\w*|whore\w*|cunt\w*|dick\w*|"
-    r"ass|asshole\w*|dumbass\w*|idiot\w*|moron\w*|retard\w*|ugly|fat|die|dead|freak\w*|"
-    r"worthless|pathetic|shut|piss|u|ur|ure|ya'?ll)\b",
+    r"ass|asshole\w*|dumbass\w*|idiot\w*|moron\w*|retard\w*|ugly|fat|dead|freak\w*|"
+    r"worthless|pathetic|shut|piss|u|ur|ure|ya'?ll)\b"
+    # "die" alone is the German/Dutch article ("die Katze"), so it only counts after an English cue.
+    r"|\b(?:go|just|pls|plz|please|u|you|should|gonna)\s+die\b",
     re.IGNORECASE,
 )
 # #1437: Arabizi (Arabic written in Latin letters, with digits for Arabic sounds: 3=ع, 7=ح, 5=خ,
@@ -126,16 +128,17 @@ _ARABIZI_DIGIT_WORD_RE = re.compile(
     re.IGNORECASE,
 )
 # Strong words are Arabizi only. Supporting particles also occur in French, Indonesian, Malay and
-# Spanish ("il va la", "ya la nanti"), so they never route on their own (Neon, #1484 7378602234).
+# Spanish ("il va la", "ya la nanti", "Ana la vio"), so they never route on their own (Neon, #1484
+# 7378602234; Codex, osra-security#72).
 _ARABIZI_STRONG_WORD_RE = re.compile(
-    r"\b(?:enta|inta|enti|inti|ana|wallah|wallahi|walla|yalla|habibi|habibti|shu|sho|eish|"
+    r"\b(?:enta|inta|enti|inti|wallah|wallahi|walla|yalla|habibi|habibti|shu|sho|eish|"
     r"mesh|mish|msh|kalb|ibn|ghabi|tafeh|tafih|7mar|7mara|hmar|7ayawan|mo5|mukh|bokra|bukra|"
     r"madrasa|ra7|raa7|moot|mout|betak|beitak|rasak|nafsak|marra|lak|leh|lesh|leish|kaman|kman|"
     r"la2|sa7)\b",
     re.IGNORECASE,
 )
 _ARABIZI_SUPPORTING_WORD_RE = re.compile(
-    r"\b(?:ya|yaa|el|il|w|bas|mara|ma|shi|la)\b|\b[a-z]{4,}[235679]\b", re.IGNORECASE
+    r"\b(?:ya|yaa|el|il|w|bas|mara|ma|shi|la|ana)\b|\b[a-z]{4,}[235679]\b", re.IGNORECASE
 )
 _LATIN_LETTERS_RE = re.compile(r"[A-Za-z]")
 

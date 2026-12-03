@@ -692,12 +692,14 @@ def test_serving_config_rejects_unpinned_custom_config_and_invalid_tags_or_hybri
 
 
 SHORT_ENGLISH_ABUSE = ("fuck off", "stfu bitch", "go die", "kys", "bitch")
-ARABIZI_ABUSE = ("ya kalb ya 7aqeer", "enta 7mar w ghabi", "wallah la adrobak", "ra7 athb7ak", "ibn el kalb")
+ARABIZI_ABUSE = ("ya kalb ya 7aqeer", "enta 7mar w ghabi", "wallah la adrobak", "ra7 athb7ak", "ibn el kalb", "ana ra7 athb7ak")
 STILL_UNDETERMINED = (
     "ok haha 123", "saya yang ini", "math homework", "la la land", "gr8 b4", "lol",
     # Neon #1484 7378602234: shared French/Indonesian/Malay particles and gaming/chemistry tokens.
     "il va la", "il aime la glace", "la fille a ma carte", "ma mere est la", "ya la nanti", "saya ya ma",
     "ps5 s23", "fifa23 ps5", "h2o co2", "2nd 3rd", "b2b b2c", "bawa ps5 dan s23", "level5 player2",
+    # Codex osra-security#72: Spanish name + particle, German/Dutch article "die".
+    "Ana la llama", "Ana la vio", "die Katze", "die kat",
 )
 
 
