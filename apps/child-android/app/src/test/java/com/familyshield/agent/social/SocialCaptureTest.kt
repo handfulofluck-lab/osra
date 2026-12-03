@@ -757,4 +757,152 @@ class SocialCaptureTest {
 
         assertTrue(enqueueInvocations(queue).isEmpty())
     }
+
+    @Test
+    fun `continuous WhatsApp UI churn does not starve trailing open-chat capture past max wait (#1453)`() = kotlinx.coroutines.runBlocking {
+        // Mutant: removing TRAILING_MAX_WAIT_MS starves trailing capture indefinitely while events arrive every 300ms (< TRAILING_QUIET_MS).
+        val (capture, queue) = liveCapture()
+        val baseline = chatTree("baseline").apply { Mockito.`when`(packageName).thenReturn("com.whatsapp") }
+        val updated = chatTree(listOf("baseline", "urgent line during churn")).apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(baseline)
+        val source = node("urgent line during churn", "com.whatsapp:id/message_text")
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+
+        capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+        active.set(updated)
+
+        // Fire continuous UI events every 300ms for 2.7s (faster than TRAILING_QUIET_MS=600ms).
+        repeat(9) {
+            kotlinx.coroutines.delay(300)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+        }
+
+        val capturedTexts = enqueueInvocations(queue).map { it.arguments[2] }
+        assertTrue(
+            "Expected trailing capture to fire despite continuous churn, got $capturedTexts",
+            capturedTexts.contains("urgent line during churn"),
+        )
+    }
+
+    @Test
+    fun `non-WhatsApp feeds stay bounded to at most two non-noise candidates and exclude compose drafts (osra-security#116)`() {
+        // osra-security#116: preserve the bounded SocialHeuristics admission boundary on non-WhatsApp apps
+        // (no 20-line arbitrary visible-text expansion without row IDs/noise filtering) and exclude editable/focused
+        // compose drafts from EVERY branch of SocialHeuristics.extractCandidates.
+        val samplePackagePerApp = mapOf(
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+        )
+        assertEquals(MonitoredApps.APP_KEYS - "whatsapp", samplePackagePerApp.keys)
+
+        for ((appKey, packageId) in samplePackagePerApp) {
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(
+                rules, queue, realConsent(), context,
+                Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            )
+
+            // 20-line feed with UI chrome, timestamps, and an editable compose draft that happens to be the longest string.
+            val draftText = "unsent compose draft that is longer than every other visible string on the screen right now"
+            val feedChildren = buildList {
+                add(node("FeedTitle", "$packageId:id/title"))
+                add(node("Today", "$packageId:id/day"))
+                add(node("12:34", "$packageId:id/time"))
+                add(node("Online", "$packageId:id/status"))
+                repeat(15) { i ->
+                    add(node("feed caption item number $i", "$packageId:id/item_$i"))
+                }
+                add(node("newest visible reply", "$packageId:id/latest"))
+                add(node(draftText, "$packageId:id/compose", className = "android.widget.EditText", editable = true, focused = true))
+            }
+            val root = node(null, "$packageId:id/root", children = feedChildren).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            fire(capture, packageId, root, nowMs = 1_000L)
+
+            val calls = enqueueInvocations(queue)
+            assertTrue("$appKey must stay bounded at <= 2 candidates per event, got ${calls.size}", calls.size <= 2)
+            val texts = calls.map { it.arguments[2] as String }
+            assertTrue("$appKey must never upload editable/focused draft text", draftText !in texts)
+            assertTrue("$appKey must never upload UI chrome or timestamps", texts.none { it in setOf("Today", "12:34", "Online") })
+        }
+
+        // Direct SocialHeuristics check: even if the ONLY non-chrome string is an editable draft, zero candidates emit.
+        val (_, onlyDraft) = SocialHeuristics.extractCandidates(
+            texts = listOf("Today", "12:34", "super secret unsent draft message"),
+            draftTexts = listOf("super secret unsent draft message"),
+        )
+        assertTrue("Editable draft must be excluded even from longest/fallback branches, got $onlyDraft", onlyDraft.isEmpty())
+    }
+
+    @Test
+    fun `cancelDisabledTrailing is lock-guarded and safe under concurrent schedule and rule updates (#1453)`() {
+        // Ahmed's #1345 review note: cancelDisabledTrailing must hold lock while iterating trailingJobs.keys.
+        val src = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        val body = src.substringAfter("fun cancelDisabledTrailing()").substringBefore("internal fun collectVisibleText")
+        assertTrue(
+            "cancelDisabledTrailing() must wrap trailingJobs iteration in synchronized(lock)",
+            body.contains("synchronized(lock)"),
+        )
+
+        val enabled = java.util.concurrent.atomic.AtomicBoolean(true)
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenAnswer { enabled.get() }
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules, queue, realConsent(), context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val t1 = Thread {
+            runCatching {
+                repeat(150) { i ->
+                    val pkg = packages[i % packages.size]
+                    val root = chatTree("msg $i", pkg).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+                    val ev = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+                    Mockito.`when`(ev.packageName).thenReturn(pkg)
+                    Mockito.`when`(ev.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                    Mockito.`when`(ev.source).thenReturn(root)
+                    capture.onAccessibilityEvent(ev, { root }, nowMs = System.currentTimeMillis())
+                }
+            }.onFailure { errors += it }
+        }
+        val t2 = Thread {
+            runCatching {
+                repeat(150) { i ->
+                    enabled.set(i % 2 == 0)
+                    capture.cancelDisabledTrailing()
+                }
+            }.onFailure { errors += it }
+        }
+        t1.start()
+        t2.start()
+        t1.join(10_000)
+        t2.join(10_000)
+        assertTrue("Expected zero concurrency errors, got $errors", errors.isEmpty())
+    }
 }
