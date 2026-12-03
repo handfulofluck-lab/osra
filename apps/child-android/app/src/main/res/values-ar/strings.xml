@@ -536,4 +536,8 @@
     <string name="onboarding_grant_updates_title">السماح لتطبيق أسرة بتثبيت تحديثاته</string>
     <string name="onboarding_grant_updates_why">حافظ على تحديث تطبيق الطفل دون الحاجة إلى تنزيل كل إصدار بنفسك.</string>
     <string name="onboarding_grant_updates_button">فتح الإعدادات</string>
+    <!-- #1304: Remove protection reachable in the final UX -->
+    <string name="c01_parent_settings">إعدادات الوالدين</string>
+    <string name="c01_parent_settings_subtitle">إعادة الربط أو إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="pin_gate_settings_unlocked_hint">لإزالة أسرة، افتح أسرة ثم إعدادات الوالدين ثم أزل الحماية.</string>
 </resources>

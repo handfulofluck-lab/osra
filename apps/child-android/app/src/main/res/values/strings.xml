@@ -515,4 +515,8 @@
     <string name="onboarding_grant_updates_title">Allow OSRA to install its updates</string>
     <string name="onboarding_grant_updates_why">Keep this child app up to date without downloading each version yourself.</string>
     <string name="onboarding_grant_updates_button">Open settings</string>
+    <!-- #1304: Remove protection reachable in the final UX -->
+    <string name="c01_parent_settings">Parent settings</string>
+    <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
+    <string name="pin_gate_settings_unlocked_hint">To remove OSRA, open OSRA, then Parent settings, then Remove protection.</string>
 </resources>
