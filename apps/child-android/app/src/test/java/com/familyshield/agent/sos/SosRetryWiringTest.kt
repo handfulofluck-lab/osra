@@ -26,6 +26,10 @@ class SosRetryWiringTest {
             sendSos.contains("dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs)"),
         )
         assertTrue("one AlertDto is built before the attempt loop", sendSos.contains("val alert = AlertDto("))
+        assertTrue(
+            "#1507: the tap time rides in the metadata, with or without a fix",
+            sendSos.contains("SosDeliveryPolicy.tappedAtMetadata(sentAtMs)"),
+        )
     }
 
     @Test

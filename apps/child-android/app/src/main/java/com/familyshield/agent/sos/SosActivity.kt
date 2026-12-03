@@ -129,7 +129,9 @@ class SosActivity : ComponentActivity() {
                 // Issue #672: the five location keys join the id, and are simply absent when the phone has
                 // no fix — an SOS without a place is still an SOS.
                 metadata = mapOf("deviceId" to (deviceId ?: "")) +
-                    SosLocationPolicy.metadata(fix, sentAtMs),
+                    SosLocationPolicy.metadata(fix, sentAtMs) +
+                    // #1507: a queued SOS can land hours later; the tap time travels even with no fix.
+                    SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
                 dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
             )
             // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)

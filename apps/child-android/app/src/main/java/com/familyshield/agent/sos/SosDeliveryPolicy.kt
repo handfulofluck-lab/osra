@@ -32,6 +32,17 @@ object SosDeliveryPolicy {
     /** Delay before the next attempt, or null when [attempt] is already the last one. */
     fun retryDelayMs(attempt: Int): Long? = RETRY_DELAYS_MS.getOrNull(attempt)
 
+    /** #1507 (Kimi-Mac review): metadata key carrying when the child tapped, as an ISO-8601 UTC instant. */
+    const val KEY_TAPPED_AT: String = "tappedAt"
+
+    /**
+     * The tap time as alert metadata. A queued SOS can arrive minutes or hours after the tap, and when the phone
+     * has no fix the location keys (which carry their own `takenAt`) are absent, so without this the parent would
+     * have nothing saying how old the SOS is. Data only: what the parent screen shows is the Bureaus' call.
+     */
+    fun tappedAtMetadata(sentAtMs: Long): Map<String, String> =
+        mapOf(KEY_TAPPED_AT to java.time.Instant.ofEpochMilli(sentAtMs).toString())
+
     // --- #1507: the persistent queue behind the fast tries -------------------------------------------------
     // The 3 Dec failover test degraded the API for ~5 minutes; 3 tries over ~6 s never reached it. Every tap
     // is now also handed to [SosRetryWorker] (WorkManager: survives the app closing and a reboot), which keeps

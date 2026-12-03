@@ -131,6 +131,15 @@ class SosPersistentRetryTest {
         assertTrue("the chain ended", result.ended)
     }
 
+    @Test
+    fun `the tap time travels as an ISO instant, so a late SOS shows its age even with no fix`() {
+        assertEquals(
+            mapOf("tappedAt" to "2026-12-03T18:00:00Z"),
+            SosDeliveryPolicy.tappedAtMetadata(1_796_320_800_000L),
+        )
+        assertEquals(mapOf("tappedAt" to "1970-01-01T00:00:00.042Z"), SosDeliveryPolicy.tappedAtMetadata(42L))
+    }
+
     private data class SimResult(val storedAlerts: Int, val deliveredAtMs: Long?, val ended: Boolean)
 
     /**
