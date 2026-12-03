@@ -106,6 +106,33 @@ _ENGLISH_WORD_RE = re.compile(
     r"want|need|will|would|could|should|for|but|all|can|out|one|two|see|get|now|come|here|there|good|bad)\b",
     re.IGNORECASE,
 )
+# #1437: short English abuse ("fuck off", "stfu bitch", "go die") carries none of the function
+# words above, so it fell through to "language not determined" and was never scored. These tokens
+# only choose the calibrated `en` route; they never raise an alert by themselves.
+_ENGLISH_ABUSE_RE = re.compile(
+    r"\b(?:f+u+c*k+\w*|fck\w*|fk|stfu|gtfo|kys|wtf|bitch\w*|slut\w*|whore\w*|cunt\w*|dick\w*|"
+    r"ass|asshole\w*|dumbass\w*|idiot\w*|moron\w*|retard\w*|ugly|fat|die|dead|freak\w*|"
+    r"worthless|pathetic|shut|piss|u|ur|ure|ya'?ll)\b",
+    re.IGNORECASE,
+)
+# #1437: Arabizi (Arabic written in Latin letters, with digits for Arabic sounds: 3=ع, 7=ح, 5=خ,
+# 2=ء, 6=ط, 9=ص) had no route, so every Arabizi message was dropped as undetermined. 8 and 4 are
+# left out because English texting uses them ("gr8", "b4"). Two different signals are needed (a
+# digit-letter word or a common Arabizi word).
+_ARABIZI_DIGIT_WORD_RE = re.compile(r"\b[a-z]*[a-z][235679][a-z0-9]*\b|\b[235679][a-z]{2,}\b", re.IGNORECASE)
+_ARABIZI_WORD_RE = re.compile(
+    r"\b(?:ya|yaa|enta|inta|enti|inti|ana|wallah|wallahi|walla|yalla|habibi|habibti|shu|sho|eish|"
+    r"mesh|mish|msh|kalb|ibn|ghabi|tafeh|tafih|7mar|7mara|hmar|7ayawan|mo5|mukh|bokra|bukra|"
+    r"madrasa|ra7|raa7|moot|mout|betak|beitak|rasak|nafsak|el|il|w|bas|mara|marra|ma|shi|la|lak|leh|lesh|leish|kaman|kman)\b",
+    re.IGNORECASE,
+)
+_LATIN_LETTERS_RE = re.compile(r"[A-Za-z]")
+
+
+def _looks_like_arabizi(text: str) -> bool:
+    signals = {m.lower() for m in _ARABIZI_DIGIT_WORD_RE.findall(text)}
+    signals |= {m.lower() for m in _ARABIZI_WORD_RE.findall(text)}
+    return len(signals) >= 2
 UNCALIBRATED_LANGUAGE_REASON = "uncalibrated: language not determined"
 
 logger = logging.getLogger(__name__)
@@ -310,7 +337,8 @@ def detect_language(text: str) -> str | None:
     """Deterministic lightweight router when caller omits `lang`.
 
     Routes Arabic (`ar`) and French (`fr`) to `v9b`; Urdu Nastaliq (`ur`), Turkish (`tr`),
-    Indonesian (`id`), Malay (`ms`), and English (`en`) to `v9`.
+    Indonesian (`id`), Malay (`ms`), and English (`en`) to `v9`. Arabizi (Arabic in Latin letters,
+    #1437) routes to `ar`, and short English abuse with no function words routes to `en`.
     Returns `None` when the language cannot be determined reliably (ambiguous short Latin
     text or un-disambiguated shared Indonesian/Malay words), so the caller can return an
     explicit `"uncalibrated: language not determined"` outcome instead of borrowing
@@ -333,6 +361,10 @@ def detect_language(text: str) -> str | None:
     if id_hits > 0 and ms_hits > 0:
         return None
     if _ENGLISH_WORD_RE.search(text):
+        return "en"
+    if _LATIN_LETTERS_RE.search(text) and _looks_like_arabizi(text):
+        return "ar"
+    if _ENGLISH_ABUSE_RE.search(text):
         return "en"
     return None
 
