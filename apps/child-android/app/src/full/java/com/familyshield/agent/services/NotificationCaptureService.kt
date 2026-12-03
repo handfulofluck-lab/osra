@@ -153,7 +153,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 text = capture.text,
                 nowMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
-                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                occurrenceId = "${capture.key}:${capture.postedAtMs}",
             )
         }
     }

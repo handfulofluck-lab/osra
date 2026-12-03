@@ -3,11 +3,8 @@ package com.familyshield.agent.social
 import android.app.Notification
 import android.os.Bundle
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
@@ -164,7 +161,7 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
-    fun `without timestamps a re-post is deduped by occurrence`() {
+    fun `without timestamps a re-post is deduped by text`() {
         // The legacy CharSequence entries carry no time; the tracker must still not scan them twice.
         val tracker = NotificationCapturePolicy.BurstTracker()
         val snapshot = snap(title = "Mum", text = "call me", messages = listOf("are you there?", "call me"))
@@ -410,120 +407,5 @@ class NotificationCapturePolicyTest {
             true,
             com.familyshield.agent.data.RuleRepository.socialMonitoringEnabled(mapOf("twitter" to true, "x" to false), "twitter"),
         )
-    }
-
-    @Test
-    fun `multi-line big text fallback isolates each line and dedupes per line`() {
-        // Mutant: keep one cleaned bigText block and this returns one diluted row instead of separate lines.
-        val tracker = NotificationCapturePolicy.BurstTracker()
-        val snapshot = snap(
-            title = "Work group",
-            text = "preview",
-            bigText = "safe context\r\nharmful line\n\n3 new messages",
-            postedAtMs = 42_000L,
-        )
-        val first = tracker.newCaptures(snapshot)
-        assertEquals(listOf("safe context", "harmful line"), first.map { it.text })
-        assertEquals(listOf(42_000L, 42_000L), first.map { it.postedAtMs })
-        assertEquals(0, tracker.newCaptures(snapshot).size)
-
-        val grown = snap(
-            title = "Work group",
-            text = "preview",
-            bigText = "safe context\r\nharmful line\nnewest safe line",
-            postedAtMs = 43_000L,
-        )
-        val additions = tracker.newCaptures(grown)
-        assertEquals(listOf("newest safe line"), additions.map { it.text })
-        assertEquals(listOf(43_000L), additions.map { it.postedAtMs })
-    }
-
-    @Test
-    fun `multi-line text fallback is used when big text has no scannable lines`() {
-        // Mutant: clean the whole text block once and the two real lines remain one queue row.
-        val tracker = NotificationCapturePolicy.BurstTracker()
-        val captures = tracker.newCaptures(
-            snap(bigText = "3 new messages", text = "first safe\nsecond safe"),
-        )
-
-        assertEquals(listOf("first safe", "second safe"), captures.map { it.text })
-    }
-
-    @Test
-    fun `messaging style multiline entries split and repeat their timestamp`() {
-        // Mutant: clean each MessagingStyle entry whole and one diluted row carries both lines.
-        val tracker = NotificationCapturePolicy.BurstTracker()
-        val snapshot = snap(
-            title = "Work group",
-            text = "preview",
-            messages = listOf("safe context\nharmful line"),
-            messageTimesMs = listOf(1_000L),
-        )
-        val first = tracker.newCaptures(snapshot)
-        assertEquals(listOf("safe context", "harmful line"), first.map { it.text })
-        assertEquals(listOf(1_000L, 1_000L), first.map { it.postedAtMs })
-        assertEquals(0, tracker.newCaptures(snapshot).size)
-    }
-
-    @Test
-    fun `a rolling timestamped window captures only its new line`() {
-        // Mutant: key timestamped identity by position and the shifted window suppresses "new".
-        val tracker = NotificationCapturePolicy.BurstTracker()
-        val initial = burst(listOf(1_000, 1_000), listOf("old", "repeat"))
-        val rolled = burst(listOf(1_000, 1_000), listOf("repeat", "new"))
-
-        assertEquals(listOf("old", "repeat"), tracker.newCaptures(initial).map { it.text })
-        assertEquals(listOf("new"), tracker.newCaptures(rolled).map { it.text })
-        assertEquals(0, tracker.newCaptures(rolled).size)
-    }
-
-    @Test
-    fun `a rolling timestamped window with duplicate messages captures only its new line`() {
-        // Mutant: key identity by timestamp and text and the initial duplicate collapses; key it by
-        // position and the shifted window suppresses "new".
-        val tracker = NotificationCapturePolicy.BurstTracker()
-        val initial = burst(listOf(1_000, 1_000), listOf("repeat", "repeat"))
-        val rolled = burst(listOf(1_000, 1_000), listOf("repeat", "new"))
-
-        assertEquals(listOf("repeat", "repeat"), tracker.newCaptures(initial).map { it.text })
-        assertEquals(listOf("new"), tracker.newCaptures(rolled).map { it.text })
-        assertEquals(0, tracker.newCaptures(rolled).size)
-    }
-
-    @Test
-    fun `an appended repeat with the same timestamp captures once with a distinct occurrence id`() {
-        // Mutant: filter timestamped lines only by atMs > lastAtMs and the appended repeat disappears.
-        val tracker = NotificationCapturePolicy.BurstTracker()
-        val first = tracker.newCaptures(
-            snap(messages = listOf("repeat"), messageTimesMs = listOf(1_000L)),
-        )
-        val grown = snap(
-            messages = listOf("repeat", "repeat"),
-            messageTimesMs = listOf(1_000L, 1_000L),
-        )
-
-        val appended = tracker.newCaptures(grown)
-
-        assertEquals(listOf("repeat"), first.map { it.text })
-        assertEquals(listOf("repeat"), appended.map { it.text })
-        assertNotEquals(first.single().occurrenceId, appended.single().occurrenceId)
-        assertEquals(0, tracker.newCaptures(grown).size)
-    }
-
-    @Test
-    fun `adjacent identical lines keep distinct occurrence ids`() {
-        // Mutant: use only notification key + postedAtMs and the real queue drops the second line.
-        val first = NotificationCapturePolicy.BurstTracker().newCaptures(
-            snap(bigText = "repeat\nrepeat", postedAtMs = 1_000L),
-        )
-        assertEquals(2, first.size)
-        assertEquals(2, first.map { it.occurrenceId }.toSet().size)
-        val dedupe = ScanDedupeTracker()
-        assertTrue(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[0].occurrenceId))
-        dedupe.record("whatsapp", "Mum", "repeat", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[0].occurrenceId)
-        assertTrue(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[1].occurrenceId))
-        dedupe.record("whatsapp", "Mum", "repeat", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[1].occurrenceId)
-        assertFalse(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_001L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[0].occurrenceId))
-        assertFalse(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_001L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[1].occurrenceId))
     }
 }

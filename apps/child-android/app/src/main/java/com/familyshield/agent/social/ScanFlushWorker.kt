@@ -32,8 +32,6 @@ class ScanFlushWorker(context: Context, params: WorkerParameters) : CoroutineWor
     companion object {
         const val WORK_NAME: String = "scan_flush"
         private const val RETRY_NAME: String = "scan_flush_retry"
-        /** #1453: minimum WorkManager backoff so transient open-chat upload hiccups recover in seconds instead of minutes. */
-        const val INITIAL_RETRY_BACKOFF_SECONDS: Long = 10L
 
         private fun network() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -44,7 +42,7 @@ class ScanFlushWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<ScanFlushWorker>()
                     .setConstraints(network())
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, INITIAL_RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .build(),
             )
         }

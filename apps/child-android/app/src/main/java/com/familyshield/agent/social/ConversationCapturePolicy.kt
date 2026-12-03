@@ -4,7 +4,6 @@ package com.familyshield.agent.social
 internal object ConversationCapturePolicy {
     const val MAX_MESSAGES_PER_EVENT: Int = 20
     private const val MAX_OCCURRENCE_SIGNATURES: Int = 128
-    private const val MAX_HISTORY_ENTRIES: Int = 256
 
     data class VisibleNode(
         val text: String?,
@@ -42,9 +41,7 @@ internal object ConversationCapturePolicy {
             matches(it.viewIdResourceName, "message_text", packageId) &&
                 matches(it.parentViewIdResourceName, "conversation_text_row", packageId) &&
                 !it.isEditable && !it.isFocused && !it.text.isNullOrBlank()
-        }.flatMap { node ->
-            ScanQueuePolicy.textLines(node.text).map { text -> node to text }
-        }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
+        }.map { it to it.text!!.trim() }.filter { !isNoise(it.second) }.takeLast(MAX_MESSAGES_PER_EVENT)
         if (messageRows.isEmpty()) return null
         return Conversation(
             contact = contact,
@@ -75,10 +72,6 @@ internal object ConversationCapturePolicy {
             val signatures: LinkedHashSet<String>,
             var nextOccurrenceId: Long,
             val touchedAtMs: Long,
-            val lastVisible: List<String> = emptyList(),
-            // Bounded chronological record of seen runs; `null` marks a disjoint viewport jump
-            // so earlier viewports cannot accidentally concatenate across a jump.
-            val history: List<String?> = emptyList(),
         )
 
         private val seen = LinkedHashMap<String, Seen>()
@@ -104,31 +97,13 @@ internal object ConversationCapturePolicy {
             val signatures = previous?.signatures ?: LinkedHashSet()
             var nextId = previous?.nextOccurrenceId ?: 1L
             val captures = mutableListOf<Capture>()
-            val lastTail = previous?.lastVisible.orEmpty()
-            val history = previous?.history.orEmpty()
-            // #1453: If the current viewport is a contiguous slice of any already-seen run in
-            // this conversation (static redraw, scrolling back to an earlier viewport even when
-            // its first line matches the current tail's last line, or scrolling back down to the
-            // live tail), nothing is new and we preserve `lastTail` and `history` unchanged.
-            if (previous != null && (containsSublist(lastTail, conversation.messages) || containsSublist(history, conversation.messages))) {
-                remember(key, Seen(signatures, nextId, clock(), lastTail, history))
-                return emptyList()
-            }
-            // Longest suffix of the live tail matching a prefix of the current viewport.
-            // Indices before `overlap` are already on screen; indices at/after `overlap` capture
-            // newly appended lines (including 3+ consecutive repeats and alternating repeats).
-            val overlap = if (previous == null) 0 else longestSuffixPrefixOverlap(lastTail, conversation.messages)
             conversation.messages.forEachIndexed { index, text ->
                 val previousText = conversation.messages.getOrNull(index - 1)
                 val nextText = conversation.messages.getOrNull(index + 1)
                 val predecessor = occurrenceSignature("P\u0000$previousText\u0000$text")
                 val successor = occurrenceSignature("S\u0000$text\u0000$nextText")
-                val isNew = when {
-                    previous == null -> true
-                    overlap > 0 -> index >= overlap
-                    else -> predecessor !in signatures &&
-                        (index == conversation.messages.lastIndex || successor !in signatures)
-                }
+                val isNew = predecessor !in signatures &&
+                    (index == conversation.messages.lastIndex || successor !in signatures)
                 if (isNew) {
                     captures += Capture(
                         appKey,
@@ -144,55 +119,8 @@ internal object ConversationCapturePolicy {
             while (signatures.size > MAX_OCCURRENCE_SIGNATURES) {
                 signatures.remove(signatures.first())
             }
-            // Preserve the live tail when scrolling back into already-seen history (overlap == 0 and
-            // nothing new), so scrolling back down to the tail later never re-emits seen lines.
-            val nextTail = if (previous == null || overlap > 0 || captures.isNotEmpty()) {
-                conversation.messages.takeLast(MAX_MESSAGES_PER_EVENT)
-            } else {
-                lastTail
-            }
-            val nextHistory = buildList<String?> {
-                addAll(history)
-                when {
-                    previous == null -> addAll(conversation.messages)
-                    overlap > 0 -> {
-                        for (i in overlap until conversation.messages.size) add(conversation.messages[i])
-                    }
-                    captures.isNotEmpty() -> {
-                        if (isNotEmpty()) add(null)
-                        addAll(conversation.messages)
-                    }
-                }
-            }.let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
-            remember(key, Seen(signatures, nextId, clock(), nextTail, nextHistory))
+            remember(key, Seen(signatures, nextId, clock()))
             return captures
-        }
-
-        private fun containsSublist(haystack: List<String?>, needle: List<String>): Boolean {
-            if (needle.isEmpty() || needle.size > haystack.size) return false
-            outer@ for (start in 0..(haystack.size - needle.size)) {
-                for (i in needle.indices) {
-                    if (haystack[start + i] != needle[i]) continue@outer
-                }
-                return true
-            }
-            return false
-        }
-
-        private fun longestSuffixPrefixOverlap(previous: List<String>, current: List<String>): Int {
-            val maxLen = minOf(previous.size, current.size)
-            for (len in maxLen downTo 1) {
-                var matches = true
-                val start = previous.size - len
-                for (i in 0 until len) {
-                    if (previous[start + i] != current[i]) {
-                        matches = false
-                        break
-                    }
-                }
-                if (matches) return len
-            }
-            return 0
         }
 
         fun forgetApp(appKey: String) {
