@@ -71,14 +71,17 @@ export async function meRoutes(app: FastifyInstance) {
 
     const link = `${appPublicUrl()}/verify-email?token=${encodeURIComponent(issued.rawToken)}`;
     let delivered = false;
+    let reason = "threw";
     try {
       const sent = await getEmailSender().send(emailVerificationEmail(issued.recipientEmail, { link }));
       delivered = sent.ok;
+      if (!sent.ok) reason = sent.reason;
     } catch {
       delivered = false;
     }
     if (!delivered) {
-      req.log.warn("email verification resend failed; dropping the unsent link");
+      // #1450: masked provider reason, as at registration.
+      req.log.warn({ reason }, "email verification resend failed; dropping the unsent link");
       await dropEmailVerificationLink(user.sub, issued.id).catch(() => {
         req.log.warn("unsent email verification resend cleanup failed");
       });

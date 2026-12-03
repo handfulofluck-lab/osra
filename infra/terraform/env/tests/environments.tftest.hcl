@@ -183,12 +183,20 @@ run "staging_defaults_are_unchanged" {
     error_message = "staging cache changed"
   }
   assert {
+    condition     = one(aws_lb_target_group.api.health_check).path == "/health/ready" && one(aws_lb_target_group.api.health_check).unhealthy_threshold * one(aws_lb_target_group.api.health_check).interval >= 150
+    error_message = "the target group must check readiness (/health/ready), and only after longer than a normal RDS failover (1 Dec 2026 load test)"
+  }
+  assert {
     condition     = local.redis_url == "redis://cache.example.internal:6379"
     error_message = "staging must keep a plain redis:// URL"
   }
   assert {
     condition     = length(aws_wafv2_web_acl.api) == 0 && length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
     error_message = "staging must not create WAF, alarm topic or the production alarms"
+  }
+  assert {
+    condition     = aws_appautoscaling_policy.requests[0].target_tracking_scaling_policy_configuration[0].target_value == 1000
+    error_message = "staging keeps the cautious 1,000 requests per task per minute by default (ADR-0056)"
   }
   assert {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 1 && aws_cloudwatch_metric_alarm.redis_memory[0].alarm_name == "osra-staging-redis-memory-70"
@@ -986,6 +994,10 @@ run "production_settings" {
   assert {
     condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "IDLE_BUDGET_COUNTING")
     error_message = "production must not carry the staging-only idle-budget counter (#346)"
+  }
+  assert {
+    condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "SOCIAL_MESSAGE_CONTEXT_ENABLED") && !strcontains(aws_ecs_task_definition.api.container_definitions, "CONSENT_AI_IMPROVEMENT_VISIBLE")
+    error_message = "production must not carry the staging-only message-context or AI-improvement switches (#1479, #1472)"
   }
   assert {
     condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "SEED_DEMO_PASSWORD")
