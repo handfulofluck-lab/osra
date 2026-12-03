@@ -2033,11 +2033,18 @@ archive signer, and separate trust rules for staging and production. The merged-
 checks the Full-only installation permissions and private result receiver. Play does not run
 the updater.
 
-The Full staging build selects `OSRA_FULL_UPDATE_CHANNEL=staging` and gets the public key and
-release endpoint from the protected build configuration. Production uses the two offline public
-keys and the same-origin `osratech.com` feed. The staging manifest uses a different key ID and a
-different public key. Staging allows one redirect from the exact rolling release asset endpoint
-to the allowlisted GitHub asset host. Production rejects redirects.
+The Full staging release selects `OSRA_FULL_UPDATE_CHANNEL=staging` and requires
+`OSRA_API_BASE=https://api.staging.osratech.com`. The production updater requires
+`OSRA_FULL_UPDATE_CHANNEL=production` and `OSRA_API_BASE=https://api.osratech.com`. Its two pinned public
+keys verify the same-origin `osratech.com` feed. The staging manifest uses a separate key ID and
+public key. Staging allows one redirect from the exact rolling release asset endpoint to the
+allowlisted GitHub asset host. Production rejects redirects. With the channel unset, the Full
+release has no update feed.
+
+Run `bash apps/child-android/check-full-update-build.sh` to test the Gradle configuration. It
+checks that Gradle refuses crossed, missing and misleading API origins and that the generated
+Full release, Full debug and Play release configurations contain only their intended updater
+fields. This check uses fixture public keys and generates no APKs.
 
 For the combined preflight, record the two stable-key Full staging builds and their version codes.
 Install the first non-debuggable, non-`testOnly` APK, pair on staging, and check the update with the

@@ -138,6 +138,8 @@ jobs:
       - name: Merged-manifest gate ran and did not skip (ADR-0021)
         working-directory: .
         run: node scripts/check-merged-manifest-gate.mjs
+      - name: Full updater trust roots match the release API origin
+        run: bash check-full-update-build.sh
       # Each guard ends in `|| { …; exit 1; }`. Until #361 they were `grep -q … && echo …`, and bash exempts every
       # command of an `&&` list but the last from `-e`, so a release APK targeting 34 passed this step; so did a
       # path that no longer existed after the flavours landed (1.8), which is why it read no APK at all.
