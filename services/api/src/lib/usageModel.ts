@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { hiddenAutoBlockedAppDomains, isAutoBlockedAppDomainHidden } from "./appDomains.js";
+import { blockedHistoryDomainFilter, isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
@@ -297,54 +297,41 @@ export async function webHistory(childId: string, days: number, limit: number, o
     where: { childId },
     select: { appRules: true, blockedDomains: true },
   });
-  const hiddenDomains = hiddenAutoBlockedAppDomains(ruleSet);
+  const { hiddenAppDomains, manualExceptions } = blockedHistoryDomainFilter(ruleSet);
+  const domainMatchesAny = (domains: string[]): Prisma.WebVisitWhereInput[] =>
+    domains.flatMap((d) => [
+      { domain: { equals: d, mode: "insensitive" as const } },
+      { domain: { endsWith: `.${d}`, mode: "insensitive" as const } },
+    ]);
+  // #1439 (Codex 7365273013): express both the hidden app-domain exclusion AND any manual subdomain
+  // exception directly in the DB predicate: visible <=> (NOT under hiddenAppDomains) OR (matches manualExceptions).
+  // That way any number of hidden rows (even 501+ ahead of an older manual block or manual subdomain)
+  // are filtered in PostgreSQL before `take: limit` is applied.
+  const visibilityPredicate: Prisma.WebVisitWhereInput =
+    hiddenAppDomains.length === 0
+      ? {}
+      : manualExceptions.length === 0
+        ? { NOT: { OR: domainMatchesAny(hiddenAppDomains) } }
+        : {
+            OR: [
+              { NOT: { OR: domainMatchesAny(hiddenAppDomains) } },
+              ...domainMatchesAny(manualExceptions),
+            ],
+          };
   const where: Prisma.WebVisitWhereInput = {
     childId,
     ts: { gte: since },
     blocked: true,
     ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
-    ...(hiddenDomains.length > 0
-      ? {
-          NOT: {
-            OR: hiddenDomains.flatMap((d) => [
-              { domain: { equals: d, mode: "insensitive" as const } },
-              { domain: { endsWith: `.${d}`, mode: "insensitive" as const } },
-            ]),
-          },
-        }
-      : {}),
+    ...visibilityPredicate,
   };
-  if (!ruleSet) {
-    return prisma.webVisit.findMany({
-      where,
-      orderBy: [{ ts: "desc" }, { id: "desc" }],
-      take: limit,
-    });
-  }
-  // #1439 (Codex 7362373793): apply `limit` to visible rows rather than pre-filter rows so a
-  // newer burst of hidden unblocked-app hits cannot displace older manually blocked sites.
-  const maxPages = 20;
-  const pageSize = Math.max(limit, 25);
-  const visible: Awaited<ReturnType<typeof prisma.webVisit.findMany>> = [];
-  let skip = 0;
-  for (let page = 0; page < maxPages && visible.length < limit; page += 1) {
-    const batch = await prisma.webVisit.findMany({
-      where,
-      orderBy: [{ ts: "desc" }, { id: "desc" }],
-      skip,
-      take: pageSize,
-    });
-    if (batch.length === 0) break;
-    for (const row of batch) {
-      if (!isAutoBlockedAppDomainHidden(row.domain, ruleSet)) {
-        visible.push(row);
-        if (visible.length >= limit) break;
-      }
-    }
-    if (batch.length < pageSize) break;
-    skip += batch.length;
-  }
-  return visible.slice(0, limit);
+  const rows = await prisma.webVisit.findMany({
+    where,
+    orderBy: [{ ts: "desc" }, { id: "desc" }],
+    take: limit,
+  });
+  if (!ruleSet) return rows;
+  return rows.filter((row) => !isAutoBlockedAppDomainHidden(row.domain, ruleSet));
 }
 
 /**

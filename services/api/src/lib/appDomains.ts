@@ -94,18 +94,22 @@ export function isAutoBlockedAppDomainHidden(
 }
 
 /**
- * Returns canonical registrable app domains that can be excluded directly at the DB query level
- * for `blockedOnly` history queries: each domain is hidden under `ruleSet` AND has no manual
- * subdomain block in `ruleSet.blockedDomains` that would be shadowed by a suffix match.
+ * #1439 (Codex 7365273013): returns the exact DB-predicate parts for `blockedOnly` web history:
+ * - `hiddenAppDomains`: every canonical app domain currently NOT covered by an active blocked app
+ *   and NOT equal to / a subdomain of a manual `blockedDomains` entry.
+ * - `manualExceptions`: every manual `blockedDomains` entry that sits beneath one of
+ *   `hiddenAppDomains` (e.g. `special.telegram.org` while `telegram.org` is hidden).
+ *
+ * A row is visible iff `(NOT matching any hiddenAppDomains) OR (matching any manualExceptions)`.
  */
-export function hiddenAutoBlockedAppDomains(
+export function blockedHistoryDomainFilter(
   ruleSet: RuleSetBlockView | null | undefined,
-): string[] {
-  if (!ruleSet) return [];
+): { hiddenAppDomains: string[]; manualExceptions: string[] } {
+  if (!ruleSet) return { hiddenAppDomains: [], manualExceptions: [] };
   const manual = Array.isArray(ruleSet.blockedDomains)
     ? ruleSet.blockedDomains.filter((v): v is string => typeof v === "string").map(normalizeDomain).filter(Boolean)
     : [];
-  return ALL_APP_DOMAINS.filter(
-    (d) => isAutoBlockedAppDomainHidden(d, ruleSet) && !manual.some((m) => domainMatches(m, d)),
-  );
+  const hiddenAppDomains = ALL_APP_DOMAINS.filter((d) => isAutoBlockedAppDomainHidden(d, ruleSet));
+  const manualExceptions = manual.filter((m) => hiddenAppDomains.some((d) => domainMatches(m, d)));
+  return { hiddenAppDomains, manualExceptions };
 }
