@@ -49,6 +49,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.ParentCallContactDto
 import com.familyshield.agent.ui.callparent.CallParentChooser
 import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
 import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
@@ -66,6 +67,8 @@ import dagger.hilt.android.EntryPointAccessors
 class LocationOffBlockActivity : ComponentActivity() {
 
     private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
+    // #1440 (via batch #1498): no verified parent number yet, so explain instead of opening an empty dialer.
+    private val showNoParentNumberDialog = mutableStateOf(false)
     private var receiverRegistered = false
 
     private val restoredListener: () -> Unit = {
@@ -108,6 +111,14 @@ class LocationOffBlockActivity : ComponentActivity() {
                             callParentChoices.value = emptyList()
                             openParentDialer(contact.phoneE164)
                         },
+                    )
+                }
+                if (showNoParentNumberDialog.value) {
+                    CallParentNoNumberDialog(
+                        title = stringResource(R.string.call_parent_no_number_title),
+                        body = stringResource(R.string.call_parent_no_number_body),
+                        closeLabel = stringResource(R.string.c02_rules_close),
+                        onDismiss = { showNoParentNumberDialog.value = false },
                     )
                 }
             }
@@ -208,6 +219,7 @@ class LocationOffBlockActivity : ComponentActivity() {
             WorkerEntryPoint::class.java,
         ).ruleRepository()
         when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.NoNumber -> showNoParentNumberDialog.value = true
             is CallParentDecision.Dial -> openParentDialer(decision.phoneE164)
             is CallParentDecision.Choose -> callParentChoices.value = decision.contacts
         }
