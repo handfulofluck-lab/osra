@@ -2184,6 +2184,45 @@ class AppLocalizationsAr extends AppLocalizations {
       'انتهت جلستك عند تفعيل التحقق بخطوتين. سجّل الدخول مجددًا باستخدام تطبيق المصادقة الجديد.';
 
   @override
+  String get forgotPasswordLink => 'هل نسيت كلمة المرور؟';
+
+  @override
+  String get forgotPasswordTitle => 'إعادة تعيين كلمة المرور';
+
+  @override
+  String get forgotPasswordIntro =>
+      'أدخل البريد الإلكتروني لحسابك. سنرسل لك رابطًا لاختيار كلمة مرور جديدة. يعمل الرابط لمدة 15 دقيقة.';
+
+  @override
+  String get forgotPasswordSubmit => 'إرسال الرابط';
+
+  @override
+  String get forgotPasswordSent =>
+      'إذا كان هناك حساب يستخدم هذا البريد الإلكتروني، فسيصلك رابط لاختيار كلمة مرور جديدة. تحقّق من صندوق الوارد ومجلد الرسائل غير المرغوب فيها.';
+
+  @override
+  String get forgotPasswordBackToSignIn => 'العودة إلى تسجيل الدخول';
+
+  @override
+  String get forgotPasswordEmailRequired => 'أدخل بريدك الإلكتروني.';
+
+  @override
+  String get forgotPasswordInvalidEmail =>
+      'تحقّق من عنوان البريد الإلكتروني وحاول مجددًا.';
+
+  @override
+  String get forgotPasswordUnavailable =>
+      'تعذّر إرسال الرابط الآن. حاول مجددًا بعد دقيقة.';
+
+  @override
+  String get forgotPasswordNetwork =>
+      'تعذّر الوصول إلى أسرة. تحقّق من اتصالك وحاول مجددًا.';
+
+  @override
+  String get mfaEnabledOtherDevicesSignedOut =>
+      'تم تفعيل التحقق بخطوتين. تم تسجيل خروج أجهزتك الأخرى.';
+
+  @override
   String get mfaReauthTitle => 'أكّد هويتك';
 
   @override
