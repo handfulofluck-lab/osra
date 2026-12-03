@@ -9,6 +9,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart';
+import '../../providers/notification_levels_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
 
@@ -140,6 +141,14 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
     final mm = abs % 60;
     final offset = mm == 0 ? 'UTC$sign$hh' : 'UTC$sign${hh.toString().padLeft(2, '0')}:${mm.toString().padLeft(2, '0')}';
     return ltrIsolate(offset);
+  }
+
+  /// "All on" until the parent changes a category, then "Custom". Read from this phone's cached copy only
+  /// (no request from the Settings list); no value until the cache has been read.
+  String? _notificationsValue(AppLocalizations l10n) {
+    final custom = ref.watch(notificationLevelsCustomProvider).valueOrNull;
+    if (custom == null) return null;
+    return custom ? l10n.notifyLevelsSummaryCustom : l10n.notifyLevelsSummaryDefault;
   }
 
   @override
@@ -335,6 +344,16 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
             label: l10n.settingsSignOutAll,
             icon: Icons.devices_other,
             onTap: _signingOutAll ? null : _signOutEverywhere,
+          ),
+          // Settings > Notifications (Karim, 3 Dec): how this phone tells the parent about each alert kind.
+          // Next to the digest row, the other "how OSRA reaches me" setting, inside an existing group so the
+          // list keeps its three-group shape (P-22).
+          row(
+            key: const ValueKey('settingsRow-notifications'),
+            label: l10n.notifyLevelsRowLabel,
+            icon: Icons.notifications_outlined,
+            value: _notificationsValue(l10n),
+            onTap: () => context.push('/settings/notifications'),
           ),
           row(
             key: const ValueKey('settingsRow-digest'),

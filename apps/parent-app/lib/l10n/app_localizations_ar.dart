@@ -5202,4 +5202,60 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+
+  @override
+  String get notifyLevelsTitle => 'الإشعارات';
+
+  @override
+  String get notifyLevelsRowLabel => 'إشعارات التنبيهات';
+
+  @override
+  String get notifyLevelsIntro =>
+      'اختر كيف يُعلمك هذا الهاتف بكل نوع من التنبيهات. يبقى كل تنبيه محفوظًا في قسم التنبيهات مهما كان اختيارك.';
+
+  @override
+  String get notifyLevelsGroupSafety => 'السلامة';
+
+  @override
+  String get notifyLevelsGroupActivity => 'النشاط';
+
+  @override
+  String get notifyLevelAlert => 'شاشة القفل';
+
+  @override
+  String get notifyLevelQuiet => 'صامت';
+
+  @override
+  String get notifyLevelAlertHint => 'على شاشة القفل مع صوت';
+
+  @override
+  String get notifyLevelQuietHint => 'دون صوت، ويبقى في قائمة الإشعارات';
+
+  @override
+  String get notifyLevelAppOnlyHint => 'دون إشعار. يظهر في قسم التنبيهات فقط';
+
+  @override
+  String get notifyLevelLocked => 'مفعّل دائمًا لسلامة طفلك';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return 'إيقاف إشعارات «$category»؟';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'لن يصلك إشعار بهذه التنبيهات، لكنها ستظل تظهر في قسم التنبيهات.';
+
+  @override
+  String get notifyLevelsOffConfirm => 'إيقاف';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'تعذّر تحميل إعدادات الإشعارات. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'الكل مفعّل';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'مخصّص';
 }

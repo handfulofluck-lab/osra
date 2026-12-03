@@ -7917,6 +7917,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// No description provided for @notifyLevelsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifyLevelsTitle;
+
+  /// No description provided for @notifyLevelsRowLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert notifications'**
+  String get notifyLevelsRowLabel;
+
+  /// No description provided for @notifyLevelsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.'**
+  String get notifyLevelsIntro;
+
+  /// No description provided for @notifyLevelsGroupSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety'**
+  String get notifyLevelsGroupSafety;
+
+  /// No description provided for @notifyLevelsGroupActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get notifyLevelsGroupActivity;
+
+  /// No description provided for @notifyLevelAlert.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock screen'**
+  String get notifyLevelAlert;
+
+  /// No description provided for @notifyLevelQuiet.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent'**
+  String get notifyLevelQuiet;
+
+  /// No description provided for @notifyLevelAlertHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On the lock screen, with sound'**
+  String get notifyLevelAlertHint;
+
+  /// No description provided for @notifyLevelQuietHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No sound, kept in your notification list'**
+  String get notifyLevelQuietHint;
+
+  /// No description provided for @notifyLevelAppOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No notification. Shown in Alerts only'**
+  String get notifyLevelAppOnlyHint;
+
+  /// No description provided for @notifyLevelLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Always on, for your child\'s safety'**
+  String get notifyLevelLocked;
+
+  /// No description provided for @notifyLevelsOffConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off notifications for {category}?'**
+  String notifyLevelsOffConfirmTitle(String category);
+
+  /// No description provided for @notifyLevelsOffConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You won\'t get a notification for these alerts. They will still appear in Alerts.'**
+  String get notifyLevelsOffConfirmBody;
+
+  /// No description provided for @notifyLevelsOffConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get notifyLevelsOffConfirm;
+
+  /// No description provided for @notifyLevelsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load notification settings. Check your connection and try again.'**
+  String get notifyLevelsLoadFailed;
+
+  /// No description provided for @notifyLevelsSummaryDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'All on'**
+  String get notifyLevelsSummaryDefault;
+
+  /// No description provided for @notifyLevelsSummaryCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get notifyLevelsSummaryCustom;
 }
 
 class _AppLocalizationsDelegate

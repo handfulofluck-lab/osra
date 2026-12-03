@@ -3208,5 +3208,29 @@
     }
   },
   "homeAddPhoneTitle": "Add your phone number",
-  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "notifyLevelsTitle": "Notifications",
+  "notifyLevelsRowLabel": "Alert notifications",
+  "notifyLevelsIntro": "Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.",
+  "notifyLevelsGroupSafety": "Safety",
+  "notifyLevelsGroupActivity": "Activity",
+  "notifyLevelAlert": "Lock screen",
+  "notifyLevelQuiet": "Silent",
+  "notifyLevelAlertHint": "On the lock screen, with sound",
+  "notifyLevelQuietHint": "No sound, kept in your notification list",
+  "notifyLevelAppOnlyHint": "No notification. Shown in Alerts only",
+  "notifyLevelLocked": "Always on, for your child's safety",
+  "notifyLevelsOffConfirmTitle": "Turn off notifications for {category}?",
+  "@notifyLevelsOffConfirmTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyLevelsOffConfirmBody": "You won't get a notification for these alerts. They will still appear in Alerts.",
+  "notifyLevelsOffConfirm": "Turn off",
+  "notifyLevelsLoadFailed": "Couldn't load notification settings. Check your connection and try again.",
+  "notifyLevelsSummaryDefault": "All on",
+  "notifyLevelsSummaryCustom": "Custom"
 }

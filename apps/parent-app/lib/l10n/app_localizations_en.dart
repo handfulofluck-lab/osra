@@ -4908,4 +4908,60 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'Add a verified phone number so your child can reach you when they tap Call a parent.';
+
+  @override
+  String get notifyLevelsTitle => 'Notifications';
+
+  @override
+  String get notifyLevelsRowLabel => 'Alert notifications';
+
+  @override
+  String get notifyLevelsIntro =>
+      'Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.';
+
+  @override
+  String get notifyLevelsGroupSafety => 'Safety';
+
+  @override
+  String get notifyLevelsGroupActivity => 'Activity';
+
+  @override
+  String get notifyLevelAlert => 'Lock screen';
+
+  @override
+  String get notifyLevelQuiet => 'Silent';
+
+  @override
+  String get notifyLevelAlertHint => 'On the lock screen, with sound';
+
+  @override
+  String get notifyLevelQuietHint => 'No sound, kept in your notification list';
+
+  @override
+  String get notifyLevelAppOnlyHint => 'No notification. Shown in Alerts only';
+
+  @override
+  String get notifyLevelLocked => 'Always on, for your child\'s safety';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return 'Turn off notifications for $category?';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'You won\'t get a notification for these alerts. They will still appear in Alerts.';
+
+  @override
+  String get notifyLevelsOffConfirm => 'Turn off';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'Couldn\'t load notification settings. Check your connection and try again.';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'All on';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'Custom';
 }

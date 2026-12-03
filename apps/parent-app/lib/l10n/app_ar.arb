@@ -1845,5 +1845,22 @@
   "alertBodyLocationRestored": "أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.",
   "commandRefusedLocationServicesDisabled": "تعذّر تنفيذ {command} لأن خدمة الموقع متوقفة على {device}. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.",
   "homeAddPhoneTitle": "أضف رقم هاتفك",
-  "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي»."
+  "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».",
+  "notifyLevelsTitle": "الإشعارات",
+  "notifyLevelsRowLabel": "إشعارات التنبيهات",
+  "notifyLevelsIntro": "اختر كيف يُعلمك هذا الهاتف بكل نوع من التنبيهات. يبقى كل تنبيه محفوظًا في قسم التنبيهات مهما كان اختيارك.",
+  "notifyLevelsGroupSafety": "السلامة",
+  "notifyLevelsGroupActivity": "النشاط",
+  "notifyLevelAlert": "شاشة القفل",
+  "notifyLevelQuiet": "صامت",
+  "notifyLevelAlertHint": "على شاشة القفل مع صوت",
+  "notifyLevelQuietHint": "دون صوت، ويبقى في قائمة الإشعارات",
+  "notifyLevelAppOnlyHint": "دون إشعار. يظهر في قسم التنبيهات فقط",
+  "notifyLevelLocked": "مفعّل دائمًا لسلامة طفلك",
+  "notifyLevelsOffConfirmTitle": "إيقاف إشعارات «{category}»؟",
+  "notifyLevelsOffConfirmBody": "لن يصلك إشعار بهذه التنبيهات، لكنها ستظل تظهر في قسم التنبيهات.",
+  "notifyLevelsOffConfirm": "إيقاف",
+  "notifyLevelsLoadFailed": "تعذّر تحميل إعدادات الإشعارات. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
+  "notifyLevelsSummaryDefault": "الكل مفعّل",
+  "notifyLevelsSummaryCustom": "مخصّص"
 }
