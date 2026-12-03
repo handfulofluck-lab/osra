@@ -470,6 +470,14 @@ class CommandDispatcher @Inject constructor(
         windDownJob = null
         com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)
         com.familyshield.agent.enforcement.LockState.clear(context)
+        // #1445: if parent unlocks during an active scheduled bedtime window, suppress re-locking
+        // for the rest of tonight's window (without disabling tomorrow night's bedtime).
+        com.familyshield.agent.enforcement.BedtimeLockPolicy.activeWindowId(
+            rules.cachedRules(),
+            java.time.ZonedDateTime.now(),
+        )?.let { windowId ->
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
+        }
         reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.end(context))
         val showing = LockActivity.isShowing
         if (showing) {

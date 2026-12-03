@@ -126,7 +126,7 @@ class BlockExplainPolicyTest {
     }
 
     @Test
-    fun `explicitly allowed app held by a routine returns at routine end even with the daily limit used up`() {
+    fun `explicitly allowed app held by a routine and used-up daily limit returns tomorrow after bedtime (#1444)`() {
         val rules = RuleSetDto(
             screenTime = ScreenTimeRuleDto(
                 dailyLimitMinutes = 60,
@@ -158,8 +158,8 @@ class BlockExplainPolicyTest {
         )
 
         assertEquals(BlockCause.ROUTINE, exp.cause)
-        assertEquals("RuleEngine exempts an explicit allow from the daily limit", "12:30", exp.backAtTime)
-        assertFalse(exp.backAtTomorrow)
+        assertEquals("RuleEngine enforces daily limit on per-app allow (#1444), so app does not reopen at 12:30", "07:00", exp.backAtTime)
+        assertTrue(exp.backAtTomorrow)
         assertFalse(exp.canAskForMoreTime)
     }
 
