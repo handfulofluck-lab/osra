@@ -35,31 +35,42 @@ object CommsSmsScanPolicy {
         val occurrenceId: String,
     )
 
-    /** Sent and received SMS rows are scanned; drafts and failed rows are never scanned. */
+    /**
+     * #1435 (Codex osra-security#113): only completed sent (`SENT`) and received (`INBOX`) SMS rows
+     * are scanned. Drafts, failed rows, and intermediate `OUTBOX`/`QUEUED` rows (which may still fail
+     * before delivery) are never scanned; `CommsLogger` holds the watermark before recent in-flight
+     * `OUTBOX`/`QUEUED` rows so their transition to `SENT` is captured once completed.
+     */
     fun isScannableType(smsType: Int): Boolean =
-        smsType == SMS_TYPE_INBOX ||
-            smsType == SMS_TYPE_SENT ||
-            smsType == SMS_TYPE_OUTBOX ||
-            smsType == SMS_TYPE_QUEUED
+        smsType == SMS_TYPE_INBOX || smsType == SMS_TYPE_SENT
+
+    /** True for intermediate outbound states that may transition to `SENT` shortly. */
+    fun isPendingOutboundType(smsType: Int): Boolean =
+        smsType == SMS_TYPE_OUTBOX || smsType == SMS_TYPE_QUEUED
+
+    /** Max age an in-flight `OUTBOX`/`QUEUED` row may hold back the harvest watermark (10 minutes). */
+    const val PENDING_OUTBOX_HOLD_MS: Long = 10 * 60_000L
 
     /** Trimmed phone number / sender label shown alongside the SMS, or null when absent. */
     fun contactLabel(address: String?): String? = address?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
-     * Stable opaque occurrence id keyed on `Telephony.Sms._ID` when available so a single SMS row
-     * transitioning `OUTBOX -> SENT` or re-observed within the dedupe window is never scanned twice,
-     * while two distinct SMS rows with identical harmful text each get scanned.
-     *
-     * When `rowId <= 0`, hashes the normalized address (never storing a raw phone number in durable
-     * occurrence keys).
+     * Stable opaque occurrence id combining `Telephony.Sms._ID` (when positive) or timestamp with a
+     * SHA-256 digest of the normalized address and raw body (Ahmed osra-security#113 Finding 2):
+     * - Re-reading the same SMS row (crash retry or `OUTBOX -> SENT`) yields the identical key.
+     * - A new SMS reusing a deleted `_id` in Android's non-AUTOINCREMENT `sms` table yields a
+     *   distinct key so neither Insights nor scanning drops the new message.
+     * - Never stores raw phone numbers or message bodies in the durable occurrence ledger.
      */
-    fun occurrenceId(rowId: Long, timestampMs: Long, address: String?): String =
-        if (rowId > 0L) "sms:$rowId" else "sms:ts:$timestampMs:${hashAddress(contactLabel(address))}"
+    fun occurrenceId(rowId: Long, timestampMs: Long, address: String?, rawBody: String = ""): String {
+        val digest = contentDigest(contactLabel(address), rawBody)
+        return if (rowId > 0L) "sms:$rowId:$digest" else "sms:ts:$timestampMs:$digest"
+    }
 
-    private fun hashAddress(address: String?): String {
-        if (address.isNullOrEmpty()) return "none"
+    private fun contentDigest(address: String?, rawBody: String): String {
+        val payload = "${address.orEmpty()}\u0000$rawBody"
         val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(address.toByteArray(Charsets.UTF_8))
+            .digest(payload.toByteArray(Charsets.UTF_8))
         return buildString(16) {
             for (i in 0 until 8) {
                 val v = digest[i].toInt() and 0xff
@@ -104,7 +115,7 @@ object CommsSmsScanPolicy {
             contact = contactLabel(address),
             text = text,
             source = SOURCE,
-            occurrenceId = occurrenceId(rowId, timestampMs, address),
+            occurrenceId = occurrenceId(rowId, timestampMs, address, rawBody ?: ""),
         )
     }
 

@@ -537,6 +537,7 @@ class CommsLogger @Inject constructor(
         val harvestedRows = mutableListOf<CommsSmsHarvestCommitter.HarvestedSmsRow>()
         val seenScanIds = HashSet<String>()
         var newest: Long = from
+        var earliestPendingOutboundTs: Long? = null
         // Issue #264 (F1): identities of future-dated rows already imported, pruned to those the
         // watermark has not reached yet. Loaded once per harvest, written back only if it changed.
         val loadedFutureSeen = settings.futureSmsSeen()
@@ -568,7 +569,20 @@ class CommsLogger @Inject constructor(
                 while (it.moveToNext()) {
                     val rowId = it.getLong(0)
                     val address = it.getString(1) ?: ""
+                    val rawBody = it.getString(2) ?: ""
+                    val smsType = it.getInt(3)
                     val ts = it.getLong(4)
+                    // #1435 (Codex osra-security#113): intermediate OUTBOX/QUEUED rows may fail
+                    // before delivery. Skip admitting them while in flight and hold the watermark
+                    // strictly before recent pending rows so their transition to SENT is captured.
+                    if (CommsSmsScanPolicy.isPendingOutboundType(smsType)) {
+                        if (!CommsWatermarkPolicy.isFutureRow(ts, now) &&
+                            (earliestPendingOutboundTs == null || ts < earliestPendingOutboundTs!!)
+                        ) {
+                            earliestPendingOutboundTs = ts
+                        }
+                        continue
+                    }
                     val entry = CommsFutureSmsPolicy.entry(ts, rowId, CommsFutureSmsPolicy.digest(address))
                     val tracked = CommsFutureSmsPolicy.isTracked(futureSeen, entry)
                     // Issue #264 (F1): a row dated beyond the skew is imported **once**, then remembered
@@ -582,8 +596,6 @@ class CommsLogger @Inject constructor(
                         // to import, even though its future date passes the read floor. Remember it
                         // without importing, so the tracked check below keeps it out when its date comes.
                         if (CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
-                            val rawBody = it.getString(2) ?: ""
-                            val smsType = it.getInt(3)
                             val candidate = CommsSmsScanPolicy.decide(
                                 captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
                                 consentPaused = consent.isPaused(),
@@ -596,7 +608,7 @@ class CommsLogger @Inject constructor(
                             )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
                             harvestedRows.add(
                                 CommsSmsHarvestCommitter.HarvestedSmsRow(
-                                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address),
+                                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody),
                                     event = CommsEventEntity(
                                         type = "sms",
                                         number = address,
@@ -618,8 +630,6 @@ class CommsLogger @Inject constructor(
                     // the row. The watermark still advances, so the entry is pruned on the next harvest.
                     newest = maxOf(newest, ts)
                     if (tracked) continue
-                    val rawBody = it.getString(2) ?: ""
-                    val smsType = it.getInt(3)
                     val candidate = CommsSmsScanPolicy.decide(
                         captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
                         consentPaused = consent.isPaused(),
@@ -632,7 +642,7 @@ class CommsLogger @Inject constructor(
                     )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
                     harvestedRows.add(
                         CommsSmsHarvestCommitter.HarvestedSmsRow(
-                            dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address),
+                            dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody),
                             event = CommsEventEntity(
                                 type = "sms",
                                 number = address,
@@ -653,9 +663,16 @@ class CommsLogger @Inject constructor(
             }
             return@withLock
         }
+        val clampedWatermark = CommsWatermarkPolicy.nextWatermark(newest, now)
+        val watermarkToCommit = CommsSmsHarvestCommitter.effectiveWatermark(
+            newestCompletedTs = clampedWatermark,
+            earliestPendingOutboundTs = earliestPendingOutboundTs,
+            previousWatermark = from,
+            nowMs = now,
+        )
         val outcome = CommsSmsHarvestCommitter.commit(
             rows = harvestedRows,
-            watermarkToCommit = CommsWatermarkPolicy.nextWatermark(newest, now),
+            watermarkToCommit = watermarkToCommit,
             admitInsightsOnce = { occurrenceId, event ->
                 db.commsEventDao().insertSmsOnce(
                     occurrenceId = occurrenceId,
@@ -676,6 +693,10 @@ class CommsLogger @Inject constructor(
             },
             commitWatermark = { watermark ->
                 db.agentStateDao().set(AgentStateEntity(KEY_SMS_WATERMARK, watermark))
+            },
+            pruneCommittedMarkers = {
+                db.commsEventDao().pruneOccurrenceMarkers("insights", CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION)
+                db.pendingScanDao().pruneOccurrenceMarkers("scan", CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION)
             },
         )
         // Issue #264 (F1): recording the identities is what makes "import once" true rather than "import

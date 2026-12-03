@@ -197,31 +197,52 @@ class SocialScanQueueFlushTest {
         queue.flush()
         assertEquals("no second send on subsequent flush", 1, posts.size)
 
-        // Also verify whole-request HTTP 403 drops SMS row immediately.
-        val http403Posts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        // Also verify invalid_sms_source deletes immediately with zero second send.
+        val invalidSourcePosts = CopyOnWriteArrayList<SocialScanBatchDto>()
+        val invalidSourceApi = Mockito.mock(
+            ApiService::class.java,
+            Mockito.withSettings().defaultAnswer { inv ->
+                if (inv.method.name != "postSocialScanBatch") {
+                    throw UnsupportedOperationException(inv.method.name)
+                }
+                val batch = inv.getArgument<SocialScanBatchDto>(0)
+                invalidSourcePosts += batch
+                SocialScanBatchResultDto(
+                    batch.items.map { SocialScanItemResultDto(ok = false, reason = "invalid_sms_source") },
+                )
+            },
+        )
+        val queueInvalidSource = SocialScanQueue(invalidSourceApi, settings, rules, dao, context)
+        assertTrue(queueInvalidSource.enqueueDurable("sms", "+971501234567", "redacted body 2", nowMs = now + 1_000L, source = "sms", occurrenceId = "sms:502"))
+        assertEquals(1, dao.rows().size)
+        queueInvalidSource.flush()
+        assertEquals(1, invalidSourcePosts.size)
+        assertEquals("row deleted immediately on invalid_sms_source", emptyList<PendingScanEntity>(), dao.rows())
+        queueInvalidSource.flush()
+        assertEquals("no second send after invalid_sms_source drop", 1, invalidSourcePosts.size)
+
+        // Ahmed osra-security#113 Finding 1: whole-request HTTP 403 (e.g. WAF/LB) must NOT immediately
+        // delete queued rows (especially WhatsApp/mixed batches); it counts down via attempts instead.
         val http403Api = Mockito.mock(
             ApiService::class.java,
             Mockito.withSettings().defaultAnswer { inv ->
                 if (inv.method.name != "postSocialScanBatch") {
                     throw UnsupportedOperationException(inv.method.name)
                 }
-                http403Posts += inv.getArgument<SocialScanBatchDto>(0)
                 throw retrofit2.HttpException(
                     retrofit2.Response.error<SocialScanBatchResultDto>(
                         403,
-                        okhttp3.ResponseBody.create(null, """{"error":"social_monitoring_disabled"}"""),
+                        okhttp3.ResponseBody.create(null, """{"error":"waf_blocked"}"""),
                     ),
                 )
             },
         )
         val queue403 = SocialScanQueue(http403Api, settings, rules, dao, context)
-        assertTrue(queue403.enqueueDurable("sms", "+971501234567", "redacted body 2", nowMs = now + 1_000L, source = "sms", occurrenceId = "sms:502"))
+        assertTrue(queue403.enqueueDurable("whatsapp", "Alex", "keep for retry", nowMs = now + 2_000L, source = "notification", occurrenceId = "wa:503"))
         assertEquals(1, dao.rows().size)
         queue403.flush()
-        assertEquals(1, http403Posts.size)
-        assertEquals("row deleted immediately on HTTP 403", emptyList<PendingScanEntity>(), dao.rows())
-        queue403.flush()
-        assertEquals("no second send after HTTP 403 drop", 1, http403Posts.size)
+        assertEquals("whole-request 403 keeps row queued with bumped attempts", 1, dao.rows().size)
+        assertEquals(1, dao.rows().single().attempts)
     }
 
     @Test

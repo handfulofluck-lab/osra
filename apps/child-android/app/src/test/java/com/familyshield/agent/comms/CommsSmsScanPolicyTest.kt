@@ -34,7 +34,11 @@ class CommsSmsScanPolicyTest {
         assertEquals(ScanQueuePolicy.SOURCE_SMS, incoming.source)
         assertEquals("+971501234567", incoming.contact)
         assertEquals("nobody wants you here", incoming.text)
-        assertEquals("sms:41", incoming.occurrenceId)
+        assertTrue(incoming.occurrenceId.startsWith("sms:41:"))
+        assertEquals(
+            CommsSmsScanPolicy.occurrenceId(41L, 1_700_000_000_000L, "+971501234567", "nobody wants you here"),
+            incoming.occurrenceId,
+        )
 
         val outgoing = CommsSmsScanPolicy.decide(
             captureCallSmsEnabled = true,
@@ -51,7 +55,11 @@ class CommsSmsScanPolicyTest {
         assertEquals(ScanQueuePolicy.SOURCE_SMS, outgoing.source)
         assertEquals("+971509876543", outgoing.contact)
         assertEquals("you are a loser", outgoing.text)
-        assertEquals("sms:42", outgoing.occurrenceId)
+        assertTrue(outgoing.occurrenceId.startsWith("sms:42:"))
+        assertEquals(
+            CommsSmsScanPolicy.occurrenceId(42L, 1_700_000_001_000L, "+971509876543", "you are a loser"),
+            outgoing.occurrenceId,
+        )
     }
 
     @Test
@@ -111,17 +119,36 @@ class CommsSmsScanPolicyTest {
             ),
         )
 
-        val outbox = CommsSmsScanPolicy.decide(
-            captureCallSmsEnabled = true,
-            consentPaused = false,
-            monitoringEnabled = true,
-            rowId = 70L,
-            smsType = CommsSmsScanPolicy.SMS_TYPE_OUTBOX,
-            address = "+971501234567",
-            rawBody = "you are ugly",
-            timestampMs = 1_700_000_005_000L,
-        )!!
-        val sentSameRow = CommsSmsScanPolicy.decide(
+        // Intermediate OUTBOX and QUEUED rows must NOT be scanned until delivery completes as SENT (Codex osra-security#113).
+        assertNull(
+            CommsSmsScanPolicy.decide(
+                captureCallSmsEnabled = true,
+                consentPaused = false,
+                monitoringEnabled = true,
+                rowId = 70L,
+                smsType = CommsSmsScanPolicy.SMS_TYPE_OUTBOX,
+                address = "+971501234567",
+                rawBody = "you are ugly",
+                timestampMs = 1_700_000_005_000L,
+            ),
+        )
+        assertNull(
+            CommsSmsScanPolicy.decide(
+                captureCallSmsEnabled = true,
+                consentPaused = false,
+                monitoringEnabled = true,
+                rowId = 70L,
+                smsType = CommsSmsScanPolicy.SMS_TYPE_QUEUED,
+                address = "+971501234567",
+                rawBody = "you are ugly",
+                timestampMs = 1_700_000_005_500L,
+            ),
+        )
+        assertTrue(CommsSmsScanPolicy.isPendingOutboundType(CommsSmsScanPolicy.SMS_TYPE_OUTBOX))
+        assertTrue(CommsSmsScanPolicy.isPendingOutboundType(CommsSmsScanPolicy.SMS_TYPE_QUEUED))
+        assertFalse(CommsSmsScanPolicy.isPendingOutboundType(CommsSmsScanPolicy.SMS_TYPE_SENT))
+
+        val sentRow = CommsSmsScanPolicy.decide(
             captureCallSmsEnabled = true,
             consentPaused = false,
             monitoringEnabled = true,
@@ -130,6 +157,28 @@ class CommsSmsScanPolicyTest {
             address = "+971501234567",
             rawBody = "you are ugly",
             timestampMs = 1_700_000_006_000L,
+        )!!
+        val sentSameRowReread = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 70L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_SENT,
+            address = "+971501234567",
+            rawBody = "you are ugly",
+            timestampMs = 1_700_000_006_000L,
+        )!!
+        // Ahmed osra-security#113 Finding 2: Android's SMS table reuses deleted `_id` values.
+        // Same rowId with a different message must produce a distinct occurrenceId so both are admitted.
+        val reusedIdDifferentMessage = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 70L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = "+971501234567",
+            rawBody = "completely different threat",
+            timestampMs = 1_700_000_007_000L,
         )!!
         val distinctRowSameText = CommsSmsScanPolicy.decide(
             captureCallSmsEnabled = true,
@@ -144,12 +193,27 @@ class CommsSmsScanPolicyTest {
 
         val tracker = ScanDedupeTracker()
         val now = 1_700_000_010_000L
-        assertTrue(tracker.canEnqueue(outbox.app, outbox.contact, outbox.text, now, outbox.source, outbox.occurrenceId))
-        tracker.record(outbox.app, outbox.contact, outbox.text, now, outbox.source, outbox.occurrenceId)
+        assertTrue(tracker.canEnqueue(sentRow.app, sentRow.contact, sentRow.text, now, sentRow.source, sentRow.occurrenceId))
+        tracker.record(sentRow.app, sentRow.contact, sentRow.text, now, sentRow.source, sentRow.occurrenceId)
 
-        // Same Telephony.Sms._ID transitioning OUTBOX -> SENT must be deduped (never scanned twice).
+        // Re-reading the exact same row must be deduped.
         assertFalse(
-            tracker.canEnqueue(sentSameRow.app, sentSameRow.contact, sentSameRow.text, now + 1_000L, sentSameRow.source, sentSameRow.occurrenceId),
+            tracker.canEnqueue(sentSameRowReread.app, sentSameRowReread.contact, sentSameRowReread.text, now + 1_000L, sentSameRowReread.source, sentSameRowReread.occurrenceId),
+        )
+        // Reusing rowId 70 for a different message must NOT collide.
+        assertTrue(
+            "same rowId with different body must produce distinct occurrenceId",
+            sentRow.occurrenceId != reusedIdDifferentMessage.occurrenceId,
+        )
+        assertTrue(
+            tracker.canEnqueue(
+                reusedIdDifferentMessage.app,
+                reusedIdDifferentMessage.contact,
+                reusedIdDifferentMessage.text,
+                now + 1_500L,
+                reusedIdDifferentMessage.source,
+                reusedIdDifferentMessage.occurrenceId,
+            ),
         )
         // A second distinct SMS row with identical text must still be scanned.
         assertTrue(

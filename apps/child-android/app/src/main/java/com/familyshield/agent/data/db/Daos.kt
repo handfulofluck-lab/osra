@@ -77,21 +77,21 @@ interface CommsEventDao {
     suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
 
     @Query(
-        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND occurrenceId NOT IN " +
-            "(SELECT occurrenceId FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC LIMIT :keep)",
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND rowid NOT IN " +
+            "(SELECT rowid FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC, rowid DESC LIMIT :keep)",
     )
     suspend fun pruneOccurrenceMarkers(stage: String, keep: Int)
 
     /**
      * #1435: atomically records the durable occurrence key and inserts the SMS Insights row in a
      * single SQLite transaction. Returns `true` when inserted now, `false` when already admitted.
+     * Pruning runs only after the harvest watermark has durably committed (Codex #1457).
      */
     @Transaction
     suspend fun insertSmsOnce(
         occurrenceId: String,
         event: CommsEventEntity,
         committedAtMs: Long,
-        keepMarkers: Int = 500,
     ): Boolean {
         val inserted = insertOccurrenceMarker(
             SmsHarvestOccurrenceEntity(
@@ -102,7 +102,6 @@ interface CommsEventDao {
         )
         if (inserted == -1L) return false
         insert(event)
-        pruneOccurrenceMarkers("insights", keepMarkers)
         return true
     }
 }
@@ -117,8 +116,8 @@ interface PendingScanDao {
     suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
 
     @Query(
-        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND occurrenceId NOT IN " +
-            "(SELECT occurrenceId FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC LIMIT :keep)",
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND rowid NOT IN " +
+            "(SELECT rowid FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC, rowid DESC LIMIT :keep)",
     )
     suspend fun pruneOccurrenceMarkers(stage: String, keep: Int)
 
@@ -126,13 +125,13 @@ interface PendingScanDao {
      * #1435: atomically records the durable occurrence key and inserts the pending scan row in a
      * single SQLite transaction. Returns `true` when newly admitted, `false` when already admitted
      * (idempotent across crashes/restarts even if the row was already flushed and deleted).
+     * Pruning runs only after the harvest watermark has durably committed (Codex #1457).
      */
     @Transaction
     suspend fun insertOnce(
         occurrenceId: String,
         scan: PendingScanEntity,
         committedAtMs: Long,
-        keepMarkers: Int = 500,
     ): Boolean {
         val inserted = insertOccurrenceMarker(
             SmsHarvestOccurrenceEntity(
@@ -143,7 +142,6 @@ interface PendingScanDao {
         )
         if (inserted == -1L) return false
         insert(scan)
-        pruneOccurrenceMarkers("scan", keepMarkers)
         return true
     }
 

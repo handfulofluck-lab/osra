@@ -169,4 +169,145 @@ class CommsSmsHarvestCommitterTest {
         assertTrue(outcome.watermarkCommitted)
         assertEquals(listOf(1_700_000_010_000L), committed)
     }
+
+    @Test
+    fun `batch exceeding 500-marker retention never prunes before watermark commit and admits zero duplicates on retry (Codex 7364846358)`() = runBlocking {
+        // Mutant: pruning markers inside insertSmsOnce/insertOnce drops row #1 after row #501 and duplicates it on crash retry.
+        val insightsMarkers = LinkedHashSet<String>()
+        val scanMarkers = LinkedHashSet<String>()
+        val insightsRows = mutableListOf<CommsEventEntity>()
+        val scanRows = mutableListOf<CommsSmsScanPolicy.ScanCandidate>()
+        var pruneCalls = 0
+        var failWatermarkOnce = true
+        val rows = (1L..505L).map { idx ->
+            val occ = CommsSmsScanPolicy.occurrenceId(idx, 1_700_000_000_000L + idx, "+971501234567", "msg-$idx")
+            CommsSmsHarvestCommitter.HarvestedSmsRow(
+                dedupeKey = occ,
+                event = CommsEventEntity(
+                    type = "sms",
+                    number = "+971501234567",
+                    direction = "incoming",
+                    bodyPreview = "msg-$idx",
+                    timestamp = 1_700_000_000_000L + idx,
+                ),
+                scanCandidate = CommsSmsScanPolicy.ScanCandidate(
+                    app = CommsSmsScanPolicy.APP_KEY,
+                    contact = "+971501234567",
+                    text = "msg-$idx",
+                    source = CommsSmsScanPolicy.SOURCE,
+                    occurrenceId = occ,
+                ),
+            )
+        }
+        val prune = suspend {
+            pruneCalls += 1
+            while (insightsMarkers.size > CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION) {
+                insightsMarkers.remove(insightsMarkers.first())
+            }
+            while (scanMarkers.size > CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION) {
+                scanMarkers.remove(scanMarkers.first())
+            }
+        }
+
+        // First attempt admits all 505 rows, then crashes right before watermark commit.
+        val crashed = runCatching {
+            CommsSmsHarvestCommitter.commit(
+                rows = rows,
+                watermarkToCommit = 1_700_000_000_505L,
+                admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+                onInsightsInserted = {},
+                admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+                commitWatermark = {
+                    if (failWatermarkOnce) {
+                        failWatermarkOnce = false
+                        throw IllegalStateException("crash before watermark")
+                    }
+                },
+                pruneCommittedMarkers = prune,
+            )
+        }
+        assertTrue(crashed.isFailure)
+        assertEquals("must NOT prune before watermark commits", 0, pruneCalls)
+        assertEquals(505, insightsMarkers.size)
+        assertEquals(505, scanMarkers.size)
+
+        // Retry after crash: zero duplicates across all 505 rows, then watermark commits and pruning runs once.
+        val retry = CommsSmsHarvestCommitter.commit(
+            rows = rows,
+            watermarkToCommit = 1_700_000_000_505L,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = {},
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+            pruneCommittedMarkers = prune,
+        )
+        assertTrue(retry.watermarkCommitted)
+        assertEquals("zero duplicate Insights rows across 505-row retry", 505, insightsRows.size)
+        assertEquals("zero duplicate scan rows across 505-row retry", 505, scanRows.size)
+        assertEquals("pruned once after watermark committed", 1, pruneCalls)
+        assertEquals(CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION, insightsMarkers.size)
+        assertEquals(CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION, scanMarkers.size)
+    }
+
+    @Test
+    fun `reused SMS rowId with a different message admits both Insights and scan rows (Ahmed osra-security#113 Finding 2)`() = runBlocking {
+        val insightsMarkers = HashSet<String>()
+        val scanMarkers = HashSet<String>()
+        val insightsRows = mutableListOf<CommsEventEntity>()
+        val scanRows = mutableListOf<CommsSmsScanPolicy.ScanCandidate>()
+        val firstOcc = CommsSmsScanPolicy.occurrenceId(10L, 1_700_000_001_000L, "+971501234567", "first text")
+        val secondOcc = CommsSmsScanPolicy.occurrenceId(10L, 1_700_000_002_000L, "+971501234567", "second text")
+        val rowA = CommsSmsHarvestCommitter.HarvestedSmsRow(
+            dedupeKey = firstOcc,
+            event = CommsEventEntity(type = "sms", number = "+971501234567", direction = "incoming", bodyPreview = "first text", timestamp = 1_700_000_001_000L),
+            scanCandidate = CommsSmsScanPolicy.ScanCandidate("sms", "+971501234567", "first text", "sms", firstOcc),
+        )
+        val rowB = CommsSmsHarvestCommitter.HarvestedSmsRow(
+            dedupeKey = secondOcc,
+            event = CommsEventEntity(type = "sms", number = "+971501234567", direction = "incoming", bodyPreview = "second text", timestamp = 1_700_000_002_000L),
+            scanCandidate = CommsSmsScanPolicy.ScanCandidate("sms", "+971501234567", "second text", "sms", secondOcc),
+        )
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(rowA),
+            watermarkToCommit = 1_700_000_001_000L,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = {},
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+        )
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(rowB),
+            watermarkToCommit = 1_700_000_002_000L,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = {},
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+        )
+        assertEquals("both messages admitted to Insights despite reused rowId", 2, insightsRows.size)
+        assertEquals("both messages admitted to Scan despite reused rowId", 2, scanRows.size)
+    }
+
+    @Test
+    fun `effectiveWatermark holds before recent pending OUTBOX rows and releases after hold window`() {
+        val now = 1_700_000_100_000L
+        // Pending OUTBOX at now - 5s holds watermark at ts - 1 so transition to SENT is not skipped.
+        val pendingTs = now - 5_000L
+        val held = CommsSmsHarvestCommitter.effectiveWatermark(
+            newestCompletedTs = now - 1_000L,
+            earliestPendingOutboundTs = pendingTs,
+            previousWatermark = now - 60_000L,
+            nowMs = now,
+        )
+        assertEquals(pendingTs - 1L, held)
+
+        // Stuck OUTBOX older than 10 minutes must not block watermark advancement indefinitely.
+        val stalePendingTs = now - CommsSmsScanPolicy.PENDING_OUTBOX_HOLD_MS - 1_000L
+        val released = CommsSmsHarvestCommitter.effectiveWatermark(
+            newestCompletedTs = now - 1_000L,
+            earliestPendingOutboundTs = stalePendingTs,
+            previousWatermark = now - 60_000L,
+            nowMs = now,
+        )
+        assertEquals(now - 1_000L, released)
+    }
 }

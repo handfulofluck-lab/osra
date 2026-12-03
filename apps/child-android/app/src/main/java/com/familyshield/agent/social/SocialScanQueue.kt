@@ -247,7 +247,6 @@ class SocialScanQueue @Inject constructor(
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
                 isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
-                isImmediateDropException = { e -> e is retrofit2.HttpException && e.code() == 403 },
             ).send(batch)
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
