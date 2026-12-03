@@ -593,9 +593,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             restoreRingScreen(event, packageName)
             // osra-security#95: run lock enforcement for our own non-enforcement screens (e.g. Child Home
             // PairingActivity) before returning; LockEnforcementPolicy exempts LockActivity/PIN/Ring/SOS.
-            val ownSnapshot = windowSnapshot()
-            enforceLockState(ownSnapshot, packageName)
-            enforceLocationOffBlock(ownSnapshot, packageName, event)
+            enforceLockState(windowSnapshot(), packageName)
+            enforceLocationOffBlock(windowSnapshot(), packageName, event)
             return
         }
         // Issue #175: read every visible application window once per event. The active window alone
