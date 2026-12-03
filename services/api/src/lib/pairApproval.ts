@@ -32,7 +32,7 @@ export interface ClaimRecord {
   osVersion: string;
   deviceName?: string;
   pushToken?: string;
-  /** Issue #1409: non-PII salted SHA-256 installation fingerprint for re-pair deduplication. */
+  /** Issue #1409: domain-separated SHA-256 hash of ANDROID_ID (stable per-device identifier) for re-pair deduplication. */
   deviceFingerprint?: string;
   /**
    * Issue #81: the phone says OSRA's data was cleared on it (device admin still active, no pairing, no

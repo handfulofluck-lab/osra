@@ -10,9 +10,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Issue #1409: stable, non-PII hardware installation fingerprint sent on `/v1/devices/pair/claim`
- * so re-pairing the same physical phone to the same child retires its prior Device row without
- * affecting a second physical phone of the same model.
+ * Issue #1409: stable per-device identifier (domain-separated SHA-256 of ANDROID_ID) sent on
+ * `/v1/devices/pair/claim` so re-pairing the same physical phone to the same child retires its
+ * prior Device row without affecting a second physical phone of the same model.
  *
  * Mutants caught (AGENTS.md §3):
  * - return raw ANDROID_ID instead of SHA-256 → regex/raw-id assertions fail.

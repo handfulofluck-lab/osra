@@ -5,22 +5,23 @@ import { familyRoutes } from "../src/routes/family.js";
 import { getRedis } from "../src/redis.js";
 import { PAIR_SCRIPTS } from "../src/lib/pairApproval.js";
 import { touchLastSeen } from "../src/lib/pollCadence.js";
+import { retireSupersededDevices } from "../src/lib/deviceRetirement.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 /**
- * Issue #1409: Re-paired phone shows twice; stale device keeps showing "connected".
+ * Issue #1409 + osra-security#114: Re-paired phone retires prior matching enrollment safely;
+ * stale/PIN-removed devices stop showing "online".
  *
  * Mutants each group catches (AGENTS.md §3):
- *  - skip `retireSupersededDevices` inside `markDevicePaired` → same-fingerprint and legacy-PIN-removed
- *    re-pair tests fail (old row remains in DB and is never revoked).
- *  - retire on `/pair/claims/:claimId/poll` before proof → pending-device safety test fails (old row
- *    deleted while new row is still unproved `pairedAt: null`).
- *  - drop `deviceFingerprint` discrimination → two-identical-Flip4s test fails (sibling phone deleted).
- *  - drop `effectiveDeviceStatus` projection in `sanitizeDevice` → stale-online Android/Apple and
- *    `protectionRemovedAt` read tests fail across `/v1/family/me`, `/v1/devices`, `/v1/devices/:id`.
- *  - omit `deviceFingerprint` from `sanitizeDevice` strip list → fingerprint-leak assertion fails.
- *  - overwrite `status: "online"` in `touchLastSeen` / `POST /:id/apps` when `protectionRemovedAt` is
- *    set → writer regression tests fail.
+ *  - skip `retireSupersededDevices` inside `markDevicePaired` → exact-match retirement test fails.
+ *  - retire on `/pair/claims/:claimId/poll` before proof → pending-device safety test fails.
+ *  - skip `locationPing.updateMany` before deleting the superseded device → location-history preservation fails.
+ *  - omit `raiseAlertOnce` (`device_replaced`) on retirement → parent-visible replacement notice test fails.
+ *  - re-introduce model/platform/offline/PIN-removed heuristic retirement → distinct offline / legacy sibling test fails.
+ *  - remove `(pairedAt, id)` order guard → concurrent & reverse-order proof reconciliation test fails.
+ *  - drop `effectiveDeviceStatus` projection in `sanitizeDevice` → stale Android/iOS & PIN-removed read tests fail.
+ *  - omit `deviceFingerprint` from `sanitizeDevice` strip list or log it → leak assertions fail.
+ *  - overwrite `status: "online"` in `touchLastSeen` / `POST /:id/apps` when `protectionRemovedAt` is set → writer test fails.
  */
 
 const kv = new Map<string, string>();
@@ -96,6 +97,14 @@ interface StoredDevice {
   child: { id: string; familyId: string; displayName: string };
 }
 
+interface StoredPing {
+  id: string;
+  childId: string;
+  deviceId: string;
+  lat: number;
+  lng: number;
+}
+
 function makeDevice(overrides: Partial<StoredDevice> = {}): StoredDevice {
   return {
     id: "dev-1",
@@ -119,7 +128,36 @@ function makeDevice(overrides: Partial<StoredDevice> = {}): StoredDevice {
   };
 }
 
-function wireDeviceStore(devices: StoredDevice[]) {
+function matchesDeviceWhere(d: StoredDevice, where?: Record<string, unknown>): boolean {
+  if (!where) return true;
+  if (typeof where.id === "string" && d.id !== where.id) return false;
+  if (where.id && typeof where.id === "object") {
+    const idCond = where.id as { not?: string; lt?: string };
+    if (idCond.not !== undefined && d.id === idCond.not) return false;
+    if (idCond.lt !== undefined && !(d.id < idCond.lt)) return false;
+  }
+  if (typeof where.childId === "string" && d.childId !== where.childId) return false;
+  if (where.deviceFingerprint !== undefined && d.deviceFingerprint !== where.deviceFingerprint) return false;
+  if (where.child && typeof where.child === "object" && "familyId" in where.child) {
+    if (d.child.familyId !== (where.child as { familyId: string }).familyId) return false;
+  }
+  if (where.pairedAt === null) {
+    if (d.pairedAt !== null) return false;
+  } else if (where.pairedAt instanceof Date) {
+    if (!d.pairedAt || d.pairedAt.getTime() !== where.pairedAt.getTime()) return false;
+  } else if (where.pairedAt && typeof where.pairedAt === "object") {
+    const cond = where.pairedAt as { not?: null; lt?: Date };
+    if (cond.not === null && d.pairedAt === null) return false;
+    if (cond.lt instanceof Date && (!d.pairedAt || !(d.pairedAt.getTime() < cond.lt.getTime()))) return false;
+  }
+  if (Array.isArray(where.OR)) {
+    const anyMatch = (where.OR as Record<string, unknown>[]).some((clause) => matchesDeviceWhere(d, clause));
+    if (!anyMatch) return false;
+  }
+  return true;
+}
+
+function wireDeviceStore(devices: StoredDevice[], pings: StoredPing[] = [], alerts: Array<Record<string, unknown>> = []) {
   prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
     const created = makeDevice({
       id: `dev-new-${devices.length + 1}`,
@@ -144,28 +182,14 @@ function wireDeviceStore(devices: StoredDevice[]) {
   });
 
   prismaMock.device.findMany.mockImplementation(async ({ where }: { where?: Record<string, unknown> } = {}) => {
-    return devices.filter((d) => {
-      if (!where) return true;
-      if (typeof where.childId === "string" && d.childId !== where.childId) return false;
-      if (where.child && typeof where.child === "object" && "familyId" in where.child) {
-        if (d.child.familyId !== (where.child as { familyId: string }).familyId) return false;
-      }
-      if (where.id && typeof where.id === "object" && "not" in where.id) {
-        if (d.id === (where.id as { not: string }).not) return false;
-      }
-      if (where.pairedAt && typeof where.pairedAt === "object" && "not" in where.pairedAt) {
-        if (d.pairedAt === null) return false;
-      }
-      return true;
-    });
+    return devices.filter((d) => matchesDeviceWhere(d, where));
   });
 
   prismaMock.device.updateMany.mockImplementation(
-    async ({ where, data }: { where: { id?: string; pairedAt?: null }; data: Partial<StoredDevice> }) => {
+    async ({ where, data }: { where: Record<string, unknown>; data: Partial<StoredDevice> }) => {
       let count = 0;
       for (const d of devices) {
-        if (where.id && d.id !== where.id) continue;
-        if (where.pairedAt === null && d.pairedAt !== null) continue;
+        if (!matchesDeviceWhere(d, where)) continue;
         Object.assign(d, data);
         count++;
       }
@@ -173,11 +197,43 @@ function wireDeviceStore(devices: StoredDevice[]) {
     },
   );
 
-  prismaMock.device.delete.mockImplementation(async ({ where }: { where: { id: string } }) => {
-    const idx = devices.findIndex((d) => d.id === where.id);
-    if (idx < 0) throw new Error(`device not found: ${where.id}`);
-    const [removed] = devices.splice(idx, 1);
-    return removed;
+  prismaMock.device.deleteMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
+    let count = 0;
+    for (let i = devices.length - 1; i >= 0; i--) {
+      if (matchesDeviceWhere(devices[i]!, where)) {
+        const removed = devices[i]!;
+        devices.splice(i, 1);
+        // Simulate migration 0002 ON DELETE CASCADE: any ping still pointing at removed.id is wiped!
+        for (let j = pings.length - 1; j >= 0; j--) {
+          if (pings[j]!.deviceId === removed.id) pings.splice(j, 1);
+        }
+        count++;
+      }
+    }
+    return { count };
+  });
+
+  prismaMock.locationPing.updateMany.mockImplementation(
+    async ({ where, data }: { where: { deviceId: string; childId?: string }; data: { deviceId: string } }) => {
+      let count = 0;
+      for (const p of pings) {
+        if (p.deviceId !== where.deviceId) continue;
+        if (where.childId && p.childId !== where.childId) continue;
+        p.deviceId = data.deviceId;
+        count++;
+      }
+      return { count };
+    },
+  );
+
+  prismaMock.alert.findFirst.mockImplementation(async ({ where }: { where?: { dedupeKey?: string } } = {}) => {
+    if (!where?.dedupeKey) return null;
+    return alerts.find((a) => a.dedupeKey === where.dedupeKey) ?? null;
+  });
+  prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+    const row = { id: `alert-${alerts.length + 1}`, createdAt: new Date(), lastActivityAt: new Date(), ...data };
+    alerts.push(row);
+    return row;
   });
 }
 
@@ -209,7 +265,7 @@ async function runPairFlow(
   return poll.json() as { device: Record<string, unknown>; token: string };
 }
 
-describe("#1409: re-paired physical phone retires its old record on first accepted proof", () => {
+describe("#1409 + osra-security#114: exact-match re-pair retirement, history preservation, notice, and concurrency", () => {
   beforeEach(() => {
     resetPrismaMock();
     kv.clear();
@@ -232,8 +288,8 @@ describe("#1409: re-paired physical phone retires its old record on first accept
     prismaMock.pairingDecision.create.mockResolvedValue({ id: "pd-1" });
   });
 
-  it("retires the prior same-fingerprint row only after the new pairing makes an accepted request, and revokes its JWT", async () => {
-    const oldFlip = makeDevice({ id: "dev-old", deviceFingerprint: FP_FLIP_A, status: "online" });
+  it("retires prior same-fingerprint row only after first accepted proof, migrates location history, emits parent notice, revokes JWT, and never leaks fingerprint", async () => {
+    const oldFlip = makeDevice({ id: "dev-old", deviceFingerprint: FP_FLIP_A, status: "online", model: "SM-F721B" });
     const otherChildSameFp = makeDevice({
       id: "dev-other-child",
       childId: "child-2",
@@ -241,7 +297,12 @@ describe("#1409: re-paired physical phone retires its old record on first accept
       child: { id: "child-2", familyId: "fam-1", displayName: "Sam" },
     });
     const devices = [oldFlip, otherChildSameFp];
-    wireDeviceStore(devices);
+    const pings: StoredPing[] = [
+      { id: "ping-1", childId: "child-1", deviceId: "dev-old", lat: 25.2, lng: 55.3 },
+      { id: "ping-2", childId: "child-1", deviceId: "dev-old", lat: 25.21, lng: 55.31 },
+    ];
+    const alerts: Array<Record<string, unknown>> = [];
+    wireDeviceStore(devices, pings, alerts);
 
     const app = await buildApp(deviceRoutes, "/v1/devices", { sessionGuard: true, pairedAtHook: true });
 
@@ -249,14 +310,14 @@ describe("#1409: re-paired physical phone retires its old record on first accept
       deviceFingerprint: FP_FLIP_A,
     });
     const newId = String(pendingDevice.id);
-    // Fingerprint must never be echoed back in responses.
     expect(pendingDevice).not.toHaveProperty("deviceFingerprint");
 
-    // Still pending (#790): old row MUST NOT be retired yet before the new install proves itself.
+    // Still pending (#790): old row and its location pings untouched before proof.
     expect(devices.some((d) => d.id === "dev-old")).toBe(true);
     expect(kv.has("revoked:device:dev-old")).toBe(false);
+    expect(alerts).toHaveLength(0);
 
-    // Refused request (400) from the new device does NOT retire the old row either.
+    // Refused request (400) does NOT retire the old row.
     const refused = await app.inject({
       method: "POST",
       url: `/v1/devices/${newId}/telemetry`,
@@ -266,7 +327,7 @@ describe("#1409: re-paired physical phone retires its old record on first accept
     expect(refused.statusCode).toBe(400);
     expect(devices.some((d) => d.id === "dev-old")).toBe(true);
 
-    // First ACCEPTED request proves the new enrollment → retires `dev-old`, keeps `dev-other-child`.
+    // First ACCEPTED request proves the new enrollment.
     const accepted = await app.inject({
       method: "GET",
       url: `/v1/devices/${newId}`,
@@ -276,42 +337,46 @@ describe("#1409: re-paired physical phone retires its old record on first accept
     expect(devices.some((d) => d.id === "dev-old")).toBe(false);
     expect(devices.some((d) => d.id === newId)).toBe(true);
     expect(devices.some((d) => d.id === "dev-other-child")).toBe(true);
-    // Old device JWT is immediately revoked in Redis.
     expect(kv.has("revoked:device:dev-old")).toBe(true);
 
-    // Parent device list shows only the new row for child-1 (no duplicate Flip4).
+    // Location history survived deletion by migrating onto the new enrollment!
+    expect(pings).toHaveLength(2);
+    expect(pings.every((p) => p.deviceId === newId)).toBe(true);
+
+    // Parent-visible replacement notice was raised and never contains deviceFingerprint.
+    expect(alerts).toHaveLength(1);
+    const notice = alerts[0]!;
+    expect(notice.category).toBe("tamper");
+    expect(notice.severity).toBe("warning");
+    expect(String(notice.body)).toContain("SM-F721B");
+    expect((notice.metadata as Record<string, unknown>).type).toBe("device_replaced");
+    expect((notice.metadata as Record<string, unknown>).replacedDeviceId).toBe("dev-old");
+    expect(JSON.stringify(notice)).not.toContain(FP_FLIP_A);
+
+    // Parent device list shows only the new row and strips deviceFingerprint.
     const list = await app.inject({ method: "GET", url: "/v1/devices", headers: authHeader(app) });
     expect(list.statusCode).toBe(200);
+    expect(list.body).not.toContain(FP_FLIP_A);
     const child1Rows = (list.json().devices as Array<{ id: string; childId: string }>).filter((d) => d.childId === "child-1");
     expect(child1Rows.map((d) => d.id)).toEqual([newId]);
-    expect(child1Rows[0]).not.toHaveProperty("deviceFingerprint");
 
     await app.close();
   });
 
-  it("keeps two distinct physical phones of the same model when their fingerprints differ", async () => {
-    const flip1 = makeDevice({ id: "dev-flip-1", deviceFingerprint: FP_FLIP_A, model: "SM-F721B" });
-    const devices = [flip1];
-    wireDeviceStore(devices);
-
-    const app = await buildApp(deviceRoutes, "/v1/devices", { sessionGuard: true, pairedAtHook: true });
-    const { device: pendingDevice, token: newToken } = await runPairFlow(app, "234567", {
-      model: "SM-F721B",
+  it("never retires a distinct handset of the same child — whether online, offline, PIN-removed, or legacy fingerprint-less (osra-security#114)", async () => {
+    const distinctOnline = makeDevice({ id: "dev-fp-b-online", deviceFingerprint: FP_FLIP_B, status: "online" });
+    const distinctOffline = makeDevice({
+      id: "dev-fp-b-offline",
       deviceFingerprint: FP_FLIP_B,
+      status: "offline",
+      lastSeen: new Date(Date.now() - 90 * 60_000),
     });
-    const newId = String(pendingDevice.id);
-
-    const accepted = await app.inject({
-      method: "GET",
-      url: `/v1/devices/${newId}`,
-      headers: { authorization: `Bearer ${newToken}` },
+    const legacyOffline = makeDevice({
+      id: "dev-legacy-offline",
+      deviceFingerprint: null,
+      status: "offline",
+      lastSeen: new Date(Date.now() - 90 * 60_000),
     });
-    expect(accepted.statusCode).toBe(200);
-    expect(devices.map((d) => d.id).sort()).toEqual(["dev-flip-1", newId].sort());
-    await app.close();
-  });
-
-  it("retires legacy pre-fingerprint same-model rows that had protection removed with PIN or went offline/silent, while keeping a live legacy sibling", async () => {
     const legacyPinRemoved = makeDevice({
       id: "dev-legacy-pin",
       deviceFingerprint: null,
@@ -319,25 +384,18 @@ describe("#1409: re-paired physical phone retires its old record on first accept
       status: "offline",
       lastSeen: new Date(Date.now() - 5 * 60_000),
     });
-    const legacySilent = makeDevice({
-      id: "dev-legacy-silent",
+    const legacyStaleOnline = makeDevice({
+      id: "dev-legacy-stale",
       deviceFingerprint: null,
-      protectionRemovedAt: null,
       status: "online",
       lastSeen: new Date(Date.now() - 45 * 60_000),
     });
-    const legacyLiveSibling = makeDevice({
-      id: "dev-legacy-live",
-      deviceFingerprint: null,
-      protectionRemovedAt: null,
-      status: "online",
-      lastSeen: new Date(Date.now() - 2 * 60_000),
-    });
-    const devices = [legacyPinRemoved, legacySilent, legacyLiveSibling];
-    wireDeviceStore(devices);
+    const devices = [distinctOnline, distinctOffline, legacyOffline, legacyPinRemoved, legacyStaleOnline];
+    const alerts: Array<Record<string, unknown>> = [];
+    wireDeviceStore(devices, [], alerts);
 
     const app = await buildApp(deviceRoutes, "/v1/devices", { sessionGuard: true, pairedAtHook: true });
-    const { device: pendingDevice, token: newToken } = await runPairFlow(app, "345678", {
+    const { device: pendingDevice, token: newToken } = await runPairFlow(app, "234567", {
       model: "SM-F721B",
       deviceFingerprint: FP_FLIP_A,
     });
@@ -349,12 +407,67 @@ describe("#1409: re-paired physical phone retires its old record on first accept
       headers: { authorization: `Bearer ${newToken}` },
     });
     expect(accepted.statusCode).toBe(200);
-    expect(devices.some((d) => d.id === "dev-legacy-pin")).toBe(false);
-    expect(devices.some((d) => d.id === "dev-legacy-silent")).toBe(false);
-    expect(devices.some((d) => d.id === "dev-legacy-live")).toBe(true);
-    expect(kv.has("revoked:device:dev-legacy-pin")).toBe(true);
-    expect(kv.has("revoked:device:dev-legacy-silent")).toBe(true);
+
+    // Every single distinct or legacy handset stays intact and unrevoked (no silent unprotection!).
+    for (const keptId of ["dev-fp-b-online", "dev-fp-b-offline", "dev-legacy-offline", "dev-legacy-pin", "dev-legacy-stale", newId]) {
+      expect(devices.some((d) => d.id === keptId)).toBe(true);
+      expect(kv.has(`revoked:device:${keptId}`)).toBe(false);
+    }
+    expect(alerts).toHaveLength(0);
+
+    // Ambiguous legacy stale row still surfaces as `offline` on parent reads so the parent can remove it explicitly (#1353).
+    const list = await app.inject({ method: "GET", url: "/v1/devices", headers: authHeader(app) });
+    const byId = Object.fromEntries((list.json().devices as Array<{ id: string; status: string }>).map((d) => [d.id, d.status]));
+    expect(byId["dev-legacy-stale"]).toBe("offline");
+    expect(byId["dev-legacy-pin"]).toBe("offline");
+    expect(byId["dev-fp-b-offline"]).toBe("offline");
     await app.close();
+  });
+
+  it("concurrent same-millisecond and reverse-order first-proof acknowledgments always leave exactly one current row (osra-security#114)", async () => {
+    const sameInstant = new Date("2026-12-03T00:00:00.000Z");
+    const devA = makeDevice({ id: "dev-a", deviceFingerprint: FP_FLIP_A, pairedAt: sameInstant });
+    const devB = makeDevice({ id: "dev-b", deviceFingerprint: FP_FLIP_A, pairedAt: sameInstant });
+    const devices = [devA, devB];
+    const pings: StoredPing[] = [
+      { id: "p-a", childId: "child-1", deviceId: "dev-a", lat: 25.1, lng: 55.1 },
+      { id: "p-b", childId: "child-1", deviceId: "dev-b", lat: 25.2, lng: 55.2 },
+    ];
+    const alerts: Array<Record<string, unknown>> = [];
+    wireDeviceStore(devices, pings, alerts);
+
+    const warnLogs: unknown[] = [];
+    const fakeLog = { warn: (...args: unknown[]) => warnLogs.push(args) } as unknown as Parameters<typeof retireSupersededDevices>[2];
+
+    // Both enrollments reconcile concurrently at the exact same pairedAt instant:
+    // deterministic total order `(pairedAt, id)` ensures dev-a < dev-b, so ONLY dev-b survives.
+    await Promise.all([
+      retireSupersededDevices("dev-a", sameInstant, fakeLog),
+      retireSupersededDevices("dev-b", sameInstant, fakeLog),
+    ]);
+
+    expect(devices.map((d) => d.id)).toEqual(["dev-b"]);
+    expect(kv.has("revoked:device:dev-a")).toBe(true);
+    expect(kv.has("revoked:device:dev-b")).toBe(false);
+    expect(pings.every((p) => p.deviceId === "dev-b")).toBe(true);
+    expect(alerts).toHaveLength(1);
+    expect(JSON.stringify(warnLogs)).not.toContain(FP_FLIP_A);
+
+    // Reverse-order proof: an older enrollment finishing reconciliation AFTER a newer one cannot delete the newer one.
+    const devC = makeDevice({
+      id: "dev-c",
+      deviceFingerprint: FP_FLIP_A,
+      pairedAt: new Date(sameInstant.getTime() + 1_000),
+    });
+    devices.push(devC);
+    const retiredByOlder = await retireSupersededDevices("dev-b", new Date(sameInstant.getTime() + 2_000), fakeLog);
+    expect(retiredByOlder).toEqual([]);
+    expect(devices.map((d) => d.id).sort()).toEqual(["dev-b", "dev-c"]);
+
+    const retiredByNewer = await retireSupersededDevices("dev-c", new Date(sameInstant.getTime() + 2_000), fakeLog);
+    expect(retiredByNewer).toEqual(["dev-b"]);
+    expect(devices.map((d) => d.id)).toEqual(["dev-c"]);
+    expect(pings.every((p) => p.deviceId === "dev-c")).toBe(true);
   });
 
   it("rejects malformed deviceFingerprint on POST /v1/devices/pair/claim with 400", async () => {
@@ -462,7 +575,7 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
       "dev-stale-ios": "offline",
       "dev-pin-removed": "offline",
     });
-    expect(meRes.json().devices[0]).not.toHaveProperty("deviceFingerprint");
+    expect(meRes.body).not.toContain(FP_FLIP_A);
     await famApp.close();
 
     const devApp = await buildApp(deviceRoutes, "/v1/devices");

@@ -363,9 +363,9 @@ model Device {
   /// the 90-second instant comparison in src/lib/bootReport.ts is the fallback.
   lastBootCount Int?
   pushToken  String?
-  /// Issue #1409: non-PII salted SHA-256 hardware installation fingerprint (sent on `/pair/claim`,
-  /// stripped by `sanitizeDevice`) so re-pairing the same physical phone to the same child retires
-  /// its superseded Device row on first accepted proof without touching sibling handsets.
+  /// Issue #1409: domain-separated SHA-256 hash of `Settings.Secure.ANDROID_ID` (a stable per-device
+  /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
+  /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
   deviceFingerprint String?
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?

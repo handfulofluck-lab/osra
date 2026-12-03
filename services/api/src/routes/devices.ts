@@ -113,7 +113,7 @@ const ClaimSchema = z.object({
   osVersion: DeviceText.pipe(z.string().min(1)),
   deviceName: DeviceText.optional().transform((v) => (v ? v : undefined)),
   pushToken: z.string().optional(),
-  // Issue #1409: non-PII salted SHA-256 hardware installation fingerprint (64 lowercase hex chars).
+  // Issue #1409: domain-separated SHA-256 hash of ANDROID_ID (stable per-device identifier, 64 lowercase hex chars).
   deviceFingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   // Issue #81: the phone detected that OSRA's data was cleared on it. A claim still needs a live parent code.
   dataCleared: z.boolean().optional(),

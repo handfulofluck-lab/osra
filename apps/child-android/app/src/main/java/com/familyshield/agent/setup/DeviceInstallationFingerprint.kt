@@ -7,12 +7,13 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * Issue #1409: stable, non-PII hardware installation fingerprint sent with `POST /v1/devices/pair/claim`.
+ * Issue #1409: stable per-device identifier sent with `POST /v1/devices/pair/claim`.
  *
- * Android's `Settings.Secure.ANDROID_ID` (SSAID) is scoped to `(signing key, physical device, OS user)`,
- * so it survives app uninstall and reinstall while remaining distinct across two physical handsets of
- * the same model. Hashing with a domain-separated prefix produces a 64-char lowercase hex digest without
- * transmitting the raw OS identifier.
+ * Computed as a domain-separated SHA-256 digest of Android's `Settings.Secure.ANDROID_ID` (SSAID).
+ * SSAID is scoped to `(signing key, physical device, OS user)`, so it survives app uninstall and
+ * reinstall while remaining distinct across two physical handsets of the same model (and rotates on
+ * factory reset or signing-key change). Because the domain prefix is fixed, treat the resulting
+ * digest as a stable per-device identifier: never log it and strip it from API responses.
  */
 object DeviceInstallationFingerprint {
     private const val DOMAIN_PREFIX = "osra-device-fingerprint-v1:"
