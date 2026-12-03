@@ -58,7 +58,7 @@ export function buildManifest(argv) {
   const versionCode = Number(rawVersionCode);
   if (!Number.isSafeInteger(versionCode) || versionCode <= 0) throw new Error("versionCode must be a positive integer");
   if (!versionName) throw new Error("versionName is required");
-  const sdkMatch = badging.match(/^sdkVersion:'(\d+)'/m);
+  const sdkMatch = badging.match(/^minSdkVersion:'(\d+)'/m);
   if (!sdkMatch) throw new Error("minSdk badging is missing");
   const minSdk = Number(sdkMatch[1]);
   if (!Number.isSafeInteger(minSdk) || minSdk <= 0) throw new Error("minSdk must be positive");

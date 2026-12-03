@@ -8,7 +8,7 @@ import test, { after } from "node:test";
 const api = await import("./staging-update-manifest.mjs").catch(() => ({}));
 const RELEASED_AT = "2026-12-03T12:00:00.000Z";
 const APK_URL = "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk";
-const BADGING = "package: name='com.osratech.child.full' versionCode='1754' versionName='0.2.0-full'\nsdkVersion:'26'\ntargetSdkVersion:'35'\n";
+const BADGING = "package: name='com.osratech.child.full' versionCode='1754' versionName='0.2.0-full'\nminSdkVersion:'26'\ntargetSdkVersion:'35'\n";
 const TEST_TEMP = fs.mkdtempSync(path.join(os.tmpdir(), "osra-staging-manifest-tests-"));
 after(() => fs.rmSync(TEST_TEMP, { recursive: true, force: true }));
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
