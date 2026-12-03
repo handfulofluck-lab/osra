@@ -114,7 +114,9 @@ export function main(argv, env = process.env, run = runGh) {
   const apkPath = path.join(outputDir, APK_ASSET_NAME);
   const jsonPath = path.join(outputDir, "latest.json");
   const signaturePath = path.join(outputDir, "latest.json.sig");
-  fs.copyFileSync(args.get("--apk"), apkPath);
+  if (path.resolve(args.get("--apk")) !== path.resolve(apkPath)) {
+    fs.copyFileSync(args.get("--apk"), apkPath);
+  }
   fs.writeFileSync(jsonPath, signed.json);
   fs.writeFileSync(signaturePath, signed.signature);
 

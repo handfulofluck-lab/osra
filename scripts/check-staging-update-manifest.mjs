@@ -141,3 +141,31 @@ test("an APK upload failure prevents any manifest upload", () => {
   assert.throws(() => api.main([...args, "--publish"], manifestEnv(), run), /upload/);
   assert.equal(calls.filter((argv) => argv[1] === "upload").length, 1);
 });
+
+test("an APK already at the release asset path does not copy onto itself", () => {
+  assert.equal(typeof api.main, "function");
+  const { args } = fixture("in-place");
+  const outputDir = args[9];
+  const target = path.join(outputDir, "osra-child-full-staging.apk");
+  fs.copyFileSync(args[1], target);
+  args[1] = target;
+  const originalCopy = fs.copyFileSync;
+  let copyCalls = 0;
+  fs.copyFileSync = (...copyArgs) => {
+    copyCalls += 1;
+    return originalCopy(...copyArgs);
+  };
+  let output;
+  try {
+    output = api.main(args, manifestEnv());
+  } finally {
+    fs.copyFileSync = originalCopy;
+  }
+
+  assert.equal(copyCalls, 0);
+  assert.equal(fs.readFileSync(target, "utf8"), "synthetic-apk-bytes");
+  assert.equal(output.apkPath, target);
+  assert.equal(fs.existsSync(target), true);
+  assert.equal(fs.existsSync(output.jsonPath), true);
+  assert.equal(fs.existsSync(output.signaturePath), true);
+});
