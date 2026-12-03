@@ -52,7 +52,8 @@ class AskParentActivity : ComponentActivity() {
     @Inject lateinit var settings: AgentSettings
     @Inject lateinit var rules: RuleRepository
 
-    private val sessionIdempotencyToken: String = UUID.randomUUID().toString()
+    // #1486 review (Codex): one identity per request, reused by retries of that send, cleared once answered.
+    private var sendAttempt: TimeRequestAttempt? = null
     private var sendState by mutableStateOf(AskSendState.IDLE)
     private var uiCopy by mutableStateOf<AskParentCopy?>(null)
     private var liveReply by mutableStateOf<TimeRequestReply?>(null)
@@ -117,10 +118,12 @@ class AskParentActivity : ComponentActivity() {
         if (resolved != null && resolved.kind != TimeRequestReplyKind.WAITING) {
             clearPendingRequest(this)
             sendState = AskSendState.IDLE
+            sendAttempt = null
             liveReply = resolved
         } else if (!pendingFromPrefs && sendState == AskSendState.SENT && liveGrantedMinutes == null) {
             // Pending prefs were cleared externally (e.g. bonus_time arrived while activity paused).
             sendState = AskSendState.IDLE
+            sendAttempt = null
             if (currentBonus > baselineBonus) {
                 liveReply = TimeRequestReply(
                     kind = TimeRequestReplyKind.GRANTED,
@@ -259,16 +262,21 @@ class AskParentActivity : ComponentActivity() {
     private fun sendRequest(minutes: Int) {
         if (sendState == AskSendState.SENDING || sendState == AskSendState.SENT) return
         val normalized = AskParentPolicy.normalizeMinutes(minutes)
-        val requestId = UUID.randomUUID().toString()
+        // #1486 review (Codex): a retry of the same send keeps its dedupe token, request id and seen-replies
+        // snapshot, so a POST the server already stored stays matched; a new request starts a fresh attempt.
+        val attempt = AskParentPolicy.attemptForSend(
+            current = sendAttempt,
+            seenDecisionKeys = RequestReplyPolicy.timeDecisionKeys(rules.cachedRules()?.recentRequestDecisions.orEmpty()),
+        ) { UUID.randomUUID().toString() }
+        sendAttempt = attempt
+        val requestId = attempt.requestId
+        val seenBeforeSend = attempt.seenDecisionKeys
         val payload = AskParentPolicy.buildTimeRequest(
             requestedMinutes = normalized,
-            idempotencyToken = sessionIdempotencyToken,
+            idempotencyToken = attempt.idempotencyToken,
             requestId = requestId,
         )
         sendState = AskSendState.SENDING
-        // #1486 review (Codex): remember the replies already visible before this request goes out, so an
-        // earlier request's decline cannot be read as the answer to this one.
-        val seenBeforeSend = RequestReplyPolicy.timeDecisionKeys(rules.cachedRules()?.recentRequestDecisions.orEmpty())
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {

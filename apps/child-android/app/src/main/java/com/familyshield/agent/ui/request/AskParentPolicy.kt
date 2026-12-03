@@ -17,11 +17,24 @@ data class AskTimeRequestPayload(
 )
 
 /**
+ * #1486 review (Codex): the identity of ONE child request. A retry of the same send (after a failed or
+ * timed-out POST the server may already have stored) reuses all three fields, so the server's dedupe keeps
+ * the first row and the child keeps matching the request id that row carries. A new request gets a fresh
+ * attempt: new dedupe token, new request id, new snapshot of the replies already seen.
+ */
+data class TimeRequestAttempt(
+    val idempotencyToken: String,
+    val requestId: String,
+    val seenDecisionKeys: Set<String>,
+)
+
+/**
  * Pure JVM policy for C-03 Ask a parent (#1179):
  * - G3 (Karim 26 Nov 17:02): whole-day screen time only (no per-app scope switch in this cut).
  * - G2 (Claude 17:28 + Codex 17:37): only 15 or 30 minutes are offered and emitted (never 60).
  * - #1185 (Karim 26 Nov 17:04): no free-text child note field.
- * - One request at a time + stable idempotency dedupe key per session so repeated taps create one row.
+ * - One request at a time + stable idempotency dedupe key per request (kept across retries, rotated for a
+ *   new request, #1486) so repeated taps and retries create one row.
  * - F7 adults formatter matching Arabic Language Bureau 7191839045.
  */
 object AskParentPolicy {
@@ -39,6 +52,20 @@ object AskParentPolicy {
 
     fun normalizeMinutes(minutes: Int): Int =
         if (minutes in ALLOWED_MINUTES) minutes else ALLOWED_MINUTES.first()
+
+    /**
+     * #1486 review (Codex): reuse [current] while the same send is being retried; start a fresh attempt only
+     * when there is none (first send, or the previous request was answered and cleared).
+     */
+    fun attemptForSend(
+        current: TimeRequestAttempt?,
+        seenDecisionKeys: Set<String>,
+        newId: () -> String,
+    ): TimeRequestAttempt = current ?: TimeRequestAttempt(
+        idempotencyToken = newId(),
+        requestId = newId(),
+        seenDecisionKeys = seenDecisionKeys,
+    )
 
     /** True only when a daily limit exists, no request is already waiting, and no send is in flight. */
     fun canSend(
