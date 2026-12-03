@@ -7492,6 +7492,12 @@ abstract class AppLocalizations {
   /// **'Not confirmed yet. Open the link in the email first, then try again.'**
   String get verifyEmailNotYet;
 
+  /// No description provided for @verifyEmailCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check your email confirmation. Try again.'**
+  String get verifyEmailCheckFailed;
+
   /// #1305 item 12: asks for a fresh verification link.
   ///
   /// In en, this message translates to:

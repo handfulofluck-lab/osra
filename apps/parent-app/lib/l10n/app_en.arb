@@ -3025,6 +3025,7 @@
   "@verifyEmailNotYet": {
     "description": "#1305 item 12: the server still says unverified."
   },
+  "verifyEmailCheckFailed": "Couldn't check your email confirmation. Try again.",
   "verifyEmailResend": "Send a new link",
   "@verifyEmailResend": {
     "description": "#1305 item 12: asks for a fresh verification link."

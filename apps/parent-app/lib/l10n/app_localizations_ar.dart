@@ -4940,6 +4940,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.';
 
   @override
+  String get verifyEmailCheckFailed =>
+      'تعذّر التحقّق من تأكيد بريدك الإلكتروني. حاول مرة أخرى.';
+
+  @override
   String get verifyEmailResend => 'إرسال رابط جديد';
 
   @override
