@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MAX_IN_FLIGHT, RETRY_AFTER_SECONDS, maxInFlightFromEnv, registerLoadShedding } from "../src/middleware/loadShedding.js";
+import { DEFAULT_MAX_IN_FLIGHT, RETRY_AFTER_SECONDS, WEBSOCKET_PATH, maxInFlightFromEnv, registerLoadShedding } from "../src/middleware/loadShedding.js";
 
 /** A route that stays in flight until the test lets it go, so the in-flight count is under test control. */
 function appWithGate(maxInFlight: number) {
@@ -12,6 +12,9 @@ function appWithGate(maxInFlight: number) {
   app.get("/fast", async () => ({ ok: true }));
   app.get("/health", async () => ({ ok: true }));
   app.get("/health/ready", async () => ({ ok: true }));
+  app.get("/health/deep", async () => ({ ok: true }));
+  app.get(WEBSOCKET_PATH, async () => ({ ok: true }));
+  app.post("/fast", async () => ({ ok: true }));
   app.get("/boom", async () => {
     throw new Error("handler failed");
   });
@@ -52,12 +55,38 @@ describe("load shedding (1 Dec 2026 load test: answer 503 fast instead of queuei
     await app.close();
   });
 
-  it("does not count WebSocket upgrades", async () => {
+  it("sheds /health/deep: only the load balancer's two checks are exempt", async () => {
     const { app, waiting, releaseAll } = appWithGate(1);
     const a = app.inject({ method: "GET", url: "/slow" });
     while (waiting.length < 1) await tick();
-    const upgrade = await app.inject({ method: "GET", url: "/fast", headers: { upgrade: "websocket", connection: "Upgrade" } });
-    expect(upgrade.statusCode).not.toBe(503);
+    expect((await app.inject({ method: "GET", url: "/health/deep" })).statusCode).toBe(503);
+    releaseAll();
+    await a;
+    await app.close();
+  });
+
+  it("exempts only the real WebSocket route with an Upgrade header", async () => {
+    const { app, waiting, releaseAll } = appWithGate(1);
+    const a = app.inject({ method: "GET", url: "/slow" });
+    while (waiting.length < 1) await tick();
+    const upgrade = { upgrade: "websocket", connection: "Upgrade" };
+    expect((await app.inject({ method: "GET", url: WEBSOCKET_PATH, headers: upgrade })).statusCode).not.toBe(503);
+    releaseAll();
+    await a;
+    await app.close();
+  });
+
+  it("still sheds ordinary routes that send a spoofed Upgrade: websocket header (R3 review of #1405)", async () => {
+    const { app, waiting, releaseAll } = appWithGate(1);
+    const a = app.inject({ method: "GET", url: "/slow" });
+    while (waiting.length < 1) await tick();
+    const upgrade = { upgrade: "websocket", connection: "Upgrade" };
+    for (const method of ["GET", "POST"] as const) {
+      const res = await app.inject({ method, url: "/fast", headers: upgrade });
+      expect(res.statusCode).toBe(503);
+      expect(res.headers["retry-after"]).toBe(String(RETRY_AFTER_SECONDS));
+    }
+    expect((await app.inject({ method: "GET", url: WEBSOCKET_PATH })).statusCode).toBe(503); // no Upgrade header
     releaseAll();
     await a;
     await app.close();

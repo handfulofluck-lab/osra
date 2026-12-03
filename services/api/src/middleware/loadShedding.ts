@@ -14,13 +14,18 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
  * 10,000-family load each task had about 20 requests in flight (≈70 req/s × 0.3 s); the default of 200
  * is ten times that, so only real overload trips it. `LOAD_SHED_MAX_IN_FLIGHT=0` turns shedding off.
  *
- * Not counted: the health checks (the load balancer must always reach them, or it would replace a task
- * that is merely busy) and WebSocket upgrades (long-lived, they are not requests waiting on the pool).
+ * Not counted: the load balancer's two checks, `/health` and `/health/ready` (it must always reach them, or it
+ * would replace a task that is merely busy), and the one WebSocket route, `GET /v1/ws` with an Upgrade header
+ * (long-lived, not a request waiting on the pool). The exemptions are exact: `/health/deep` reads Postgres and
+ * Redis, and an `Upgrade: websocket` header on any other route does not upgrade anything (Antigravity's R3
+ * review of #1405: a header-only exemption let any client bypass the limit).
  */
 export const DEFAULT_MAX_IN_FLIGHT = 200;
 export const RETRY_AFTER_SECONDS = 2;
 
-const EXEMPT = /^\/health(\/|$)/;
+const EXEMPT_PATHS = new Set(["/health", "/health/ready"]);
+/** The only WebSocket route (`realtime/gateway.ts`). */
+export const WEBSOCKET_PATH = "/v1/ws";
 const COUNTED = Symbol("loadShedCounted");
 
 type CountedRequest = FastifyRequest & { [COUNTED]?: boolean };
@@ -44,7 +49,8 @@ export function registerLoadShedding(app: FastifyInstance, maxInFlight = maxInFl
 
   app.addHook("onRequest", async (req: CountedRequest, reply) => {
     const path = req.url.split("?", 1)[0];
-    if (EXEMPT.test(path) || req.headers.upgrade?.toLowerCase() === "websocket") return;
+    if (req.method === "GET" && EXEMPT_PATHS.has(path)) return;
+    if (req.method === "GET" && path === WEBSOCKET_PATH && req.headers.upgrade?.toLowerCase() === "websocket") return;
     if (inFlight >= maxInFlight) {
       req.log.warn({ inFlight, maxInFlight }, "load shedding: answered 503 overloaded");
       return reply.code(503).header("Retry-After", String(RETRY_AFTER_SECONDS)).send({ error: "overloaded" });

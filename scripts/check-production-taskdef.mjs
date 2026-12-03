@@ -420,6 +420,8 @@ function selftest() {
     ['legacy signature', (t) => setEnv(t, 'INTERNAL_SIGNING_ALLOW_V1', '0'), 'INTERNAL_SIGNING_ALLOW_V1: not allowed'],
     ['idle counter', (t) => setEnv(t, 'IDLE_BUDGET_COUNTING', '1'), 'IDLE_BUDGET_COUNTING: not allowed'],
     ['debug logging', (t) => setEnv(t, 'LOG_LEVEL', 'debug'), 'LOG_LEVEL: must be info'],
+    ['load shedding off', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '0'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
+    ['load shedding too high', (t) => setEnv(t, 'LOAD_SHED_MAX_IN_FLIGHT', '9999'), 'LOAD_SHED_MAX_IN_FLIGHT: requests in flight'],
     ['TRUST_PROXY=true', (t) => setEnv(t, 'TRUST_PROXY', 'true'), 'TRUST_PROXY: must be exactly 1'],
     ['TRUST_PROXY=9', (t) => setEnv(t, 'TRUST_PROXY', '9'), 'TRUST_PROXY: must be exactly 1'],
     ['database TLS switch missing', (t) => dropEnv(t, 'DATABASE_TLS_VERIFY'), 'DATABASE_TLS_VERIFY: missing'],
