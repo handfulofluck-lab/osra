@@ -20,9 +20,12 @@ data class AskTimeRequestPayload(
  * #1486 review (Codex): the identity of ONE child request. A retry of the same send (after a failed or
  * timed-out POST the server may already have stored) reuses all three fields, so the server's dedupe keeps
  * the first row and the child keeps matching the request id that row carries. A new request gets a fresh
- * attempt: new dedupe token, new request id, new snapshot of the replies already seen.
+ * attempt: new dedupe token, new request id, new snapshot of the replies already seen. The chosen duration
+ * belongs to the attempt too: the server may already hold the first POST, so a retry must send (and the
+ * child must wait for) that same duration, never a different tile picked after the failure.
  */
 data class TimeRequestAttempt(
+    val minutes: Int,
     val idempotencyToken: String,
     val requestId: String,
     val seenDecisionKeys: Set<String>,
@@ -54,14 +57,17 @@ object AskParentPolicy {
         if (minutes in ALLOWED_MINUTES) minutes else ALLOWED_MINUTES.first()
 
     /**
-     * #1486 review (Codex): reuse [current] while the same send is being retried; start a fresh attempt only
-     * when there is none (first send, or the previous request was answered and cleared).
+     * #1486 review (Codex): reuse [current] (including its duration) while the same send is being retried;
+     * start a fresh attempt for [requestedMinutes] only when there is none (first send, or the previous
+     * request was answered and cleared).
      */
     fun attemptForSend(
         current: TimeRequestAttempt?,
+        requestedMinutes: Int,
         seenDecisionKeys: Set<String>,
         newId: () -> String,
     ): TimeRequestAttempt = current ?: TimeRequestAttempt(
+        minutes = normalizeMinutes(requestedMinutes),
         idempotencyToken = newId(),
         requestId = newId(),
         seenDecisionKeys = seenDecisionKeys,

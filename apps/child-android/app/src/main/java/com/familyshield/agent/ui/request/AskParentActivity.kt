@@ -53,7 +53,7 @@ class AskParentActivity : ComponentActivity() {
     @Inject lateinit var rules: RuleRepository
 
     // #1486 review (Codex): one identity per request, reused by retries of that send, cleared once answered.
-    private var sendAttempt: TimeRequestAttempt? = null
+    private var sendAttempt by mutableStateOf<TimeRequestAttempt?>(null)
     private var sendState by mutableStateOf(AskSendState.IDLE)
     private var uiCopy by mutableStateOf<AskParentCopy?>(null)
     private var liveReply by mutableStateOf<TimeRequestReply?>(null)
@@ -153,6 +153,7 @@ class AskParentActivity : ComponentActivity() {
                 AskParentScreen(
                     copy = currentCopy,
                     sendState = sendState,
+                    lockedMinutes = sendAttempt?.minutes,
                     onSend = { minutes -> sendRequest(minutes) },
                     onClose = { finish() },
                 )
@@ -261,16 +262,18 @@ class AskParentActivity : ComponentActivity() {
 
     private fun sendRequest(minutes: Int) {
         if (sendState == AskSendState.SENDING || sendState == AskSendState.SENT) return
-        val normalized = AskParentPolicy.normalizeMinutes(minutes)
         // #1486 review (Codex): a retry of the same send keeps its dedupe token, request id and seen-replies
         // snapshot, so a POST the server already stored stays matched; a new request starts a fresh attempt.
         val attempt = AskParentPolicy.attemptForSend(
             current = sendAttempt,
+            requestedMinutes = minutes,
             seenDecisionKeys = RequestReplyPolicy.timeDecisionKeys(rules.cachedRules()?.recentRequestDecisions.orEmpty()),
         ) { UUID.randomUUID().toString() }
         sendAttempt = attempt
         val requestId = attempt.requestId
         val seenBeforeSend = attempt.seenDecisionKeys
+        // A retry sends the attempt's own duration, never a tile picked after the failure.
+        val normalized = attempt.minutes
         val payload = AskParentPolicy.buildTimeRequest(
             requestedMinutes = normalized,
             idempotencyToken = attempt.idempotencyToken,

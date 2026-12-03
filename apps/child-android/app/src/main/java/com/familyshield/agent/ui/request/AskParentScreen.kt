@@ -108,6 +108,8 @@ data class AskParentCopy(
 fun AskParentScreen(
     copy: AskParentCopy,
     sendState: AskSendState = AskSendState.IDLE,
+    /** #1486 review (Codex): while a send is unresolved (e.g. retry after FAILED) the duration is fixed. */
+    lockedMinutes: Int? = null,
     onSend: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -119,7 +121,8 @@ fun AskParentScreen(
     val defaultMinutes = copy.options.firstOrNull()?.minutes ?: 15
     var selectedMinutes by remember { mutableIntStateOf(defaultMinutes) }
 
-    val activeOption = copy.options.firstOrNull { it.minutes == selectedMinutes } ?: copy.options.first()
+    val effectiveMinutes = lockedMinutes ?: selectedMinutes
+    val activeOption = copy.options.firstOrNull { it.minutes == effectiveMinutes } ?: copy.options.first()
     val hasResolvedReply = copy.replyKind == TimeRequestReplyKind.GRANTED || copy.replyKind == TimeRequestReplyKind.DECLINED
     val hasPending = !hasResolvedReply && (copy.alreadyPending || sendState == AskSendState.SENT)
     val isSending = sendState == AskSendState.SENDING
@@ -305,10 +308,10 @@ fun AskParentScreen(
                                 copy.options.forEach { option ->
                                     DurationTile(
                                         option = option,
-                                        selected = option.minutes == selectedMinutes,
+                                        selected = option.minutes == effectiveMinutes,
                                         shape = cardShape,
                                         modifier = Modifier.fillMaxWidth(),
-                                        onClick = { selectedMinutes = option.minutes },
+                                        onClick = { if (lockedMinutes == null) selectedMinutes = option.minutes },
                                     )
                                 }
                             }
@@ -322,10 +325,10 @@ fun AskParentScreen(
                                 copy.options.forEach { option ->
                                     DurationTile(
                                         option = option,
-                                        selected = option.minutes == selectedMinutes,
+                                        selected = option.minutes == effectiveMinutes,
                                         shape = cardShape,
                                         modifier = Modifier.weight(1f),
-                                        onClick = { selectedMinutes = option.minutes },
+                                        onClick = { if (lockedMinutes == null) selectedMinutes = option.minutes },
                                     )
                                 }
                             }

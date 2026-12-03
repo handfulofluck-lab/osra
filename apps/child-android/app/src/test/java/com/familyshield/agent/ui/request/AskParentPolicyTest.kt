@@ -40,18 +40,34 @@ class AskParentPolicyTest {
     fun `a retry of the same send keeps one identity and a new request rotates it (#1486)`() {
         var n = 0
         val ids = { "id-${++n}" }
-        val first = AskParentPolicy.attemptForSend(current = null, seenDecisionKeys = setOf("old"), newId = ids)
-        val retry = AskParentPolicy.attemptForSend(current = first, seenDecisionKeys = setOf("old", "late"), newId = ids)
+        val first = AskParentPolicy.attemptForSend(current = null, requestedMinutes = 15, seenDecisionKeys = setOf("old"), newId = ids)
+        val retry = AskParentPolicy.attemptForSend(current = first, requestedMinutes = 15, seenDecisionKeys = setOf("old", "late"), newId = ids)
         assertEquals(first, retry)
         val firstPayload = AskParentPolicy.buildTimeRequest(15, first.idempotencyToken, first.requestId)
         val retryPayload = AskParentPolicy.buildTimeRequest(15, retry.idempotencyToken, retry.requestId)
         assertEquals(firstPayload.dedupeKey, retryPayload.dedupeKey)
         assertEquals(firstPayload.metadata["requestId"], retryPayload.metadata["requestId"])
 
-        val next = AskParentPolicy.attemptForSend(current = null, seenDecisionKeys = setOf("old", "late"), newId = ids)
+        val next = AskParentPolicy.attemptForSend(current = null, requestedMinutes = 30, seenDecisionKeys = setOf("old", "late"), newId = ids)
         assertNotEquals(first.requestId, next.requestId)
         assertNotEquals(first.idempotencyToken, next.idempotencyToken)
         assertEquals(setOf("old", "late"), next.seenDecisionKeys)
+        assertEquals(30, next.minutes)
+    }
+
+    @Test
+    fun `a +15 send whose response is lost cannot be retried as +30 (#1486)`() {
+        var n = 0
+        val ids = { "id-${++n}" }
+        val first = AskParentPolicy.attemptForSend(current = null, requestedMinutes = 15, seenDecisionKeys = emptySet(), newId = ids)
+        // POST stored on the server, response lost -> FAILED; the child then taps +30 and Send.
+        val retry = AskParentPolicy.attemptForSend(current = first, requestedMinutes = 30, seenDecisionKeys = emptySet(), newId = ids)
+        assertEquals(15, retry.minutes)
+        assertEquals(first.requestId, retry.requestId)
+        val firstPayload = AskParentPolicy.buildTimeRequest(first.minutes, first.idempotencyToken, first.requestId)
+        val retryPayload = AskParentPolicy.buildTimeRequest(retry.minutes, retry.idempotencyToken, retry.requestId)
+        assertEquals(firstPayload, retryPayload)
+        assertEquals("15", retryPayload.metadata["minutes"])
     }
 
     @Test
