@@ -18,11 +18,13 @@ const PUBLIC_PEM = publicKey.export({ type: "spki", format: "pem" });
 function fixture(name = "case") {
   const dir = fs.mkdtempSync(path.join(TEST_TEMP, `${name}-`));
   const apkPath = path.join(dir, "app-full-release.apk");
+  const badgingPath = path.join(dir, "badging.txt");
   fs.writeFileSync(apkPath, "synthetic-apk-bytes");
+  fs.writeFileSync(badgingPath, BADGING);
   return {
     dir,
     apkPath,
-    args: ["--apk", apkPath, "--badging", BADGING, "--url", APK_URL, "--released-at", RELEASED_AT, "--output-dir", dir],
+    args: ["--apk", apkPath, "--badging", badgingPath, "--url", APK_URL, "--released-at", RELEASED_AT, "--output-dir", dir],
   };
 }
 
@@ -66,7 +68,7 @@ test("manifest uses APK facts and a detached signature over exact JSON bytes", (
 test("manifest rejects a foreign package, off-site URL and invalid release time", () => {
   assert.equal(typeof api.buildManifest, "function");
   for (const [name, mutate, expected] of [
-    ["package", (args) => { args[3] = BADGING.replace("com.osratech.child.full", "com.osratech.child"); }, /packageName/],
+    ["package", (args) => { fs.writeFileSync(args[3], BADGING.replace("com.osratech.child.full", "com.osratech.child")); }, /packageName/],
     ["url", (args) => { args[5] = "https://example.invalid/update.apk"; }, /url/],
     ["date", (args) => { args[7] = "not-a-date"; }, /releasedAt/],
   ]) {

@@ -50,7 +50,7 @@ export function assertStagingUrl(value, { allowAssetCdn = false } = {}) {
 
 export function buildManifest(argv) {
   const args = parseArgs(argv);
-  const badging = args.get("--badging");
+  const badging = fs.readFileSync(args.get("--badging"), "utf8");
   const packageMatch = badging.match(/^package:\s+name='([^']+)'\s+versionCode='([^']+)'\s+versionName='([^']*)'/m);
   if (!packageMatch) throw new Error("packageName/version badging is missing");
   const [_, packageName, rawVersionCode, versionName] = packageMatch;
