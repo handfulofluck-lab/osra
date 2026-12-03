@@ -721,11 +721,27 @@ export async function authRoutes(app: FastifyInstance) {
       app.log.warn({ err, parentId: parent.id }, "refresh-index cleanup failed after MFA sessionVersion commit");
     });
     await publishParentSessionRevoked(parent.id);
+    // #1443: the device that turned 2FA on keeps its session. Every session older than the new version
+    // is revoked above (other phones, and this request's own token), so a session caller gets a fresh
+    // access + refresh pair minted AT the committed version; `retireParentRefreshIndexBeforeCutoff`
+    // keeps refresh records with `sv >= cutoff`, so the pair survives. A recovery-token caller gets no
+    // session here: recovery ends at the login screen, as ADR-0023 decision 2 designed. A minting
+    // failure must never lose the one-time codes, so it degrades to the old "sign in again" answer.
+    let session: { token: string; refreshToken: string } | null = null;
+    if (user.purpose !== "mfa_recovery") {
+      try {
+        const minted = await signParentToken(app, parent, { sv: committedCutoff });
+        session = { token: minted.token, refreshToken: await issueRefreshToken(parent.id, minted.sv, minted.jti) };
+      } catch (err) {
+        app.log.warn({ err, parentId: parent.id }, "MFA enabled but the enrolling session could not be re-issued; the parent signs in again");
+      }
+    }
     return {
       ok: true,
       mfaEnabled: true,
       recoveryCodes: codes.map(formatRecoveryCode),
       recoveryCodesIssuedAt: issuedAt.toISOString(),
+      ...(session ? { ...session, otherSessionsSignedOut: true } : {}),
     };
   });
 
