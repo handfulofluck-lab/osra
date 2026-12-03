@@ -2191,7 +2191,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get forgotPasswordIntro =>
-      'أدخل البريد الإلكتروني لحسابك. سنرسل لك رابطًا لاختيار كلمة مرور جديدة. يعمل الرابط لمدة 15 دقيقة.';
+      'أدخل البريد الإلكتروني لحسابك. سنرسل لك رابطًا لاختيار كلمة مرور جديدة. يظل الرابط صالحًا لمدة 15 دقيقة.';
 
   @override
   String get forgotPasswordSubmit => 'إرسال الرابط';
@@ -2216,7 +2216,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get forgotPasswordNetwork =>
-      'تعذّر الوصول إلى أسرة. تحقّق من اتصالك وحاول مجددًا.';
+      'تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مجددًا.';
 
   @override
   String get mfaEnabledOtherDevicesSignedOut =>
