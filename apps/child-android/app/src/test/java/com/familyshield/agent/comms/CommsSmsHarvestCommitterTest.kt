@@ -563,4 +563,84 @@ class CommsSmsHarvestCommitterTest {
         assertTrue(cleanup.resolvedSentRows.isEmpty())
         assertEquals(setOf(70L, 71L, 72L), cleanup.idsToRemove)
     }
+
+    @Test
+    fun `null watch lookup (provider failure) retains every watched id, while empty successful lookup removes deleted ids (Codex 7366406581, Ahmed 7366404085)`() {
+        // Mutant: converting a null cursor to emptyMap() wipes every watched outbound id on a transient provider error.
+        val t0 = 1_700_000_000_000L
+        val watched = mapOf(80L to t0, 81L to t0)
+
+        val failedLookup = CommsSmsHarvestCommitter.reconcileOutboundWatch(
+            watchedFirstSeenMs = watched,
+            queriedRowsById = null,
+            nowMs = t0 + 60_000L,
+        )
+        assertTrue(failedLookup.resolvedSentRows.isEmpty())
+        assertTrue("provider failure (null cursor) must retain all watched ids", failedLookup.idsToRemove.isEmpty())
+
+        val emptySuccess = CommsSmsHarvestCommitter.reconcileOutboundWatch(
+            watchedFirstSeenMs = watched,
+            queriedRowsById = emptyMap(),
+            nowMs = t0 + 60_000L,
+        )
+        assertTrue(emptySuccess.resolvedSentRows.isEmpty())
+        assertEquals("successful empty lookup removes deleted ids", setOf(80L, 81L), emptySuccess.idsToRemove)
+    }
+
+    @Test
+    fun `injected storage failure during consent reset leaves epoch unadvanced and clean retry clears watch and advances epoch (osra-security#117)`() = runBlocking {
+        // Mutant: writing KEY_CONSENT_EPOCH before clearing pending_outbound lets a DB failure
+        // between writes acknowledge the new epoch while stale watched IDs survive into re-grant.
+        val watch = mutableSetOf(41L, 42L)
+        var floorsReset = false
+        var storedEpoch = 1L
+        val targetEpoch = 2L
+        var failWatchClearOnce = true
+        val order = mutableListOf<String>()
+
+        val firstAttempt = runCatching {
+            CommsSmsHarvestCommitter.applyConsentReset(
+                clearPendingWatch = {
+                    if (failWatchClearOnce) {
+                        failWatchClearOnce = false
+                        throw IllegalStateException("injected storage failure clearing watch")
+                    }
+                    order += "clearWatch"
+                    watch.clear()
+                },
+                resetWatermarksAndFloors = {
+                    order += "resetFloors"
+                    floorsReset = true
+                },
+                commitConsentEpoch = {
+                    order += "commitEpoch"
+                    storedEpoch = targetEpoch
+                },
+            )
+        }
+        assertTrue("injected storage failure must propagate", firstAttempt.isFailure)
+        assertEquals("epoch must NOT advance when watch clear fails", 1L, storedEpoch)
+        assertFalse("floors must not silently commit ahead of epoch on failed watch clear", floorsReset)
+        assertEquals(setOf(41L, 42L), watch)
+
+        // Clean retry sees storedEpoch != targetEpoch and completes the entire reset in order.
+        CommsSmsHarvestCommitter.applyConsentReset(
+            clearPendingWatch = {
+                order += "clearWatch"
+                watch.clear()
+            },
+            resetWatermarksAndFloors = {
+                order += "resetFloors"
+                floorsReset = true
+            },
+            commitConsentEpoch = {
+                order += "commitEpoch"
+                storedEpoch = targetEpoch
+            },
+        )
+        assertTrue("watch is completely empty after retry", watch.isEmpty())
+        assertTrue("floors and watermarks reset", floorsReset)
+        assertEquals("consent epoch advanced only after watch + floors succeeded", targetEpoch, storedEpoch)
+        assertEquals(listOf("clearWatch", "resetFloors", "commitEpoch"), order)
+    }
 }

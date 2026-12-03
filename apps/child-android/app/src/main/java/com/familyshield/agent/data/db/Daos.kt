@@ -96,6 +96,31 @@ interface CommsEventDao {
     @Query("DELETE FROM sms_harvest_occurrences WHERE stage = 'pending_outbound'")
     suspend fun clearPendingOutboundWatch()
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgentState(entity: AgentStateEntity)
+
+    /**
+     * #1435 (osra-security#117): atomically clears the pending-outbound SMS watch set, resets
+     * every comms watermark/floor, and advances `comms_consent_epoch` last — all inside one
+     * SQLite transaction so a crash or DB error can never leave old watch entries behind an
+     * already-acknowledged consent epoch.
+     */
+    @Transaction
+    suspend fun resetCommsConsentAtomically(
+        resetEntries: List<AgentStateEntity>,
+        consentEpochEntry: AgentStateEntity,
+    ) {
+        com.familyshield.agent.comms.CommsSmsHarvestCommitter.applyConsentReset(
+            clearPendingWatch = { clearPendingOutboundWatch() },
+            resetWatermarksAndFloors = {
+                for (entry in resetEntries) {
+                    upsertAgentState(entry)
+                }
+            },
+            commitConsentEpoch = { upsertAgentState(consentEpochEntry) },
+        )
+    }
+
     /**
      * #1435: atomically records the durable occurrence key and inserts the SMS Insights row in a
      * single SQLite transaction. Returns `true` when inserted now, `false` when already admitted.

@@ -242,22 +242,28 @@ class CommsLogger @Inject constructor(
             paused = consent.isPaused(),
             resumedAtMs = consent.resumedAtMs(),
         ) ?: return false
-        dao.set(AgentStateEntity(KEY_CONSENT_EPOCH, epoch))
-        // Issue #260: the call stream is watermarked by `_ID`; a reset clears that key (0 = "set,
-        // nothing read yet") and the next harvest anchors at the re-grant with `newestCallIdEndedBy`
-        // before it reads anything (#269 review: the old comment claimed the anchor branch handled
-        // this, but that branch needs a missing key, not a zero one).
-        dao.set(AgentStateEntity(KEY_CALL_ID_WATERMARK, 0L))
-        // Issue #264 review (D2): a withdrawal round trip also re-opens the SMS window, and the read
-        // floor is `resumedAtMs` — which can still be on the forward clock. Recording the newest id here
-        // is what stops a text that arrived during the withdrawal from being imported as "future".
-        dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()))
-        // #1435 (ADR-0008 §3): drop any pending-outbound SMS watch entries across a consent withdrawal
-        // so rows retried/sent while consent was paused are never imported after re-grant.
-        db.commsEventDao().clearPendingOutboundWatch()
-        for (key in listOf(KEY_CALL_WATERMARK, KEY_SMS_WATERMARK, KEY_CALL_SINCE, KEY_SMS_SINCE)) {
-            dao.set(AgentStateEntity(key, from))
-        }
+        val resetEntries = listOf(
+            // Issue #260: the call stream is watermarked by `_ID`; a reset clears that key (0 = "set,
+            // nothing read yet") and the next harvest anchors at the re-grant with `newestCallIdEndedBy`
+            // before it reads anything (#269 review: the old comment claimed the anchor branch handled
+            // this, but that branch needs a missing key, not a zero one).
+            AgentStateEntity(KEY_CALL_ID_WATERMARK, 0L),
+            // Issue #264 review (D2): a withdrawal round trip also re-opens the SMS window, and the read
+            // floor is `resumedAtMs` — which can still be on the forward clock. Recording the newest id here
+            // is what stops a text that arrived during the withdrawal from being imported as "future".
+            AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()),
+            AgentStateEntity(KEY_CALL_WATERMARK, from),
+            AgentStateEntity(KEY_SMS_WATERMARK, from),
+            AgentStateEntity(KEY_CALL_SINCE, from),
+            AgentStateEntity(KEY_SMS_SINCE, from),
+        )
+        // #1435 (osra-security#117, ADR-0008 §3): clear the pending-outbound SMS watch, reset every
+        // watermark/floor, and advance KEY_CONSENT_EPOCH last inside ONE Room `@Transaction` so no
+        // crash or DB error can acknowledge the new epoch while leaving stale watched IDs behind.
+        db.commsEventDao().resetCommsConsentAtomically(
+            resetEntries = resetEntries,
+            consentEpochEntry = AgentStateEntity(KEY_CONSENT_EPOCH, epoch),
+        )
         return true
     }
 
@@ -608,25 +614,11 @@ class CommsLogger @Inject constructor(
                     val rawBody = it.getString(2) ?: ""
                     val smsType = it.getInt(3)
                     val ts = it.getLong(4)
-                    // #1435 (Codex & Ahmed osra-security#113): incomplete outbound rows (`OUTBOX`,
-                    // `QUEUED`, `FAILED`) are never scanned while incomplete; record their `_ID` in
-                    // the durable watch set and advance the date watermark cleanly so newer messages
-                    // are never stalled and retries/delayed sends are captured when they reach `SENT`.
-                    if (CommsSmsScanPolicy.isWatchableOutboundType(smsType)) {
-                        if (CommsWatermarkPolicy.isFutureRow(ts, now)) {
-                            if (rowId > 0L && CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
-                                pendingWatchToAdd.add(rowId)
-                            }
-                        } else {
-                            newest = maxOf(newest, ts)
-                            if (rowId > 0L) pendingWatchToAdd.add(rowId)
-                        }
-                        continue
-                    }
-                    if (smsType == CommsSmsScanPolicy.SMS_TYPE_DRAFT) {
-                        if (!CommsWatermarkPolicy.isFutureRow(ts, now)) newest = maxOf(newest, ts)
-                        continue
-                    }
+                    // #1435 (Ahmed osra-security#113 Point B): preserve `main`'s existing Insights
+                    // recording for every SMS row at first sight, while watching incomplete outbound
+                    // rows (`OUTBOX`, `QUEUED`, `FAILED`) by `_ID` so their later transition to `SENT`
+                    // (even with an unchanged `DATE`) is scanned once without duplicating Insights.
+                    val isWatchableOutbound = CommsSmsScanPolicy.isWatchableOutboundType(smsType)
                     val entry = CommsFutureSmsPolicy.entry(ts, rowId, CommsFutureSmsPolicy.digest(address))
                     val tracked = CommsFutureSmsPolicy.isTracked(futureSeen, entry)
                     // Issue #264 (F1): a row dated beyond the skew is imported **once**, then remembered
@@ -643,7 +635,11 @@ class CommsLogger @Inject constructor(
                             if (rowId <= 0L || seenRowIds.add(rowId)) {
                                 addCompletedRow(rowId, address, rawBody, smsType, ts)
                             }
-                            if (rowId in watchedFirstSeenMs) pendingWatchToRemove.add(rowId)
+                            if (isWatchableOutbound && rowId > 0L) {
+                                pendingWatchToAdd.add(rowId)
+                            } else if (rowId in watchedFirstSeenMs) {
+                                pendingWatchToRemove.add(rowId)
+                            }
                         }
                         futureSeen = CommsFutureSmsPolicy.remember(futureSeen, entry)
                         futureSeenChanged = true
@@ -658,14 +654,20 @@ class CommsLogger @Inject constructor(
                     if (rowId <= 0L || seenRowIds.add(rowId)) {
                         addCompletedRow(rowId, address, rawBody, smsType, ts)
                     }
-                    if (rowId in watchedFirstSeenMs) pendingWatchToRemove.add(rowId)
+                    if (isWatchableOutbound && rowId > 0L) {
+                        pendingWatchToAdd.add(rowId)
+                    } else if (rowId in watchedFirstSeenMs) {
+                        pendingWatchToRemove.add(rowId)
+                    }
                 }
             }
             if (watchedFirstSeenMs.isNotEmpty()) {
                 val watchKeys = watchedFirstSeenMs.keys.toList()
                 val placeholders = watchKeys.joinToString(",") { "?" }
-                val queriedById = HashMap<Long, CommsSmsHarvestCommitter.RawSmsRow>(watchKeys.size)
-                context.contentResolver.query(
+                // #1435 (Codex 7366406581 & Ahmed 7366404085 Point A): distinguish a null cursor
+                // (provider unavailable) from an empty cursor (rows deleted) so a failed lookup
+                // never clears the durable pending-outbound watch set.
+                val watchCursor: Cursor? = context.contentResolver.query(
                     Telephony.Sms.CONTENT_URI,
                     arrayOf(
                         Telephony.Sms._ID,
@@ -677,17 +679,20 @@ class CommsLogger @Inject constructor(
                     "${Telephony.Sms._ID} IN ($placeholders)",
                     watchKeys.map { it.toString() }.toTypedArray(),
                     null,
-                )?.use { watchCursor ->
-                    while (watchCursor.moveToNext()) {
-                        val rowId = watchCursor.getLong(0)
-                        queriedById[rowId] = CommsSmsHarvestCommitter.RawSmsRow(
+                )
+                val queriedById: Map<Long, CommsSmsHarvestCommitter.RawSmsRow>? = watchCursor?.use { cursor ->
+                    val found = HashMap<Long, CommsSmsHarvestCommitter.RawSmsRow>(watchKeys.size)
+                    while (cursor.moveToNext()) {
+                        val rowId = cursor.getLong(0)
+                        found[rowId] = CommsSmsHarvestCommitter.RawSmsRow(
                             rowId = rowId,
-                            address = watchCursor.getString(1) ?: "",
-                            body = watchCursor.getString(2) ?: "",
-                            smsType = watchCursor.getInt(3),
-                            timestampMs = watchCursor.getLong(4),
+                            address = cursor.getString(1) ?: "",
+                            body = cursor.getString(2) ?: "",
+                            smsType = cursor.getInt(3),
+                            timestampMs = cursor.getLong(4),
                         )
                     }
+                    found
                 }
                 val reconciliation = CommsSmsHarvestCommitter.reconcileOutboundWatch(
                     watchedFirstSeenMs = watchedFirstSeenMs,
@@ -697,17 +702,7 @@ class CommsLogger @Inject constructor(
                 pendingWatchToRemove.addAll(reconciliation.idsToRemove)
                 for (row in reconciliation.resolvedSentRows) {
                     if (!seenRowIds.add(row.rowId)) continue
-                    val entry = CommsFutureSmsPolicy.entry(
-                        row.timestampMs,
-                        row.rowId,
-                        CommsFutureSmsPolicy.digest(row.address),
-                    )
-                    if (CommsFutureSmsPolicy.isTracked(futureSeen, entry)) continue
                     addCompletedRow(row.rowId, row.address, row.body, row.smsType, row.timestampMs)
-                    if (CommsWatermarkPolicy.isFutureRow(row.timestampMs, now)) {
-                        futureSeen = CommsFutureSmsPolicy.remember(futureSeen, entry)
-                        futureSeenChanged = true
-                    }
                 }
             }
         } catch (e: SecurityException) {

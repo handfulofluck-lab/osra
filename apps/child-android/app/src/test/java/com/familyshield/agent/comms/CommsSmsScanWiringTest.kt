@@ -46,7 +46,14 @@ class CommsSmsScanWiringTest {
         assertTrue("harvestSms must load durable pending-outbound watch set", harvest.contains("db.commsEventDao().pendingOutboundWatch()"))
         assertTrue("harvestSms must reconcile pending-outbound watch via CommsSmsHarvestCommitter", harvest.contains("CommsSmsHarvestCommitter.reconcileOutboundWatch("))
         assertTrue("harvestSms must pass maxPrunableTs to pruneOccurrenceMarkers", harvest.contains("maxPrunableTs = maxPrunableTs"))
-        assertTrue("commsConsentReset must clear pending-outbound watch on consent withdrawal", logger.contains("db.commsEventDao().clearPendingOutboundWatch()"))
+        assertTrue(
+            "commsConsentReset must clear watch, reset floors, and advance epoch atomically (osra-security#117)",
+            logger.contains("db.commsEventDao().resetCommsConsentAtomically("),
+        )
+        assertTrue(
+            "harvestSms must preserve null watch cursor instead of treating provider failure as empty",
+            harvest.contains("val watchCursor: Cursor? = context.contentResolver.query("),
+        )
         assertTrue("SocialScanQueue must admit SMS scans atomically via dao.insertOnce", scanQueue.contains("dao.insertOnce("))
         assertTrue("SocialScanQueue must define IMMEDIATE_DROP_REASONS", scanQueue.contains("val IMMEDIATE_DROP_REASONS"))
         assertTrue("harvestSms must pass candidate.occurrenceId for dedupe", harvest.contains("occurrenceId = candidate.occurrenceId"))

@@ -54,23 +54,26 @@ object CommsSmsHarvestCommitter {
     )
 
     /**
-     * #1435 (Ahmed osra-security#113 Finding 3): reconciles the durable watch set of incomplete
+     * #1435 (Ahmed & Codex osra-security#113): reconciles the durable watch set of incomplete
      * outbound SMS row IDs (`OUTBOX`, `QUEUED`, `FAILED`) against the live `Telephony.Sms` rows
      * queried by `_ID`.
+     * - When [queriedRowsById] is `null` (provider query returned a null cursor / unavailable),
+     *   reconciliation is skipped completely and EVERY watched id is retained for the next harvest.
      * - A row now in `SENT` is returned in [WatchReconciliation.resolvedSentRows] and scheduled
      *   for removal once durably admitted.
      * - A row still in `OUTBOX`/`QUEUED`/`FAILED` stays watched until it sends, disappears, or
      *   exceeds [ttlMs] from its first-seen timestamp.
-     * - A row absent (deleted) or replaced by a non-outbound type (e.g., `INBOX` reusing a deleted
-     *   `_id`, which the `DATE > from` query handles independently) is removed from the watch set.
+     * - A row absent from a successful non-null query (deleted) or replaced by a non-outbound type
+     *   (e.g., `INBOX` reusing a deleted `_id`, which the `DATE > from` query handles independently)
+     *   is removed from the watch set.
      */
     fun reconcileOutboundWatch(
         watchedFirstSeenMs: Map<Long, Long>,
-        queriedRowsById: Map<Long, RawSmsRow>,
+        queriedRowsById: Map<Long, RawSmsRow>?,
         nowMs: Long,
         ttlMs: Long = CommsSmsScanPolicy.PENDING_OUTBOUND_TTL_MS,
     ): WatchReconciliation {
-        if (watchedFirstSeenMs.isEmpty()) {
+        if (watchedFirstSeenMs.isEmpty() || queriedRowsById == null) {
             return WatchReconciliation(emptyList(), emptySet())
         }
         val resolved = mutableListOf<RawSmsRow>()
@@ -161,5 +164,21 @@ object CommsSmsHarvestCommitter {
             scansAdmitted = scansAdmitted,
             watermarkCommitted = true,
         )
+    }
+
+    /**
+     * #1435 (osra-security#117): crash-safe consent-reset sequence invoked inside Room's single
+     * `@Transaction` (`CommsEventDao.resetCommsConsentAtomically`). Clears the pending-outbound SMS
+     * watch and resets all floors/watermarks BEFORE advancing the consent epoch, so any storage
+     * failure leaves the epoch unadvanced and a clean retry completes the reset.
+     */
+    suspend fun applyConsentReset(
+        clearPendingWatch: suspend () -> Unit,
+        resetWatermarksAndFloors: suspend () -> Unit,
+        commitConsentEpoch: suspend () -> Unit,
+    ) {
+        clearPendingWatch()
+        resetWatermarksAndFloors()
+        commitConsentEpoch()
     }
 }
