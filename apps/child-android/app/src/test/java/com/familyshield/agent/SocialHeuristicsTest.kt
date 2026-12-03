@@ -108,4 +108,15 @@ class SocialHeuristicsTest {
         assertEquals(listOf("you are so stupid nobody likes you"), candidates)
         assertEquals(null to emptyList<String>(), SocialHeuristics.extractCandidates(emptyList()))
     }
+
+    @Test
+    fun `extractCandidates splits selected multiline text in screen order without admitting drafts`() {
+        // Mutant: return selected nodes unchanged and the first two expected lines remain one diluted block.
+        val (_, candidates) = SocialHeuristics.extractCandidates(
+            texts = listOf("Alex", "safe context\nharmful line", "newest safe line", "unsent draft"),
+            draftTexts = listOf("unsent draft"),
+        )
+
+        assertEquals(listOf("safe context", "harmful line", "newest safe line"), candidates)
+    }
 }

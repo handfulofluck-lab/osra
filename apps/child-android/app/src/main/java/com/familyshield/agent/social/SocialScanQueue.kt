@@ -69,9 +69,7 @@ class SocialScanQueue @Inject constructor(
         runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
     }
 
-    private data class PendingOccurrenceKey(val app: String, val contact: String?, val text: String, val createdAt: Long)
-
-    private val pendingOccurrences = LinkedHashMap<PendingOccurrenceKey, String>()
+    private val pendingOccurrences = LinkedHashMap<Long, String>()
 
     /**
      * #1305 item 6 -> item 7 handoff sink (`StagedChatLine.kt`, Codex `b3ad5ab1`).
@@ -180,24 +178,23 @@ class SocialScanQueue @Inject constructor(
                 createdAt = nowMs,
                 contactUncertain = contactUncertain,
             )
-            val newlyInsertedResult = runCatching {
+            val insertionResult = runCatching {
                 if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
-                    dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
+                    dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs) to null
                 } else {
-                    dao.insert(entity)
-                    true
+                    true to dao.insert(entity)
                 }
             }
-            if (newlyInsertedResult.isFailure) {
-                if (newlyInsertedResult.exceptionOrNull() is CancellationException) throw newlyInsertedResult.exceptionOrNull()!!
+            if (insertionResult.isFailure) {
+                if (insertionResult.exceptionOrNull() is CancellationException) throw insertionResult.exceptionOrNull()!!
                 return@withLock false
             }
-            val newlyInserted = newlyInsertedResult.getOrDefault(false)
+            val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
             dedupe.record(app, contact, text, nowMs, source, occurrenceId)
             if (newlyInserted) {
-                if (contextEnabled && !occurrenceId.isNullOrBlank()) {
+                if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
                     synchronized(contextLock) {
-                        rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
+                        rememberOccurrenceLocked(insertedRowId, occurrenceId)
                     }
                 }
                 val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
@@ -262,7 +259,7 @@ class SocialScanQueue @Inject constructor(
             for ((row, result) in outcome.sentResults) {
                 sendTimestamps.addLast(System.currentTimeMillis())
                 val occurrenceId = synchronized(contextLock) {
-                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                    pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.delete(row.id) }
                 // #1435: CommsLogger.persist already runs unknown-contact alerting for SMS rows.
@@ -286,14 +283,14 @@ class SocialScanQueue @Inject constructor(
             // delete at once so no second send occurs.
             for (row in outcome.dropped) {
                 synchronized(contextLock) {
-                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                    pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.delete(row.id) }
             }
             // The server will never take these: count them down to the drop.
             for (row in outcome.rejected) {
                 synchronized(contextLock) {
-                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                    pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.bumpAttempts(row.id) }
             }
@@ -315,9 +312,9 @@ class SocialScanQueue @Inject constructor(
     /** Rows waiting to be sent (for the status screen and tests). */
     suspend fun pendingCount(): Int = runCatching { dao.count() }.getOrDefault(0)
 
-    private fun rememberOccurrenceLocked(key: PendingOccurrenceKey, occurrenceId: String) {
-        pendingOccurrences.remove(key)
-        pendingOccurrences[key] = occurrenceId
+    private fun rememberOccurrenceLocked(rowId: Long, occurrenceId: String) {
+        pendingOccurrences.remove(rowId)
+        pendingOccurrences[rowId] = occurrenceId
         while (pendingOccurrences.size > MAX_PENDING_OCCURRENCES) {
             val oldest = pendingOccurrences.keys.firstOrNull() ?: break
             pendingOccurrences.remove(oldest)

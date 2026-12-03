@@ -4,7 +4,13 @@ import android.content.Context
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.db.PendingScanDao
+import com.familyshield.agent.data.db.PendingScanEntity
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1364,5 +1370,178 @@ class SocialCaptureTest {
         assertFalse("schedule thread still running after 10s (deadlock?)", t1.isAlive)
         assertFalse("cancelDisabledTrailing thread still running after 10s (deadlock?)", t2.isAlive)
         assertTrue("Expected zero concurrency errors, got $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun `every non-whatsapp app queues selected multiline text as separate lines`() {
+        // Mutant: do not split the selected candidate and every app enqueues one diluted block.
+        val packages = mapOf(
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+        )
+        assertEquals(MonitoredApps.APP_KEYS - "whatsapp", packages.keys)
+        for ((appKey, packageId) in packages) {
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+            val root = node(null, "$packageId:id/root", children = listOf(
+                node("Peer", "$packageId:id/contact"),
+                node("safe context\nharmful line", "$packageId:id/message"),
+            ))
+
+            fire(capture, packageId, root)
+
+            assertEquals(appKey, listOf("safe context", "harmful line"), enqueueInvocations(queue).map { it.arguments[2] })
+        }
+    }
+
+    @Test
+    fun `non whatsapp identical split lines survive real queue and redraw adds none`() = runBlocking {
+        // Mutant: enqueue split lines without occurrence IDs and the real queue retains only the first.
+        val rows = CopyOnWriteArrayList<PendingScanEntity>()
+        val dao = object : PendingScanDao {
+            private val nextId = java.util.concurrent.atomic.AtomicLong(1L)
+            override suspend fun insert(scan: PendingScanEntity): Long {
+                val id = nextId.getAndIncrement()
+                rows += scan.copy(id = id)
+                return id
+            }
+            override suspend fun insertOccurrenceMarker(
+                marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
+            ): Long = error("Unexpected SMS occurrence marker insert in Instagram/chat-only fixture")
+            override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+            override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
+            override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun count(): Int = rows.size
+        }
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val queue = SocialScanQueue(
+            Mockito.mock(com.familyshield.agent.network.ApiService::class.java),
+            settings,
+            rules,
+            dao,
+            context,
+        )
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val packageId = "com.instagram.android"
+        val root = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("repeat\nrepeat", "$packageId:id/message"),
+        ))
+
+        fire(capture, packageId, root)
+        withTimeoutOrNull(5_000) {
+            while (rows.size < 2) yield()
+        }
+        assertEquals(listOf("repeat", "repeat"), rows.map { it.text })
+
+        fire(capture, packageId, root, nowMs = 3_000L)
+        withTimeoutOrNull(1_000) {
+            while (rows.size < 3) yield()
+        }
+        assertEquals(2, rows.size)
+    }
+
+    @Test
+    fun `non whatsapp candidate reorder preserves line occurrence identity`() {
+        // Mutant: use the flattened candidate index and reversing these equal-length candidates renames both IDs.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        val firstRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("alpha", "$packageId:id/message-a"),
+            node("bravo", "$packageId:id/message-b"),
+        ))
+        val reorderedRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("bravo", "$packageId:id/message-b"),
+            node("alpha", "$packageId:id/message-a"),
+        ))
+
+        fire(capture, packageId, firstRoot)
+        val firstCalls = enqueueInvocations(queue).toList()
+        assertEquals(listOf("alpha", "bravo"), firstCalls.map { it.arguments[2] })
+        fire(capture, packageId, reorderedRoot, nowMs = 3_000L)
+        val reorderedCalls = enqueueInvocations(queue).drop(firstCalls.size)
+        assertEquals(listOf("bravo", "alpha"), reorderedCalls.map { it.arguments[2] })
+
+        val firstIds = firstCalls.associate { it.arguments[2] to it.arguments[5] }
+        val reorderedIds = reorderedCalls.associate { it.arguments[2] to it.arguments[5] }
+        assertEquals(2, firstIds.values.filterNotNull().toSet().size)
+        assertEquals(firstIds, reorderedIds)
+    }
+
+    @Test
+    fun `non whatsapp redaction collisions preserve occurrence identity across candidate changes`() {
+        // Mutant: sign redacted text and the shared 2000 changes ID while the new 3000 reuses its old ID.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        val firstRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("meet 1000", "$packageId:id/message-a"),
+            node("meet 2000", "$packageId:id/message-b"),
+        ))
+        val laterRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("meet 2000", "$packageId:id/message-b"),
+            node("meet 3000", "$packageId:id/message-c"),
+        ))
+
+        fire(capture, packageId, firstRoot)
+        val firstCalls = enqueueInvocations(queue).toList()
+        assertEquals(listOf("meet [num]", "meet [num]"), firstCalls.map { it.arguments[2] })
+        fire(capture, packageId, laterRoot, nowMs = 3_000L)
+        val laterCalls = enqueueInvocations(queue).drop(firstCalls.size)
+        assertEquals(listOf("meet [num]", "meet [num]"), laterCalls.map { it.arguments[2] })
+
+        val firstSharedId = firstCalls[1].arguments[5]
+        val laterSharedId = laterCalls[0].arguments[5]
+        val newId = laterCalls[1].arguments[5]
+        assertTrue(firstSharedId != null)
+        assertEquals(firstSharedId, laterSharedId)
+        assertTrue(newId != null)
+        assertTrue(newId != firstSharedId)
     }
 }
