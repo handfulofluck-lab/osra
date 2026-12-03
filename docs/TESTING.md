@@ -530,6 +530,24 @@ harness trap, not a product bug.
 Rule: never make a check pass by loosening it. If a check is wrong, bring the evidence and fix the check
 explicitly, in its own commit, with the reasoning in the PR.
 
+### Device hostname without WAF (#1398, roadmap 5.8b)
+
+Plan checks (CI `terraform validate`, `infra/terraform/env/tests/environments.tftest.hcl`): with
+`device_hostname_enabled` off nothing changes; with it on, the device ALB has no web ACL, its HTTPS listener
+answers 404 by default, each of the five forward rules carries a path and a method condition with at most five
+values, no rule forwards sign-in, pairing, parent controls, account, billing or command acks, rules and
+blocklists are GET only, and the API tasks serve both target groups. API: `test/rate-limit-device-key-1398.test.ts`
+(a verified device token gets its own bucket, forged tokens stay on the address bucket) and
+`test/device-host-header-1398.test.ts`. Android: `DeviceHostInterceptorTest` (only `devices.<current host>` is
+accepted; ack, history and `PUT` rules stay on the main host; network error or load-balancer 404 falls back and
+skips the device host for 10 minutes).
+
+**Staging acceptance**, after the apply with `device_hostname_enabled = true` (and `waf_enabled = true`):
+`curl -s -o /dev/null -w '%{http_code}' https://devices.api.staging.osratech.com/v1/auth/login -X POST` answers
+`404`; `GET /v1/devices/<id>/commands` without a token answers `401`; any API response carries
+`X-OSRA-Device-Host`; after a Flip4 build with this change runs 15 minutes, the WAF's `AllowedRequests`
+metric covers only the parent and sign-in traffic while the device ALB's `RequestCount` carries the check-ins.
+
 ### The idle-request budget (roadmap 5.8) — `P4`–`P6`
 
 `P4` asserts the agent cannot read its own request accounting (`403`) and `P5` asserts that the parent's view
@@ -548,6 +566,23 @@ off, the read route still answers but returns `counting: false` and `withinBudge
 `target` that says counting is disabled — a busiest window of `0` there would mean "nothing was written", not
 "the phone stayed idle". Start the API under test with the flag before running a measurement.
 
+### Request-log sampling (#1397, roadmap 5.8a)
+
+`services/api/test/request-log-1397.test.ts` pins the rules: one `request completed` line per kept request and
+no `incoming request` line; every status >= 400, every request >= 1 s and every route outside
+`ROUTINE_DEVICE_ROUTES` (`services/api/src/lib/requestLog.ts`: parent actions, sign-in, pairing, command acks)
+is always logged; successful routine device check-ins are logged with probability `LOG_SAMPLE_DEVICE_OK`
+(default `0.05`, clamped to 0..1, `sampled: true` on the line); and a handler that logs a whole body leaks no
+location, message text, name, email or token (pino `redact`, `[redacted]`). Run it with
+`pnpm --filter @familyshield/api exec vitest run test/request-log-1397.test.ts`.
+
+**On staging, read the logs knowing the sampling.** A missing line for a successful command poll, telemetry,
+activity, location ping, social scan or rules/blocklist read is expected; a missing line for an error, a slow
+call or a parent action is a bug. To see every check-in while debugging one phone, set `LOG_SAMPLE_DEVICE_OK=1`
+on the task and redeploy; set it back afterwards. Acceptance on staging: in a 15-minute window, error and
+parent-action lines all present, routine device OK lines about 5% of those calls (compare with the ALB
+request count), and no family data in a CloudWatch Logs Insights search for `lat`, `lng`, `email`, `token`.
+
 
 ## 4. CI (GitHub Actions)
 
@@ -555,8 +590,18 @@ off, the read route still answers but returns `counting: false` and `withinBudge
 |---|---|---|
 | `ci.yml` | every PR | **`probe-integrity`** (`scripts/check-probe-integrity.mjs`, PRs only — the probe's assertion set may only be extended; its `--selftest` runs in `workflow-lint.yml`). Until 2026-10-24 this file also held the five build-and-test jobs below |
 | `api.yml` | `services/api/**`, `packages/**`, the root `package.json` / `pnpm-lock.yaml` / `pnpm-workspace.yaml` / `turbo.json`, the two agent files `device-silence.test.ts` reads (`WorkScheduler.kt`, `LocationService.kt`), and `IdleCadence.kt`, which `poll-cadence.test.ts` reads (#353) | Builds the shared packages, generates Prisma, builds the API (the type-check) and runs its vitest suite |
-| `parent-app.yml` | `apps/parent-app/**` and `services/api/src/routes/alerts.ts` (the alert-category parity test reads it, #344) | On `ubuntu-latest`: `flutter analyze`, `flutter test`, release AAB build and its manifest check. On `macos-14`: `flutter build ios --release --no-codesign` and two assertions on the committed iOS tree (bundle id, `Info.plist` display name + locales), but on a PR or a push only when it changes `apps/parent-app/ios/**`, `pubspec.yaml`, `pubspec.lock` or this workflow; weekly and by hand always — see the iOS section below |
-| `child-android.yml` | `apps/child-android/**` and `scripts/check-merged-manifest-gate.mjs` | `testPlayDebugUnitTest` + `testFullDebugUnitTest`, `assemblePlayDebug` + `assembleFullDebug` + `assemblePlayRelease` + `assembleFullRelease`, the merged-manifest gate, and both release APKs' `targetSdk` and the cleartext configs, each failing the job (#361); the four APKs are kept 14 days |
+| `parent-app.yml` | `apps/parent-app/**` and `services/api/src/routes/alerts.ts` (the alert-category parity test reads it, #344) | On `ubuntu-latest`: `flutter analyze`, `flutter test`, release AAB build and its manifest check, plus a debug test APK whose signer is checked against the public CI-test fingerprint on `main`. On `macos-14`: `flutter build ios --release --no-codesign` and two assertions on the committed iOS tree (bundle id, `Info.plist` display name + locales), but on a PR or a push only when it changes `apps/parent-app/ios/**`, `pubspec.yaml`, `pubspec.lock` or this workflow; weekly and by hand always — see the iOS section below |
+| `child-android.yml` | `apps/child-android/**` and `scripts/check-merged-manifest-gate.mjs` | `testPlayDebugUnitTest` + `testFullDebugUnitTest`, `assemblePlayDebug` + `assembleFullDebug` + `assemblePlayRelease` + `assembleFullRelease`, the merged-manifest gate, and both release APKs' `targetSdk` and the cleartext configs, each failing the job (#361); both debug APKs must carry the expected CI-test signer on `main`; the two labelled debug APKs are kept 14 days. The ordinary child job's synthetic staging proof never re-signs or publishes. A separate `publish-staging` job runs only on `main` after `child-android`, holds `contents: write` only there, builds with real `CHILD_GOOGLE_SERVICES_JSON_B64`, verifies the CI-test signer on the exact output APK, and publishes that APK plus detached-signed `latest.json`; production `fullRelease` is unchanged |
+
+For the staging update contract, run `node --test scripts/check-staging-update-manifest.mjs` and
+`node --test scripts/check-ci-test-signing.mjs`. The tests generate only throwaway Ed25519 material, verify the
+exact manifest bytes and signature, reject foreign packages/hosts/explicit ports, confine release-write permission
+to the separate main-only job, and prove that a failed APK upload prevents manifest upload. The workflow records
+the final APK SHA-256 and passes it as `--expected-sha256`; publication refuses a missing/mismatched digest or a
+detached signature that does not match `OSRA_FULL_UPDATE_STAGING_KEY` before any release call. The output path is
+set through `GITHUB_ENV`, not the unavailable job-level `runner.temp` expression context.
+`scripts/staging-update-manifest.mjs` requires the named CI-test key for signing and the built-in `GITHUB_TOKEN`
+only for publication on `refs/heads/main`; local contract tests never create a release or use real key material. |
 | `agent-desktop.yml` | `apps/agent-desktop/**` | Debug and Release `dotnet test`, co-located self-contained win-x64 service/tray publishes and the unsigned `OSRA.Windows-W1-unsigned` artifact, on a Windows runner (billed above the Linux rate, about 1.67× at the 2026 rates) |
 | `ai-engine.yml` | `services/ai-engine/**` | `pytest`, then the evaluation banks, the generated-set check and the regex-scorer evaluation |
 | `ios-ci.yml` | six path patterns: `apps/child-ios/**`, `apps/parent-app/ios/**`, the workflow itself, and the three API contract files (`services/api/src/routes/devices.ts`, `services/api/src/routes/alerts.ts`, `services/api/src/lib/internalAuth.ts`); `push` runs on `main` only, plus weekly Monday 01:23 and `workflow_dispatch` | The **child** agent's iOS gate (SwiftPM build + `generic/platform=iOS Simulator`). Since 2026-10-24 it is no longer the only iOS gate: the parent app's Flutter iOS build is the `parent-app-ios` job in `parent-app.yml` |
@@ -566,6 +611,13 @@ off, the read route still answers but returns `counting: false` and `withinBudge
 | `terraform.yml` | On a PR touching `infra/terraform/**`: `terraform fmt -check -recursive` plus `init -backend=false` and `validate` in `base/` and `env/` (Terraform 1.13.4, no credentials, no `plan`). `plan` and `apply` stay human steps — see `infra/terraform/README.md` |
 
 | `main-guard.yml` | Detects a commit on `main` that did not arrive through a pull request |
+
+For #1418, `child-android-apks` contains only server-labelled debug APKs:
+`osra-child-<run>-play-debug-no-built-in-server.apk` and the corresponding Full filename. The parent debug
+artifact is `osra-parent-<run>-debug-no-built-in-server.apk`. Each job summary lists the artifact and its
+server selection. Production release APKs are still built and checked, but are not tester artifacts before
+production is live; the store AAB and its signing checks are unchanged. See `docs/test-guides/CI-SECRETS.md`
+for the protected signer and the separate staging-publication decision.
 
 The verified-gate policy self-test checks Neon’s `neon/` author prefix and `— Neon` ordinary signature.
 It covers both directions of the cross-family restriction with Antigravity and Hydrogen, preserves their
@@ -1058,9 +1110,9 @@ repeatable: the device reaches the API on *this* machine without LAN or firewall
 export PATH="/c/KARIM/tools/android-sdk/platform-tools:$PATH"
 adb devices -l                                  # confirm the intended device
 adb reverse tcp:3000 tcp:3000                   # device can now reach http://127.0.0.1:3000
-adb install -r apps/child-android/app/build/outputs/apk/full/release/app-full-release.apk
+adb install --user 0 -r apps/child-android/app/build/outputs/apk/full/release/app-full-release.apk
 # A DEBUG build is `android:testOnly` since #170, so adb refuses it without -t:
-#   adb install -t -r apps/child-android/app/build/outputs/apk/full/debug/app-full-debug.apk
+#   adb install --user 0 -t -r apps/child-android/app/build/outputs/apk/full/debug/app-full-debug.apk
 # pair with a code minted by the API, then verify what the build claims:
 adb logcat -c && adb shell monkey -p com.osratech.child -c android.intent.category.LAUNCHER 1
 adb logcat -d | grep -c "FATAL EXCEPTION"                       # must be 0
@@ -1068,6 +1120,14 @@ adb shell dumpsys activity services com.osratech.child      # isForeground=true 
 adb logcat -d | grep "location/ping"                            # <-- 201 Created is the proof of upload
 psql -c 'SELECT count(*) FROM "LocationPing"'                   # a row means it really persisted
 ```
+
+For #1418, explicit `--user 0` avoids accidentally installing a new test copy for another Android user.
+Stable CI signing does not undo a previous random-key installation: the first upgrade may still require the
+owner-approved migration. After an ordinary uninstall, the lease-holder checks
+`adb shell pm list packages --user all | grep osratech`. If a package remains for another user, stop and get
+the owner's approval for its removal; do not silently clear another user's data. Once the same CI-test signer
+is installed, the acceptance row installs run N then N+1 with `--user 0 -r` and verifies that pairing,
+permissions and app data survive without an uninstall. A key rotation is a new identity, not that guarantee.
 
 Cover at minimum: **first run with no location permission** (must not crash), **a reboot with location
 denied** (the boot receiver must skip `LocationService`, log `location not granted`, and stay alive —
@@ -1990,3 +2050,30 @@ flutter test test/p07_home_screen_test.dart
 - **Shared G4 / P-20 time-request actions:** Home `Needs you` renders `TimeRequestActions` on Android daily-limit requests (`POST /v1/alerts/:id/time-decision`, including `409` winning caregiver receipts), while child-card quick `+15 min` / `+30 min` buttons keep the 5-second local Undo hold over `POST /v1/controls/children/:id/bonus`.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
+## Android Child Full updater (#1425)
+
+Run the two Android JVM suites. The Full updater tests check detached Ed25519 signatures over the
+original manifest bytes, package name, strictly newer version, expiry, archive size and hash,
+archive signer, and separate trust rules for staging and production. The merged-manifest suite
+checks the Full-only installation permissions and private result receiver. Play does not run
+the updater.
+
+The Full staging release selects `OSRA_FULL_UPDATE_CHANNEL=staging` and requires
+`OSRA_API_BASE=https://api.staging.osratech.com`. The production updater requires
+`OSRA_FULL_UPDATE_CHANNEL=production` and `OSRA_API_BASE=https://api.osratech.com`. Its two pinned public
+keys verify the same-origin `osratech.com` feed. The staging manifest uses a separate key ID and
+public key. Staging allows one redirect from the exact rolling release asset endpoint to the
+allowlisted GitHub asset host. Production rejects redirects. With the channel unset, the Full
+release has no update feed.
+
+Run `bash apps/child-android/check-full-update-build.sh` to test the Gradle configuration. It
+checks that Gradle refuses crossed, missing and misleading API origins and that the generated
+Full release, Full debug and Play release configurations contain only their intended updater
+fields. This check uses fixture public keys and generates no APKs.
+
+For the combined preflight, record the two stable-key Full staging builds and their version codes.
+Install the first non-debuggable, non-`testOnly` APK, pair on staging, and check the update with the
+approved second signed manifest. Record whether Android shows its confirmation, that the version
+increases, and that pairing, protection and command delivery survive the restart. With install
+permission off, verify that the child is asked to open system Settings and the Parent Phone setup
+screen reports the missing grant. The local tests do not cover device timing or the rolling release.

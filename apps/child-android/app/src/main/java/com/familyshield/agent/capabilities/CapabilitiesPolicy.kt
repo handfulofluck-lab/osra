@@ -35,6 +35,7 @@ object CapabilitiesPolicy {
         "battery",
         "usb_debugging",
         "notification_listener",
+        "install_updates",
         // `full_screen_intent` is iOS/desktop vocabulary and Android has no row for it on this build.
     )
 
@@ -71,6 +72,8 @@ object CapabilitiesPolicy {
         val callSmsGranted: Boolean,
         /** osra-security#6 item 2, or null when the reader could not be asked. */
         val profiles: ProfilePolicy.Report?,
+        val installUpdates: Boolean? = null,
+        val updateStale: Boolean = false,
         /**
          * Issue #1079, Claude's fail-visible ruling: what the filter can promise, from
          * [com.familyshield.agent.vpn.DnsFilterPolicy.enforcement]. The parent must never be told a category is
@@ -103,6 +106,7 @@ object CapabilitiesPolicy {
         )
         out["grants"] = grants(facts)
         out["features"] = features(facts)
+        if (facts.fullBuild && facts.updateStale) out["updateStatus"] = "update_stale"
         facts.profiles?.let { out["profiles"] = mapOf("others" to it.others, "kinds" to it.kinds) }
         return out
     }
@@ -110,6 +114,7 @@ object CapabilitiesPolicy {
     /** One state per grant key, in the vocabulary's order. */
     fun grants(facts: CapabilityFacts): Map<String, String> = LinkedHashMap<String, String>().apply {
         for (key in GRANT_WIRE) {
+            if (key == "install_updates") continue
             put(
                 key,
                 when {
@@ -118,6 +123,9 @@ object CapabilitiesPolicy {
                     else -> MISSING
                 },
             )
+        }
+        if (facts.fullBuild) facts.installUpdates?.let {
+            put("install_updates", if (it) GRANTED else MISSING)
         }
     }
 

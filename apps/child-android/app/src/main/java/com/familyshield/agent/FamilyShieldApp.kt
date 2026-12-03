@@ -36,7 +36,7 @@ class FamilyShieldApp : Application() {
                 com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(this@FamilyShieldApp)
                 entry.deviceUnlinker().unlink()
             } else if (com.familyshield.agent.recovery.ServiceRevivalPolicy.shouldRunStartupRecovery(unlinkPending)) {
-                runCatching { com.familyshield.agent.recovery.ServiceRecovery.run(this@FamilyShieldApp) }
+                runCatching { com.familyshield.agent.recovery.ServiceRecovery.run(this@FamilyShieldApp, reportUnboundAccessibility = false) }
                 runCatching {
                     com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
                         context = this@FamilyShieldApp,

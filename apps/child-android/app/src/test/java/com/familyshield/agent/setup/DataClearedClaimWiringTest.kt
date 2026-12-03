@@ -49,9 +49,14 @@ class DataClearedClaimWiringTest {
         )
         assertTrue(
             "the original pm-clear signature stays",
-            detection.contains(
-                "WipeDetector.dataCleared(deviceAdmin.isAdminActive(), paired = false, pinConfigured = pinStore.isConfigured())",
-            ),
+            detection.contains("WipeDetector.dataCleared(") &&
+                detection.contains("adminActive = deviceAdmin.isAdminActive()") &&
+                detection.contains("pinConfigured = pinStore.isConfigured()"),
+        )
+        // #1289: the setup marker must be what stops a first install reading as a wipe.
+        assertTrue(
+            "the detection consults this install's setup marker",
+            detection.contains("setupAdminGranted = settings.setupAdminGrantedSync()"),
         )
     }
 
@@ -80,6 +85,29 @@ class DataClearedClaimWiringTest {
         assertTrue(
             "a failed save has its own recovery notice rather than falsely claiming data was cleared",
             onSuccess.contains("getString(R.string.pairing_secure_store_failed)"),
+        )
+    }
+
+    @Test
+    fun `the setup marker is committed before the render path reads it`() {
+        // Hydrogen's #1473 review: an unawaited `store.edit` lost the race against the read that decides the
+        // banner, so the false "data was cleared" notice could still appear on a first install.
+        val callback = pairing
+            .substringAfter("private val deviceAdminLauncher = registerForActivityResult")
+            .substringBefore("private fun launchAdminSheet")
+        val write = callback.indexOf("settings.markSetupAdminGrantedSync()")
+        assertTrue("the admin callback must commit this install's setup marker", write >= 0)
+        assertTrue(
+            "the marker must be committed before the render path runs",
+            callback.substring(write).contains("onPermissionOrActionReturned()"),
+        )
+        assertFalse(
+            "a launched write races the read (Hydrogen, #1473); the marker must be committed synchronously",
+            callback.contains("lifecycleScope.launch { settings.markSetupAdminGranted() }"),
+        )
+        assertTrue(
+            "AgentSettings keeps the synchronous variant beside the suspending one",
+            agentSettings.contains("fun markSetupAdminGrantedSync()"),
         )
     }
 

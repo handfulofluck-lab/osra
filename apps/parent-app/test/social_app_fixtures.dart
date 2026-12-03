@@ -17,6 +17,7 @@ const socialPackageFixtures = <String, String>{
   'reddit': 'com.reddit.frontpage',
   'messenger': 'com.facebook.orca',
   'facebook': 'com.facebook.katana', // #1358
+  'facebook_lite': 'com.facebook.lite', // #1470
 };
 
 // Review-frame fixtures: Icons8 color icons, https://icons8.com/license.

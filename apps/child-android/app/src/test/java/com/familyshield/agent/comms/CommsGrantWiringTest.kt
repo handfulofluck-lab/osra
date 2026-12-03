@@ -315,14 +315,18 @@ class CommsGrantWiringTest {
     @Test
     fun `a 428 on the command poll does not log a stack every minute`() {
         val service = sourceFile("app/src/main/java/com/familyshield/agent/services/LocationService.kt")
-        val failure = service.substringAfter("consentState.onPollFailure(it)")
+        val failure = service.substringAfter("consentState.onPollFailure(e)")
         assertTrue(
             "a withdrawal is the expected answer, not a warning",
-            failure.substringBefore("Log.w(TAG, \"command poll failed\"").contains("ConsentPolicy.httpStatusOf(it) == 428"),
+            failure.substringBefore("Log.w(TAG, \"command poll failed").contains("ConsentPolicy.httpStatusOf(e) == 428"),
         )
         assertTrue(
-            "every other failure still logs with its stack",
-            failure.contains("Log.w(TAG, \"command poll failed\", it)"),
+            "every other failure logs a closed status-only diagnostic",
+            failure.contains("Log.w(TAG, \"command poll failed \$detail\")"),
+        )
+        assertTrue(
+            "poll failure warning must not pass a raw throwable",
+            !failure.substringBefore("private suspend fun tamperChecksOnce()").contains("Log.w(TAG, \"command poll failed\","),
         )
     }
 

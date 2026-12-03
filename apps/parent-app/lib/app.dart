@@ -8,6 +8,7 @@ import 'features/dashboard/dashboard_screen.dart';
 import 'features/children/child_detail_screen.dart';
 import 'features/children/command_history_screen.dart';
 import 'features/children/consent_screen.dart';
+import 'features/children/remove_child_screen.dart';
 import 'api/models.dart';
 import 'features/alerts/alert_detail_screen.dart';
 import 'features/alerts/alerts_p14_screen.dart';
@@ -108,6 +109,13 @@ final List<RouteBase> appRoutes = [
     builder: (_, s) => ConsentRevokeScreen(
       childId: s.pathParameters['id']!,
       childName: s.extra is String ? s.extra as String : null,
+    ),
+  ),
+  GoRoute(
+    path: '/child/:id/remove',
+    builder: (_, s) => RemoveChildScreen(
+      childId: s.pathParameters['id']!,
+      initialChildName: s.extra is String ? s.extra as String : null,
     ),
   ),
   GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),

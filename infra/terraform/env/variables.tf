@@ -283,8 +283,19 @@ variable "api_min_count" {
   }
 }
 
+variable "api_requests_per_target" {
+  description = "Autoscaling target in load-balancer requests per API task per minute (ADR-0056). 1000 in staging; production sets 2400 (40 req/s, about 60% of a task's measured healthy throughput)."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.api_requests_per_target >= 100 && var.api_requests_per_target <= 6000
+    error_message = "api_requests_per_target must be between 100 and 6000 requests per task per minute."
+  }
+}
+
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging, 6 in production."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
   type        = number
   default     = 4
 
@@ -307,7 +318,13 @@ variable "alb_deletion_protection" {
 }
 
 variable "waf_enabled" {
-  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Off in staging."
+  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Production requires it; staging turns it on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
+  type        = bool
+  default     = false
+}
+
+variable "device_hostname_enabled" {
+  description = "Serve routine child-device check-ins on devices.<api domain>, a second ALB without WAF that forwards only those routes (#1398). Needs release mode (certificate + DNS)."
   type        = bool
   default     = false
 }
@@ -374,7 +391,7 @@ variable "email_from" {
 }
 
 variable "audit_logs_enabled" {
-  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging leaves them off."
+  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging turns them on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
   type        = bool
   default     = false
 }
