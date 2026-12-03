@@ -1176,6 +1176,8 @@
   "grantPrivateDns": "DNS الخاص",
   "grantBattery": "البطارية: بدون قيود",
   "grantUsbDebugging": "إيقاف تصحيح USB",
+  "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
+  "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
   "grantFamilyControls": "وقت الشاشة (Family Controls)",

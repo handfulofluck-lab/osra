@@ -533,4 +533,7 @@
     <string name="c03_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c03_no_daily_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c03_footer_honest">سيظهر الرد في «الطلبات». يمكن إرسال طلب واحد فقط في كل مرة.</string>
+    <string name="onboarding_grant_updates_title">السماح لتطبيق أسرة بتثبيت تحديثاته</string>
+    <string name="onboarding_grant_updates_why">حافظ على تحديث تطبيق الطفل دون الحاجة إلى تنزيل كل إصدار بنفسك.</string>
+    <string name="onboarding_grant_updates_button">فتح الإعدادات</string>
 </resources>

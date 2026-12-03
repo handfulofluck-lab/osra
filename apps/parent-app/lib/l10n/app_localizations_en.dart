@@ -3398,6 +3398,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantUsbDebugging => 'USB debugging off';
 
   @override
+  String get grantInstallUpdates => 'Allow OSRA to install its updates';
+
+  @override
+  String get phoneSetupUpdateStale =>
+      'This phone could not check for the latest OSRA update.';
+
+  @override
   String get grantNotificationListener => 'Notification access';
 
   @override
