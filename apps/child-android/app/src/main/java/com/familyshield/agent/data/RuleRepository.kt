@@ -163,6 +163,9 @@ class RuleRepository @Inject constructor(
             resetBonusIfNewDayLocked(LocalDate.now())
             bonusMinutesToday += minutes
         }
+        // #1295: wake live observers (C-02 BlockActivity / C-03 AskParentActivity) immediately so a
+        // +15/+30 min grant clears "Waiting for a reply" and lifts an active daily-limit block live.
+        notifyRulesChanged()
     }
 
     /** Returns the bonus minutes granted today (0 after local midnight). */
@@ -291,6 +294,9 @@ class RuleRepository @Inject constructor(
             }.isSuccess
             if (!persisted) return@withLock cached
             cached = updated
+            // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
+            // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
+            // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
             rulesAppliedListeners.forEach { runCatching { it() } }
             // #864/#922 (Antigravity's review): the category pack is a store of its own, and it feeds BOTH
             // `blocklist.domains()` (the DNS sinkhole) and `blocklist.apps()` (`verdict`, RuleRepository.kt:116).
@@ -310,6 +316,12 @@ class RuleRepository @Inject constructor(
     /** Fire-and-forget refresh (used after consent is re-granted). */
     fun refreshAsync() {
         appScope.launch { refresh() }
+    }
+
+    private fun notifyRulesChanged() {
+        for (listener in rulesChangedListeners) {
+            runCatching { listener() }
+        }
     }
 
     /** The cached rule set without touching disk (null before the first load); for services on the hot path. */
