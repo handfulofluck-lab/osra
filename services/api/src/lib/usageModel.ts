@@ -295,7 +295,7 @@ export async function webHistory(childId: string, days: number, limit: number, o
   }
   const ruleSet = await prisma.ruleSet.findUnique({
     where: { childId },
-    select: { appRules: true, blockedDomains: true },
+    select: { appRules: true, blockedDomains: true, blockedCategories: true },
   });
   const { hiddenAppDomains, manualExceptions } = blockedHistoryDomainFilter(ruleSet);
   const domainMatchesAny = (domains: string[]): Prisma.WebVisitWhereInput[] =>

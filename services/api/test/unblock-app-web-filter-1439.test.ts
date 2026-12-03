@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { blockedHistoryDomainFilter, isAutoBlockedAppDomainHidden } from "../src/lib/appDomains.js";
 import { reportsRoutes } from "../src/routes/reports.js";
 import { rulesRoutes } from "../src/routes/rules.js";
 import { setDeviceWakeSender } from "../src/lib/push/notify.js";
@@ -321,5 +322,85 @@ describe("#1439 unblock app web-filter sync and parent blocked-list parity", () 
     expect(resOne.statusCode).toBe(200);
     expect((resOne.json().items as Array<{ domain: string }>).map((v) => v.domain)).toEqual(["manual-block.example"]);
     expect(prismaMock.webVisit.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps category-blocked domains (e.g. reddit.com and x.com under DEFAULT_BLOCKED_CATEGORIES) visible in summary, insights, and blocked web history with no app rules (Ahmed 7370036318)", async () => {
+    // Mutant: ignoring `blockedCategories` in `isAutoBlockedAppDomainHidden` / `blockedHistoryDomainFilter`
+    // hides `reddit.com`, `old.reddit.com`, and `x.com` for families on default rules with no Reddit/X app rule.
+    const defaultRules = {
+      ...BASE_RULESET,
+      appRules: [],
+      blockedDomains: [],
+      blockedCategories: ["pornography", "gambling", "drugs", "weapons", "malware", "violence", "social_media_nsfw"],
+    };
+
+    expect(isAutoBlockedAppDomainHidden("reddit.com", defaultRules)).toBe(false);
+    expect(isAutoBlockedAppDomainHidden("old.reddit.com", defaultRules)).toBe(false);
+    expect(isAutoBlockedAppDomainHidden("x.com", defaultRules)).toBe(false);
+    // Unrelated unblocked app domain not covered by any active category is still hidden.
+    expect(isAutoBlockedAppDomainHidden("telegram.org", defaultRules)).toBe(true);
+    // Once `social_media_nsfw` is turned off, reddit.com and x.com hide again when no app/manual rule owns them.
+    const withoutNsfwSocial = { ...defaultRules, blockedCategories: ["pornography"] };
+    expect(isAutoBlockedAppDomainHidden("reddit.com", withoutNsfwSocial)).toBe(true);
+    expect(isAutoBlockedAppDomainHidden("x.com", withoutNsfwSocial)).toBe(true);
+
+    const { hiddenAppDomains } = blockedHistoryDomainFilter(defaultRules);
+    expect(hiddenAppDomains).not.toContain("reddit.com");
+    expect(hiddenAppDomains).not.toContain("x.com");
+    expect(hiddenAppDomains).toContain("telegram.org");
+
+    const now = new Date();
+    const visitRows = [
+      { id: "v-1", childId: CHILD_ID, ts: now, domain: "reddit.com", url: "reddit.com", blocked: true, category: "social_media_nsfw" },
+      { id: "v-2", childId: CHILD_ID, ts: now, domain: "old.reddit.com", url: "old.reddit.com", blocked: true, category: "social_media_nsfw" },
+      { id: "v-3", childId: CHILD_ID, ts: now, domain: "x.com", url: "x.com", blocked: true, category: "social_media_nsfw" },
+      { id: "v-4", childId: CHILD_ID, ts: now, domain: "telegram.org", url: "telegram.org", blocked: true, category: "app" },
+    ];
+    prismaMock.activityEvent.findMany.mockResolvedValue([
+      { id: "ae-1", childId: CHILD_ID, type: "url", ts: now, payload: { url: "reddit.com", domain: "reddit.com", blocked: true } },
+      { id: "ae-2", childId: CHILD_ID, type: "url", ts: now, payload: { url: "old.reddit.com", domain: "old.reddit.com", blocked: true } },
+      { id: "ae-3", childId: CHILD_ID, type: "url", ts: now, payload: { url: "x.com", domain: "x.com", blocked: true } },
+      { id: "ae-4", childId: CHILD_ID, type: "url", ts: now, payload: { url: "telegram.org", domain: "telegram.org", blocked: true } },
+    ]);
+    prismaMock.webVisit.findMany.mockResolvedValue(visitRows);
+    prismaMock.appUsageDaily.findMany.mockResolvedValue([]);
+    prismaMock.deviceApp.findMany.mockResolvedValue([]);
+    prismaMock.socialEvent.count.mockResolvedValue(0);
+    prismaMock.ruleSet.findUnique.mockResolvedValue(defaultRules);
+
+    const app = await buildApp(reportsRoutes, "/v1/reports");
+
+    // 1. Summary topBlockedDomains
+    const summaryRes = await app.inject({
+      method: "GET",
+      url: `/v1/reports/summary?childId=${CHILD_ID}&days=7`,
+      headers: authHeader(app, FAM_ID, PARENT_ID),
+    });
+    expect(summaryRes.statusCode).toBe(200);
+    const summaryDomains = (summaryRes.json().topBlockedDomains as Array<{ domain: string }>).map((d) => d.domain);
+    expect(summaryDomains).toEqual(expect.arrayContaining(["reddit.com", "old.reddit.com", "x.com"]));
+    expect(summaryDomains).not.toContain("telegram.org");
+
+    // 2. Insights summary.topBlockedDomains
+    const insightsRes = await app.inject({
+      method: "GET",
+      url: `/v1/reports/insights?childId=${CHILD_ID}&days=7`,
+      headers: authHeader(app, FAM_ID, PARENT_ID),
+    });
+    expect(insightsRes.statusCode).toBe(200);
+    const insightsDomains = (insightsRes.json().summary.topBlockedDomains as Array<{ domain: string }>).map((d) => d.domain);
+    expect(insightsDomains).toEqual(expect.arrayContaining(["reddit.com", "old.reddit.com", "x.com"]));
+    expect(insightsDomains).not.toContain("telegram.org");
+
+    // 3. Blocked web history
+    const webRes = await app.inject({
+      method: "GET",
+      url: `/v1/reports/web?childId=${CHILD_ID}&days=7&blocked=true`,
+      headers: authHeader(app, FAM_ID, PARENT_ID),
+    });
+    expect(webRes.statusCode).toBe(200);
+    const webDomains = (webRes.json().items as Array<{ domain: string }>).map((v) => v.domain);
+    expect(webDomains).toEqual(expect.arrayContaining(["reddit.com", "old.reddit.com", "x.com"]));
+    expect(webDomains).not.toContain("telegram.org");
   });
 });

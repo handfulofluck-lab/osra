@@ -134,7 +134,7 @@ export async function summarizeChildActivity(
     // #1305 item 4: unflagged YouTube searches are stored at `info`; they are not concerns.
     prisma.socialEvent.count({ where: { childId, createdAt: { gte: since }, severity: { not: "info" } } }),
     siteNames
-      ? prisma.ruleSet.findUnique({ where: { childId }, select: { appRules: true, blockedDomains: true } })
+      ? prisma.ruleSet.findUnique({ where: { childId }, select: { appRules: true, blockedDomains: true, blockedCategories: true } })
       : Promise.resolve(null),
   ]);
   const events = rawEvents ?? [];
