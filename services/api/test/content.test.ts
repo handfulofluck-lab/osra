@@ -135,6 +135,26 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
     expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(1);
   });
 
+  it("#1436: the web_search switch off stops Google/Bing analysis and writes, and leaves YouTube alone", async () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { web_search: false } } });
+    for (const engine of ["google", "bing", "duckduckgo"]) {
+      const res = await postSearchEvent(app, { childId: CHILD.id, engine, query: "how to commit suicide painlessly" });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ flagged: false, collected: false });
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+
+    globalThis.fetch = originalFetch;
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-yt" });
+    const yt = await postSearchEvent(app, { childId: CHILD.id, engine: "youtube", query: "football skills" });
+    expect(yt.statusCode).toBe(200);
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(1);
+  });
+
   it("#1305 item 4: a safe search on another engine is still not stored", async () => {
     await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to bake sourdough bread" });
     expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();

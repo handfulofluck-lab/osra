@@ -4645,6 +4645,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not confirmed yet. Open the link in the email first, then try again.';
 
   @override
+  String get verifyEmailCheckFailed =>
+      'Couldn\'t check your email confirmation. Try again.';
+
+  @override
   String get verifyEmailResend => 'Send a new link';
 
   @override
@@ -4878,4 +4882,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyChildDeleted(String who, String child) {
     return '$who removed $child from your family on OSRA. $child\'s data was deleted and their phones are no longer protected. If this was a mistake, $who can add $child again and pair their phones.';
   }
+
+  @override
+  String get alertTitleLocationDisabled => 'Location turned off';
+
+  @override
+  String get alertBodyLocationDisabled =>
+      'Location services were turned off on this device. Other apps are blocked until location is turned back on.';
+
+  @override
+  String get alertTitleLocationRestored => 'Location turned back on';
+
+  @override
+  String get alertBodyLocationRestored =>
+      'Location is back on for this device. Normal use has resumed.';
+
+  @override
+  String commandRefusedLocationServicesDisabled(String command, String device) {
+    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
+  }
+
+  @override
+  String get homeAddPhoneTitle => 'Add your phone number';
+
+  @override
+  String get homeAddPhoneBody =>
+      'Add a verified phone number so your child can reach you when they tap Call a parent.';
 }

@@ -92,6 +92,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit(Future<void> Function() action) async {
+    // #1173: mark onboarding in progress before auth flips to authenticated so
+    // P-01 Welcome -> /sign-in never fires (and aborts/burns) the notification
+    // permission prompt before the parent finishes first-run setup.
+    if (widget.onboarding) {
+      final onboarding = ref.read(onboardingProvider);
+      if (!onboarding.complete && !onboarding.inProgress) {
+        await ref.read(onboardingProvider.notifier).begin();
+      }
+    }
     await action();
     if (mounted && ref.read(authProvider).isAuthenticated) {
       if (widget.onboarding) {

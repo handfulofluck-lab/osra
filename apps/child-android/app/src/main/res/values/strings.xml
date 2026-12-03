@@ -515,4 +515,18 @@
     <string name="onboarding_grant_updates_title">Allow OSRA to install its updates</string>
     <string name="onboarding_grant_updates_why">Keep this child app up to date without downloading each version yourself.</string>
     <string name="onboarding_grant_updates_button">Open settings</string>
+    <!-- #1304: Remove protection reachable in the final UX -->
+    <string name="c01_parent_settings">Parent settings</string>
+    <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
+    <string name="pin_gate_settings_unlocked_hint">To remove OSRA, open OSRA, then Parent settings, then Remove protection.</string>
+
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
+    <string name="location_off_block_pill">Location is off</string>
+    <string name="location_off_block_title">Turn Location back on</string>
+    <string name="location_off_block_body">Your parent needs location on to keep you safe. Turn it on to keep using your phone.</string>
+    <string name="location_off_open_settings">Open location settings</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
+    <string name="call_parent_no_number_title">No parent phone number yet</string>
+    <string name="call_parent_no_number_body">Ask a parent to add their phone number in the OSRA parent app so you can call them from here. Emergency calls always work.</string>
 </resources>
