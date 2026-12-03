@@ -158,7 +158,16 @@ class ChildDetailScreen extends ConsumerWidget {
         body: TabBarView(
           children: [
             _OverviewTab(childId: childId),
-            _AppsTab(childId: childId),
+            // #1220: rule snackbars belong to the Apps tab, not the detail route.
+            // A messenger and surface of its own keep them here, so switching
+            // tabs or opening the Web filter editor takes the snackbar off
+            // screen with the tab instead of re-hosting it on the next screen.
+            ScaffoldMessenger(
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: _AppsTab(childId: childId),
+              ),
+            ),
             _SocialTab(childId: childId),
             _LocationTab(childId: childId),
             _AlertsTab(childId: childId),
@@ -180,6 +189,8 @@ class _OverviewTab extends ConsumerWidget {
     final overview = ref.watch(familyProvider).valueOrNull;
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
     final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final canManageDevices = overview?.parent.role == 'owner' ||
+        overview?.parent.permissions.contains('devices') == true;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
@@ -267,22 +278,24 @@ class _OverviewTab extends ConsumerWidget {
                           final platformLabel =>
                             '$platformLabel · ${_statusLabel(context, d)}',
                         }),
-                        trailing: PopupMenuButton<String>(
-                          key: ValueKey('deviceActionsMenu-${d.id}'),
-                          tooltip: l10n.removeDevice,
-                          icon: const Icon(Icons.more_vert),
-                          onSelected: (value) {
-                            if (value == 'remove') {
-                              _confirmRemoveDevice(context, ref, d);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'remove',
-                              child: Text(l10n.removeDevice),
-                            ),
-                          ],
-                        ),
+                        trailing: canManageDevices
+                            ? PopupMenuButton<String>(
+                                key: ValueKey('deviceActionsMenu-${d.id}'),
+                                tooltip: l10n.removeDevice,
+                                icon: const Icon(Icons.more_vert),
+                                onSelected: (value) {
+                                  if (value == 'remove') {
+                                    _confirmRemoveDevice(context, ref, d);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: 'remove',
+                                    child: Text(l10n.removeDevice),
+                                  ),
+                                ],
+                              )
+                            : null,
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
