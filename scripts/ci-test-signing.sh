@@ -62,7 +62,24 @@ verify_ci_test_signing() {
     return 1
   fi
   if [[ -z "${APKSIGNER:-}" ]]; then
-    APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+    # Hosted images differ: some set ANDROID_HOME, some only ANDROID_SDK_ROOT, and a step env can set
+    # ANDROID_HOME to an empty value. Try each SDK root, then PATH, and fail loudly if none has apksigner.
+    local root candidate
+    for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /usr/local/lib/android/sdk "${HOME:-/nonexistent}/Android/Sdk"; do
+      [[ -n "$root" && -d "$root/build-tools" ]] || continue
+      candidate="$(ls "$root"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
+      if [[ -n "$candidate" ]]; then
+        APKSIGNER="$candidate"
+        break
+      fi
+    done
+    if [[ -z "${APKSIGNER:-}" ]]; then
+      APKSIGNER="$(command -v apksigner || true)"
+    fi
+    if [[ -z "${APKSIGNER:-}" ]]; then
+      echo '::error::apksigner not found under ANDROID_HOME, ANDROID_SDK_ROOT, /usr/local/lib/android/sdk or PATH' >&2
+      return 1
+    fi
   fi
 
   local expected="${OSRA_CI_TEST_CERT_SHA256,,}"
@@ -72,9 +89,19 @@ verify_ci_test_signing() {
       printf '::error::debug APK is missing: %s\n' "$apk" >&2
       return 1
     fi
-    actual="$("$APKSIGNER" verify --print-certs "$apk" | awk '/^Signer #1 certificate SHA-256 digest:/{digest=$NF} END{print digest}')"
+    local certs status=0
+    certs="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)" || status=$?
+    if (( status != 0 )); then
+      printf '::error::apksigner could not verify the debug APK (exit %s): %s\n' "$status" "$apk" >&2
+      printf '%s\n' "$certs" | head -20 >&2 || true
+      return 1
+    fi
+    # apksigner's heading for the first signer differs by Build Tools version: 35 prints
+    # "Signer #1 certificate …", 37 prints "V2 Signer: certificate …" (#1497), and some builds label by SDK range.
+    actual="$(printf '%s\n' "$certs" | awk '/^(Signer #1|V[0-9.]+ Signer( #1)?:|Signer \(minSdkVersion=[^)]*\)) certificate SHA-256 digest: /{print $NF; exit}')"
     if [[ ! "$actual" =~ ^[0-9A-Fa-f]{64}$ ]]; then
       printf '::error::could not read the debug APK certificate: %s\n' "$apk" >&2
+      printf '%s\n' "$certs" | head -20 >&2 || true
       return 1
     fi
     if [[ "${actual,,}" != "$expected" ]]; then
