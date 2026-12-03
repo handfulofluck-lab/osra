@@ -813,6 +813,7 @@ class SocialCaptureTest {
             "reddit" to "com.reddit.frontpage",
             "messenger" to "com.facebook.orca",
             "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
         )
         assertEquals(MonitoredApps.APP_KEYS - "whatsapp", samplePackagePerApp.keys)
 
@@ -927,6 +928,7 @@ class SocialCaptureTest {
             "reddit" to "com.reddit.frontpage",
             "messenger" to "com.facebook.orca",
             "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
         )
         assertEquals(MonitoredApps.APP_KEYS - "whatsapp", packages.keys)
         for ((appKey, packageId) in packages) {
@@ -1034,5 +1036,48 @@ class SocialCaptureTest {
         val reorderedIds = reorderedCalls.associate { it.arguments[2] to it.arguments[5] }
         assertEquals(2, firstIds.values.filterNotNull().toSet().size)
         assertEquals(firstIds, reorderedIds)
+    }
+
+    @Test
+    fun `non whatsapp redaction collisions preserve occurrence identity across candidate changes`() {
+        // Mutant: sign redacted text and the shared 2000 changes ID while the new 3000 reuses its old ID.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        val firstRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("meet 1000", "$packageId:id/message-a"),
+            node("meet 2000", "$packageId:id/message-b"),
+        ))
+        val laterRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("meet 2000", "$packageId:id/message-b"),
+            node("meet 3000", "$packageId:id/message-c"),
+        ))
+
+        fire(capture, packageId, firstRoot)
+        val firstCalls = enqueueInvocations(queue).toList()
+        assertEquals(listOf("meet [num]", "meet [num]"), firstCalls.map { it.arguments[2] })
+        fire(capture, packageId, laterRoot, nowMs = 3_000L)
+        val laterCalls = enqueueInvocations(queue).drop(firstCalls.size)
+        assertEquals(listOf("meet [num]", "meet [num]"), laterCalls.map { it.arguments[2] })
+
+        val firstSharedId = firstCalls[1].arguments[5]
+        val laterSharedId = laterCalls[0].arguments[5]
+        val newId = laterCalls[1].arguments[5]
+        assertTrue(firstSharedId != null)
+        assertEquals(firstSharedId, laterSharedId)
+        assertTrue(newId != null)
+        assertTrue(newId != firstSharedId)
     }
 }

@@ -4,6 +4,7 @@ import android.app.Notification
 import android.os.Bundle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -163,7 +164,7 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
-    fun `without timestamps a re-post is deduped by text`() {
+    fun `without timestamps a re-post is deduped by occurrence`() {
         // The legacy CharSequence entries carry no time; the tracker must still not scan them twice.
         val tracker = NotificationCapturePolicy.BurstTracker()
         val snapshot = snap(title = "Mum", text = "call me", messages = listOf("are you there?", "call me"))
@@ -462,6 +463,26 @@ class NotificationCapturePolicyTest {
         assertEquals(listOf("safe context", "harmful line"), first.map { it.text })
         assertEquals(listOf(1_000L, 1_000L), first.map { it.postedAtMs })
         assertEquals(0, tracker.newCaptures(snapshot).size)
+    }
+
+    @Test
+    fun `an appended repeat with the same timestamp captures once with a distinct occurrence id`() {
+        // Mutant: filter timestamped lines only by atMs > lastAtMs and the appended repeat disappears.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val first = tracker.newCaptures(
+            snap(messages = listOf("repeat"), messageTimesMs = listOf(1_000L)),
+        )
+        val grown = snap(
+            messages = listOf("repeat", "repeat"),
+            messageTimesMs = listOf(1_000L, 1_000L),
+        )
+
+        val appended = tracker.newCaptures(grown)
+
+        assertEquals(listOf("repeat"), first.map { it.text })
+        assertEquals(listOf("repeat"), appended.map { it.text })
+        assertNotEquals(first.single().occurrenceId, appended.single().occurrenceId)
+        assertEquals(0, tracker.newCaptures(grown).size)
     }
 
     @Test

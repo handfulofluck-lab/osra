@@ -63,7 +63,7 @@ object NotificationCapturePolicy {
      * `Notification.MessagingStyle.Message.getMessagesFromBundleArray(...)` — a `Parcelable[]` of `Bundle`s,
      * the line under `"text"` and its time under `"time"` — while `NotificationCompat` callers put an
      * `ArrayList<Bundle>` and pre-MessagingStyle senders put plain `CharSequence`s. Every one of those shapes
-     * arrives here. A shape nobody handles does not fail loudly: the caller falls back to the single-line
+     * arrives here. A shape nobody handles does not fail loudly: the caller falls back to the
      * `bigText`, which is the exact bug this issue fixes, so the shapes are enumerated rather than guessed.
      */
     fun entriesOf(raw: Any?): List<Entry> = when (raw) {
@@ -193,7 +193,7 @@ object NotificationCapturePolicy {
                     val lastAt = state?.lastAtMs ?: 0L
                     indexedLines.filter { line ->
                         val atMs = line.value.atMs
-                        atMs != null && atMs > lastAt
+                        atMs != null && (atMs > lastAt || state?.occurrences?.contains(occurrenceId(snapshot, line.index)) != true)
                     }
                 }
                 // No timestamps on this platform path: compare occurrence ids, so repeated text at a new
