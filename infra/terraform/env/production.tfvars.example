@@ -16,11 +16,14 @@ base_state_key = "production/base/terraform.tfstate"
 # base's ecr_repository_url output, tagged with the git sha the release is built from.
 api_image = "<prod-account-id>.dkr.ecr.eu-central-1.amazonaws.com/osra-production/api:<git-sha>"
 
-# API: 1 vCPU / 2 GiB per task, 2 to 6 tasks.
-api_cpu       = 1024
-api_memory    = 2048
-api_min_count = 2
-api_max_count = 6
+# API: 1 vCPU / 2 GiB per task. ADR-0056 (1 Dec 2026 load test): a task handles ~70 req/s healthy; scale at
+# 40 req/s per task; ceiling = expected peak req/s / 40 x 1.5. 20 tasks carry ~5,000 families at peak. The
+# Fargate vCPU quota must be >= 2 x api_max_count x 1 vCPU (deploys double the tasks) plus one-off tasks.
+api_cpu                 = 1024
+api_memory              = 2048
+api_min_count           = 2
+api_max_count           = 20
+api_requests_per_target = 2400
 
 # Network: one NAT gateway per AZ.
 nat_gateway_count = 2
