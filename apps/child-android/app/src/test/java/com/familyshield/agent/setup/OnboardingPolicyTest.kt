@@ -72,7 +72,11 @@ class OnboardingPolicyTest {
     @Test
     fun `rows keep the grant order so the parent does the cheapest and most important first`() {
         val rows = OnboardingPolicy.rows { true }
-        assertEquals(Grant.values().toList(), rows.map { it.grant })
+        assertEquals(Grant.values().filterNot { it == Grant.INSTALL_UPDATES }, rows.map { it.grant })
+        // Requiring the updater grant or leaking it into base onboarding would change setup completion.
+        val fullUpdateRow = OnboardingPolicy.Row(Grant.INSTALL_UPDATES, granted = false)
+        assertFalse(fullUpdateRow.required)
+        assertTrue(OnboardingPolicy.canComplete(rows + fullUpdateRow))
     }
 
     @Test

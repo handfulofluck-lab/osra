@@ -1,3 +1,5 @@
+import com.android.build.api.variant.BuildConfigField
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -107,6 +109,11 @@ if ((hasReleaseKey || hasFullKey) && !file("google-services.json").exists()) {
     )
 }
 
+// These are public verification keys. The staging release URL and trust root are
+// compiled exclusively into staging Full builds. An ordinary build has no update feed.
+val updateChannel = System.getenv("OSRA_FULL_UPDATE_CHANNEL").orEmpty()
+require(updateChannel in setOf("", "production", "staging")) { "Invalid OSRA_FULL_UPDATE_CHANNEL" }
+
 android {
     namespace = "com.familyshield.agent"
     // Plan 1.8: targetSdk 35 (Play's 2025 requirement). compileSdk 35 is one above what AGP 8.4 lists as
@@ -207,6 +214,14 @@ android {
             if (pairApiBase.isNotEmpty() && Regex("[^A-Za-z0-9:/._~-]").containsMatchIn(pairApiBase)) {
                 throw GradleException("OSRA_API_BASE may only contain letters, digits and :/._~- (got '$pairApiBase')")
             }
+            val requiredUpdateApiBase = when (updateChannel) {
+                "staging" -> "https://api.staging.osratech.com"
+                "production" -> "https://api.osratech.com"
+                else -> null
+            }
+            if (requiredUpdateApiBase != null && pairApiBase.removeSuffix("/") != requiredUpdateApiBase) {
+                throw GradleException("The $updateChannel Full update channel requires OSRA_API_BASE=$requiredUpdateApiBase")
+            }
             buildConfigField("String", "API_BASE", "\"$pairApiBase\"")
             // #1305 item 7 / ADR-0053 (Ahmed #1325 note): a production release APK cannot enable
             // message context even if OSRA_SOCIAL_MESSAGE_CONTEXT=true is set in the environment.
@@ -281,6 +296,37 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "full")) { variant ->
+        val channel = if (variant.buildType == "release") updateChannel else ""
+        fun field(name: String, value: String) {
+            variant.buildConfigFields.put(name, BuildConfigField("String", "\"$value\"", null))
+        }
+        fun setting(expectedChannel: String, suffix: String, pattern: Regex) {
+            val name = "FULL_UPDATE_$suffix"
+            val value = if (channel == expectedChannel) {
+                System.getenv("OSRA_$name").orEmpty().also {
+                    require(pattern.matches(it)) { "Missing or malformed OSRA_$name for the $channel Full update channel" }
+                }
+            } else ""
+            field(name, value)
+        }
+
+        val manifestKey = Regex("[0-9A-Fa-f]{64}")
+        field("FULL_UPDATE_CHANNEL", channel)
+        setting("production", "M1", manifestKey)
+        setting("production", "M2", manifestKey)
+        setting("staging", "STAGING_KEY", manifestKey)
+        setting("staging", "STAGING_KEY_ID", Regex("s[0-9]+"))
+        setting(
+            "staging",
+            "STAGING_RELEASE",
+            Regex("https://github[.]com/handfulofluck-lab/osra/releases/download/staging-child-latest"),
+        )
+        setting("staging", "STAGING_ASSET_HOST", Regex("release-assets[.]githubusercontent[.]com"))
+    }
+}
+
 kapt {
     // Required by Hilt: rewrites error types (e.g. @error.NonExistentClass stubs) during kapt.
     correctErrorTypes = true
@@ -328,6 +374,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    "fullImplementation"("com.google.crypto.tink:tink-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     // Roadmap 3.2: QR pairing. CameraX is Apache-2.0. The ML Kit barcode model is bundled (its

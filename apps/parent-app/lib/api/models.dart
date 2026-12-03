@@ -317,6 +317,7 @@ class DeviceSetup {
 
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
+  final bool updateStale;
 
   const DeviceSetup({
     this.reportedAt,
@@ -325,11 +326,13 @@ class DeviceSetup {
     this.missing = const [],
     this.profiles,
     this.groups,
+    this.updateStale = false,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
+        updateStale: json['updateStatus'] == 'update_stale',
         features: json['features'] is Map
             ? {
                 for (final e in (json['features'] as Map).entries)

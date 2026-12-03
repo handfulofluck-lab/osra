@@ -59,6 +59,7 @@ import com.familyshield.agent.comms.CommsCapture
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
+import com.familyshield.agent.update.ChildUpdateSchedule
 import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.ServerUrls
 import com.familyshield.agent.network.dto.ParentCallContactDto
@@ -261,8 +262,11 @@ class PairingActivity : ComponentActivity() {
     /** Plan 1.6: live grant state, asked of the OS on every render. */
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
 
-    private fun currentOnboardingRows(): List<OnboardingPolicy.Row> =
-        OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+    private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
+        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+        val update = ChildUpdateSchedule.reportState(this) ?: return rows
+        return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
+    }
 
     private fun syncRecentsExclusion() {
         if (!MiuiBackgroundPopupPolicy.isXiaomiFamily(Build.MANUFACTURER)) return
@@ -1934,6 +1938,7 @@ class PairingActivity : ComponentActivity() {
     private fun startAgent() {
         startLocationServiceIfPermitted()
         WorkScheduler.scheduleAll(this)
+        ChildUpdateSchedule.schedule(this)
         CommandPollWorker.requestFetchNow(this)
         runCatching {
             val consentPaused = dagger.hilt.android.EntryPointAccessors.fromApplication(

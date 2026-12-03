@@ -5642,6 +5642,18 @@ abstract class AppLocalizations {
   /// **'USB debugging off'**
   String get grantUsbDebugging;
 
+  /// No description provided for @grantInstallUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow OSRA to install its updates'**
+  String get grantInstallUpdates;
+
+  /// No description provided for @phoneSetupUpdateStale.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone could not check for the latest OSRA update.'**
+  String get phoneSetupUpdateStale;
+
   /// No description provided for @grantNotificationListener.
   ///
   /// In en, this message translates to:
