@@ -290,8 +290,8 @@ export async function locationRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "device_revoked" });
     }
 
-    // A device that pings is alive — keep lastSeen fresh for the parent app, without flipping
-    // a PIN-removed device (#1419 / #1409) back to `online`.
+    // A device that pings is alive — keep lastSeen fresh for the parent app, with the online
+    // transition strictly conditional on `protectionRemovedAt: null` at write time (osra-security#115).
     try {
       const pingNow = new Date();
       const updated = await prisma.device.updateMany({
@@ -299,8 +299,8 @@ export async function locationRoutes(app: FastifyInstance) {
         data: { lastSeen: pingNow, status: "online" },
       });
       if ((updated?.count ?? 0) === 0) {
-        await prisma.device.update({
-          where: { id: effectiveDeviceId },
+        await prisma.device.updateMany({
+          where: { id: effectiveDeviceId, protectionRemovedAt: { not: null } },
           data: { lastSeen: pingNow },
         });
       }

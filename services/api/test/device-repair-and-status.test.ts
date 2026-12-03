@@ -138,6 +138,11 @@ function matchesDeviceWhere(d: StoredDevice, where?: Record<string, unknown>): b
   }
   if (typeof where.childId === "string" && d.childId !== where.childId) return false;
   if (where.deviceFingerprint !== undefined && d.deviceFingerprint !== where.deviceFingerprint) return false;
+  if (where.protectionRemovedAt === null) {
+    if (d.protectionRemovedAt !== null) return false;
+  } else if (where.protectionRemovedAt && typeof where.protectionRemovedAt === "object" && "not" in where.protectionRemovedAt) {
+    if (d.protectionRemovedAt === null) return false;
+  }
   if (where.child && typeof where.child === "object" && "familyId" in where.child) {
     if (d.child.familyId !== (where.child as { familyId: string }).familyId) return false;
   }
@@ -596,21 +601,30 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
     await devApp.close();
   });
 
-  it("touchLastSeen and POST /:id/apps do not flip a PIN-removed device back to 'online'", async () => {
-    const removed = makeDevice({
+  it("touchLastSeen and POST /:id/apps keep a PIN-removed device offline even when a stale pre-read snapshot had protectionRemovedAt: null (osra-security#115)", async () => {
+    const storedRow = makeDevice({
       id: "dev-removed",
       status: "offline",
       lastSeen: new Date(Date.now() - 10 * 60_000),
-      protectionRemovedAt: new Date(Date.now() - 5 * 60_000),
+      // Committed concurrently AFTER the request loaded its snapshot.
+      protectionRemovedAt: new Date(Date.now() - 1 * 60_000),
     });
-    const devices = [removed];
+    const staleSnapshot = {
+      ...storedRow,
+      protectionRemovedAt: null,
+    };
+    const devices = [storedRow];
     wireDeviceStore(devices);
 
-    await touchLastSeen(removed, new Date());
-    expect(prismaMock.device.updateMany).toHaveBeenCalledTimes(1);
-    const writtenData = prismaMock.device.updateMany.mock.calls[0]?.[0]?.data as Record<string, unknown>;
-    expect(writtenData.status).not.toBe("online");
+    // 1. touchLastSeen called with stale snapshot (`protectionRemovedAt: null`): DB write MUST keep `status: "offline"` and refresh `lastSeen`.
+    const oldLastSeen = storedRow.lastSeen;
+    await touchLastSeen(staleSnapshot, new Date());
+    expect(storedRow.status).toBe("offline");
+    expect(storedRow.lastSeen.getTime()).toBeGreaterThan(oldLastSeen.getTime());
 
+    // 2. POST /:id/apps when requireFamily loaded a stale snapshot (`protectionRemovedAt: null`)
+    //    while DB already has `protectionRemovedAt` set: transaction MUST keep `status: "offline"`.
+    prismaMock.device.findUnique.mockResolvedValueOnce(staleSnapshot);
     prismaMock.consentRecord.findFirst.mockResolvedValue({
       id: "c1",
       childId: "child-1",
@@ -619,8 +633,8 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
       expiresAt: null,
     });
     prismaMock.device.update.mockImplementation(async ({ data }: { data: Partial<StoredDevice> }) => {
-      Object.assign(removed, data);
-      return removed;
+      Object.assign(storedRow, data);
+      return storedRow;
     });
     const app = await buildApp(deviceRoutes, "/v1/devices");
     const res = await app.inject({
@@ -630,7 +644,7 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
       payload: { version: 1, apps: [] },
     });
     expect(res.statusCode).toBe(202);
-    expect(removed.status).toBe("offline");
+    expect(storedRow.status).toBe("offline");
     await app.close();
   });
 });

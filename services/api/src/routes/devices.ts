@@ -763,12 +763,17 @@ export async function deviceRoutes(app: FastifyInstance) {
 
     const apps = normalizeInstalledApps(parsed.data.apps);
     const reportedAt = new Date();
-    const statusUpdate = device?.protectionRemovedAt ? "offline" : "online";
+    // osra-security#115: timestamp/inventory update never writes `status`; the online transition is
+    // strictly conditional on `protectionRemovedAt: null` at write time inside the same transaction.
     const ops: Prisma.PrismaPromise<unknown>[] = [
       prisma.deviceApp.deleteMany({ where: { deviceId: id } }),
       prisma.device.update({
         where: { id },
-        data: { lastSeen: reportedAt, status: statusUpdate, appsReportedAt: reportedAt, appsVersion: parsed.data.version },
+        data: { lastSeen: reportedAt, appsReportedAt: reportedAt, appsVersion: parsed.data.version },
+      }),
+      prisma.device.updateMany({
+        where: { id, protectionRemovedAt: null },
+        data: { status: "online" },
       }),
     ];
     if (apps.length > 0) {
