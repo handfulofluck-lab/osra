@@ -93,6 +93,11 @@ export function youtubeCollectionEnabled(socialMonitoring: unknown): boolean {
   return normalizeSocialMonitoring(socialMonitoring).youtube !== false;
 }
 
+/** #1436: the parent's switch for web search engines; absent means on, exactly as the agent reads it. */
+export function webSearchCollectionEnabled(socialMonitoring: unknown): boolean {
+  return normalizeSocialMonitoring(socialMonitoring).web_search !== false;
+}
+
 export async function contentRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
@@ -141,6 +146,11 @@ export async function contentRoutes(app: FastifyInstance) {
     // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
     // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
     if (engine.toLowerCase() === "youtube" && !youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
+    // #1436: web search engines (Google, Bing, …) sit under the parent's `web_search` switch, checked here for the
+    // same reason as YouTube's above. Absent means on, as on the phone.
+    if (engine.toLowerCase() !== "youtube" && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
     }
 

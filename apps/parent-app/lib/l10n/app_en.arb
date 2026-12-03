@@ -3025,6 +3025,7 @@
   "@verifyEmailNotYet": {
     "description": "#1305 item 12: the server still says unverified."
   },
+  "verifyEmailCheckFailed": "Couldn't check your email confirmation. Try again.",
   "verifyEmailResend": "Send a new link",
   "@verifyEmailResend": {
     "description": "#1305 item 12: asks for a fresh verification link."
@@ -3190,5 +3191,22 @@
         "type": "String"
       }
     }
-  }
+  },
+  "alertTitleLocationDisabled": "Location turned off",
+  "alertBodyLocationDisabled": "Location services were turned off on this device. Other apps are blocked until location is turned back on.",
+  "alertTitleLocationRestored": "Location turned back on",
+  "alertBodyLocationRestored": "Location is back on for this device. Normal use has resumed.",
+  "commandRefusedLocationServicesDisabled": "{command} couldn't run because Location is turned off on {device}. Turn Location on in the phone's settings and try again.",
+  "@commandRefusedLocationServicesDisabled": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "homeAddPhoneTitle": "Add your phone number",
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
 }

@@ -37,6 +37,7 @@ const TAMPER_GRANT: Readonly<Record<string, GrantKey>> = {
   overlay_revoked: "overlay",
   usage_access_off: "usage_access",
   notification_listener_off: "notification_listener",
+  location_disabled: "location",
 };
 
 export interface SetupDevice {

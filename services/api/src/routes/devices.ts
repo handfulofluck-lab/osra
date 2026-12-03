@@ -13,6 +13,7 @@ import { ackDeviceCommand, claimPendingCommands, enqueueDeviceCommand, enqueueFa
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
+import { protectionOffAt } from "../lib/deviceSetup.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -768,8 +769,14 @@ export async function deviceRoutes(app: FastifyInstance) {
       prisma.deviceApp.deleteMany({ where: { deviceId: id } }),
       prisma.device.update({
         where: { id },
-        data: { lastSeen: reportedAt, appsReportedAt: reportedAt, appsVersion: parsed.data.version },
+        data: {
+          lastSeen: reportedAt,
+          appsReportedAt: reportedAt,
+          appsVersion: parsed.data.version,
+        },
       }),
+      // osra-security#115: gate status -> "online" on `protectionRemovedAt: null` at write time
+      // inside the same transaction rather than trusting the earlier request snapshot.
       prisma.device.updateMany({
         where: { id, protectionRemovedAt: null },
         data: { status: "online" },
@@ -912,8 +919,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // within seconds instead of staying on "pending". Never carry `row.payload` (may hold a witness
     // code before clearing) or free-text `detail`.
     const device = (req as unknown as {
-      device?: { childId?: string; child?: { familyId?: string } };
+      device?: PolledDevice & { childId?: string; child?: { familyId?: string } };
     }).device;
+    // #1454 item 1: a phone confirming a command (e.g. Locate) is alive — refresh lastSeen/status.
+    if (device) await touchLastSeen(device);
     const familyId = device?.child?.familyId ?? (user as { familyId?: string }).familyId;
     if (familyId) {
       // Best-effort after the durable DB write (#968 review): the shared Redis client has no command
@@ -1176,63 +1185,66 @@ export async function deviceRoutes(app: FastifyInstance) {
     // deliberately unprotected, so it leaves the online list at the removal and stays off it until it pairs
     // again or reports the admin granted again.
     const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
-    const observedProtectionRemovedAt =
-      (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
-    const telemetryUpdateData = {
-      lastSeen: now,
-      ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
-      // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
-      // untouched (an old agent does not erase what a newer one reported). The report is timestamped
-      // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
-      // tells the parent to fix something the child already fixed).
-      ...(parsed.data.locationGrant !== undefined
-        ? { locationGrant: parsed.data.locationGrant, locationGrantReportedAt: new Date() }
-        : {}),
-      // ADR-0034 A2/A4: the latest report wins, the SERVER's receipt time is the only clock, and an
-      // upload without the field leaves the stored report alone (an old agent cannot erase a newer one).
-      ...(capabilitiesOk
-        ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
-        : {}),
-      // Issue #867: a new boot and a first report both write the baseline that the next tick compares
-      // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
-      // nothing — not even a moved instant, which here means the clock moved rather than the phone.
-      ...(bootBaseline ? { lastBootAt: bootBaseline.bootedAt } : {}),
-      // Only a report that carried a count writes one: an older agent cannot erase a newer count, and a
-      // report that omits it leaves the stored count alone — that report uses the instant fallback, and
-      // the count decides again as soon as one arrives.
-      ...(bootBaseline && bootBaseline.bootCount !== null ? { lastBootCount: bootBaseline.bootCount } : {}),
-      // Reviewed on #884 (Fable): an in-place agent upgrade reaches a row that has an instant but no counter.
-      // Recording the counter on that first count-bearing tick, without touching the instant and without an
-      // alert, is what moves the restart decision off the wall clock for every existing device after one
-      // tick instead of after the next reboot.
-      ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
-    };
-    // osra-security#115: never decide `status` or clear `protectionRemovedAt` unconditionally from
-    // the pre-read snapshot. Metadata writes omit `status`; status/re-grant transitions run in the
-    // same transaction via conditional CAS against the current DB `protectionRemovedAt` value.
-    await prisma.$transaction(async (tx) => {
-      await tx.device.update({ where: { id }, data: telemetryUpdateData });
-      if (adminGranted) {
-        // #1419 + osra-security#115: Device Admin granted again clears only the removal marker
-        // observed at read time (or a null marker) so a newer concurrent PIN removal cannot be erased.
-        const regrantGuard = observedProtectionRemovedAt
-          ? [{ protectionRemovedAt: null }, { protectionRemovedAt: observedProtectionRemovedAt }]
-          : [{ protectionRemovedAt: null }];
-        await tx.device.updateMany({
-          where: { id, OR: regrantGuard },
-          data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
-        });
-      } else {
-        await tx.device.updateMany({
-          where: { id, protectionRemovedAt: null },
-          data: { status: "online" },
-        });
-        await tx.device.updateMany({
-          where: { id, protectionRemovedAt: { not: null } },
-          data: { status: "offline" },
-        });
-      }
+    const priorRemovedAt = (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
+    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted);
+    // osra-security#115: never write `status` or clear `protectionRemovedAt` from an earlier request
+    // snapshot. First write updates metadata only (`lastSeen`, battery, grants, capabilities, boot);
+    // second awaited write transitions `status` atomically via a conditional `updateMany` guarded on
+    // `protectionRemovedAt` at write time in BOTH directions so neither a newer PIN removal nor a
+    // newer Device Admin recovery is ever overwritten by a stale snapshot.
+    await prisma.device.update({
+      where: { id },
+      data: {
+        lastSeen: now,
+        ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
+        // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
+        // untouched (an old agent does not erase what a newer one reported). The report is timestamped
+        // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
+        // tells the parent to fix something the child already fixed).
+        ...(parsed.data.locationGrant !== undefined
+          ? { locationGrant: parsed.data.locationGrant, locationGrantReportedAt: new Date() }
+          : {}),
+        // ADR-0034 A2/A4: the latest report wins, the SERVER's receipt time is the only clock, and an
+        // upload without the field leaves the stored report alone (an old agent cannot erase a newer one).
+        ...(capabilitiesOk
+          ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
+          : {}),
+        // Issue #867: a new boot and a first report both write the baseline that the next tick compares
+        // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
+        // nothing — not even a moved instant, which here means the clock moved rather than the phone.
+        ...(bootBaseline ? { lastBootAt: bootBaseline.bootedAt } : {}),
+        // Only a report that carried a count writes one: an older agent cannot erase a newer count, and a
+        // report that omits it leaves the stored count alone — that report uses the instant fallback, and
+        // the count decides again as soon as one arrives.
+        ...(bootBaseline && bootBaseline.bootCount !== null ? { lastBootCount: bootBaseline.bootCount } : {}),
+        // Reviewed on #884 (Fable): an in-place agent upgrade reaches a row that has an instant but no counter.
+        // Recording the counter on that first count-bearing tick, without touching the instant and without an
+        // alert, is what moves the restart decision off the wall clock for every existing device after one
+        // tick instead of after the next reboot.
+        ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
+      },
     });
+    if (protectionOff) {
+      // osra-security#115: write `status: "offline"` ONLY if `protectionRemovedAt` is still non-null
+      // at write time — a stale telemetry request must never overwrite a newer Device Admin recovery.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: { not: null } },
+        data: { status: "offline" },
+      });
+    } else {
+      // #1419 + osra-security#115: Device Admin granted again ends an already-known suppression ONLY
+      // when `protectionRemovedAt` still equals `priorRemovedAt` at write time; without adminGranted,
+      // `status: "online"` requires `protectionRemovedAt: null` at write time.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: adminGranted ? priorRemovedAt : null },
+        data: {
+          status: "online",
+          ...(adminGranted && priorRemovedAt !== null
+            ? { protectionRemovedAt: null, protectionRemovedReason: null }
+            : {}),
+        },
+      });
+    }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
     // reports are deliberately excluded; a failed protected-alert write rolls back this attempt, and
     // a failed rollback is recovered by retrying the deduped alert on a later all-ready report.
@@ -1306,7 +1318,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const parsed = ActivityBatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const device = (req as unknown as { device: { id: string; childId: string } }).device;
+    const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
     // Filter out live-activity heartbeat snapshots from persistent historical log (BUG-002), then apply
@@ -1359,6 +1371,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         // Best-effort live update: ingestion must not fail when the realtime bus is down.
       }
     }
+    // #1454 item 1: live-activity heartbeats and call/SMS batches prove the phone is alive.
+    await touchLastSeen(device);
     return reply.code(202).send({ accepted: parsed.data.events.length });
   });
 

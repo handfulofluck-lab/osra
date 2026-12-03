@@ -49,10 +49,16 @@ describe("ADR-0034 claim 9 — a bad report costs the field, not the upload", ()
     expect(res.json().error).toBe("invalid_capabilities");
     expect(res.json().fieldErrors.capabilities).toBeTruthy();
     expect(res.json().accepted).toBe(true);
-    // The rest of the upload was stored: the device row is updated with the telemetry it carries
-    // and promoted to `online` conditionally on `protectionRemovedAt: null` (osra-security#115).
+    // The rest of the upload was stored: the device row is updated with the telemetry it carries,
+    // and online status transitions via the write-time protectionRemovedAt: null guard (osra-security#115).
     expect(prismaMock.device.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ batteryPct: 42 }) }),
+    );
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "dev-1", protectionRemovedAt: null },
+        data: expect.objectContaining({ status: "online" }),
+      }),
     );
     expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
       where: { id: "dev-1", protectionRemovedAt: null },

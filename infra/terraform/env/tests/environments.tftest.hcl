@@ -195,6 +195,11 @@ run "staging_defaults_are_unchanged" {
     error_message = "staging must not create WAF, alarm topic or the production alarms"
   }
   assert {
+    condition     = length(aws_cloudwatch_metric_alarm.alb_latency_p95) == 0 && length(aws_cloudwatch_metric_alarm.prisma_pool_timeout) == 0 && length(aws_cloudwatch_event_rule.rds_failover) == 0
+    error_message = "with alarms off, staging creates none of the load-test alarms"
+  }
+
+  assert {
     condition     = aws_appautoscaling_policy.requests[0].target_tracking_scaling_policy_configuration[0].target_value == 1000
     error_message = "staging keeps the cautious 1,000 requests per task per minute by default (ADR-0056)"
   }
@@ -1072,6 +1077,18 @@ run "production_settings" {
     error_message = "production needs VPC flow, WAF and PostgreSQL logs (#766 item 2)"
   }
   assert {
+    condition     = aws_cloudwatch_metric_alarm.alb_latency_p95[0].extended_statistic == "p95" && aws_cloudwatch_metric_alarm.alb_latency_p95[0].threshold == 2 && length(aws_cloudwatch_metric_alarm.alb_traffic_drop) == 1
+    error_message = "production must alarm on p95 answer time above 2 s and on a traffic drop (1 Dec 2026 load test: a failover showed no 5xx)"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.prisma_pool_timeout[0].pattern == "\"Timed out fetching a new connection from the connection pool\"" && aws_cloudwatch_metric_alarm.prisma_pool_timeout[0].threshold == 10
+    error_message = "production must count Prisma pool timeouts from the API log and alarm above 10 a minute"
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_event_rule.rds_failover[0].event_pattern, "failover") && aws_cloudwatch_event_target.rds_failover[0].arn == aws_sns_topic.alarms[0].arn
+    error_message = "an RDS failover must reach the alarm topic"
+  }
+  assert {
     condition     = length(aws_lb.main.access_logs) == 0 || !anytrue([for l in aws_lb.main.access_logs : l.enabled])
     error_message = "ALB access logs must stay off: they would store the WebSocket ticket from the query string (#782)"
   }
@@ -1904,8 +1921,12 @@ run "loadtest_mode_is_off_by_default" {
       length(aws_ecs_task_definition.loadtest_k6) == 0,
       length(aws_security_group.loadtest_k6) == 0,
       length(aws_vpc_security_group_ingress_rule.alb_from_loadtest_nat) == 0,
+      length(aws_ecs_task_definition.loadtest_runner) == 0,
+      length(aws_iam_role.loadtest_runner) == 0,
+      length(aws_ecs_task_definition.loadtest_guard) == 0,
+      length(aws_iam_role.loadtest_guard) == 0,
     ])
-    error_message = "staging and production get no load-test setting, sidecar, generator or ALB rule"
+    error_message = "staging and production get no load-test setting, sidecar, generator, runner, guard or ALB rule"
   }
 }
 
@@ -1934,6 +1955,38 @@ run "loadtest_mode_wires_the_stub_the_limit_and_the_generators" {
       aws_ecs_task_definition.api.family == "osra-loadtest-api",
     ])
     error_message = "loadtest_mode sets the scope, the raised limit, the stub sidecar, warn logging, the k6 task and the NAT-only ALB rule"
+  }
+}
+
+run "loadtest_runner_and_deadline_guard" {
+  command = apply
+
+  variables {
+    environment           = "loadtest"
+    api_image             = "example/api:test"
+    loadtest_mode         = true
+    allowed_cidrs         = ["203.0.113.7/32"]
+    base_state_key        = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc = "2026-12-01T05:00:00"
+    loadtest_k6_cpu       = 2048
+  }
+
+  assert {
+    condition = alltrue([
+      length(aws_ecs_task_definition.loadtest_runner) == 1,
+      aws_ecs_task_definition.loadtest_runner[0].task_role_arn == aws_iam_role.loadtest_runner[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
+      length(aws_ecs_task_definition.loadtest_guard) == 1,
+      aws_ecs_task_definition.loadtest_guard[0].task_role_arn == aws_iam_role.loadtest_guard[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_guard[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
+      aws_ecs_task_definition.loadtest_k6[0].cpu == "2048",
+      aws_iam_role.loadtest_runner[0].name == "osra-loadtest-runner",
+      aws_iam_role.loadtest_guard[0].name == "osra-loadtest-guard",
+      # Both roles trust ECS tasks only: the guard policy lets osra-loadtest-* roles be passed to nothing else.
+      jsondecode(aws_iam_role.loadtest_runner[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
+      jsondecode(aws_iam_role.loadtest_guard[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
+    ])
+    error_message = "the runner and the deadline guard are ECS tasks with their own ECS-only roles, armed for the given UTC time"
   }
 }
 

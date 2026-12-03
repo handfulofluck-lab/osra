@@ -19,17 +19,22 @@ class ScanBatchSender<R>(
     private val toDto: (R) -> SocialScanDto,
     private val post: suspend (List<SocialScanDto>) -> List<SocialScanItemResultDto>,
     private val isPermanentRejection: (Throwable) -> Boolean,
+    private val isImmediateDropReason: (String?) -> Boolean = { false },
+    private val isImmediateDropException: (Throwable) -> Boolean = { false },
 ) {
     data class Outcome<R>(
         val sent: List<R>,
         val rejected: List<R>,
         val failed: List<R>,
         val sentResults: List<Pair<R, SocialScanItemResultDto>> = emptyList(),
+        /** osra-security#113 (#1435): rows refused for good (e.g. `social_monitoring_disabled`); delete at once. */
+        val dropped: List<R> = emptyList(),
     )
 
     suspend fun send(rows: List<R>): Outcome<R> {
         val sent = mutableListOf<R>()
         val sentResults = mutableListOf<Pair<R, SocialScanItemResultDto>>()
+        val dropped = mutableListOf<R>()
         val rejected = mutableListOf<R>()
         val failed = mutableListOf<R>()
         for (chunk in rows.chunked(ScanQueuePolicy.ITEMS_PER_REQUEST)) {
@@ -47,15 +52,18 @@ class ScanBatchSender<R>(
                         if (r.ok) {
                             sent += row
                             sentResults += row to r
+                        } else if (isImmediateDropReason(r.reason)) {
+                            dropped += row
                         } else {
                             rejected += row
                         }
                     }
                 results != null -> failed += chunk // a reply that does not line up with the request
+                isImmediateDropException(answer.exceptionOrNull()!!) -> dropped += chunk
                 isPermanentRejection(answer.exceptionOrNull()!!) -> rejected += chunk
                 else -> failed += chunk
             }
         }
-        return Outcome(sent, rejected, failed, sentResults)
+        return Outcome(sent, rejected, failed, sentResults, dropped)
     }
 }
