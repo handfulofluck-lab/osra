@@ -78,3 +78,18 @@ data class PendingScanEntity(
     val attempts: Int = 0,
     val contactUncertain: Boolean = false,
 )
+
+/**
+ * #1435: durable crash-consistent occurrence ledger stored in the same Room database as
+ * [CommsEventEntity] and [PendingScanEntity]. Written atomically inside the same SQLite
+ * transaction as the row insert so a crash or restart before watermark advancement can never
+ * duplicate an Insights row or a queued SMS scan (even after the scan has been flushed).
+ * Stores only opaque stage/occurrence keys (never message text or phone numbers).
+ */
+@Entity(tableName = "sms_harvest_occurrences", primaryKeys = ["stage", "occurrenceId"])
+data class SmsHarvestOccurrenceEntity(
+    /** "insights" | "scan". */
+    val stage: String,
+    val occurrenceId: String,
+    val committedAtMs: Long,
+)

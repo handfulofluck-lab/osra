@@ -183,7 +183,9 @@ describe("consented staging own-model scoring", () => {
   it.each([
     { socialMonitoring: { discord: false } }, { socialMonitoring: { discord: "true" } },
     { socialMonitoring: {} }, { childId: "unpaired-child" }, { device: null },
-    { source: undefined }, { app: "sms", socialMonitoring: { sms: true } },
+    { source: undefined }, { app: "unlisted", socialMonitoring: { unlisted: true } },
+    { app: "sms", source: "screen", socialMonitoring: { sms: true } },
+    { app: "discord", source: "sms", socialMonitoring: { discord: true } },
     { text: "🙂".repeat(257) }, { text: "   " },
   ])("does not authorize an ineligible capture: %j", (override) => {
     expect(stagingQaModel({ ...sample, ...override }, broad, now)).toBeNull();
