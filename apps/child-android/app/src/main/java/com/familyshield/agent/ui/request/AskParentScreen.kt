@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.familyshield.agent.R
+import com.familyshield.agent.enforcement.TimeRequestReplyKind
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
@@ -87,6 +88,9 @@ data class AskParentCopy(
     val footerHonestNote: String,
     val hasDailyLimit: Boolean,
     val alreadyPending: Boolean,
+    val replyKind: TimeRequestReplyKind? = null,
+    val replyTitle: String? = null,
+    val replyLine: String? = null,
 )
 
 /**
@@ -116,7 +120,8 @@ fun AskParentScreen(
     var selectedMinutes by remember { mutableIntStateOf(defaultMinutes) }
 
     val activeOption = copy.options.firstOrNull { it.minutes == selectedMinutes } ?: copy.options.first()
-    val hasPending = copy.alreadyPending || sendState == AskSendState.SENT
+    val hasResolvedReply = copy.replyKind == TimeRequestReplyKind.GRANTED || copy.replyKind == TimeRequestReplyKind.DECLINED
+    val hasPending = !hasResolvedReply && (copy.alreadyPending || sendState == AskSendState.SENT)
     val isSending = sendState == AskSendState.SENDING
     val canSend = AskParentPolicy.canSend(
         hasDailyLimit = copy.hasDailyLimit,
@@ -187,7 +192,40 @@ fun AskParentScreen(
                         }
                     }
 
-                    if (hasPending) {
+                    if (hasResolvedReply && !copy.replyTitle.isNullOrBlank()) {
+                        val isGranted = copy.replyKind == TimeRequestReplyKind.GRANTED
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = cardShape,
+                            color = if (isGranted) palette.tint else palette.warnContainer,
+                            contentColor = if (isGranted) palette.ok else palette.onWarnContainer,
+                            border = if (isGranted) BorderStroke(1.dp, palette.ok) else null,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(spaces.lg),
+                                verticalArrangement = Arrangement.spacedBy(spaces.sm),
+                            ) {
+                                Text(
+                                    text = copy.replyTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    color = if (isGranted) palette.ok else palette.onWarnContainer,
+                                )
+                                copy.replyLine?.let { line ->
+                                    Text(
+                                        text = line,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDirection = TextDirection.Content,
+                                        ),
+                                        color = if (isGranted) palette.ink else palette.onWarnContainer,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (hasPending) {
                         // One request at a time: show the calm waiting card when already pending or sent.
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -346,7 +384,7 @@ fun AskParentScreen(
                     verticalArrangement = Arrangement.spacedBy(spaces.sm),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (!hasPending && copy.hasDailyLimit) {
+                    if (!hasResolvedReply && !hasPending && copy.hasDailyLimit) {
                         if (sendState == AskSendState.FAILED) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),

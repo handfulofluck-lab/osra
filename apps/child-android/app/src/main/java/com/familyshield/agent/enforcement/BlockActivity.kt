@@ -106,9 +106,20 @@ class BlockActivity : ComponentActivity() {
     private var request by mutableStateOf(BlockRequest())
     private var appLabel by mutableStateOf("")
     private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
+    // #1295: live rules/decision state so C-02 clears "Waiting for a reply" when the parent allows
+    // or explicitly keeps the app blocked while this screen stays open.
+    private var rulesRevision by mutableStateOf(0)
+    private var accessRequestState by mutableStateOf(AccessRequestUiState.IDLE)
+    private var activeRequestId: String? = null
+    private var activeRequestSentAtMs: Long = 0L
     private val session = BlockSession(
         labelOf = { pkg -> applicationLabel(pkg) },
         onChanged = { newRequest, newLabel ->
+            if (request.packageId != newRequest.packageId || request.reason != newRequest.reason) {
+                accessRequestState = AccessRequestUiState.IDLE
+                activeRequestId = null
+                activeRequestSentAtMs = 0L
+            }
             request = newRequest
             appLabel = newLabel
         },
@@ -173,6 +184,8 @@ class BlockActivity : ComponentActivity() {
             if (useC02) {
                 OsraTheme.OsraTheme(darkTheme = darkTheme) {
                     key(request.packageId, request.reason) {
+                        @Suppress("UNUSED_VARIABLE")
+                        val liveTick = rulesRevision
                         val explanation = BlockExplainPolicy.explain(
                             ruleSet = rules.cachedRules(),
                             packageId = request.packageId,
@@ -189,6 +202,7 @@ class BlockActivity : ComponentActivity() {
                         BlockedAppScreen(
                             copy = copy,
                             opensExternalAskScreen = explanation.canAskForMoreTime,
+                            requestState = accessRequestState,
                             onPrimaryRequest = {
                                 if (explanation.canAskForMoreTime) {
                                     openAskParent()
@@ -254,8 +268,26 @@ class BlockActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * #1295: live listener subscribed while C-02 is visible so a parent Allow closes this screen
+     * without a trip through Home, and an explicit Keep blocked decision replaces "Waiting for a
+     * reply". Runs on the UI thread against `session.request.packageId` (covering `singleTask` reuse).
+     */
+    private val rulesChangedListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                closeIfNoLongerBlocked()
+                if (!isFinishing && !isDestroyed) {
+                    refreshAccessRequestDecision()
+                    rulesRevision += 1
+                }
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        rules.addRulesChangedListener(rulesChangedListener)
         ContextCompat.registerReceiver(
             this,
             unlinkedReceiver,
@@ -265,6 +297,7 @@ class BlockActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        rules.removeRulesChangedListener(rulesChangedListener)
         runCatching { unregisterReceiver(unlinkedReceiver) }
         // Issue #671: a screen the child left with Home must not lie in wait behind the next agent
         // screen. If the block has been lifted by now, it goes here rather than when it is uncovered.
@@ -279,6 +312,10 @@ class BlockActivity : ComponentActivity() {
         // Issue #671: the screen may be coming back from the ring, or from the keyguard. If the rules no
         // longer block its app, it must come down now — not show a block that was lifted minutes ago.
         closeIfNoLongerBlocked()
+        if (!isFinishing && !isDestroyed) {
+            refreshAccessRequestDecision()
+            rulesRevision += 1
+        }
     }
 
     /**
@@ -301,6 +338,19 @@ class BlockActivity : ComponentActivity() {
         val decision = rules.verdict(pkg).decision
         if (BlockRecheckPolicy.decide(pkg, decision) == BlockRecheckPolicy.Action.FINISH) {
             finish()
+        }
+    }
+
+    private fun refreshAccessRequestDecision() {
+        val nextState = RequestReplyPolicy.resolveAccessRequestState(
+            currentState = accessRequestState,
+            activePackageId = session.request.packageId,
+            activeRequestId = activeRequestId,
+            requestSentAtMs = activeRequestSentAtMs,
+            decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty(),
+        )
+        if (nextState != accessRequestState) {
+            accessRequestState = nextState
         }
     }
 
@@ -418,8 +468,13 @@ class BlockActivity : ComponentActivity() {
             appName = appLabelSnapshot,
         )
         val requestMetadata = if (payload.metadata["requestType"] == "access") {
-            payload.metadata + ("requestId" to UUID.randomUUID().toString())
+            val reqId = UUID.randomUUID().toString()
+            activeRequestId = reqId
+            activeRequestSentAtMs = System.currentTimeMillis()
+            accessRequestState = AccessRequestUiState.WAITING
+            payload.metadata + ("requestId" to reqId)
         } else {
+            accessRequestState = AccessRequestUiState.WAITING
             payload.metadata
         }
         scope.launch {
@@ -630,6 +685,8 @@ class BlockActivity : ComponentActivity() {
             primaryRequestLabel = primaryLabel,
             requestSentTitle = getString(R.string.block_request_sent),
             requestWaitingLine = getString(R.string.c02_waiting_reply),
+            requestDeniedTitle = getString(R.string.c02_request_kept_blocked_title),
+            requestDeniedLine = getString(R.string.c02_request_kept_blocked_line),
             callParentLabel = getString(R.string.c02_call_parent),
             seeMyRulesLabel = getString(R.string.c02_see_my_rules),
             sendSosLabel = getString(R.string.c02_send_sos_row),

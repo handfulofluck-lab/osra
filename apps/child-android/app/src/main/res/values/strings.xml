@@ -407,6 +407,8 @@
     <string name="c02_ask_more_time_15">Ask for 15 more minutes of screen time</string>
     <string name="c02_ask_to_open">Ask to open %1$s</string>
     <string name="c02_waiting_reply">Waiting for a reply</string>
+    <string name="c02_request_kept_blocked_title">Not right now</string>
+    <string name="c02_request_kept_blocked_line">Your parent kept this app blocked.</string>
     <string name="c02_call_parent">Call a parent</string>
     <string name="c02_see_my_rules">See my rules</string>
     <string name="c02_send_sos_row">Send SOS to my parents</string>
@@ -507,6 +509,11 @@
     <string name="c03_send_failed">Couldn\'t send right now. Try again.</string>
     <string name="c03_pending_title">Request sent: +%1$s min of screen time</string>
     <string name="c03_waiting_reply">Waiting for a reply</string>
+    <string name="c03_reply_granted_title">+%1$s min added</string>
+    <string name="c03_reply_granted_generic_title">Extra time added</string>
+    <string name="c03_reply_granted_line">Your parent gave you more screen time.</string>
+    <string name="c03_reply_declined_title">Not today</string>
+    <string name="c03_reply_declined_line">Your parent didn\'t add extra time right now.</string>
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>

@@ -157,6 +157,19 @@ class RuleRepository @Inject constructor(
             resetBonusIfNewDayLocked(LocalDate.now())
             bonusMinutesToday += minutes
         }
+        // #1295: wake live observers (C-02 BlockActivity / C-03 AskParentActivity) immediately so a
+        // +15/+30 min grant clears "Waiting for a reply" and lifts an active daily-limit block live.
+        rulesChangedListeners.forEach { runCatching { it() } }
+    }
+
+    private fun syncBonusMinutesFromServer(serverMinutes: Int) {
+        if (serverMinutes <= 0) return
+        synchronized(bonusLock) {
+            resetBonusIfNewDayLocked(LocalDate.now())
+            if (serverMinutes > bonusMinutesToday) {
+                bonusMinutesToday = serverMinutes
+            }
+        }
     }
 
     /** Returns the bonus minutes granted today (0 after local midnight). */
@@ -282,6 +295,7 @@ class RuleRepository @Inject constructor(
             }.isSuccess
             if (!persisted) return@withLock cached
             cached = updated
+            syncBonusMinutesFromServer(updated.bonusMinutesToday)
             rulesAppliedListeners.forEach { runCatching { it() } }
             // #864/#922 (Antigravity's review): the category pack is a store of its own, and it feeds BOTH
             // `blocklist.domains()` (the DNS sinkhole) and `blocklist.apps()` (`verdict`, RuleRepository.kt:116).
