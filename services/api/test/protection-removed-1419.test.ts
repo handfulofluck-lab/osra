@@ -206,19 +206,18 @@ describe("#1419 protection removed — telemetry keeps it off the online list", 
     });
 
     expect(res.statusCode).toBe(202);
-    expect(prismaMock.device.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "dev-1" },
-        data: expect.objectContaining({ status: "offline" }),
-      }),
-    );
-    // The record is not cleared while the admin stays gone.
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: { not: null } },
+      data: { status: "offline" },
+    });
+    // The record is not cleared while the admin stays gone, and metadata update never writes status.
     const updateData = prismaMock.device.update.mock.calls.at(-1)?.[0]?.data as Record<string, unknown>;
+    expect(updateData).not.toHaveProperty("status");
     expect(updateData).not.toHaveProperty("protectionRemovedAt", null);
     await app.close();
   });
 
-  it("Device Admin granted again ends the suppression: status online and the record is cleared", async () => {
+  it("Device Admin granted again ends the suppression: status online and the record is cleared via CAS", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     const removedAt = new Date("2026-12-02T09:15:00.000Z");
     prismaMock.device.findUnique.mockResolvedValue({ ...DEVICE, protectionRemovedAt: removedAt });
@@ -231,12 +230,10 @@ describe("#1419 protection removed — telemetry keeps it off the online list", 
     });
 
     expect(res.statusCode).toBe(202);
-    expect(prismaMock.device.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "dev-1" },
-        data: expect.objectContaining({ status: "online", protectionRemovedAt: null, protectionRemovedReason: null }),
-      }),
-    );
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", OR: [{ protectionRemovedAt: null }, { protectionRemovedAt: removedAt }] },
+      data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
+    });
     await app.close();
   });
 

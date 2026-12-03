@@ -14,7 +14,6 @@ import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingA
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
-import { protectionOffAt } from "../lib/deviceSetup.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -1177,10 +1176,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     // deliberately unprotected, so it leaves the online list at the removal and stays off it until it pairs
     // again or reports the admin granted again.
     const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
-    const protectionOff = protectionOffAt(
-      (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null,
-      adminGranted,
-    );
+    const observedProtectionRemovedAt =
+      (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
     const telemetryUpdateData = {
       lastSeen: now,
       ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
@@ -1196,9 +1193,6 @@ export async function deviceRoutes(app: FastifyInstance) {
       ...(capabilitiesOk
         ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
         : {}),
-      // #1419: Device Admin granted again ends the suppression (the other end is a new pairing, whose
-      // `pairedAt` is simply newer than the record).
-      ...(adminGranted ? { protectionRemovedAt: null, protectionRemovedReason: null } : {}),
       // Issue #867: a new boot and a first report both write the baseline that the next tick compares
       // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
       // nothing — not even a moved instant, which here means the clock moved rather than the phone.
@@ -1213,28 +1207,32 @@ export async function deviceRoutes(app: FastifyInstance) {
       // tick instead of after the next reboot.
       ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
     };
-    if (adminGranted) {
-      await prisma.device.update({
-        where: { id },
-        data: { ...telemetryUpdateData, status: "online" },
-      });
-    } else if (protectionOff) {
-      await prisma.device.update({
-        where: { id },
-        data: { ...telemetryUpdateData, status: "offline" },
-      });
-    } else {
-      // osra-security#115: never decide `status: "online"` solely from the pre-read device snapshot.
-      // Write telemetry fields unconditionally, and promote to `online` only if `protectionRemovedAt`
-      // is still null in the DB at write time so a concurrent PIN-removal notice cannot be overwritten.
-      await prisma.$transaction(async (tx) => {
-        await tx.device.update({ where: { id }, data: telemetryUpdateData });
+    // osra-security#115: never decide `status` or clear `protectionRemovedAt` unconditionally from
+    // the pre-read snapshot. Metadata writes omit `status`; status/re-grant transitions run in the
+    // same transaction via conditional CAS against the current DB `protectionRemovedAt` value.
+    await prisma.$transaction(async (tx) => {
+      await tx.device.update({ where: { id }, data: telemetryUpdateData });
+      if (adminGranted) {
+        // #1419 + osra-security#115: Device Admin granted again clears only the removal marker
+        // observed at read time (or a null marker) so a newer concurrent PIN removal cannot be erased.
+        const regrantGuard = observedProtectionRemovedAt
+          ? [{ protectionRemovedAt: null }, { protectionRemovedAt: observedProtectionRemovedAt }]
+          : [{ protectionRemovedAt: null }];
+        await tx.device.updateMany({
+          where: { id, OR: regrantGuard },
+          data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
+        });
+      } else {
         await tx.device.updateMany({
           where: { id, protectionRemovedAt: null },
           data: { status: "online" },
         });
-      });
-    }
+        await tx.device.updateMany({
+          where: { id, protectionRemovedAt: { not: null } },
+          data: { status: "offline" },
+        });
+      }
+    });
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
     // reports are deliberately excluded; a failed protected-alert write rolls back this attempt, and
     // a failed rollback is recovered by retrying the deduped alert on a later all-ready report.

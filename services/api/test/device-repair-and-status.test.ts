@@ -147,6 +147,8 @@ function matchesDeviceWhere(d: StoredDevice, where?: Record<string, unknown>): b
   if (where.deviceFingerprint !== undefined && d.deviceFingerprint !== where.deviceFingerprint) return false;
   if (where.protectionRemovedAt === null) {
     if (d.protectionRemovedAt !== null) return false;
+  } else if (where.protectionRemovedAt instanceof Date) {
+    if (!d.protectionRemovedAt || d.protectionRemovedAt.getTime() !== where.protectionRemovedAt.getTime()) return false;
   } else if (where.protectionRemovedAt && typeof where.protectionRemovedAt === "object" && "not" in where.protectionRemovedAt) {
     if (d.protectionRemovedAt === null) return false;
   }
@@ -754,10 +756,6 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
       revokedAt: null,
       expiresAt: null,
     });
-    prismaMock.device.update.mockImplementation(async ({ data }: { data: Partial<StoredDevice> }) => {
-      Object.assign(storedRow, data);
-      return storedRow;
-    });
     const app = await buildApp(deviceRoutes, "/v1/devices");
     const res = await app.inject({
       method: "POST",
@@ -781,6 +779,68 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
     expect(telRes.statusCode).toBe(202);
     expect(storedRow.batteryPct).toBe(77);
     expect(storedRow.status).toBe("offline");
+
+    // 4. Reverse-order race (Codex osra-security#115): normal telemetry read a STALE `protectionRemovedAt`,
+    //    then a newer re-grant restored `protectionRemovedAt: null` & `status: "online"` before write:
+    //    telemetry MUST keep `status: "online"` (never overwrite with stale `"offline"`).
+    const recoveredRow = makeDevice({
+      id: "dev-recovered",
+      status: "online",
+      lastSeen: new Date(Date.now() - 2 * 60_000),
+      protectionRemovedAt: null,
+    });
+    const staleRemovedSnapshot = {
+      ...recoveredRow,
+      status: "offline",
+      protectionRemovedAt: new Date(Date.now() - 10 * 60_000),
+    };
+    devices.push(recoveredRow);
+    prismaMock.device.findUnique.mockResolvedValueOnce(staleRemovedSnapshot);
+    const reverseRes = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-recovered/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-recovered", childId: "child-1", familyId: "fam-1" }),
+      payload: { batteryPct: 81 },
+    });
+    expect(reverseRes.statusCode).toBe(202);
+    expect(recoveredRow.batteryPct).toBe(81);
+    expect(recoveredRow.status).toBe("online");
+
+    // 5. Concurrent newer PIN removal during `adminGranted` telemetry MUST NOT be erased by CAS:
+    //    pre-read observed `protectionRemovedAt: null`, but DB now holds a newer removal marker.
+    const newlyRemovedAt = new Date(Date.now() - 5_000);
+    const regrantRaceRow = makeDevice({
+      id: "dev-regrant-race",
+      status: "offline",
+      protectionRemovedAt: newlyRemovedAt,
+      protectionRemovedReason: "parent_pin",
+    });
+    devices.push(regrantRaceRow);
+    prismaMock.device.findUnique.mockResolvedValueOnce({ ...regrantRaceRow, protectionRemovedAt: null, status: "online" });
+    const regrantRes = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-regrant-race/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-regrant-race", childId: "child-1", familyId: "fam-1" }),
+      payload: {
+        batteryPct: 82,
+        capabilities: {
+          client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
+          grants: {
+            accessibility: "granted",
+            usage_access: "granted",
+            overlay: "granted",
+            device_admin: "granted",
+            web_filter: "granted",
+            location: "granted",
+            private_dns: "granted",
+          },
+          features: {},
+        },
+      },
+    });
+    expect(regrantRes.statusCode).toBe(202);
+    expect(regrantRaceRow.protectionRemovedAt).toEqual(newlyRemovedAt);
+    expect(regrantRaceRow.status).toBe("offline");
     await app.close();
   });
 });
