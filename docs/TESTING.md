@@ -2025,3 +2025,30 @@ flutter test test/p07_home_screen_test.dart
 - **Shared G4 / P-20 time-request actions:** Home `Needs you` renders `TimeRequestActions` on Android daily-limit requests (`POST /v1/alerts/:id/time-decision`, including `409` winning caregiver receipts), while child-card quick `+15 min` / `+30 min` buttons keep the 5-second local Undo hold over `POST /v1/controls/children/:id/bonus`.
 - **G5 daily time-left window:** `deviceCommandHistoryProvider` reads `limit=100` (matching the server `listDeviceCommands` cap). If more than 100 commands are sent to one device in a single day so an earlier same-day `acked` grant ages out of that slice, `computeHomeTimeSummary` conservatively drops the aged-out grant and clamps `remainingMinutes` at `0` rather than reading stale `ruleSet.bonusMinutesToday`.
 - **A10 live-arrival pairing claims:** while Home watches an unexpired pairing code in `status: waiting`, `activePairingClaimProvider` re-polls every 2 seconds until a claim arrives, `404` is returned, the code expires, or Home unmounts.
+## Android Child Full updater (#1425)
+
+Run the two Android JVM suites. The Full updater tests check detached Ed25519 signatures over the
+original manifest bytes, package name, strictly newer version, expiry, archive size and hash,
+archive signer, and separate trust rules for staging and production. The merged-manifest suite
+checks the Full-only installation permissions and private result receiver. Play does not run
+the updater.
+
+The Full staging release selects `OSRA_FULL_UPDATE_CHANNEL=staging` and requires
+`OSRA_API_BASE=https://api.staging.osratech.com`. The production updater requires
+`OSRA_FULL_UPDATE_CHANNEL=production` and `OSRA_API_BASE=https://api.osratech.com`. Its two pinned public
+keys verify the same-origin `osratech.com` feed. The staging manifest uses a separate key ID and
+public key. Staging allows one redirect from the exact rolling release asset endpoint to the
+allowlisted GitHub asset host. Production rejects redirects. With the channel unset, the Full
+release has no update feed.
+
+Run `bash apps/child-android/check-full-update-build.sh` to test the Gradle configuration. It
+checks that Gradle refuses crossed, missing and misleading API origins and that the generated
+Full release, Full debug and Play release configurations contain only their intended updater
+fields. This check uses fixture public keys and generates no APKs.
+
+For the combined preflight, record the two stable-key Full staging builds and their version codes.
+Install the first non-debuggable, non-`testOnly` APK, pair on staging, and check the update with the
+approved second signed manifest. Record whether Android shows its confirmation, that the version
+increases, and that pairing, protection and command delivery survive the restart. With install
+permission off, verify that the child is asked to open system Settings and the Parent Phone setup
+screen reports the missing grant. The local tests do not cover device timing or the rolling release.

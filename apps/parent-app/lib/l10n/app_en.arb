@@ -1930,6 +1930,8 @@
   "grantPrivateDns": "Private DNS",
   "grantBattery": "Battery: unrestricted",
   "grantUsbDebugging": "USB debugging off",
+  "grantInstallUpdates": "Allow OSRA to install its updates",
+  "phoneSetupUpdateStale": "This phone could not check for the latest OSRA update.",
   "grantNotificationListener": "Notification access",
   "grantFullScreenIntent": "Full-screen alerts",
   "grantFamilyControls": "Screen Time (Family Controls)",
