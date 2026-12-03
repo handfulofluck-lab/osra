@@ -204,6 +204,25 @@
   "devices": "Devices",
   "pairADevice": "Pair a device",
   "noDevicesRegistered": "No devices registered",
+  "removeDevice": "Remove device",
+  "removeDeviceConfirmTitle": "Remove {device}?",
+  "@removeDeviceConfirmTitle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceConfirmBody": "This phone will stop being protected. To use it again, you must pair it again.",
+  "removeDeviceSuccess": "{device} was removed.",
+  "@removeDeviceSuccess": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceFailed": "Couldn't remove the device. Check your connection and try again.",
   "lastSeenLabel": "Last seen: {time}",
   "@lastSeenLabel": {
     "placeholders": {
@@ -1190,6 +1209,17 @@
   "mfaRegenerateCodes": "Generate new recovery codes",
   "mfaRegenerateWarning": "Generating new codes replaces the old ones. The old codes stop working immediately.",
   "mfaSessionNotice": "Your session ended when two-step verification was turned on. Sign in again with your new authenticator.",
+  "forgotPasswordLink": "Forgot password?",
+  "forgotPasswordTitle": "Reset your password",
+  "forgotPasswordIntro": "Enter the email for your account. We'll send you a link to choose a new password. The link works for 15 minutes.",
+  "forgotPasswordSubmit": "Send link",
+  "forgotPasswordSent": "If an account uses this email, a link to choose a new password is on its way. Check your inbox and spam folder.",
+  "forgotPasswordBackToSignIn": "Back to sign in",
+  "forgotPasswordEmailRequired": "Enter your email.",
+  "forgotPasswordInvalidEmail": "Check the email address and try again.",
+  "forgotPasswordUnavailable": "We couldn't send the link right now. Try again in a minute.",
+  "forgotPasswordNetwork": "Couldn't reach OSRA. Check your connection and try again.",
+  "mfaEnabledOtherDevicesSignedOut": "Two-step verification is on. Your other devices were signed out.",
   "mfaReauthTitle": "Confirm it is you",
   "mfaReauthExplanation": "Enter your password or a current authenticator code.",
   "mfaReauthCode": "Authenticator code",
@@ -1780,6 +1810,8 @@
     "description": "#444: shown in the alert dialog when a block_bypass alert carries metadata.layout = call. The agent cannot end another app's VoIP call; this says so rather than promising silence."
   },
   "alertTitleDataCleared": "OSRA's data was cleared on a phone",
+  "alertTitleAppUninstalled": "OSRA was uninstalled",
+  "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
   "alertTitleUnknownContact": "Unknown contact",
@@ -1909,6 +1941,8 @@
   "grantPrivateDns": "Private DNS",
   "grantBattery": "Battery: unrestricted",
   "grantUsbDebugging": "USB debugging off",
+  "grantInstallUpdates": "Allow OSRA to install its updates",
+  "phoneSetupUpdateStale": "This phone could not check for the latest OSRA update.",
   "grantNotificationListener": "Notification access",
   "grantFullScreenIntent": "Full-screen alerts",
   "grantFamilyControls": "Screen Time (Family Controls)",
@@ -2319,6 +2353,18 @@
       }
     }
   },
+  "alertBodyAppUninstalled": "OSRA was uninstalled from {childName}'s {model}.",
+  "alertBodyProtectionRemovedForUninstall": "The parent PIN was used to turn off OSRA's protection on your child's device, so the app can now be uninstalled. If you or another parent didn't do this, check the device.",
+  "@alertBodyAppUninstalled": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "accessRequestTitle": "{child} asks to use {app}",
   "@accessRequestTitle": {
     "placeholders": {
@@ -2707,7 +2753,7 @@
   },
   "privacyRetry": "Try again",
   "homeTabHome": "Home",
-  "homeTabFamily": "Family",
+  "homeTabFamily": "Parents",
   "homeTabSettings": "Settings",
   "homeFilterAll": "All",
   "homeNeedsYou": "Needs you",
@@ -3081,5 +3127,68 @@
   "socialContextDirectionOutbound": "Sent",
   "chatNameUncertainTitle": "Chat name not certain",
   "chatNameUncertainBody": "We couldn't tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.",
-  "chatNameUncertainButton": "Got it"
+  "chatNameUncertainButton": "Got it",
+  "deleteChildButton": "Remove {child} from OSRA",
+  "@deleteChildButton": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildTitle": "Remove {child}?",
+  "@deleteChildTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildBody": "This permanently deletes {child}'s rules, alerts, activity and location history, and unpairs their phones. Those phones will no longer be protected. This can't be undone.",
+  "@deleteChildBody": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildConfirm": "Remove permanently",
+  "deleteChildWrongProof": "That password or code is not right. Nothing was removed.",
+  "deleteChildRateLimited": "Too many attempts. Wait a few minutes and try again. Nothing was removed.",
+  "deleteChildFailed": "We couldn't confirm whether {child} was removed. Check your family list before trying again.",
+  "@deleteChildFailed": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildDone": "{child} was removed. Their phones are no longer protected.",
+  "@deleteChildDone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertCategoryChildDeleted": "Child removed",
+  "alertTitleChildDeleted": "{child} was removed",
+  "@alertTitleChildDeleted": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyChildDeleted": "{who} removed {child} from your family on OSRA. {child}'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.",
+  "@alertBodyChildDeleted": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
+    }
+  }
 }

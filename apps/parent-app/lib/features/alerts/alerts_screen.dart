@@ -311,19 +311,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     );
   }
 
-  /// "Dismiss all" (epic #1305): [targets] leave the feed and the bell until Undo. An open SOS and a
-  /// pending decision are never targets — the screen leaves both out of the list it hands here.
-  void _dismissAll(List<Alert> targets) {
-    final notifier = ref.read(alertsBulkProvider.notifier);
-    notifier.dismiss(targets);
-    final ids = [for (final alert in targets) alert.id];
-    showAlertsMenuSnackBar(
-      context,
-      message: context.l10n.alertsDismissed(targets.length),
-      onUndo: () => notifier.restoreDismissed(ids),
-    );
-  }
-
   /// Feature #8: an install_request alert offers Block (append a block
   /// appRule to the child's ruleset) and Allow (just dismiss) actions.
   void _showDetail(Alert alert) {
@@ -348,7 +335,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       }
       return;
     }
-    if (alert.category == 'app_blocked') {
+    if (alert.category == 'app_blocked' || alert.category == 'child_deleted') {
       final router = GoRouter.maybeOf(context);
       if (router != null) {
         router.push('/alerts/${Uri.encodeComponent(alert.id)}', extra: alert);
@@ -655,8 +642,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     }
     order.sort((a, b) => b.compareTo(a));
 
-    // Epic #1305: both actions act on what this screen shows now. Pending decisions are pinned
-    // request cards — the Requests tab's work on P-14 — so a bulk action never resolves or hides one.
+    // The read action leaves pending requests for their dedicated controls.
     final bulkCandidates = [
       for (final alert in visible)
         if (!isParentDecisionAlert(alert)) alert,
@@ -664,10 +650,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final markReadTargets = [
       for (final alert in bulkCandidates)
         if (!alert.acknowledged && !bulk.isRead(alert)) alert,
-    ];
-    final dismissTargets = [
-      for (final alert in bulkCandidates)
-        if (!bulk.isDismissed(alert) && !alert.isOpenSos) alert,
     ];
 
     Widget alertCard(Alert alert) {
@@ -700,11 +682,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
         actions: [
           AlertsOverflowMenu(
             markAllReadLabel: l10n.alertsMarkAllRead,
-            dismissAllLabel: l10n.alertsDismissAll,
             canMarkAllRead: markReadTargets.isNotEmpty,
-            canDismissAll: visible.isNotEmpty,
             onMarkAllRead: () => _markAllRead(markReadTargets),
-            onDismissAll: () => _dismissAll(dismissTargets),
           ),
         ],
       ),

@@ -43,7 +43,7 @@ export async function resolveTimeRequest(
         timeRequestResolution: true,
       },
     });
-    if (!alert || alert.heldDuringSetup || timeRequestMinutes(alert) === null) {
+    if (!alert || !alert.childId || !alert.child || alert.heldDuringSetup || timeRequestMinutes(alert) === null) {
       return { status: "not_found" } as const;
     }
     const parent = await tx.parent.findUnique({

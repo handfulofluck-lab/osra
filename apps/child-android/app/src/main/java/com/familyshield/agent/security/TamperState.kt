@@ -20,6 +20,8 @@ object TamperState {
      * for one switch-off instead of two pages.
      */
     private const val KEY_ACCESSIBILITY_DISABLED_AT = "accessibility_disabled_at_ms"
+    private const val KEY_OVERLAY_REVOKED_AT_MS = "overlay_revoked_at_ms"
+    private const val KEY_PRIVATE_DNS_BYPASS_AT_MS = "private_dns_bypass_at_ms"
     private const val KEY_LAST_TIER = "last_tier"
     private const val KEY_SANCTIONED_UNTIL = "sanctioned_removal_until_ms"
     private const val KEY_ADMIN_REMOVED_BY_PARENT = "admin_removed_by_parent"
@@ -73,6 +75,22 @@ object TamperState {
 
     fun accessibilityDisabledAtMs(context: Context): Long =
         prefs(context).getLong(KEY_ACCESSIBILITY_DISABLED_AT, 0L)
+
+    /** #1305 Item 30: pending overlay-revoked instant reused across lost-response retries; `0` when granted. */
+    fun overlayRevokedAtMs(context: Context): Long =
+        prefs(context).getLong(KEY_OVERLAY_REVOKED_AT_MS, 0L)
+
+    fun setOverlayRevokedAt(context: Context, atMs: Long) {
+        prefs(context).edit().putLong(KEY_OVERLAY_REVOKED_AT_MS, atMs).apply()
+    }
+
+    /** #1305 Item 30: pending Private DNS bypass instant reused across lost-response retries; `0` when cleared. */
+    fun privateDnsBypassAtMs(context: Context): Long =
+        prefs(context).getLong(KEY_PRIVATE_DNS_BYPASS_AT_MS, 0L)
+
+    fun setPrivateDnsBypassAt(context: Context, atMs: Long) {
+        prefs(context).edit().putLong(KEY_PRIVATE_DNS_BYPASS_AT_MS, atMs).apply()
+    }
 
     /** The parent (PIN verified) is removing admin on purpose: no tamper alert for the next minute. */
     fun markSanctionedRemoval(context: Context, untilMs: Long) {

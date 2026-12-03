@@ -42,6 +42,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val detail = inputData.getString(KEY_DETAIL) ?: ""
         val app = inputData.getString(KEY_APP).orEmpty()
         val layout = inputData.getString(KEY_LAYOUT).orEmpty()
+        val accessibilityState = inputData.getString(KEY_ACCESSIBILITY_STATE).orEmpty()
+        val recoveryRoute = inputData.getString(KEY_RECOVERY_ROUTE).orEmpty()
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
         val childId = settings.childId() ?: return Result.success() // not paired: nobody to tell
@@ -110,7 +112,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             category = "tamper",
                             title = TITLES[type] ?: "Protection was changed",
                             body = bodyFor(type, detail, guardWindow),
-                            metadata = metadataFor(type, app, layout),
+                            metadata = metadataFor(type, app, layout, accessibilityState, recoveryRoute),
                             dedupeKey = dedupeKey,
                             attemptCount = when (type) {
                                 TYPE_GUARD_TRIGGERED -> guardWindow?.count
@@ -121,7 +123,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                     )
                 }
                 if (postedNow) {
-                    Log.i(TAG, "tamper alert '$type' sent via expedited worker (dedupeKey=$dedupeKey)")
+                    Log.i(TAG, TamperAlertDedupe.formatWorkerSentLog(type, dedupeKey, deviceId, guardWindow))
                 }
             }
             if (type == TYPE_ADMIN_REMOVED) TamperState.setAdminDisabledPending(applicationContext, false)
@@ -189,6 +191,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val KEY_APP = "app"
         private const val KEY_LAYOUT = "layout"
         private const val KEY_SCREENS = "screens"
+        private const val KEY_ACCESSIBILITY_STATE = "accessibility_state"
+        private const val KEY_RECOVERY_ROUTE = "recovery_route"
         private const val TAG = "TamperAlertWorker"
 
         private val TITLES = mapOf(
@@ -209,10 +213,21 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
         )
 
-        /** Issue #175: a block bypass also names the app and the layout, so the parent knows what stayed on screen. */
-        internal fun metadataFor(type: String, app: String, layout: String): Map<String, String> = when (type) {
+        /** Issue #175 / #1359: structured alert metadata (e.g. block bypass layout or MIUI accessibility recovery route). */
+        internal fun metadataFor(
+            type: String,
+            app: String,
+            layout: String,
+            accessibilityState: String = "",
+            recoveryRoute: String = "",
+        ): Map<String, String> = when (type) {
             TYPE_BLOCK_BYPASS -> mapOf("type" to type, "app" to app, "layout" to layout)
             TYPE_SETUP_INCOMPLETE -> mapOf("type" to type, "missingGrants" to app)
+            TYPE_ACCESSIBILITY_OFF -> buildMap {
+                put("type", type)
+                if (accessibilityState.isNotBlank()) put("accessibilityState", accessibilityState)
+                if (recoveryRoute.isNotBlank()) put("recoveryRoute", recoveryRoute)
+            }
             else -> mapOf("type" to type)
         }
 
@@ -238,6 +253,9 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // #792 B1, landed with the #813 fold as Claude and Antigravity asked: a lockout key carries the instant
             // and the count, so the next lockout is a new key and a retry of this one is not.
             TYPE_PIN_LOCKOUT -> TamperAlertDedupe.pinLockoutKey(deviceId, eventAtMs, attemptCount)
+            // #1305 Item 30 (Ahmed 7298977662): key VPN revocation on its event instant; pre-upgrade jobs
+            // without eventAtMs (<= 0) stay null rather than colliding on 0.
+            TYPE_VPN_REVOKED -> eventAtMs.takeIf { it > 0L }?.let { TamperAlertDedupe.vpnRevokedKey(deviceId, it) }
             TYPE_SETUP_INCOMPLETE -> deviceId?.takeIf { it.isNotBlank() }?.let { "setup_incomplete:$it" }
             else -> null
         }
@@ -278,19 +296,26 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             type == TYPE_PIN_LOCKOUT && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             // U1: one work item per unbind, so a second one cannot cancel the first one's retry.
             type == TYPE_ACCESSIBILITY_OFF && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
+            // #1305 Item 30: one work item per VPN revocation instant so a new disconnect cannot cancel an older retry.
+            type == TYPE_VPN_REVOKED && windowStartMs > 0L -> "tamper_alert_${type}_$windowStartMs"
             else -> "tamper_alert_$type"
         }
 
         /**
          * #792 (Antigravity B1, to land with the #813 fold as Claude ordered): which instant names the work item.
-         * Three types carry their own event instant — the block bypass, the unbind (U1) and the lockout (B1);
-         * everything else is aggregated by the guard window. `enqueue` read `windowStartMs` for every type but the
-         * bypass, and `TamperGuardActivity` enqueues a lockout with `windowStartMs = 0L` — so every lockout shared
-         * the static `tamper_alert_parent_pin_locked` name and a second lockout's `REPLACE` cancelled the first
-         * one's pending offline retry, while the row that called [uniqueWorkName] directly stayed green.
+         * Event-keyed types carry their own event instant — block bypass, unbind (U1), lockout (B1), and VPN
+         * revocation (#1305 Item 30); everything else is aggregated by the guard window. `enqueue` read
+         * `windowStartMs` for every type but the bypass, and `TamperGuardActivity` enqueues a lockout with
+         * `windowStartMs = 0L` — so every lockout shared the static `tamper_alert_parent_pin_locked` name and
+         * a second lockout's `REPLACE` cancelled the first one's pending offline retry, while the row that
+         * called [uniqueWorkName] directly stayed green.
          */
         internal fun workNameInstant(type: String, eventAtMs: Long, windowStartMs: Long): Long =
-            if (type == TYPE_BLOCK_BYPASS || type == TYPE_PIN_LOCKOUT || type == TYPE_ACCESSIBILITY_OFF) {
+            if (type == TYPE_BLOCK_BYPASS ||
+                type == TYPE_PIN_LOCKOUT ||
+                type == TYPE_ACCESSIBILITY_OFF ||
+                type == TYPE_VPN_REVOKED
+            ) {
                 eventAtMs
             } else {
                 windowStartMs
@@ -311,6 +336,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             screens: List<String> = emptyList(),
             app: String = "",
             layout: String = "",
+            accessibilityState: String = "",
+            recoveryRoute: String = "",
         ) {
             val request = OneTimeWorkRequestBuilder<TamperAlertWorker>()
                 // Review of osra-security#29 (Claude): without this the worker keeps failing while the phone is
@@ -328,6 +355,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         KEY_SCREENS to GuardAttemptWindow.encodeScreens(screens),
                         KEY_APP to app,
                         KEY_LAYOUT to layout,
+                        KEY_ACCESSIBILITY_STATE to accessibilityState,
+                        KEY_RECOVERY_ROUTE to recoveryRoute,
                     ),
                 )
                 .build()
@@ -405,7 +434,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             if (postedNow) {
                                 Log.i(
                                     TAG,
-                                    "guard tamper alert sent directly (dedupeKey=$dedupeKey, count=${window.count}, detail=$detail)",
+                                    "guard tamper alert sent directly (${TamperAlertDedupe.formatDirectGuardSentFields(dedupeKey, deviceId, window, detail)})",
                                 )
                             }
                         }

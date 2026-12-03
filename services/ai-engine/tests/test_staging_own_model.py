@@ -166,3 +166,104 @@ def test_scorer_or_legacy_payload_without_native_provenance_has_no_verdict(sdk, 
     install(sdk, payloads[payload])
     with pytest.raises(ValueError):
         score(trace)
+
+
+@pytest.mark.parametrize("case", ["v11_en", "v11_id", "v11_ms", "v9_tr", "v9_ur", "v9b_ar", "v9b_fr", "missing_v11_pin", "wrong_lang_for_v11"])
+def test_cpu_v11_swap_prep_enforces_active_pins_and_language_map(monkeypatch, case):
+    # Mutant: hardcoding v9/v9b-only language checks or skipping active v11 pin checks breaks this test.
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+    import own_model_service as svc
+
+    cfg = svc.load_serving_config(svc.SWAP_PREP_V11_CONFIG_PATH, expected_sha256=svc.SWAP_PREP_V11_CONFIG_SHA256)
+    # Only the 3 active checkpoints (v9, v9b, v11) are pinned; v11b is intentionally unset.
+    pins = {"v9": "a" * 64, "v9b": "b" * 64, "v11": "c" * 64}
+    for tag, digest in pins.items():
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_MODEL_SHA256", digest)
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_THRESHOLDS_SHA256", cfg.sha256)
+    if case == "missing_v11_pin":
+        monkeypatch.delenv("OSRA_STAGING_QA_V11_MODEL_SHA256")
+
+    chosen = {
+        "v11_en": ("v11", "en"),
+        "v11_id": ("v11", "id"),
+        "v11_ms": ("v11", "ms"),
+        "v9_tr": ("v9", "tr"),
+        "v9_ur": ("v9", "ur"),
+        "v9b_ar": ("v9b", "ar"),
+        "v9b_fr": ("v9b", "fr"),
+        "missing_v11_pin": ("v11", "en"),
+        "wrong_lang_for_v11": ("v11", "ar"),
+    }[case]
+    tag, lang = chosen
+    stub_app = FastAPI()
+
+    @stub_app.post("/analyze/staging-qa/own")
+    async def classify(body: dict):
+        scores = {label: 0.1 for label in own.LABELS}
+        scores["safe"] = 0.9
+        return {
+            "trace_id": body["trace_id"],
+            "model": f"osra-own-{tag}",
+            "lang": lang,
+            "region": "eu-north-1",
+            "model_sha256": pins[tag],
+            "thresholds_sha256": cfg.sha256,
+            "flagged": False,
+            "severity": "info",
+            "categories": scores,
+            "flagged_categories": [],
+        }
+
+    stub_reg = SimpleNamespace(get_config=lambda: cfg)
+    monkeypatch.setattr(svc, "own_model_app", stub_app)
+    monkeypatch.setattr(svc, "get_registry", lambda: stub_reg)
+
+    trace = str(uuid4())
+    coro = own.score_cpu(
+        "synthetic fixture", trace, datetime.now(timezone.utc) + timedelta(minutes=2), monotonic() + 5, "eu-north-1"
+    )
+    if case in ("missing_v11_pin", "wrong_lang_for_v11"):
+        with pytest.raises(ValueError):
+            asyncio.run(coro)
+    else:
+        result = asyncio.run(coro)
+        assert result["model"] == tag
+        assert result["language"] == lang
+        assert result["flagged_categories"] == []
+
+
+@pytest.mark.parametrize("score,flagged", [(0.999, True), (0.01, False)])
+def test_cpu_v11_undetermined_latin_text_end_to_end(monkeypatch, score, flagged):
+    # #1429: an undetermined short Latin line goes through the real CPU route and the staging receipt
+    # validator with the v11 serving config, scored by v11 as routing language en at the strict cut-off.
+    import asyncio
+    import own_model_service as svc
+
+    cfg = svc.load_serving_config(svc.SWAP_PREP_V11_CONFIG_PATH, expected_sha256=svc.SWAP_PREP_V11_CONFIG_SHA256)
+    pins = {"v9": "a" * 64, "v9b": "b" * 64, "v11": "c" * 64}
+    for tag, digest in pins.items():
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_MODEL_SHA256", digest)
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_THRESHOLDS_SHA256", cfg.sha256)
+    monkeypatch.setenv("OSRA_DEPLOYMENT_SCOPE", "staging")
+    monkeypatch.setenv("OSRA_STAGING_QA_OWN_MODEL_ENABLED", "1")
+    monkeypatch.setenv("OSRA_OWN_MODEL_REGION", "eu-north-1")
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    monkeypatch.setenv("OSRA_STAGING_QA_EXPIRES_AT", (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat())
+    monkeypatch.delenv("OSRA_STAGING_AI_ALL_CHILDREN", raising=False)
+
+    def scorer(_text):
+        probs = {label: 0.0 for label in svc.LABELS}
+        probs["cyberbullying"] = score
+        return probs
+
+    model = svc.LoadedModel(tag="v11", model_name="osra-own-v11", model_sha256=pins["v11"], scorer=scorer)
+    monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(config=cfg, models={"v11": model}))
+    assert svc.detect_language("u r so dumb") is None
+
+    result = asyncio.run(own.score_cpu(
+        "u r so dumb", str(uuid4()), datetime.now(timezone.utc) + timedelta(minutes=2), monotonic() + 5, "eu-north-1"))
+    assert result["model"] == "v11"
+    assert result["language"] == "en"
+    assert (result["flagged_categories"] == ["cyberbullying"]) is flagged

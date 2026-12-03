@@ -58,6 +58,7 @@ object PlayManifestPolicy {
         // approved updater, and the store artefact must never carry it — a leaked `REQUEST_INSTALL_PACKAGES` in
         // the Play build is a policy rejection, not a warning.
         "android.permission.REQUEST_INSTALL_PACKAGES" to "ADR-0039 R3 — self-update is Full only; Play forbids it",
+        "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" to "ADR-0039 R3 — only Full manages its own updates",
     )
 
     /** Intent actions that may only be registered by the Full artefact. */

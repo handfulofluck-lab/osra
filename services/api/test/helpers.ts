@@ -33,6 +33,7 @@ export const MOCKED_MODELS = [
   "ruleSet",
   "geofence",
   "alert",
+  "accessRequestResolution",
   "consentRecord",
   // ADR-0043 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
@@ -311,6 +312,7 @@ export function resetPrismaMock(): void {
     thirdPartySharing: false,
   }]);
   prismaMock.consentRecord.updateMany.mockResolvedValue({ count: 1 });
+  prismaMock.alert.findMany.mockResolvedValue([]);
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);

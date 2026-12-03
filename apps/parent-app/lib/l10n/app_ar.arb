@@ -142,6 +142,11 @@
   "devices": "الأجهزة",
   "pairADevice": "إقران جهاز",
   "noDevicesRegistered": "لا توجد أجهزة مسجّلة",
+  "removeDevice": "إزالة الجهاز",
+  "removeDeviceConfirmTitle": "إزالة {device}؟",
+  "removeDeviceConfirmBody": "ستتوقف حماية هذا الهاتف. لاستخدامه مرة أخرى، يجب إقرانه من جديد.",
+  "removeDeviceSuccess": "تمت إزالة {device}.",
+  "removeDeviceFailed": "تعذّرت إزالة الجهاز. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "lastSeenLabel": "آخر ظهور: {time}",
   "deliveryStatus": "حالة التسليم",
   "ring": "رن",
@@ -550,6 +555,17 @@
   "mfaRegenerateCodes": "إنشاء رموز استرداد جديدة",
   "mfaRegenerateWarning": "إنشاء رموز جديدة يستبدل الرموز القديمة، وتتوقف القديمة عن العمل فورًا.",
   "mfaSessionNotice": "انتهت جلستك عند تفعيل التحقق بخطوتين. سجّل الدخول مجددًا باستخدام تطبيق المصادقة الجديد.",
+  "forgotPasswordLink": "هل نسيت كلمة المرور؟",
+  "forgotPasswordTitle": "إعادة تعيين كلمة المرور",
+  "forgotPasswordIntro": "أدخل البريد الإلكتروني لحسابك. سنرسل لك رابطًا لاختيار كلمة مرور جديدة. يظل الرابط صالحًا لمدة 15 دقيقة.",
+  "forgotPasswordSubmit": "إرسال الرابط",
+  "forgotPasswordSent": "إذا كان هناك حساب يستخدم هذا البريد الإلكتروني، فسيصلك رابط لاختيار كلمة مرور جديدة. تحقّق من صندوق الوارد ومجلد الرسائل غير المرغوب فيها.",
+  "forgotPasswordBackToSignIn": "العودة إلى تسجيل الدخول",
+  "forgotPasswordEmailRequired": "أدخل بريدك الإلكتروني.",
+  "forgotPasswordInvalidEmail": "تحقّق من عنوان البريد الإلكتروني وحاول مجددًا.",
+  "forgotPasswordUnavailable": "تعذّر إرسال الرابط الآن. حاول مجددًا بعد دقيقة.",
+  "forgotPasswordNetwork": "تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مجددًا.",
+  "mfaEnabledOtherDevicesSignedOut": "تم تفعيل التحقق بخطوتين. تم تسجيل خروج أجهزتك الأخرى.",
   "mfaReauthTitle": "أكّد هويتك",
   "mfaReauthExplanation": "أدخل كلمة المرور أو رمزًا حاليًا من تطبيق المصادقة.",
   "mfaReauthCode": "رمز تطبيق المصادقة",
@@ -1040,6 +1056,8 @@
   "alertTitleBlockBypass": "أحد التطبيقات تجاوز الحظر",
   "alertCallBypassNote": "تم حظر تطبيق المكالمات، لكن المكالمة استمرت خلف شاشة الحظر. لا يستطيع تطبيق أسرة للأطفال إنهاء مكالمة تطبيق آخر، لذا تبقى الشاشة محظورة حتى تنتهي المكالمة.",
   "alertTitleDataCleared": "مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف",
+  "alertTitleAppUninstalled": "أُزيل تطبيق OSRA",
+  "alertTitleProtectionRemovedForUninstall": "أُوقفت حماية OSRA",
   "alertTitleVpnDetected": "تم اكتشاف شبكة VPN",
   "alertTitleInstallRequest": "طلب تثبيت تطبيق",
   "alertTitleUnknownContact": "تواصل من جهة غير معروفة",
@@ -1158,6 +1176,8 @@
   "grantPrivateDns": "DNS الخاص",
   "grantBattery": "البطارية: بدون قيود",
   "grantUsbDebugging": "إيقاف تصحيح USB",
+  "grantInstallUpdates": "السماح لتطبيق أسرة بتثبيت تحديثاته",
+  "phoneSetupUpdateStale": "تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.",
   "grantNotificationListener": "الوصول إلى الإشعارات",
   "grantFullScreenIntent": "تنبيهات ملء الشاشة",
   "grantFamilyControls": "وقت الشاشة (Family Controls)",
@@ -1306,6 +1326,18 @@
   "alertBodyDataCleared": "أُعيد تثبيت تطبيق أسرة للأطفال على {model}، وكانت الحماية متوقفة إلى أن أُعيد الإقران.",
   "@alertBodyDataCleared": {
     "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyAppUninstalled": "أُزيل تطبيق OSRA من جهاز {model} الخاص بـ {childName}.",
+  "alertBodyProtectionRemovedForUninstall": "استُخدم رمز PIN للوالدين لإيقاف حماية OSRA على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.",
+  "@alertBodyAppUninstalled": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
       "model": {
         "type": "String"
       }
@@ -1491,7 +1523,7 @@
   "privacyRetry": "إعادة المحاولة",
   "p15PreviewLoadFailed": "تعذّر تحميل المعاينة. تحقّق من الاتصال ثم حاول مرة أخرى.",
   "homeTabHome": "الرئيسية",
-  "homeTabFamily": "العائلة",
+  "homeTabFamily": "أولياء الأمور",
   "homeTabSettings": "الإعدادات",
   "homeFilterAll": "الكل",
   "homeNeedsYou": "يحتاج إليك",
@@ -1794,5 +1826,16 @@
   "socialContextDirectionOutbound": "مُرسَلة",
   "chatNameUncertainTitle": "اسم المحادثة غير مؤكَّد",
   "chatNameUncertainBody": "لم نتمكّن من معرفة المحادثة التي جاءت منها هذه الرسالة بشكل مؤكَّد. إذا كانت الرسالة تُقلقك، فمن الأفضل أن تتحدث مع طفلك وتنظرا في هاتفه معًا.",
-  "chatNameUncertainButton": "حسنًا"
+  "chatNameUncertainButton": "حسنًا",
+  "deleteChildButton": "إزالة {child} من تطبيق أسرة",
+  "deleteChildTitle": "إزالة {child}؟",
+  "deleteChildBody": "سيُحذف نهائيًا كل ما يخص {child}: القواعد والتنبيهات والنشاط وسجل المواقع، ويُلغى ربط كل هاتف مقترن. لن تكون تلك الهواتف محمية بعد ذلك. ولا يمكن التراجع عن ذلك.",
+  "deleteChildConfirm": "إزالة نهائية",
+  "deleteChildWrongProof": "كلمة المرور أو الرمز غير صحيح. لم يُحذف أي شيء.",
+  "deleteChildRateLimited": "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا. لم يُحذف أي شيء.",
+  "deleteChildFailed": "تعذّر التأكد من إتمام إزالة {child}. تحقّق من قائمة العائلة قبل المحاولة مجددًا.",
+  "deleteChildDone": "تمت إزالة {child}، ولم تعد الهواتف التي كانت مقترنة محمية.",
+  "alertCategoryChildDeleted": "إزالة طفل",
+  "alertTitleChildDeleted": "تمت إزالة {child}",
+  "alertBodyChildDeleted": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف."
 }
