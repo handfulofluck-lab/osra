@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/settings/notification_levels_screen.dart';
 import 'package:familyshield_parent/providers/notification_levels_provider.dart';
@@ -217,6 +219,49 @@ void main() {
     expect(find.text('استغاثة'), findsOneWidget);
   });
 
+  group('save ordering (Codex review on #1512)', () {
+    test('two overlapping saves whose answers come back in reverse order keep both rows', () async {
+      final gates = <Completer<void>>[];
+      final server = <String, NotificationLevel>{};
+      final api = _GatedApi(server, gates);
+      Map<String, NotificationLevel>? cached;
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (l) async => cached = {...l});
+      await notifier.load();
+
+      final first = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      final second = notifier.setLevel('app_blocked', NotificationLevel.quiet);
+      await Future<void>.delayed(Duration.zero);
+      // Release the newer answer first, then the older one: the order Codex reproduced.
+      expect(gates.length, 1, reason: 'the second save must wait for the first');
+      gates[0].complete();
+      expect(await first, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(gates.length, 2);
+      gates[1].complete();
+      expect(await second, isTrue);
+
+      // Mutant: running saves concurrently and applying each whole answer resets geofence to alert.
+      expect(notifier.state.levelOf('geofence'), NotificationLevel.appOnly);
+      expect(notifier.state.levelOf('app_blocked'), NotificationLevel.quiet);
+      expect(cached?['geofence'], NotificationLevel.appOnly);
+      expect(cached?['app_blocked'], NotificationLevel.quiet);
+    });
+
+    test('while a save is in flight, a later tap on another row is not reset by the earlier answer', () async {
+      final gates = <Completer<void>>[];
+      final api = _GatedApi(<String, NotificationLevel>{}, gates);
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (_) async {});
+      await notifier.load();
+      final first = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      unawaited(notifier.setLevel('app_blocked', NotificationLevel.quiet));
+      await Future<void>.delayed(Duration.zero);
+      gates[0].complete();
+      await first;
+      // The first answer does not know app_blocked yet; the row keeps the parent's newer choice.
+      expect(notifier.state.levelOf('app_blocked'), NotificationLevel.quiet);
+    });
+  });
+
   group('cache', () {
     test('a broken or hostile cache reads as "alert" everywhere, and locked categories ignore it', () {
       expect(decodeNotificationLevels('not json'), isEmpty);
@@ -311,4 +356,26 @@ void main() {
       expect(store, containsAll(['a-geo', 'a-app']));
     });
   });
+}
+
+/// Each save waits on its own gate before answering with the server's whole map, so a test decides when
+/// every answer arrives.
+class _GatedApi implements NotificationLevelsApi {
+  _GatedApi(this.server, this.gates);
+  final Map<String, NotificationLevel> server;
+  final List<Completer<void>> gates;
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async =>
+      (categories: kNotificationCategories, levels: {...server}, familyPushMuted: false, receivesAlerts: true);
+
+  @override
+  Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async {
+    final gate = Completer<void>();
+    gates.add(gate);
+    server[category] = level;
+    final snapshot = {...server};
+    await gate.future;
+    return snapshot;
+  }
 }

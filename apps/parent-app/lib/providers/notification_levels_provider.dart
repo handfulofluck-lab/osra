@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -279,26 +280,48 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
     }
   }
 
+  /// Saves run one at a time, in the order the parent tapped (Codex review on #1512: two overlapping saves
+  /// whose answers arrived in reverse order let the older answer reset the newer row).
+  Future<void> _saveQueue = Future<void>.value();
+
+  /// Optimistic changes whose save has not finished yet, newest per category. A server answer is applied
+  /// under these, so a row the parent changed after the request was sent never flickers back.
+  final Map<String, ({int seq, NotificationLevel level})> _pending = {};
+  int _seq = 0;
+
+  Map<String, NotificationLevel> _withPending(Map<String, NotificationLevel> saved) =>
+      {...saved, for (final e in _pending.entries) e.key: e.value.level};
+
   /// Optimistic: the row changes at once, and goes back if the server refuses. Returns false on failure so
   /// the screen can say so.
-  Future<bool> setLevel(String category, NotificationLevel level) async {
-    if (state.isLocked(category)) return false;
+  Future<bool> setLevel(String category, NotificationLevel level) {
+    if (state.isLocked(category)) return Future.value(false);
     final previous = state.levelOf(category);
+    final seq = ++_seq;
+    _pending[category] = (seq: seq, level: level);
     state = state.copyWith(levels: {...state.levels, category: level});
-    try {
-      final saved = await api.save(category, level);
-      // Cache first: the parent may already have left the screen (autoDispose), and the Settings row and a
-      // later screen open read this copy (Fable review).
-      await writeCache(saved);
-      if (!mounted) return true;
-      state = state.copyWith(levels: saved);
-      return true;
-    } catch (e) {
-      logParentError(e);
-      // Put back only this row, so another row's save that is still in flight is not erased.
-      if (mounted) state = state.copyWith(levels: {...state.levels, category: previous});
-      return false;
-    }
+
+    final result = Completer<bool>();
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        final saved = await api.save(category, level);
+        if (_pending[category]?.seq == seq) _pending.remove(category);
+        // Cache first: the parent may already have left the screen (autoDispose), and the Settings row and a
+        // later screen open read this copy (Fable review). Answers arrive in tap order, so the last write wins
+        // correctly.
+        await writeCache(saved);
+        if (mounted) state = state.copyWith(levels: _withPending(saved));
+        result.complete(true);
+      } catch (e) {
+        logParentError(e);
+        final newest = _pending[category]?.seq == seq;
+        if (newest) _pending.remove(category);
+        // Put back only this row, and only if the parent has not changed it again since.
+        if (mounted && newest) state = state.copyWith(levels: {...state.levels, category: previous});
+        result.complete(false);
+      }
+    });
+    return result.future;
   }
 }
 
