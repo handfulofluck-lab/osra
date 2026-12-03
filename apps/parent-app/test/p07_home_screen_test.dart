@@ -535,6 +535,46 @@ void main() {
       expect(api.calls('POST', '/v1/alerts/safety-0/ack'), isEmpty);
     });
 
+    // #1433 mutant: drop the `accessRequestResolution == null` check from the Home request-card
+    // predicate and the answered request reappears as a card a parent can answer again.
+    testWidgets('#1433 an answered access request is not a Home request card', (tester) async {
+      Map<String, dynamic> request(String id, {Map<String, dynamic>? resolution}) => {
+            'id': id,
+            'childId': 'child-1',
+            'deviceId': 'dev-1',
+            'severity': 'warning',
+            'category': 'app_blocked',
+            'title': 'Access requested',
+            'body': 'Child requested access to com.example.security',
+            'metadata': {
+              'packageId': 'com.example.security',
+              'appName': 'Metadata Security',
+              'requestType': 'access',
+            },
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            if (resolution != null) 'accessRequestResolution': resolution,
+          };
+
+      final api = FakeApiClient(p07Routes(alerts: [
+        request('answered', resolution: {
+          'action': 'kept_blocked',
+          'actorName': 'Parent One',
+          'actorParentId': 'parent-1',
+          'resolvedAt': weekdayNow.toIso8601String(),
+        }),
+        request('open'),
+      ]));
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final openCard = find.byKey(const ValueKey('homeRequestCard-open'));
+      await tester.scrollUntilVisible(openCard, 120, scrollable: homeVerticalScrollable());
+      expect(openCard, findsOneWidget);
+      expect(find.byKey(const ValueKey('homeRequestCard-answered')), findsNothing);
+    });
+
     /// Mutant: read `GET /v1/devices/pair/:code/claim` only once on mount without
     /// scheduling a waiting poll, and `homePairingClaimBanner` remains absent
     /// after the child claims the code while Home is already open.
