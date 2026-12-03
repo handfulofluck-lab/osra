@@ -313,6 +313,40 @@ class ConversationCapturePolicyTest {
         assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
     }
 
+    @Test
+    fun `multi-line bubbles preserve screen order and row direction per line`() {
+        // Mutant: keep each multiline bubble whole and the expected four lines and four directions collapse to two.
+        val nodes = listOf(header(), row()) +
+            measuredBubble("received safe\nreceived harmful", "row-in", outgoing = false) +
+            measuredBubble("sent safe\r\nsent harmful", "row-out", outgoing = true)
+        val parsed = ConversationCapturePolicy.parse(nodes)!!
+
+        assertEquals(
+            listOf("received safe", "received harmful", "sent safe", "sent harmful"),
+            parsed.messages,
+        )
+        assertEquals(
+            listOf(Direction.INBOUND, Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND),
+            parsed.directions,
+        )
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val first = tracker.newCaptures("whatsapp", parsed)
+        assertEquals(4, first.size)
+        assertEquals(parsed.directions, first.map { it.direction })
+        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
+    }
+
+    @Test
+    fun `capture cap keeps newest lines after splitting a long bubble`() {
+        // Mutant: cap before splitting or take the first 20 lines and the fresh bottom line is lost.
+        val longBlock = (1..25).joinToString("\n") { "line $it" }
+
+        val parsed = ConversationCapturePolicy.parse(conversation("Alex", listOf(longBlock)))
+
+        assertEquals(ConversationCapturePolicy.MAX_MESSAGES_PER_EVENT, parsed?.messages?.size)
+        assertEquals((6..25).map { "line $it" }, parsed?.messages)
+    }
+
     // #1476 (Kimi Code): viewport-transition evidence. `count` is the list's adapter item count and
     // `positions` the adapter position of each visible message row, as the accessibility tree exposes them.
     private fun live(messages: List<String>, positions: List<Int?>, count: Int?) = ConversationCapturePolicy.Conversation(
