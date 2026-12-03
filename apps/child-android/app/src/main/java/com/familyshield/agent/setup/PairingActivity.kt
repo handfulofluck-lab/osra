@@ -143,6 +143,14 @@ class PairingActivity : ComponentActivity() {
             showStaleKnoxAdmin()
             return@registerForActivityResult
         }
+        // #1289: the setup flow is what granted admin here, so record it before the pairing screen renders.
+        // `WipeDetector` reads this marker and stops reading "admin, unpaired, no PIN" as a `pm clear`; the
+        // marker lives in our DataStore, which a real `pm clear` erases, so the real wipe is still flagged.
+        // The write is committed synchronously (Hydrogen's #1473 review): `onPermissionOrActionReturned()` and the
+        // `onResume()` right after it both read the marker, and a launched write raced them into the false banner.
+        if (deviceAdmin.isAdminActive()) {
+            settings.markSetupAdminGrantedSync()
+        }
         onPermissionOrActionReturned()
     }
 
@@ -1129,7 +1137,13 @@ class PairingActivity : ComponentActivity() {
     private fun dataClearedDetected(): Boolean =
         // osra-security#8 F2 follow-up: a fail-closed store is a wipe signature too, whatever the admin tier.
         settings.secureStoreUnreadable() ||
-            WipeDetector.dataCleared(deviceAdmin.isAdminActive(), paired = false, pinConfigured = pinStore.isConfigured())
+            WipeDetector.dataCleared(
+                adminActive = deviceAdmin.isAdminActive(),
+                paired = false,
+                pinConfigured = pinStore.isConfigured(),
+                // #1289: setup grants admin in step 1 and pairs in step 2, so this install's own grant is not a wipe.
+                setupAdminGranted = settings.setupAdminGrantedSync(),
+            )
 
     /** Runs [action] only after the parent PIN is verified on the guard screen; no PIN yet → runs at once. */
     private fun requirePin(reason: String, action: () -> Unit) {
