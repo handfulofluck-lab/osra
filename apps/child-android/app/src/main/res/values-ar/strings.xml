@@ -186,6 +186,7 @@
     <string name="c05_grant_accessibility_title">خدمة إمكانية الوصول</string>
     <string name="c05_grant_accessibility_why">تتيح لتطبيق أسرة حظر التطبيقات وتطبيق الحدود. لا يعمل تطبيق أسرة بدونها.</string>
     <string name="c05_grant_accessibility_button">السماح بخدمة إمكانية الوصول</string>
+    <string name="setup_accessibility_settings_unavailable">تعذّر فتح إعدادات إمكانية الوصول. افتح الإعدادات، ثم إمكانية الوصول، ثم التطبيقات التي تم تنزيلها، ثم OSRA، وفعّل الخدمة.</string>
     <string name="c05_grant_usage_title">الوصول إلى بيانات الاستخدام</string>
     <string name="c05_grant_usage_why">يحسب وقت الشاشة لكل تطبيق لتكون الحدود دقيقة.</string>
     <string name="c05_grant_usage_button">السماح بالوصول إلى بيانات الاستخدام</string>
@@ -385,6 +386,7 @@
     <string name="miui_popup_confirm_hint">لا يُبلغ هذا الهاتف عمّا إذا كانت النوافذ المنبثقة في الخلفية مفعّلة. لذا يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم التأكيد أدناه.</string>
     <string name="miui_popup_confirm_button">تم تفعيل النوافذ المنبثقة في الخلفية</string>
     <string name="miui_autostart_confirm_button">تم تفعيل التشغيل التلقائي واختيار «بدون قيود»</string>
+    <string name="miui_autostart_confirm_hint">لا يُبلغ هذا الهاتف عن هذا الإعداد. إذا تم تفعيل التشغيل التلقائي واختيار «بدون قيود»، يُرجى التأكيد أدناه.</string>
     <string name="miui_popup_off">النوافذ المنبثقة في الخلفية غير مفعّلة. يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم العودة إلى هنا.</string>
 
     <!-- C-02 Time's up / blocked (#1179; Arabic Bureau staged core copy 7191839045 + 7204732398). -->

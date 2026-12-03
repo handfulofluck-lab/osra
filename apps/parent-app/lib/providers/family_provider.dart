@@ -674,6 +674,10 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       // list is stale too. Two indicators, one frame, no extra polling.
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
+    case 'command_delivered':
+      // #1305 item 27: the child phone claimed one or more pending commands, so move the delivery
+      // summary and history off "Pending" immediately instead of waiting for the later ack.
+      effects.invalidateCommandHistory();
     case 'command_acked':
       // #935: a child device acknowledged a command (lock, pause, resume, etc.), so the delivery
       // summary and command history are stale right away rather than waiting ~15 s.
@@ -703,20 +707,6 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
     token = null;
   }
   if (token == null || disposed) return null;
-  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
-  String ticket;
-  try {
-    final res = await api.raw.post('/v1/ws-ticket');
-    ticket = (res.data as Map)['ticket'] as String;
-  } catch (_) {
-    return null; // no ticket -> stay dark; the next reconnect attempt fetches a fresh one
-  }
-  if (disposed) return null;
-  final base = Uri.parse(baseUrl);
-  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
-  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
-
   Timer? reconnectTimer;
   void scheduleReconnect() {
     if (disposed) return;
@@ -732,9 +722,37 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
 
   ref.onDispose(() {
     reconnectTimer?.cancel();
+  });
+
+  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
+  String ticket;
+  try {
+    final res = await api.raw.post('/v1/ws-ticket');
+    ticket = (res.data as Map)['ticket'] as String;
+  } catch (_) {
+    // #1305 item 27: a transient ticket failure (e.g. mobile network switch) must schedule a
+    // reconnect rather than leaving wsProvider permanently null for the rest of the app session.
+    scheduleReconnect();
+    return null;
+  }
+  if (disposed) return null;
+  final base = Uri.parse(baseUrl);
+  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
+  final channel = WebSocketChannel.connect(uri);
+
+  ref.onDispose(() {
     channel.sink.close();
   });
+  unawaited(channel.ready.then((_) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
+  }).catchError((_) {}));
   channel.stream.listen((event) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);

@@ -86,6 +86,7 @@ const FORBIDDEN = {
   OSRA_STAGING_QA_OWN_MODEL_ENABLED: 'enables the staging own-model CPU inference service (#1015)',
   OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: 'allows operator-chosen text in the synthetic staging model test (#962)',
   OSRA_STAGING_QA_ANDROID_SOURCES: 'enables Android capture sources in the synthetic staging test (#962)',
+  OSRA_STAGING_QA_SCREEN_APPS: 'overrides the staging QA screen-capture package allowlist (#1305)',
   OSRA_STAGING_QA_ANALYZER_URL: 'private endpoint for the synthetic staging model test (#962)',
   OSRA_STAGING_QA_CHILD_ID: 'restricts the synthetic staging model test to its QA child (#962)',
   OSRA_STAGING_QA_DEVICE_ID: 'restricts the synthetic staging model test to its QA device (#962)',
@@ -113,12 +114,19 @@ const FORBIDDEN = {
   // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
+  // #1371 / #1391 (Claude 7319886788, Ahmed 7319059960): Approval 1 currently serves synthetic `fixture-`
+  // per-document hashes until the approved document hashes land from the legal-pack PR. Forbidden in production until then.
+  CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until the approved document hashes land from the legal-pack PR (#1391); forbidden in production',
 };
 
 /** Allowed, optional, plain. A value rule where a wrong value matters. */
 const OPTIONAL = {
   PORT: null,
   LOG_LEVEL: (v) => (['info', 'warn', 'error', 'fatal'].includes(v) ? null : 'must be info, warn, error or fatal (debug and trace log request detail)'),
+  // #1397: share of successful routine device check-ins that are logged (default 0.05).
+  LOG_SAMPLE_DEVICE_OK: (v) => (/^(0(\.\d+)?|1(\.0+)?)$/.test(v) ? null : 'a number from 0 to 1 (#1397)'),
+  // #1398: the WAF-free device hostname the API advertises; must be devices.<host>.
+  DEVICE_API_HOST: (v) => (/^devices\.[a-z0-9.-]+$/.test(v) ? null : 'must be devices.<api host> (#1398)'),
   AWS_REGION: (v) => (v === 'eu-central-1' ? null : 'production is Frankfurt, eu-central-1 (ADR-0030)'),
   APNS_ENV: (v) => (v === 'production' ? null : 'must be "production" when set: sandbox pushes reach no released app'),
   APNS_DEVICE_BUNDLE_ID: null,
@@ -132,6 +140,7 @@ const OPTIONAL = {
   PUSH_MIN_SEVERITY: null,
   DEVICE_SILENT_MINUTES: null,
   DEVICE_SILENT_MINUTES_APPLE: null,
+  DEVICE_UNINSTALL_PROBE_MINUTES: (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 60 ? null : 'uninstall wake probe cadence: a whole number 2 to 60 minutes (#1305 Item 23)'),
   // Retention is a promise in the privacy policy. Longer than the promise is a finding; shorter is a choice.
   LOCATION_RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 30 ? null : 'location history is kept 30 days at most (ADR-0028 decision 5)'),
   RETENTION_DAYS: (v) => (Number(v) >= 1 && Number(v) <= 90 ? null : 'activity is kept 90 days at most (privacy policy)'),
@@ -439,6 +448,7 @@ function selftest() {
     ['AI-training opt-in switch even when off', (t) => setEnv(t, 'CONSENT_AI_IMPROVEMENT_VISIBLE', 'false'), 'CONSENT_AI_IMPROVEMENT_VISIBLE: not allowed'],
     ['staging QA switch even when disabled', (t) => setEnv(t, 'OSRA_STAGING_QA_ANALYZER_ENABLED', '0'), 'OSRA_STAGING_QA_ANALYZER_ENABLED: not allowed'],
     ['staging QA Android sources', (t) => setEnv(t, 'OSRA_STAGING_QA_ANDROID_SOURCES', '1'), 'OSRA_STAGING_QA_ANDROID_SOURCES: not allowed'],
+    ['staging QA screen app allowlist', (t) => setEnv(t, 'OSRA_STAGING_QA_SCREEN_APPS', 'com.whatsapp'), 'OSRA_STAGING_QA_SCREEN_APPS: not allowed'],
     ['staging QA provider selection', (t) => setEnv(t, 'OSRA_STAGING_QA_ENGINE', 'both'), 'OSRA_STAGING_QA_ENGINE: not allowed'],
     ['staging QA exploratory switch', (t) => setEnv(t, 'OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT', '1'), 'OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT: not allowed'],
     ['location kept too long', (t) => setEnv(t, 'LOCATION_RETENTION_DAYS', '365'), 'LOCATION_RETENTION_DAYS: location history'],
@@ -504,6 +514,7 @@ function selftest() {
     ['SMS 2FA global daily cap out of range', (t) => setEnv(t, 'SMS_2FA_GLOBAL_DAILY_CAP', '0'), 'SMS_2FA_GLOBAL_DAILY_CAP: global daily SMS 2FA cap'],
     ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
     ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
+    ['Approval 1 switch forbidden in production (even when true)', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', 'true'), 'CONSENT_APPROVAL1_ENABLED: not allowed'],
   ];
 
   let failed = 0;

@@ -418,6 +418,8 @@ class AccessibilityMonitorService : AccessibilityService() {
             },
         )
         rules.addRulesChangedListener(rulesChanged)
+        // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
+        onUserPresentLockCheck()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -441,12 +443,24 @@ class AccessibilityMonitorService : AccessibilityService() {
         ) {
             // U2b: the state the poll reads is now written inside the worker, before its POST. Doing it here on a
             // scope that onDestroy() cancels was a race that could drop both writes and let the poll repeat it.
+            val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(this)
+            val isEnabledButNotBound = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
             runCatching {
                 TamperAlertWorker.enqueue(
                     this,
                     TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
                     detail = "The OSRA accessibility service was turned off on this device",
                     eventAtMs = unboundAt,
+                    accessibilityState = if (isEnabledButNotBound) {
+                        com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND
+                    } else {
+                        ""
+                    },
+                    recoveryRoute = if (isEnabledButNotBound) {
+                        com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(this, bindingState)
+                    } else {
+                        ""
+                    },
                 )
             }.onFailure { Log.w(TAG, "could not enqueue the accessibility-off alert (#29)", it) }
         }
