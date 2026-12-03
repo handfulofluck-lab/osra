@@ -87,6 +87,17 @@ if ((hasReleaseKey || hasFullKey) && !file("google-services.json").exists()) {
     )
 }
 
+// These are public verification keys. The staging release URL and trust root are
+// compiled exclusively into staging Full builds. An ordinary build has no update feed.
+val updateChannel = System.getenv("OSRA_FULL_UPDATE_CHANNEL").orEmpty()
+require(updateChannel in setOf("", "production", "staging")) { "Invalid OSRA_FULL_UPDATE_CHANNEL" }
+fun updateSetting(channel: String, name: String, pattern: Regex): String {
+    if (updateChannel != channel) return "\"\""
+    val value = System.getenv(name).orEmpty()
+    require(pattern.matches(value)) { "Missing or malformed $name for the $channel Full update channel" }
+    return "\"$value\""
+}
+
 android {
     namespace = "com.familyshield.agent"
     // Plan 1.8: targetSdk 35 (Play's 2025 requirement). compileSdk 35 is one above what AGP 8.4 lists as
@@ -233,6 +244,14 @@ android {
             dimension = "distribution"
             buildConfigField("boolean", "CAPTURE_NOTIFICATIONS", "true")
             buildConfigField("boolean", "CAPTURE_CALL_SMS", "true")
+            buildConfigField("String", "FULL_UPDATE_CHANNEL", "\"$updateChannel\"")
+            val manifestKey = Regex("[0-9A-Fa-f]{64}")
+            buildConfigField("String", "FULL_UPDATE_M1", updateSetting("production", "OSRA_FULL_UPDATE_M1", manifestKey))
+            buildConfigField("String", "FULL_UPDATE_M2", updateSetting("production", "OSRA_FULL_UPDATE_M2", manifestKey))
+            buildConfigField("String", "FULL_UPDATE_STAGING_KEY", updateSetting("staging", "OSRA_FULL_UPDATE_STAGING_KEY", manifestKey))
+            buildConfigField("String", "FULL_UPDATE_STAGING_KEY_ID", updateSetting("staging", "OSRA_FULL_UPDATE_STAGING_KEY_ID", Regex("s[0-9]+")))
+            buildConfigField("String", "FULL_UPDATE_STAGING_RELEASE", updateSetting("staging", "OSRA_FULL_UPDATE_STAGING_RELEASE", Regex("https://github[.]com/handfulofluck-lab/osra/releases/download/staging-child-latest")))
+            buildConfigField("String", "FULL_UPDATE_STAGING_ASSET_HOST", updateSetting("staging", "OSRA_FULL_UPDATE_STAGING_ASSET_HOST", Regex("release-assets[.]githubusercontent[.]com")))
             // ADR-0039 D1: the Full build is its own app, so a phone can tell it from the Play one, Play can
             // never be handed a Full artefact, and the two can carry different signing keys. `namespace` and the
             // Kotlin packages are untouched, and `EssentialPackages.OWN_PACKAGE` derives from
@@ -298,6 +317,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    "fullImplementation"("com.google.crypto.tink:tink-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     // Roadmap 3.2: QR pairing. CameraX is Apache-2.0. The ML Kit barcode model is bundled (its

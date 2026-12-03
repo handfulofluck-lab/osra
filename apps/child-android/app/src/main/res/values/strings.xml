@@ -510,4 +510,7 @@
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
+    <string name="onboarding_grant_updates_title">Allow OSRA to install its updates</string>
+    <string name="onboarding_grant_updates_why">Keep this child app up to date without downloading each version yourself.</string>
+    <string name="onboarding_grant_updates_button">Open settings</string>
 </resources>
