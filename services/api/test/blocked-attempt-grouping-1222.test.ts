@@ -26,6 +26,7 @@ type Row = {
   attemptCount: number; metadata: Record<string, unknown>; createdAt: Date; acknowledged: boolean;
   heldDuringSetup: boolean; severity: string; title: string; body: string;
   child?: { familyId: string; displayName: string };
+  accessRequestResolution?: { alertId: string } | null;
 };
 
 let clock = Date.parse("2026-11-26T18:00:00.000Z");
@@ -76,8 +77,15 @@ function installPrisma() {
     return { count: 1 };
   });
   a.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => rows.find((r) => r.id === where.id) ?? null);
-  a.findMany.mockImplementation(async () =>
-    rows.map((r) => ({ ...r, child: { familyId: "fam-1", displayName: "Kid" } })).sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
+  a.findMany.mockImplementation(async ({ where }: { where?: Record<string, any> } = {}) =>
+    rows
+      .filter((r) => !(where?.accessRequestResolution?.is === null && r.accessRequestResolution))
+      .map((r) => ({
+        ...r,
+        child: { familyId: "fam-1", displayName: "Kid" },
+        accessRequestResolution: r.accessRequestResolution ?? null,
+      }))
+      .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
 }
 
 function attempt(category: "web_threat" | "app_blocked", minutes: number, extra: Partial<Parameters<typeof recordBlockedAttempt>[0]> = {}) {
@@ -117,6 +125,29 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(pushes).toHaveLength(4);
     expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 5, summaryPending: false });
     expect(rows[0].metadata.pushDeliverySeq).toBe(4);
+  });
+
+  it("#1433 an answered access request is never summarised and stays acknowledged", async () => {
+    // Fail-first: the sweep used to write acknowledged:false on every due row, so a request the parent
+    // had already answered came back as a Home card. Mutants: drop the where filter and the loop guard,
+    // or keep the summary's un-acknowledge.
+    for (const m of [0, 1, 2, 3, 4]) await attempt("app_blocked", m);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true, summaryDueAt: at(12).toISOString() });
+    // The parent answered the request this alert carried: the resolution is what makes it answered.
+    rows[0].accessRequestResolution = { alertId: rows[0].id };
+    rows[0].acknowledged = true;
+    const pushesBefore = pushes.length;
+
+    nowMs = at(12).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(12), env);
+
+    expect(run.pushed).toHaveLength(0);
+    expect(pushes).toHaveLength(pushesBefore);
+    expect(rows[0].acknowledged).toBe(true);
+    // Untouched: no pushedCount, no push delivery fields, the summary stays pending for a row that is not answered.
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
+    expect(rows[0].accessRequestResolution).toEqual({ alertId: rows[0].id });
   });
 
   it("Ahmed's row: two blocked-site attempts 10 minutes apart are two alerts, the second one pushed", async () => {

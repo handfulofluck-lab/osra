@@ -44,6 +44,8 @@ export interface SetupDevice {
   setupCompletedAt: Date | null;
   capabilities: unknown;
   platform?: string;
+  /** #1419: set by the authenticated protection-removed route; suppresses the incomplete alert until re-pair or admin restore. */
+  protectionRemovedAt?: Date | null;
 }
 
 function parsedCapabilities(raw: unknown): Capabilities | null {
@@ -77,8 +79,32 @@ export function shouldHoldTamperDuringSetup(
   return capabilities?.client.app === "child-android" && capabilities.grants[grant] === "missing";
 }
 
+/**
+ * #1419: the parent's device list must not call a phone "online" while its protection was removed with the
+ * PIN and Device Admin is still gone. One pure rule, shared with the telemetry writer.
+ */
+export function protectionOffAt(protectionRemovedAt: Date | null | undefined, adminGranted: boolean): boolean {
+  return !adminGranted && protectionRemovedAt != null;
+}
+
+/**
+ * #1419: an authorised PIN removal explains exactly one missing required grant — Device Admin. Every other
+ * missing grant is still the phone's own problem, so only `device_admin` is excused.
+ */
+export function withoutParentRemovedAdmin(
+  missing: string[],
+  protectionRemovedAt: Date | null | undefined,
+): string[] {
+  return protectionRemovedAt ? missing.filter((grant) => grant !== "device_admin") : missing;
+}
+
 export function setupIncompleteDue(device: SetupDevice, now: Date): boolean {
   if (device.setupCompletedAt || !device.pairedAt) return false;
+  // #1419: a PIN-authorised removal leaves the required grants missing on purpose. Any record on this row
+  // suppresses the reminder; re-pairing does not need a `pairedAt` comparison because a phone that unpairs
+  // and pairs again gets a NEW Device row (unpair deletes the old one), and telemetry reporting Device Admin
+  // granted again clears the record. Both ends are covered without trusting the phone's clock.
+  if (device.protectionRemovedAt) return false;
   if (now.getTime() - device.pairedAt.getTime() < SETUP_WINDOW_MS) return false;
   const capabilities = parsedCapabilities(device.capabilities);
   return capabilities?.client.app === "child-android" || (!capabilities && device.platform === "android");

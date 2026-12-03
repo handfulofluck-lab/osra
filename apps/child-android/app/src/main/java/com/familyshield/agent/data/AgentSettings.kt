@@ -670,6 +670,31 @@ class AgentSettings @Inject constructor(
     /** Synchronous cold-start read of the consent-pause flag (once per process). */
     fun consentPausedSync(): Boolean = runBlocking { read(KEY_CONSENT_PAUSED) } == "1"
 
+    /**
+     * #1289: true when device admin was granted by the setup flow of *this* install and pairing has not
+     * completed yet. `WipeDetector` reads it so a first install at the pairing screen is not mistaken for a
+     * `pm clear`; the marker lives in app data, so a real wipe erases it and is still flagged. Suspends.
+     */
+    suspend fun setupAdminGranted(): Boolean = store.data.first()[KEY_SETUP_ADMIN_GRANTED] ?: false
+
+    /** Synchronous read for `PairingActivity`'s claim/notice paths, which are not suspend functions. */
+    fun setupAdminGrantedSync(): Boolean = runBlocking { setupAdminGranted() }
+
+    /** #1289: records that the setup flow's admin step completed on this install. */
+    suspend fun markSetupAdminGranted() {
+        store.edit { it[KEY_SETUP_ADMIN_GRANTED] = true }
+    }
+
+    /**
+     * #1289 (Hydrogen's #1473 review): the ActivityResult callback must have the marker committed before the very
+     * next read — `onPermissionOrActionReturned()` and the `onResume()` that follows it both reach
+     * `dataClearedDetected()` → [setupAdminGrantedSync]. A launched write lets those read `false` and show the
+     * false "data was cleared" banner this fix exists to remove. Same `runBlocking` idiom as [setupAdminGrantedSync].
+     */
+    fun markSetupAdminGrantedSync() {
+        runBlocking { markSetupAdminGranted() }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {
@@ -686,6 +711,9 @@ class AgentSettings @Inject constructor(
         private val KEY_RULES_JSON = stringPreferencesKey("rules_json")
         private val KEY_APPLIED_RULES_VERSION = stringPreferencesKey("applied_rules_version")
         private val KEY_UNLINK_PENDING = booleanPreferencesKey("unlink_pending")
+
+        /** #1289: device admin was granted by this install's setup flow (erased by `pm clear`, like every key here). */
+        private val KEY_SETUP_ADMIN_GRANTED = booleanPreferencesKey("setup_admin_granted")
 
         /** Issue #1162: when the first `device_revoked` answer arrived, cleared once it is used or disproved. */
         private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
