@@ -230,7 +230,8 @@ class RequestReplyPolicyTest {
 
         val repoSrc = locate("src/main/java/com/familyshield/agent/data/RuleRepository.kt").readText()
         val addBonusFn = repoSrc.substringAfter("fun addBonusMinutes(").substringBefore("private fun syncBonusMinutesFromServer(")
-        assertTrue(addBonusFn.contains("rulesChangedListeners.forEach"))
+        assertTrue(addBonusFn.contains("notifyRulesChanged()"))
+        assertTrue(repoSrc.contains("private fun notifyRulesChanged()"))
 
         val dispatcherSrc = locate("src/main/java/com/familyshield/agent/commands/CommandDispatcher.kt").readText()
         val bonusBranch = dispatcherSrc.substringAfter("\"bonus_time\" ->").substringBefore("\"wind_down\" ->")
