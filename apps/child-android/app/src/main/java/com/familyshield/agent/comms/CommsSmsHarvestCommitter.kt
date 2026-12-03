@@ -5,19 +5,24 @@ import com.familyshield.agent.data.db.CommsEventEntity
 /**
  * #1435: crash-safe, atomically idempotent commit coordinator for harvested SMS rows.
  *
- * Ordering invariant (Codex #1457 reviews 7360235099, 7361668361, 7364846358):
- *  1. Atomically admit each row's Insights [CommsEventEntity] keyed by opaque
+ * Ordering invariant (Codex #1457 reviews 7360235099, 7361668361, 7364846358, 7365713703;
+ * Ahmed osra-security#113 7365576993):
+ *  1. Persist any newly observed incomplete outbound row IDs (`OUTBOX`/`QUEUED`/`FAILED`) into the
+ *     bounded durable watch set BEFORE advancing the watermark, so no retry or delayed send can be
+ *     missed if the process crashes after watermark commit.
+ *  2. Atomically admit each completed row's Insights [CommsEventEntity] keyed by opaque
  *     [HarvestedSmsRow.dedupeKey] (inside a single Room `@Transaction` via
- *     `CommsEventDao.insertSmsOnce`, so a crash at any point cannot duplicate the row on retry).
- *     [onInsightsInserted] fires only when the row is newly inserted.
- *  2. Atomically admit each eligible [CommsSmsScanPolicy.ScanCandidate] to `SocialScanQueue`
+ *     `CommsEventDao.insertSmsOnce`). [onInsightsInserted] fires only when newly inserted.
+ *  3. Atomically admit each eligible [CommsSmsScanPolicy.ScanCandidate] to `SocialScanQueue`
  *     keyed by `candidate.occurrenceId` (inside a single Room `@Transaction` via
  *     `PendingScanDao.insertOnce`).
- *  3. Advance the SMS watermark **only after** every row's Insights admission AND durable scan
+ *  4. Advance the SMS watermark **only after** every row's Insights admission AND durable scan
  *     admission have succeeded.
- *  4. Prune committed occurrence markers **only after** the watermark has durably advanced, so a
- *     harvest exceeding the marker retention count (e.g. 501+ rows) that crashes before watermark
- *     commit retains every uncommitted marker and never re-admits rows on retry.
+ *  5. Remove resolved, deleted, or expired row IDs from the pending-outbound watch set **only
+ *     after** admission and watermark commit succeed, and **before** pruning occurrence markers.
+ *  6. Prune committed occurrence markers strictly for rows excluded by the committed checkpoint
+ *     watermark (`committedAtMs <= maxPrunableTs`), so neither a held watermark nor clock skew can
+ *     ever evict markers for rows a later harvest may still re-read.
  */
 object CommsSmsHarvestCommitter {
 
@@ -29,26 +34,92 @@ object CommsSmsHarvestCommitter {
         val scanCandidate: CommsSmsScanPolicy.ScanCandidate?,
     )
 
+    data class RawSmsRow(
+        val rowId: Long,
+        val address: String,
+        val body: String,
+        val smsType: Int,
+        val timestampMs: Long,
+    )
+
+    data class WatchReconciliation(
+        val resolvedSentRows: List<RawSmsRow>,
+        val idsToRemove: Set<Long>,
+    )
+
     data class Outcome(
         val insightsInserted: Int,
         val scansAdmitted: Int,
         val watermarkCommitted: Boolean,
     )
 
+    /**
+     * #1435 (Ahmed osra-security#113 Finding 3): reconciles the durable watch set of incomplete
+     * outbound SMS row IDs (`OUTBOX`, `QUEUED`, `FAILED`) against the live `Telephony.Sms` rows
+     * queried by `_ID`.
+     * - A row now in `SENT` is returned in [WatchReconciliation.resolvedSentRows] and scheduled
+     *   for removal once durably admitted.
+     * - A row still in `OUTBOX`/`QUEUED`/`FAILED` stays watched until it sends, disappears, or
+     *   exceeds [ttlMs] from its first-seen timestamp.
+     * - A row absent (deleted) or replaced by a non-outbound type (e.g., `INBOX` reusing a deleted
+     *   `_id`, which the `DATE > from` query handles independently) is removed from the watch set.
+     */
+    fun reconcileOutboundWatch(
+        watchedFirstSeenMs: Map<Long, Long>,
+        queriedRowsById: Map<Long, RawSmsRow>,
+        nowMs: Long,
+        ttlMs: Long = CommsSmsScanPolicy.PENDING_OUTBOUND_TTL_MS,
+    ): WatchReconciliation {
+        if (watchedFirstSeenMs.isEmpty()) {
+            return WatchReconciliation(emptyList(), emptySet())
+        }
+        val resolved = mutableListOf<RawSmsRow>()
+        val toRemove = LinkedHashSet<Long>()
+        for ((rowId, firstSeenMs) in watchedFirstSeenMs) {
+            val row = queriedRowsById[rowId]
+            when {
+                row == null -> toRemove.add(rowId)
+                row.smsType == CommsSmsScanPolicy.SMS_TYPE_SENT -> {
+                    resolved.add(row)
+                    toRemove.add(rowId)
+                }
+                CommsSmsScanPolicy.isWatchableOutboundType(row.smsType) -> {
+                    if (nowMs - firstSeenMs > ttlMs) {
+                        toRemove.add(rowId)
+                    }
+                }
+                else -> toRemove.add(rowId)
+            }
+        }
+        return WatchReconciliation(resolvedSentRows = resolved, idsToRemove = toRemove)
+    }
+
     suspend fun commit(
         rows: List<HarvestedSmsRow>,
         watermarkToCommit: Long,
+        pendingWatchToAdd: Set<Long> = emptySet(),
+        pendingWatchToRemove: Set<Long> = emptySet(),
         admitInsightsOnce: suspend (occurrenceId: String, event: CommsEventEntity) -> Boolean,
         onInsightsInserted: suspend (CommsEventEntity) -> Unit,
         admitScanDurable: suspend (CommsSmsScanPolicy.ScanCandidate) -> Boolean,
+        persistPendingWatch: suspend (Set<Long>) -> Unit = {},
         commitWatermark: suspend (Long) -> Unit,
-        pruneCommittedMarkers: suspend () -> Unit = {},
+        removePendingWatch: suspend (Set<Long>) -> Unit = {},
+        pruneCommittedMarkers: suspend (maxPrunableTs: Long) -> Unit = {},
     ): Outcome {
+        if (pendingWatchToAdd.isNotEmpty()) {
+            persistPendingWatch(pendingWatchToAdd)
+        }
         if (rows.isEmpty()) {
             val committed = watermarkToCommit > 0L
             if (committed) {
                 commitWatermark(watermarkToCommit)
-                pruneCommittedMarkers()
+            }
+            if (pendingWatchToRemove.isNotEmpty()) {
+                removePendingWatch(pendingWatchToRemove)
+            }
+            if (committed) {
+                pruneCommittedMarkers(watermarkToCommit)
             }
             return Outcome(insightsInserted = 0, scansAdmitted = 0, watermarkCommitted = committed)
         }
@@ -79,30 +150,16 @@ object CommsSmsHarvestCommitter {
         if (watermarkToCommit > 0L) {
             commitWatermark(watermarkToCommit)
         }
-        pruneCommittedMarkers()
+        if (pendingWatchToRemove.isNotEmpty()) {
+            removePendingWatch(pendingWatchToRemove)
+        }
+        if (watermarkToCommit > 0L) {
+            pruneCommittedMarkers(watermarkToCommit)
+        }
         return Outcome(
             insightsInserted = insightsInserted,
             scansAdmitted = scansAdmitted,
             watermarkCommitted = true,
         )
-    }
-
-    /**
-     * #1435 (Codex osra-security#113): bounds the SMS watermark strictly before the earliest
-     * recent in-flight `OUTBOX`/`QUEUED` row so its subsequent transition to `SENT` is never
-     * skipped, while preventing an old stuck outbox row (> [CommsSmsScanPolicy.PENDING_OUTBOX_HOLD_MS])
-     * from holding back newer messages indefinitely.
-     */
-    fun effectiveWatermark(
-        newestCompletedTs: Long,
-        earliestPendingOutboundTs: Long?,
-        previousWatermark: Long,
-        nowMs: Long,
-    ): Long {
-        val candidate = CommsWatermarkPolicy.nextWatermark(newestCompletedTs, nowMs)
-        if (earliestPendingOutboundTs == null) return candidate
-        if (nowMs - earliestPendingOutboundTs > CommsSmsScanPolicy.PENDING_OUTBOX_HOLD_MS) return candidate
-        val held = (earliestPendingOutboundTs - 1L).coerceAtLeast(previousWatermark)
-        return if (candidate <= 0L) 0L else minOf(candidate, held)
     }
 }

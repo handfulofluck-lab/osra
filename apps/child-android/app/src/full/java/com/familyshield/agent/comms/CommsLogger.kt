@@ -252,6 +252,9 @@ class CommsLogger @Inject constructor(
         // floor is `resumedAtMs` — which can still be on the forward clock. Recording the newest id here
         // is what stops a text that arrived during the withdrawal from being imported as "future".
         dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, newestSmsId()))
+        // #1435 (ADR-0008 §3): drop any pending-outbound SMS watch entries across a consent withdrawal
+        // so rows retried/sent while consent was paused are never imported after re-grant.
+        db.commsEventDao().clearPendingOutboundWatch()
         for (key in listOf(KEY_CALL_WATERMARK, KEY_SMS_WATERMARK, KEY_CALL_SINCE, KEY_SMS_SINCE)) {
             dao.set(AgentStateEntity(key, from))
         }
@@ -536,8 +539,16 @@ class CommsLogger @Inject constructor(
         }
         val harvestedRows = mutableListOf<CommsSmsHarvestCommitter.HarvestedSmsRow>()
         val seenScanIds = HashSet<String>()
+        val seenRowIds = HashSet<Long>()
+        val pendingWatchToAdd = LinkedHashSet<Long>()
+        val pendingWatchToRemove = LinkedHashSet<Long>()
         var newest: Long = from
-        var earliestPendingOutboundTs: Long? = null
+        // #1435 (Ahmed osra-security#113 Finding 3): load previously observed pending/failed outbound
+        // row IDs so we can re-check them by `_ID` even when Android keeps their original `DATE` on
+        // transition to `SENT`.
+        val watchedFirstSeenMs = db.commsEventDao().pendingOutboundWatch()
+            .mapNotNull { entry -> entry.occurrenceId.toLongOrNull()?.let { it to entry.committedAtMs } }
+            .toMap()
         // Issue #264 (F1): identities of future-dated rows already imported, pruned to those the
         // watermark has not reached yet. Loaded once per harvest, written back only if it changed.
         val loadedFutureSeen = settings.futureSmsSeen()
@@ -550,6 +561,31 @@ class CommsLogger @Inject constructor(
         if (smsIdFloor < 0L) {
             smsIdFloor = newestSmsId()
             dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, smsIdFloor))
+        }
+        fun addCompletedRow(rowId: Long, address: String, rawBody: String, smsType: Int, ts: Long) {
+            val candidate = CommsSmsScanPolicy.decide(
+                captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
+                consentPaused = consent.isPaused(),
+                monitoringEnabled = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
+                rowId = rowId,
+                smsType = smsType,
+                address = address,
+                rawBody = rawBody,
+                timestampMs = ts,
+            )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
+            harvestedRows.add(
+                CommsSmsHarvestCommitter.HarvestedSmsRow(
+                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody),
+                    event = CommsEventEntity(
+                        type = "sms",
+                        number = address,
+                        direction = smsDirection(smsType),
+                        bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
+                        timestamp = ts,
+                    ),
+                    scanCandidate = candidate,
+                ),
+            )
         }
         try {
             val cursor: Cursor? = context.contentResolver.query(
@@ -572,15 +608,23 @@ class CommsLogger @Inject constructor(
                     val rawBody = it.getString(2) ?: ""
                     val smsType = it.getInt(3)
                     val ts = it.getLong(4)
-                    // #1435 (Codex osra-security#113): intermediate OUTBOX/QUEUED rows may fail
-                    // before delivery. Skip admitting them while in flight and hold the watermark
-                    // strictly before recent pending rows so their transition to SENT is captured.
-                    if (CommsSmsScanPolicy.isPendingOutboundType(smsType)) {
-                        if (!CommsWatermarkPolicy.isFutureRow(ts, now) &&
-                            (earliestPendingOutboundTs == null || ts < earliestPendingOutboundTs!!)
-                        ) {
-                            earliestPendingOutboundTs = ts
+                    // #1435 (Codex & Ahmed osra-security#113): incomplete outbound rows (`OUTBOX`,
+                    // `QUEUED`, `FAILED`) are never scanned while incomplete; record their `_ID` in
+                    // the durable watch set and advance the date watermark cleanly so newer messages
+                    // are never stalled and retries/delayed sends are captured when they reach `SENT`.
+                    if (CommsSmsScanPolicy.isWatchableOutboundType(smsType)) {
+                        if (CommsWatermarkPolicy.isFutureRow(ts, now)) {
+                            if (rowId > 0L && CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
+                                pendingWatchToAdd.add(rowId)
+                            }
+                        } else {
+                            newest = maxOf(newest, ts)
+                            if (rowId > 0L) pendingWatchToAdd.add(rowId)
                         }
+                        continue
+                    }
+                    if (smsType == CommsSmsScanPolicy.SMS_TYPE_DRAFT) {
+                        if (!CommsWatermarkPolicy.isFutureRow(ts, now)) newest = maxOf(newest, ts)
                         continue
                     }
                     val entry = CommsFutureSmsPolicy.entry(ts, rowId, CommsFutureSmsPolicy.digest(address))
@@ -596,29 +640,10 @@ class CommsLogger @Inject constructor(
                         // to import, even though its future date passes the read floor. Remember it
                         // without importing, so the tracked check below keeps it out when its date comes.
                         if (CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
-                            val candidate = CommsSmsScanPolicy.decide(
-                                captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
-                                consentPaused = consent.isPaused(),
-                                monitoringEnabled = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
-                                rowId = rowId,
-                                smsType = smsType,
-                                address = address,
-                                rawBody = rawBody,
-                                timestampMs = ts,
-                            )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
-                            harvestedRows.add(
-                                CommsSmsHarvestCommitter.HarvestedSmsRow(
-                                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody),
-                                    event = CommsEventEntity(
-                                        type = "sms",
-                                        number = address,
-                                        direction = smsDirection(smsType),
-                                        bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
-                                        timestamp = ts,
-                                    ),
-                                    scanCandidate = candidate,
-                                ),
-                            )
+                            if (rowId <= 0L || seenRowIds.add(rowId)) {
+                                addCompletedRow(rowId, address, rawBody, smsType, ts)
+                            }
+                            if (rowId in watchedFirstSeenMs) pendingWatchToRemove.add(rowId)
                         }
                         futureSeen = CommsFutureSmsPolicy.remember(futureSeen, entry)
                         futureSeenChanged = true
@@ -630,29 +655,59 @@ class CommsLogger @Inject constructor(
                     // the row. The watermark still advances, so the entry is pruned on the next harvest.
                     newest = maxOf(newest, ts)
                     if (tracked) continue
-                    val candidate = CommsSmsScanPolicy.decide(
-                        captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
-                        consentPaused = consent.isPaused(),
-                        monitoringEnabled = rules.socialMonitoringEnabled(CommsSmsScanPolicy.APP_KEY),
-                        rowId = rowId,
-                        smsType = smsType,
-                        address = address,
-                        rawBody = rawBody,
-                        timestampMs = ts,
-                    )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
-                    harvestedRows.add(
-                        CommsSmsHarvestCommitter.HarvestedSmsRow(
-                            dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody),
-                            event = CommsEventEntity(
-                                type = "sms",
-                                number = address,
-                                direction = smsDirection(smsType),
-                                bodyPreview = rawBody.take(SMS_PREVIEW_CHARS),
-                                timestamp = ts,
-                            ),
-                            scanCandidate = candidate,
-                        ),
+                    if (rowId <= 0L || seenRowIds.add(rowId)) {
+                        addCompletedRow(rowId, address, rawBody, smsType, ts)
+                    }
+                    if (rowId in watchedFirstSeenMs) pendingWatchToRemove.add(rowId)
+                }
+            }
+            if (watchedFirstSeenMs.isNotEmpty()) {
+                val watchKeys = watchedFirstSeenMs.keys.toList()
+                val placeholders = watchKeys.joinToString(",") { "?" }
+                val queriedById = HashMap<Long, CommsSmsHarvestCommitter.RawSmsRow>(watchKeys.size)
+                context.contentResolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    arrayOf(
+                        Telephony.Sms._ID,
+                        Telephony.Sms.ADDRESS,
+                        Telephony.Sms.BODY,
+                        Telephony.Sms.TYPE,
+                        Telephony.Sms.DATE,
+                    ),
+                    "${Telephony.Sms._ID} IN ($placeholders)",
+                    watchKeys.map { it.toString() }.toTypedArray(),
+                    null,
+                )?.use { watchCursor ->
+                    while (watchCursor.moveToNext()) {
+                        val rowId = watchCursor.getLong(0)
+                        queriedById[rowId] = CommsSmsHarvestCommitter.RawSmsRow(
+                            rowId = rowId,
+                            address = watchCursor.getString(1) ?: "",
+                            body = watchCursor.getString(2) ?: "",
+                            smsType = watchCursor.getInt(3),
+                            timestampMs = watchCursor.getLong(4),
+                        )
+                    }
+                }
+                val reconciliation = CommsSmsHarvestCommitter.reconcileOutboundWatch(
+                    watchedFirstSeenMs = watchedFirstSeenMs,
+                    queriedRowsById = queriedById,
+                    nowMs = now,
+                )
+                pendingWatchToRemove.addAll(reconciliation.idsToRemove)
+                for (row in reconciliation.resolvedSentRows) {
+                    if (!seenRowIds.add(row.rowId)) continue
+                    val entry = CommsFutureSmsPolicy.entry(
+                        row.timestampMs,
+                        row.rowId,
+                        CommsFutureSmsPolicy.digest(row.address),
                     )
+                    if (CommsFutureSmsPolicy.isTracked(futureSeen, entry)) continue
+                    addCompletedRow(row.rowId, row.address, row.body, row.smsType, row.timestampMs)
+                    if (CommsWatermarkPolicy.isFutureRow(row.timestampMs, now)) {
+                        futureSeen = CommsFutureSmsPolicy.remember(futureSeen, entry)
+                        futureSeenChanged = true
+                    }
                 }
             }
         } catch (e: SecurityException) {
@@ -664,20 +719,16 @@ class CommsLogger @Inject constructor(
             return@withLock
         }
         val clampedWatermark = CommsWatermarkPolicy.nextWatermark(newest, now)
-        val watermarkToCommit = CommsSmsHarvestCommitter.effectiveWatermark(
-            newestCompletedTs = clampedWatermark,
-            earliestPendingOutboundTs = earliestPendingOutboundTs,
-            previousWatermark = from,
-            nowMs = now,
-        )
         val outcome = CommsSmsHarvestCommitter.commit(
             rows = harvestedRows,
-            watermarkToCommit = watermarkToCommit,
+            watermarkToCommit = clampedWatermark,
+            pendingWatchToAdd = pendingWatchToAdd,
+            pendingWatchToRemove = pendingWatchToRemove,
             admitInsightsOnce = { occurrenceId, event ->
                 db.commsEventDao().insertSmsOnce(
                     occurrenceId = occurrenceId,
                     event = event,
-                    committedAtMs = now,
+                    committedAtMs = event.timestamp,
                 )
             },
             onInsightsInserted = { maybeAlertUnknownContact(it.number, now) },
@@ -689,14 +740,43 @@ class CommsLogger @Inject constructor(
                     nowMs = now,
                     source = candidate.source,
                     occurrenceId = candidate.occurrenceId,
+                    markerTimestampMs = candidate.timestampMs,
+                )
+            },
+            persistPendingWatch = { ids ->
+                val commsDao = db.commsEventDao()
+                for (id in ids) {
+                    commsDao.insertOccurrenceMarker(
+                        com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity(
+                            stage = "pending_outbound",
+                            occurrenceId = id.toString(),
+                            committedAtMs = now,
+                        ),
+                    )
+                }
+                commsDao.pruneOccurrenceMarkers(
+                    stage = "pending_outbound",
+                    keep = CommsSmsScanPolicy.MAX_PENDING_OUTBOUND_WATCH,
+                    maxPrunableTs = Long.MAX_VALUE,
                 )
             },
             commitWatermark = { watermark ->
                 db.agentStateDao().set(AgentStateEntity(KEY_SMS_WATERMARK, watermark))
             },
-            pruneCommittedMarkers = {
-                db.commsEventDao().pruneOccurrenceMarkers("insights", CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION)
-                db.pendingScanDao().pruneOccurrenceMarkers("scan", CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION)
+            removePendingWatch = { ids ->
+                db.commsEventDao().removePendingOutboundWatch(ids.map { it.toString() })
+            },
+            pruneCommittedMarkers = { maxPrunableTs ->
+                db.commsEventDao().pruneOccurrenceMarkers(
+                    stage = "insights",
+                    keep = CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION,
+                    maxPrunableTs = maxPrunableTs,
+                )
+                db.pendingScanDao().pruneOccurrenceMarkers(
+                    stage = "scan",
+                    keep = CommsSmsHarvestCommitter.DEFAULT_MARKER_RETENTION,
+                    maxPrunableTs = maxPrunableTs,
+                )
             },
         )
         // Issue #264 (F1): recording the identities is what makes "import once" true rather than "import

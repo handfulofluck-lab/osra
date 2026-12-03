@@ -144,9 +144,12 @@ class CommsSmsScanPolicyTest {
                 timestampMs = 1_700_000_005_500L,
             ),
         )
-        assertTrue(CommsSmsScanPolicy.isPendingOutboundType(CommsSmsScanPolicy.SMS_TYPE_OUTBOX))
-        assertTrue(CommsSmsScanPolicy.isPendingOutboundType(CommsSmsScanPolicy.SMS_TYPE_QUEUED))
-        assertFalse(CommsSmsScanPolicy.isPendingOutboundType(CommsSmsScanPolicy.SMS_TYPE_SENT))
+        assertTrue(CommsSmsScanPolicy.isWatchableOutboundType(CommsSmsScanPolicy.SMS_TYPE_OUTBOX))
+        assertTrue(CommsSmsScanPolicy.isWatchableOutboundType(CommsSmsScanPolicy.SMS_TYPE_QUEUED))
+        assertTrue(CommsSmsScanPolicy.isWatchableOutboundType(CommsSmsScanPolicy.SMS_TYPE_FAILED))
+        assertFalse(CommsSmsScanPolicy.isWatchableOutboundType(CommsSmsScanPolicy.SMS_TYPE_SENT))
+        assertFalse(CommsSmsScanPolicy.isWatchableOutboundType(CommsSmsScanPolicy.SMS_TYPE_INBOX))
+        assertFalse(CommsSmsScanPolicy.isWatchableOutboundType(CommsSmsScanPolicy.SMS_TYPE_DRAFT))
 
         val sentRow = CommsSmsScanPolicy.decide(
             captureCallSmsEnabled = true,

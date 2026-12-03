@@ -162,6 +162,7 @@ class SocialScanQueue @Inject constructor(
         source: String = ScanQueuePolicy.SOURCE_SCREEN,
         occurrenceId: String? = null,
         contactUncertain: Boolean = false,
+        markerTimestampMs: Long = nowMs,
     ): Boolean {
         if (text.isBlank()) return true
         return mutex.withLock {
@@ -180,7 +181,7 @@ class SocialScanQueue @Inject constructor(
             )
             val newlyInsertedResult = runCatching {
                 if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
-                    dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = nowMs)
+                    dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
                 } else {
                     dao.insert(entity)
                     true

@@ -76,11 +76,25 @@ interface CommsEventDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
 
+    /**
+     * #1435 (Codex #1457 7365713703): prunes only markers whose row timestamp is at or below
+     * [maxPrunableTs] (the committed checkpoint watermark), so rows not yet excluded from future
+     * harvests can never lose their idempotency markers.
+     */
     @Query(
-        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND rowid NOT IN " +
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND committedAtMs <= :maxPrunableTs AND rowid NOT IN " +
             "(SELECT rowid FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC, rowid DESC LIMIT :keep)",
     )
-    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int)
+    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long)
+
+    @Query("SELECT * FROM sms_harvest_occurrences WHERE stage = 'pending_outbound' ORDER BY committedAtMs ASC")
+    suspend fun pendingOutboundWatch(): List<SmsHarvestOccurrenceEntity>
+
+    @Query("DELETE FROM sms_harvest_occurrences WHERE stage = 'pending_outbound' AND occurrenceId IN (:rowIds)")
+    suspend fun removePendingOutboundWatch(rowIds: List<String>)
+
+    @Query("DELETE FROM sms_harvest_occurrences WHERE stage = 'pending_outbound'")
+    suspend fun clearPendingOutboundWatch()
 
     /**
      * #1435: atomically records the durable occurrence key and inserts the SMS Insights row in a
@@ -116,10 +130,10 @@ interface PendingScanDao {
     suspend fun insertOccurrenceMarker(marker: SmsHarvestOccurrenceEntity): Long
 
     @Query(
-        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND rowid NOT IN " +
+        "DELETE FROM sms_harvest_occurrences WHERE stage = :stage AND committedAtMs <= :maxPrunableTs AND rowid NOT IN " +
             "(SELECT rowid FROM sms_harvest_occurrences WHERE stage = :stage ORDER BY committedAtMs DESC, rowid DESC LIMIT :keep)",
     )
-    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int)
+    suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long)
 
     /**
      * #1435: atomically records the durable occurrence key and inserts the pending scan row in a

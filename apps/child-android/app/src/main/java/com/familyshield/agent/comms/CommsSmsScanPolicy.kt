@@ -33,23 +33,28 @@ object CommsSmsScanPolicy {
         val text: String,
         val source: String,
         val occurrenceId: String,
+        val timestampMs: Long = 0L,
     )
 
     /**
-     * #1435 (Codex osra-security#113): only completed sent (`SENT`) and received (`INBOX`) SMS rows
-     * are scanned. Drafts, failed rows, and intermediate `OUTBOX`/`QUEUED` rows (which may still fail
-     * before delivery) are never scanned; `CommsLogger` holds the watermark before recent in-flight
-     * `OUTBOX`/`QUEUED` rows so their transition to `SENT` is captured once completed.
+     * #1435 (Codex & Ahmed osra-security#113): only completed sent (`SENT`) and received (`INBOX`)
+     * SMS rows are scanned. Drafts, failed rows, and intermediate `OUTBOX`/`QUEUED` rows are never
+     * scanned while incomplete; `CommsLogger` records pending/failed outbound row IDs in a bounded
+     * durable watch set so any row that later transitions to `SENT` (even after retry or >10 min
+     * with an unchanged `DATE`) is admitted once to both Insights and scanning.
      */
     fun isScannableType(smsType: Int): Boolean =
         smsType == SMS_TYPE_INBOX || smsType == SMS_TYPE_SENT
 
-    /** True for intermediate outbound states that may transition to `SENT` shortly. */
-    fun isPendingOutboundType(smsType: Int): Boolean =
-        smsType == SMS_TYPE_OUTBOX || smsType == SMS_TYPE_QUEUED
+    /** True for incomplete outbound states (`OUTBOX`, `QUEUED`, `FAILED`) watched by `_ID` until `SENT` or gone. */
+    fun isWatchableOutboundType(smsType: Int): Boolean =
+        smsType == SMS_TYPE_OUTBOX || smsType == SMS_TYPE_QUEUED || smsType == SMS_TYPE_FAILED
 
-    /** Max age an in-flight `OUTBOX`/`QUEUED` row may hold back the harvest watermark (10 minutes). */
-    const val PENDING_OUTBOX_HOLD_MS: Long = 10 * 60_000L
+    /** Max age a pending/failed outbound SMS row ID stays watched before expiry (7 days). */
+    const val PENDING_OUTBOUND_TTL_MS: Long = 7L * 24 * 60 * 60_000L
+
+    /** Max concurrent pending/failed outbound SMS row IDs tracked in the durable watch set. */
+    const val MAX_PENDING_OUTBOUND_WATCH: Int = 100
 
     /** Trimmed phone number / sender label shown alongside the SMS, or null when absent. */
     fun contactLabel(address: String?): String? = address?.trim()?.takeIf { it.isNotEmpty() }
@@ -116,6 +121,7 @@ object CommsSmsScanPolicy {
             text = text,
             source = SOURCE,
             occurrenceId = occurrenceId(rowId, timestampMs, address, rawBody ?: ""),
+            timestampMs = timestampMs,
         )
     }
 

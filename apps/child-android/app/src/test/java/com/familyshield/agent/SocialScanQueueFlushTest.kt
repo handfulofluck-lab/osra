@@ -316,7 +316,7 @@ class SocialScanQueueFlushTest {
         override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long =
             if (markers.add(marker.stage to marker.occurrenceId)) 1L else -1L
 
-        override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int) {}
+        override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
 
         override suspend fun oldest(limit: Int): List<PendingScanEntity> {
             oldestEntered.complete(Unit)
