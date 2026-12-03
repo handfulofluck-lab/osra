@@ -175,6 +175,7 @@ class SocialCapture @Inject constructor(
         nowMs: Long,
         scheduleTrailing: Boolean,
         eventWindowCleanup: () -> Unit = {},
+        bypassDebounce: Boolean = false,
     ) {
         if (consent.isPaused()) {
             onMonitoringPaused()
@@ -202,7 +203,7 @@ class SocialCapture @Inject constructor(
             if (candidate.packageName?.toString() == pkg) candidate else { candidate.recycle(); null }
         } ?: return
         synchronized(lock) {
-            if (!SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) {
+            if (!bypassDebounce && !SocialHeuristics.shouldCapture(lastCaptureAt[SocialHeuristics.debounceKey(appKey)], nowMs)) {
                 root.recycle()
                 return
             }
@@ -308,8 +309,7 @@ class SocialCapture @Inject constructor(
                         val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
                         val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
                         val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
-                        val quietTarget = minOf(lastEventAt + TRAILING_QUIET_MS, firstAt + TRAILING_MAX_WAIT_MS)
-                        maxOf(quietTarget, lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) - now
+                        trailingReadAtMs(lastEventAt, firstAt, lastReadAt) - now
                     }
                     if (waitMs > 0) delay(waitMs)
                     val pending = synchronized(lock) {
@@ -317,8 +317,7 @@ class SocialCapture @Inject constructor(
                         val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
                         val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
                         val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
-                        val quietTarget = minOf(lastEventAt + TRAILING_QUIET_MS, firstAt + TRAILING_MAX_WAIT_MS)
-                        if (now < quietTarget || now < lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) {
+                        if (now < trailingReadAtMs(lastEventAt, firstAt, lastReadAt)) {
                             null
                         } else {
                             pendingRootProviders.remove(pkg)?.also {
@@ -330,7 +329,16 @@ class SocialCapture @Inject constructor(
                     }
                     if (pending != null) {
                         try {
-                            capture(pkg, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, pending.first, System.currentTimeMillis(), scheduleTrailing = false)
+                            // Kimi Code (#1464): at the hard deadline the trailing read may fall inside the debounce
+                            // window of a recent immediate read; it must still run, so it bypasses the debounce.
+                            capture(
+                                pkg,
+                                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                                pending.first,
+                                System.currentTimeMillis(),
+                                scheduleTrailing = false,
+                                bypassDebounce = true,
+                            )
                         } finally {
                             pending.second()
                         }
@@ -440,5 +448,16 @@ class SocialCapture @Inject constructor(
         private const val TRAILING_QUIET_MS = 600L
         /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
         const val TRAILING_MAX_WAIT_MS: Long = 2000L
+
+        /**
+         * Kimi Code (#1464): when the trailing open-chat read is due. It waits for a quiet gap and for the
+         * immediate-read debounce, but never past the HARD deadline `firstPendingAtMs + TRAILING_MAX_WAIT_MS`:
+         * later immediate reads (which move [lastReadAtMs]) cannot postpone it.
+         */
+        internal fun trailingReadAtMs(lastEventAtMs: Long, firstPendingAtMs: Long, lastReadAtMs: Long): Long {
+            val hardDeadline = firstPendingAtMs + TRAILING_MAX_WAIT_MS
+            val quietTarget = minOf(lastEventAtMs + TRAILING_QUIET_MS, hardDeadline)
+            return minOf(maxOf(quietTarget, lastReadAtMs + SocialHeuristics.DEBOUNCE_WINDOW_MS), hardDeadline)
+        }
     }
 }

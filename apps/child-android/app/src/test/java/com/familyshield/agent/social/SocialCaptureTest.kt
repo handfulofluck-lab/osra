@@ -6,6 +6,7 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
@@ -1185,27 +1186,64 @@ class SocialCaptureTest {
         val updated = chatTree(listOf("baseline", "urgent line during churn")).apply {
             Mockito.`when`(packageName).thenReturn("com.whatsapp")
         }
+        // Kimi Code (#1464): isolate the trailing path. Immediate reads run on this test thread and only ever
+        // see the baseline; the trailing job runs on a coroutine worker and sees the updated chat. So the urgent
+        // line can only come from the trailing read, and immediate reads every ~1.5s still move the debounce.
+        val testThread = Thread.currentThread()
+        val trailingReads = java.util.concurrent.atomic.AtomicInteger(0)
         val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(baseline)
+        val provider: () -> AccessibilityNodeInfo? = {
+            if (Thread.currentThread() === testThread) {
+                baseline
+            } else {
+                trailingReads.incrementAndGet()
+                active.get()
+            }
+        }
         val source = node("urgent line during churn", "com.whatsapp:id/message_text")
         val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
         Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
         Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         Mockito.`when`(event.source).thenReturn(source)
 
-        capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+        capture.onAccessibilityEvent(event, provider, nowMs = System.currentTimeMillis())
         active.set(updated)
 
-        // Fire continuous UI events every 300ms for 2.7s (faster than TRAILING_QUIET_MS=600ms).
+        // Fire continuous UI events every 300ms for 2.7s (faster than TRAILING_QUIET_MS=600ms). Without
+        // TRAILING_MAX_WAIT_MS the quiet gap never comes; without the hard cap the immediate reads at ~0s and
+        // ~1.5s push the trailing read to ~3.0s. Either mutant misses the urgent line by 2.7s.
         repeat(9) {
             kotlinx.coroutines.delay(300)
-            capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+            capture.onAccessibilityEvent(event, provider, nowMs = System.currentTimeMillis())
         }
 
+        assertTrue("Expected the trailing read itself to run within the 2s hard deadline", trailingReads.get() >= 1)
         val capturedTexts = enqueueInvocations(queue).map { it.arguments[2] }
         assertTrue(
             "Expected trailing capture to fire despite continuous churn, got $capturedTexts",
             capturedTexts.contains("urgent line during churn"),
         )
+    }
+
+    @Test
+    fun `trailing read deadline is hard and later immediate reads cannot postpone it (Kimi Code #1464)`() {
+        val max = SocialCapture.TRAILING_MAX_WAIT_MS
+        // Quiet chat: waits for the 600ms quiet gap, then the 1.5s debounce of the read at t=0.
+        assertEquals(1_500L, SocialCapture.trailingReadAtMs(lastEventAtMs = 100L, firstPendingAtMs = 0L, lastReadAtMs = 0L))
+        // Quiet chat with no recent read: the quiet gap alone.
+        assertEquals(700L, SocialCapture.trailingReadAtMs(lastEventAtMs = 100L, firstPendingAtMs = 0L, lastReadAtMs = -10_000L))
+        // Churn: events every 300ms and an immediate read at t=1600 (debounce until 3100). Mutant
+        // `maxOf(quiet, lastRead + 1500)` without the cap returns 3100; the hard deadline is 2000.
+        assertEquals(max, SocialCapture.trailingReadAtMs(lastEventAtMs = 1_900L, firstPendingAtMs = 0L, lastReadAtMs = 1_600L))
+        // Repeated 1.5s immediate reads keep moving lastReadAt; the deadline never moves past first + max.
+        for (lastRead in listOf(1_500L, 3_000L, 4_500L, 6_000L)) {
+            assertTrue(SocialCapture.trailingReadAtMs(lastEventAtMs = lastRead + 200L, firstPendingAtMs = 0L, lastReadAtMs = lastRead) <= max)
+        }
+        // The trailing loop uses this function for both the wait and the due check, and its read bypasses the debounce.
+        val src = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        assertEquals(2, Regex("trailingReadAtMs\\(lastEventAt, firstAt, lastReadAt\\)").findAll(src).count())
+        assertTrue(src.contains("bypassDebounce = true,"))
+        assertTrue(src.contains("if (!bypassDebounce && !SocialHeuristics.shouldCapture("))
     }
 
     @Test
@@ -1322,6 +1360,9 @@ class SocialCaptureTest {
         t2.start()
         t1.join(10_000)
         t2.join(10_000)
+        // Kimi Code (#1464): a deadlock must fail the test, not pass after the join timeouts.
+        assertFalse("schedule thread still running after 10s (deadlock?)", t1.isAlive)
+        assertFalse("cancelDisabledTrailing thread still running after 10s (deadlock?)", t2.isAlive)
         assertTrue("Expected zero concurrency errors, got $errors", errors.isEmpty())
     }
 }
