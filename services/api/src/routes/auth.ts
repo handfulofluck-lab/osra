@@ -284,14 +284,18 @@ export async function authRoutes(app: FastifyInstance) {
     }
     const link = `${appPublicUrl()}/verify-email?token=${encodeURIComponent(issued.rawToken)}`;
     let delivered = false;
+    let reason = "threw";
     try {
       const sent = await getEmailSender().send(emailVerificationEmail(email, { link }));
       delivered = sent.ok;
+      if (!sent.ok) reason = sent.reason;
     } catch {
       delivered = false;
     }
     if (delivered) return;
-    req.log.warn("registration verification email failed; dropping the unsent link");
+    // #1450: the provider's reason (addresses already masked by the sender) is what tells "SES sandbox, recipient
+    // not verified" from a permission or configuration fault; without it the 2 Dec D4 failure was undiagnosable.
+    req.log.warn({ reason }, "registration verification email failed; dropping the unsent link");
     await dropEmailVerificationLink(parentId, issued.id).catch(() => {
       req.log.warn("unsent email verification link cleanup failed");
     });

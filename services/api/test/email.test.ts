@@ -120,6 +120,23 @@ describe("SES sender (Play decision 11 A)", () => {
     });
   });
 
+  it("#1450: an SES rejection keeps its name and text but never the recipient address (gate #637)", async () => {
+    const transport = vi.fn(async () => {
+      throw {
+        name: "MessageRejected",
+        message: "Email address is not verified. The following identities failed the check in region EU-NORTH-1: parent.one+test@example.co.uk",
+        $metadata: { httpStatusCode: 400 },
+      };
+    });
+    const r = await new SesEmailSender(transport as never, "a@b").send({ to: "parent.one+test@example.co.uk", subject: "S", html: "", text: "" });
+    expect(r.ok).toBe(false);
+    const reason = r.ok === false ? r.reason : "";
+    expect(reason).toContain("MessageRejected: Email address is not verified");
+    expect(reason).toContain("[address]");
+    expect(reason).not.toContain("example.co.uk");
+    expect(r.ok === false && r.retryable).toBe(false);
+  });
+
   it("a single recipient is still a list, because SES takes lists", async () => {
     const sent: unknown[] = [];
     const client = { send: vi.fn(async (cmd: unknown) => { sent.push(cmd); return { MessageId: "x" }; }) };
