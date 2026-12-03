@@ -203,3 +203,10 @@ test("tester debug APKs name their server choice, summaries explain it, and rele
   assert.match(parent, /osra-parent-\$\{\{ github\.run_number \}\}-debug-no-built-in-server\.apk/);
   assert.match(parent, /GITHUB_STEP_SUMMARY/);
 });
+
+test("workflow helper is executable in the Git index, not only through bash", () => {
+  // Mutant: mode 100644 passes the bash-driven tests but fails direct workflow invocation with exit 126.
+  const result = spawnSync("git", ["ls-files", "--stage", HELPER], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(result.status, 0, output(result));
+  assert.match(result.stdout.trim(), /^100755 [0-9a-f]{40} 0\tscripts\/ci-test-signing\.sh$/);
+});
