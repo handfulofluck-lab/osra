@@ -181,6 +181,8 @@ data class PermissionStepCopy(
     val restrictedSettingsGuide: RestrictedSettingsGuideCopy? = null,
     val confirmHint: String? = null,
     val confirmButton: String? = null,
+    /** #1423: after returning from MIUI battery settings, promote confirm to primary and demote reopen. */
+    val confirmAsPrimary: Boolean = false,
     /** #1287 finding 3: the OS still reads the MIUI switch as off after the parent turned it on. */
     val stillOffWarning: String? = null,
     val skipLabel: String? = null,
@@ -378,24 +380,36 @@ internal fun permissionStepActionPlacement(
     hasConfirmButton: Boolean,
     hasSkipButton: Boolean,
     hasChecklistButton: Boolean,
+    confirmAsPrimary: Boolean = false,
 ): PermissionStepActionPlacement {
+    val promoteConfirm = confirmAsPrimary && hasConfirmButton
     val secondary = buildList {
-        if (hasConfirmButton) {
+        if (promoteConfirm) {
+            add(PermissionStepActionSlot.PRIMARY_GRANT)
+        } else if (hasConfirmButton) {
             if (hasConfirmHint) add(PermissionStepActionSlot.CONFIRM_HINT)
             add(PermissionStepActionSlot.CONFIRM_BUTTON)
         }
         if (hasSkipButton) add(PermissionStepActionSlot.SKIP_BUTTON)
         if (hasChecklistButton) add(PermissionStepActionSlot.CHECKLIST_BUTTON)
     }
+    val pinnedLead = buildList {
+        if (promoteConfirm) {
+            if (hasConfirmHint) add(PermissionStepActionSlot.CONFIRM_HINT)
+            add(PermissionStepActionSlot.CONFIRM_BUTTON)
+        } else {
+            add(PermissionStepActionSlot.PRIMARY_GRANT)
+        }
+    }
     return if (shouldScrollSecondaryActions(fontScale)) {
         PermissionStepActionPlacement(
             scrollable = secondary,
-            pinned = listOf(PermissionStepActionSlot.PRIMARY_GRANT),
+            pinned = pinnedLead,
         )
     } else {
         PermissionStepActionPlacement(
             scrollable = emptyList(),
-            pinned = listOf(PermissionStepActionSlot.PRIMARY_GRANT) + secondary,
+            pinned = pinnedLead + secondary,
         )
     }
 }
@@ -423,6 +437,7 @@ fun OnboardingPermissionStepScreen(
         hasConfirmButton = onConfirm != null && copy.confirmButton != null,
         hasSkipButton = onSkip != null && copy.skipLabel != null,
         hasChecklistButton = onOpenChecklist != null && copy.checklistLabel != null,
+        confirmAsPrimary = copy.confirmAsPrimary,
     )
 
     Column(
@@ -639,26 +654,46 @@ private fun RenderPermissionStepActionSlot(
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
+    val promoteConfirm = copy.confirmAsPrimary && onConfirm != null && copy.confirmButton != null
     when (slot) {
         PermissionStepActionSlot.PRIMARY_GRANT -> {
-            Button(
-                onClick = onGrant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-                shape = RoundedCornerShape(radii.control),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.primary,
-                    contentColor = palette.onPrimary,
-                ),
-            ) {
-                Text(
-                    text = copy.grantButton,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        textDirection = TextDirection.Content,
+            if (promoteConfirm) {
+                OutlinedButton(
+                    onClick = onGrant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                    shape = RoundedCornerShape(radii.control),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
+                ) {
+                    Text(
+                        text = copy.grantButton,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                Button(
+                    onClick = onGrant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                    shape = RoundedCornerShape(radii.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
                     ),
-                    textAlign = TextAlign.Center,
-                )
+                ) {
+                    Text(
+                        text = copy.grantButton,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
 
@@ -678,21 +713,43 @@ private fun RenderPermissionStepActionSlot(
 
         PermissionStepActionSlot.CONFIRM_BUTTON -> {
             if (onConfirm != null && copy.confirmButton != null) {
-                OutlinedButton(
-                    onClick = onConfirm,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-                    shape = RoundedCornerShape(radii.control),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
-                ) {
-                    Text(
-                        text = copy.confirmButton,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
+                if (promoteConfirm) {
+                    Button(
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.primary,
+                            contentColor = palette.onPrimary,
                         ),
-                        textAlign = TextAlign.Center,
-                    )
+                    ) {
+                        Text(
+                            text = copy.confirmButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
+                    ) {
+                        Text(
+                            text = copy.confirmButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
