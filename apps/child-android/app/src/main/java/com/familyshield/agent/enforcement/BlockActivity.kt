@@ -468,15 +468,15 @@ class BlockActivity : ComponentActivity() {
             appName = appLabelSnapshot,
         )
         val requestMetadata = if (payload.metadata["requestType"] == "access") {
-            val reqId = UUID.randomUUID().toString()
-            activeRequestId = reqId
-            activeRequestSentAtMs = System.currentTimeMillis()
-            accessRequestState = AccessRequestUiState.WAITING
-            payload.metadata + ("requestId" to reqId)
+            payload.metadata + ("requestId" to UUID.randomUUID().toString())
         } else {
-            accessRequestState = AccessRequestUiState.WAITING
             payload.metadata
         }
+        if (requestMetadata["requestType"] == "access") {
+            activeRequestId = requestMetadata["requestId"]
+            activeRequestSentAtMs = System.currentTimeMillis()
+        }
+        accessRequestState = AccessRequestUiState.WAITING
         scope.launch {
             runCatching {
                 api.postInternalAlert(
