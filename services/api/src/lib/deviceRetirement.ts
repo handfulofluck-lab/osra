@@ -1,8 +1,15 @@
 import type { FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
-import { raiseAlertOnce } from "./alerts.js";
+import { storeAlertOnce, type AlertStore } from "./alerts.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
+
+/** Internal rollback sentinel thrown inside `$transaction` when a guarded delete matches 0 rows. */
+class RetirementSkippedError extends Error {
+  constructor() {
+    super("retirement_skipped");
+  }
+}
 
 export interface RetirementCandidate {
   id: string;
@@ -76,11 +83,18 @@ export function selectSupersededDevices(
  * Retire superseded device rows for a newly proven pairing (#1409 / osra-security#114).
  *
  * Called ONLY from `markDevicePaired` when `pairedAt` transitions `null -> now` (after parent Allow
- * AND the new device's first accepted authenticated request). Inside one transaction per superseded
- * row, location history (`LocationPing`) is re-pointed to `current.id` before the conditional
- * order-guarded delete so zero location or alert history (`Alert.deviceId` is `ON DELETE SET NULL`)
- * is lost. Every completed retirement revokes the old JWT and emits a parent-visible replacement
- * alert (`device_replaced`). `deviceFingerprint` is never written to alerts or log lines.
+ * AND the new device's first accepted authenticated request). Inside ONE atomic transaction per
+ * superseded row:
+ *  1. Re-verify `current.id` still exists.
+ *  2. Migrate `LocationPing` history onto `current.id`.
+ *  3. Expire any un-acked `DeviceCommand` rows (`pending`/`delivered` -> `expired`) so stale locks
+ *     never execute on the fresh install, then migrate `DeviceCommand` history onto `current.id`.
+ *  4. Execute the conditional order-guarded delete; if 0 rows match, throw `RetirementSkippedError`
+ *     so Postgres rolls back every migration and alert write atomically.
+ *  5. Persist the parent-visible `device_replaced` `Alert` via `storeAlertOnce(..., tx)` inside the
+ *     same transaction so a transient post-commit Redis/push error can never make a replacement silent.
+ * Post-commit: revoke the old JWT in Redis (best-effort; logged if Redis hiccups), emit `device_revoked`,
+ * and dispatch push/realtime notifications. `deviceFingerprint` is never written to alerts or log lines.
  */
 export async function retireSupersededDevices(
   newDeviceId: string,
@@ -136,14 +150,14 @@ export async function retireSupersededDevices(
         ],
       };
 
-      const retired = await prisma.$transaction(async (tx) => {
+      const txResult = await prisma.$transaction(async (tx) => {
         // Re-verify inside the transaction that `current` itself has not been superseded by a newer
         // concurrent proof before migrating history onto it.
         const stillCurrent = await tx.device.findUnique({
           where: { id: current.id },
           select: { id: true },
         });
-        if (!stillCurrent) return false;
+        if (!stillCurrent) return { retired: false as const, dispatch: null };
 
         // Preserve child location history (migration 0002 cascades LocationPing on Device delete).
         await tx.locationPing.updateMany({
@@ -151,48 +165,79 @@ export async function retireSupersededDevices(
           data: { deviceId: current.id },
         });
 
+        // Preserve command history while ensuring un-acked commands from the retired enrollment
+        // never fire on the freshly paired phone.
+        await tx.deviceCommand.updateMany({
+          where: { deviceId: old.id, status: { in: ["pending", "delivered"] } },
+          data: { status: "expired" },
+        });
+        await tx.deviceCommand.updateMany({
+          where: { deviceId: old.id },
+          data: { deviceId: current.id },
+        });
+
         const deleted = await tx.device.deleteMany({ where: orderGuard });
-        return (deleted?.count ?? 0) > 0;
+        if ((deleted?.count ?? 0) === 0) {
+          // Roll back location/command migrations atomically when another worker won or order failed.
+          throw new RetirementSkippedError();
+        }
+
+        // osra-security#114: persist the parent-visible replacement alert durably in the SAME
+        // transaction as deletion so a post-commit Redis/push hiccup can never make replacement silent.
+        let dispatch: (() => Promise<void>) | null = null;
+        const familyId = current.child?.familyId;
+        if (familyId) {
+          const replacedName = old.model.trim() || "previous device";
+          const newName = current.model.trim() || "new device";
+          const stored = await storeAlertOnce(
+            {
+              childId: current.childId,
+              familyId,
+              deviceId: current.id,
+              severity: "warning",
+              category: "tamper",
+              title: "Device enrollment replaced",
+              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.`,
+              metadata: {
+                type: "device_replaced",
+                replacedDeviceId: old.id,
+                replacedModel: replacedName,
+                newDeviceId: current.id,
+                newModel: newName,
+              },
+              dedupeKey: `device_replaced|${current.id}|${old.id}`,
+              childName: current.child?.displayName,
+            },
+            tx as unknown as AlertStore,
+          );
+          dispatch = stored.dispatch;
+        }
+
+        return { retired: true as const, dispatch };
       });
 
-      if (!retired) continue;
+      if (!txResult.retired) continue;
 
-      await markDeviceRevoked(old.id, nowIso);
+      // Best-effort revocation cache + wakeup + push dispatch after durable commit.
+      // Because the superseded Device row is already deleted, any DB-backed check already rejects it;
+      // catching Redis errors ensures notification dispatch still runs and never masks retirement.
+      await markDeviceRevoked(old.id, nowIso).catch((err) => {
+        log?.warn({ err, newDeviceId, supersededDeviceId: old.id }, "device_revoked cache write failed");
+      });
       await publishJson(`device:${old.id}:commands`, {
         type: "device_revoked",
         deviceId: old.id,
         ts: nowIso,
       }).catch(() => undefined);
-
-      // osra-security#114: retirement is never silent — emit a parent-visible replacement notice.
-      const familyId = current.child?.familyId;
-      if (familyId) {
-        const replacedName = old.model.trim() || "previous device";
-        const newName = current.model.trim() || "new device";
-        await raiseAlertOnce({
-          childId: current.childId,
-          familyId,
-          deviceId: current.id,
-          severity: "warning",
-          category: "tamper",
-          title: "Device enrollment replaced",
-          body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.`,
-          metadata: {
-            type: "device_replaced",
-            replacedDeviceId: old.id,
-            replacedModel: replacedName,
-            newDeviceId: current.id,
-            newModel: newName,
-          },
-          dedupeKey: `device_replaced|${current.id}|${old.id}`,
-          childName: current.child?.displayName,
-        }).catch((err) => {
-          log?.warn({ err, newDeviceId, supersededDeviceId: old.id }, "device_replaced alert failed");
+      if (txResult.dispatch) {
+        await txResult.dispatch().catch((err) => {
+          log?.warn({ err, newDeviceId, supersededDeviceId: old.id }, "device_replaced alert dispatch failed");
         });
       }
 
       retiredIds.push(old.id);
     } catch (err) {
+      if (err instanceof RetirementSkippedError) continue;
       log?.warn({ err, newDeviceId, supersededDeviceId: old.id }, "failed to retire superseded device");
     }
   }

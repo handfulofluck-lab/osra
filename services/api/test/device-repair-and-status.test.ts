@@ -105,6 +105,13 @@ interface StoredPing {
   lng: number;
 }
 
+interface StoredCommand {
+  id: string;
+  deviceId: string;
+  type: string;
+  status: string;
+}
+
 function makeDevice(overrides: Partial<StoredDevice> = {}): StoredDevice {
   return {
     id: "dev-1",
@@ -162,7 +169,30 @@ function matchesDeviceWhere(d: StoredDevice, where?: Record<string, unknown>): b
   return true;
 }
 
-function wireDeviceStore(devices: StoredDevice[], pings: StoredPing[] = [], alerts: Array<Record<string, unknown>> = []) {
+function wireDeviceStore(
+  devices: StoredDevice[],
+  pings: StoredPing[] = [],
+  alerts: Array<Record<string, unknown>> = [],
+  commands: StoredCommand[] = [],
+) {
+  // Simulate atomic Postgres transactions: snapshot all mutable tables and roll back on throw.
+  prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+    if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+    const snapDevices = devices.map((d) => ({ ...d, child: { ...d.child } }));
+    const snapPings = pings.map((p) => ({ ...p }));
+    const snapAlerts = alerts.map((a) => ({ ...a }));
+    const snapCommands = commands.map((c) => ({ ...c }));
+    try {
+      return await (arg as (tx: unknown) => Promise<unknown>)(prismaMock);
+    } catch (err) {
+      devices.splice(0, devices.length, ...snapDevices);
+      pings.splice(0, pings.length, ...snapPings);
+      alerts.splice(0, alerts.length, ...snapAlerts);
+      commands.splice(0, commands.length, ...snapCommands);
+      throw err;
+    }
+  });
+
   prismaMock.device.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
     const created = makeDevice({
       id: `dev-new-${devices.length + 1}`,
@@ -190,6 +220,15 @@ function wireDeviceStore(devices: StoredDevice[], pings: StoredPing[] = [], aler
     return devices.filter((d) => matchesDeviceWhere(d, where));
   });
 
+  prismaMock.device.update.mockImplementation(
+    async ({ where, data }: { where: { id: string }; data: Partial<StoredDevice> }) => {
+      const target = devices.find((d) => d.id === where.id);
+      if (!target) throw new Error("device not found");
+      Object.assign(target, data);
+      return target;
+    },
+  );
+
   prismaMock.device.updateMany.mockImplementation(
     async ({ where, data }: { where: Record<string, unknown>; data: Partial<StoredDevice> }) => {
       let count = 0;
@@ -208,9 +247,12 @@ function wireDeviceStore(devices: StoredDevice[], pings: StoredPing[] = [], aler
       if (matchesDeviceWhere(devices[i]!, where)) {
         const removed = devices[i]!;
         devices.splice(i, 1);
-        // Simulate migration 0002 ON DELETE CASCADE: any ping still pointing at removed.id is wiped!
+        // Simulate migration 0002 ON DELETE CASCADE on LocationPing and DeviceCommand!
         for (let j = pings.length - 1; j >= 0; j--) {
           if (pings[j]!.deviceId === removed.id) pings.splice(j, 1);
+        }
+        for (let j = commands.length - 1; j >= 0; j--) {
+          if (commands[j]!.deviceId === removed.id) commands.splice(j, 1);
         }
         count++;
       }
@@ -225,6 +267,25 @@ function wireDeviceStore(devices: StoredDevice[], pings: StoredPing[] = [], aler
         if (p.deviceId !== where.deviceId) continue;
         if (where.childId && p.childId !== where.childId) continue;
         p.deviceId = data.deviceId;
+        count++;
+      }
+      return { count };
+    },
+  );
+
+  prismaMock.deviceCommand.updateMany.mockImplementation(
+    async ({
+      where,
+      data,
+    }: {
+      where: { deviceId: string; status?: { in: string[] } };
+      data: Partial<StoredCommand>;
+    }) => {
+      let count = 0;
+      for (const c of commands) {
+        if (c.deviceId !== where.deviceId) continue;
+        if (where.status?.in && !where.status.in.includes(c.status)) continue;
+        Object.assign(c, data);
         count++;
       }
       return { count };
@@ -493,6 +554,67 @@ describe("#1409 + osra-security#114: exact-match re-pair retirement, history pre
     expect(kv.has("pair:456789:claim")).toBe(false);
     await app.close();
   });
+
+  it("expires un-acked DeviceCommands, migrates command history, and commits device_replaced alert atomically even when Redis fails post-commit (osra-security#114)", async () => {
+    const t0 = new Date("2026-12-03T00:00:00.000Z");
+    const t1 = new Date("2026-12-03T00:05:00.000Z");
+    const oldDev = makeDevice({ id: "dev-old", deviceFingerprint: FP_FLIP_A, pairedAt: t0 });
+    const newDev = makeDevice({ id: "dev-new", deviceFingerprint: FP_FLIP_A, pairedAt: t1 });
+    const devices = [oldDev, newDev];
+    const pings: StoredPing[] = [{ id: "p-1", childId: "child-1", deviceId: "dev-old", lat: 25.2, lng: 55.3 }];
+    const commands: StoredCommand[] = [
+      { id: "cmd-pending", deviceId: "dev-old", type: "lock", status: "pending" },
+      { id: "cmd-delivered", deviceId: "dev-old", type: "pause_internet", status: "delivered" },
+      { id: "cmd-acked", deviceId: "dev-old", type: "ring", status: "acked" },
+    ];
+    const alerts: Array<Record<string, unknown>> = [];
+    wireDeviceStore(devices, pings, alerts, commands);
+
+    // Inject transient Redis failure during post-commit `markDeviceRevoked`.
+    const redis = getRedis() as unknown as MockRedis;
+    redis.set.mockRejectedValueOnce(new Error("redis_connection_lost"));
+    const warnLogs: unknown[] = [];
+    const fakeLog = { warn: (...args: unknown[]) => warnLogs.push(args) } as unknown as Parameters<typeof retireSupersededDevices>[2];
+
+    const retired = await retireSupersededDevices("dev-new", t1, fakeLog);
+    expect(retired).toEqual(["dev-old"]);
+    expect(devices.map((d) => d.id)).toEqual(["dev-new"]);
+
+    // Location AND command history survived deletion; pending/delivered commands expired so stale locks never fire.
+    expect(pings).toEqual([{ id: "p-1", childId: "child-1", deviceId: "dev-new", lat: 25.2, lng: 55.3 }]);
+    expect(commands).toEqual([
+      { id: "cmd-pending", deviceId: "dev-new", type: "lock", status: "expired" },
+      { id: "cmd-delivered", deviceId: "dev-new", type: "pause_internet", status: "expired" },
+      { id: "cmd-acked", deviceId: "dev-new", type: "ring", status: "acked" },
+    ]);
+
+    // Parent-visible `device_replaced` alert committed durably inside the transaction despite Redis failing!
+    expect(alerts).toHaveLength(1);
+    expect((alerts[0]!.metadata as Record<string, unknown>).type).toBe("device_replaced");
+    expect(JSON.stringify(warnLogs)).not.toContain(FP_FLIP_A);
+  });
+
+  it("rolls back LocationPing and DeviceCommand migrations and writes zero alerts when conditional deleteMany matches 0 rows (osra-security#114)", async () => {
+    const t0 = new Date("2026-12-03T00:00:00.000Z");
+    const t1 = new Date("2026-12-03T00:05:00.000Z");
+    const oldDev = makeDevice({ id: "dev-old", deviceFingerprint: FP_FLIP_A, pairedAt: t0 });
+    const newDev = makeDevice({ id: "dev-new", deviceFingerprint: FP_FLIP_A, pairedAt: t1 });
+    const devices = [oldDev, newDev];
+    const pings: StoredPing[] = [{ id: "p-1", childId: "child-1", deviceId: "dev-old", lat: 25.2, lng: 55.3 }];
+    const commands: StoredCommand[] = [{ id: "cmd-1", deviceId: "dev-old", type: "lock", status: "pending" }];
+    const alerts: Array<Record<string, unknown>> = [];
+    wireDeviceStore(devices, pings, alerts, commands);
+
+    // Force guarded deleteMany to return 0 (simulating a concurrent worker winning or order predicate failing).
+    prismaMock.device.deleteMany.mockResolvedValueOnce({ count: 0 });
+
+    const retired = await retireSupersededDevices("dev-new", t1);
+    expect(retired).toEqual([]);
+    // Rollback restored LocationPing and DeviceCommand intact on `dev-old` and created 0 alerts.
+    expect(pings).toEqual([{ id: "p-1", childId: "child-1", deviceId: "dev-old", lat: 25.2, lng: 55.3 }]);
+    expect(commands).toEqual([{ id: "cmd-1", deviceId: "dev-old", type: "lock", status: "pending" }]);
+    expect(alerts).toHaveLength(0);
+  });
 });
 
 describe("#1409: stale or PIN-removed device never keeps showing 'online' on parent reads", () => {
@@ -644,6 +766,20 @@ describe("#1409: stale or PIN-removed device never keeps showing 'online' on par
       payload: { version: 1, apps: [] },
     });
     expect(res.statusCode).toBe(202);
+    expect(storedRow.status).toBe("offline");
+
+    // 3. POST /:id/telemetry when requireFamily loaded a stale snapshot (`protectionRemovedAt: null`)
+    //    while DB already has `protectionRemovedAt` set (Ahmed's 4th writer, osra-security#115):
+    //    telemetry fields save, but `status` MUST remain `"offline"`.
+    prismaMock.device.findUnique.mockResolvedValueOnce(staleSnapshot);
+    const telRes = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-removed/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-removed", childId: "child-1", familyId: "fam-1" }),
+      payload: { batteryPct: 77 },
+    });
+    expect(telRes.statusCode).toBe(202);
+    expect(storedRow.batteryPct).toBe(77);
     expect(storedRow.status).toBe("offline");
     await app.close();
   });

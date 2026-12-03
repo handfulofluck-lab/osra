@@ -1181,42 +1181,60 @@ export async function deviceRoutes(app: FastifyInstance) {
       (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null,
       adminGranted,
     );
-    await prisma.device.update({
-      where: { id },
-      data: {
-        lastSeen: now,
-        status: protectionOff ? "offline" : "online",
-        ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
-        // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
-        // untouched (an old agent does not erase what a newer one reported). The report is timestamped
-        // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
-        // tells the parent to fix something the child already fixed).
-        ...(parsed.data.locationGrant !== undefined
-          ? { locationGrant: parsed.data.locationGrant, locationGrantReportedAt: new Date() }
-          : {}),
-        // ADR-0034 A2/A4: the latest report wins, the SERVER's receipt time is the only clock, and an
-        // upload without the field leaves the stored report alone (an old agent cannot erase a newer one).
-        ...(capabilitiesOk
-          ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
-          : {}),
-        // #1419: Device Admin granted again ends the suppression (the other end is a new pairing, whose
-        // `pairedAt` is simply newer than the record).
-        ...(adminGranted ? { protectionRemovedAt: null, protectionRemovedReason: null } : {}),
-        // Issue #867: a new boot and a first report both write the baseline that the next tick compares
-        // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
-        // nothing — not even a moved instant, which here means the clock moved rather than the phone.
-        ...(bootBaseline ? { lastBootAt: bootBaseline.bootedAt } : {}),
-        // Only a report that carried a count writes one: an older agent cannot erase a newer count, and a
-        // report that omits it leaves the stored count alone — that report uses the instant fallback, and
-        // the count decides again as soon as one arrives.
-        ...(bootBaseline && bootBaseline.bootCount !== null ? { lastBootCount: bootBaseline.bootCount } : {}),
-        // Reviewed on #884 (Fable): an in-place agent upgrade reaches a row that has an instant but no counter.
-        // Recording the counter on that first count-bearing tick, without touching the instant and without an
-        // alert, is what moves the restart decision off the wall clock for every existing device after one
-        // tick instead of after the next reboot.
-        ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
-      },
-    });
+    const telemetryUpdateData = {
+      lastSeen: now,
+      ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
+      // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
+      // untouched (an old agent does not erase what a newer one reported). The report is timestamped
+      // so the command route can tell a fresh grant from a stale one (a refusal on a stale report
+      // tells the parent to fix something the child already fixed).
+      ...(parsed.data.locationGrant !== undefined
+        ? { locationGrant: parsed.data.locationGrant, locationGrantReportedAt: new Date() }
+        : {}),
+      // ADR-0034 A2/A4: the latest report wins, the SERVER's receipt time is the only clock, and an
+      // upload without the field leaves the stored report alone (an old agent cannot erase a newer one).
+      ...(capabilitiesOk
+        ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
+        : {}),
+      // #1419: Device Admin granted again ends the suppression (the other end is a new pairing, whose
+      // `pairedAt` is simply newer than the record).
+      ...(adminGranted ? { protectionRemovedAt: null, protectionRemovedReason: null } : {}),
+      // Issue #867: a new boot and a first report both write the baseline that the next tick compares
+      // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
+      // nothing — not even a moved instant, which here means the clock moved rather than the phone.
+      ...(bootBaseline ? { lastBootAt: bootBaseline.bootedAt } : {}),
+      // Only a report that carried a count writes one: an older agent cannot erase a newer count, and a
+      // report that omits it leaves the stored count alone — that report uses the instant fallback, and
+      // the count decides again as soon as one arrives.
+      ...(bootBaseline && bootBaseline.bootCount !== null ? { lastBootCount: bootBaseline.bootCount } : {}),
+      // Reviewed on #884 (Fable): an in-place agent upgrade reaches a row that has an instant but no counter.
+      // Recording the counter on that first count-bearing tick, without touching the instant and without an
+      // alert, is what moves the restart decision off the wall clock for every existing device after one
+      // tick instead of after the next reboot.
+      ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
+    };
+    if (adminGranted) {
+      await prisma.device.update({
+        where: { id },
+        data: { ...telemetryUpdateData, status: "online" },
+      });
+    } else if (protectionOff) {
+      await prisma.device.update({
+        where: { id },
+        data: { ...telemetryUpdateData, status: "offline" },
+      });
+    } else {
+      // osra-security#115: never decide `status: "online"` solely from the pre-read device snapshot.
+      // Write telemetry fields unconditionally, and promote to `online` only if `protectionRemovedAt`
+      // is still null in the DB at write time so a concurrent PIN-removal notice cannot be overwritten.
+      await prisma.$transaction(async (tx) => {
+        await tx.device.update({ where: { id }, data: telemetryUpdateData });
+        await tx.device.updateMany({
+          where: { id, protectionRemovedAt: null },
+          data: { status: "online" },
+        });
+      });
+    }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
     // reports are deliberately excluded; a failed protected-alert write rolls back this attempt, and
     // a failed rollback is recovered by retrying the deduped alert on a later all-ready report.
