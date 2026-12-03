@@ -5220,16 +5220,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notifyLevelsGroupActivity => 'النشاط';
 
   @override
-  String get notifyLevelAlert => 'شاشة القفل';
+  String get notifyLevelAlert => 'مع صوت';
 
   @override
   String get notifyLevelQuiet => 'صامت';
 
   @override
-  String get notifyLevelAlertHint => 'على شاشة القفل مع صوت';
+  String get notifyLevelAlertHint => 'مع صوت، على شاشة القفل';
 
   @override
-  String get notifyLevelQuietHint => 'دون صوت، ويبقى في قائمة الإشعارات';
+  String get notifyLevelQuietHint => 'دون صوت، ويبقى في الإشعارات';
 
   @override
   String get notifyLevelAppOnlyHint => 'دون إشعار. يظهر في قسم التنبيهات فقط';
@@ -5258,4 +5258,24 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get notifyLevelsSummaryCustom => 'مخصّص';
+
+  @override
+  String notifyLevelsQuietConfirmTitle(String category) {
+    return 'جعل تنبيهات «$category» صامتة؟';
+  }
+
+  @override
+  String get notifyLevelsQuietConfirmBody =>
+      'ستصلك هذه التنبيهات دون صوت، فقد لا تنتبه لها فورًا. وستظل تظهر في قسم التنبيهات.';
+
+  @override
+  String get notifyLevelsQuietConfirm => 'جعلها صامتة';
+
+  @override
+  String get notifyLevelsFamilyMuted =>
+      'الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن يصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى تُعاد تفعيلها.';
+
+  @override
+  String get notifyLevelsNoAlertAccess =>
+      'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك حساب العائلة تغيير ذلك.';
 }

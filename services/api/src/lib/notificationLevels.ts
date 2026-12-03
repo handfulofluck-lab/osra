@@ -7,8 +7,8 @@ import { z } from "zod";
  *
  * - `alert`    — today's behaviour: a notification with sound that shows on the lock screen.
  * - `quiet`    — a notification with no sound and no banner. iOS gets APNs `interruption-level: passive`
- *                (notification centre only, the screen does not light up); Android gets the data marker
- *                `q: "1"` and the app posts it on its low-importance channel.
+ *                (notification list only, the screen does not light up); on Android the app posts it on its
+ *                low-importance channel after reading this parent's levels from `GET /v1/me/notification-levels`.
  * - `app_only` — no push at all. The alert is still written, still counted in the unread badge and still
  *                listed in the app's Alerts tab. **No level ever drops an alert**: in a child-safety app a
  *                setting that hides a self-harm or grooming alert from the list is the wrong failure.

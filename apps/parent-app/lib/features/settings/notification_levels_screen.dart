@@ -4,17 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/notification_levels_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/alerts_off_banner.dart';
 import '../../widgets/error_retry_view.dart';
 
 /// Settings > Notifications (Karim, 3 Dec 2026, for the Monday test).
 ///
 /// One row per alert category, most serious first, in two groups (Safety, Activity). Each row has:
 /// - a switch: on = this phone notifies; off = "In the app only" (the alert is still listed in Alerts);
-/// - when on, a two-part choice: "Lock screen" (sound + banner) or "Silent" (notification list only).
+/// - when on, a two-part choice: "Sound" (lock screen, banner, sound) or "Silent" (no sound, still listed).
 ///
 /// So any change is one tap (the switch) or two (switch + style). SOS and protection alerts are locked on
-/// and say why. Turning off a high-risk category (self-harm, grooming, bullying, AI concern, unknown contact)
-/// asks first, with Cancel as the default.
+/// and say why. Turning off or silencing a high-risk category ([kConfirmOffCategories]) asks first, with
+/// Cancel as the default.
 ///
 /// Labels reuse the approved alert-category names (`alertCategory*`), so the words match the Alerts list.
 class NotificationLevelsScreen extends ConsumerWidget {
@@ -94,6 +95,15 @@ class NotificationLevelsScreen extends ConsumerWidget {
         key: const ValueKey('notifyLevelsList'),
         padding: const EdgeInsets.only(bottom: AppSpace.xl),
         children: [
+          // Fable review: never promise "with sound" when nothing will arrive. The phone's own switch first
+          // (the shared Home banner, #1173), then the family-wide mute, then a guardian without alerts.
+          const AlertsOffBanner(
+            margin: EdgeInsetsDirectional.fromSTEB(AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+          ),
+          if (!state.receivesAlerts)
+            _Notice(key: const ValueKey('notifyLevelsNoAlertAccess'), text: l10n.notifyLevelsNoAlertAccess)
+          else if (state.familyPushMuted)
+            _Notice(key: const ValueKey('notifyLevelsFamilyMuted'), text: l10n.notifyLevelsFamilyMuted),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
             child: Text(l10n.notifyLevelsIntro, style: theme.textTheme.bodyMedium),
@@ -111,6 +121,30 @@ class NotificationLevelsScreen extends ConsumerWidget {
   }
 }
 
+class _Notice extends StatelessWidget {
+  const _Notice({super.key, required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, AppSpace.md, AppSpace.lg, 0),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, size: 20, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _CategoryRow extends ConsumerWidget {
   const _CategoryRow({required this.category});
   final String category;
@@ -122,15 +156,19 @@ class _CategoryRow extends ConsumerWidget {
     }
   }
 
-  Future<void> _turnOff(BuildContext context, WidgetRef ref) async {
+  /// Lowering a high-risk category (off, or silent) asks first, Cancel focused (Fable review: "Silent" on
+  /// self-harm must not be one unconfirmed tap either).
+  Future<void> _lower(BuildContext context, WidgetRef ref, NotificationLevel level) async {
     if (kConfirmOffCategories.contains(category)) {
       final l10n = context.l10n;
+      final name = l10n.alertCategory(category);
+      final off = level == NotificationLevel.appOnly;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          key: ValueKey('notifyLevelsOffDialog-$category'),
-          title: Text(l10n.notifyLevelsOffConfirmTitle(l10n.alertCategory(category))),
-          content: Text(l10n.notifyLevelsOffConfirmBody),
+          key: ValueKey(off ? 'notifyLevelsOffDialog-$category' : 'notifyLevelsQuietDialog-$category'),
+          title: Text(off ? l10n.notifyLevelsOffConfirmTitle(name) : l10n.notifyLevelsQuietConfirmTitle(name)),
+          content: Text(off ? l10n.notifyLevelsOffConfirmBody : l10n.notifyLevelsQuietConfirmBody),
           actions: [
             TextButton(
               key: const ValueKey('notifyLevelsOffCancel'),
@@ -141,14 +179,14 @@ class _CategoryRow extends ConsumerWidget {
             TextButton(
               key: const ValueKey('notifyLevelsOffConfirm'),
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l10n.notifyLevelsOffConfirm),
+              child: Text(off ? l10n.notifyLevelsOffConfirm : l10n.notifyLevelsQuietConfirm),
             ),
           ],
         ),
       );
       if (confirmed != true || !context.mounted) return;
     }
-    await _set(context, ref, NotificationLevel.appOnly);
+    await _set(context, ref, level);
   }
 
   @override
@@ -201,32 +239,40 @@ class _CategoryRow extends ConsumerWidget {
                   child: Switch(
                     key: ValueKey('notifyLevelsSwitch-$category'),
                     value: on,
-                    onChanged: (value) =>
-                        value ? _set(context, ref, NotificationLevel.alert) : _turnOff(context, ref),
+                    onChanged: (value) => value
+                        ? _set(context, ref, NotificationLevel.alert)
+                        : _lower(context, ref, NotificationLevel.appOnly),
                   ),
                 ),
             ],
           ),
           if (!locked && on)
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(36, AppSpace.sm, AppSpace.sm, 0),
-              child: SegmentedButton<NotificationLevel>(
-                key: ValueKey('notifyLevelsStyle-$category'),
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: NotificationLevel.alert,
-                    icon: const Icon(Icons.notifications_active_outlined, size: 18),
-                    label: Text(l10n.notifyLevelAlert),
-                  ),
-                  ButtonSegment(
-                    value: NotificationLevel.quiet,
-                    icon: const Icon(Icons.notifications_paused_outlined, size: 18),
-                    label: Text(l10n.notifyLevelQuiet),
-                  ),
-                ],
-                selected: {level},
-                onSelectionChanged: (selection) => _set(context, ref, selection.first),
+            // Fable review: 15 identical "Sound / Silent" pairs need their category in the spoken label.
+            Semantics(
+              container: true,
+              label: label,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(36, AppSpace.sm, AppSpace.sm, 0),
+                child: SegmentedButton<NotificationLevel>(
+                  key: ValueKey('notifyLevelsStyle-$category'),
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: NotificationLevel.alert,
+                      icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                      label: Text(l10n.notifyLevelAlert),
+                    ),
+                    ButtonSegment(
+                      value: NotificationLevel.quiet,
+                      icon: const Icon(Icons.notifications_paused_outlined, size: 18),
+                      label: Text(l10n.notifyLevelQuiet),
+                    ),
+                  ],
+                  selected: {level},
+                  onSelectionChanged: (selection) => selection.first == NotificationLevel.quiet
+                      ? _lower(context, ref, NotificationLevel.quiet)
+                      : _set(context, ref, selection.first),
+                ),
               ),
             ),
         ],

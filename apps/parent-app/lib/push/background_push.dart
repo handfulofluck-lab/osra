@@ -13,7 +13,7 @@ import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show kAppLocaleKey;
 import '../providers/notification_levels_provider.dart'
-    show NotificationLevel, notificationLevelFor, readCachedNotificationLevels;
+    show NotificationLevel, notificationLevelFor, parseNotificationLevels;
 import '../providers/server_provider.dart' show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
 import 'alert_notification.dart';
 import 'local_notifier.dart';
@@ -112,9 +112,11 @@ class BackgroundAlertWake {
     AlertPresentationClaimer? claimer,
   }) : claimer = claimer ?? AlertPresentationClaimer.shared;
 
-  /// Settings > Notifications: this phone's cached `{category: level}` map. `null` (or a failed read)
-  /// means every category is "alert", which is today's behaviour.
-  final Future<Map<String, NotificationLevel>> Function()? readLevels;
+  /// Settings > Notifications: this parent's `{category: level}` map, read **from the server** on every wake
+  /// (Fable review: a cached copy can be stale after a change on another phone or a screen left early, and a
+  /// stale "off" would silence an alert for good). `null`, or a failed read, means every category is
+  /// "alert": a wake that cannot learn the choice notifies, it never stays silent.
+  final Future<Map<String, NotificationLevel>> Function(String jwt)? readLevels;
 
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
@@ -168,7 +170,7 @@ class BackgroundAlertWake {
     final reader = readLevels;
     if (reader != null) {
       try {
-        levels = await reader();
+        levels = await reader(jwt);
       } catch (_) {
         levels = const {};
       }
@@ -302,7 +304,18 @@ Future<BackgroundAlertWake> buildWake({
 
   return BackgroundAlertWake(
     presentGroupedDeliveries: presentGroupedDeliveries ?? (defaultTargetPlatform != TargetPlatform.iOS),
-    readLevels: readCachedNotificationLevels,
+    readLevels: (jwt) async {
+      if (dio == null) return const {};
+      try {
+        final res = await dio.get(
+          '/v1/me/notification-levels',
+          options: Options(headers: {'Authorization': 'Bearer $jwt'}),
+        );
+        return parseNotificationLevels(res.data).levels;
+      } catch (_) {
+        return const {};
+      }
+    },
     readJwt: () async {
       try {
         return await storage.read(key: 'jwt');

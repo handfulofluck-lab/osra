@@ -116,13 +116,22 @@ export async function meRoutes(app: FastifyInstance) {
    */
   app.get("/notification-levels", { preHandler: requireParent }, async (req, reply) => {
     const user = req.user as AuthedUser;
-    const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { notificationLevels: true } });
+    const parent = await prisma.parent.findUnique({
+      where: { id: user.sub },
+      select: { notificationLevels: true, role: true, permissions: true },
+    });
     if (!parent) return reply.code(404).send({ error: "not_found" });
+    const prefs = await prisma.digestPrefs.findUnique({ where: { familyId: user.familyId } });
     return {
       categories: NOTIFICATION_CATEGORIES,
       levels: effectiveLevels(parent.notificationLevels),
       locked: LOCKED_NOTIFICATION_CATEGORIES,
       allowedLevels: NOTIFICATION_LEVELS,
+      // Fable review: the screen must not promise "with sound" when nothing will arrive. The family-wide
+      // digest switch mutes routine pushes for everyone (notify.ts), and a guardian without `alerts` is
+      // never pushed an alert at all (ADR-0014 amendment).
+      familyPushMuted: prefs?.pushEnabled === false,
+      receivesAlerts: parent.role !== "guardian" || (parent.permissions ?? []).includes("alerts"),
     };
   });
 
@@ -131,14 +140,15 @@ export async function meRoutes(app: FastifyInstance) {
     const parsed = NotificationLevelsWriteSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
     const user = req.user as AuthedUser;
-    // Read and write in one transaction so two quick toggles on two rows cannot overwrite each other.
+    // Read and write in one Serializable transaction so two quick toggles on two rows cannot overwrite each
+    // other (a concurrent writer fails and the app reverts that one row and says so).
     const stored = await prisma.$transaction(async (tx) => {
       const parent = await tx.parent.findUnique({ where: { id: user.sub }, select: { notificationLevels: true } });
       if (!parent) return null;
       const merged = mergeLevels(parent.notificationLevels, parsed.data.levels);
       await tx.parent.update({ where: { id: user.sub }, data: { notificationLevels: merged } });
       return merged;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (stored === null) return reply.code(404).send({ error: "not_found" });
     return {
       categories: NOTIFICATION_CATEGORIES,

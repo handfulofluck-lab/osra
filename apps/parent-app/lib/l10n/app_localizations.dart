@@ -7951,7 +7951,7 @@ abstract class AppLocalizations {
   /// No description provided for @notifyLevelAlert.
   ///
   /// In en, this message translates to:
-  /// **'Lock screen'**
+  /// **'Sound'**
   String get notifyLevelAlert;
 
   /// No description provided for @notifyLevelQuiet.
@@ -7963,13 +7963,13 @@ abstract class AppLocalizations {
   /// No description provided for @notifyLevelAlertHint.
   ///
   /// In en, this message translates to:
-  /// **'On the lock screen, with sound'**
+  /// **'With sound, on the lock screen'**
   String get notifyLevelAlertHint;
 
   /// No description provided for @notifyLevelQuietHint.
   ///
   /// In en, this message translates to:
-  /// **'No sound, kept in your notification list'**
+  /// **'No sound; still in your notifications'**
   String get notifyLevelQuietHint;
 
   /// No description provided for @notifyLevelAppOnlyHint.
@@ -8019,6 +8019,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Custom'**
   String get notifyLevelsSummaryCustom;
+
+  /// No description provided for @notifyLevelsQuietConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Make {category} silent?'**
+  String notifyLevelsQuietConfirmTitle(String category);
+
+  /// No description provided for @notifyLevelsQuietConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.'**
+  String get notifyLevelsQuietConfirmBody;
+
+  /// No description provided for @notifyLevelsQuietConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Make silent'**
+  String get notifyLevelsQuietConfirm;
+
+  /// No description provided for @notifyLevelsFamilyMuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.'**
+  String get notifyLevelsFamilyMuted;
+
+  /// No description provided for @notifyLevelsNoAlertAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.'**
+  String get notifyLevelsNoAlertAccess;
 }
 
 class _AppLocalizationsDelegate

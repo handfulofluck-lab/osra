@@ -67,6 +67,16 @@ describe("GET/PUT /v1/me/notification-levels", () => {
     expect(Object.values(body.levels).every((v) => v === "alert")).toBe(true);
     expect(body.locked).toEqual(["sos", "tamper"]);
     expect(body.allowedLevels).toEqual(["alert", "quiet", "app_only"]);
+    expect(body.familyPushMuted).toBe(false);
+    expect(body.receivesAlerts).toBe(true);
+  });
+
+  it("tells the screen when nothing will arrive: family mute, or a guardian without alerts", async () => {
+    prismaMock.parent.findUnique.mockResolvedValue({ notificationLevels: {}, role: "guardian", permissions: ["location"] });
+    prismaMock.digestPrefs.findUnique.mockResolvedValue({ pushEnabled: false });
+    const res = await app.inject({ method: "GET", url: "/v1/me/notification-levels", headers: authHeader(app) });
+    expect(res.json().familyPushMuted).toBe(true);
+    expect(res.json().receivesAlerts).toBe(false);
   });
 
   it("merges a partial write into this parent's own row only", async () => {

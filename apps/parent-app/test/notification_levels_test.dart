@@ -15,14 +15,25 @@ import 'test_app.dart';
 /// the same choice. Each test names the mutant it catches.
 
 class FakeLevelsApi implements NotificationLevelsApi {
-  FakeLevelsApi({Map<String, NotificationLevel>? initial, this.failSave = false}) : levels = {...?initial};
+  FakeLevelsApi({
+    Map<String, NotificationLevel>? initial,
+    this.failSave = false,
+    this.familyPushMuted = false,
+    this.receivesAlerts = true,
+  }) : levels = {...?initial};
   final Map<String, NotificationLevel> levels;
   bool failSave;
+  final bool familyPushMuted;
+  final bool receivesAlerts;
   final List<(String, NotificationLevel)> saves = [];
 
   @override
-  Future<({List<String> categories, Map<String, NotificationLevel> levels})> fetch() async =>
-      (categories: kNotificationCategories, levels: {...levels});
+  Future<NotificationLevelsSnapshot> fetch() async => (
+        categories: kNotificationCategories,
+        levels: {...levels},
+        familyPushMuted: familyPushMuted,
+        receivesAlerts: receivesAlerts,
+      );
 
   @override
   Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async {
@@ -55,8 +66,13 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<FakeLevelsApi> pump(WidgetTester tester,
-      {Map<String, NotificationLevel>? initial, bool failSave = false, Locale locale = const Locale('en')}) async {
-    final api = FakeLevelsApi(initial: initial, failSave: failSave);
+      {Map<String, NotificationLevel>? initial,
+      bool failSave = false,
+      bool familyPushMuted = false,
+      bool receivesAlerts = true,
+      Locale locale = const Locale('en')}) async {
+    final api = FakeLevelsApi(
+        initial: initial, failSave: failSave, familyPushMuted: familyPushMuted, receivesAlerts: receivesAlerts);
     await tester.pumpWidget(ProviderScope(
       overrides: [
         notificationLevelsApiProvider.overrideWithValue(api),
@@ -128,6 +144,54 @@ void main() {
     expect(api.saves, [('self_harm', NotificationLevel.appOnly)]);
   });
 
+  testWidgets('making a high-risk category silent also asks first', (tester) async {
+    final api = await pump(tester);
+    final style = find.byKey(const ValueKey('notifyLevelsStyle-grooming'));
+    await scrollTo(tester, style);
+    await tester.tap(find.descendant(of: style, matching: find.text('Silent')));
+    await tester.pumpAndSettle();
+    // Mutant: routing Silent straight to save would silence grooming alerts on one tap.
+    expect(find.byKey(const ValueKey('notifyLevelsQuietDialog-grooming')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notifyLevelsOffCancel')));
+    await tester.pumpAndSettle();
+    expect(api.saves, isEmpty);
+  });
+
+  testWidgets('says so when the family mute or a guardian role means nothing will arrive', (tester) async {
+    await pump(tester, familyPushMuted: true);
+    expect(find.byKey(const ValueKey('notifyLevelsFamilyMuted')), findsOneWidget);
+    await pump(tester, receivesAlerts: false);
+    expect(find.byKey(const ValueKey('notifyLevelsNoAlertAccess')), findsOneWidget);
+    expect(find.byKey(const ValueKey('notifyLevelsFamilyMuted')), findsNothing);
+  });
+
+  for (final lang in ['en', 'ar']) {
+    testWidgets('no overflow at 320 x 568 with 200% text ($lang)', (tester) async {
+      tester.view.physicalSize = const Size(640, 1136);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = FakeLevelsApi(initial: {'app_blocked': NotificationLevel.quiet});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          notificationLevelsApiProvider.overrideWithValue(api),
+          notificationLevelsCacheWriterProvider.overrideWithValue((_) async {}),
+        ],
+        child: localizedTestApp(const NotificationLevelsScreen(), locale: Locale(lang)),
+      ));
+      await tester.pumpAndSettle();
+      final ctx = tester.element(find.byKey(const ValueKey('notifyLevelsList')));
+      expect(MediaQuery.sizeOf(ctx).width, 320);
+      expect(MediaQuery.textScalerOf(ctx).scale(10), 20);
+      // Scroll the whole list: an overflow anywhere throws a FlutterError the test fails on.
+      for (final category in kNotificationCategories) {
+        await scrollTo(tester, find.byKey(ValueKey('notifyLevelsRow-$category')));
+        expect(tester.takeException(), isNull, reason: '$lang $category');
+      }
+    });
+  }
+
   testWidgets('a failed save puts the row back and says so', (tester) async {
     await pump(tester, failSave: true);
     final sw = find.byKey(const ValueKey('notifyLevelsSwitch-geofence'));
@@ -174,7 +238,7 @@ void main() {
             ..clear()
             ..addAll(ids),
           toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
-          readLevels: () async => levels,
+          readLevels: (_) async => levels,
           claimer: AlertPresentationClaimer(),
         );
 
@@ -196,6 +260,27 @@ void main() {
       expect(store, containsAll(['a-geo', 'a-app', 'a-sos']));
     });
 
+    test('a wake that cannot read the levels notifies everything with sound (never silent)', () async {
+      final notifier = RecordingNotifier();
+      final store = <String>{};
+      final w = BackgroundAlertWake(
+        readJwt: () async => 'jwt',
+        fetchAlerts: (_) async => AlertFetchOk([alertOf('a-geo', 'geofence')]),
+        notifier: notifier,
+        readShown: () async => {...store},
+        writeShown: (ids) async => store
+          ..clear()
+          ..addAll(ids),
+        toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
+        readLevels: (_) async => throw StateError('offline'),
+        claimer: AlertPresentationClaimer(),
+      );
+      expect(await w.run(), WakeOutcome.shown);
+      // Mutant: treating a failed read as "app only" would drop the alert for good.
+      expect(notifier.shown.single.alertId, 'a-geo');
+      expect(notifier.shown.single.quiet, isFalse);
+    });
+
     test('when every new alert is app only, nothing is posted and all are remembered', () async {
       final notifier = RecordingNotifier();
       final store = <String>{};
@@ -212,7 +297,7 @@ void main() {
           ..clear()
           ..addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
-        readLevels: () async => levels,
+        readLevels: (_) async => levels,
         claimer: AlertPresentationClaimer(),
       );
       expect(await w.run(), WakeOutcome.nothingNew);

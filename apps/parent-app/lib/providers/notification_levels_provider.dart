@@ -9,10 +9,11 @@ import 'auth_provider.dart';
 
 /// Settings > Notifications: how this parent's phone tells them about each alert category.
 ///
-/// Mirrors `services/api/src/lib/notificationLevels.ts`. The server is the source of truth (it decides what
-/// iOS shows, because the iOS banner comes from the push itself); the app keeps a copy in shared preferences
-/// under [kNotificationLevelsKey] so the Android background wake, which builds the notification locally, can
-/// apply the same choice without a second request.
+/// Mirrors `services/api/src/lib/notificationLevels.ts`. The server is the source of truth: it decides what
+/// iOS shows (the iOS banner comes from the push itself), and the Android background wake reads the levels
+/// from the server on every wake (`background_push.dart`). The copy in shared preferences under
+/// [kNotificationLevelsKey] only feeds the Settings row's "All on / Custom" value; it never silences anything,
+/// and sign-out removes it.
 enum NotificationLevel {
   /// Lock screen, banner and sound (today's behaviour, the default).
   alert,
@@ -64,8 +65,17 @@ const kNotificationCategories = [
   'child_deleted',
 ];
 
-/// Categories where turning notifications off asks first, because a missed one can matter most.
-const kConfirmOffCategories = {'self_harm', 'grooming', 'cyberbullying', 'ai_concern', 'unknown_contact'};
+/// Categories where turning notifications off, or making them silent, asks first, because a missed one can
+/// matter most. Chat alerts are here because grooming often first shows up there (Fable review).
+const kConfirmOffCategories = {
+  'self_harm',
+  'grooming',
+  'cyberbullying',
+  'ai_concern',
+  'unknown_contact',
+  'social_concern',
+  'gaming_chat',
+};
 
 /// The level for [category] in [levels]; locked categories are always [NotificationLevel.alert].
 NotificationLevel notificationLevelFor(Map<String, NotificationLevel> levels, String category) {
@@ -106,6 +116,22 @@ Future<Map<String, NotificationLevel>> readCachedNotificationLevels() async {
   }
 }
 
+/// Removes the cached copy (sign-out), so the next parent on a shared phone starts from the defaults.
+Future<void> clearCachedNotificationLevels() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(kNotificationLevelsKey);
+  } catch (_) {}
+}
+
+/// What one `GET /v1/me/notification-levels` answers.
+typedef NotificationLevelsSnapshot = ({
+  List<String> categories,
+  Map<String, NotificationLevel> levels,
+  bool familyPushMuted,
+  bool receivesAlerts,
+});
+
 @immutable
 class NotificationLevelsState {
   final List<String> categories;
@@ -113,11 +139,19 @@ class NotificationLevelsState {
   final bool loading;
   final bool loadFailed;
 
+  /// The family-wide digest push switch is off: routine alerts reach nobody's phone.
+  final bool familyPushMuted;
+
+  /// False for a guardian without the `alerts` permission: no alert is ever pushed to them.
+  final bool receivesAlerts;
+
   const NotificationLevelsState({
     this.categories = kNotificationCategories,
     this.levels = const {},
     this.loading = true,
     this.loadFailed = false,
+    this.familyPushMuted = false,
+    this.receivesAlerts = true,
   });
 
   NotificationLevel levelOf(String category) => notificationLevelFor(levels, category);
@@ -132,18 +166,22 @@ class NotificationLevelsState {
     Map<String, NotificationLevel>? levels,
     bool? loading,
     bool? loadFailed,
+    bool? familyPushMuted,
+    bool? receivesAlerts,
   }) =>
       NotificationLevelsState(
         categories: categories ?? this.categories,
         levels: levels ?? this.levels,
         loading: loading ?? this.loading,
         loadFailed: loadFailed ?? this.loadFailed,
+        familyPushMuted: familyPushMuted ?? this.familyPushMuted,
+        receivesAlerts: receivesAlerts ?? this.receivesAlerts,
       );
 }
 
 /// Seams for the server and the cache, so the notifier is testable without a network or a platform channel.
 abstract class NotificationLevelsApi {
-  Future<({List<String> categories, Map<String, NotificationLevel> levels})> fetch();
+  Future<NotificationLevelsSnapshot> fetch();
   Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level);
 }
 
@@ -151,25 +189,10 @@ class HttpNotificationLevelsApi implements NotificationLevelsApi {
   HttpNotificationLevelsApi(this._ref);
   final Ref _ref;
 
-  static ({List<String> categories, Map<String, NotificationLevel> levels}) _parse(Object? data) {
-    final map = data is Map ? data : const {};
-    final rawCategories = map['categories'];
-    final categories = rawCategories is List
-        ? rawCategories.whereType<String>().toList(growable: false)
-        : kNotificationCategories;
-    final rawLevels = map['levels'];
-    final levels = <String, NotificationLevel>{
-      if (rawLevels is Map)
-        for (final e in rawLevels.entries)
-          if (e.key is String) e.key as String: NotificationLevel.fromWire(e.value),
-    };
-    return (categories: categories.isEmpty ? kNotificationCategories : categories, levels: levels);
-  }
-
   @override
-  Future<({List<String> categories, Map<String, NotificationLevel> levels})> fetch() async {
+  Future<NotificationLevelsSnapshot> fetch() async {
     final res = await _ref.read(apiClientProvider).raw.get('/v1/me/notification-levels');
-    return _parse(res.data);
+    return parseNotificationLevels(res.data);
   }
 
   @override
@@ -177,13 +200,33 @@ class HttpNotificationLevelsApi implements NotificationLevelsApi {
     final res = await _ref.read(apiClientProvider).raw.put('/v1/me/notification-levels', data: {
       'levels': {category: level.wire},
     });
-    return _parse(res.data).levels;
+    return parseNotificationLevels(res.data).levels;
   }
+}
+
+/// Parses a `GET`/`PUT /v1/me/notification-levels` answer. Also used by the background wake.
+NotificationLevelsSnapshot parseNotificationLevels(Object? data) {
+  final map = data is Map ? data : const {};
+  final rawCategories = map['categories'];
+  final categories =
+      rawCategories is List ? rawCategories.whereType<String>().toList(growable: false) : kNotificationCategories;
+  final rawLevels = map['levels'];
+  final levels = <String, NotificationLevel>{
+    if (rawLevels is Map)
+      for (final e in rawLevels.entries)
+        if (e.key is String) e.key as String: NotificationLevel.fromWire(e.value),
+  };
+  return (
+    categories: categories.isEmpty ? kNotificationCategories : categories,
+    levels: levels,
+    familyPushMuted: map['familyPushMuted'] == true,
+    receivesAlerts: map['receivesAlerts'] != false,
+  );
 }
 
 final notificationLevelsApiProvider = Provider<NotificationLevelsApi>((ref) => HttpNotificationLevelsApi(ref));
 
-/// Writes the cache the background wake reads. A seam so tests do not need shared preferences.
+/// Writes the cached copy (Settings row value only). A seam so tests do not need shared preferences.
 typedef NotificationLevelsCacheWriter = Future<void> Function(Map<String, NotificationLevel> levels);
 
 Future<void> writeCachedNotificationLevels(Map<String, NotificationLevel> levels) async {
@@ -220,9 +263,15 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
     state = state.copyWith(loading: true, loadFailed: false);
     try {
       final result = await api.fetch();
-      if (!mounted) return;
-      state = state.copyWith(categories: result.categories, levels: result.levels, loading: false);
       await writeCache(result.levels);
+      if (!mounted) return;
+      state = state.copyWith(
+        categories: result.categories,
+        levels: result.levels,
+        loading: false,
+        familyPushMuted: result.familyPushMuted,
+        receivesAlerts: result.receivesAlerts,
+      );
     } catch (e) {
       logParentError(e);
       if (!mounted) return;
@@ -234,17 +283,20 @@ class NotificationLevelsNotifier extends StateNotifier<NotificationLevelsState> 
   /// the screen can say so.
   Future<bool> setLevel(String category, NotificationLevel level) async {
     if (state.isLocked(category)) return false;
-    final previous = state.levels;
-    state = state.copyWith(levels: {...previous, category: level});
+    final previous = state.levelOf(category);
+    state = state.copyWith(levels: {...state.levels, category: level});
     try {
       final saved = await api.save(category, level);
+      // Cache first: the parent may already have left the screen (autoDispose), and the Settings row and a
+      // later screen open read this copy (Fable review).
+      await writeCache(saved);
       if (!mounted) return true;
       state = state.copyWith(levels: saved);
-      await writeCache(saved);
       return true;
     } catch (e) {
       logParentError(e);
-      if (mounted) state = state.copyWith(levels: previous);
+      // Put back only this row, so another row's save that is still in flight is not erased.
+      if (mounted) state = state.copyWith(levels: {...state.levels, category: previous});
       return false;
     }
   }

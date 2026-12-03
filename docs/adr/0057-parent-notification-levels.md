@@ -29,16 +29,22 @@ Android, but the two platforms present notifications differently (#410):
 4. Enforcement is on **both** sides because of the platform split:
    - server: `app_only` sends no push to that parent (`skipped=prefs` when nobody is left); `quiet` sends the iOS alert
      with `interruption-level: passive` and no `sound` key;
-   - app: the Android background wake reads a cached copy (`notify.levels` in shared preferences, written on every
-     load/save of the screen). `app_only` deliveries are not posted but are remembered, so they never pop up later;
-     `quiet` posts on a new low-importance channel `osra_alerts_quiet` (iOS local fallback: passive).
+   - app: the Android background wake reads this parent's levels from `GET /v1/me/notification-levels` on every
+     wake; a failed read means every category is `alert` (fail loud, never silent). `app_only` deliveries are not
+     posted but are remembered, so they never pop up later; `quiet` posts on a new low-importance channel
+     `osra_alerts_quiet` (iOS local fallback: passive). A shared-preferences copy (`notify.levels`) only feeds the
+     Settings row's "All on / Custom" and is removed at sign-out.
    A per-message Android marker was rejected: one collapsed wake carries alerts of several categories.
 5. API: `GET /v1/me/notification-levels` (every category, its level, the locked list, the allowed levels) and
    `PUT /v1/me/notification-levels` (partial map; unknown or locked categories → 400; read-modify-write in one
    transaction).
-6. UI: Settings > Notifications > "Alert notifications". Rows grouped Safety / Activity with the approved
-   `alertCategory*` names. Switch = on/off; when on, a two-segment choice Lock screen / Silent. Turning off
-   self-harm, grooming, bullying, concerning content or unknown contact asks first (Cancel focused).
+6. UI: Settings > Account > "Alert notifications" (next to Digest preferences). Rows grouped Safety / Activity
+   with the approved `alertCategory*` names. Switch = on/off; when on, a two-segment choice Sound / Silent.
+   Turning off **or silencing** self-harm, grooming, bullying, concerning content, unknown contact, social safety
+   or gaming chat asks first (Cancel focused). The screen says when nothing will arrive: the phone's own
+   notification switch (shared #1173 banner), the family-wide push mute, or a guardian without `alerts`.
+7. Fable design review (4 Dec 2026): approve with changes; items 1-6 applied in this PR (live levels in the wake,
+   confirm on Silent, notices, Sound/Silent labels, Serializable PUT + per-row revert, 320 px / 200 % test).
 
 ## Falsifiable claims (for the verifier)
 
@@ -46,12 +52,13 @@ Android, but the two platforms present notifications differently (#410):
 - C2: `{geofence:"app_only"}` → no provider call for that parent's tokens; the other parent still gets one.
 - C3: `{sos:"app_only"}` (hand-written row) → SOS still pushed, not passive.
 - C4: `PUT {levels:{sos:"quiet"}}` / unknown category / unknown level / `{}` → 400, no write.
-- C5: Android wake with `app_only` cached → no local notification, key remembered; `quiet` → posted on `osra_alerts_quiet`.
+- C5: Android wake with `app_only` from the server → no local notification, key remembered; `quiet` → posted on
+  `osra_alerts_quiet`; levels read fails → posted loudly.
 
 ## Costs and limits
 
-- Android uses the phone's cached copy: a change made on another phone of the same parent applies on this phone after
-  the Notifications screen is next opened there (the server already applies it for iOS immediately).
+- One extra request per Android wake (`GET /v1/me/notification-levels`). If it fails the wake notifies loudly.
+- The Settings row's "All on / Custom" comes from this phone's copy, so it can lag a change made on another phone.
 - Android cannot change a channel's importance after creation, hence the second channel; a parent may also change that
   channel in system settings, which overrides us (OS rule).
 - Seven languages: English + Arabic ship in the ARB; tr/id/ms/fr/ur strings are in the Language Bureaus' catalogues
