@@ -234,3 +234,19 @@ test("rolling staging publication is main-only and includes the detached manifes
   assert.ok(workflow.includes(`      - "scripts/staging-update-manifest.mjs"`));
   assert.ok(workflow.includes(`      - "scripts/check-staging-update-manifest.mjs"`));
 });
+
+test("updater staging inputs are confined to the staging proof, not the production build", () => {
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  const staging = workflow.split("- name: Prove staging Child Full APK")[1].split("- name: Publish rolling staging update")[0];
+  for (const expected of [
+    "OSRA_FULL_UPDATE_CHANNEL: staging",
+    "OSRA_FULL_UPDATE_STAGING_KEY_ID: s1",
+    "OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}",
+    "OSRA_FULL_UPDATE_STAGING_RELEASE: https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest",
+    "OSRA_FULL_UPDATE_STAGING_ASSET_HOST: release-assets.githubusercontent.com",
+  ]) {
+    assert.ok(staging.includes(expected), `staging proof is missing ${expected}`);
+  }
+  const production = workflow.split("- name: Unit tests & build")[1].split("- name: Debug APKs")[0];
+  assert.doesNotMatch(production, /OSRA_FULL_UPDATE_(?:CHANNEL|STAGING)/);
+});

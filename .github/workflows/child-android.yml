@@ -339,6 +339,11 @@ jobs:
       - name: Prove staging Child Full APK without publishing it
         env:
           CI_SYNTHETIC: "1"
+          OSRA_FULL_UPDATE_CHANNEL: staging
+          OSRA_FULL_UPDATE_STAGING_KEY_ID: s1
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
+          OSRA_FULL_UPDATE_STAGING_RELEASE: https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest
+          OSRA_FULL_UPDATE_STAGING_ASSET_HOST: release-assets.githubusercontent.com
           API_BASE: https://api.staging.osratech.com
           BUILD_NUMBER: ${{ github.run_number }}
           OSRA_UPLOAD_KEYSTORE: ""
