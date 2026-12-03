@@ -47,6 +47,10 @@ object ScanQueuePolicy {
     /** The sender (or the group) a notification names, or null when it names none. */
     fun contactOf(title: CharSequence?): String? = title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
+    /** Splits one captured block into trimmed, non-empty lines in their original on-screen order. */
+    fun textLines(raw: CharSequence?): List<String> =
+        raw?.toString()?.split(LINE_BREAKS)?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+
     /**
      * The line a message entry contributes, or null when it is not a message at all.
      *
@@ -67,6 +71,8 @@ object ScanQueuePolicy {
         if (NOISE_PATTERN.matches(lower)) return null
         return body
     }
+
+    private val LINE_BREAKS = Regex("\\r\\n|\\r|\\n")
 
     /** "3 new messages", "12 new messages from Work" — the collapsed-notification placeholders. */
     private val NOISE_PATTERN = Regex("^\\d+\\s+new messages?(\\s+from\\s+.+)?$")

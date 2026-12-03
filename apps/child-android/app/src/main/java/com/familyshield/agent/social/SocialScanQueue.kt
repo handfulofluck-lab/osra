@@ -52,6 +52,7 @@ class SocialScanQueue @Inject constructor(
     private val sendTimestamps = ArrayDeque<Long>()
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
+    private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
 
     /** #1305 item 7 (ADR-0051): strictly in-memory bounded 3-before / 3-after context buffer. */
@@ -67,9 +68,7 @@ class SocialScanQueue @Inject constructor(
         runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
     }
 
-    private data class PendingOccurrenceKey(val app: String, val contact: String?, val text: String, val createdAt: Long)
-
-    private val pendingOccurrences = LinkedHashMap<PendingOccurrenceKey, String>()
+    private val pendingOccurrences = LinkedHashMap<Long, String>()
 
     /**
      * #1305 item 6 -> item 7 handoff sink (`StagedChatLine.kt`, Codex `b3ad5ab1`).
@@ -156,12 +155,19 @@ class SocialScanQueue @Inject constructor(
                     dedupe.record(app, contact, text, nowMs, source, occurrenceId)
                     if (contextEnabled && !occurrenceId.isNullOrBlank()) {
                         synchronized(contextLock) {
-                            rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
+                            rememberOccurrenceLocked(inserted.getOrThrow(), occurrenceId)
                         }
                     }
                 }
-                if (flushJob == null) {
-                    flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
+                val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
+                    OPEN_CHAT_FLUSH_DELAY_MS
+                } else {
+                    FLUSH_DELAY_MS
+                }
+                if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
+                    flushJob?.cancel()
+                    flushDelayMs = targetDelayMs
+                    flushJob = scope.launch { delay(targetDelayMs); flush() }
                 }
             }
         }
@@ -178,6 +184,7 @@ class SocialScanQueue @Inject constructor(
             val callerJob = currentCoroutineContext()[Job]
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
             flushJob = null
+            flushDelayMs = Long.MAX_VALUE
             val now = System.currentTimeMillis()
             runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -212,7 +219,7 @@ class SocialScanQueue @Inject constructor(
             for ((row, result) in outcome.sentResults) {
                 sendTimestamps.addLast(System.currentTimeMillis())
                 val occurrenceId = synchronized(contextLock) {
-                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                    pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.delete(row.id) }
                 row.contact?.let { maybeAlertUnknownContact(it, row.app) }
@@ -232,7 +239,7 @@ class SocialScanQueue @Inject constructor(
             // The server will never take these: count them down to the drop.
             for (row in outcome.rejected) {
                 synchronized(contextLock) {
-                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                    pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.bumpAttempts(row.id) }
             }
@@ -254,9 +261,9 @@ class SocialScanQueue @Inject constructor(
     /** Rows waiting to be sent (for the status screen and tests). */
     suspend fun pendingCount(): Int = runCatching { dao.count() }.getOrDefault(0)
 
-    private fun rememberOccurrenceLocked(key: PendingOccurrenceKey, occurrenceId: String) {
-        pendingOccurrences.remove(key)
-        pendingOccurrences[key] = occurrenceId
+    private fun rememberOccurrenceLocked(rowId: Long, occurrenceId: String) {
+        pendingOccurrences.remove(rowId)
+        pendingOccurrences[rowId] = occurrenceId
         while (pendingOccurrences.size > MAX_PENDING_OCCURRENCES) {
             val oldest = pendingOccurrences.keys.firstOrNull() ?: break
             pendingOccurrences.remove(oldest)
@@ -347,8 +354,11 @@ class SocialScanQueue @Inject constructor(
     }
 
     companion object {
-        /** Quiet period before a batch is flushed. */
+        /** Quiet period before a notification/background batch is flushed. */
         const val FLUSH_DELAY_MS: Long = 3000L
+
+        /** #1453: shorter flush delay for open-chat screen lines so parent alerts do not lag behind live chats. */
+        const val OPEN_CHAT_FLUSH_DELAY_MS: Long = 500L
 
         /** A hash is considered a duplicate within this window. */
         const val DEDUPE_WINDOW_MS: Long = 10 * 60_000L
