@@ -87,7 +87,9 @@ print("Firebase config names com.osratech.child.full (values withheld)")
 PY
 
 rm -f "$VALUES_XML" "$PACKAGED_VALUES_XML"
-OSRA_API_BASE="$API_BASE" OSRA_VERSION_CODE="$BUILD_NUMBER" ./gradlew assembleFullRelease --console=plain
+# #1479 / ADR-0053: staging tester builds carry the 3-before / 3-after context switch. build.gradle.kts
+# only honours it when API_BASE targets staging, so a production APK can never turn it on.
+OSRA_SOCIAL_MESSAGE_CONTEXT=true OSRA_API_BASE="$API_BASE" OSRA_VERSION_CODE="$BUILD_NUMBER" ./gradlew assembleFullRelease --console=plain
 
 "$PYTHON" - "$CONFIG" "$VALUES_XML" <<'PY'
 import json
