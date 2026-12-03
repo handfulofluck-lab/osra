@@ -42,6 +42,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         val detail = inputData.getString(KEY_DETAIL) ?: ""
         val app = inputData.getString(KEY_APP).orEmpty()
         val layout = inputData.getString(KEY_LAYOUT).orEmpty()
+        val accessibilityState = inputData.getString(KEY_ACCESSIBILITY_STATE).orEmpty()
+        val recoveryRoute = inputData.getString(KEY_RECOVERY_ROUTE).orEmpty()
         val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
         val settings = entry.agentSettings()
         val childId = settings.childId() ?: return Result.success() // not paired: nobody to tell
@@ -110,7 +112,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                             category = "tamper",
                             title = TITLES[type] ?: "Protection was changed",
                             body = bodyFor(type, detail, guardWindow),
-                            metadata = metadataFor(type, app, layout),
+                            metadata = metadataFor(type, app, layout, accessibilityState, recoveryRoute),
                             dedupeKey = dedupeKey,
                             attemptCount = when (type) {
                                 TYPE_GUARD_TRIGGERED -> guardWindow?.count
@@ -189,6 +191,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val KEY_APP = "app"
         private const val KEY_LAYOUT = "layout"
         private const val KEY_SCREENS = "screens"
+        private const val KEY_ACCESSIBILITY_STATE = "accessibility_state"
+        private const val KEY_RECOVERY_ROUTE = "recovery_route"
         private const val TAG = "TamperAlertWorker"
 
         private val TITLES = mapOf(
@@ -209,10 +213,21 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_SETUP_INCOMPLETE to "Some required permissions are still missing on this device. Protection will start once setup finishes.",
         )
 
-        /** Issue #175: a block bypass also names the app and the layout, so the parent knows what stayed on screen. */
-        internal fun metadataFor(type: String, app: String, layout: String): Map<String, String> = when (type) {
+        /** Issue #175 / #1359: structured alert metadata (e.g. block bypass layout or MIUI accessibility recovery route). */
+        internal fun metadataFor(
+            type: String,
+            app: String,
+            layout: String,
+            accessibilityState: String = "",
+            recoveryRoute: String = "",
+        ): Map<String, String> = when (type) {
             TYPE_BLOCK_BYPASS -> mapOf("type" to type, "app" to app, "layout" to layout)
             TYPE_SETUP_INCOMPLETE -> mapOf("type" to type, "missingGrants" to app)
+            TYPE_ACCESSIBILITY_OFF -> buildMap {
+                put("type", type)
+                if (accessibilityState.isNotBlank()) put("accessibilityState", accessibilityState)
+                if (recoveryRoute.isNotBlank()) put("recoveryRoute", recoveryRoute)
+            }
             else -> mapOf("type" to type)
         }
 
@@ -321,6 +336,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             screens: List<String> = emptyList(),
             app: String = "",
             layout: String = "",
+            accessibilityState: String = "",
+            recoveryRoute: String = "",
         ) {
             val request = OneTimeWorkRequestBuilder<TamperAlertWorker>()
                 // Review of osra-security#29 (Claude): without this the worker keeps failing while the phone is
@@ -338,6 +355,8 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         KEY_SCREENS to GuardAttemptWindow.encodeScreens(screens),
                         KEY_APP to app,
                         KEY_LAYOUT to layout,
+                        KEY_ACCESSIBILITY_STATE to accessibilityState,
+                        KEY_RECOVERY_ROUTE to recoveryRoute,
                     ),
                 )
                 .build()

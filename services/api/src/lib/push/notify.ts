@@ -355,13 +355,15 @@ export async function notifyParentsOfAlert(
       });
       return { ...outcome, skipped: "no_providers" };
     }
-    const isUninstallAlert =
+    const metaRecord =
+      typeof alert.metadata === "object" && alert.metadata !== null && !Array.isArray(alert.metadata)
+        ? (alert.metadata as Record<string, unknown>)
+        : null;
+    const isCriticalTamperBypass =
       alert.category === "tamper" &&
-      typeof alert.metadata === "object" &&
-      alert.metadata !== null &&
-      !Array.isArray(alert.metadata) &&
-      (alert.metadata as Record<string, unknown>).type === "app_uninstalled";
-    const bypassPrefs = options?.bypassPrefs === true || sosDeliveryId(alert) !== undefined || isUninstallAlert;
+      metaRecord !== null &&
+      (metaRecord.type === "app_uninstalled" || metaRecord.accessibilityState === "enabled_but_not_bound");
+    const bypassPrefs = options?.bypassPrefs === true || sosDeliveryId(alert) !== undefined || isCriticalTamperBypass;
     if (!bypassPrefs) {
       const prefs = await prisma.digestPrefs.findUnique({ where: { familyId } });
       if (prefs && prefs.pushEnabled === false) {
