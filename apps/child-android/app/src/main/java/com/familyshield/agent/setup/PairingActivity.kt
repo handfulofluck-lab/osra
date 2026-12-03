@@ -142,6 +142,14 @@ class PairingActivity : ComponentActivity() {
             showStaleKnoxAdmin()
             return@registerForActivityResult
         }
+        // #1289: the setup flow is what granted admin here, so record it before the pairing screen renders.
+        // `WipeDetector` reads this marker and stops reading "admin, unpaired, no PIN" as a `pm clear`; the
+        // marker lives in our DataStore, which a real `pm clear` erases, so the real wipe is still flagged.
+        // The write is committed synchronously (Hydrogen's #1473 review): `onPermissionOrActionReturned()` and the
+        // `onResume()` right after it both read the marker, and a launched write raced them into the false banner.
+        if (deviceAdmin.isAdminActive()) {
+            settings.markSetupAdminGrantedSync()
+        }
         onPermissionOrActionReturned()
     }
 
@@ -1125,7 +1133,13 @@ class PairingActivity : ComponentActivity() {
     private fun dataClearedDetected(): Boolean =
         // osra-security#8 F2 follow-up: a fail-closed store is a wipe signature too, whatever the admin tier.
         settings.secureStoreUnreadable() ||
-            WipeDetector.dataCleared(deviceAdmin.isAdminActive(), paired = false, pinConfigured = pinStore.isConfigured())
+            WipeDetector.dataCleared(
+                adminActive = deviceAdmin.isAdminActive(),
+                paired = false,
+                pinConfigured = pinStore.isConfigured(),
+                // #1289: setup grants admin in step 1 and pairs in step 2, so this install's own grant is not a wipe.
+                setupAdminGranted = settings.setupAdminGrantedSync(),
+            )
 
     /** Runs [action] only after the parent PIN is verified on the guard screen; no PIN yet → runs at once. */
     private fun requirePin(reason: String, action: () -> Unit) {
@@ -1411,7 +1425,33 @@ class PairingActivity : ComponentActivity() {
                     runCatching { startActivity(plan.fallbackIntent) }
                 }
             }
-            else -> grants.fixIntent(g)?.let { runCatching { startActivity(it) } }
+            else -> grants.fixIntent(g)?.let { intent ->
+                if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
+                    val outcome = AccessibilitySettingsIntent.launchWithFallback(
+                        primary = intent,
+                        fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
+                            Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                        launch = { startActivity(it) },
+                    )
+                    outcome.primaryFailure?.let {
+                        android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
+                    }
+                    outcome.fallbackFailure?.let {
+                        android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
+                    }
+                    if (!outcome.launched) {
+                        android.widget.Toast.makeText(
+                            this,
+                            R.string.setup_accessibility_settings_unavailable,
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    Unit
+                } else {
+                    runCatching { startActivity(intent) }
+                }
+            }
         }
     }
 
