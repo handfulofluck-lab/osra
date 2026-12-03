@@ -55,8 +55,10 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     }
     // #1142: the uniform server default is not an explicit parental X choice. Preserve
     // decision 14 A's installed-app preselection instead of enabling an uninstalled app.
-    final isUniformDefault = ruleSet.socialMonitoring.length == kSocialApps.length &&
-        kSocialApps.every((app) => ruleSet.socialMonitoring[app.appKey] == true);
+    // #1470: "uniform" means every stored value is true, not "the map has today's catalog length".
+    // A child stored under the 13-key catalog (Facebook Lite absent) is still uniform; tying this to
+    // the count would turn the new app's absence into an explicit X choice for every existing family.
+    final isUniformDefault = ruleSet.socialMonitoring.values.every((value) => value);
     if (isUniformDefault && !installedSocialAppsByKey(report).containsKey('twitter')) {
       return;
     }

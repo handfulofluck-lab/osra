@@ -158,6 +158,28 @@ void main() {
           .value,
       isTrue,
     );
+
+    // #1470: a map stored under the 13-key catalog (Facebook Lite absent) is still the uniform
+    // default, so the new app's absence must not become an explicit X choice.
+    await pump(
+      tester,
+      installedKeys: {'whatsapp', 'youtube'},
+      socialMonitoring: {
+        for (final app in kSocialApps)
+          if (app.appKey != 'facebook_lite') app.appKey: true,
+      },
+    );
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isFalse,
+      reason:
+          'the legacy 13-key all-ON default stays uniform after #1470 added the 14th app',
+    );
   });
 
   for (final selectAll in [false, true]) {
