@@ -116,23 +116,35 @@ _ENGLISH_ABUSE_RE = re.compile(
     re.IGNORECASE,
 )
 # #1437: Arabizi (Arabic written in Latin letters, with digits for Arabic sounds: 3=ع, 7=ح, 5=خ,
-# 2=ء, 6=ط, 9=ص) had no route, so every Arabizi message was dropped as undetermined. 8 and 4 are
-# left out because English texting uses them ("gr8", "b4"). Two different signals are needed (a
-# digit-letter word or a common Arabizi word).
-_ARABIZI_DIGIT_WORD_RE = re.compile(r"\b[a-z]*[a-z][235679][a-z0-9]*\b|\b[235679][a-z]{2,}\b", re.IGNORECASE)
-_ARABIZI_WORD_RE = re.compile(
-    r"\b(?:ya|yaa|enta|inta|enti|inti|ana|wallah|wallahi|walla|yalla|habibi|habibti|shu|sho|eish|"
-    r"mesh|mish|msh|kalb|ibn|ghabi|tafeh|tafih|7mar|7mara|hmar|7ayawan|mo5|mukh|bokra|bukra|"
-    r"madrasa|ra7|raa7|moot|mout|betak|beitak|rasak|nafsak|el|il|w|bas|mara|marra|ma|shi|la|lak|leh|lesh|leish|kaman|kman)\b",
+# 2=ء, 6=ط, 9=ص) had no route, so every Arabizi message was dropped as undetermined.
+# Digit words: a leading Arabizi digit plus 2+ letters ("3ashan", not the ordinals "2nd"/"3rd"), or
+# a digit between letters in a word of 4+ characters ("athb7ak", "m3ak"; "ps5", "s23",
+# "h2o", "co2", "b2b", "fifa23" never match). A trailing digit after 4+ letters ("bashe3") only
+# supports, because "level5" or "player2" look the same. 8 and 4 are left out ("gr8", "b4").
+_ARABIZI_DIGIT_WORD_RE = re.compile(
+    r"\b(?!(?:2nd|3rd)\b)[235679][a-z]{2,}\b|\b(?=[a-z0-9]{4,}\b)[a-z]+[235679][a-z]+\b",
     re.IGNORECASE,
+)
+# Strong words are Arabizi only. Supporting particles also occur in French, Indonesian, Malay and
+# Spanish ("il va la", "ya la nanti"), so they never route on their own (Neon, #1484 7378602234).
+_ARABIZI_STRONG_WORD_RE = re.compile(
+    r"\b(?:enta|inta|enti|inti|ana|wallah|wallahi|walla|yalla|habibi|habibti|shu|sho|eish|"
+    r"mesh|mish|msh|kalb|ibn|ghabi|tafeh|tafih|7mar|7mara|hmar|7ayawan|mo5|mukh|bokra|bukra|"
+    r"madrasa|ra7|raa7|moot|mout|betak|beitak|rasak|nafsak|marra|lak|leh|lesh|leish|kaman|kman|"
+    r"la2|sa7)\b",
+    re.IGNORECASE,
+)
+_ARABIZI_SUPPORTING_WORD_RE = re.compile(
+    r"\b(?:ya|yaa|el|il|w|bas|mara|ma|shi|la)\b|\b[a-z]{4,}[235679]\b", re.IGNORECASE
 )
 _LATIN_LETTERS_RE = re.compile(r"[A-Za-z]")
 
 
 def _looks_like_arabizi(text: str) -> bool:
-    signals = {m.lower() for m in _ARABIZI_DIGIT_WORD_RE.findall(text)}
-    signals |= {m.lower() for m in _ARABIZI_WORD_RE.findall(text)}
-    return len(signals) >= 2
+    strong = {m.lower() for m in _ARABIZI_DIGIT_WORD_RE.findall(text)}
+    strong |= {m.lower() for m in _ARABIZI_STRONG_WORD_RE.findall(text)}
+    supporting = {m.lower() for m in _ARABIZI_SUPPORTING_WORD_RE.findall(text)}
+    return len(strong) >= 1 and len(strong | supporting) >= 2
 UNCALIBRATED_LANGUAGE_REASON = "uncalibrated: language not determined"
 
 logger = logging.getLogger(__name__)
