@@ -2256,6 +2256,8 @@ class PairingActivity : ComponentActivity() {
                 getString(R.string.c01_transparency_safety, adultsAddressing),
             ),
             openDeviceSetupLabel = getString(R.string.c01_open_device_setup),
+            parentSettingsTitle = getString(R.string.c01_parent_settings),
+            parentSettingsSubtitle = getString(R.string.c01_parent_settings_subtitle),
             activityItems = activityItems,
             activityEmptyLine = getString(R.string.c01_activity_empty),
             dialogCloseLabel = getString(R.string.c01_close),
