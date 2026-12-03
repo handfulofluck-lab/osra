@@ -1851,7 +1851,7 @@
   "notifyLevelsIntro": "اختر كيف يُعلمك هذا الهاتف بكل نوع من التنبيهات. يبقى كل تنبيه محفوظًا في قسم التنبيهات مهما كان اختيارك.",
   "notifyLevelsGroupSafety": "السلامة",
   "notifyLevelsGroupActivity": "النشاط",
-  "notifyLevelAlert": "مع صوت",
+  "notifyLevelAlert": "بصوت",
   "notifyLevelQuiet": "صامت",
   "notifyLevelAlertHint": "مع صوت، على شاشة القفل",
   "notifyLevelQuietHint": "دون صوت، ويبقى في الإشعارات",
@@ -1863,9 +1863,9 @@
   "notifyLevelsLoadFailed": "تعذّر تحميل إعدادات الإشعارات. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.",
   "notifyLevelsSummaryDefault": "الكل مفعّل",
   "notifyLevelsSummaryCustom": "مخصّص",
-  "notifyLevelsQuietConfirmTitle": "جعل تنبيهات «{category}» صامتة؟",
-  "notifyLevelsQuietConfirmBody": "ستصلك هذه التنبيهات دون صوت، فقد لا تنتبه لها فورًا. وستظل تظهر في قسم التنبيهات.",
-  "notifyLevelsQuietConfirm": "جعلها صامتة",
-  "notifyLevelsFamilyMuted": "الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن يصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى تُعاد تفعيلها.",
-  "notifyLevelsNoAlertAccess": "دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك حساب العائلة تغيير ذلك."
+  "notifyLevelsQuietConfirmTitle": "كتم صوت تنبيهات «{category}»؟",
+  "notifyLevelsQuietConfirmBody": "ستصلك هذه التنبيهات دون صوت، وقد لا تُلاحَظ فورًا. وستظل تظهر في قسم التنبيهات.",
+  "notifyLevelsQuietConfirm": "كتم الصوت",
+  "notifyLevelsFamilyMuted": "الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن تصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى يُعاد تفعيلها.",
+  "notifyLevelsNoAlertAccess": "دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك."
 }

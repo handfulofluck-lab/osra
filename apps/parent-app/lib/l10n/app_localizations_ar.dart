@@ -5220,7 +5220,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notifyLevelsGroupActivity => 'النشاط';
 
   @override
-  String get notifyLevelAlert => 'مع صوت';
+  String get notifyLevelAlert => 'بصوت';
 
   @override
   String get notifyLevelQuiet => 'صامت';
@@ -5261,21 +5261,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String notifyLevelsQuietConfirmTitle(String category) {
-    return 'جعل تنبيهات «$category» صامتة؟';
+    return 'كتم صوت تنبيهات «$category»؟';
   }
 
   @override
   String get notifyLevelsQuietConfirmBody =>
-      'ستصلك هذه التنبيهات دون صوت، فقد لا تنتبه لها فورًا. وستظل تظهر في قسم التنبيهات.';
+      'ستصلك هذه التنبيهات دون صوت، وقد لا تُلاحَظ فورًا. وستظل تظهر في قسم التنبيهات.';
 
   @override
-  String get notifyLevelsQuietConfirm => 'جعلها صامتة';
+  String get notifyLevelsQuietConfirm => 'كتم الصوت';
 
   @override
   String get notifyLevelsFamilyMuted =>
-      'الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن يصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى تُعاد تفعيلها.';
+      'الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن تصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى يُعاد تفعيلها.';
 
   @override
   String get notifyLevelsNoAlertAccess =>
-      'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك حساب العائلة تغيير ذلك.';
+      'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.';
 }
