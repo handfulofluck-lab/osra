@@ -220,14 +220,18 @@ resource "aws_lb_target_group" "api" {
 
   health_check {
     enabled = true
-    # Liveness endpoint from services/api/src/routes/health.ts (intentionally dependency-free).
-    path                = "/health"
+    # Readiness from services/api/src/routes/health.ts: SELECT 1 through this task's own pool (3 s cap).
+    # 1 Dec 2026 load test: after a 94 s RDS failover every task kept a dead pool for 21 minutes while
+    # /health (liveness) stayed 200. 6 misses x 30 s = 3 minutes: longer than a normal Multi-AZ failover
+    # (60-120 s), so a blip replaces nothing, but a task stuck on dead sockets is replaced. If every task
+    # fails at once (the database itself down), the ALB fails open and keeps routing to all of them.
+    path                = "/health/ready"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
     timeout             = 5
     healthy_threshold   = 2
-    unhealthy_threshold = 3
+    unhealthy_threshold = 6
   }
 
   tags = {
