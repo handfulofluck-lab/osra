@@ -104,7 +104,10 @@ class SosActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) finish()
     }
 
-    /** Fire-and-forget critical sos alert, with the phone's last known fix; failures swallowed. */
+    /**
+     * Critical sos alert with the phone's last known fix: fast tries here, then the persistent [SosRetryWorker]
+     * queue (#1507) until the server confirms or a day has passed.
+     */
     private fun sendSos() {
         val sentAtMs = System.currentTimeMillis()
         scope.launch {
@@ -129,11 +132,16 @@ class SosActivity : ComponentActivity() {
                     SosLocationPolicy.metadata(fix, sentAtMs),
                 dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
             )
+            // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
+            // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
+            // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
+            SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
             var attempt = 0
             while (true) {
                 try {
                     api.postInternalAlert(alert)
                     Log.i(TAG, SosSendLogger.successLine())
+                    SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
                     return@launch
                 } catch (err: Exception) {
                     val retryable = when (err) {
@@ -143,7 +151,8 @@ class SosActivity : ComponentActivity() {
                     }
                     val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
                     if (!retryable || waitMs == null) {
-                        Log.w(TAG, SosSendLogger.failureLine(err))
+                        // #1507: the queued worker takes over from here (it stops by itself on a terminal 4xx).
+                        Log.w(TAG, SosSendLogger.failureLine(err) + " handoff=queue")
                         return@launch
                     }
                     attempt += 1

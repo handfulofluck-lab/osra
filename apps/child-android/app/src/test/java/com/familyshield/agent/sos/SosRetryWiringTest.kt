@@ -40,6 +40,34 @@ class SosRetryWiringTest {
         assertTrue("the loop exists rather than one fire-and-forget post", sendSos.contains("while (true)"))
     }
 
+    @Test
+    fun `sendSos persists the SOS before the first try and stops the queue on success (#1507)`() {
+        val enqueueAt = sendSos.indexOf("SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)")
+        val loopAt = sendSos.indexOf("while (true)")
+        assertTrue("the queue is filled before the fast tries", enqueueAt in 0 until loopAt)
+        val successBlock = sendSos.substringAfter("api.postInternalAlert(alert)").substringBefore("return@launch")
+        assertTrue(
+            "a fast-try success cancels this tap's queue",
+            successBlock.contains("SosRetryWorker.cancel(applicationContext, alert.dedupeKey)"),
+        )
+    }
+
+    @Test
+    fun `the worker keeps one identity, needs a network, and chains its own capped gaps (#1507)`() {
+        val worker = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosRetryWorker.kt")
+        assertTrue("posts the decoded alert unchanged", worker.contains("api.postInternalAlert(queued.alert)"))
+        assertTrue("the gap comes from the policy", worker.contains("SosDeliveryPolicy.persistentDelayMs("))
+        assertTrue("the day-long cap is checked", worker.contains("SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)"))
+        assertTrue("waits for a network", worker.contains("setRequiredNetworkType(NetworkType.CONNECTED)"))
+        assertTrue("one tag per tap so a success cancels any link", worker.contains(".addTag(tagFor(key))"))
+        assertTrue("a double enqueue of one link is a no-op", worker.contains("ExistingWorkPolicy.KEEP"))
+        assertTrue(
+            "WorkManager's own backoff (which grows to hours) is not the retry path",
+            !worker.contains("Result.retry()") && !worker.contains("setBackoffCriteria"),
+        )
+        assertTrue("cancellation is rethrown, never swallowed as a failure", worker.contains("throw err"))
+    }
+
     private fun sourceFile(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {
