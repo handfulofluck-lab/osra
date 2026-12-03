@@ -756,4 +756,143 @@ class SocialCaptureTest {
 
         assertTrue(enqueueInvocations(queue).isEmpty())
     }
+
+    @Test
+    fun `continuous WhatsApp UI churn does not starve trailing open-chat capture past max wait (#1453)`() = kotlinx.coroutines.runBlocking {
+        // Mutant: removing TRAILING_MAX_WAIT_MS starves trailing capture indefinitely while events arrive every 300ms (< TRAILING_QUIET_MS).
+        val (capture, queue) = liveCapture()
+        val baseline = chatTree("baseline").apply { Mockito.`when`(packageName).thenReturn("com.whatsapp") }
+        val updated = chatTree(listOf("baseline", "urgent line during churn")).apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(baseline)
+        val source = node("urgent line during churn", "com.whatsapp:id/message_text")
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+
+        capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+        active.set(updated)
+
+        // Fire continuous UI events every 300ms for 2.7s (faster than TRAILING_QUIET_MS=600ms).
+        repeat(9) {
+            kotlinx.coroutines.delay(300)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+        }
+
+        val capturedTexts = enqueueInvocations(queue).map { it.arguments[2] }
+        assertTrue(
+            "Expected trailing capture to fire despite continuous churn, got $capturedTexts",
+            capturedTexts.contains("urgent line during churn"),
+        )
+    }
+
+    @Test
+    fun `all 12 non-WhatsApp monitored apps emit distinct occurrenceIds for repeated open-chat lines (#1453)`() {
+        // Mutant: passing occurrenceId=null on non-WhatsApp apps causes 10-min repeat drops in ScanDedupeTracker.
+        val samplePackagePerApp = mapOf(
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+        )
+        assertEquals(MonitoredApps.APP_KEYS - "whatsapp", samplePackagePerApp.keys)
+
+        for ((appKey, packageId) in samplePackagePerApp) {
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(
+                rules, queue, realConsent(), context,
+                Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            )
+
+            val firstScreen = node(null, "$packageId:id/root", children = listOf(
+                node("Peer", "$packageId:id/title"),
+                node("send pics", "$packageId:id/msg1"),
+            )).apply { Mockito.`when`(packageName).thenReturn(packageId) }
+            fire(capture, packageId, firstScreen, nowMs = 1_000L)
+
+            // Redraw of the exact same screen emits nothing new.
+            fire(capture, packageId, firstScreen, nowMs = 3_000L)
+
+            // Second identical line arrives inside the open chat.
+            val secondScreen = node(null, "$packageId:id/root", children = listOf(
+                node("Peer", "$packageId:id/title"),
+                node("send pics", "$packageId:id/msg1"),
+                node("send pics", "$packageId:id/msg2"),
+            )).apply { Mockito.`when`(packageName).thenReturn(packageId) }
+            fire(capture, packageId, secondScreen, nowMs = 5_000L)
+
+            val calls = enqueueInvocations(queue)
+            assertEquals("$appKey should enqueue 2 occurrences for 2 identical lines", 2, calls.size)
+            val id1 = calls[0].arguments[5] as? String
+            val id2 = calls[1].arguments[5] as? String
+            assertTrue("$appKey first occurrenceId must be non-blank", !id1.isNullOrBlank())
+            assertTrue("$appKey second occurrenceId must be non-blank", !id2.isNullOrBlank())
+            assertTrue("$appKey repeated lines must have distinct occurrenceIds", id1 != id2)
+        }
+    }
+
+    @Test
+    fun `cancelDisabledTrailing is lock-guarded and safe under concurrent schedule and rule updates (#1453)`() {
+        // Ahmed's #1345 review note: cancelDisabledTrailing must hold lock while iterating trailingJobs.keys.
+        val src = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        val body = src.substringAfter("fun cancelDisabledTrailing()").substringBefore("internal fun collectVisibleText")
+        assertTrue(
+            "cancelDisabledTrailing() must wrap trailingJobs iteration in synchronized(lock)",
+            body.contains("synchronized(lock)"),
+        )
+
+        val enabled = java.util.concurrent.atomic.AtomicBoolean(true)
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenAnswer { enabled.get() }
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules, queue, realConsent(), context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val t1 = Thread {
+            runCatching {
+                repeat(150) { i ->
+                    val pkg = packages[i % packages.size]
+                    val root = chatTree("msg $i", pkg).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+                    val ev = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+                    Mockito.`when`(ev.packageName).thenReturn(pkg)
+                    Mockito.`when`(ev.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                    Mockito.`when`(ev.source).thenReturn(root)
+                    capture.onAccessibilityEvent(ev, { root }, nowMs = System.currentTimeMillis())
+                }
+            }.onFailure { errors += it }
+        }
+        val t2 = Thread {
+            runCatching {
+                repeat(150) { i ->
+                    enabled.set(i % 2 == 0)
+                    capture.cancelDisabledTrailing()
+                }
+            }.onFailure { errors += it }
+        }
+        t1.start()
+        t2.start()
+        t1.join(10_000)
+        t2.join(10_000)
+        assertTrue("Expected zero concurrency errors, got $errors", errors.isEmpty())
+    }
 }

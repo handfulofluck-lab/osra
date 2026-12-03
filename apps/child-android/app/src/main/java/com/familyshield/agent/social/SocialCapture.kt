@@ -35,6 +35,7 @@ class SocialCapture @Inject constructor(
     private val lock = Any()
     private val lastCaptureAt = HashMap<String, Long>()
     private val conversationSeen = ConversationCapturePolicy.SeenTracker()
+    private val genericOpenChatSeen = ConversationCapturePolicy.SeenTracker()
     private val identity = ConversationIdentity()
     private val staged = StagedConversationCapture(
         eligible = {
@@ -58,6 +59,7 @@ class SocialCapture @Inject constructor(
     private val trailingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val trailingJobs = HashMap<String, Job>()
     private val lastWhatsAppEventAt = HashMap<String, Long>()
+    private val firstPendingEventAt = HashMap<String, Long>()
     private val pendingRootProviders = HashMap<String, () -> AccessibilityNodeInfo?>()
 
     init {
@@ -66,12 +68,14 @@ class SocialCapture @Inject constructor(
             if (paused) synchronized(lock) {
                 cancelAllTrailing()
                 conversationSeen.clear()
+                genericOpenChatSeen.clear()
                 staged.invalidateAll()
             }
         }
         rules.addRulesAppliedListener {
             synchronized(lock) {
                 conversationSeen.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
+                genericOpenChatSeen.retainOnly { appKey -> rules.socialMonitoringEnabled(appKey) }
                 staged.retainOnly { scope ->
                     MonitoredApps.appKeyFor(scope.appPackage)?.let(rules::socialMonitoringEnabled) == true
                 }
@@ -82,6 +86,7 @@ class SocialCapture @Inject constructor(
             synchronized(lock) {
                 cancelAllTrailing()
                 conversationSeen.clear()
+                genericOpenChatSeen.clear()
                 staged.onPairingChanged()
             }
         }
@@ -173,6 +178,7 @@ class SocialCapture @Inject constructor(
             }
             if (!rules.socialMonitoringEnabled(appKey)) {
                 conversationSeen.forgetApp(appKey)
+                genericOpenChatSeen.forgetApp(appKey)
                 staged.invalidateAll()
                 return
             }
@@ -213,16 +219,33 @@ class SocialCapture @Inject constructor(
                 }
                 return
             }
-            // #958: scan the newest visible message as well as the longest, so a short harmful reply
-            // below an older long bubble is not lost. The queue's dedupe drops repeats across reads.
-            val (contact, messages) = SocialHeuristics.extractCandidates(
-                texts.mapNotNull { it.text },
-                draftTexts = texts.filter { it.isEditable }.mapNotNull { it.text },
-            )
+            // #958 / #1453: extract visible non-draft lines per line across all non-WhatsApp
+            // monitored apps and track occurrences so repeated open-chat lines get distinct
+            // occurrenceIds instead of falling into the 10-minute null-occurrence cooldown.
+            val drafts = texts.filter { it.isEditable || it.isFocused }.mapNotNull { it.text?.trim() }.toSet()
+            val allVisible = texts.mapNotNull { it.text?.trim()?.takeIf(String::isNotEmpty) }
+            val (contact, fallbackCandidates) = SocialHeuristics.extractCandidates(allVisible, draftTexts = drafts)
+            val perLineMessages = texts
+                .filter { !it.isEditable && !it.isFocused }
+                .mapNotNull { it.text?.trim()?.takeIf(String::isNotEmpty) }
+                .filter { it != contact && it !in drafts }
+                .takeLast(ConversationCapturePolicy.MAX_MESSAGES_PER_EVENT)
+            val messages = if (perLineMessages.isNotEmpty()) perLineMessages else fallbackCandidates
             if (messages.isEmpty()) return
             if (!TestChatCaptureGate.allows(context, appKey, contact)) return
-            for (message in messages) {
-                queue.enqueue(appKey, contact, TextRedaction.redact(message))
+            val captures = genericOpenChatSeen.newCaptures(
+                appKey,
+                ConversationCapturePolicy.Conversation(contact = contact, messages = messages),
+                packageId = pkg,
+            )
+            for (capture in captures) {
+                queue.enqueue(
+                    appKey,
+                    capture.contact,
+                    TextRedaction.redact(capture.text),
+                    source = ScanQueuePolicy.SOURCE_SCREEN,
+                    occurrenceId = capture.occurrenceId,
+                )
             }
         }
     }
@@ -234,6 +257,7 @@ class SocialCapture @Inject constructor(
     ) {
         synchronized(lock) {
             lastWhatsAppEventAt[pkg] = nowMs
+            firstPendingEventAt.putIfAbsent(pkg, nowMs)
             pendingRootProviders[pkg] = rootProvider
             if (trailingJobs[pkg]?.isActive == true) return
             trailingJobs[pkg] = trailingScope.launch {
@@ -241,20 +265,25 @@ class SocialCapture @Inject constructor(
                     val waitMs = synchronized(lock) {
                         val now = System.currentTimeMillis()
                         val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
+                        val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
                         val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
-                        maxOf(lastEventAt + TRAILING_QUIET_MS, lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) - now
+                        val quietTarget = minOf(lastEventAt + TRAILING_QUIET_MS, firstAt + TRAILING_MAX_WAIT_MS)
+                        maxOf(quietTarget, lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) - now
                     }
                     if (waitMs > 0) delay(waitMs)
                     val pending = synchronized(lock) {
                         val now = System.currentTimeMillis()
                         val lastEventAt = lastWhatsAppEventAt[pkg] ?: now
+                        val firstAt = firstPendingEventAt[pkg] ?: lastEventAt
                         val lastReadAt = lastCaptureAt[SocialHeuristics.debounceKey(MonitoredApps.appKeyFor(pkg).orEmpty())] ?: 0L
-                        if (now < lastEventAt + TRAILING_QUIET_MS || now < lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) {
+                        val quietTarget = minOf(lastEventAt + TRAILING_QUIET_MS, firstAt + TRAILING_MAX_WAIT_MS)
+                        if (now < quietTarget || now < lastReadAt + SocialHeuristics.DEBOUNCE_WINDOW_MS) {
                             null
                         } else {
                             pendingRootProviders.remove(pkg)?.also {
                                 trailingJobs.remove(pkg)
                                 lastWhatsAppEventAt.remove(pkg)
+                                firstPendingEventAt.remove(pkg)
                             }
                         }
                     }
@@ -271,6 +300,7 @@ class SocialCapture @Inject constructor(
         synchronized(lock) {
             trailingJobs.remove(pkg)?.cancel()
             lastWhatsAppEventAt.remove(pkg)
+            firstPendingEventAt.remove(pkg)
             pendingRootProviders.remove(pkg)
         }
     }
@@ -280,14 +310,17 @@ class SocialCapture @Inject constructor(
             trailingJobs.values.forEach { it.cancel() }
             trailingJobs.clear()
             lastWhatsAppEventAt.clear()
+            firstPendingEventAt.clear()
             pendingRootProviders.clear()
         }
     }
 
-    private fun cancelDisabledTrailing() {
-        trailingJobs.keys.filter { pkg ->
-            MonitoredApps.appKeyFor(pkg)?.let(rules::socialMonitoringEnabled) == false
-        }.forEach(::cancelTrailing)
+    internal fun cancelDisabledTrailing() {
+        synchronized(lock) {
+            trailingJobs.keys.filter { pkg ->
+                MonitoredApps.appKeyFor(pkg)?.let(rules::socialMonitoringEnabled) == false
+            }.forEach(::cancelTrailing)
+        }
     }
 
     /** Depth-first collection of visible text/content-desc, stopping at [MAX_CAPTURE_CHARS]. */
@@ -334,6 +367,7 @@ class SocialCapture @Inject constructor(
     fun onMonitoringPaused() = synchronized(lock) {
         cancelAllTrailing()
         conversationSeen.clear()
+        genericOpenChatSeen.clear()
         staged.invalidateAll()
     }
 
@@ -341,5 +375,7 @@ class SocialCapture @Inject constructor(
         /** Max characters collected from the node tree per accessibility event. */
         const val MAX_CAPTURE_CHARS: Int = 4000
         private const val TRAILING_QUIET_MS = 600L
+        /** #1453: upper bound on trailing deferral so continuous UI churn cannot starve open-chat capture. */
+        const val TRAILING_MAX_WAIT_MS: Long = 2000L
     }
 }

@@ -102,6 +102,32 @@ class ConversationCapturePolicyTest {
     }
 
     @Test
+    fun `three or more consecutive identical bubbles in an open chat each capture as a new occurrence (#1453)`() {
+        // Mutant: relying solely on (prev, curr) signature pairs swallows the 3rd+ identical bubble.
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val c1 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics")))
+        assertEquals(listOf("send pics"), c1.map { it.text })
+
+        // Static redraw emits nothing.
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics"))).size)
+
+        val c2 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics")))
+        assertEquals(listOf("send pics"), c2.map { it.text })
+
+        val c3 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics", "send pics")))
+        assertEquals(listOf("send pics"), c3.map { it.text })
+
+        val c4 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics", "send pics", "send pics")))
+        assertEquals(listOf("send pics"), c4.map { it.text })
+
+        // Static redraw of all 4 identical bubbles emits nothing.
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics", "send pics", "send pics"))).size)
+
+        val ids = listOf(c1.single().occurrenceId, c2.single().occurrenceId, c3.single().occurrenceId, c4.single().occurrenceId)
+        assertEquals(4, ids.toSet().size)
+    }
+
+    @Test
     fun `same text in two conversations is tracked independently`() {
         val tracker = ConversationCapturePolicy.SeenTracker()
 
