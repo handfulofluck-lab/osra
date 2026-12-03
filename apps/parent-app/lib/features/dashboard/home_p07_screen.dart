@@ -570,12 +570,18 @@ class _NeedsYouSection extends ConsumerWidget {
           a,
     ];
     final seenRequestIds = <String>{};
+    // #1433: an answered access request is a decision already taken. The 10-minute summary used to
+    // stamp such a row unacknowledged again; even for rows already in that state, Home must not offer
+    // the card a second time (the Alerts tab and the detail screen already read the resolution).
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
-        if (_isRequestAlert(a) && seenRequestIds.add(a.id))
+        if (_isRequestAlert(a) &&
+            a.accessRequestResolution == null &&
+            seenRequestIds.add(a.id))
           resolvedTimeRequests[a.id] ?? a,
       for (final resolved in resolvedTimeRequests.values)
         if ((selectedChildId == null || resolved.childId == selectedChildId) &&
+            resolved.accessRequestResolution == null &&
             seenRequestIds.add(resolved.id))
           resolved,
     ];
