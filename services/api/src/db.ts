@@ -1,7 +1,18 @@
-import { PrismaClient } from "@prisma/client";
-export const prisma = new PrismaClient({
-  log: process.env.NODE_ENV === "development" ? ["query", "warn", "error"] : ["error"],
-});
+import { Prisma, PrismaClient } from "@prisma/client";
+import { recordDbSuccess } from "./lib/stuckPool.js";
+
+// #1503: `query` is also emitted as an event so every completed query marks the pool as alive (the
+// stuck-pool detector resets only when timeouts pile up with NO query completing). Cast keeps the
+// exported client type plain `PrismaClient` for the rest of the codebase.
+const logConfig: Prisma.LogDefinition[] = [
+  { emit: "event", level: "query" },
+  ...(process.env.NODE_ENV === "development"
+    ? ([{ emit: "stdout", level: "query" }, { emit: "stdout", level: "warn" }] as Prisma.LogDefinition[])
+    : []),
+  { emit: "stdout", level: "error" },
+];
+export const prisma = new PrismaClient({ log: logConfig } as Prisma.PrismaClientOptions);
+(prisma as unknown as { $on?: (e: "query", cb: () => void) => void }).$on?.("query", () => recordDbSuccess());
 
 /**
  * Drop every pooled connection so the next query opens fresh ones.
