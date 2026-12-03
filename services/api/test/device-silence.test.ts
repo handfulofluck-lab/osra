@@ -104,6 +104,10 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       updates.push(data);
       return { id: "dev-1", ...data };
     });
+    prismaMock.device.updateMany.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      updates.push(data);
+      return { count: 1 };
+    });
 
     const posted = await app.inject({
       method: "POST",
@@ -112,7 +116,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       payload: { batteryPct: 42 },
     });
     expect(posted.statusCode).toBe(202);
-    const written = updates[0];
+    const written = Object.assign({}, ...updates);
     expect(written.status).toBe("online");
 
     // Read back the row the route wrote, honouring the job's `where` exactly as Postgres would: a

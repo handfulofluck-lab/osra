@@ -1179,15 +1179,18 @@ export async function deviceRoutes(app: FastifyInstance) {
     // deliberately unprotected, so it leaves the online list at the removal and stays off it until it pairs
     // again or reports the admin granted again.
     const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
-    const protectionOff = protectionOffAt(
-      (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null,
-      adminGranted,
-    );
+    const priorRemovedAt = (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
+    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted);
+    // osra-security#115: never write `status: "online"` or clear `protectionRemovedAt` from an
+    // earlier request snapshot. Metadata writes update timestamps/capabilities (and may safely write
+    // `status: "offline"` while protection is known off); every `status: "online"` transition runs
+    // in a conditional `updateMany` in the same transaction so a newer PIN removal committed after
+    // the read always wins.
     await prisma.device.update({
       where: { id },
       data: {
         lastSeen: now,
-        status: protectionOff ? "offline" : "online",
+        ...(protectionOff ? { status: "offline" } : {}),
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
@@ -1201,9 +1204,6 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(capabilitiesOk
           ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
           : {}),
-        // #1419: Device Admin granted again ends the suppression (the other end is a new pairing, whose
-        // `pairedAt` is simply newer than the record).
-        ...(adminGranted ? { protectionRemovedAt: null, protectionRemovedReason: null } : {}),
         // Issue #867: a new boot and a first report both write the baseline that the next tick compares
         // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
         // nothing — not even a moved instant, which here means the clock moved rather than the phone.
@@ -1219,6 +1219,20 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
       },
     });
+    if (!protectionOff) {
+      // #1419 + osra-security#115: Device Admin granted again ends an already-known suppression ONLY
+      // when `protectionRemovedAt` still equals `priorRemovedAt` at write time; without adminGranted,
+      // `status: "online"` requires `protectionRemovedAt: null` at write time.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: adminGranted ? priorRemovedAt : null },
+        data: {
+          status: "online",
+          ...(adminGranted && priorRemovedAt !== null
+            ? { protectionRemovedAt: null, protectionRemovedReason: null }
+            : {}),
+        },
+      });
+    }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
     // reports are deliberately excluded; a failed protected-alert write rolls back this attempt, and
     // a failed rollback is recovered by retrying the deduped alert on a later all-ready report.

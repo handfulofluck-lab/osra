@@ -298,4 +298,97 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
       data: { status: "online" },
     });
   });
+
+  it("POST /:id/telemetry gates status online on write-time protectionRemovedAt: null when PIN removal commits after the read (osra-security#115)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      status: "online",
+      protectionRemovedAt: null, // stale snapshot before concurrent PIN removal
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cons-1",
+      childId: "child-1",
+      jurisdiction: "AE",
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    prismaMock.device.update.mockResolvedValue({ id: "dev-1" });
+    prismaMock.device.updateMany.mockResolvedValue({ count: 0 }); // concurrent removal set protectionRemovedAt in DB
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/telemetry",
+      headers: deviceHeader(app),
+      payload: { batteryPct: 75 },
+    });
+    await app.close();
+
+    expect(res.statusCode).toBe(202);
+    expect(prismaMock.device.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.device.update.mock.calls[0][0].data.status).toBeUndefined();
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: null },
+      data: { status: "online" },
+    });
+  });
+
+  it("POST /:id/telemetry with Device Admin granted clears an earlier removal only via CAS on priorRemovedAt so a newer removal wins (osra-security#115)", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    const olderRemoval = new Date("2026-12-02T09:00:00.000Z");
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-1",
+      childId: "child-1",
+      status: "offline",
+      protectionRemovedAt: olderRemoval,
+      child: { familyId: "fam-1" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({
+      id: "cons-1",
+      childId: "child-1",
+      jurisdiction: "AE",
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    prismaMock.device.update.mockResolvedValue({ id: "dev-1" });
+    prismaMock.device.updateMany.mockResolvedValue({ count: 1 });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-1/telemetry",
+      headers: deviceHeader(app),
+      payload: {
+        batteryPct: 80,
+        capabilities: {
+          client: { app: "child-android", version: "0.5.0", build: 50, flavour: "full" },
+          grants: {
+            accessibility: "granted",
+            usage_access: "granted",
+            overlay: "granted",
+            device_admin: "granted",
+            web_filter: "granted",
+            location: "granted",
+            private_dns: "granted",
+            battery: "granted",
+            usb_debugging: "granted",
+            notification_listener: "granted",
+          },
+          features: { lock_screen: "ready", location: "ready" },
+        },
+      },
+    });
+    await app.close();
+
+    expect(res.statusCode).toBe(202);
+    // Unconditional metadata update must NOT clear protectionRemovedAt or set status online.
+    expect(prismaMock.device.update.mock.calls[0][0].data.status).toBeUndefined();
+    expect(prismaMock.device.update.mock.calls[0][0].data.protectionRemovedAt).toBeUndefined();
+    // Conditional CAS write requires protectionRemovedAt === olderRemoval so any newer removal wins.
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: olderRemoval },
+      data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
+    });
+  });
 });
