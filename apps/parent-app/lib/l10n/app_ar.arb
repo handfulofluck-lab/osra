@@ -1838,5 +1838,10 @@
   "deleteChildDone": "تمت إزالة {child}، ولم تعد الهواتف التي كانت مقترنة محمية.",
   "alertCategoryChildDeleted": "إزالة طفل",
   "alertTitleChildDeleted": "تمت إزالة {child}",
-  "alertBodyChildDeleted": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف."
+  "alertBodyChildDeleted": "تمت إزالة {child} من عائلتك في خدمة أسرة بطلب من {who}. حُذفت بيانات {child}، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان {who} إضافة {child} من جديد وإقران الهواتف.",
+  "alertTitleLocationDisabled": "تم إيقاف الموقع",
+  "alertBodyLocationDisabled": "تم إيقاف خدمات الموقع على هذا الهاتف. ستبقى التطبيقات الأخرى محجوبة حتى يُعاد تشغيل الموقع.",
+  "alertTitleLocationRestored": "أُعيد تشغيل الموقع",
+  "alertBodyLocationRestored": "أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.",
+  "commandRefusedLocationServicesDisabled": "تعذّر تنفيذ {command} لأن خدمة الموقع متوقفة على {device}. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً."
 }

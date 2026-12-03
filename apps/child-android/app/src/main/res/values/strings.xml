@@ -519,4 +519,10 @@
     <string name="c01_parent_settings">Parent settings</string>
     <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
     <string name="pin_gate_settings_unlocked_hint">To remove OSRA, open OSRA, then Parent settings, then Remove protection.</string>
+
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
+    <string name="location_off_block_pill">Location is off</string>
+    <string name="location_off_block_title">Turn Location back on</string>
+    <string name="location_off_block_body">Your parent needs location on to keep you safe. Turn it on to keep using your phone.</string>
+    <string name="location_off_open_settings">Open location settings</string>
 </resources>

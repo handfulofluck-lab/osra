@@ -82,6 +82,7 @@ describe("server-owned setup policy (#1127)", () => {
       ["overlay_revoked", "overlay"],
       ["usage_access_off", "usage_access"],
       ["notification_listener_off", "notification_listener"],
+      ["location_disabled", "location"],
     ] as const;
     for (const [type, grant] of cases) {
       const row = device({ capabilities: android({ ...ALL_REQUIRED, [grant]: "missing" }) });

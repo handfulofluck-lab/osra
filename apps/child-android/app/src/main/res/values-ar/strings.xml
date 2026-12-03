@@ -540,4 +540,10 @@
     <string name="c01_parent_settings">إعدادات الوالدين</string>
     <string name="c01_parent_settings_subtitle">إعادة الربط أو إزالة الحماية (رمز PIN للوالدين)</string>
     <string name="pin_gate_settings_unlocked_hint">لإزالة أسرة، افتح أسرة ثم إعدادات الوالدين ثم أزل الحماية.</string>
+
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
+    <string name="location_off_block_pill">الموقع متوقف</string>
+    <string name="location_off_block_title">أعِد تشغيل الموقع</string>
+    <string name="location_off_block_body">يحتاج أهلك إلى تشغيل الموقع ليطمئنوا عليك. شغّله لتتابع استخدام هاتفك.</string>
+    <string name="location_off_open_settings">فتح إعدادات الموقع</string>
 </resources>

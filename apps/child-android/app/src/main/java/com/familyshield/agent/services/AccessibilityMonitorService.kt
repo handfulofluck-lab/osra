@@ -343,12 +343,26 @@ class AccessibilityMonitorService : AccessibilityService() {
                     // osra-security#95: re-arm lock enforcement after keyguard dismissal so LockActivity
                     // appears immediately even when the revealed window is Child Home or emits no new event.
                     onUserPresentLockCheck()
+                    evaluateLocationOffState(launchIfOff = true)
                 }
             }
         }
     }
 
     private val filterRecoveryCovers = mutableMapOf<WindowBounds, PipCoverOverlay>()
+    private val locationOffCovers = mutableMapOf<WindowBounds, PipCoverOverlay>()
+    @Volatile private var lastLocationOffReraiseMs: Long = 0L
+
+    private val locationModeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == android.location.LocationManager.MODE_CHANGED_ACTION ||
+                action == android.location.LocationManager.PROVIDERS_CHANGED_ACTION
+            ) {
+                evaluateLocationOffState(launchIfOff = true)
+            }
+        }
+    }
 
     private val filterLossReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
@@ -390,6 +404,19 @@ class AccessibilityMonitorService : AccessibilityService() {
             IntentFilter(VpnState.ACTION_FILTER_LOSS_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        runCatching {
+            val locationFilter = IntentFilter().apply {
+                addAction(android.location.LocationManager.MODE_CHANGED_ACTION)
+                addAction(android.location.LocationManager.PROVIDERS_CHANGED_ACTION)
+            }
+            ContextCompat.registerReceiver(
+                this,
+                locationModeReceiver,
+                locationFilter,
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+        }
+        evaluateLocationOffState(launchIfOff = true)
         refreshFilterRecovery()
         // Issue #1174 / osra-security#80: evaluate setup completion once on connect so upgraded
         // already-complete devices latch immediately and incomplete paired phones emit one alert.
@@ -489,6 +516,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         pipCover.remove()
         guardCover.remove()
         updateFilterRecoveryCovers(emptySet())
+        updateLocationOffCovers(emptySet())
         // #460 review: a deferred raise posted inside the fallback window must not fire after the
         // service is gone — the child turning accessibility off is exactly when that window exists.
         cancelDeferredRaise()
@@ -496,6 +524,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         runCatching { unregisterReceiver(screenStateReceiver) }
         runCatching { unregisterReceiver(packageChangeReceiver) }
         runCatching { unregisterReceiver(filterLossReceiver) }
+        runCatching { unregisterReceiver(locationModeReceiver) }
         super.onDestroy()
     }
 
@@ -577,6 +606,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             // osra-security#95: run lock enforcement for our own non-enforcement screens (e.g. Child Home
             // PairingActivity) before returning; LockEnforcementPolicy exempts LockActivity/PIN/Ring/SOS.
             enforceLockState(windowSnapshot(), packageName)
+            enforceLocationOffBlock(windowSnapshot(), packageName, event)
             return
         }
         // Issue #175: read every visible application window once per event. The active window alone
@@ -602,10 +632,15 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (consentState.isPaused()) {
             pipCover.remove()
             updateFilterRecoveryCovers(emptySet())
+            updateLocationOffCovers(emptySet())
             // #460 review: consent withdrawn inside the fallback window must not still show a block
             // screen — ADR-0008 §3 says a paused agent records, captures and enforces nothing.
             cancelDeferredRaise()
             social.onMonitoringPaused()
+            return
+        }
+        if (enforceLocationOffBlock(snapshot, foreground, event)) {
+            cancelDeferredRaise()
             return
         }
         if (enforceFilterRecovery(snapshot, foreground)) {
@@ -670,6 +705,106 @@ class AccessibilityMonitorService : AccessibilityService() {
         bounds.forEach { target ->
             filterRecoveryCovers.getOrPut(target) { PipCoverOverlay(this) }.update(target)
         }
+    }
+
+    private fun updateLocationOffCovers(bounds: Set<WindowBounds>) {
+        (locationOffCovers.keys - bounds).forEach { old -> locationOffCovers.remove(old)?.remove() }
+        bounds.forEach { target ->
+            locationOffCovers.getOrPut(target) { PipCoverOverlay(this) }.update(target)
+        }
+    }
+
+    private fun evaluateLocationOffState(launchIfOff: Boolean) {
+        val transition = com.familyshield.agent.location.LocationOffController.evaluate(
+            context = applicationContext,
+            paired = settings.isPairedSync(),
+            deviceId = settings.deviceIdSync(),
+            consentPaused = consentState.isPaused(),
+            launchBlockIfOff = launchIfOff,
+        )
+        if (transition is com.familyshield.agent.location.LocationOffPolicy.Transition.TurnedBackOn ||
+            transition is com.familyshield.agent.location.LocationOffPolicy.Transition.StillOn ||
+            transition is com.familyshield.agent.location.LocationOffPolicy.Transition.NotActive
+        ) {
+            updateLocationOffCovers(emptySet())
+        }
+    }
+
+    private fun enforceLocationOffBlock(
+        snapshot: WindowSnapshot,
+        foreground: String?,
+        event: AccessibilityEvent?,
+    ): Boolean {
+        evaluateLocationOffState(launchIfOff = false)
+        if (!com.familyshield.agent.location.LocationOffState.isActive(this)) {
+            updateLocationOffCovers(emptySet())
+            return false
+        }
+        val keyguardLocked = runCatching {
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        }.getOrDefault(false)
+        val active = snapshot.activePackage?.takeIf { it.isNotBlank() } ?: foreground
+        val activeClass = active?.let { lastClassByPkg[it] } ?: event?.className?.toString()
+        val visibleTexts = if (
+            active == com.familyshield.agent.location.LocationOffPolicy.SETTINGS_PACKAGE ||
+            active == com.familyshield.agent.location.LocationOffPolicy.SAMSUNG_SETTINGS_PACKAGE
+        ) {
+            val out = ArrayList<CharSequence?>()
+            rootInActiveWindow?.let { root ->
+                try {
+                    collectTexts(root, out, 0)
+                } finally {
+                    runCatching { root.recycle() }
+                }
+            }
+            out
+        } else {
+            emptyList()
+        }
+        val tamperScreen = if (visibleTexts.isNotEmpty() && active != null) {
+            TamperScreenPolicy.classify(
+                packageName = active,
+                windowClass = activeClass,
+                texts = visibleTexts,
+                agentLabel = applicationInfo.loadLabel(packageManager)?.toString() ?: "OSRA",
+                adminLabel = getString(com.familyshield.agent.R.string.app_name),
+                agentPackage = packageName,
+                ourAdminActive = deviceAdmin.isAdminActive(),
+                agentServiceDescription = getString(com.familyshield.agent.R.string.accessibility_description),
+            )
+        } else {
+            TamperScreen.NONE
+        }
+        val ownClass = lastClassByPkg[packageName] ?: if (com.familyshield.agent.location.LocationOffBlockActivity.isShowing) {
+            com.familyshield.agent.location.LocationOffBlockActivity::class.java.name
+        } else {
+            null
+        }
+        val presentation = com.familyshield.agent.location.LocationOffPolicy.presentation(
+            locationOffActive = true,
+            lockActive = LockState.isActive(this),
+            ringing = Ringer.isRinging,
+            keyguardLocked = keyguardLocked,
+            protectedOwnScreenShowing = GuardGateState.showing,
+            snapshot = snapshot,
+            fallbackPackage = foreground,
+            activeWindowClass = activeClass,
+            activeVisibleTexts = visibleTexts,
+            tamperScreen = tamperScreen,
+            ownPackage = packageName,
+            ownWindowClass = ownClass,
+            facts = packageFacts,
+        )
+        updateLocationOffCovers(presentation.coveredWindows)
+        if (presentation.shouldRaise) {
+            val now = System.currentTimeMillis()
+            if (now - lastLocationOffReraiseMs >= com.familyshield.agent.location.LocationOffPolicy.RERAISE_DEBOUNCE_MS) {
+                lastLocationOffReraiseMs = now
+                com.familyshield.agent.location.LocationOffController.launchBlockScreenIfAllowed(this)
+            }
+            return true
+        }
+        return presentation.coveredWindows.isNotEmpty()
     }
 
     /**
