@@ -232,3 +232,38 @@ def test_cpu_v11_swap_prep_enforces_active_pins_and_language_map(monkeypatch, ca
         assert result["model"] == tag
         assert result["language"] == lang
         assert result["flagged_categories"] == []
+
+
+@pytest.mark.parametrize("score,flagged", [(0.999, True), (0.01, False)])
+def test_cpu_v11_undetermined_latin_text_end_to_end(monkeypatch, score, flagged):
+    # #1429: an undetermined short Latin line goes through the real CPU route and the staging receipt
+    # validator with the v11 serving config, scored by v11 as routing language en at the strict cut-off.
+    import asyncio
+    import own_model_service as svc
+
+    cfg = svc.load_serving_config(svc.SWAP_PREP_V11_CONFIG_PATH, expected_sha256=svc.SWAP_PREP_V11_CONFIG_SHA256)
+    pins = {"v9": "a" * 64, "v9b": "b" * 64, "v11": "c" * 64}
+    for tag, digest in pins.items():
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_MODEL_SHA256", digest)
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_THRESHOLDS_SHA256", cfg.sha256)
+    monkeypatch.setenv("OSRA_DEPLOYMENT_SCOPE", "staging")
+    monkeypatch.setenv("OSRA_STAGING_QA_OWN_MODEL_ENABLED", "1")
+    monkeypatch.setenv("OSRA_OWN_MODEL_REGION", "eu-north-1")
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    monkeypatch.setenv("OSRA_STAGING_QA_EXPIRES_AT", (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat())
+    monkeypatch.delenv("OSRA_STAGING_AI_ALL_CHILDREN", raising=False)
+
+    def scorer(_text):
+        probs = {label: 0.0 for label in svc.LABELS}
+        probs["cyberbullying"] = score
+        return probs
+
+    model = svc.LoadedModel(tag="v11", model_name="osra-own-v11", model_sha256=pins["v11"], scorer=scorer)
+    monkeypatch.setattr(svc, "_registry", svc.OwnModelRegistry(config=cfg, models={"v11": model}))
+    assert svc.detect_language("u r so dumb") is None
+
+    result = asyncio.run(own.score_cpu(
+        "u r so dumb", str(uuid4()), datetime.now(timezone.utc) + timedelta(minutes=2), monotonic() + 5, "eu-north-1"))
+    assert result["model"] == "v11"
+    assert result["language"] == "en"
+    assert (result["flagged_categories"] == ["cyberbullying"]) is flagged
