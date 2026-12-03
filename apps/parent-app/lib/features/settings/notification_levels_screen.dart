@@ -198,6 +198,8 @@ class _CategoryRow extends ConsumerWidget {
     final locked = state.isLocked(category);
     final on = level != NotificationLevel.appOnly;
     final label = l10n.alertCategory(category);
+    final compact =
+        MediaQuery.textScalerOf(context).scale(1.0) >= 1.3 || MediaQuery.sizeOf(context).width < 360;
 
     final String hint = locked
         ? l10n.notifyLevelLocked
@@ -252,19 +254,21 @@ class _CategoryRow extends ConsumerWidget {
               container: true,
               label: label,
               child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(36, AppSpace.sm, AppSpace.sm, 0),
+                // UI/UX Bureau (#1512, 01:27 UAE): at large text or a narrow phone the label must not break
+                // mid-word, so the control drops its icons and the indent and takes the card's full width.
+                padding: EdgeInsetsDirectional.fromSTEB(compact ? 0 : 36, AppSpace.sm, AppSpace.sm, 0),
                 child: SegmentedButton<NotificationLevel>(
                   key: ValueKey('notifyLevelsStyle-$category'),
                   showSelectedIcon: false,
                   segments: [
                     ButtonSegment(
                       value: NotificationLevel.alert,
-                      icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                      icon: compact ? null : const Icon(Icons.notifications_active_outlined, size: 18),
                       label: Text(l10n.notifyLevelAlert),
                     ),
                     ButtonSegment(
                       value: NotificationLevel.quiet,
-                      icon: const Icon(Icons.notifications_paused_outlined, size: 18),
+                      icon: compact ? null : const Icon(Icons.notifications_paused_outlined, size: 18),
                       label: Text(l10n.notifyLevelQuiet),
                     ),
                   ],

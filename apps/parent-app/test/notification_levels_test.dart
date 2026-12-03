@@ -184,6 +184,12 @@ void main() {
       final ctx = tester.element(find.byKey(const ValueKey('notifyLevelsList')));
       expect(MediaQuery.sizeOf(ctx).width, 320);
       expect(MediaQuery.textScalerOf(ctx).scale(10), 20);
+      // UI/UX Bureau: at 200 % the Sound / Silent control has no icons, so its labels never break mid-word.
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('notifyLevelsStyle-self_harm')),
+              matching: find.byIcon(Icons.notifications_active_outlined)),
+          findsNothing);
       // Scroll the whole list: an overflow anywhere throws a FlutterError the test fails on.
       for (final category in kNotificationCategories) {
         await scrollTo(tester, find.byKey(ValueKey('notifyLevelsRow-$category')));
