@@ -189,6 +189,8 @@ class _OverviewTab extends ConsumerWidget {
     final overview = ref.watch(familyProvider).valueOrNull;
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
     final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final canManageDevices = overview?.parent.role == 'owner' ||
+        overview?.parent.permissions.contains('devices') == true;
     if (overview == null)
       return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
@@ -272,22 +274,24 @@ class _OverviewTab extends ConsumerWidget {
                           final platformLabel =>
                             '$platformLabel · ${_statusLabel(context, d)}',
                         }),
-                        trailing: PopupMenuButton<String>(
-                          key: ValueKey('deviceActionsMenu-${d.id}'),
-                          tooltip: l10n.removeDevice,
-                          icon: const Icon(Icons.more_vert),
-                          onSelected: (value) {
-                            if (value == 'remove') {
-                              _confirmRemoveDevice(context, ref, d);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'remove',
-                              child: Text(l10n.removeDevice),
-                            ),
-                          ],
-                        ),
+                        trailing: canManageDevices
+                            ? PopupMenuButton<String>(
+                                key: ValueKey('deviceActionsMenu-${d.id}'),
+                                tooltip: l10n.removeDevice,
+                                icon: const Icon(Icons.more_vert),
+                                onSelected: (value) {
+                                  if (value == 'remove') {
+                                    _confirmRemoveDevice(context, ref, d);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: 'remove',
+                                    child: Text(l10n.removeDevice),
+                                  ),
+                                ],
+                              )
+                            : null,
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
