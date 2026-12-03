@@ -1941,6 +1941,16 @@ class PairingActivity : ComponentActivity() {
         childHomeRefreshJob = lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
                 if (!isChildHomeEligible()) return@repeatOnLifecycle
+                // #1442: ensure unlocked time spent directly on OSRA Child Home counts toward the
+                // daily screen-on timer even if Accessibility did not emit a fresh window event.
+                if (settings.isPairedSync()) {
+                    runCatching {
+                        dagger.hilt.android.EntryPointAccessors.fromApplication(
+                            applicationContext,
+                            com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                        ).usageReporter().recordOwnHome(System.currentTimeMillis())
+                    }
+                }
                 val controller = childHomeRefreshController ?: com.familyshield.agent.ui.home.ChildHomeRefreshController(
                     addRulesChangedListener = { listener -> rules.addRulesChangedListener(listener) },
                     removeRulesChangedListener = { listener -> rules.removeRulesChangedListener(listener) },

@@ -186,7 +186,11 @@ class UsageReporter @Inject constructor(
             api.postTelemetry(
                 deviceId,
                 TelemetryDto(
-                    appUsage = perApp.filterValues { it > 0 }.map { (packageId, minutes) -> AppUsageDto(packageId, minutes) },
+                    appUsage = perApp
+                        .filter { (pkg, mins) ->
+                            mins > 0 && pkg != com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET
+                        }
+                        .map { (packageId, minutes) -> AppUsageDto(packageId, minutes) },
                     totalMinutes = total,
                     unlockCount = unlocks,
                     batteryPct = currentBatteryPct(),
@@ -269,11 +273,30 @@ class UsageReporter @Inject constructor(
      * video/reading sessions under [MAX_GAP_MS] without counting new unlocks, and flushes every 5 min while active.
      */
     fun recordActiveHeartbeat(ts: Long) {
-        if (consent.isPaused() || !isScreenInteractive()) return
+        if (consent.isPaused() || !isScreenInteractive() || isKeyguardLocked()) return
         val pkg = activeForegroundPkg?.takeIf { it.isNotEmpty() && it != context.packageName } ?: return
         rules.onForegroundEvent(pkg, ts)
         scope.launch {
             db.usageEventDao().insert(UsageEventEntity(packageId = pkg, timestamp = ts))
+            if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
+                aggregateAndUpload()
+            }
+        }
+    }
+
+    /**
+     * #1442: records unlocked screen-on time while the child is viewing OSRA Home (not an
+     * enforcement overlay). Credits [com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET]
+     * so the daily timer counts down live on OSRA Home and syncs with Parent `totalMinutes`
+     * without attributing time to any blocked app (#284) or polluting Parent per-app lists.
+     */
+    fun recordOwnHome(ts: Long) {
+        val bucket = com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET
+        activeForegroundPkg = bucket
+        if (consent.isPaused()) return
+        rules.onForegroundEvent(bucket, ts)
+        scope.launch {
+            db.usageEventDao().insert(UsageEventEntity(packageId = bucket, timestamp = ts))
             if (shouldFlushActiveSession(SystemClock.elapsedRealtime(), lastUploadElapsedMs)) {
                 aggregateAndUpload()
             }
@@ -292,6 +315,10 @@ class UsageReporter @Inject constructor(
     private fun isScreenInteractive(): Boolean = runCatching {
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive ?: true
     }.getOrDefault(true)
+
+    private fun isKeyguardLocked(): Boolean = runCatching {
+        (context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked ?: false
+    }.getOrDefault(false)
 
     /** Current battery percentage from the system BatteryManager, or null when unknown. */
     private fun currentBatteryPct(): Int? {
@@ -509,7 +536,11 @@ class UsageReporter @Inject constructor(
             // #284: our own package is skipped by name, not by that set. Android counts the block
             // screen as foreground time like any activity, and the parent's report is about the
             // child's apps — its total is still recorded below, so the running counter stays right.
-            if (pkg == context.packageName || pkg in eventPackages || perApp.containsKey(pkg)) continue
+            if (pkg == context.packageName ||
+                com.familyshield.agent.enforcement.EssentialPackages.isExcludedFromDailyBudget(pkg) ||
+                pkg in eventPackages ||
+                perApp.containsKey(pkg)
+            ) continue
             val delta = UsageStatsDelta.deltaForUpload(total, lastSeen[pkg], rollover, hasSnapshot)
             if (delta > 0) perApp[pkg] = (perApp[pkg] ?: 0) + delta
         }
