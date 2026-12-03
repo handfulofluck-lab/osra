@@ -180,6 +180,24 @@ void main() {
       reason:
           'the legacy 13-key all-ON default stays uniform after #1470 added the 14th app',
     );
+
+    // #1470 / Kimi's verification: a sparse `{twitter: true}` is an explicit parental choice, not the
+    // uniform default. It must survive even though X is not installed.
+    await pump(
+      tester,
+      installedKeys: {'whatsapp', 'youtube'},
+      socialMonitoring: {'twitter': true},
+    );
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isTrue,
+      reason: 'a sparse all-true map is the parent\'s explicit X choice, not the server default',
+    );
   });
 
   for (final selectAll in [false, true]) {
