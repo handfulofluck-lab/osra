@@ -281,7 +281,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun loadAlwaysAllowedShortcuts(mode: String): List<AlwaysAllowedShortcut> {
-        if (mode != MODE_LOCKED && mode != MODE_PAUSED) return emptyList()
+        if (mode != MODE_LOCKED) return emptyList()
         val packages = runCatching {
             EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .ruleRepository()
@@ -372,16 +372,13 @@ class LockActivity : ComponentActivity() {
     companion object {
         private const val APP_ICON_PX: Int = 96
 
-        /** Intent extra selecting the mode (MODE_LOCKED, MODE_PAUSED, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
+        /** Intent extra selecting the mode (MODE_LOCKED, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
         const val EXTRA_MODE: String = "mode"
 
         /** Shows the lock overlay. */
         const val MODE_LOCKED: String = "locked"
 
-        /** Shows the paused overlay (same mechanics, paused messaging). */
-        const val MODE_PAUSED: String = "paused"
-
-        /** Shows the pause-internet overlay (Feature #11); stays up until resume_internet dismisses it. */
+        /** Mode label recorded in LockPeriodTracker for pause-internet (Feature #11). */
         const val MODE_PAUSED_INTERNET: String = "paused_internet"
 
         /** Dismisses the keyguard and finishes. */
@@ -423,12 +420,10 @@ private fun OverlayScreen(
     onCallParent: () -> Unit = {},
 ) {
     val title = when (mode) {
-        LockActivity.MODE_PAUSED -> R.string.lock_paused_title
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_title
         else -> R.string.lock_locked_title
     }
     val subtitle = when (mode) {
-        LockActivity.MODE_PAUSED -> R.string.lock_paused_body
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_body
         else -> R.string.lock_locked_body
     }

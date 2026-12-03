@@ -133,11 +133,10 @@ class CapabilitiesPolicyTest {
     }
 
     @Test
-    fun `pause and app blocking need the running service, and pausing the internet needs a running tunnel`() {
-        // Claude's #535 review (f7, f10): each feature defers to the policy the command itself uses, so the
-        // report cannot say ready for a command the phone would refuse.
-        assertEquals("unavailable", CapabilitiesPolicy.features(facts(overlay = true, accessibility = false))["pause_screen"])
-        assertEquals("ready", CapabilitiesPolicy.features(facts(overlay = false, accessibility = true))["pause_screen"])
+    fun `app blocking needs the running service, pause_screen is retired, and pausing the internet needs a running tunnel`() {
+        // Claude's #535 review (f7, f10) + #1454 item 5: pause_screen is retired; each remaining feature
+        // defers to the policy the command itself uses, so the report cannot say ready for a refused command.
+        assertTrue("pause_screen" !in CapabilitiesPolicy.features(facts(overlay = true, accessibility = true)))
         assertEquals("unavailable", CapabilitiesPolicy.features(facts(accessibility = false))["app_blocking"])
         assertEquals("ready", CapabilitiesPolicy.features(facts(accessibility = true))["app_blocking"])
         assertEquals("unavailable", CapabilitiesPolicy.features(facts(filterSetUp = false, tunnel = false))["pause_internet"])

@@ -233,8 +233,8 @@ class ChildScreenStringsTest {
             ),
         ),
         "src/main/java/com/familyshield/agent/commands/LockActivity.kt" to Screen(
-            literals = listOf("Device paused by your parent", "Internet paused by your parent", "This device is locked by your parent"),
-            references = listOf("R.string.lock_paused_title", "R.string.lock_paused_internet_title", "R.string.lock_locked_title"),
+            literals = listOf("Internet paused by your parent", "This device is locked by your parent"),
+            references = listOf("R.string.lock_paused_internet_title", "R.string.lock_locked_title"),
         ),
         "src/main/java/com/familyshield/agent/setup/PairingActivity.kt" to Screen(
             literals = listOf(

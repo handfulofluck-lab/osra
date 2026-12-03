@@ -127,7 +127,6 @@ object CapabilitiesPolicy {
         out["lock_screen"] = applied(
             EnforceabilityPolicy.lockOutcome(facts.canOverlay, facts.accessibilityRunning, facts.adminLocked),
         )
-        out["pause_screen"] = applied(EnforceabilityPolicy.pauseOutcome(facts.canOverlay, facts.accessibilityRunning))
         // Blocking a launch is the accessibility service's job and nothing else's.
         out["app_blocking"] = if (facts.accessibilityRunning) READY else UNAVAILABLE
         out["screen_time"] = if (GRANTED == grantedState(facts, "usage_access")) READY else UNAVAILABLE

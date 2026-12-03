@@ -277,6 +277,23 @@ void main() {
   });
 
   testWidgets(
+      '#1454 item 5: retired pause_screen feature is hidden even when reported by an older child APK',
+      (tester) async {
+    await pump(
+      tester,
+      device(features: {
+        'lock_screen': 'ready',
+        'pause_screen': 'unavailable',
+        'pause_internet': 'ready',
+      }),
+    );
+    expect(find.textContaining('Lock screen'), findsOneWidget);
+    expect(find.textContaining('Pause internet'), findsOneWidget);
+    expect(find.textContaining('Pause screen'), findsNothing);
+    expect(find.textContaining('pause_screen'), findsNothing);
+  });
+
+  testWidgets(
       'a reported iOS device keeps repair copy instead of first-setup counts',
       (tester) async {
     await pump(tester, device(platform: 'ios', missing: ['family_controls']));

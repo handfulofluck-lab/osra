@@ -117,9 +117,6 @@ class CommandDispatcher @Inject constructor(
         when (type) {
             "lock" -> lock()
             "unlock" -> unlock()
-            // NOTE: pause/resume reuse the overlay mechanics with paused messaging —
-            // a paused device shows the full-screen overlay until resumed.
-            "pause" -> pause()
             "resume" -> unlock()
             "ring" -> { ring(); CommandOutcome.Applied() }
             "sos_clear" -> { sosClear(); CommandOutcome.Applied() }
@@ -363,9 +360,14 @@ class CommandDispatcher @Inject constructor(
      * was asked to start". [uploaded] is [LocationService.flushPings]'s result: a fix that only sits
      * in the phone's buffer is not observable, so no ack is sent and the row is re-offered at 120 s.
      */
-    fun ackLocateNow(commandId: String?, fix: LocateFix?, uploaded: Boolean) {
+    fun ackLocateNow(
+        commandId: String?,
+        fix: LocateFix?,
+        uploaded: Boolean,
+        locationServicesEnabled: Boolean = true,
+    ) {
         val id = commandId?.takeIf { it.isNotBlank() } ?: return
-        val ack = CommandAckPolicy.locateAck(id, fix, uploaded) ?: return
+        val ack = CommandAckPolicy.locateAck(id, fix, uploaded, locationServicesEnabled) ?: return
         scope.launch { ackSender.sendOnce(id, ack) }
     }
 
@@ -433,28 +435,8 @@ class CommandDispatcher @Inject constructor(
     }
 
     /**
-     * Shows the paused overlay (never device-owner lockNow — pause must be resumable via "resume").
-     * Same D1 rule as [lock], plus #389: `Applied` only while the accessibility service can re-raise the
-     * screen. An overlay alone shows the pause once and Home ends it.
-     */
-    private fun pause(): CommandOutcome {
-        com.familyshield.agent.enforcement.LockState.set(context, LockActivity.MODE_PAUSED)
-        reportLockPeriod(com.familyshield.agent.enforcement.LockPeriodTracker.start(context, LockActivity.MODE_PAUSED))
-        val outcome = EnforceabilityPolicy.pauseOutcome(
-            canOverlay = Settings.canDrawOverlays(context),
-            accessibilityRunning = AccessibilityMonitorService.isRunning,
-        )
-        context.startActivity(
-            Intent(context, LockActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(LockActivity.EXTRA_MODE, LockActivity.MODE_PAUSED),
-        )
-        return outcome
-    }
-
-    /**
      * Dismisses the overlay via [LockActivity] and cancels any pending wind-down. `resume` shares
-     * this call: a paused device shows the same overlay, so it is dismissed the same way.
+     * this call so any leftover lock overlay is dismissed cleanly.
      *
      * Issue #233 review (F1/F2): `LockState` is cleared first, then the outcome depends on whether
      * [LockActivity] is on screen. When it is, our own visible window is what lets Android start the
@@ -659,6 +641,10 @@ class CommandDispatcher @Inject constructor(
                     "needs fine or coarse location and, on Android 10+, \"Location (allow all the time)\"",
             )
             return CommandOutcome.Refused(reason)
+        }
+        if (!LocationService.isSystemLocationEnabled(context)) {
+            Log.w(TAG, "locate_now refused: ${CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED} — system Location is off")
+            return CommandOutcome.Refused(CommandAckPolicy.REASON_LOCATION_SERVICES_DISABLED)
         }
         return try {
             // NOTE: must be startForegroundService — LocationService calls startForeground() in

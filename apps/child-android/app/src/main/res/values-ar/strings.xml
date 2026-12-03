@@ -337,8 +337,6 @@
     <string name="sos_tile_label">الاستغاثة</string>
     <string name="lock_locked_title">قفل أهلك هذا الجهاز</string>
     <string name="lock_locked_body">سيُفتح القفل عندما يسمح أهلك بذلك.</string>
-    <string name="lock_paused_title">أوقف أهلك هذا الجهاز مؤقتًا</string>
-    <string name="lock_paused_body">سيعود إلى العمل عند انتهاء الإيقاف المؤقت.</string>
     <string name="lock_paused_internet_title">أوقف أهلك الإنترنت مؤقتًا</string>
     <string name="lock_paused_internet_body">تظل التطبيقات التعليمية تعمل.</string>
     <string name="notification_paused_internet_body">تظل التطبيقات التي لا تحتاج إلى إنترنت تعمل أثناء إيقاف الإنترنت مؤقتًا.</string>
