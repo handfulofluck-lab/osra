@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# apksigner's first-signer heading differs by Build Tools version: 35 prints "Signer #1 certificate …",
+# 37 prints "V2 Signer: certificate …" (#1497). Match the exact digest under any of the known headings.
+signer_log_has_digest() {
+  local log="$1" want
+  want="$(printf '%s' "$2" | tr 'A-F' 'a-f')"
+  awk -v want="$want" '/^(Signer #1|V[0-9.]+ Signer( #1)?:|Signer \(minSdkVersion=[^)]*\)) certificate SHA-256 digest: / { if (tolower($NF) == want) found = 1 } END { exit found ? 0 : 1 }' "$log"
+}
+
 if [[ -z "${API_BASE:-}" ]]; then
   echo "::error::Set the staging API base URL"
   exit 1
@@ -147,7 +155,7 @@ else
 fi
 
 if [[ "${CI_SYNTHETIC:-0}" != "1" ]]; then
-  if ! grep -Fxi "Signer #1 certificate SHA-256 digest: ${OSRA_EXPECTED_SIGNER_SHA256}" "$SIGNER_LOG" > /dev/null; then
+  if ! signer_log_has_digest "$SIGNER_LOG" "${OSRA_EXPECTED_SIGNER_SHA256}"; then
     echo "::error::APK signer does not match the Lab Child Full certificate"
     exit 1
   fi
@@ -183,7 +191,7 @@ if [[ -n "${STAGING_APK_OUT:-}" ]]; then
     "$APKSIGNER" sign --ks "$OSRA_CI_TEST_KEYSTORE" --ks-key-alias "$OSRA_CI_TEST_KEY_ALIAS" --ks-pass env:OSRA_CI_TEST_KEYSTORE_PASSWORD --key-pass env:OSRA_CI_TEST_KEY_PASSWORD --out "$STAGING_APK_OUT" "$APK"
     "$APKSIGNER" verify --print-certs "$STAGING_APK_OUT" > "$SIGNER_LOG"
   fi
-  grep -Fxi "Signer #1 certificate SHA-256 digest: ${OSRA_CI_TEST_CERT_SHA256}" "$SIGNER_LOG" > /dev/null || {
+  signer_log_has_digest "$SIGNER_LOG" "${OSRA_CI_TEST_CERT_SHA256}" || {
     echo "::error::rolling staging APK signer does not match OSRA_CI_TEST_CERT_SHA256"
     exit 1
   }
