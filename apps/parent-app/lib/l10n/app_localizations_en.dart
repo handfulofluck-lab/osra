@@ -4599,6 +4599,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not confirmed yet. Open the link in the email first, then try again.';
 
   @override
+  String get verifyEmailCheckFailed =>
+      'Couldn\'t check your email confirmation. Try again.';
+
+  @override
   String get verifyEmailResend => 'Send a new link';
 
   @override
