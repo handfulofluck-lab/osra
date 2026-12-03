@@ -562,9 +562,27 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
         }
         if (eventPkg == packageName) {
-            // Issue #284: our own block screen is in front and this stream never records our package, so
-            // the blocked app's interval would stay open and the next real event would charge it the stay.
-            usage.recordOwnWindow(System.currentTimeMillis())
+            // #1442 + #284: enforcement overlays (block/lock/ring/PIN/SOS) close the blocked app's
+            // interval without charging it, while OSRA Home (PairingActivity when paired & unlocked)
+            // counts toward today's screen-on daily budget.
+            val nowMs = System.currentTimeMillis()
+            val interactive = runCatching {
+                getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: false
+            }.getOrDefault(false)
+            val keyguardLocked = runCatching {
+                getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: false
+            }.getOrDefault(false)
+            if (com.familyshield.agent.telemetry.ScreenOnUsagePolicy.shouldCountOwnWindow(
+                    className = lastClassByPkg[packageName],
+                    paired = settings.isPairedSync(),
+                    screenInteractive = interactive,
+                    keyguardLocked = keyguardLocked,
+                )
+            ) {
+                usage.recordOwnHome(nowMs)
+            } else {
+                usage.recordOwnWindow(nowMs)
+            }
             // #813 review (Claude): returning to OSRA ends any PermissionController visit, so a latch set during
             // onboarding must not survive it and hide the next real visit.
             permissionWindowLocationActive = null

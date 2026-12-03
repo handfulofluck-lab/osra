@@ -105,6 +105,7 @@ object BlockExplainPolicy {
         fallbackWindow: WindowReason?,
         declaresVpnService: Boolean = false,
         ownPackage: String = EssentialPackages.OWN_PACKAGE,
+        totalMinutesOverride: Int? = null,
     ): BlockExplanation {
         val stillOpen = ruleSet?.alwaysAllowedApps
             .orEmpty()
@@ -138,7 +139,7 @@ object BlockExplainPolicy {
 
         val screenTime = ruleSet.screenTime
         val effectiveDailyLimit = effectiveDailyLimit(ruleSet, local, bonusMinutes)
-        val totalUsed = EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
+        val totalUsed = totalMinutesOverride ?: EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
 
         val explicitAllow = appRule?.action == "allow"
         // RuleEngine.evaluateWithReason: an explicit parent "allow" short-circuits the global daily limit,
@@ -288,8 +289,9 @@ object BlockExplainPolicy {
         now: ZonedDateTime,
         minutesUsedToday: Map<String, Int>,
         bonusMinutes: Int,
+        totalMinutesOverride: Int? = null,
     ): ChildRulesSummary {
-        val dailyUsed = EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
+        val dailyUsed = totalMinutesOverride ?: EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
         if (ruleSet == null) {
             return ChildRulesSummary(
                 dailyLimitMinutes = null,
