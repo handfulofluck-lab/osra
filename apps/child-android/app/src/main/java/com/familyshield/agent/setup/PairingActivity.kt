@@ -119,6 +119,17 @@ class PairingActivity : ComponentActivity() {
     private var adminSheetLaunchedAtMs = 0L
 
     /**
+     * Animated permission guide (Full staging builds, Karim 4 Dec 2026). Whatever the guide returns
+     * (Continue, Skip, no guide for this phone, Back), the permission screen opens exactly as before.
+     */
+    private var pendingGuideGrant: OnboardingPolicy.Grant? = null
+    private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val g = pendingGuideGrant ?: return@registerForActivityResult
+        pendingGuideGrant = null
+        launchGrant(g)
+    }
+
+    /**
      * ADR-0010: the OS "activate device admin" screen. The stale-Knox state (#186) is named only when
      * the sheet itself refused as "Admin is already added" (#188) — a returned sheet with no admin
      * and Knox merely present is the ordinary not-granted case. Every other answer keeps the old
@@ -1452,6 +1463,26 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun triggerGrant(g: OnboardingPolicy.Grant) {
+        if (PermissionGuideGate.shouldShow(
+                enabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
+                sdk = Build.VERSION.SDK_INT,
+                grant = g.name,
+                alreadyShown = PermissionGuideGate.alreadyShown(this, g.name),
+            )
+        ) {
+            val guide = Intent().setClassName(packageName, PermissionGuideGate.ACTIVITY_CLASS)
+                .putExtra(PermissionGuideGate.EXTRA_GRANT, g.name)
+            if (packageManager.resolveActivity(guide, 0) != null) {
+                PermissionGuideGate.markShown(this, g.name)
+                pendingGuideGrant = g
+                if (runCatching { guideLauncher.launch(guide) }.isSuccess) return
+                pendingGuideGrant = null
+            }
+        }
+        launchGrant(g)
+    }
+
+    private fun launchGrant(g: OnboardingPolicy.Grant) {
         when (g) {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
             OnboardingPolicy.Grant.WEB_FILTER -> {

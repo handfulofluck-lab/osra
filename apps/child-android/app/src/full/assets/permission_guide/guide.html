@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OSRA permission guide</title>
+<style>
+:root{--page:#F4F8F6;--card:#FFFFFF;--line:#E6ECEB;--border:#C9D6D3;--ink:#153B36;--muted:#4A6360;--primary:#096A62;--on-primary:#FFFFFF;--bezel:#1B2528;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme: dark){:root{--page:#0E1417;--card:#172026;--line:#2B3840;--border:#3A4A53;--ink:#E9EFF1;--muted:#A7B6BD;--primary:#7FD6CB;--on-primary:#0E1417;--bezel:#05080A}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--page);color:var(--ink);font-family:var(--font);display:flex;flex-direction:column;align-items:center;padding:12px 16px calc(12px + env(safe-area-inset-bottom));gap:10px;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+#head{width:100%;max-width:420px;font-size:13px;color:var(--muted);font-weight:600;text-align:center}
+#head b{display:block;color:var(--ink);font-size:18px;font-weight:700;margin-top:2px}
+#stagebox{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;width:100%}
+#caption{width:100%;max-width:420px;min-height:3.2em;font-size:16px;line-height:1.3;font-weight:600;text-align:center;display:flex;align-items:center;justify-content:center}
+#ctl{width:100%;max-width:420px;display:flex;gap:8px}
+#ctl button{flex:1;min-height:48px;border-radius:14px;border:1.5px solid var(--border);background:var(--card);color:var(--ink);font:600 15px var(--font);padding:0 8px}
+#ctl button:disabled{opacity:.4}
+#ctl #btn-next{flex:1.6;background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+#note{font-size:11.5px;color:var(--muted);text-align:center;max-width:420px}
+/* ---------- handset ---------- */
+.phone{--w:252px;width:var(--w);max-width:100%;aspect-ratio:var(--ratio,9/20);font-size:calc(var(--w)/23.5);background:var(--bezel);border-radius:2.6em;padding:.55em;position:relative;flex:none;
+  --s-bg:#F6F6F8;--s-card:#FFF;--s-ink:#1A1A1C;--s-sub:#75757B;--s-line:#E9E9EE;--s-acc:#387AFF;--s-off:#C8C8CE;--s-dlg:#FFF;--s-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.phone.skin-miui{--s-bg:#FFF;--s-card:#FFF;--s-ink:#111;--s-sub:#8A8A8F;--s-line:#F0F0F2;--s-acc:#0D84FF;--s-off:#E3E3E6;--s-dlg:#FFF}
+.phone.skin-aosp{--s-bg:#F8F9FC;--s-card:#F8F9FC;--s-ink:#1B1C1F;--s-sub:#5E6168;--s-line:transparent;--s-acc:#2F5FD0;--s-off:#DCDFE8;--s-dlg:#ECEFF7}
+.screen{position:relative;width:100%;height:100%;border-radius:2.1em;overflow:hidden;background:var(--s-bg);color:var(--s-ink);font-family:var(--s-font);line-height:1.3;user-select:none}
+.status{height:2.1em;display:flex;align-items:flex-end;justify-content:space-between;padding:0 1.4em .2em;font-size:.82em;font-weight:600}
+.status i{width:1.5em;height:.7em;border-radius:.2em;border:.1em solid currentColor;position:relative;opacity:.8}
+.status i::after{content:"";position:absolute;inset:.08em;right:35%;background:currentColor;border-radius:.08em}
+.cam{position:absolute;top:.55em;left:50%;width:.75em;height:.75em;margin-left:-.375em;border-radius:50%;background:#111;z-index:3}
+#prog{position:absolute;left:0;right:0;bottom:0;height:.22em;background:var(--s-acc);transform-origin:left;transform:scaleX(0);transition:transform .3s linear;z-index:6;opacity:.85}
+.view{position:absolute;inset:2.1em 0 0}
+.scr{position:absolute;inset:0;overflow:hidden;display:flex;flex-direction:column;padding:0 .9em 1em}
+.scr.enter{animation:slide .28s ease-out}
+@keyframes slide{from{transform:translateX(18%);opacity:0}to{transform:none;opacity:1}}
+.bar-top{display:flex;align-items:center;justify-content:space-between;height:2.6em;gap:.5em}
+.back{width:.7em;height:.7em;border-left:.16em solid var(--s-ink);border-bottom:.16em solid var(--s-ink);transform:rotate(45deg);margin-left:.4em;flex:none}
+.crumb{font-size:.85em;color:var(--s-sub);flex:1;padding-left:.6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:.9em;align-items:center}
+.srch{width:.85em;height:.85em;border:.15em solid var(--s-ink);border-radius:50%;position:relative}
+.srch::after{content:"";position:absolute;width:.4em;height:.15em;background:var(--s-ink);right:-.38em;bottom:-.2em;transform:rotate(45deg)}
+.more{width:1.6em;height:1.6em;border-radius:50%;background:radial-gradient(circle,var(--s-ink) .13em,transparent .15em) center/100% .46em repeat-y}
+.more.pressed{background-color:var(--s-line)}
+.ttl{font-size:1.55em;font-weight:600;margin:.2em .2em .55em;line-height:1.15}
+.desc{font-size:.84em;color:var(--s-sub);margin:.2em .4em .8em}
+.tabs{display:flex;gap:1em;font-size:.9em;color:var(--s-sub);margin:0 .3em .7em} .tabs .on{color:var(--s-ink);font-weight:600;border-bottom:.15em solid var(--s-acc)}
+.apphead{display:flex;align-items:center;gap:.7em;margin:.1em .3em .8em;font-size:1.05em}
+.prose{font-size:.86em;color:var(--s-sub);margin:0 .4em} .prose p{margin:0 0 .6em} .prose ul{margin:0;padding-left:1.2em}
+.list{background:var(--s-card);border-radius:1.5em;overflow:hidden}
+.row{display:flex;align-items:center;gap:.7em;padding:.85em .9em;min-height:3.3em;position:relative;transition:background .15s}
+.row+.row::before{content:"";position:absolute;top:0;left:.9em;right:.9em;height:1px;background:var(--s-line)}
+.row.pressed,.rad.pressed{background:color-mix(in srgb,var(--s-acc) 14%,transparent)}
+.row .tx{flex:1;min-width:0;display:flex;flex-direction:column} .row b{font-weight:500;font-size:.98em} .row small{font-size:.8em;color:var(--s-sub)}
+.row.dim b,.row.dim small{opacity:.45} .row.dim .sw{opacity:.5}
+.row.big{background:color-mix(in srgb,var(--s-acc) 10%,var(--s-card))} .row.big b{font-weight:600;color:var(--s-acc)}
+.ico{flex:none;width:2em;height:2em;border-radius:.6em;display:grid;place-items:center;font-style:normal}
+.ico.osra{background:#096A62;color:#fff;font-weight:700;font-size:.9em;width:2.2em;height:2.2em} .ico.osra.lg{width:2.9em;height:2.9em;font-size:1em;border-radius:.8em}
+.ico.ph,.sw.ph{background:var(--s-line)} .row.sk .bar{flex:1;height:.7em;border-radius:.4em;background:var(--s-line);max-width:55%;margin-right:auto}
+.skin-miui .ico.ph,.skin-miui .sw.ph,.skin-miui .row.sk .bar{background:#EDEDF0} .skin-aosp .ico.ph,.skin-aosp .sw.ph,.skin-aosp .row.sk .bar{background:#E4E7EF}
+.sw{flex:none;width:2.6em;height:1.45em;border-radius:1em;background:var(--s-off);position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:.17em;left:.17em;width:1.11em;height:1.11em;border-radius:50%;background:#fff;box-shadow:0 .05em .15em rgba(0,0,0,.25);transition:transform .2s}
+.sw.on{background:var(--s-acc)} .sw.on::after{transform:translateX(1.15em)} .sw.ph::after{display:none}
+.chev{flex:none;width:.5em;height:.5em;border-right:.13em solid var(--s-sub);border-top:.13em solid var(--s-sub);transform:rotate(45deg);opacity:.6}
+.skin-oneui .chev{display:none}
+.radio{flex:none;width:1.25em;height:1.25em;border-radius:50%;border:.14em solid var(--s-sub);position:relative}
+.radio.on{border-color:var(--s-acc)} .radio.on::after{content:"";position:absolute;inset:.2em;border-radius:50%;background:var(--s-acc)}
+.mark{flex:none;width:1.2em;height:1.2em;border-radius:50%;position:relative;font-style:normal}
+.mark.no{background:#E5484D} .mark.no::after{content:"";position:absolute;left:25%;right:25%;top:44%;height:12%;background:#fff}
+.mark.yes{background:#2DA44E} .mark.yes::after{content:"";position:absolute;left:28%;top:22%;width:28%;height:45%;border-right:.14em solid #fff;border-bottom:.14em solid #fff;transform:rotate(40deg)}
+.foot{margin-top:auto;display:flex;gap:.6em;padding-top:.8em}
+.fbtn{flex:1;text-align:center;padding:.8em .5em;border-radius:1.4em;font-weight:600;font-size:.95em;color:var(--s-acc);background:var(--s-card)}
+.fbtn.pressed,.dbtn.pressed,.menu span.pressed,.o-btn.pressed{filter:brightness(.88)}
+/* skin: MIUI */
+.skin-miui .ttl{font-size:1.75em;font-weight:400;margin-bottom:.7em} .skin-miui .list{border-radius:0} .skin-miui .row{padding-left:.4em;padding-right:.4em}
+.skin-miui .row+.row::before{display:none} .skin-miui .sw{width:2.9em;height:1.6em} .skin-miui .sw::after{width:1.26em;height:1.26em} .skin-miui .sw.on::after{transform:translateX(1.3em)}
+.skin-miui .fbtn{background:#F0F0F2;color:#111} .skin-miui .fbtn:last-child{background:var(--s-acc);color:#fff}
+.skin-miui .foot{flex-direction:column-reverse}
+/* skin: stock Android */
+.skin-aosp .ttl{font-size:1.9em;font-weight:400;margin:.6em .2em .8em} .skin-aosp .row{padding-left:.3em;padding-right:.3em}
+.skin-aosp .sw{height:1.6em;width:2.8em;border:.12em solid #74777F;background:#E1E2EC} .skin-aosp .sw::after{top:.27em;left:.3em;width:.82em;height:.82em;background:#74777F;box-shadow:none}
+.skin-aosp .sw.on{background:var(--s-acc);border-color:var(--s-acc)} .skin-aosp .sw.on::after{background:#fff;transform:translateX(1.05em) scale(1.3)}
+.skin-aosp .foot{flex-direction:column} .skin-aosp .fbtn{background:transparent;text-align:start;padding:.6em .3em}
+/* overlays */
+.layer{position:absolute;inset:0;pointer-events:none;z-index:4}
+.ov{position:absolute;inset:0;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;justify-content:center;padding:.7em}
+.ov.clear{background:transparent;align-items:flex-start;justify-content:flex-end;padding:3.2em .7em}
+.ov.enter .dlg,.ov.enter .menu{animation:rise .22s ease-out}
+@keyframes rise{from{transform:translateY(12%);opacity:0}to{transform:none;opacity:1}}
+.dlg{width:100%;background:var(--s-dlg);border-radius:1.7em;padding:1.3em 1.2em .5em;display:flex;flex-direction:column;gap:.5em}
+.dlg .dt{font-size:1.08em;font-weight:600;line-height:1.25} .dlg p{margin:0;font-size:.86em;color:var(--s-sub)}
+.btns{display:flex;margin-top:.4em} .dbtn{flex:1;text-align:center;padding:.85em .3em;font-weight:600;color:var(--s-acc);font-size:.98em;border-radius:1em}
+.dbtn.wait{color:var(--s-sub);opacity:.6}
+.skin-oneui .btns .dbtn+.dbtn{box-shadow:-1px 0 0 var(--s-line)}
+.dlg.vert .btns{flex-direction:column} .skin-oneui .dlg.vert .dbtn+.dbtn{box-shadow:0 -1px 0 var(--s-line)}
+.rads{display:flex;flex-direction:column} .rad{display:flex;gap:.7em;align-items:center;padding:.6em .3em;font-size:.95em;border-radius:.8em}
+.glyph{width:2em;height:2em;align-self:center;position:relative;font-style:normal}
+.glyph.pin{border-radius:50% 50% 50% 0;transform:rotate(-45deg) scale(.7);background:var(--s-acc)} .glyph.pin::after{content:"";position:absolute;inset:30%;border-radius:50%;background:var(--s-dlg)}
+.glyph.key{border:.22em solid var(--s-sub);border-radius:50%;width:1.1em;height:1.1em;align-self:flex-start} .glyph.key::after{content:"";position:absolute;left:100%;top:35%;width:1.1em;height:.22em;background:var(--s-sub)}
+.glyph.fp{width:3em;height:3em;border-radius:50%;border:.2em solid var(--s-acc);margin:.3em 0;background:repeating-radial-gradient(circle,transparent 0 .22em,color-mix(in srgb,var(--s-acc) 45%,transparent) .22em .34em);transition:background .2s}
+.glyph.fp.ok{background:var(--s-acc)}
+.dlg.auth{align-items:center;text-align:center;padding-bottom:1.4em}
+.menu{background:var(--s-dlg);border-radius:1.1em;box-shadow:0 .3em 1.4em rgba(0,0,0,.25);padding:.4em;font-size:.95em;font-weight:500} .menu span{display:block;padding:.75em .9em;border-radius:.8em}
+.skin-miui .ov{padding:0} .skin-miui .dlg{border-radius:1.7em 1.7em 0 0;padding-bottom:1.1em;text-align:center} .skin-miui .rad,.skin-miui .dlg .glyph.key{text-align:start}
+.skin-miui .btns{gap:.6em} .skin-miui .dbtn{background:#F0F0F2;color:#111;border-radius:1.4em} .skin-miui .btns .dbtn:last-child{background:var(--s-acc);color:#fff}
+.skin-miui .dlg.vert .btns .dbtn{background:#F0F0F2;color:#111} .skin-miui .dlg.vert .btns .dbtn:first-child{background:var(--s-acc);color:#fff}
+.skin-miui .ov.clear{padding:3.2em .7em} .skin-miui .dbtn.wait{background:#F0F0F2;color:#8A8A8F}
+.skin-aosp .ov{align-items:center;padding:1.3em} .skin-aosp .dlg{border-radius:1.9em;padding:1.4em 1.3em .7em} .skin-aosp .dlg .dt{font-size:1.25em;font-weight:400}
+.skin-aosp .dlg:not(.vert) .btns{justify-content:flex-end} .skin-aosp .dlg:not(.vert) .dbtn{flex:none;padding:.7em .9em}
+.skin-aosp .dlg.vert{text-align:center} .skin-aosp .dlg.vert .btns{gap:.25em} .skin-aosp .dlg.vert .dbtn{background:#D9E2FF;color:#1B1C1F;border-radius:.4em;font-weight:500} .skin-aosp .dlg.vert .dbtn:first-child{border-radius:1em 1em .4em .4em} .skin-aosp .dlg.vert .dbtn:last-child{border-radius:.4em .4em 1em 1em}
+/* OSRA's own screen inside the handset */
+.osra-app{background:#F4F8F6;color:#153B36;padding-top:.8em;gap:1em}
+.o-brand{display:flex;align-items:center;gap:.6em;font-weight:600}
+.o-card{background:#fff;border-radius:1.3em;padding:1.1em;display:flex;flex-direction:column;gap:.5em;margin-top:22%}
+.o-card b{font-size:1.25em} .o-card p{margin:0;font-size:.88em;color:#4A6360}
+.o-state{font-size:.78em;font-weight:600;color:#8A4B00;display:flex;align-items:center;gap:.4em} .o-card.ok .o-state{color:#096A62}
+.tick{width:1.3em;height:1.3em;border-radius:50%;background:#096A62;position:relative} .tick::after{content:"";position:absolute;left:36%;top:20%;width:24%;height:46%;border-right:.15em solid #fff;border-bottom:.15em solid #fff;transform:rotate(40deg)}
+.o-btn{background:#096A62;color:#fff;border-radius:.9em;text-align:center;padding:.8em .6em;font-weight:600;font-size:.95em;margin-top:.4em}
+/* finger */
+.finger{position:absolute;left:0;top:0;width:2.5em;height:2.5em;margin:-1.25em 0 0 -1.25em;border-radius:50%;background:rgba(20,24,28,.28);border:.16em solid rgba(255,255,255,.95);box-shadow:0 .1em .5em rgba(0,0,0,.35);opacity:0;z-index:5;pointer-events:none;transition:transform .7s cubic-bezier(.3,.7,.2,1),opacity .25s;transform:translate(8em,26em)}
+.finger.show{opacity:1}
+.finger::after{content:"";position:absolute;inset:-.16em;border-radius:50%;border:.16em solid var(--s-acc);opacity:0}
+.finger.press{background:rgba(20,24,28,.5)} .finger.press::after{animation:ring .42s ease-out}
+@keyframes ring{from{transform:scale(.6);opacity:.9}to{transform:scale(1.9);opacity:0}}
+
+@media (prefers-reduced-motion: reduce){ .scr.enter,.ov.enter .dlg,.ov.enter .menu{animation:none} .finger{transition:opacity .2s} }
+</style></head><body>
+<div id="head"><span id="h-sub"></span><b id="h-title"></b></div>
+<div id="stagebox"><div class="phone" id="phone"><div class="screen"><i class="cam"></i><div class="status"><span>9:41</span><i></i></div><div class="view"></div><div class="layer"></div><div class="finger"></div><div id="prog"></div></div></div></div>
+<div id="caption" aria-live="polite"></div>
+<div id="ctl"><button id="btn-replay" type="button">Replay</button><button id="btn-skip" type="button">Skip</button><button id="btn-next" type="button">Continue</button></div>
+<div id="note">The screens on this phone can look slightly different.</div>
+<script>
+/* ---------- Guide packs: plain data, one script per permission step ----------
+   Each op is [verb, ...args]. The same data would drive a native renderer in the app. */
+const SK = { sk: 1 };
+const RESTRICTED = ['dlg', { t: 'Restricted setting', b: 'For your security, this setting is currently unavailable.', btns: [{ id: 'ok', t: 'OK' }] }];
+const DONE = ['osra', { done: 1 }];
+const vpn = (cancel = 'Cancel') => [
+  ['osra', {}],
+  ['dlg', { t: 'Connection request', key: 1, b: 'OSRA wants to set up a VPN connection that allows it to monitor network traffic. Only accept if you trust the source.', btns: [{ id: 'no', t: cancel }, { id: 'ok', t: 'OK' }] }],
+  ['tap', 'ok', 'Android asks once. Tap OK.'],
+  ['close'], DONE,
+];
+const locFlow = (permTitle) => [
+  ['osra', {}],
+  ['dlg', { t: 'Allow OSRA to access this device’s location?', pin: 1, v: 1, btns: [{ id: 'while', t: 'While using the app' }, { id: 'once', t: 'Only this time' }, { id: 'no', t: 'Don’t allow' }] }],
+  ['tap', 'while', 'First tap While using the app.'],
+  ['close'],
+  ['osra', { btn: 'Allow location all the time' }],
+  ['tap', 'btn', 'OSRA then asks for all the time. Tap the button.'],
+  ['scr', { t: permTitle, app: 1, sub: 'Location access for this app', rows: [
+    { id: 'all', t: 'Allow all the time', radio: 0 },
+    { id: 'use', t: 'Allow only while using the app', radio: 1 },
+    { id: 'ask', t: 'Ask every time', radio: 0 },
+    { id: 'no', t: 'Don’t allow', radio: 0 }] }],
+  ['tap', 'all', 'Choose Allow all the time.'],
+  ['set', 'use', { radio: 0 }], ['set', 'all', { radio: 1 }],
+  ['say', 'Press back to return to OSRA.', 900],
+  DONE,
+];
+const dnsDialog = (auto) => ['dlg', { t: 'Select Private DNS mode', radios: [
+  { id: 'off', t: 'Off' }, { id: 'auto', t: auto }, { id: 'host', t: 'Private DNS provider hostname', on: 1 }],
+  btns: [{ id: 'no', t: 'Cancel' }, { id: 'save', t: 'Save' }] }];
+const dnsTail = (auto) => [
+  dnsDialog(auto),
+  ['tap', 'auto', `Choose ${auto}.`],
+  ['setr', 'auto'],
+  ['tap', 'save', 'Tap Save.'],
+  ['close'], DONE,
+];
+const usb = (parent) => [
+  ['scr', { t: 'Developer options', sub: parent, rows: [SK, SK, { id: 'usb', t: 'USB debugging', s: 'Debug mode when USB is connected', sw: 1 }, SK, SK] }],
+  ['tap', 'usb', 'Find USB debugging and turn it off.'],
+  ['set', 'usb', { sw: 0 }],
+  DONE,
+];
+const ADMIN_BODY = { app: 1, appName: 'OSRA parental controls', paras: [
+  'Lets OSRA lock the device and prevents the app being removed without the parent PIN.',
+  'Activating this admin app will allow OSRA to perform the following actions:'],
+  bullets: ['Lock the screen', 'Monitor screen unlock attempts'] };
+const A11Y_WARN = 'Full control is appropriate for apps that help you with accessibility needs, but not for most apps. It can view and control the screen, and view and perform actions.';
+const NOTIF_WARN = 'OSRA will be able to read all notifications, including personal information such as contact names and the text of messages you receive.';
+
+const PACKS = {
+  /* ================= Samsung Galaxy Z Flip4 · One UI 8.0 · Android 16 ================= */
+  flip4: {
+    name: 'Galaxy Z Flip4', maker: 'Samsung', os: 'One UI 8.0 · Android 16', skin: 'oneui', ratio: '9 / 21',
+    key: 'samsung / oneui 8.0 / api 36',
+    steps: [
+      { id: 'accessibility', title: 'Accessibility', btn: 'Allow accessibility', need: 'req', src: 'docs',
+        ops: [
+          ['scr', { t: 'Installed apps', sub: 'Accessibility', rows: [{ id: 'acc', t: 'OSRA accessibility', s: 'Off', ico: 1, dim: 1 }, SK, SK] }],
+          ['tap', 'acc', 'Tap OSRA accessibility once.'],
+          RESTRICTED,
+          ['tap', 'ok', 'Android blocks it the first time. Tap OK.'],
+          ['close'],
+          ['osra', { btn: 'Open app info' }],
+          ['tap', 'btn', 'Go back to OSRA and tap Open app info.'],
+          ['scr', { t: 'App info', more: 1, app: 1, rows: [{ t: 'Notifications', s: 'Allowed' }, { t: 'Permissions', s: 'No permissions allowed' }, { t: 'Battery' }, { t: 'Mobile data' }] }],
+          ['tap', 'more', 'Tap the three dots at the top right.'],
+          ['menu', [{ id: 'ars', t: 'Allow restricted settings' }]],
+          ['tap', 'ars', 'Tap Allow restricted settings.'],
+          ['close'],
+          ['auth', 'Confirm with the phone’s screen lock or fingerprint.'],
+          ['osra', { btn: 'Allow accessibility' }],
+          ['tap', 'btn', 'Back in OSRA, tap Allow accessibility again.'],
+          ['scr', { t: 'Installed apps', sub: 'Accessibility', rows: [{ id: 'acc', t: 'OSRA accessibility', s: 'Off', ico: 1 }, SK, SK] }],
+          ['tap', 'acc', 'Tap OSRA accessibility. It opens this time.'],
+          ['scr', { t: 'OSRA accessibility', rows: [{ id: 'sw', t: 'Off', sw: 0, big: 1 }], desc: 'OSRA uses this to block apps, keep limits and protect its own settings.' }],
+          ['tap', 'sw', 'Turn the switch on.'],
+          ['dlg', { t: 'Allow OSRA accessibility to have full control of your phone?', b: A11Y_WARN, btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Tap Allow.'],
+          ['close'], ['set', 'sw', { sw: 1, t: 'On' }],
+          DONE,
+        ] },
+      { id: 'usage', title: 'Usage access', btn: 'Allow usage access', need: 'req', src: 'device',
+        ops: [
+          ['scr', { t: 'Usage data access', search: 1, desc: 'Allow apps to monitor which other apps you use and how often and identify your service provider, language settings, and other usage data.', rows: [SK, SK, { id: 'osra', t: 'OSRA', ico: 1, sw: 0 }, SK, SK] }],
+          ['tap', 'osra', 'Find OSRA in the list and turn its switch on.'],
+          ['set', 'osra', { sw: 1 }],
+          DONE,
+        ] },
+      { id: 'overlay', title: 'Display over other apps', btn: 'Allow display over apps', need: 'req', src: 'device',
+        ops: [
+          ['scr', { t: 'Appear on top', search: 1, desc: 'This permission allows an app to show things on top of other apps you’re using. This may interfere with your use of other apps.', rows: [SK, { id: 'osra', t: 'OSRA', s: '75.97 MB', ico: 1, sw: 0 }, SK, SK] }],
+          ['tap', 'osra', 'Samsung calls this Appear on top. Turn on the OSRA switch.'],
+          ['set', 'osra', { sw: 1 }],
+          DONE,
+        ] },
+      { id: 'admin', title: 'Device admin', btn: 'Allow device admin', need: 'req', src: 'device',
+        ops: [
+          ['scr', { t: 'Device admin app', ...ADMIN_BODY, foot: [{ id: 'cancel', t: 'Cancel' }, { id: 'act', t: 'Activate' }] }],
+          ['tap', 'act', 'Tap Activate at the bottom.'],
+          DONE,
+        ] },
+      { id: 'webfilter', title: 'Web filter', btn: 'Allow web filter', need: 'req', src: 'docs', ops: vpn() },
+      { id: 'location', title: 'Location', btn: 'Allow location all the time', need: 'req', src: 'docs', ops: locFlow('Location permission') },
+      { id: 'dns', title: 'Private DNS', btn: 'Open Private DNS settings', need: 'if', when: 'Only when a DNS provider is set on the phone', src: 'docs',
+        ops: [
+          ['scr', { t: 'Connections', rows: [{ t: 'Wi-Fi', sw: 1 }, { t: 'Bluetooth', sw: 1 }, { t: 'Flight mode', sw: 0 }, { t: 'Data usage' }, { id: 'more', t: 'More connection settings' }] }],
+          ['tap', 'more', 'Tap More connection settings.'],
+          ['scr', { t: 'More connection settings', rows: [{ t: 'Nearby device scanning', sw: 1 }, { t: 'Printing' }, { t: 'VPN' }, { id: 'pdns', t: 'Private DNS', s: 'dns.example.net' }, { t: 'Ethernet', dim: 1 }] }],
+          ['tap', 'pdns', 'Tap Private DNS.'],
+          ...dnsTail('Automatic'),
+        ] },
+      { id: 'notifications', title: 'Notification access', btn: 'Allow notification access', need: 'req', src: 'device',
+        ops: [
+          ['scr', { t: 'Notification access', rows: [SK, { id: 'osra', t: 'OSRA', ico: 1, sw: 0 }, SK] }],
+          ['tap', 'osra', 'Turn on the OSRA switch.'],
+          ['dlg', { t: 'Allow notification access for OSRA?', b: NOTIF_WARN, btns: [{ id: 'no', t: 'Don’t allow' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Tap Allow.'],
+          ['close'], ['set', 'osra', { sw: 1 }],
+          DONE,
+        ] },
+      { id: 'battery', title: 'Battery', btn: 'Allow background use', need: 'rec', src: 'docs',
+        ops: [
+          ['osra', {}],
+          ['dlg', { t: 'Let app always run in background?', b: 'Allowing OSRA to always run in the background may reduce battery life. You can change this later from Settings > Apps.', btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Tap Allow so OSRA is not put to sleep.'],
+          ['close'], DONE,
+        ] },
+      { id: 'usb', title: 'USB debugging', btn: 'Open Developer options', need: 'if', when: 'Only when USB debugging is on', src: 'docs', ops: usb('Settings') },
+    ],
+  },
+
+  /* ================= Xiaomi Redmi Note 10S · MIUI 14 / HyperOS 1 · Android 13 ================= */
+  redmi: {
+    name: 'Redmi Note 10S', maker: 'Xiaomi', os: 'MIUI 14 / HyperOS 1 · Android 13', skin: 'miui', ratio: '9 / 20',
+    key: 'xiaomi / miui 14 · hyperos 1 / api 33',
+    steps: [
+      { id: 'accessibility', title: 'Accessibility', btn: 'Allow accessibility', need: 'req', src: 'docs',
+        ops: [
+          ['scr', { t: 'Accessibility', tabs: ['General', 'Vision', 'Hearing', 'Physical'], rows: [{ t: 'Accessibility Menu', s: 'Off' }, { t: 'Accessibility button' }, { t: 'Shortcut from Lock screen', sw: 0 }, { id: 'dl', t: 'Downloaded apps' }] }],
+          ['tap', 'dl', 'Xiaomi opens the full list. Tap Downloaded apps.'],
+          ['scr', { t: 'Downloaded apps', rows: [{ id: 'acc', t: 'OSRA accessibility', s: 'Off', ico: 1, dim: 1 }, SK] }],
+          ['tap', 'acc', 'Tap OSRA accessibility once.'],
+          RESTRICTED,
+          ['tap', 'ok', 'Android blocks it the first time. Tap OK.'],
+          ['close'],
+          ['osra', { btn: 'Open app info' }],
+          ['tap', 'btn', 'Go back to OSRA and tap Open app info.'],
+          ['scr', { t: 'App info', more: 1, app: 1, rows: [{ t: 'Autostart', sw: 0 }, { t: 'App permissions' }, { t: 'Other permissions' }, { t: 'Notifications', s: 'Yes' }, { t: 'Battery saver', s: 'Battery saver' }] }],
+          ['tap', 'more', 'Tap the three dots at the top right.'],
+          ['menu', [{ id: 'ars', t: 'Allow restricted settings' }]],
+          ['tap', 'ars', 'Tap Allow restricted settings.'],
+          ['close'],
+          ['auth', 'Confirm with the phone’s screen lock or fingerprint.'],
+          ['osra', { btn: 'Allow accessibility' }],
+          ['tap', 'btn', 'Back in OSRA, tap Allow accessibility again.'],
+          ['scr', { t: 'Downloaded apps', rows: [{ id: 'acc', t: 'OSRA accessibility', s: 'Off', ico: 1 }, SK] }],
+          ['tap', 'acc', 'Downloaded apps, then OSRA accessibility. It opens this time.'],
+          ['scr', { t: 'OSRA accessibility', rows: [{ id: 'sw', t: 'Use OSRA accessibility', sw: 0 }], desc: 'OSRA uses this to block apps, keep limits and protect its own settings.' }],
+          ['tap', 'sw', 'Turn the switch on.'],
+          ['dlg', { t: 'Allow OSRA accessibility to have full control of your device?', b: A11Y_WARN, count: 10, btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Xiaomi makes you wait 10 seconds. Then tap Allow.'],
+          ['close'], ['set', 'sw', { sw: 1 }],
+          DONE,
+        ] },
+      { id: 'usage', title: 'Usage access', btn: 'Allow usage access', need: 'req', src: 'docs',
+        ops: [
+          ['scr', { t: 'Usage access', rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK, SK] }],
+          ['tap', 'osra', 'Find OSRA in the list and tap it.'],
+          ['scr', { t: 'Usage access', app: 1, rows: [{ id: 'sw', t: 'Permit usage access', sw: 0 }], desc: 'Usage access allows an app to track what other apps you’re using and how often.' }],
+          ['tap', 'sw', 'Turn on Permit usage access.'],
+          ['set', 'sw', { sw: 1 }],
+          DONE,
+        ] },
+      { id: 'overlay', title: 'Display over other apps', btn: 'Allow display over apps', need: 'req', src: 'docs',
+        ops: [
+          ['scr', { t: 'Display over other apps', app: 1, rows: [{ id: 'sw', t: 'Allow display over other apps', sw: 0 }], desc: 'Allow this app to display on top of other apps you’re using.' }],
+          ['tap', 'sw', 'Turn the switch on. Xiaomi needs one more screen after this.'],
+          ['set', 'sw', { sw: 1 }],
+          ['osra', { btn: 'Allow display over apps' }],
+          ['tap', 'btn', 'Back in OSRA, tap the button again.'],
+          ['scr', { t: 'Other permissions', sub: 'OSRA', rows: [
+            { id: 'lock', t: 'Show on Lock screen', mark: 'no' },
+            { id: 'pop', t: 'Display pop-up windows while running in the background', mark: 'no' },
+            { t: 'Home screen shortcuts', mark: 'no' }, { t: 'Permanent notification', mark: 'yes' }] }],
+          ['tap', 'pop', 'Tap Display pop-up windows while running in the background.'],
+          ['dlg', { t: 'Display pop-up windows while running in the background', v: 1, btns: [{ id: 'always', t: 'Always allow' }, { id: 'deny', t: 'Deny' }] }],
+          ['tap', 'always', 'Choose Always allow.'],
+          ['close'], ['set', 'pop', { mark: 'yes' }],
+          ['tap', 'lock', 'Do the same for Show on Lock screen.'],
+          ['dlg', { t: 'Show on Lock screen', v: 1, btns: [{ id: 'always', t: 'Always allow' }, { id: 'deny', t: 'Deny' }] }],
+          ['tap', 'always', 'Choose Always allow.'],
+          ['close'], ['set', 'lock', { mark: 'yes' }],
+          DONE,
+        ] },
+      { id: 'admin', title: 'Device admin', btn: 'Allow device admin', need: 'req', src: 'docs',
+        ops: [
+          ['scr', { t: 'Activate device admin app?', ...ADMIN_BODY, foot: [{ id: 'cancel', t: 'Cancel' }, { id: 'act', t: 'Activate this device admin app' }] }],
+          ['tap', 'act', 'Tap Activate this device admin app.'],
+          ['dlg', { t: 'Take note', b: 'Activating this device admin app gives OSRA extra control over this device. Only continue if you trust this app.', count: 5, btns: [{ id: 'no', t: 'Cancel' }, { id: 'allow', t: 'Accept' }] }],
+          ['tap', 'allow', 'Xiaomi adds a warning with a countdown. Wait, then tap Accept.'],
+          ['close'], DONE,
+        ] },
+      { id: 'webfilter', title: 'Web filter', btn: 'Allow web filter', need: 'req', src: 'docs', ops: vpn() },
+      { id: 'location', title: 'Location', btn: 'Allow location all the time', need: 'req', src: 'docs', ops: locFlow('Location permission') },
+      { id: 'dns', title: 'Private DNS', btn: 'Open Private DNS settings', need: 'if', when: 'Only when a DNS provider is set on the phone', src: 'docs',
+        ops: [
+          ['scr', { t: 'Connection & sharing', rows: [{ t: 'Aeroplane mode', sw: 0 }, { t: 'Mi Share' }, { t: 'Cast' }, { t: 'VPN' }, { id: 'pdns', t: 'Private DNS', s: 'dns.example.net' }] }],
+          ['tap', 'pdns', 'Tap Private DNS.'],
+          ...dnsTail('Auto'),
+        ] },
+      { id: 'battery', title: 'Battery and Autostart', btn: 'Allow background use', need: 'req', when: 'Required on Xiaomi phones', src: 'docs',
+        ops: [
+          ['scr', { t: 'Autostart', desc: 'Apps you allow here can start in the background.', rows: [SK, { id: 'osra', t: 'OSRA', ico: 1, sw: 0 }, SK, SK] }],
+          ['tap', 'osra', 'First, turn on Autostart for OSRA.'],
+          ['set', 'osra', { sw: 1 }],
+          ['osra', { btn: 'Allow background use' }],
+          ['tap', 'btn', 'Back in OSRA, tap the button again for the battery screen.'],
+          ['scr', { t: 'Battery saver', app: 1, rows: [
+            { id: 'none', t: 'No restrictions', s: 'Battery saver doesn’t restrict the app’s activity', radio: 0 },
+            { id: 'saver', t: 'Battery saver (recommended)', radio: 1 },
+            { t: 'Restrict background apps', radio: 0 },
+            { t: 'Restrict background activity', radio: 0 }] }],
+          ['tap', 'none', 'Choose No restrictions.'],
+          ['set', 'saver', { radio: 0 }], ['set', 'none', { radio: 1 }],
+          ['osra', { btn: 'I turned on Autostart and No restrictions' }],
+          ['tap', 'btn', 'If OSRA asks, confirm that you did both.'],
+          DONE,
+        ] },
+      { id: 'notifications', title: 'Notification access', btn: 'Allow notification access', need: 'req', src: 'docs',
+        ops: [
+          ['scr', { t: 'Device & app notifications', rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK] }],
+          ['tap', 'osra', 'Find OSRA in the list and tap it.'],
+          ['scr', { t: 'Notification access', app: 1, rows: [{ id: 'sw', t: 'Allow notification access', sw: 0 }] }],
+          ['tap', 'sw', 'Turn on Allow notification access.'],
+          ['dlg', { t: 'Allow notification access for OSRA?', b: NOTIF_WARN, count: 10, btns: [{ id: 'no', t: 'Don’t allow' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Wait for the countdown, then tap Allow.'],
+          ['close'], ['set', 'sw', { sw: 1 }],
+          DONE,
+        ] },
+      { id: 'usb', title: 'USB debugging', btn: 'Open Developer options', need: 'if', when: 'Only when USB debugging is on', src: 'docs', ops: usb('Additional settings') },
+    ],
+  },
+
+  /* ================= Fallback: stock Android, picked by Android version ================= */
+  aosp: {
+    name: 'Any other phone', maker: 'Fallback', os: 'Stock Android 13 to 16', skin: 'aosp', ratio: '9 / 20',
+    key: '* / stock / api 33-36',
+    steps: [
+      { id: 'accessibility', title: 'Accessibility', btn: 'Allow accessibility', need: 'req', src: 'aosp',
+        ops: [
+          ['scr', { t: 'OSRA accessibility', rows: [{ id: 'sw', t: 'Use OSRA accessibility', sw: 0, dim: 1 }], desc: 'OSRA uses this to block apps, keep limits and protect its own settings.' }],
+          ['tap', 'sw', 'Tap the switch once.'],
+          RESTRICTED,
+          ['tap', 'ok', 'Android blocks it the first time. Tap OK.'],
+          ['close'],
+          ['osra', { btn: 'Open app info' }],
+          ['tap', 'btn', 'Go back to OSRA and tap Open app info.'],
+          ['scr', { t: 'App info', more: 1, app: 1, rows: [{ t: 'Notifications' }, { t: 'Permissions' }, { t: 'Storage & cache' }, { t: 'App battery usage' }] }],
+          ['tap', 'more', 'Tap the three dots at the top right.'],
+          ['menu', [{ id: 'ars', t: 'Allow restricted settings' }]],
+          ['tap', 'ars', 'Tap Allow restricted settings.'],
+          ['close'],
+          ['auth', 'Confirm with the phone’s screen lock or fingerprint.'],
+          ['osra', { btn: 'Allow accessibility' }],
+          ['tap', 'btn', 'Back in OSRA, tap Allow accessibility again.'],
+          ['scr', { t: 'OSRA accessibility', rows: [{ id: 'sw', t: 'Use OSRA accessibility', sw: 0 }], desc: 'OSRA uses this to block apps, keep limits and protect its own settings.' }],
+          ['tap', 'sw', 'Turn the switch on.'],
+          ['dlg', { t: 'Allow OSRA accessibility to have full control of your device?', b: A11Y_WARN, btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Tap Allow.'],
+          ['close'], ['set', 'sw', { sw: 1 }],
+          DONE,
+        ] },
+      { id: 'usage', title: 'Usage access', btn: 'Allow usage access', need: 'req', src: 'aosp',
+        ops: [
+          ['scr', { t: 'Usage access', rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK, SK] }],
+          ['tap', 'osra', 'Find OSRA in the list and tap it.'],
+          ['scr', { t: 'Usage access', app: 1, rows: [{ id: 'sw', t: 'Permit usage access', sw: 0 }] }],
+          ['tap', 'sw', 'Turn on Permit usage access.'],
+          ['set', 'sw', { sw: 1 }], DONE,
+        ] },
+      { id: 'overlay', title: 'Display over other apps', btn: 'Allow display over apps', need: 'req', src: 'aosp',
+        ops: [
+          ['scr', { t: 'Display over other apps', app: 1, rows: [{ id: 'sw', t: 'Allow display over other apps', sw: 0 }] }],
+          ['tap', 'sw', 'Turn the switch on.'],
+          ['set', 'sw', { sw: 1 }], DONE,
+        ] },
+      { id: 'admin', title: 'Device admin', btn: 'Allow device admin', need: 'req', src: 'aosp',
+        ops: [
+          ['scr', { t: 'Activate device admin app?', ...ADMIN_BODY, foot: [{ id: 'cancel', t: 'Cancel' }, { id: 'act', t: 'Activate this device admin app' }] }],
+          ['tap', 'act', 'Scroll down and tap Activate this device admin app.'],
+          DONE,
+        ] },
+      { id: 'webfilter', title: 'Web filter', btn: 'Allow web filter', need: 'req', src: 'aosp', ops: vpn() },
+      { id: 'location', title: 'Location', btn: 'Allow location all the time', need: 'req', src: 'aosp', ops: locFlow('Location permission') },
+      { id: 'dns', title: 'Private DNS', btn: 'Open Private DNS settings', need: 'if', when: 'Only when a DNS provider is set on the phone', src: 'aosp',
+        ops: [
+          ['scr', { t: 'Network & internet', rows: [{ t: 'Internet' }, { t: 'SIMs' }, { t: 'Aeroplane mode', sw: 0 }, { t: 'VPN', s: 'None' }, { id: 'pdns', t: 'Private DNS', s: 'dns.example.net' }] }],
+          ['tap', 'pdns', 'Tap Private DNS.'],
+          ...dnsTail('Automatic'),
+        ] },
+      { id: 'notifications', title: 'Notification access', btn: 'Allow notification access', need: 'req', src: 'aosp',
+        ops: [
+          ['scr', { t: 'Device & app notifications', rows: [SK, { id: 'osra', t: 'OSRA', s: 'Not allowed', ico: 1 }, SK] }],
+          ['tap', 'osra', 'Find OSRA in the list and tap it.'],
+          ['scr', { t: 'Notification access', app: 1, rows: [{ id: 'sw', t: 'Allow notification access', sw: 0 }] }],
+          ['tap', 'sw', 'Turn on Allow notification access.'],
+          ['dlg', { t: 'Allow notification access for OSRA?', b: NOTIF_WARN, btns: [{ id: 'no', t: 'Don’t allow' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Tap Allow.'],
+          ['close'], ['set', 'sw', { sw: 1 }], DONE,
+        ] },
+      { id: 'battery', title: 'Battery', btn: 'Allow background use', need: 'rec', src: 'aosp',
+        ops: [
+          ['osra', {}],
+          ['dlg', { t: 'Let app always run in background?', b: 'Allowing OSRA to always run in the background may reduce battery life. You can change this later from Settings > Apps.', btns: [{ id: 'deny', t: 'Deny' }, { id: 'allow', t: 'Allow' }] }],
+          ['tap', 'allow', 'Tap Allow so OSRA is not put to sleep.'],
+          ['close'], DONE,
+        ] },
+      { id: 'usb', title: 'USB debugging', btn: 'Open Developer options', need: 'if', when: 'Only when USB debugging is on', src: 'aosp', ops: usb('System') },
+    ],
+  },
+};
+
+/* ---------- Player: draws a settings screen from a script and animates the taps ---------- */
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+class Player {
+  constructor(phone, hooks) {
+    this.phone = phone; this.hooks = hooks; this.tok = 0; this.fast = false; this.wake = null;
+    this.view = phone.querySelector('.view'); this.layer = phone.querySelector('.layer');
+    this.finger = phone.querySelector('.finger'); this.screen = phone.querySelector('.screen');
+  }
+  load(pack, step) {
+    this.pack = pack; this.step = step;
+    this.phone.className = 'phone skin-' + pack.skin;
+    this.phone.style.setProperty('--ratio', pack.ratio);
+  }
+  stop() { this.tok++; if (this.wake) this.wake(); }
+  skip() { this.fast = true; if (this.wake) this.wake(); }
+  sleep(ms) {
+    if (this.fast) return Promise.resolve();
+    return new Promise((res) => { const id = setTimeout(() => { this.wake = null; res(); }, ms); this.wake = () => { clearTimeout(id); this.wake = null; res(); }; });
+  }
+  async play() {
+    this.stop(); const tok = ++this.tok; this.fast = false;
+    this.layer.innerHTML = ''; this.view.innerHTML = ''; this.finger.classList.remove('show');
+    this.hooks.state('playing'); this.hooks.caption('');
+    const ops = this.step.ops;
+    for (let i = 0; i < ops.length; i++) {
+      this.hooks.progress(i / ops.length);
+      await this.exec(ops[i]);
+      if (tok !== this.tok) return;
+    }
+    this.hooks.progress(1); this.finger.classList.remove('show');
+    this.hooks.state('done');
+  }
+  /* --- builders --- */
+  rowHtml(r) {
+    if (r.sk) return '<div class="row sk"><i class="ico ph"></i><span class="bar"></span><i class="sw ph"></i></div>';
+    const tail = r.sw != null ? `<i class="sw${r.sw ? ' on' : ''}"></i>`
+      : r.radio != null ? '' : r.mark ? `<i class="mark ${r.mark}"></i><i class="chev"></i>` : (r.id && !r.big ? '<i class="chev"></i>' : '');
+    const lead = r.radio != null ? `<i class="radio${r.radio ? ' on' : ''}"></i>` : r.ico ? '<i class="ico osra">O</i>' : '';
+    return `<div class="row${r.dim ? ' dim' : ''}${r.big ? ' big' : ''}"${r.id ? ` data-id="${r.id}"` : ''}>${lead}<span class="tx"><b>${esc(r.t)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ''}</span>${tail}</div>`;
+  }
+  buildScreen(s) {
+    const v = el('div', 'scr');
+    let h = `<div class="bar-top"><i class="back"></i>${s.sub ? `<span class="crumb">${esc(s.sub)}</span>` : '<span></span>'}<span class="acts">${s.search ? '<i class="srch"></i>' : ''}${s.more ? '<i class="more" data-id="more"></i>' : ''}</span></div>`;
+    h += `<h4 class="ttl">${esc(s.t)}</h4>`;
+    if (s.tabs) h += `<div class="tabs">${s.tabs.map((t, i) => `<span class="${i ? '' : 'on'}">${esc(t)}</span>`).join('')}</div>`;
+    if (s.app) h += `<div class="apphead"><i class="ico osra lg">O</i><b>${esc(s.appName || 'OSRA')}</b></div>`;
+    if (s.paras) h += `<div class="prose">${s.paras.map((p) => `<p>${esc(p)}</p>`).join('')}${s.bullets ? `<ul>${s.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</div>`;
+    if (s.desc && this.pack.skin === 'oneui') h += `<p class="desc">${esc(s.desc)}</p>`;
+    if (s.rows) h += `<div class="list">${s.rows.map((r) => this.rowHtml(r)).join('')}</div>`;
+    if (s.desc && this.pack.skin !== 'oneui') h += `<p class="desc">${esc(s.desc)}</p>`;
+    if (s.foot) h += `<div class="foot">${s.foot.map((b) => `<span class="fbtn" data-id="${b.id}">${esc(b.t)}</span>`).join('')}</div>`;
+    v.innerHTML = h; v._rows = s.rows || [];
+    return v;
+  }
+  buildOsra(o) {
+    const st = this.step; const v = el('div', 'scr osra-app');
+    v.innerHTML = `<div class="o-brand"><i class="ico osra">O</i><span>OSRA Kids</span></div>
+      <div class="o-card${o.done ? ' ok' : ''}">
+        <span class="o-state">${o.done ? '<i class="tick"></i>Done' : 'Step to finish'}</span>
+        <b>${esc(st.title)}</b>
+        ${o.done ? '<p>This step is finished. OSRA moves to the next one.</p>' : `<span class="o-btn" data-id="btn">${esc(o.btn || st.btn)}</span>`}
+      </div>`;
+    return v;
+  }
+  buildDialog(d) {
+    const w = el('div', 'ov');
+    let h = `<div class="dlg${d.v ? ' vert' : ''}">`;
+    if (d.pin) h += '<i class="glyph pin"></i>';
+    if (d.key) h += '<i class="glyph key"></i>';
+    h += `<b class="dt">${esc(d.t)}</b>`;
+    if (d.b) h += `<p>${esc(d.b)}</p>`;
+    if (d.radios) h += `<div class="rads">${d.radios.map((r) => `<div class="rad" data-id="${r.id}"><i class="radio${r.on ? ' on' : ''}"></i><span>${esc(r.t)}</span></div>`).join('')}</div>`;
+    h += `<div class="btns">${d.btns.map((b) => `<span class="dbtn" data-id="${b.id}" data-t="${esc(b.t)}">${esc(b.t)}</span>`).join('')}</div></div>`;
+    w.innerHTML = h; return w;
+  }
+  target(id) {
+    const scope = this.layer.firstElementChild || this.view;
+    return scope.querySelector(`[data-id="${id}"]`);
+  }
+  /* --- one op --- */
+  async exec(op) {
+    const [verb, a, b, c] = op;
+    switch (verb) {
+      case 'scr': case 'osra': {
+        const v = verb === 'scr' ? this.buildScreen(a) : this.buildOsra(a);
+        this.layer.innerHTML = ''; this.view.innerHTML = ''; this.view.appendChild(v);
+        if (!this.fast) v.classList.add('enter');
+        this.finger.classList.remove('show');
+        if (verb === 'osra' && a.done) this.hooks.caption('Back in OSRA, the step turns green.');
+        await this.sleep(verb === 'osra' && a.done ? 1100 : 750); break;
+      }
+      case 'dlg': {
+        const d = this.buildDialog(a); this.layer.innerHTML = ''; this.layer.appendChild(d);
+        if (!this.fast) d.classList.add('enter');
+        await this.sleep(650);
+        if (a.count) {
+          const btn = d.querySelector('[data-id="allow"]'); btn.classList.add('wait');
+          this.hooks.caption('This phone shows a countdown before the button works.');
+          for (let n = a.count; n > 0; n--) { btn.textContent = `${btn.dataset.t} (${n})`; await this.sleep(2600 / a.count); }
+          btn.textContent = btn.dataset.t; btn.classList.remove('wait');
+        }
+        break;
+      }
+      case 'menu': {
+        const m = el('div', 'ov clear', `<div class="menu">${a.map((i) => `<span data-id="${i.id}">${esc(i.t)}</span>`).join('')}</div>`);
+        this.layer.innerHTML = ''; this.layer.appendChild(m); if (!this.fast) m.classList.add('enter');
+        await this.sleep(500); break;
+      }
+      case 'auth': {
+        const s = el('div', 'ov', '<div class="dlg auth"><i class="glyph fp"></i><b class="dt">Confirm it’s you</b><p>Use the fingerprint or screen lock of this phone.</p></div>');
+        this.layer.innerHTML = ''; this.layer.appendChild(s); if (!this.fast) s.classList.add('enter');
+        this.hooks.caption(a); this.finger.classList.remove('show');
+        await this.sleep(1500); s.querySelector('.fp').classList.add('ok'); await this.sleep(600);
+        this.layer.innerHTML = ''; break;
+      }
+      case 'close': this.layer.innerHTML = ''; await this.sleep(200); break;
+      case 'say': this.hooks.caption(a); await this.sleep(b || 900); break;
+      case 'set': {
+        const row = this.view.querySelector(`[data-id="${a}"]`); if (!row) break;
+        if (b.sw != null) row.querySelector('.sw').classList.toggle('on', !!b.sw);
+        if (b.radio != null) row.querySelector('.radio').classList.toggle('on', !!b.radio);
+        if (b.mark) row.querySelector('.mark').className = 'mark ' + b.mark;
+        if (b.t) row.querySelector('b').textContent = b.t;
+        row.classList.remove('dim');
+        await this.sleep(b.radio === 0 ? 0 : 550); break;
+      }
+      case 'setr': {
+        this.layer.querySelectorAll('.rad .radio').forEach((r) => r.classList.remove('on'));
+        this.layer.querySelector(`.rad[data-id="${a}"] .radio`).classList.add('on');
+        await this.sleep(450); break;
+      }
+      case 'tap': {
+        const t = this.target(a); if (!t) break;
+        this.hooks.caption(b);
+        if (this.fast) break;
+        const hit = t.querySelector('.sw') || t;
+        const sc = this.view.firstElementChild;
+        if (sc && sc.contains(t)) { const over = t.offsetTop + t.offsetHeight - sc.clientHeight + 24; sc.scrollTop = Math.max(0, over); }
+        const r = hit.getBoundingClientRect(), s = this.screen.getBoundingClientRect();
+        const wide = r.width > s.width * 0.55 && !t.matches('.dbtn,.fbtn,.o-btn,.rad');
+        const x = wide ? r.left - s.left + r.width * 0.42 : r.left - s.left + r.width / 2;
+        const y = r.top - s.top + r.height / 2;
+        this.finger.style.transform = `translate(${x}px, ${y}px)`;
+        this.finger.classList.add('show');
+        await this.sleep(c || 1150);
+        this.finger.classList.add('press'); t.classList.add('pressed');
+        await this.sleep(420);
+        this.finger.classList.remove('press'); t.classList.remove('pressed');
+        await this.sleep(160); break;
+      }
+    }
+  }
+}
+
+
+/* ---------- In-app wiring ----------
+   URL: guide.html?grant=ACCESSIBILITY&sdk=36&maker=..&brand=..&model=..&device=..&oneui=..&miui=..&hyperos=..  (optional &pack= forces a pack)
+   Host callbacks (addJavascriptInterface name "OsraGuide"): onContinue(), onSkip(), onUnavailable(reason), onResolved(json: which pack was picked and why).
+   Without the interface the page navigates to osra-guide://continue | skip | unavailable instead. */
+const GRANT_TO_STEP = { ACCESSIBILITY:'accessibility', USAGE_ACCESS:'usage', OVERLAY:'overlay', DEVICE_ADMIN:'admin', WEB_FILTER:'webfilter',
+  LOCATION:'location', PRIVATE_DNS:'dns', BATTERY:'battery', USB_DEBUGGING:'usb', NOTIFICATION_LISTENER:'notifications' };
+/* ---------- Device detection ----------
+   The app passes raw values; this table decides. Order: exact model, then UI family + version, then nearest pack of the same family, then stock Android by API level.
+   To add a handset: add a pack to PACKS, then one line to MODEL_RULES and/or FAMILY_RULES. */
+const MODEL_RULES = [
+  // [pack, test on Build.DEVICE (codename), test on Build.MODEL]
+  ['flip4', /^b4q/i, /^SM-F721/i],                 // Galaxy Z Flip4
+  ['redmi', /^(rosemary|secret|maltose)$/i, /^M2101K7B/i], // Redmi Note 10S
+];
+const FAMILY_RULES = [
+  // [family, minVersion, maxVersion, pack]  (versions are the UI layer's major version)
+  ['oneui', 5, 8, 'flip4'],
+  ['miui', 13, 14, 'redmi'], ['hyperos', 1, 2, 'redmi'],
+];
+const SDK_TO_ONEUI = { 33: 5, 34: 6, 35: 7, 36: 8 };
+function num(v) { const m = /(\d+)(?:\.(\d+))?/.exec(v || ''); return m ? parseFloat(m[1] + '.' + (m[2] || 0)) : 0; }
+function detectFamily(d) {
+  const mk = ((d.maker || '') + ' ' + (d.brand || '')).toLowerCase(); const sdk = d.sdk || 0;
+  if (/samsung/.test(mk)) { const raw = parseInt(d.oneui || '0', 10); return { family: 'oneui', version: raw >= 10000 ? Math.floor(raw / 10000) : (SDK_TO_ONEUI[sdk] || 0) }; }
+  if (/xiaomi|redmi|poco/.test(mk)) return d.hyperos ? { family: 'hyperos', version: Math.floor(num(d.hyperos)) } : { family: 'miui', version: Math.floor(num(d.miui)) };
+  if (/realme/.test(mk)) return { family: 'realmeui', version: Math.floor(num(d.realmeui || d.coloros)) };
+  if (/oneplus/.test(mk)) return { family: 'oxygenos', version: Math.floor(num(d.coloros)) };
+  if (/oppo/.test(mk)) return { family: 'coloros', version: Math.floor(num(d.coloros)) };
+  if (/vivo|iqoo/.test(mk)) return { family: 'funtouch', version: Math.floor(num(d.funtouch)) };
+  if (/honor/.test(mk)) return { family: 'magicos', version: Math.floor(num(d.magic)) };
+  if (/huawei/.test(mk)) return { family: 'emui', version: Math.floor(num(d.emui)) };
+  if (/infinix/.test(mk)) return { family: 'xos', version: Math.floor(num(d.tranos)) };
+  if (/tecno|itel/.test(mk)) return { family: 'hios', version: Math.floor(num(d.tranos)) };
+  return { family: 'stock', version: 0 }; // Google, Motorola, Nokia/HMD, Sony and anything unknown
+}
+function resolveGuide(d) {
+  if (d.pack && PACKS[d.pack]) return { pack: d.pack, level: 'forced', family: PACKS[d.pack].skin, version: 0 };
+  const f = detectFamily(d);
+  for (const [pack, dev, model] of MODEL_RULES) if ((d.device && dev.test(d.device)) || (d.model && model.test(d.model))) return { pack, level: 'model', ...f };
+  const fam = FAMILY_RULES.filter((r) => r[0] === f.family);
+  const hit = fam.find((r) => f.version >= r[1] && f.version <= r[2]);
+  if (hit) return { pack: hit[3], level: 'family', ...f };
+  if (fam.length) { // same family, version outside what we drew: take the nearest one
+    const near = fam.slice().sort((x, y) => Math.min(Math.abs(f.version - x[1]), Math.abs(f.version - x[2])) - Math.min(Math.abs(f.version - y[1]), Math.abs(f.version - y[2])))[0];
+    return { pack: near[3], level: 'family-nearest', ...f };
+  }
+  return { pack: 'aosp', level: 'stock', ...f };
+}
+/* Stock Android renamed some screens in 15 and 16. Apply the renames to the fallback pack only. */
+function aospFor(sdk) {
+  let s = JSON.stringify(PACKS.aosp);
+  if (sdk >= 35) s = s.split('Device & app notifications').join('Notification read, reply & control');
+  if (sdk >= 36) s = s.split('Permit usage access').join('Permit access to app usage data')
+    .split('"t":"Usage access"').join('"t":"App usage data"');
+  return JSON.parse(s);
+}
+function host(name, arg) {
+  try { if (window.OsraGuide && typeof window.OsraGuide[name] === 'function') { arg == null ? window.OsraGuide[name]() : window.OsraGuide[name](arg); return; } } catch (e) {}
+  const verb = name.replace(/^on/, '').toLowerCase();
+  if (!window.__osraNoNav) location.href = 'osra-guide://' + verb + (arg ? '?reason=' + encodeURIComponent(arg) : '');
+}
+(function () {
+  const q = new URLSearchParams(location.search);
+  const sdk = parseInt(q.get('sdk') || '0', 10);
+  const stepId = GRANT_TO_STEP[(q.get('grant') || '').toUpperCase()] || q.get('step');
+  const dev = { sdk }; ['pack','maker','brand','model','device','oneui','miui','hyperos','coloros','realmeui','funtouch','magic','emui','tranos'].forEach((k) => { if (q.get(k)) dev[k] = q.get(k); });
+  const res = resolveGuide(dev); const key = res.pack;
+  document.body.dataset.level = res.level;
+  try { if (window.OsraGuide && window.OsraGuide.onResolved) window.OsraGuide.onResolved(JSON.stringify({ ...res, step: stepId || null })); } catch (e) {}
+  if (!stepId) return host('onUnavailable', 'unknown-grant');
+  if (sdk && sdk < 33) return host('onUnavailable', 'android-below-13');
+  const pack = key === 'aosp' ? aospFor(sdk || 34) : PACKS[key];
+  const step = pack.steps.find((s) => s.id === stepId);
+  if (!step) return host('onUnavailable', 'no-guide-for-step');
+  const $ = (s) => document.querySelector(s);
+  $('#h-sub').textContent = 'How to do this step on this phone';
+  $('#h-title').textContent = step.title;
+  const phone = $('#phone');
+  function fit() {
+    const box = $('#stagebox').getBoundingClientRect();
+    const [a, b] = pack.ratio.split('/').map(Number);
+    const w = Math.max(150, Math.min(box.width, box.height * a / b, 300));
+    phone.style.setProperty('--w', Math.floor(w) + 'px');
+  }
+  const player = new Player(phone, {
+    caption: (t) => { $('#caption').textContent = t || ''; },
+    progress: (p) => { $('#prog').style.transform = 'scaleX(' + p + ')'; },
+    state: (s) => { $('#btn-skip').disabled = false; document.body.dataset.state = s; },
+  });
+  player.load(pack, step); fit(); window.addEventListener('resize', fit);
+  document.body.dataset.pack = key; document.body.dataset.step = stepId;
+  $('#btn-replay').onclick = () => player.play();
+  $('#btn-skip').onclick = () => { player.stop(); host('onSkip'); };
+  $('#btn-next').onclick = () => { player.stop(); host('onContinue'); };
+  player.play();
+})();
+</script></body></html>
