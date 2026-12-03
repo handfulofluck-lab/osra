@@ -16,6 +16,10 @@ import androidx.lifecycle.lifecycleScope
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.enforcement.RequestDecisionNotifier
+import com.familyshield.agent.enforcement.RequestReplyPolicy
+import com.familyshield.agent.enforcement.TimeRequestReply
+import com.familyshield.agent.enforcement.TimeRequestReplyKind
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.ui.theme.OsraTheme
@@ -51,6 +55,80 @@ class AskParentActivity : ComponentActivity() {
     private val sessionIdempotencyToken: String = UUID.randomUUID().toString()
     private var sendState by mutableStateOf(AskSendState.IDLE)
     private var uiCopy by mutableStateOf<AskParentCopy?>(null)
+    private var liveReply by mutableStateOf<TimeRequestReply?>(null)
+
+    private val rulesChangedListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                recheckTimeReply(liveGrantedMinutes = null)
+            }
+        }
+    }
+
+    private val timeGrantListener: (Int) -> Unit = { grantedMinutes ->
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                recheckTimeReply(liveGrantedMinutes = grantedMinutes)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        rules.addRulesChangedListener(rulesChangedListener)
+        RequestDecisionNotifier.addTimeGrantListener(timeGrantListener)
+    }
+
+    override fun onStop() {
+        rules.removeRulesChangedListener(rulesChangedListener)
+        RequestDecisionNotifier.removeTimeGrantListener(timeGrantListener)
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        recheckTimeReply(liveGrantedMinutes = null)
+    }
+
+    private fun recheckTimeReply(liveGrantedMinutes: Int?) {
+        val pendingMinutes = pendingRequestMinutes()
+        val pendingAtMs = pendingRequestSentAtMs()
+        val nowMs = System.currentTimeMillis()
+        val pendingFromPrefs = pendingMinutes != null &&
+            pendingAtMs > 0L &&
+            (nowMs - pendingAtMs) < PENDING_WINDOW_MS
+        val waiting = pendingFromPrefs || sendState == AskSendState.SENT
+        val effectiveSentAtMs = if (pendingAtMs > 0L) pendingAtMs else nowMs
+        val baselineBonus = pendingBaselineBonusMinutes()
+        val currentBonus = maxOf(
+            rules.bonusMinutesTodaySnapshot(),
+            rules.cachedRules()?.bonusMinutesToday ?: 0,
+        )
+        val resolved = RequestReplyPolicy.resolveTimeRequestReply(
+            isWaiting = waiting,
+            pendingSentAtMs = effectiveSentAtMs,
+            baselineBonusMinutes = baselineBonus,
+            currentBonusMinutes = currentBonus,
+            decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty(),
+            liveGrantedMinutes = liveGrantedMinutes,
+            excludedDecisionKeys = pendingSeenDecisionKeys(),
+        )
+        if (resolved != null && resolved.kind != TimeRequestReplyKind.WAITING) {
+            clearPendingRequest(this)
+            sendState = AskSendState.IDLE
+            liveReply = resolved
+        } else if (!pendingFromPrefs && sendState == AskSendState.SENT && liveGrantedMinutes == null) {
+            // Pending prefs were cleared externally (e.g. bonus_time arrived while activity paused).
+            sendState = AskSendState.IDLE
+            if (currentBonus > baselineBonus) {
+                liveReply = TimeRequestReply(
+                    kind = TimeRequestReplyKind.GRANTED,
+                    grantedMinutes = currentBonus - baselineBonus,
+                )
+            }
+        }
+        uiCopy = buildCopy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -135,6 +213,25 @@ class AskParentActivity : ComponentActivity() {
         }
         val isolatedPendingMins = AskParentPolicy.ltrIsolate((pendingMinutes ?: 15).toString())
 
+        val resolvedReply = liveReply?.takeIf { it.kind != TimeRequestReplyKind.WAITING }
+        val replyTitle = when (resolvedReply?.kind) {
+            TimeRequestReplyKind.GRANTED -> {
+                val mins = resolvedReply.grantedMinutes?.takeIf { it > 0 }
+                if (mins != null) {
+                    getString(R.string.c03_reply_granted_title, AskParentPolicy.ltrIsolate(mins.toString()))
+                } else {
+                    getString(R.string.c03_reply_granted_generic_title)
+                }
+            }
+            TimeRequestReplyKind.DECLINED -> getString(R.string.c03_reply_declined_title)
+            else -> null
+        }
+        val replyLine = when (resolvedReply?.kind) {
+            TimeRequestReplyKind.GRANTED -> getString(R.string.c03_reply_granted_line)
+            TimeRequestReplyKind.DECLINED -> getString(R.string.c03_reply_declined_line)
+            else -> null
+        }
+
         return AskParentCopy(
             title = getString(R.string.c03_title, adultsSpeaking),
             closeLabel = getString(R.string.c03_close),
@@ -152,6 +249,9 @@ class AskParentActivity : ComponentActivity() {
             footerHonestNote = getString(R.string.c03_footer_honest),
             hasDailyLimit = hasDailyLimit,
             alreadyPending = pendingActive,
+            replyKind = resolvedReply?.kind,
+            replyTitle = replyTitle,
+            replyLine = replyLine,
         )
     }
 
@@ -163,6 +263,9 @@ class AskParentActivity : ComponentActivity() {
             idempotencyToken = sessionIdempotencyToken,
         )
         sendState = AskSendState.SENDING
+        // #1486 review (Codex): remember the replies already visible before this request goes out, so an
+        // earlier request's decline cannot be read as the answer to this one.
+        val seenBeforeSend = RequestReplyPolicy.timeDecisionKeys(rules.cachedRules()?.recentRequestDecisions.orEmpty())
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -181,7 +284,12 @@ class AskParentActivity : ComponentActivity() {
                 }
             }
             result.onSuccess {
-                recordPendingRequest(normalized, System.currentTimeMillis())
+                liveReply = null
+                val baseline = maxOf(
+                    rules.bonusMinutesTodaySnapshot(),
+                    rules.cachedRules()?.bonusMinutesToday ?: 0,
+                )
+                recordPendingRequest(normalized, System.currentTimeMillis(), baseline, seenBeforeSend)
                 uiCopy = buildCopy()
                 sendState = AskSendState.SENT
             }.onFailure { err ->
@@ -193,12 +301,22 @@ class AskParentActivity : ComponentActivity() {
 
     private fun prefs() = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private fun recordPendingRequest(minutes: Int, sentAtMs: Long) {
+    private fun recordPendingRequest(
+        minutes: Int,
+        sentAtMs: Long,
+        baselineBonusMinutes: Int,
+        seenDecisionKeys: Set<String>,
+    ) {
         prefs().edit()
             .putInt(KEY_PENDING_MINUTES, minutes)
             .putLong(KEY_PENDING_SENT_AT, sentAtMs)
+            .putInt(KEY_BASELINE_BONUS, baselineBonusMinutes)
+            .putStringSet(KEY_SEEN_DECISIONS, HashSet(seenDecisionKeys))
             .apply()
     }
+
+    private fun pendingSeenDecisionKeys(): Set<String> =
+        prefs().getStringSet(KEY_SEEN_DECISIONS, null)?.toSet().orEmpty()
 
     private fun pendingRequestMinutes(): Int? {
         val v = prefs().getInt(KEY_PENDING_MINUTES, -1)
@@ -207,11 +325,15 @@ class AskParentActivity : ComponentActivity() {
 
     private fun pendingRequestSentAtMs(): Long = prefs().getLong(KEY_PENDING_SENT_AT, 0L)
 
+    private fun pendingBaselineBonusMinutes(): Int = prefs().getInt(KEY_BASELINE_BONUS, 0)
+
     companion object {
         private const val TAG = "AskParentActivity"
         private const val PREFS_NAME = "osra_c03_request_v1"
         private const val KEY_PENDING_MINUTES = "pending_minutes"
         private const val KEY_PENDING_SENT_AT = "pending_sent_at_ms"
+        private const val KEY_BASELINE_BONUS = "baseline_bonus_minutes"
+        private const val KEY_SEEN_DECISIONS = "seen_decision_keys"
         private const val PENDING_WINDOW_MS = 2L * 60L * 60L * 1000L
         private val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
