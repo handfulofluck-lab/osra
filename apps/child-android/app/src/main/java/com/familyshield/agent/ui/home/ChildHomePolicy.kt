@@ -86,8 +86,10 @@ object ChildHomePolicy {
         now: ZonedDateTime,
         minutesUsedToday: Map<String, Int>,
         localBonusMinutes: Int,
+        totalMinutesOverride: Int? = null,
     ): ChildTimeBudget {
-        val used = com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
+        val used = totalMinutesOverride
+            ?: com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
         val st = ruleSet?.screenTime
         if (st == null || st.dailyLimitMinutes <= 0) {
             return ChildTimeBudget(

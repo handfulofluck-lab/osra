@@ -168,10 +168,13 @@ class UsageReporter @Inject constructor(
 
         val window = computePerAppMinutes(events, windowEnd, ownPackage = context.packageName, carriedMs = settings.usageRemainderMs())
         val perApp = window.minutes.toMutableMap()
-        backfillFromUsageStats(perApp, window.eventPackages)
+        val backfillAddedMinutes = backfillFromUsageStats(perApp, window.eventPackages)
 
         val unlocks = unlockCounter.getAndSet(0)
-        val total = perApp.values.sum()
+        // #1442 (Codex #1467): totalMinutes sums raw screen-on duration across all countable packages
+        // before dividing by 60 s (plus any UsageStats backfill delta for non-event apps), keeping
+        // per-app display rounding separate so mixed sub-minute screen switches never round to zero.
+        val total = window.totalMinutes + backfillAddedMinutes
         // NOTE: anchor the cleanup to max(lastEvent, windowEnd) + 1 so concurrent inserts after windowEnd
         // survive, and re-insert a continuation anchor at newWatermark when a child app is still open on an
         // interactive screen (#830 row 5).
@@ -188,7 +191,9 @@ class UsageReporter @Inject constructor(
                 TelemetryDto(
                     appUsage = perApp
                         .filter { (pkg, mins) ->
-                            mins > 0 && pkg != com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET
+                            mins > 0 &&
+                                pkg != com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET &&
+                                pkg != TOTAL_USAGE_REMAINDER_KEY
                         }
                         .map { (packageId, minutes) -> AppUsageDto(packageId, minutes) },
                     totalMinutes = total,
@@ -225,9 +230,9 @@ class UsageReporter @Inject constructor(
                 }
             }
             stateDao.set(AgentStateEntity(KEY_WATERMARK, newWatermark))
-            // Issue #276: the sub-minute remainder moves in the same success step as the watermark, so
-            // a failed POST recomputes the same window from the same carry — neither lost nor doubled.
-            settings.setUsageRemainderMs(window.remainderMs)
+            // Issue #276 / #1442: the sub-minute remainders (per-app + combined total) move in the same
+            // success step as the watermark, so a failed POST recomputes cleanly — neither lost nor doubled.
+            settings.setUsageRemainderMs(window.persistedRemainderMap())
         } catch (e: CancellationException) {
             unlockCounter.addAndGet(unlocks) // ...and the unlock counter is restored on failure
             throw e // NOTE: never swallow coroutine cancellation
@@ -251,7 +256,11 @@ class UsageReporter @Inject constructor(
         // posting the foreground app every 60 s, the server answered 428, and the stack was logged
         // once a minute. ADR-0008 decision 3 pauses collection, not just enforcement.
         if (consent.isPaused()) return
-        val event = liveActivityPayload(rules.minutesSnapshot(), if (screenOn) currentForeground() else null)
+        val event = liveActivityPayload(
+            rules.minutesSnapshot(),
+            if (screenOn) currentForeground() else null,
+            totalMinutesOverride = rules.totalMinutesUsedToday(),
+        )
         val liveEvent = event.copy(payload = event.payload + ("live" to true))
         try {
             api.postActivityEvents(deviceId, ActivityEventBatchDto(listOf(liveEvent)))
@@ -291,6 +300,15 @@ class UsageReporter @Inject constructor(
      * without attributing time to any blocked app (#284) or polluting Parent per-app lists.
      */
     fun recordOwnHome(ts: Long) {
+        if (!ScreenOnUsagePolicy.shouldCountOwnWindow(
+                className = ScreenOnUsagePolicy.CHILD_HOME_CLASS,
+                paired = settings.isPairedSync(),
+                screenInteractive = isScreenInteractive(),
+                keyguardLocked = isKeyguardLocked(),
+            )
+        ) {
+            return
+        }
         val bucket = com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET
         activeForegroundPkg = bucket
         if (consent.isPaused()) return
@@ -520,13 +538,14 @@ class UsageReporter @Inject constructor(
      * last snapshot, and every package's total is recorded so a later window without it adds only its
      * increase. A total below the snapshot means the day rolled over, and the whole total is new.
      */
-    private suspend fun backfillFromUsageStats(perApp: MutableMap<String, Int>, eventPackages: Set<String> = emptySet()) {
-        val (bucketBegin, totals) = usageStatsTotals() ?: return
+    private suspend fun backfillFromUsageStats(perApp: MutableMap<String, Int>, eventPackages: Set<String> = emptySet()): Int {
+        val (bucketBegin, totals) = usageStatsTotals() ?: return 0
         val (storedBucket, lastSeen) = settings.usageStatsSnapshot()
         val hasSnapshot = storedBucket != null
         // D3: a moved bucket key is not a rollover on its own — the counters decide, because a clock
         // change shifts the key and leaves the totals alone.
         val rollover = UsageStatsDelta.isRollover(storedBucket, bucketBegin, lastSeen, totals)
+        var addedMinutes = 0
         for ((pkg, total) in totals) {
             // R1 on #281: skip a package this window's events mentioned even when it produced no whole
             // minute. Its time is counted here — as a minute now or as a carry next window — and the
@@ -542,12 +561,16 @@ class UsageReporter @Inject constructor(
                 perApp.containsKey(pkg)
             ) continue
             val delta = UsageStatsDelta.deltaForUpload(total, lastSeen[pkg], rollover, hasSnapshot)
-            if (delta > 0) perApp[pkg] = (perApp[pkg] ?: 0) + delta
+            if (delta > 0) {
+                perApp[pkg] = (perApp[pkg] ?: 0) + delta
+                addedMinutes += delta
+            }
         }
         // Recorded for every package, including those the events covered: a later window without one of
         // them must add only what Android saw after this upload. With no snapshot this is the baseline
         // and nothing was added, which is #229's rule for the first upload after a pairing.
         settings.setUsageStatsSnapshot(bucketBegin, totals)
+        return addedMinutes
     }
 
     companion object {

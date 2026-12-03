@@ -184,6 +184,7 @@ class BlockActivity : ComponentActivity() {
                             declaresVpnService = rules.declaresVpnServiceSnapshot(request.packageId),
                             fallbackReason = request.reason,
                             fallbackWindow = request.window,
+                            totalMinutesOverride = rules.totalMinutesUsedToday(),
                         )
                         val copy = buildC02Copy(appLabel, explanation)
                         BlockedAppScreen(
@@ -584,6 +585,7 @@ class BlockActivity : ComponentActivity() {
             now = ZonedDateTime.now(),
             minutesUsedToday = rules.minutesSnapshot(),
             bonusMinutes = rules.bonusMinutesTodaySnapshot(),
+            totalMinutesOverride = rules.totalMinutesUsedToday(),
         )
         val rulesLines = buildList {
             summary.dailyLimitMinutes?.let { limit ->

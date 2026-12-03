@@ -8,6 +8,9 @@ package com.familyshield.agent.telemetry
  */
 object ScreenOnUsagePolicy {
 
+    /** Child Home activity class name used by direct resume & accessibility screen-on guards (#1442). */
+    const val CHILD_HOME_CLASS: String = "com.familyshield.agent.setup.PairingActivity"
+
     /** Own activity simple names that are enforcement/guard overlays and must NOT count as screen-on usage. */
     private val NON_COUNTING_OWN_ACTIVITIES: Set<String> = setOf(
         "BlockActivity",

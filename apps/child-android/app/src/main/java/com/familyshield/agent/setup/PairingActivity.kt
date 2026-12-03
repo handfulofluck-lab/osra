@@ -2068,6 +2068,7 @@ class PairingActivity : ComponentActivity() {
             now = now,
             minutesUsedToday = usageSnapshot,
             localBonusMinutes = bonusMinutes,
+            totalMinutesOverride = rules.totalMinutesUsedToday(),
         )
         val windDownMins = com.familyshield.agent.ui.home.ChildHomeStore.windDownMinutesLeft(this, nowMs)
         val nextRoutine = com.familyshield.agent.ui.home.ChildHomePolicy.nextRoutine(ruleSet, now)

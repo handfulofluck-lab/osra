@@ -115,15 +115,17 @@ class RuleRepository @Inject constructor(
             consentPaused = consent.isPaused(),
             essential = { EssentialPackages.isEssential(it, packageFacts) },
         ) { rules ->
+            val nowMs = System.currentTimeMillis()
             engine.evaluateWithReason(
                 rules,
                 packageId,
                 ZonedDateTime.now(),
-                counters.snapshot(System.currentTimeMillis()),
+                counters.snapshot(nowMs),
                 blocklist.apps(),
                 pausedInternet = pausedInternet,
                 bonusMinutes = bonusMinutes(),
                 declaresVpnService = { paired && packageFacts.declaresVpnService(packageId) },
+                totalMinutesUsedToday = counters.totalMinutes(nowMs),
             )
         }
     }
@@ -256,6 +258,9 @@ class RuleRepository @Inject constructor(
 
     /** Feature #29: today's per-app minute counters for the live-activity feed. */
     fun minutesSnapshot(): Map<String, Int> = counters.snapshot(System.currentTimeMillis())
+
+    /** #1442 (Codex #1467): combined whole screen-on minutes across all countable packages today. */
+    fun totalMinutesUsedToday(nowMs: Long = System.currentTimeMillis()): Int = counters.totalMinutes(nowMs)
 
     /**
      * Fetches the latest rule set from GET /v1/rules/<childId>, caches it, persists it as JSON in

@@ -94,6 +94,109 @@ class ScreenOnDailyLimit1442Test {
         assertTrue(reporter.contains("fun recordOwnHome("))
         assertTrue(reporter.contains("isKeyguardLocked()"))
         assertTrue(reporter.contains("pkg != com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET"))
+        val recordOwnHomeIdx = reporter.indexOf("fun recordOwnHome(")
+        val onScreenOffIdx = reporter.indexOf("suspend fun onScreenOff(", recordOwnHomeIdx)
+        val recordOwnHomeBody = reporter.substring(recordOwnHomeIdx, onScreenOffIdx)
+        assertTrue(
+            "Codex #1467: recordOwnHome must enforce unlocked-screen state itself for direct Child Home resume callers",
+            recordOwnHomeBody.contains("ScreenOnUsagePolicy.shouldCountOwnWindow(") &&
+                recordOwnHomeBody.contains("isScreenInteractive()") &&
+                recordOwnHomeBody.contains("isKeyguardLocked()"),
+        )
+    }
+
+    @Test
+    fun `mixed sub-minute Child Home plus Settings totals 1 minute on child budget, Child Home, LiveActivity, and upload while keeping per-app rounding separate (Codex #1467)`() {
+        // Mutant: summing integer-truncated per-app minutes instead of raw ms produces 0 minutes for
+        // 30 s on unlocked Child Home + 30 s in Settings across both child budget and telemetry upload.
+        val day = LocalDate.of(2026, 12, 3)
+        val t0 = 1_700_000_000_000L
+        val counters = UsageCounters()
+        counters.onForegroundEvent(EssentialPackages.SCREEN_ON_HOME_BUCKET, t0, day)
+        counters.onForegroundEvent("com.android.settings", t0 + 30_000L, day)
+        val t60 = t0 + 60_000L
+
+        assertTrue("per-app snapshot keeps individual <60 s apps at 0", counters.snapshot(t60, day).isEmpty())
+        assertEquals("combined duration reaches 1 whole minute", 1, counters.totalMinutes(t60, day))
+
+        val ruleSet = com.familyshield.agent.network.dto.RuleSetDto(
+            id = "r-1",
+            childId = "c-1",
+            screenTime = com.familyshield.agent.network.dto.ScreenTimeRuleDto(
+                dailyLimitMinutes = 1,
+                weekendLimitMinutes = 1,
+                bedtimeStart = "23:00",
+                bedtimeEnd = "23:00",
+                schoolHours = com.familyshield.agent.network.dto.SchoolHoursDto(days = emptyList()),
+            ),
+        )
+        val noon = java.time.ZonedDateTime.of(2026, 12, 3, 12, 0, 0, 0, java.time.ZoneId.of("UTC"))
+        assertEquals(
+            com.familyshield.agent.data.RuleRepository.Decision.TIME_LIMIT_REACHED,
+            com.familyshield.agent.data.RuleEngine().evaluate(
+                ruleSet = ruleSet,
+                packageId = "com.google.android.youtube",
+                now = noon,
+                minutesUsedToday = counters.snapshot(t60, day),
+                totalMinutesUsedToday = counters.totalMinutes(t60, day),
+            ),
+        )
+        val budget = com.familyshield.agent.ui.home.ChildHomePolicy.timeBudget(
+            ruleSet = ruleSet,
+            now = noon,
+            minutesUsedToday = counters.snapshot(t60, day),
+            localBonusMinutes = 0,
+            totalMinutesOverride = counters.totalMinutes(t60, day),
+        )
+        assertEquals(1, budget.usedMinutes)
+        assertEquals(0, budget.remainingMinutes)
+        val live = liveActivityPayload(
+            counters.snapshot(t60, day),
+            "com.android.settings",
+            totalMinutesOverride = counters.totalMinutes(t60, day),
+        )
+        assertEquals(1, live.payload["minutes"])
+
+        // Upload aggregation path: 30 s Home + 30 s Settings => totalMinutes == 1 while per-app minutes stays empty.
+        val events = listOf(
+            UsageEventEntity(packageId = EssentialPackages.SCREEN_ON_HOME_BUCKET, timestamp = t0),
+            UsageEventEntity(packageId = "com.android.settings", timestamp = t0 + 30_000L),
+        )
+        val w1 = computePerAppMinutes(events, windowEnd = t60, ownPackage = EssentialPackages.OWN_PACKAGE)
+        assertEquals(1, w1.totalMinutes)
+        assertTrue("per-app display rounding remains separate", w1.minutes.isEmpty())
+        assertEquals(30_000L, w1.remainderMs[EssentialPackages.SCREEN_ON_HOME_BUCKET])
+        assertEquals(30_000L, w1.remainderMs["com.android.settings"])
+        assertEquals("exact 60 s total leaves no total remainder", 0L, w1.totalRemainderMs)
+        assertFalse(w1.persistedRemainderMap().containsKey(TOTAL_USAGE_REMAINDER_KEY))
+
+        // Second identical 60 s window carries per-app remainders to 1 min each without double-counting totalMinutes.
+        val events2 = listOf(
+            UsageEventEntity(packageId = EssentialPackages.SCREEN_ON_HOME_BUCKET, timestamp = t60),
+            UsageEventEntity(packageId = "com.android.settings", timestamp = t60 + 30_000L),
+        )
+        val w2 = computePerAppMinutes(events2, windowEnd = t60 + 60_000L, ownPackage = EssentialPackages.OWN_PACKAGE, carriedMs = w1.persistedRemainderMap())
+        assertEquals("window 2 uploads 1 more minute (2 total across 120 s, never double-counted)", 1, w2.totalMinutes)
+        assertEquals(1, w2.minutes[EssentialPackages.SCREEN_ON_HOME_BUCKET])
+        assertEquals(1, w2.minutes["com.android.settings"])
+
+        // Cross-window mixed carry: 30 s Home in window A + 30 s Settings in window B => 0 then 1.
+        val wA = computePerAppMinutes(
+            listOf(UsageEventEntity(packageId = EssentialPackages.SCREEN_ON_HOME_BUCKET, timestamp = t0)),
+            windowEnd = t0 + 30_000L,
+            ownPackage = EssentialPackages.OWN_PACKAGE,
+        )
+        assertEquals(0, wA.totalMinutes)
+        assertEquals(30_000L, wA.totalRemainderMs)
+        assertEquals(30_000L, wA.persistedRemainderMap()[TOTAL_USAGE_REMAINDER_KEY])
+        val wB = computePerAppMinutes(
+            listOf(UsageEventEntity(packageId = "com.android.settings", timestamp = t0 + 30_000L)),
+            windowEnd = t60,
+            ownPackage = EssentialPackages.OWN_PACKAGE,
+            carriedMs = wA.persistedRemainderMap(),
+        )
+        assertEquals(1, wB.totalMinutes)
+        assertTrue(wB.minutes.isEmpty())
     }
 
     private fun sourceFile(relative: String): String {

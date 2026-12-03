@@ -35,6 +35,7 @@ class RuleEngine {
         pausedInternet: Boolean = false,
         bonusMinutes: Int = 0,
         declaresVpnService: () -> Boolean = { false },
+        totalMinutesUsedToday: Int? = null,
     ): RuleRepository.Decision = evaluateWithReason(
         ruleSet,
         packageId,
@@ -44,6 +45,7 @@ class RuleEngine {
         pausedInternet,
         bonusMinutes,
         declaresVpnService,
+        totalMinutesUsedToday,
     ).decision
 
     /**
@@ -62,6 +64,7 @@ class RuleEngine {
         pausedInternet: Boolean = false,
         bonusMinutes: Int = 0,
         declaresVpnService: () -> Boolean = { false },
+        totalMinutesUsedToday: Int? = null,
     ): Verdict {
         val local = now.toLocalDateTime()
         val time = local.toLocalTime()
@@ -111,7 +114,8 @@ class RuleEngine {
                 screenTime.dailyLimitMinutes
             }
             val limit = base + bonusMinutes.coerceAtLeast(0)
-            val countableMinutes = com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
+            val countableMinutes = totalMinutesUsedToday
+                ?: com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
             if (countableMinutes >= limit) return Verdict(RuleRepository.Decision.TIME_LIMIT_REACHED)
         }
 
