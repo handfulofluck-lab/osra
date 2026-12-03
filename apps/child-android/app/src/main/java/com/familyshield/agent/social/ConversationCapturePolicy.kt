@@ -4,6 +4,7 @@ package com.familyshield.agent.social
 internal object ConversationCapturePolicy {
     const val MAX_MESSAGES_PER_EVENT: Int = 20
     private const val MAX_OCCURRENCE_SIGNATURES: Int = 128
+    private const val MAX_HISTORY_ENTRIES: Int = 256
 
     data class VisibleNode(
         val text: String?,
@@ -73,6 +74,9 @@ internal object ConversationCapturePolicy {
             var nextOccurrenceId: Long,
             val touchedAtMs: Long,
             val lastVisible: List<String> = emptyList(),
+            // Bounded chronological record of seen runs; `null` marks a disjoint viewport jump
+            // so earlier viewports cannot accidentally concatenate across a jump.
+            val history: List<String?> = emptyList(),
         )
 
         private val seen = LinkedHashMap<String, Seen>()
@@ -99,10 +103,13 @@ internal object ConversationCapturePolicy {
             var nextId = previous?.nextOccurrenceId ?: 1L
             val captures = mutableListOf<Capture>()
             val lastTail = previous?.lastVisible.orEmpty()
-            // #1453: If the current viewport is a contiguous slice of the already-seen live tail
-            // (including a static redraw or scrolling back into the current tail), nothing is new.
-            if (previous != null && containsSublist(lastTail, conversation.messages)) {
-                remember(key, Seen(signatures, nextId, clock(), lastTail))
+            val history = previous?.history.orEmpty()
+            // #1453: If the current viewport is a contiguous slice of any already-seen run in
+            // this conversation (static redraw, scrolling back to an earlier viewport even when
+            // its first line matches the current tail's last line, or scrolling back down to the
+            // live tail), nothing is new and we preserve `lastTail` and `history` unchanged.
+            if (previous != null && (containsSublist(lastTail, conversation.messages) || containsSublist(history, conversation.messages))) {
+                remember(key, Seen(signatures, nextId, clock(), lastTail, history))
                 return emptyList()
             }
             // Longest suffix of the live tail matching a prefix of the current viewport.
@@ -142,11 +149,24 @@ internal object ConversationCapturePolicy {
             } else {
                 lastTail
             }
-            remember(key, Seen(signatures, nextId, clock(), nextTail))
+            val nextHistory = buildList<String?> {
+                addAll(history)
+                when {
+                    previous == null -> addAll(conversation.messages)
+                    overlap > 0 -> {
+                        for (i in overlap until conversation.messages.size) add(conversation.messages[i])
+                    }
+                    captures.isNotEmpty() -> {
+                        if (isNotEmpty()) add(null)
+                        addAll(conversation.messages)
+                    }
+                }
+            }.let { list -> if (list.size > MAX_HISTORY_ENTRIES) list.takeLast(MAX_HISTORY_ENTRIES) else list }
+            remember(key, Seen(signatures, nextId, clock(), nextTail, nextHistory))
             return captures
         }
 
-        private fun containsSublist(haystack: List<String>, needle: List<String>): Boolean {
+        private fun containsSublist(haystack: List<String?>, needle: List<String>): Boolean {
             if (needle.isEmpty() || needle.size > haystack.size) return false
             outer@ for (start in 0..(haystack.size - needle.size)) {
                 for (i in needle.indices) {

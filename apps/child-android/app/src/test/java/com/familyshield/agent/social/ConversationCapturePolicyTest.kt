@@ -161,6 +161,22 @@ class ConversationCapturePolicyTest {
         )
         assertEquals(0, scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("one", "two", "three"))).size)
         assertEquals(0, scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("two", "three", "four", "five"))).size)
+
+        // Ahmed & Codex #1453 scroll-back overlap edge case:
+        // older viewport begins with "Okay", later live viewport ends with "Okay";
+        // returning to the older viewport MUST emit 0 (not re-alert on the already-read next line),
+        // while subsequent genuinely new lines after "Okay" still capture!
+        val overlapScrollTracker = ConversationCapturePolicy.SeenTracker()
+        val olderView = listOf("Okay", "already read next line", "older closing")
+        val laterView = listOf("later start", "middle note", "Okay")
+        assertEquals(olderView, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", olderView)).map { it.text })
+        assertEquals(laterView, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", laterView)).map { it.text })
+        assertEquals(0, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", olderView)).size)
+        assertEquals(0, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("Okay", "already read next line"))).size)
+        assertEquals(
+            listOf("brand new reply"),
+            overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("middle note", "Okay", "brand new reply"))).map { it.text },
+        )
     }
 
     @Test
