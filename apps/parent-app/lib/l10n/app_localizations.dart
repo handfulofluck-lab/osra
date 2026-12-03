@@ -3332,6 +3332,72 @@ abstract class AppLocalizations {
   /// **'Your session ended when two-step verification was turned on. Sign in again with your new authenticator.'**
   String get mfaSessionNotice;
 
+  /// No description provided for @forgotPasswordLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get forgotPasswordLink;
+
+  /// No description provided for @forgotPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset your password'**
+  String get forgotPasswordTitle;
+
+  /// No description provided for @forgotPasswordIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the email for your account. We\'ll send you a link to choose a new password. The link works for 15 minutes.'**
+  String get forgotPasswordIntro;
+
+  /// No description provided for @forgotPasswordSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Send link'**
+  String get forgotPasswordSubmit;
+
+  /// No description provided for @forgotPasswordSent.
+  ///
+  /// In en, this message translates to:
+  /// **'If an account uses this email, a link to choose a new password is on its way. Check your inbox and spam folder.'**
+  String get forgotPasswordSent;
+
+  /// No description provided for @forgotPasswordBackToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get forgotPasswordBackToSignIn;
+
+  /// No description provided for @forgotPasswordEmailRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your email.'**
+  String get forgotPasswordEmailRequired;
+
+  /// No description provided for @forgotPasswordInvalidEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the email address and try again.'**
+  String get forgotPasswordInvalidEmail;
+
+  /// No description provided for @forgotPasswordUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the link right now. Try again in a minute.'**
+  String get forgotPasswordUnavailable;
+
+  /// No description provided for @forgotPasswordNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach OSRA. Check your connection and try again.'**
+  String get forgotPasswordNetwork;
+
+  /// No description provided for @mfaEnabledOtherDevicesSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification is on. Your other devices were signed out.'**
+  String get mfaEnabledOtherDevicesSignedOut;
+
   /// No description provided for @mfaReauthTitle.
   ///
   /// In en, this message translates to:
