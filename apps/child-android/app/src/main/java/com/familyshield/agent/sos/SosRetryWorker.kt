@@ -47,6 +47,9 @@ class SosRetryWorker(
         val now = System.currentTimeMillis()
         if (!SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)) {
             Log.w(TAG, "sos queue gave up after ${SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS} ms")
+            // #1507 (S2): the record exists so a dropped job can be rebuilt; past the cap it must not
+            // come back on the next app start.
+            SosPendingStore.remove(applicationContext, queued.alert.dedupeKey)
             return Result.success()
         }
         val api = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java).apiService()
@@ -74,6 +77,10 @@ class SosRetryWorker(
             SosDeliveryPolicy.Outcome.REFUSED -> Log.w(TAG, "sos queue stopped: the server refused the alert")
             SosDeliveryPolicy.Outcome.RETRY -> Unit
         }
+        if (outcome != SosDeliveryPolicy.Outcome.RETRY) {
+            // #1507 (S2): answered, one way or the other — nothing left for a restart to deliver.
+            SosPendingStore.remove(applicationContext, queued.alert.dedupeKey)
+        }
         // #1507 (Codex review): this run ends only once the next link is confirmed queued. If WorkManager refuses
         // it, the same attempt is re-run (Result.retry, 10 s linear backoff) so the SOS never has no pending work.
         val next = SosQueueStep.afterAttempt(outcome) {
@@ -83,7 +90,11 @@ class SosRetryWorker(
                 jitter = Random.nextDouble(-1.0, 1.0),
             )
             Log.w(TAG, "sos queue retry ${queued.retryIndex + 1} in $delayMs ms")
-            schedule(applicationContext, queued.copy(retryIndex = queued.retryIndex + 1), delayMs)
+            val next = queued.copy(retryIndex = queued.retryIndex + 1)
+            schedule(applicationContext, next, delayMs)
+            // #1507 (S2): the stored copy follows the live chain, so a restart re-queues the same
+            // link instead of restarting from retry 0.
+            SosPendingStore.save(applicationContext, next)
         }
         return when (next) {
             SosQueueStep.Next.DONE -> Result.success()
@@ -123,6 +134,20 @@ class SosRetryWorker(
                 Log.w(TAG, "sos queue could not be scheduled (${e.javaClass.simpleName})")
                 false
             }
+        }
+
+        /**
+         * #1507 (S2): re-queues a record found on disk after the OS dropped our jobs. `KEEP` makes it a
+         * no-op when the live chain still holds this link, so the normal start costs one lookup.
+         */
+        suspend fun requeue(context: Context, queued: SosAlertCodec.Queued): Boolean = try {
+            schedule(context, queued, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
+            true
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            Log.w(TAG, "sos pending requeue failed (${e.javaClass.simpleName})")
+            false
         }
 
         /** A fast try delivered the SOS: stop the queue for this tap. */

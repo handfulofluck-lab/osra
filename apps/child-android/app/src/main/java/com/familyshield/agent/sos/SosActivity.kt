@@ -134,9 +134,15 @@ class SosActivity : ComponentActivity() {
                     SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
                 dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
             )
-            // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
-            // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
-            // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
+            // #1507 (S2, child 1499, 4 Dec): the alert is written to our own storage *before* the queue,
+            // because a MIUI force-stop removes every WorkManager job the app owns and then nothing outside
+            // JobScheduler knows an SOS is waiting. The record is what `SosPendingRequeue` hands back on the
+            // next app start or boot; `dedupeKey` keeps the server from paging twice.
+            SosPendingStore.save(applicationContext, SosAlertCodec.Queued(alert = alert, tappedAtMs = sentAtMs, retryIndex = 0))
+            // #1507: persist the SOS in the queue too, before the first try. A multi-minute outage (3 Dec
+            // failover: ~5 min of 503s) outlasts the fast tries below, and the app can be closed mid-send; the
+            // WorkManager queue keeps posting this same AlertDto until the server has it, and is cancelled when
+            // a fast try succeeds.
             var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
             var attempt = 0
             while (true) {
@@ -144,6 +150,8 @@ class SosActivity : ComponentActivity() {
                     api.postInternalAlert(alert)
                     Log.i(TAG, SosSendLogger.successLine())
                     SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
+                    // #1507 (S2): delivered, so a later app start must not send it again.
+                    SosPendingStore.remove(applicationContext, alert.dedupeKey)
                     return@launch
                 } catch (err: Exception) {
                     val retryable = when (err) {
