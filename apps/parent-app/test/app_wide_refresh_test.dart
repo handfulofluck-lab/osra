@@ -99,7 +99,7 @@ void main() {
 
   // #1056 replaced main's `_appRefreshProvider` with `appWideRefreshProvider`, and that provider's iOS-resume
   // catch-up (locations + realtime channel) moved into it. These rows keep the merge from silently dropping it:
-  // `CatchUp` counts runs of the two overridden providers, so nothing here opens a socket or a request.
+  // the two overridden providers count their own runs, so nothing here opens a socket or a request.
   group('iOS resume catch-up folded in from _appRefreshProvider', () {
     late int locationRuns;
     late int wsRuns;
@@ -146,7 +146,8 @@ void main() {
     }
 
     Future<void> tearDownContainer(WidgetTester tester, ProviderContainer container,
-        List<ProviderSubscription<dynamic>> subs) async {      await tester.pumpWidget(const SizedBox());
+        List<ProviderSubscription<dynamic>> subs) async {
+      await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
       for (final sub in subs) {
         sub.close();
