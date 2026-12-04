@@ -229,6 +229,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('removeDevicePasswordField')), findsOneWidget);
+    await tester.ensureVisible(find.text('إلغاء'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('إلغاء'));
     await tester.pumpAndSettle();
 
@@ -236,19 +238,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // Mutant: keeping the battery Chip and PopupMenuButton together in ListTile.trailing
-  // triggers "Trailing widget consumes the entire tile width" at 320 px and 3.1x text scale.
-  // Also verifies the re-auth dialog with MFA field renders cleanly at 320x568 scale=3.1.
+  // Mutant (#1446 UI/UX Bureau 7415319383 item 1): dropping the <360 dp or >=2.0x text-scale
+  // threshold breaks compact full-screen selection or turns large screens into full-screen pages.
+  test('shouldUseFullScreenRemoveDevice switches to full-screen below 360 dp or at 2.0x+ text scale', () {
+    expect(shouldUseFullScreenRemoveDevice(const Size(390, 844), const TextScaler.linear(1.0)), isFalse);
+    expect(shouldUseFullScreenRemoveDevice(const Size(360, 800), const TextScaler.linear(1.9)), isFalse);
+    expect(shouldUseFullScreenRemoveDevice(const Size(359, 800), const TextScaler.linear(1.0)), isTrue);
+    expect(shouldUseFullScreenRemoveDevice(const Size(390, 844), const TextScaler.linear(2.0)), isTrue);
+    expect(shouldUseFullScreenRemoveDevice(const Size(320, 568), const TextScaler.linear(3.1)), isTrue);
+  });
+
+  // Mutant (#1446 UI/UX Bureau 7415319383 items 1-5):
+  // - Keeping AlertDialog at 320x568 @ 3.1x breaks full-screen assertion and hides inputs/actions.
+  // - Keeping fixed actions bar or omitting scroll/keyboard insets prevents reaching Submit with keyboard up.
+  // - Losing focus or placing inline error below the wrong field breaks inline error & focus assertions.
+  // - Breaking "Remove" mid-word or clipping the title fails the word-boundary TextPainter check.
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     testWidgets(
-      'device card and re-auth dialog fit at 320x568 scale=3.1 (${locale.languageCode})',
+      'compact 320x568 scale=3.1 full-screen page scrolls to both fields, keeps focus on wrong proof, and submits with keyboard up (${locale.languageCode})',
       (tester) async {
-        await _pump(
+        var attempts = 0;
+        late _RemoveDeviceFixture fixture;
+        fixture = await _pump(
           tester,
           locale: locale,
           size: const Size(320, 568),
           textScale: 3.1,
           mfaEnabled: true,
+          deleteHandler: (req) {
+            attempts++;
+            if (attempts == 1) {
+              return const FakeHttpError(401, {'error': 'reauth_failed'});
+            }
+            return fixture._delete(req);
+          },
         );
 
         expect(find.byKey(const ValueKey('deviceActionsMenu-dev-1')), findsOneWidget);
@@ -261,8 +284,84 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(locale.languageCode == 'ar' ? 'إزالة الجهاز' : 'Remove device'));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('removeDevicePasswordField')), findsOneWidget);
-        expect(find.byKey(const ValueKey('removeDeviceCodeField')), findsOneWidget);
+
+        // Item 1: full-screen page on compact viewport, not AlertDialog.
+        expect(find.byKey(const ValueKey('removeDeviceFullScreen')), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byKey(const ValueKey('removeDeviceScrollView')), findsOneWidget);
+
+        // Item 2: title wraps at word boundaries over <= 3 lines, never clips, never breaks mid-word.
+        final titleFinder = find.byKey(const ValueKey('removeDeviceConfirmTitle'));
+        expect(titleFinder, findsOneWidget);
+        final titleWidget = tester.widget<Text>(titleFinder);
+        final titleBox = tester.renderObject<RenderBox>(titleFinder);
+        expect(titleWidget.maxLines, lessThanOrEqualTo(3));
+        expect(titleWidget.overflow, TextOverflow.visible);
+        final titleWords = (titleWidget.data ?? '').split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+        for (final word in titleWords) {
+          final tp = TextPainter(
+            text: TextSpan(text: word, style: titleWidget.style),
+            textDirection: locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+            textScaler: const TextScaler.linear(3.1),
+            maxLines: 1,
+          )..layout();
+          expect(
+            tp.width,
+            lessThanOrEqualTo(titleBox.size.width + 0.5),
+            reason: 'word "$word" would break mid-word inside ${titleBox.size.width} dp',
+          );
+        }
+
+        // Item 3 + 4 + 5: simulate software keyboard up, scroll to both fields, submit wrong proof,
+        // confirm inline error renders directly under the failing field and that field keeps focus.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+        addTearDown(() => tester.view.resetViewInsets());
+        await tester.pumpAndSettle();
+
+        final passwordFinder = find.byKey(const ValueKey('removeDevicePasswordField'));
+        final codeFinder = find.byKey(const ValueKey('removeDeviceCodeField'));
+        final submitFinder = find.byKey(const ValueKey('removeDeviceConfirmButton'));
+
+        await tester.ensureVisible(passwordFinder);
+        await tester.pumpAndSettle();
+        await tester.enterText(passwordFinder, 'WrongPass!');
+        await tester.pump();
+
+        await tester.ensureVisible(codeFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(codeFinder);
+        await tester.pump();
+        await tester.enterText(codeFinder, '000000');
+        await tester.pump();
+
+        await tester.ensureVisible(submitFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(submitFinder);
+        await tester.pumpAndSettle();
+
+        // Inline error appears directly below the code field and the code field retains focus.
+        final errorFinder = find.byKey(const ValueKey('removeDeviceError'));
+        expect(errorFinder, findsOneWidget);
+        final codeRect = tester.getRect(codeFinder);
+        final errorRect = tester.getRect(errorFinder);
+        expect(errorRect.top, greaterThanOrEqualTo(codeRect.bottom - 1.0));
+        final codeField = tester.widget<TextField>(codeFinder);
+        expect(codeField.focusNode?.hasFocus, isTrue);
+
+        // Retry with corrected proof while keyboard stays up and reach Submit inside the scroll.
+        await tester.ensureVisible(codeFinder);
+        await tester.pumpAndSettle();
+        await tester.enterText(codeFinder, '123456');
+        await tester.pump();
+        expect(find.byKey(const ValueKey('removeDeviceError')), findsNothing);
+
+        await tester.ensureVisible(submitFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(submitFinder);
+        await tester.pumpAndSettle();
+
+        expect(fixture.api.calls('DELETE', '/v1/devices/dev-1'), hasLength(2));
+        expect(find.text('Pixel 7a'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

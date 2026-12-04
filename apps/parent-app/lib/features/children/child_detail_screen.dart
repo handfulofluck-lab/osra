@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1784,36 +1786,62 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
   return friendlyErrorText(l10n, error, () => l10n.removeDeviceFailed);
 }
 
+/// #1446 (UI/UX Bureau 7415319383): below 360 dp wide, or at 2x+ text scale,
+/// open the remove-device re-authentication confirmation as a full-screen page
+/// so the title never breaks mid-word and both proof inputs plus Submit stay
+/// reachable inside one scroll view with the keyboard up.
+bool shouldUseFullScreenRemoveDevice(Size size, TextScaler textScaler) =>
+    size.width < 360 || textScaler.scale(1.0) >= 2.0;
+
 Future<void> _confirmRemoveDevice(
     BuildContext context, WidgetRef ref, Device device) async {
   final l10n = context.l10n;
   final isolatedModel = firstStrongIsolate(device.model);
-  final removed = await showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _RemoveDeviceDialog(
-      device: device,
-      isolatedModel: isolatedModel,
-    ),
-  );
+  final mq = MediaQuery.of(context);
+  final fullScreen = shouldUseFullScreenRemoveDevice(mq.size, mq.textScaler);
+  final removed = fullScreen
+      ? await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => _RemoveDeviceDialog(
+              device: device,
+              isolatedModel: isolatedModel,
+              fullScreen: true,
+            ),
+          ),
+        )
+      : await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _RemoveDeviceDialog(
+            device: device,
+            isolatedModel: isolatedModel,
+            fullScreen: false,
+          ),
+        );
   if (removed != true || !context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(l10n.removeDeviceSuccess(isolatedModel))),
   );
 }
 
-/// #742: Re-authentication confirmation dialog before `DELETE /v1/devices/:id`.
+enum _RemoveDeviceProofField { password, code }
+
+/// #742 / #1446: Re-authentication confirmation before `DELETE /v1/devices/:id`.
 ///
 /// Mirrors `#1385` (`RemoveChildScreen`): asks for the parent's password (and 6-digit
-/// authenticator code when MFA is enabled), surfaces inline errors without closing on
-/// wrong proof or rate limits, and disables cancellation while the delete is in flight.
+/// authenticator code when MFA is enabled), surfaces inline errors right under the
+/// failing proof field while keeping focus on that field, and switches to a full-screen
+/// scrollable page at compact widths (<360 dp) or large text scales (>=2.0x).
 class _RemoveDeviceDialog extends ConsumerStatefulWidget {
   final Device device;
   final String isolatedModel;
+  final bool fullScreen;
 
   const _RemoveDeviceDialog({
     required this.device,
     required this.isolatedModel,
+    this.fullScreen = false,
   });
 
   @override
@@ -1823,22 +1851,66 @@ class _RemoveDeviceDialog extends ConsumerStatefulWidget {
 class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
   final _passwordController = TextEditingController();
   final _codeController = TextEditingController();
+  final _passwordFocus = FocusNode();
+  final _codeFocus = FocusNode();
+  final _passwordFieldKey = GlobalKey();
+  final _codeFieldKey = GlobalKey();
   bool _saving = false;
   String? _error;
+  _RemoveDeviceProofField _lastActiveField = _RemoveDeviceProofField.password;
+  _RemoveDeviceProofField _errorField = _RemoveDeviceProofField.password;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordFocus.addListener(() {
+      if (_passwordFocus.hasFocus) {
+        _lastActiveField = _RemoveDeviceProofField.password;
+        _ensureKeyVisible(_passwordFieldKey);
+      }
+    });
+    _codeFocus.addListener(() {
+      if (_codeFocus.hasFocus) {
+        _lastActiveField = _RemoveDeviceProofField.code;
+        _ensureKeyVisible(_codeFieldKey);
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _passwordFocus.dispose();
+    _codeFocus.dispose();
     _passwordController.dispose();
     _codeController.dispose();
     super.dispose();
   }
 
+  void _ensureKeyVisible(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = key.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.25,
+          duration: const Duration(milliseconds: 150),
+        );
+      }
+    });
+  }
+
   Future<void> _submit({required bool mfaEnabled}) async {
     if (_saving || _passwordController.text.isEmpty) return;
     final l10n = context.l10n;
+    final targetField =
+        mfaEnabled && _lastActiveField == _RemoveDeviceProofField.code
+            ? _RemoveDeviceProofField.code
+            : _RemoveDeviceProofField.password;
     setState(() {
       _saving = true;
       _error = null;
+      _errorField = targetField;
     });
     try {
       final code = normalizeDigits(_codeController.text.trim());
@@ -1858,9 +1930,162 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
       setState(() {
         _saving = false;
         _error = removeDeviceErrorText(l10n, e);
+        _errorField = targetField;
+      });
+      final focusNode = targetField == _RemoveDeviceProofField.code
+          ? _codeFocus
+          : _passwordFocus;
+      final fieldKey = targetField == _RemoveDeviceProofField.code
+          ? _codeFieldKey
+          : _passwordFieldKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        focusNode.requestFocus();
+        _ensureKeyVisible(fieldKey);
       });
     }
   }
+
+  Widget _inlineError(ThemeData theme) => Padding(
+        padding: const EdgeInsets.only(top: AppSpace.xs),
+        child: Text(
+          _error!,
+          key: const ValueKey('removeDeviceError'),
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+        ),
+      );
+
+  Widget _buildFields(
+    BuildContext context,
+    AppLocalizations l10n,
+    ThemeData theme,
+    bool mfaEnabled,
+  ) {
+    final showPasswordError =
+        _error != null && (!mfaEnabled || _errorField == _RemoveDeviceProofField.password);
+    final showCodeError =
+        _error != null && mfaEnabled && _errorField == _RemoveDeviceProofField.code;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.removeDeviceConfirmBody),
+        const SizedBox(height: AppSpace.md),
+        Container(
+          key: _passwordFieldKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const ValueKey('removeDevicePasswordField'),
+                controller: _passwordController,
+                focusNode: _passwordFocus,
+                readOnly: _saving,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                scrollPadding: const EdgeInsets.only(bottom: 140),
+                textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
+                onSubmitted: (_) {
+                  if (mfaEnabled) {
+                    _codeFocus.requestFocus();
+                  } else {
+                    _submit(mfaEnabled: false);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: l10n.passwordLabel,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {
+                  _lastActiveField = _RemoveDeviceProofField.password;
+                  if (_error != null) _error = null;
+                }),
+              ),
+              if (showPasswordError) _inlineError(theme),
+            ],
+          ),
+        ),
+        if (mfaEnabled) ...[
+          const SizedBox(height: AppSpace.md),
+          Container(
+            key: _codeFieldKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: const ValueKey('removeDeviceCodeField'),
+                  controller: _codeController,
+                  focusNode: _codeFocus,
+                  readOnly: _saving,
+                  keyboardType: TextInputType.number,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  scrollPadding: const EdgeInsets.only(bottom: 140),
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(mfaEnabled: true),
+                  decoration: InputDecoration(
+                    labelText: l10n.mfaReauthCode,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (_) => setState(() {
+                    _lastActiveField = _RemoveDeviceProofField.code;
+                    if (_error != null) _error = null;
+                  }),
+                ),
+                if (showCodeError) _inlineError(theme),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSubmitButton(
+    AppLocalizations l10n,
+    ThemeData theme,
+    bool mfaEnabled,
+    bool canSubmit, {
+    bool fullWidth = false,
+  }) =>
+      FilledButton(
+        key: const ValueKey('removeDeviceConfirmButton'),
+        style: FilledButton.styleFrom(
+          backgroundColor: theme.colorScheme.error,
+          foregroundColor: theme.colorScheme.onError,
+          minimumSize: fullWidth ? const Size.fromHeight(48) : null,
+          padding: fullWidth
+              ? const EdgeInsets.symmetric(horizontal: 20, vertical: 14)
+              : null,
+          shape: fullWidth
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))
+              : null,
+        ),
+        onPressed: canSubmit ? () => _submit(mfaEnabled: mfaEnabled) : null,
+        child: _saving
+            ? SizedBox(
+                key: const ValueKey('removeDeviceSavingSpinner'),
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: theme.colorScheme.onError,
+                ),
+              )
+            : Text(l10n.removeDevice, textAlign: TextAlign.center),
+      );
+
+  Widget _buildCancelButton(
+    AppLocalizations l10n, {
+    bool fullWidth = false,
+  }) =>
+      TextButton(
+        key: const ValueKey('removeDeviceCancelButton'),
+        style: fullWidth ? TextButton.styleFrom(minimumSize: const Size.fromHeight(48)) : null,
+        onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+        child: Text(l10n.cancel),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -1868,89 +2093,145 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     final theme = Theme.of(context);
     final mfaEnabled = ref.watch(familyProvider).valueOrNull?.parent.mfaEnabled == true;
     final canSubmit = !_saving && _passwordController.text.isNotEmpty;
+    final titleText = l10n.removeDeviceConfirmTitle(widget.isolatedModel);
+
+    if (widget.fullScreen) {
+      return PopScope(
+        canPop: !_saving,
+        child: Scaffold(
+          key: const ValueKey('removeDeviceFullScreen'),
+          resizeToAvoidBottomInset: true,
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            leading: IconButton(
+              key: const ValueKey('removeDeviceCloseButton'),
+              icon: const Icon(Icons.close),
+              tooltip: l10n.cancel,
+              onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+            ),
+          ),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              key: const ValueKey('removeDeviceScrollView'),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.sm,
+                AppSpace.lg,
+                AppSpace.lg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _NonBreakingTitle(text: titleText, fullScreen: true),
+                  const SizedBox(height: AppSpace.md),
+                  _buildFields(context, l10n, theme, mfaEnabled),
+                  const SizedBox(height: AppSpace.lg),
+                  _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit, fullWidth: true),
+                  const SizedBox(height: AppSpace.sm),
+                  _buildCancelButton(l10n, fullWidth: true),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
         scrollable: true,
-        title: Text(l10n.removeDeviceConfirmTitle(widget.isolatedModel)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.removeDeviceConfirmBody),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-              key: const ValueKey('removeDevicePasswordField'),
-              controller: _passwordController,
-              readOnly: _saving,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: l10n.passwordLabel,
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: (_) => setState(() {
-                if (_error != null) _error = null;
-              }),
-            ),
-            if (mfaEnabled) ...[
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                key: const ValueKey('removeDeviceCodeField'),
-                controller: _codeController,
-                readOnly: _saving,
-                keyboardType: TextInputType.number,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: l10n.mfaReauthCode,
-                  border: const OutlineInputBorder(),
-                ),
-                onChanged: (_) => setState(() {
-                  if (_error != null) _error = null;
-                }),
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: AppSpace.md),
-              Text(
-                _error!,
-                key: const ValueKey('removeDeviceError'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-              ),
-            ],
-          ],
-        ),
+        title: _NonBreakingTitle(text: titleText, fullScreen: false),
+        content: _buildFields(context, l10n, theme, mfaEnabled),
         actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            key: const ValueKey('removeDeviceConfirmButton'),
-            style: FilledButton.styleFrom(
-              backgroundColor: theme.colorScheme.error,
-              foregroundColor: theme.colorScheme.onError,
-            ),
-            onPressed: canSubmit ? () => _submit(mfaEnabled: mfaEnabled) : null,
-            child: _saving
-                ? SizedBox(
-                    key: const ValueKey('removeDeviceSavingSpinner'),
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: theme.colorScheme.onError,
-                    ),
-                  )
-                : Text(l10n.removeDevice),
-          ),
+          _buildCancelButton(l10n),
+          _buildSubmitButton(l10n, theme, mfaEnabled, canSubmit),
         ],
       ),
+    );
+  }
+}
+
+/// #1446 (UI/UX Bureau 7415319383 item 2): wraps the confirmation title at word
+/// boundaries over up to 3 lines and steps down typography as needed so no word
+/// breaks mid-word or clips even at 320x568 with 3.1x text scale.
+///
+/// Computes available width from `MediaQuery.sizeOf(context)` rather than
+/// `LayoutBuilder` so `AlertDialog`'s `IntrinsicWidth` pass stays clean.
+class _NonBreakingTitle extends StatelessWidget {
+  final String text;
+  final bool fullScreen;
+
+  const _NonBreakingTitle({required this.text, required this.fullScreen});
+
+  static bool _allWordsFit(
+    List<String> words,
+    TextStyle style,
+    TextScaler textScaler,
+    ui.TextDirection textDirection,
+    double maxWidth,
+  ) {
+    if (!maxWidth.isFinite) return true;
+    for (final word in words) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: style),
+        textDirection: textDirection,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      if (painter.width > maxWidth) return false;
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final maxWidth = fullScreen
+        ? (viewportWidth - AppSpace.lg * 2).clamp(160.0, double.infinity)
+        : (viewportWidth - 128.0).clamp(200.0, 560.0);
+    final candidates = <TextStyle>[
+      theme.textTheme.titleLarge ?? const TextStyle(fontSize: 22),
+      theme.textTheme.titleMedium ?? const TextStyle(fontSize: 16),
+      theme.textTheme.titleSmall ?? const TextStyle(fontSize: 14),
+      theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14),
+    ];
+
+    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    var chosen = candidates.last;
+    for (final style in candidates) {
+      if (_allWordsFit(words, style, textScaler, textDirection, maxWidth)) {
+        chosen = style;
+        break;
+      }
+    }
+    if (!_allWordsFit(words, chosen, textScaler, textDirection, maxWidth)) {
+      final baseSize = chosen.fontSize ?? 14.0;
+      var widest = 0.0;
+      for (final word in words) {
+        final painter = TextPainter(
+          text: TextSpan(text: word, style: chosen),
+          textDirection: textDirection,
+          textScaler: textScaler,
+          maxLines: 1,
+        )..layout();
+        if (painter.width > widest) widest = painter.width;
+      }
+      if (widest > 0 && widest > maxWidth) {
+        final fitted = (baseSize * (maxWidth / widest) * 0.95).clamp(10.0, baseSize);
+        chosen = chosen.copyWith(fontSize: fitted);
+      }
+    }
+    return Text(
+      text,
+      key: const ValueKey('removeDeviceConfirmTitle'),
+      style: chosen,
+      softWrap: true,
+      maxLines: 3,
+      overflow: TextOverflow.visible,
     );
   }
 }
