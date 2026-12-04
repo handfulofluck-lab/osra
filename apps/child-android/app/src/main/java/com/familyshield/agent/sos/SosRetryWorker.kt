@@ -1,13 +1,14 @@
 package com.familyshield.agent.sos
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.os.Build
 import android.util.Log
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -45,11 +46,20 @@ class SosRetryWorker(
     override suspend fun doWork(): Result {
         val queued = SosAlertCodec.decode(inputData.keyValueMap) ?: return Result.success()
         val now = System.currentTimeMillis()
+        val reconnect = inputData.getBoolean(RECONNECT, false)
         if (!SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)) {
+            SosReconnect.finish(queued.alert.dedupeKey, delivered = false)
             Log.w(TAG, "sos queue gave up after ${SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS} ms")
             return Result.success()
         }
-        val api = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java).apiService()
+        val entry = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+        val settings = entry.agentSettings()
+        val deviceId = queued.alert.deviceId
+        if (deviceId.isNullOrBlank() || deviceId != settings.deviceId() || queued.alert.childId != settings.childId()) {
+            SosReconnect.finish(queued.alert.dedupeKey, delivered = false)
+            return Result.success()
+        }
+        val api = entry.apiService()
         val outcome = try {
             api.postInternalAlert(queued.alert)
             SosDeliveryPolicy.outcome(httpCode = null, delivered = true)
@@ -57,12 +67,12 @@ class SosRetryWorker(
             Log.w(TAG, SosSendLogger.failureLine(err))
             SosDeliveryPolicy.outcome(httpCode = err.code(), delivered = false)
         } catch (err: java.io.IOException) {
-            Log.w(TAG, SosSendLogger.failureLine(err))
+            val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
+            val hasDefaultNetwork = runCatching { connectivity?.activeNetwork != null }.getOrNull()
+            Log.w(TAG, SosSendLogger.failureLine(err) + " via=queue defaultNetworkPresent=$hasDefaultNetwork")
             SosDeliveryPolicy.outcome(httpCode = null, delivered = false)
         } catch (err: kotlinx.coroutines.CancellationException) {
-            // Stopped by WorkManager (constraints lost, or the activity's success cancelled the queue). A cancel
-            // from a fast-try success is the only one that should end the chain, and that one also cancels
-            // the next link by tag; anything else is retried by WorkManager re-running this same request.
+            // WorkManager can stop and rerun an attempt. A terminal outcome cancels links by tap tag.
             throw err
         } catch (err: Exception) {
             // Anything unexpected (a serialisation or signing hiccup) must not end an SOS: try again later.
@@ -70,10 +80,17 @@ class SosRetryWorker(
             SosDeliveryPolicy.Outcome.RETRY
         }
         when (outcome) {
-            SosDeliveryPolicy.Outcome.DELIVERED -> Log.i(TAG, SosSendLogger.successLine() + " via=queue")
-            SosDeliveryPolicy.Outcome.REFUSED -> Log.w(TAG, "sos queue stopped: the server refused the alert")
+            SosDeliveryPolicy.Outcome.DELIVERED -> {
+                Log.i(TAG, SosSendLogger.successLine() + " via=queue")
+                cancel(applicationContext, queued.alert.dedupeKey)
+            }
+            SosDeliveryPolicy.Outcome.REFUSED -> {
+                finish(applicationContext, queued.alert.dedupeKey, delivered = false)
+                Log.w(TAG, "sos queue stopped: the server refused the alert")
+            }
             SosDeliveryPolicy.Outcome.RETRY -> Unit
         }
+        if (reconnect) return Result.success() // The existing durable chain owns further retry scheduling.
         // #1507 (Codex review): this run ends only once the next link is confirmed queued. If WorkManager refuses
         // it, the same attempt is re-run (Result.retry, 10 s linear backoff) so the SOS never has no pending work.
         val next = SosQueueStep.afterAttempt(outcome) {
@@ -96,6 +113,7 @@ class SosRetryWorker(
 
     companion object {
         private const val TAG = "SosRetryWorker"
+        private const val RECONNECT = "reconnect"
 
         /** Every link of one tap's chain carries this tag, so [cancel] stops whichever link is pending. */
         internal fun tagFor(dedupeKey: String): String = "sos-retry:$dedupeKey"
@@ -108,14 +126,14 @@ class SosRetryWorker(
          * now. Called before the activity's fast tries, so a closed app still delivers. Returns true only once
          * WorkManager has confirmed the request (#1507 Codex review); the activity tries again on false.
          */
-        suspend fun enqueue(context: Context, alert: AlertDto, tappedAtMs: Long): Boolean {
+        internal suspend fun enqueue(
+            context: Context, alert: AlertDto, tappedAtMs: Long, progress: SosDeliveryProgress,
+        ): Boolean {
             val key = alert.dedupeKey ?: return false
             return try {
-                schedule(
-                    context,
-                    SosAlertCodec.Queued(alert = alert.copy(dedupeKey = key), tappedAtMs = tappedAtMs, retryIndex = 0),
-                    SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS,
-                )
+                val request = SosAlertCodec.Queued(alert.copy(dedupeKey = key), tappedAtMs, retryIndex = 0)
+                schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
+                SosReconnect.track(context, request, progress)
                 true
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
@@ -126,9 +144,22 @@ class SosRetryWorker(
         }
 
         /** A fast try delivered the SOS: stop the queue for this tap. */
-        fun cancel(context: Context, dedupeKey: String?) {
+        fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = true)
+
+        private fun finish(context: Context, dedupeKey: String?, delivered: Boolean) {
             val key = dedupeKey ?: return
+            SosReconnect.finish(key, delivered)
             runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(tagFor(key)) }
+        }
+
+        internal suspend fun enqueueReconnect(context: Context, queued: SosAlertCodec.Queued) {
+            try {
+                schedule(context, queued, delayMs = 0, reconnect = true)
+            } catch (err: kotlinx.coroutines.CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                Log.w(TAG, "sos reconnect enqueue failed (${err.javaClass.simpleName})")
+            }
         }
 
         /**
@@ -136,18 +167,25 @@ class SosRetryWorker(
          * `Operation.await()` (work-runtime-ktx) throws if the enqueue failed, so callers never treat an unstored
          * retry as durable.
          */
-        private suspend fun schedule(context: Context, queued: SosAlertCodec.Queued, delayMs: Long) {
+        private suspend fun schedule(
+            context: Context, queued: SosAlertCodec.Queued, delayMs: Long, reconnect: Boolean = false,
+        ) {
             val key = queued.alert.dedupeKey ?: throw IllegalArgumentException("queued SOS without a dedupe key")
+            // The agent can reach its API even when Android reports all of its own VPN-bound jobs
+            // disconnected. Run the bounded SOS attempts and let the HTTP result decide.
             val request = OneTimeWorkRequestBuilder<SosRetryWorker>()
-                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setInputData(Data.Builder().putAll(SosAlertCodec.encode(queued)).build())
+                .setInputData(Data.Builder().putAll(SosAlertCodec.encode(queued)).putBoolean(RECONNECT, reconnect).build())
                 .addTag(tagFor(key))
                 // Used only when a run could not queue its successor (SosQueueStep.RERUN_THIS_ATTEMPT).
                 .setBackoffCriteria(BackoffPolicy.LINEAR, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS, TimeUnit.MILLISECONDS)
-                .build()
+            if (reconnect && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            } else {
+                request.setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            }
+            val name = if (reconnect) "${tagFor(key)}:reconnect" else uniqueNameFor(key, queued.retryIndex)
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(uniqueNameFor(key, queued.retryIndex), ExistingWorkPolicy.KEEP, request)
+                .enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request.build())
                 .await()
         }
     }

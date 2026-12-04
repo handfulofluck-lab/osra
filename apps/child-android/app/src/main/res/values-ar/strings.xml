@@ -329,7 +329,11 @@
     <string name="sos_stay_calm">اهدأ. إذا ضغطت بالخطأ فاضغط «إلغاء».</string>
     <string name="sos_cancel">إلغاء</string>
     <string name="sos_sent_title">أُرسل التنبيه. ابقَ في مكانك</string>
-    <string name="sos_sent_body">أُرسل تنبيه إلى والدك أو والدتك.</string>
+    <string name="sos_sending_title">جارٍ إرسال الاستغاثة…</string>
+    <string name="sos_queued_title">الاستغاثة في قائمة الانتظار. ستُرسل عند عودة الاتصال.</string>
+    <string name="sos_failed_title">تعذّر إرسال الاستغاثة.</string>
+    <string name="sos_retry">حاول مرة أخرى</string>
+    <string name="sos_sent_body">استلمت أسرة التنبيه.</string>
     <string name="sos_need_help">هل تحتاج إلى مساعدة الآن؟</string>
     <string name="sos_cancelled">أُلغيت الاستغاثة.</string>
     <string name="sos_close">إغلاق</string>
