@@ -25,6 +25,7 @@ String commandRefusalText(
   return switch (reason) {
     'background_location_missing' => l10n.commandRefusedBackgroundLocation(type, deviceModel),
     'location_permission_missing' => l10n.commandRefusedLocationPermission(type, deviceModel),
+    'location_services_disabled' => l10n.commandRefusedLocationServicesDisabled(type, deviceModel),
     'lock_screen_unavailable' => l10n.commandRefusedLockScreen,
     'web_filter_not_set_up' => l10n.commandRefusedWebFilter,
     // #234: the filter is consented and prepared but the sinkhole never came up, which is a different

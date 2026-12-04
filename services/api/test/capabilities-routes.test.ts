@@ -49,10 +49,21 @@ describe("ADR-0034 claim 9 — a bad report costs the field, not the upload", ()
     expect(res.json().error).toBe("invalid_capabilities");
     expect(res.json().fieldErrors.capabilities).toBeTruthy();
     expect(res.json().accepted).toBe(true);
-    // The rest of the upload was stored: the device row is updated with the telemetry it carries.
+    // The rest of the upload was stored: the device row is updated with the telemetry it carries,
+    // and online status transitions via the write-time protectionRemovedAt: null guard (osra-security#115).
     expect(prismaMock.device.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ batteryPct: 42, status: "online" }) }),
+      expect.objectContaining({ data: expect.objectContaining({ batteryPct: 42 }) }),
     );
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "dev-1", protectionRemovedAt: null },
+        data: expect.objectContaining({ status: "online" }),
+      }),
+    );
+    expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
+      where: { id: "dev-1", protectionRemovedAt: null },
+      data: { status: "online" },
+    });
     // And the bad report was NOT written.
     const written = prismaMock.device.update.mock.calls.at(-1)?.[0]?.data ?? {};
     expect(written.capabilities).toBeUndefined();
@@ -117,7 +128,7 @@ describe("ADR-0034 claim 9 — a bad report costs the field, not the upload", ()
 describe("ADR-0034 claim 13 — a command the build cannot run is failed, not queued", () => {
   beforeEach(() => resetPrismaMock());
 
-  it("a lock to an iPhone is recorded failed with not_supported, whatever the report's age", async () => {
+  it("a ring to an iPhone is recorded failed with not_supported, whatever the report's age", async () => {
     const app = await buildApp(deviceRoutes, "/v1/devices");
     prismaMock.device.findUnique.mockResolvedValue({
       ...DEVICE,
@@ -130,13 +141,13 @@ describe("ADR-0034 claim 13 — a command the build cannot run is failed, not qu
       method: "POST",
       url: "/v1/devices/dev-1/command",
       headers: authHeader(app),
-      payload: { command: "lock" },
+      payload: { command: "ring" },
     });
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ published: false, status: "failed", reason: "not_supported" });
     expect(prismaMock.deviceCommand.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ type: "lock", status: "failed" }) }),
+      expect.objectContaining({ data: expect.objectContaining({ type: "ring", status: "failed" }) }),
     );
   });
 
@@ -247,7 +258,29 @@ describe("ADR-0034 A1/A6/decision 3 — verifier rows (#527)", () => {
     expect(written.capabilities).toMatchObject({ client: { app: "child-android" } });
   });
 
-  for (const command of ["unlock", "ring"]) {
+  // #1089: lock and unlock now run on iPhone through ManagedSettings shields; ring is still refused.
+  for (const command of ["unlock", "lock"]) {
+    it(`#1089 — ${command} to an iPhone is queued, whatever the report's age`, async () => {
+      const app = await buildApp(deviceRoutes, "/v1/devices");
+      prismaMock.device.findUnique.mockResolvedValue({
+        ...DEVICE,
+        platform: "ios",
+        capabilities: capabilities({ client: { app: "child-ios", version: "0.1.0", build: 1, flavour: "testflight" }, features: {} }),
+        capabilitiesReportedAt: new Date(Date.now() - 10 * 60 * 60 * 1000),
+      });
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/command",
+        headers: authHeader(app),
+        payload: { command },
+      });
+
+      expect(res.json()).toMatchObject({ published: true, status: "pending" });
+    });
+  }
+
+  for (const command of ["ring"]) {
     it(`A6 — ${command} to an iPhone is failed with not_supported at once, whatever the report's age`, async () => {
       const app = await buildApp(deviceRoutes, "/v1/devices");
       prismaMock.device.findUnique.mockResolvedValue({

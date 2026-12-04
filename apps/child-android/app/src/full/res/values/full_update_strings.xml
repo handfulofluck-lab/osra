@@ -1,0 +1,5 @@
+<resources>
+    <string name="full_update_channel">OSRA app updates</string>
+    <string name="full_update_install">OSRA needs to update. Tap to install.</string>
+    <string name="full_update_permission">OSRA needs permission to install its updates. Tap to open Settings.</string>
+</resources>

@@ -59,7 +59,9 @@ class CommandDispatcher @Inject constructor(
                 api.ackCommand(deviceId = deviceId, commandId = commandId, body = ack)
             }
         },
-        log = { message, error -> Log.w(TAG, message, error) },
+        log = { message, _ -> Log.w(TAG, message) },
+        infoLog = { message -> Log.i(TAG, message) },
+        maxAttempts = 2,
     )
 
     /**
@@ -76,7 +78,34 @@ class CommandDispatcher @Inject constructor(
      * [EnforceabilityPolicy] finds a path that can actually show the screen. `unlock`/`resume` are
      * always `ok` and carry `detail.screen = dismissed|not_showing` instead (issue #233 review).
      */
-    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null) {
+    fun dispatch(type: String, data: Map<String, String>, commandId: String? = null, issuedAtIso: String? = null) {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso)
+        reportOutcome(commandId, outcome)
+    }
+
+    /**
+     * #1305 Item 27: executes the command and awaits its ack inline so background pollers
+     * (`CommandPoller`, `CommandPollWorker`, `PushWakeHandler`, `LocationService`) never finish
+     * and yield their wake-lock before the HTTP `POST /ack` completes.
+     */
+    suspend fun dispatchAndAck(
+        type: String,
+        data: Map<String, String>,
+        commandId: String? = null,
+        issuedAtIso: String? = null,
+    ) {
+        val outcome = executeCommand(type, data, commandId, issuedAtIso)
+        val id = commandId?.takeIf { it.isNotBlank() } ?: return
+        val ack = CommandAckPolicy.ackFor(id, outcome) ?: return
+        ackSender.sendOnce(id, ack)
+    }
+
+    private fun executeCommand(
+        type: String,
+        data: Map<String, String>,
+        commandId: String?,
+        issuedAtIso: String?,
+    ): CommandOutcome {
         // ADR-0008 §3: consent lifecycle commands pause/resume the whole agent.
         if (consent.onCommand(type)) {
             if (consent.isPaused()) {
@@ -85,25 +114,31 @@ class CommandDispatcher @Inject constructor(
             } else {
                 rules.refreshAsync()
             }
-            reportOutcome(commandId, CommandOutcome.Applied())
-            return
+            return CommandOutcome.Applied()
         }
-        val outcome = CommandAckPolicy.outcomeOf(
-            { runHandler(type, data, commandId) },
+        return CommandAckPolicy.outcomeOf(
+            { runHandler(type, data, commandId, issuedAtIso) },
             onFailure = { Log.w(TAG, "command '$type' failed", it) },
         )
-        reportOutcome(commandId, outcome)
     }
 
     /** Runs one handler and says what the ack should claim. Every outcome is acked or deferred. */
-    private fun runHandler(type: String, data: Map<String, String>, commandId: String?): CommandOutcome =
+    private fun runHandler(
+        type: String,
+        data: Map<String, String>,
+        commandId: String?,
+        issuedAtIso: String?,
+    ): CommandOutcome =
         when (type) {
             "lock" -> lock()
-            "unlock" -> unlock()
+            "unlock" -> unlock(issuedAtIso = issuedAtIso)
             // NOTE: pause/resume reuse the overlay mechanics with paused messaging —
             // a paused device shows the full-screen overlay until resumed.
+            // #1445 (Claude 7370842551): resume ends a manual Pause ONLY and never lifts an active
+            // scheduled bedtime lock; only an explicit parent `unlock` issued during tonight's
+            // bedtime window suppresses it.
             "pause" -> pause()
-            "resume" -> unlock()
+            "resume" -> resume()
             "ring" -> { ring(); CommandOutcome.Applied() }
             "sos_clear" -> { sosClear(); CommandOutcome.Applied() }
             "stop_ring" -> { Ringer.stop(context, RingPolicy.StopSource.PARENT_COMMAND); CommandOutcome.Applied() }
@@ -127,10 +162,17 @@ class CommandDispatcher @Inject constructor(
                     ),
                 )
                 scope.launch {
-                    val beforeWebFilter = runCatching { rules.currentRules()?.webFilter }.getOrNull()
+                    val beforeRules = runCatching { rules.currentRules() }.getOrNull()
+                    val beforeWebFilter = beforeRules?.webFilter
+                    val beforeAppRules = beforeRules?.appRules.orEmpty()
                     var afterWebFilter: com.familyshield.agent.network.dto.WebFilterRuleDto? = null
+                    var afterAppRules: List<com.familyshield.agent.network.dto.AppRuleDto> = emptyList()
                     val failed = refreshThenReload(
-                        refresh = { afterWebFilter = rules.refresh()?.webFilter },
+                        refresh = {
+                            val refreshed = rules.refresh()
+                            afterWebFilter = refreshed?.webFilter
+                            afterAppRules = refreshed?.appRules.orEmpty()
+                        },
                         // #848 (Kimi): a rule edit must not revive a filter that is not running — that
                         // would also undo a paused state or a consent the child has not given yet. The
                         // refresh still lands; the next start applies it.
@@ -139,18 +181,32 @@ class CommandDispatcher @Inject constructor(
                     // #826 happened because the parent's change was live nowhere and nothing said so.
                     // A failed step is logged rather than swallowed.
                     for (stage in failed) Log.w(TAG, "rules_updated: $stage failed; the change may not be live yet")
-                    // #1224: briefly switch an active MODE_DNS tunnel through MODE_SINKHOLE_ALL (~1 s)
-                    // when a domain or category is newly blocked so open TCP/QUIC browser tabs drop.
+                    // #1224 + #1439: briefly switch an active MODE_DNS tunnel through MODE_SINKHOLE_ALL (~1 s)
+                    // when a domain, category, or app-derived domain is newly blocked so open TCP/QUIC tabs drop;
+                    // when an app or domain is unblocked without a new block, re-establish MODE_DNS in place so
+                    // OS/browser resolvers drop cached 0.0.0.0 sinkhole entries immediately.
                     if ("refresh" !in failed) {
-                        runCatching {
+                        val resetTriggered = runCatching {
                             com.familyshield.agent.vpn.WebFilterConnectionReset.resetIfNeeded(
                                 context = context,
                                 rules = rules,
                                 consent = consent,
                                 before = beforeWebFilter,
                                 after = afterWebFilter,
+                                beforeAppRules = beforeAppRules,
+                                afterAppRules = afterAppRules,
                             )
-                        }.onFailure { Log.w(TAG, "rules_updated: brief tunnel reset failed", it) }
+                        }.onFailure { Log.w(TAG, "rules_updated: brief tunnel reset failed", it) }.getOrDefault(false)
+                        if (!resetTriggered &&
+                            com.familyshield.agent.vpn.WebFilterConnectionReset.hasRemovedBlockedDomains(
+                                before = beforeWebFilter,
+                                after = afterWebFilter,
+                                beforeAppRules = beforeAppRules,
+                                afterAppRules = afterAppRules,
+                            )
+                        ) {
+                            com.familyshield.agent.vpn.FilterVpnService.flushDnsCache(context)
+                        }
                     }
                 }
                 CommandOutcome.Applied()
@@ -187,10 +243,16 @@ class CommandDispatcher @Inject constructor(
                 CommandOutcome.Applied()
             }
             // Feature #10: grant N extra screen-time minutes for today only.
+            // #1305 Item 27 (F2): POST /controls/children/:id/bonus bumps `rulesVersion`, so trigger
+            // an immediate rules refresh alongside the local grant so `appliedRulesVersion` catches up
+            // and the parent's "The phone hasn't picked this change up yet" banner clears right away.
             "bonus_time" -> dispatchMinutes(data) { mins ->
                 rules.addBonusMinutes(mins)
+                rules.refreshAsync()
                 val actor = data["byName"]?.trim()?.takeIf { it.isNotEmpty() }
                 com.familyshield.agent.ui.home.ChildHomeStore.clearPendingRequest(context)
+                com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
+                com.familyshield.agent.enforcement.RequestDecisionNotifier.notifyTimeGranted(mins)
                 com.familyshield.agent.ui.home.ChildHomeStore.recordDecision(
                     context,
                     com.familyshield.agent.ui.home.ChildDecisionRecord(
@@ -444,7 +506,24 @@ class CommandDispatcher @Inject constructor(
      * with `detail.screen = dismissed|not_showing`: a refusal here fired exactly when the unlock had
      * worked, telling the parent the phone was still covered.
      */
-    private fun unlock(): CommandOutcome {
+    private fun unlock(issuedAtIso: String? = null): CommandOutcome {
+        // #1445 + osra-security#118: suppress tonight's bedtime lock ONLY for an explicit `unlock`
+        // whose server issue timestamp (`ts`) falls inside the same active bedtime window.
+        com.familyshield.agent.enforcement.BedtimeLockPolicy.bedtimeWindowToSuppressOnUnlock(
+            ruleSet = rules.cachedRules(),
+            commandType = "unlock",
+            issuedAtIso = issuedAtIso,
+            handledAt = java.time.ZonedDateTime.now(),
+        )?.let { windowId ->
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.suppress(context, windowId)
+        }
+        return clearManualOverlay()
+    }
+
+    /** #1445 (Claude 7370842551): ends a manual Pause without suppressing an active bedtime lock. */
+    private fun resume(): CommandOutcome = clearManualOverlay()
+
+    private fun clearManualOverlay(): CommandOutcome {
         windDownJob?.cancel()
         windDownJob = null
         com.familyshield.agent.ui.home.ChildHomeStore.clearWindDown(context)

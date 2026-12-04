@@ -50,7 +50,10 @@ function contractErrors(workflow, script, gradle) {
   require(active.includes('if [[ "${CI_SYNTHETIC:-0}" != "1" ]]'), "real_build_guard_not_conditional");
   require(active.includes("unset OSRA_UPLOAD_KEYSTORE") && active.includes("unset OSRA_FULL_KEYSTORE"), "inherited_signing_not_cleared");
   require(active.includes("^[0-9A-Fa-f]{64}$"), "missing_exact_digest");
-  require(active.includes("grep -Fxi"), "weak_digest_comparison");
+  require(
+    active.includes("grep -Fxi") || (active.includes("signer_log_has_digest") && active.includes("tolower($NF) == want")),
+    "weak_digest_comparison",
+  );
   require(active.includes('rm -f "$VALUES_XML"'), "missing_freshness_guard");
   require(!active.includes("gh release upload"), "private_upload_in_build_script");
 

@@ -1,11 +1,14 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'features/auth/verify_email_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/children/child_detail_screen.dart';
 import 'features/children/command_history_screen.dart';
 import 'features/children/consent_screen.dart';
+import 'features/children/remove_child_screen.dart';
 import 'api/models.dart';
 import 'features/alerts/alert_detail_screen.dart';
 import 'features/alerts/alerts_p14_screen.dart';
@@ -24,12 +27,14 @@ import 'features/reports/reports_screen.dart';
 import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
+import 'features/settings/about_screen.dart';
 import 'features/settings/appearance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
 import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
+import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
 import 'features/content/search_safety_screen.dart';
 import 'l10n/l10n.dart';
@@ -45,12 +50,14 @@ import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
 
-const _setupRoutes = {'/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
+  // #1305 item 12: a new parent confirms their email before anything else (ADR-0051).
+  GoRoute(path: '/verify-email', builder: (_, __) => const VerifyEmailScreen()),
   GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
   GoRoute(path: '/sign-in', builder: (_, __) => const LoginScreen(onboarding: true)),
   GoRoute(path: '/create-account', builder: (_, __) => const CreateAccountScreen(onboarding: true)),
@@ -105,6 +112,13 @@ final List<RouteBase> appRoutes = [
       childName: s.extra is String ? s.extra as String : null,
     ),
   ),
+  GoRoute(
+    path: '/child/:id/remove',
+    builder: (_, s) => RemoveChildScreen(
+      childId: s.pathParameters['id']!,
+      initialChildName: s.extra is String ? s.extra as String : null,
+    ),
+  ),
   GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
   GoRoute(
@@ -127,6 +141,7 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/child/:id/searches', builder: (_, s) => SearchSafetyScreen(childId: s.pathParameters['id']!)),
   // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
   GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+  GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
 
   // #1229 P-12: one entry point for the web filter. The switch decides between the
   // P-12 screen and the legacy web-filter tab, so a link never dead-ends.
@@ -137,6 +152,8 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
+  // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
+  GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
   // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).
   GoRoute(path: '/settings/privacy', builder: (_, __) => const PrivacyScreen()),
   // #442 PR 2: Play requires account deletion to be reachable in the app.
@@ -174,6 +191,13 @@ final router = GoRouter(
     // flashes the wrong step.
     if (!onboarding.loaded || auth.restoring) {
       return location == '/starting' ? null : '/starting';
+    }
+
+    // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
+    // confirm step. The server holds back child data and pairing anyway; this keeps the app from showing an
+    // empty family. An older server sends neither flag, so this never fires against it.
+    if (auth.isAuthenticated && (auth.parent?.needsEmailVerification ?? false)) {
+      return location == '/verify-email' ? null : '/verify-email';
     }
 
     if (onboarding.complete) {
@@ -279,8 +303,20 @@ final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
   }
 
   // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
-  // two signals answer different caches.
-  final lifecycle = AppLifecycleListener(onResume: refreshSocial);
+  // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
+  // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
+  // behaviour lives here.
+  final lifecycle = AppLifecycleListener(
+    onResume: () {
+      refreshSocial();
+      if (defaultTargetPlatform == TargetPlatform.iOS &&
+          ref.read(authProvider).isAuthenticated) {
+        ref.invalidate(locationProvider);
+        ref.read(wsRetryCountProvider.notifier).state = 0;
+        ref.invalidate(wsProvider);
+      }
+    },
+  );
   foregroundAlertWakes.addListener(onWake);
   notificationTapController.addListener(refreshSocial);
   ref.onDispose(() {

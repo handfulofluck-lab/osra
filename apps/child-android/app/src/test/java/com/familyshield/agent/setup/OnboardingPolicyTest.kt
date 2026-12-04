@@ -53,12 +53,30 @@ class OnboardingPolicyTest {
 
         val nothing = OnboardingPolicy.rows { false }
         assertEquals(8, OnboardingPolicy.missingRequired(nothing).size)
+
+        // osra-security#78: Xiaomi/Redmi/POCO promotes Grant.BATTERY (unrestricted + Autostart) to required.
+        val xiaomiMissingBattery = OnboardingPolicy.rows(notificationCaptureAvailable = true, manufacturer = "Xiaomi") {
+            it != Grant.BATTERY && it != Grant.USB_DEBUGGING
+        }
+        assertFalse(OnboardingPolicy.canComplete(xiaomiMissingBattery))
+        assertEquals(listOf(Grant.BATTERY), OnboardingPolicy.missingRequired(xiaomiMissingBattery))
+        assertEquals("8 of 9 steps done", OnboardingPolicy.progressLine(xiaomiMissingBattery))
+
+        val xiaomiAllRequired = OnboardingPolicy.rows(notificationCaptureAvailable = true, manufacturer = "Redmi") {
+            it != Grant.USB_DEBUGGING
+        }
+        assertTrue(OnboardingPolicy.canComplete(xiaomiAllRequired))
+        assertEquals("All done. Your phone is protected.", OnboardingPolicy.progressLine(xiaomiAllRequired))
     }
 
     @Test
     fun `rows keep the grant order so the parent does the cheapest and most important first`() {
         val rows = OnboardingPolicy.rows { true }
-        assertEquals(Grant.values().toList(), rows.map { it.grant })
+        assertEquals(Grant.values().filterNot { it == Grant.INSTALL_UPDATES }, rows.map { it.grant })
+        // Requiring the updater grant or leaking it into base onboarding would change setup completion.
+        val fullUpdateRow = OnboardingPolicy.Row(Grant.INSTALL_UPDATES, granted = false)
+        assertFalse(fullUpdateRow.required)
+        assertTrue(OnboardingPolicy.canComplete(rows + fullUpdateRow))
     }
 
     @Test

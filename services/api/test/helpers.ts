@@ -27,11 +27,13 @@ export const MOCKED_MODELS = [
   "revokedToken",
   "parentMfaRecoveryCode",
   "mfaResetRequest",
+  "phoneVerificationChallenge",
   "child",
   "device",
   "ruleSet",
   "geofence",
   "alert",
+  "accessRequestResolution",
   "consentRecord",
   // ADR-0043 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
@@ -39,6 +41,8 @@ export const MOCKED_MODELS = [
   "activityEvent",
   "socialEvent",
   "socialEventFeedback",
+  "trainingFeedbackSample",
+  "trainingBatchRun",
   "stagingScanOutcome",
   "digestPrefs",
   "digestRecipient",
@@ -54,6 +58,7 @@ export const MOCKED_MODELS = [
   "appUsageDaily",
   "webVisit",
   "accountDeletionToken",
+  "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.
   "aiScanUsage",
 ] as const;
@@ -280,6 +285,8 @@ export function resetPrismaMock(): void {
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",
     role: "owner", permissions: [], passwordHash: "argon2$stub", mfaEnabled: false, mfaSecret: null,
+    // ADR-0051: the default caller has confirmed its address, so verified-mail gates pass unless a test says otherwise.
+    emailVerifiedAt: new Date(0), emailVerificationRequiredAt: null,
   });
   // Default active consent for tests: non-revoked, non-expired, US jurisdiction.
   prismaMock.consentRecord.findFirst.mockResolvedValue({
@@ -305,6 +312,7 @@ export function resetPrismaMock(): void {
     thirdPartySharing: false,
   }]);
   prismaMock.consentRecord.updateMany.mockResolvedValue({ count: 1 });
+  prismaMock.alert.findMany.mockResolvedValue([]);
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);

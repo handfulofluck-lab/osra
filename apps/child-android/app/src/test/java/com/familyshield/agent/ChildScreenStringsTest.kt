@@ -165,6 +165,7 @@ class ChildScreenStringsTest {
         OnboardingPolicy.Grant.BATTERY -> "onboarding_grant_battery_$part"
         OnboardingPolicy.Grant.USB_DEBUGGING -> "onboarding_grant_usb_$part"
         OnboardingPolicy.Grant.NOTIFICATION_LISTENER -> "onboarding_grant_notification_$part"
+        OnboardingPolicy.Grant.INSTALL_UPDATES -> "onboarding_grant_updates_$part"
     }
 
     private fun locationLineKey(status: LocationStatus): String = when (status) {

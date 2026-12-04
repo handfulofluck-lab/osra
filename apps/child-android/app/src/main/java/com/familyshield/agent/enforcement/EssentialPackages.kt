@@ -112,15 +112,19 @@ object EssentialPackages {
     )
 
     /**
-     * Issue #1283: OS chrome packages that must not count toward the child's daily screen-time
-     * budget (launcher, SystemUI, Settings, and OSRA itself). Shared by
-     * [com.familyshield.agent.data.RuleEngine], [com.familyshield.agent.ui.home.ChildHomePolicy],
-     * and [BlockExplainPolicy] so the Child Home counter, block explanations, and enforcement can
-     * never disagree.
-     *
-     * Intentionally explicit and narrow (no browsers, no app stores, no WebView hosts, no
-     * namespace prefixes, and no user-installable dynamic intents) so a child cannot use an
-     * excluded package to escape daily limits.
+     * #1442: synthetic counter bucket for unlocked screen-on time spent on OSRA Home
+     * (`PairingActivity`). Included in [sumDailyBudgetMinutes] and `TelemetryDto.totalMinutes`
+     * so Child Home and Parent "used today" stay in lockstep, while omitted from per-app
+     * `TelemetryDto.appUsage` ("Top apps") and distinct from [OWN_PACKAGE] (which closes blocked-app
+     * intervals on enforcement overlays per #284).
+     */
+    val SCREEN_ON_HOME_BUCKET: String = "$OWN_PACKAGE.screen_on"
+
+    /**
+     * Issue #1283 / #1442: OS chrome packages that must not be backfilled from Android's
+     * `UsageStatsManager` (whose `INTERVAL_DAILY` buckets can include AOD/standby time on OEM
+     * devices). Interactive screen-on time on these packages IS counted in [sumDailyBudgetMinutes]
+     * per Ahmed and Karim's 2 Dec decision (#1442).
      */
     val DAILY_BUDGET_EXCLUDED_PACKAGES: Set<String> = setOf(
         OWN_PACKAGE,
@@ -140,21 +144,20 @@ object EssentialPackages {
         "com.transsion.hilauncher",
     )
 
-    /** True when [packageId] is OS chrome excluded from the daily screen-time budget (#1283). */
+    /** True when [packageId] is OS chrome skipped during `UsageStatsManager` backfill. */
     fun isExcludedFromDailyBudget(packageId: String?): Boolean {
         if (packageId.isNullOrBlank()) return false
         return packageId in DAILY_BUDGET_EXCLUDED_PACKAGES
     }
 
     /**
-     * Sums today's minutes across all countable apps, excluding [DAILY_BUDGET_EXCLUDED_PACKAGES].
-     * Single source of truth for daily-budget display and enforcement (#1283).
+     * #1442 (Ahmed & Karim decision, 2 Dec): sums today's screen-on minutes across all recorded
+     * foreground time — including OSRA Home ([SCREEN_ON_HOME_BUCKET]), launcher, Settings, and
+     * ordinary apps — while [isEssential] keeps essential surfaces uncovered by the block screen.
+     * Single source of truth for daily-budget display, live activity, and enforcement.
      */
     fun sumDailyBudgetMinutes(minutesUsedToday: Map<String, Int>): Int =
-        minutesUsedToday.entries
-            .asSequence()
-            .filterNot { (pkg, _) -> isExcludedFromDailyBudget(pkg) }
-            .sumOf { (_, mins) -> mins.coerceAtLeast(0) }
+        minutesUsedToday.values.sumOf { it.coerceAtLeast(0) }
 
     /**
      * Issue #1096 (Ahmed's child-2 run, Redmi/MIUI, 24 Nov): the screens a child must reach to finish

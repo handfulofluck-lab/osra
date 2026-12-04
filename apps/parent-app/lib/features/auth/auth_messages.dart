@@ -28,6 +28,7 @@ String? authErrorText(AppLocalizations l10n, String? raw) {
   if (raw == null) return null;
   if (raw.startsWith(kValidationFailedPrefix)) return authFieldError(l10n, raw);
   if (raw == 'email_taken') return l10n.registerEmailTaken;
+  if (raw == kRegisterCheckInbox) return l10n.registerCheckInbox;
   // R-ID-1: a raw code or a Dio string never reaches the screen.
   if (isNetworkMessage(raw.toLowerCase())) return l10n.onboardingNoNetwork;
   return l10n.authFieldsInvalid;

@@ -112,22 +112,48 @@ class SosActivity : ComponentActivity() {
             // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
             // 10 s budget from the tap does not survive a longer wait.
             val fix = lastKnownFix()
-            runCatching {
-                val deviceId = settings.deviceId()
-                api.postInternalAlert(
-                    AlertDto(
-                        childId = settings.childId(),
-                        deviceId = deviceId,
-                        severity = "critical",
-                        category = "sos",
-                        title = "SOS from ${Build.MODEL}",
-                        body = "Your child pressed the SOS button",
-                        // Issue #672: the five location keys join the id, and are simply absent when the
-                        // phone has no fix — an SOS without a place is still an SOS.
-                        metadata = mapOf("deviceId" to (deviceId ?: "")) +
-                            SosLocationPolicy.metadata(fix, sentAtMs),
-                    ),
-                )
+            Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
+            val deviceId = settings.deviceId()
+            // #1405 (Codex/Ahmed): a fast `503 overloaded` used to lose the SOS on the one request. Every
+            // retry of this tap carries the same dedupeKey, so the server stores and pages once.
+            val alert = AlertDto(
+                childId = settings.childId(),
+                deviceId = deviceId,
+                severity = "critical",
+                category = "sos",
+                title = "SOS from ${Build.MODEL}",
+                body = "Your child pressed the SOS button",
+                // Issue #672: the five location keys join the id, and are simply absent when the phone has
+                // no fix — an SOS without a place is still an SOS.
+                metadata = mapOf("deviceId" to (deviceId ?: "")) +
+                    SosLocationPolicy.metadata(fix, sentAtMs),
+                dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
+            )
+            var attempt = 0
+            while (true) {
+                try {
+                    api.postInternalAlert(alert)
+                    Log.i(TAG, SosSendLogger.successLine())
+                    return@launch
+                } catch (err: Exception) {
+                    val retryable = when (err) {
+                        is retrofit2.HttpException -> SosDeliveryPolicy.isRetryableStatus(err.code())
+                        is java.io.IOException -> true
+                        else -> false
+                    }
+                    val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
+                    if (!retryable || waitMs == null) {
+                        Log.w(TAG, SosSendLogger.failureLine(err))
+                        return@launch
+                    }
+                    attempt += 1
+                    Log.w(
+                        TAG,
+                        "SOS delivery retry $attempt/${SosDeliveryPolicy.MAX_ATTEMPTS} in $waitMs ms " +
+                            "(${err.javaClass.simpleName})",
+                    )
+                    delay(waitMs)
+                }
             }
         }
         requestFreshFix()

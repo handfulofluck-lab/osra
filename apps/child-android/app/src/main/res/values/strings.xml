@@ -2,6 +2,9 @@
     <!-- NOTE: app_name_ar is the Arabic brand name (أسرة, "family") shown alongside OSRA. -->
     <string name="app_name">OSRA</string>
     <string name="app_name_ar">أسرة</string>
+    <!-- The brand line at the top of the setup screens. English shows OSRA only (Karim, 28 Nov 2026); the Arabic
+         line in values-ar keeps the Arabic name beside it. -->
+    <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA accessibility</string>
     <string name="accessibility_description">OSRA monitors app usage to enforce your parent\'s screen-time rules.</string>
@@ -99,9 +102,10 @@
          on #605) and lives in `values-ar`; `ChildScreenStringsTest` pins that every key below that the sweep
          covers has one. Keys the sweep does not cover stay English-only and are named in that test. -->
 
-    <!-- The `· أسرة` tail on a title. The sweep (13 Nov) says an Arabic title drops it, because the Arabic
-         title is already Arabic. -->
-    <string name="title_brand_suffix">%1$s · أسرة</string>
+    <!-- Was the `· أسرة` tail on a title. Karim, 28 Nov 2026: English screens never show the Arabic word, and
+         the sweep (13 Nov) already dropped it from Arabic titles, so both languages now print the title alone.
+         Kept as a format string so callers do not change. -->
+    <string name="title_brand_suffix">%1$s</string>
 
     <!-- U44 (#952): branded Compose welcome screen before setup steps. -->
     <string name="setup_welcome_title">Let\'s set up this phone</string>
@@ -117,6 +121,7 @@
     <string name="c05_pair_code_hint">6-digit code</string>
     <string name="c05_pair_connect">Connect</string>
     <string name="c05_pair_scan_qr">Scan QR code</string>
+    <string name="c05_pair_scan_qr_required">Scan the QR code on your parent\'s phone to connect.</string>
     <string name="c05_checks_title">What OSRA checks</string>
     <string name="c05_checks_badge">Never hidden</string>
     <string name="c05_checks_screen_time_title">Your screen time and routines</string>
@@ -165,6 +170,7 @@
     <string name="c05_grant_accessibility_title">Accessibility</string>
     <string name="c05_grant_accessibility_why">Lets OSRA block apps and keep limits. OSRA can\'t work without it.</string>
     <string name="c05_grant_accessibility_button">Allow accessibility</string>
+    <string name="setup_accessibility_settings_unavailable">Accessibility settings could not open. Open Settings → Accessibility → Downloaded apps → OSRA and turn OSRA on.</string>
     <string name="c05_grant_usage_title">Usage access</string>
     <string name="c05_grant_usage_why">Counts screen time for each app so limits are right.</string>
     <string name="c05_grant_usage_button">Allow usage access</string>
@@ -193,7 +199,7 @@
     <string name="c05_grant_notification_button">Allow notification access</string>
 
     <!-- PairingActivity: "protect this device", setup complete, the checklist and the status screen. -->
-    <string name="setup_protect_title">Protect this device · أسرة</string>
+    <string name="setup_protect_title">Protect this device</string>
     <string name="setup_protect_body">On the next screen, tap \"Activate\" to give OSRA device-admin rights. With it, this app cannot be uninstalled without the parent PIN and your parent can lock the device remotely. Without it, protection is alert-only.</string>
     <string name="setup_activate_admin">Activate device admin</string>
     <string name="setup_skip">Skip for now</string>
@@ -203,9 +209,10 @@
     <string name="setup_complete_body">The agent is now monitoring this device.</string>
     <string name="setup_call_sms_invite">Optional: let OSRA check calls and texts for safety</string>
     <string name="setup_grant_call_sms">Allow calls and texts</string>
+    <string name="setup_call_sms_done">✓ Calls and texts: on</string>
     <string name="setup_open_status">Open status</string>
     <string name="setup_checklist_first_title">Finish protecting this device</string>
-    <string name="setup_checklist_title">Protection checklist · أسرة</string>
+    <string name="setup_checklist_title">Protection checklist</string>
     <string name="setup_checklist_button">Protection checklist</string>
     <string name="setup_checklist_intro">Each item below opens the one screen that grants it. Come back here after each one; the list re-checks itself.</string>
     <string name="setup_back">Back</string>
@@ -217,7 +224,7 @@
     <string name="setup_web_filter_connected">✓ Web filter: connected (SafeSearch, blocked sites, pause-internet)</string>
     <string name="setup_web_filter_disconnected">⚠️ Web filter: not connected</string>
     <string name="setup_web_filter_reconnect">Reconnect web filter</string>
-    <string name="status_paired_title">This device is paired · أسرة</string>
+    <string name="status_paired_title">This device is paired</string>
     <string name="status_identity">Child: %1$s\nDevice: %2$s\nServer: %3$s</string>
     <string name="status_protection_owner">✓ Protection: device owner (uninstall blocked by the OS)</string>
     <string name="status_protection_admin">✓ Protection: device admin (uninstall needs the parent PIN)</string>
@@ -294,7 +301,7 @@
     <string name="admin_stale_action">Open device admin settings</string>
 
     <!-- TamperGuardActivity: the parent-PIN gate, read by the child. -->
-    <string name="pin_gate_title">Protected by OSRA · أسرة</string>
+    <string name="pin_gate_title">Protected by OSRA</string>
     <string name="pin_gate_hint">Parent PIN</string>
     <string name="pin_gate_continue">Continue</string>
     <string name="pin_gate_back">Go back</string>
@@ -361,18 +368,22 @@
     <string name="notification_content_filter_active">Content filter active</string>
 
     <!-- LockActivity: the lock and pause overlays. #725's Bureau section 9 supplied the Arabic (which drops
-         the `· أسرة` tail). U85 (#650) dropped `· أسرة` from `lock_locked_body` in English too; the paused
-         bodies currently retain it. -->
+         the `· أسرة` tail). U85 (#650) dropped `· أسرة` from `lock_locked_body` in English too, and Karim's
+         28 Nov 2026 review dropped it from the paused bodies: English screens never show the Arabic word. -->
     <string name="lock_locked_title">This device is locked by your parent</string>
     <string name="lock_locked_body">It will unlock when your parent allows it.</string>
     <string name="lock_paused_title">Device paused by your parent</string>
-    <string name="lock_paused_body">Your parent will resume it shortly. · أسرة</string>
+    <string name="lock_paused_body">Your parent will resume it shortly.</string>
     <string name="lock_paused_internet_title">Internet paused by your parent</string>
-    <string name="lock_paused_internet_body">Educational apps still work. · أسرة</string>
+    <string name="lock_paused_internet_body">Educational apps still work.</string>
     <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups are turned on. Open Other permissions, turn on \"Display pop-up windows while running in the background\", then confirm below.</string>
     <string name="miui_popup_confirm_button">I turned on background pop-ups</string>
+    <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
+    <string name="miui_autostart_confirm_hint">This phone does not report this setting. If you turned on Autostart and chose \"No restrictions\", confirm below.</string>
+    <string name="miui_popup_off">Background pop-ups are off. In Other permissions, turn on \"Display pop-up windows while running in the background\", then come back here.</string>
     <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
+    <string name="lock_emergency_call">Emergency call</string>
 
     <!-- C-02 Time's up / blocked (#1179). -->
     <string name="c02_paused_title">%1$s is paused</string>
@@ -399,6 +410,8 @@
     <string name="c02_ask_more_time_15">Ask for 15 more minutes of screen time</string>
     <string name="c02_ask_to_open">Ask to open %1$s</string>
     <string name="c02_waiting_reply">Waiting for a reply</string>
+    <string name="c02_request_kept_blocked_title">Not right now</string>
+    <string name="c02_request_kept_blocked_line">Your parent kept this app blocked.</string>
     <string name="c02_call_parent">Call a parent</string>
     <string name="c02_see_my_rules">See my rules</string>
     <string name="c02_send_sos_row">Send SOS to my parents</string>
@@ -499,7 +512,29 @@
     <string name="c03_send_failed">Couldn\'t send right now. Try again.</string>
     <string name="c03_pending_title">Request sent: +%1$s min of screen time</string>
     <string name="c03_waiting_reply">Waiting for a reply</string>
+    <string name="c03_reply_granted_title">+%1$s min added</string>
+    <string name="c03_reply_granted_generic_title">Extra time added</string>
+    <string name="c03_reply_granted_line">Your parent gave you more screen time.</string>
+    <string name="c03_reply_declined_title">Not today</string>
+    <string name="c03_reply_declined_line">Your parent didn\'t add extra time right now.</string>
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
+    <string name="onboarding_grant_updates_title">Allow OSRA to install its updates</string>
+    <string name="onboarding_grant_updates_why">Keep this child app up to date without downloading each version yourself.</string>
+    <string name="onboarding_grant_updates_button">Open settings</string>
+    <!-- #1304: Remove protection reachable in the final UX -->
+    <string name="c01_parent_settings">Parent settings</string>
+    <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
+    <string name="pin_gate_settings_unlocked_hint">To remove OSRA, open OSRA, then Parent settings, then Remove protection.</string>
+
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
+    <string name="location_off_block_pill">Location is off</string>
+    <string name="location_off_block_title">Turn Location back on</string>
+    <string name="location_off_block_body">Your parent needs location on to keep you safe. Turn it on to keep using your phone.</string>
+    <string name="location_off_open_settings">Open location settings</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
+    <string name="call_parent_no_number_title">No parent phone number yet</string>
+    <string name="call_parent_no_number_body">Ask a parent to add their phone number in the OSRA parent app so you can call them from here. Emergency calls always work.</string>
 </resources>

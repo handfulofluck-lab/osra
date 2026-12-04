@@ -65,6 +65,10 @@ class RuleRepository @Inject constructor(
         rulesAppliedListeners += listener
     }
 
+    fun removeRulesAppliedListener(listener: () -> Unit) {
+        rulesAppliedListeners -= listener
+    }
+
     /** Issue #444 C4: told after each successful rule sync, so a newly blocked app that is playing is paused. */
     private val rulesChangedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
@@ -115,15 +119,17 @@ class RuleRepository @Inject constructor(
             consentPaused = consent.isPaused(),
             essential = { EssentialPackages.isEssential(it, packageFacts) },
         ) { rules ->
+            val nowMs = System.currentTimeMillis()
             engine.evaluateWithReason(
                 rules,
                 packageId,
                 ZonedDateTime.now(),
-                counters.snapshot(System.currentTimeMillis()),
+                counters.snapshot(nowMs),
                 blocklist.apps(),
                 pausedInternet = pausedInternet,
                 bonusMinutes = bonusMinutes(),
                 declaresVpnService = { paired && packageFacts.declaresVpnService(packageId) },
+                totalMinutesUsedToday = counters.totalMinutes(nowMs),
             )
         }
     }
@@ -157,6 +163,9 @@ class RuleRepository @Inject constructor(
             resetBonusIfNewDayLocked(LocalDate.now())
             bonusMinutesToday += minutes
         }
+        // #1295: wake live observers (C-02 BlockActivity / C-03 AskParentActivity) immediately so a
+        // +15/+30 min grant clears "Waiting for a reply" and lifts an active daily-limit block live.
+        notifyRulesChanged()
     }
 
     /** Returns the bonus minutes granted today (0 after local midnight). */
@@ -257,6 +266,9 @@ class RuleRepository @Inject constructor(
     /** Feature #29: today's per-app minute counters for the live-activity feed. */
     fun minutesSnapshot(): Map<String, Int> = counters.snapshot(System.currentTimeMillis())
 
+    /** #1442 (Codex #1467): combined whole screen-on minutes across all countable packages today. */
+    fun totalMinutesUsedToday(nowMs: Long = System.currentTimeMillis()): Int = counters.totalMinutes(nowMs)
+
     /**
      * Fetches the latest rule set from GET /v1/rules/<childId>, caches it, persists it as JSON in
      * DataStore and (re)subscribes to the FCM rules topic. Returns the cached set on failure.
@@ -282,6 +294,9 @@ class RuleRepository @Inject constructor(
             }.isSuccess
             if (!persisted) return@withLock cached
             cached = updated
+            // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
+            // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
+            // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
             rulesAppliedListeners.forEach { runCatching { it() } }
             // #864/#922 (Antigravity's review): the category pack is a store of its own, and it feeds BOTH
             // `blocklist.domains()` (the DNS sinkhole) and `blocklist.apps()` (`verdict`, RuleRepository.kt:116).
@@ -301,6 +316,12 @@ class RuleRepository @Inject constructor(
     /** Fire-and-forget refresh (used after consent is re-granted). */
     fun refreshAsync() {
         appScope.launch { refresh() }
+    }
+
+    private fun notifyRulesChanged() {
+        for (listener in rulesChangedListeners) {
+            runCatching { listener() }
+        }
     }
 
     /** The cached rule set without touching disk (null before the first load); for services on the hot path. */
@@ -339,11 +360,16 @@ class RuleRepository @Inject constructor(
         fun isEssentialApp(packageId: String): Boolean = EssentialPackages.isEssential(packageId)
 
         /**
-         * Issue #1035: a missing `socialMonitoring` key means the parent never turned that app off, so the
-         * default is ON and only an explicit `false` disables it. Pure, so the default is pinned by a test
-         * rather than by reading the elvis in the instance getter. Canonical `twitter` wins over legacy `x`.
+         * Issue #1035: for existing social apps, a missing `socialMonitoring` key means the parent never
+         * turned that app off (default ON, only an explicit `false` disables it; canonical `twitter` wins
+         * over legacy `x`).
+         *
+         * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
+         * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
+         * or unsynced rules (`flags == null`) returns `false`.
          */
         fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
+            if (appKey == "sms") return flags?.get("sms") == true
             flags ?: return true
             flags[appKey]?.let { return it }
             if (appKey == "twitter") flags["x"]?.let { return it }

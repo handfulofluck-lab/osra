@@ -16,6 +16,7 @@ const expected = {
   telegram: true,
   reddit: true,
   messenger: true,
+  sms: true,
 };
 
 describe("server-default social monitoring (#1142)", () => {
