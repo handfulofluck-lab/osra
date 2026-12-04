@@ -198,13 +198,12 @@ object UnboundTamperWatch {
         val attempt = GuardAttemptWindow.record(TamperState.guardAttemptWindow(context), nowMs, screen.name.lowercase())
         TamperState.setGuardAttemptWindow(context, attempt.state)
         runCatching {
-            TamperAlertWorker.enqueue(
+            // Ahmed's 1499 fail 5: the queued job alone never ran while WorkManager's network constraint was stuck
+            // (osra-security#78 7410978228). Same enqueue, plus the bounded direct POST that shares its dedupe key.
+            TamperAlertWorker.enqueueAndPostGuardTriggeredImmediately(
                 context,
-                TamperAlertWorker.TYPE_GUARD_TRIGGERED,
                 detail = "Screen: ${screen.name.lowercase()} in $pkg",
-                windowStartMs = attempt.state.windowStartMs,
-                attemptCount = attempt.state.count,
-                screens = attempt.state.screens,
+                window = attempt.state,
             )
         }.onFailure { Log.w(TAG, "failed to enqueue guard-triggered alert from unbound watch", it) }
     }
