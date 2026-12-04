@@ -1,0 +1,4 @@
+### Android child — preserve the resolved foreground app during chat capture (#1434)
+- IME and SystemUI accessibility events now use the resolved foreground package and supplied active root for all 14 monitored app families, rather than being dropped before parsing. Foreign roots remain unread, and WhatsApp's guarded event-window fallback and lifecycle cleanup are unchanged.
+- Conversation window generation now advances only for the original WhatsApp event package, so an IME or SystemUI window-state event cannot split an established chat's identity.
+- The unchanged-production focused run had 45 tests with exactly 4 intended failures. The fixed run passed 45/45 with zero failures, errors or skips (`BUILD SUCCESSFUL in 10m 35s`). The complete Play/Full gate is still running. No physical-device capture or parent-alert result is claimed, and the PR remains unmerged during the test freeze.

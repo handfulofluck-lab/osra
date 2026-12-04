@@ -97,7 +97,8 @@ class SocialCapture @Inject constructor(
         event: AccessibilityEvent,
         rootProvider: () -> AccessibilityNodeInfo? = { event.source },
         nowMs: Long = System.currentTimeMillis(),
-    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true)
+        foregroundPackage: String? = null,
+    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true, foregroundPackage = foregroundPackage)
 
     private fun rootProviderWithCleanup(
         event: AccessibilityEvent,
@@ -148,21 +149,29 @@ class SocialCapture @Inject constructor(
         rootProvider: () -> AccessibilityNodeInfo?,
         nowMs: Long,
         scheduleTrailing: Boolean,
+        foregroundPackage: String?,
     ) {
-        val pkg = event.packageName?.toString() ?: return
+        val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
         val appKey = MonitoredApps.appKeyFor(pkg)
-        // osra-security#107: only WhatsApp reads the live window root; every other app keeps the event source.
-        // If that root is null/foreign, the event's own window may still hold the conversation (for
-        // example when the IME is active). The same package check below applies to either candidate.
+        // osra-security#107: WhatsApp may fall back to the event window only when the active root is
+        // absent/foreign. Every app accepts only a supplied root matching the resolved foreground package.
         val (provider, cleanup) = if (appKey == "whatsapp") {
             rootProviderWithCleanup(event, pkg, rootProvider)
         } else {
-            ({ event.source }) to ({})
+            rootProvider to ({})
         }
         val keepWindowOpen = scheduleTrailing && appKey == "whatsapp" &&
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         try {
-            capture(pkg, event.eventType, provider, nowMs, scheduleTrailing, eventWindowCleanup = cleanup)
+            capture(
+                pkg,
+                event.eventType,
+                provider,
+                nowMs,
+                scheduleTrailing,
+                eventWindowCleanup = cleanup,
+                eventPackage = event.packageName?.toString(),
+            )
         } finally {
             if (!keepWindowOpen) cleanup()
         }
@@ -176,13 +185,14 @@ class SocialCapture @Inject constructor(
         scheduleTrailing: Boolean,
         eventWindowCleanup: () -> Unit = {},
         bypassDebounce: Boolean = false,
+        eventPackage: String? = null,
     ) {
         if (consent.isPaused()) {
             onMonitoringPaused()
             return // ADR-0008 §3
         }
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
-        if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
             identity.onWindowStateChanged(pkg)
         }
         if (!rules.socialMonitoringEnabled(appKey)) {

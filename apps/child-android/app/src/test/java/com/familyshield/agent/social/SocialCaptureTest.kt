@@ -108,6 +108,152 @@ class SocialCaptureTest {
         capture.onAccessibilityEvent(event, nowMs = nowMs)
     }
 
+    private fun fireResolvedForeground(
+        capture: SocialCapture,
+        eventPackage: String,
+        foregroundPackage: String,
+        activeRoot: AccessibilityNodeInfo,
+        nowMs: Long,
+        eventType: Int = android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+        activePackage: String? = null,
+    ) {
+        val source = node(null, "$eventPackage:id/root").apply {
+            Mockito.`when`(packageName).thenReturn(eventPackage)
+        }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn(eventPackage)
+        Mockito.`when`(event.eventType).thenReturn(eventType)
+        Mockito.`when`(event.source).thenReturn(source)
+        Mockito.`when`(activeRoot.packageName).thenReturn(activePackage ?: foregroundPackage)
+        val foregroundMethod = SocialCapture::class.java.methods.firstOrNull {
+            it.name == "onAccessibilityEvent" && it.parameterCount == 4
+        }
+        if (foregroundMethod == null) {
+            capture.onAccessibilityEvent(event, { activeRoot }, nowMs = nowMs)
+        } else {
+            foregroundMethod.invoke(capture, event, { activeRoot }, nowMs, foregroundPackage)
+        }
+    }
+
+    @Test
+    fun `every resolved foreground app captures an IME event from its active app root`() {
+        // Mutant: deriving the package from the IME event, or restoring event.source for non-WhatsApp,
+        // leaves every queue empty on unchanged production. Reflection keeps this same fixture runnable
+        // before and after the additive foregroundPackage parameter exists; it is not a mock of capture.
+        val packages = mapOf(
+            "whatsapp" to "com.whatsapp",
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+        )
+        assertEquals(MonitoredApps.APP_KEYS, packages.keys)
+        val longBubble = "Hey, how was school today and did you finish the science assignment?"
+        val actual = packages.entries.associate { (appKey, packageId) ->
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+            val root = if (appKey == "whatsapp") {
+                chatTreeWithBothDirections()
+            } else {
+                node(null, "$packageId:id/root", children = listOf(
+                    node("Alex", "$packageId:id/title"),
+                    node(longBubble, "$packageId:id/message_text"),
+                    node("new reply", "$packageId:id/message_text"),
+                ))
+            }
+
+            fireResolvedForeground(
+                capture,
+                eventPackage = "com.google.android.inputmethod.latin",
+                foregroundPackage = packageId,
+                activeRoot = root,
+                nowMs = System.currentTimeMillis(),
+            )
+
+            appKey to enqueueInvocations(queue).map { it.arguments[2] }
+        }
+        val expected = packages.keys.associateWith { appKey ->
+            if (appKey == "whatsapp") listOf("incoming line", "outgoing line") else listOf(longBubble, "new reply")
+        }
+
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun `IME foreground capture admits a valid root and refuses a foreign root unread`() {
+        // Mutant: dropping the same-package guard after the early package return also fails the first assertion,
+        // then traverses the foreign chat-shaped tree and emits an extra line.
+        val (capture, queue) = liveCapture()
+        fireResolvedForeground(
+            capture,
+            eventPackage = "com.google.android.inputmethod.latin",
+            foregroundPackage = "com.whatsapp",
+            activeRoot = chatTreeWithBothDirections(),
+            nowMs = System.currentTimeMillis(),
+        )
+        val foreign = chatTree("foreign chat-shaped text").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.systemui")
+        }
+        fireResolvedForeground(
+            capture,
+            eventPackage = "com.google.android.inputmethod.latin",
+            foregroundPackage = "com.whatsapp",
+            activeRoot = foreign,
+            activePackage = "com.android.systemui",
+            nowMs = System.currentTimeMillis() + 2_000,
+        )
+
+        assertEquals(listOf("incoming line", "outgoing line"), enqueueInvocations(queue).map { it.arguments[2] })
+        Mockito.verify(foreign, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `an IME window state event captures without rotating the established chat key`() {
+        // Mutant: advancing ConversationIdentity for the IME's package rotates the second line's key.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
+        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val lines = mutableListOf<StagedChatLine>()
+        capture.setStagedChatLineSink(object : StagedChatLineSink {
+            override fun onLine(line: StagedChatLine) { lines += line }
+            override fun onScopeInvalidated(scope: ConversationScope) {}
+        })
+        fire(capture, "com.whatsapp", chatTree("first"), nowMs = 1_000)
+        val firstKey = lines.single().scope.verifiedChatKey
+
+        fireResolvedForeground(
+            capture,
+            eventPackage = "com.google.android.inputmethod.latin",
+            foregroundPackage = "com.whatsapp",
+            activeRoot = chatTree(listOf("first", "second")),
+            nowMs = 4_000,
+            eventType = android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+        )
+
+        assertEquals(2, lines.size)
+        assertEquals(firstKey, lines.last().scope.verifiedChatKey)
+    }
+
     private fun realConsent(): ConsentState {
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         val context = Mockito.mock(Context::class.java)
