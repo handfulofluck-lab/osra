@@ -319,8 +319,8 @@ def validate_manifest(manifest: dict[str, Any]) -> list[str]:
     flag_usd = budget.get("monthly_flag_threshold_usd", 0)
     stop_usd = budget.get("monthly_hard_stop_usd", 0)
     est_usd = budget.get("estimated_total_incremental_usd", 0)
-    if flag_usd != 450 or stop_usd != 600:
-        errors.append("budget_guardrails_usd must encode Karim's 450/600 USD cap")
+    if flag_usd != 525 or stop_usd != 700:
+        errors.append("budget_guardrails_usd must encode #1206 r14 525/700 USD cap")
     if not (0 < est_usd <= flag_usd):
         errors.append(f"estimated_total_incremental_usd={est_usd} exceeds flag threshold {flag_usd}")
 
@@ -365,6 +365,15 @@ def validate_manifest(manifest: dict[str, Any]) -> list[str]:
             errors.append(f"{unit}: must assign at least 2 distinct writer families")
         if not qc_fam or qc_fam in writers:
             errors.append(f"{unit}: qc_reviewer_family {qc_fam!r} must be cross-family from writers {sorted(writers)}")
+        eff_judges = entry.get("judges_override") if entry.get("judges_override") is not None else j_models
+        eff_j_families = {m.get("family") for m in (eff_judges or []) if isinstance(m, dict) and m.get("family")}
+        if len(eff_judges or []) < 2 or len(eff_j_families) < 2:
+            errors.append(f"{unit}: effective judges must include at least two distinct model families")
+        overlap = writers & eff_j_families
+        if overlap:
+            errors.append(
+                f"{unit}: writer_families {sorted(writers)} overlap judge families {sorted(eff_j_families)} ({sorted(overlap)})"
+            )
 
     totals = manifest.get("target_totals") or {}
     if totals.get("checked_rows") != sum_checked:

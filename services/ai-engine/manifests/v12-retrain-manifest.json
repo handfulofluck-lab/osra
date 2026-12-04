@@ -56,8 +56,12 @@
     }
   },
   "budget_guardrails_usd": {
-    "monthly_flag_threshold_usd": 450,
-    "monthly_hard_stop_usd": 600,
+    "monthly_flag_threshold_usd": 525,
+    "monthly_hard_stop_usd": 700,
+    "historical_nov30_guardrail_usd": {
+      "monthly_flag_threshold_usd": 450,
+      "monthly_hard_stop_usd": 600
+    },
     "estimated_bedrock_two_judge_usd": 3.5,
     "estimated_sagemaker_train_usd": 8.5,
     "estimated_total_incremental_usd": 12.0
@@ -144,7 +148,7 @@
       "plain_share": 0.2,
       "writer_families": [
         "claude",
-        "openai"
+        "deepseek"
       ],
       "qc_reviewer_family": "kimi",
       "disallowed_writer_seats": [
@@ -267,6 +271,18 @@
         "claude",
         "openai"
       ],
+      "judges_override": [
+        {
+          "name": "qwen3-235b",
+          "model_id": "qwen.qwen3-235b-a22b-2507-v1:0",
+          "family": "qwen"
+        },
+        {
+          "name": "nova-lite",
+          "model_id": "amazon.nova-lite-v1:0",
+          "family": "amazon"
+        }
+      ],
       "qc_reviewer_family": "gemini",
       "disallowed_writer_seats": [],
       "gating_dependency": "Gated on Codex's Franco-Arabic seed/idiom pattern pack (#1206).",
@@ -309,7 +325,7 @@
       "plain_share": 0.15,
       "writer_families": [
         "claude",
-        "openai"
+        "deepseek"
       ],
       "qc_reviewer_family": "kimi",
       "disallowed_writer_seats": [],

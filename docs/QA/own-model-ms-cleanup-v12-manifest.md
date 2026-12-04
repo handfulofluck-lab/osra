@@ -117,27 +117,27 @@ Machine-readable contract: [`services/ai-engine/manifests/v12-retrain-manifest.j
 
 ### 3.1 Standing Governance Rules (Mandatory)
 - **AI-Only Data Rule (Karim 19 Nov & 24 Nov):** 100% synthetic LLM-authored rows; **zero native speakers**, **zero web scraping**, **zero real child messages** on PC, Mac, GitHub, or non-EU LLMs. (Parent feedback votes `#1065` remain strictly EU-only in Bedrock Frankfurt and are tracked separately.)
-- **Cross-Family Separation:** Every language unit uses **at least 2 distinct writer model families** (no single family >60%), and both the **QC reviewer family** and the **Bedrock two-judge pair** (`openai.gpt-oss-120b-1:0` + `qwen.qwen3-235b-a22b-2507-v1:0`, `eu-central-1`, `temperature=0.0`) are cross-family from the writer. Neon is disallowed from authoring `ms`, `ur`, and `ur-latn` replacement batches.
+- **Cross-Family Separation:** Every language unit uses **at least 2 distinct writer model families** (no single family >60%), and both the **QC reviewer family** and the **Bedrock two-judge pair** (`eu-central-1`, `temperature=0.0`; default `openai.gpt-oss-120b-1:0` + `qwen.qwen3-235b-a22b-2507-v1:0`, or `qwen.qwen3-235b-a22b-2507-v1:0` + `amazon.nova-lite-v1:0` via `judges_override` for `ar-latn` where OpenAI is a writer) are strictly disjoint from every writer family — enforced programmatically by `retrain_qc.validate_manifest()`. Neon is disallowed from authoring `ms`, `ur`, and `ur-latn` replacement batches.
 - **Upgraded Two-Judge Admission Gate:** Row admitted only when: (1) both judges return `status=ok`, (2) both agree with `gold_label`, (3) **zero unanimous judge contradiction on the 7 direct OSRA heads** (`cyberbullying`, `hate_speech`, `violence`, `self_harm`, `grooming`, `sexual_content`, `substance_use`), and (4) **orphan `pair_id` partners are dropped** when their pair fails judges.
 - **Automated Pre-Judge & Post-Judge QC Gates (`retrain_qc.py`):**
   - Brief v3 schema lock (`kind ∈ {harmful, lookalike, plain}`, `category ∈ 11 Brief v3 categories`; zero `kind="lexical"`, zero `category="plain"`).
   - Zero exact duplicates and zero overlap with any sealed/eval set (`ocl-test-v1-*-full`, `testD`, `testC`, `h2`, `gen-test`, `gen-testB`, `bureau-test`).
   - Unigram leak (`n≥30, ≥95%` skew): **`0.0%`**; Bigram leak: **`≤10.0%`**; Opening 3-gram leak (`n≥10, ≥90%` skew): **`≤2.5%`**; 4-gram saturation (`≥20` rows): **`≤2.0%`**.
   - Lexical diversity floor (`≥2k` batch): `distinct_1gram ≥ 0.08`, `distinct_3gram ≥ 0.85`; Short-chat register: **`≥25%` rows `≤10` words** (`p10 ≤ 8`, `p90 ≥ 20`); Wrong-language bleed **`≤0.5%`**.
-- **Budget Guardrail (US\$450 flag / US\$600 hard stop):** ~`22,600` raw rows × 2 Bedrock EU judges ≈ **US\$3.50** + single SageMaker GPU train ≈ **US\$8.50** → **~US\$12.00 total incremental AWS spend**.
+- **Budget Guardrail (`r14` execution: US\$525 flag / US\$700 hard stop per `#1206` `7418632210`; historical 30 Nov plan: US\$450 / US\$600):** ~`22,600` raw rows × 2 Bedrock EU judges ≈ **US\$3.50** + single SageMaker GPU train ≈ **US\$8.50** → **~US\$12.00 total incremental AWS spend**.
 
 ### 3.2 Language Allocation (`20,000` Checked Rows / `22,600` Raw)
 
 | Unit | Raw | Checked target | Mix (H / Lookalike / Plain) | Writer families | Cross-family QC | Gating dependency & primary gap addressed |
 |---|---:|---:|---|---|---|---|
-| **`ms`** | 5,000 | **4,500** | 40 / 40 / 20 | Claude + OpenAI *(no Neon)* | Kimi | Apply `ms-cleanup-v12` first; short Malaysian WhatsApp/Manglish (`40% ≤10w`), clean `300`-row dev replenishment, zero `id` bleed |
+| **`ms`** | 5,000 | **4,500** | 40 / 40 / 20 | Claude + DeepSeek *(no Neon)* | Kimi | Apply `ms-cleanup-v12` first; short Malaysian WhatsApp/Manglish (`40% ≤10w`), clean `300`-row dev replenishment, zero `id` bleed |
 | **`fr`** | 4,450 | **4,000** | 40 / 40 / 20 | Claude + Gemini | Kimi | Close largest `testD` gap vs GPT OSS (`50%/17%` vs `67%/9%`); verlan/colloquial ToxiFrench register & hard safe lookalikes |
 | **`tr`** | 3,950 | **3,500** | 40 / 45 / 15 | Claude + Gemini | OpenAI | Unpin `grooming: 0.99` & `violence: 0.995` cut-offs; beat live `v9` (`68%/10%` vs `v11b` `64%/8%`) |
 | **`ur`** | 2,250 | **2,000** | 40 / 40 / 20 | Claude + Kimi *(no Neon)* | OpenAI | **Urdu QC complete (4 Dec):** replace dropped Neon batch (`0.33% ≤10w`, `d1=0.0516`, `11.77%` bigram leak, `122` orphan `pair_id`s); cut `pilot` FP (`21.9% → ≤12%`) & unpin `urduhate` `hs: 0.97` |
 | **`ur-latn`** | 1,650 | **1,500** | 40 / 40 / 20 | Claude + Kimi *(no Neon)* | OpenAI | **Urdu QC complete (4 Dec):** replace dropped Neon batch (`0.05% ≤10w`, `d1=0.0696`, `112` orphan `pair_id`s); short Roman Urdu chat + paired banter lookalikes |
-| **`ar-latn`** | 2,500 | **2,000** | 40 / 40 / 20 | Claude + OpenAI | Gemini | **Gated on Codex's Franco seed pack**; Gulf/Egyptian/Levantine Arabizi numerals (`3/7/5/2/8/9`) |
+| **`ar-latn`** | 2,500 | **2,000** | 40 / 40 / 20 | Claude + OpenAI *(judges: Qwen3 + Nova Lite)* | Gemini | **Gated on Codex's Franco seed pack**; Gulf/Egyptian/Levantine Arabizi numerals (`3/7/5/2/8/9`) |
 | **`ar`** | 1,100 | **1,000** | 30 / 55 / 15 | Claude + Gemini | Kimi | Heavy lookalike tilt (`violence`/`hate_speech`) to cut `genB` FP (`17% → ≤10%`) while preserving `C=98/3`, `H2=95/4` |
-| **`id`** | 900 | **800** | 35 / 50 / 15 | Claude + OpenAI | Kimi | Informal Indonesian gaming/WA safe lookalikes (strictly distinct from `ms`) to bring `testD` FP `11–12% → ≤10%` |
+| **`id`** | 900 | **800** | 35 / 50 / 15 | Claude + DeepSeek | Kimi | Informal Indonesian gaming/WA safe lookalikes (strictly distinct from `ms`) to bring `testD` FP `11–12% → ≤10%` |
 | **`en`** | 800 | **700** | 30 / 55 / 15 | Claude + Kimi | OpenAI | Hard `cyberbullying`/`hate_speech` lookalikes to lower `0.97/0.91` cut-offs & cut `testD` FP `12–13% → ≤10%` |
 | **Total** | **22,600** | **20,000** | — | Multi-family | Cross-family | **~88.5% expected two-judge pass rate; ~US\$12 incremental AWS cost** |
 

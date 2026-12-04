@@ -64,6 +64,33 @@ def test_manifest_refuses_same_family_qc_reviewer():
     assert any("cross-family" in e for e in errs)
 
 
+def test_manifest_refuses_writer_judge_family_overlap():
+    # Mutant: omitting `writers & eff_j_families` allows a writer family (e.g. OpenAI) to be
+    # judged by the same model family on Bedrock (Codex review #1342 7420494710).
+    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+
+    bad_ms = copy.deepcopy(data)
+    bad_ms["languages"][0]["writer_families"] = ["claude", "openai"]
+    errs_ms = validate_manifest(bad_ms)
+    assert any("overlap judge families" in e and "ms:" in e for e in errs_ms)
+
+    bad_ar_latn = copy.deepcopy(data)
+    ar_latn = next(entry for entry in bad_ar_latn["languages"] if entry["unit"] == "ar-latn")
+    ar_latn.pop("judges_override", None)
+    errs_ar_latn = validate_manifest(bad_ar_latn)
+    assert any("overlap judge families" in e and "ar-latn:" in e for e in errs_ar_latn)
+
+
+def test_manifest_refuses_stale_budget_guardrail():
+    # Mutant: keeping the historical 450/600 guardrail without enforcing #1206's active r14
+    # 525/700 execution cap hides drift between the manifest and the live r14 spend policy.
+    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    data["budget_guardrails_usd"]["monthly_flag_threshold_usd"] = 450
+    data["budget_guardrails_usd"]["monthly_hard_stop_usd"] = 600
+    errs = validate_manifest(data)
+    assert any("525/700" in e for e in errs)
+
+
 def test_manifest_refuses_mismatched_target_totals():
     # Mutant: trusting target_totals.checked_rows without summing languages hides silent budget drift.
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
