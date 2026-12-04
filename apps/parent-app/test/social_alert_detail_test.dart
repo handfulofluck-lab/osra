@@ -913,12 +913,59 @@ void main() {
       });
 
       await pumpDetail(tester, api: api, alertId: 'alert-older-62');
-      expect(requestedPages, [1, 2]);
+      // #1298: a miss in the cached page 1 asks for page 1 again before paginating.
+      expect(requestedPages, [1, 1, 2]);
       expect(
           find.byKey(const ValueKey('alertDetailUnavailable')), findsNothing);
       expect(find.byKey(const ValueKey('alertDetailScroll')), findsOneWidget);
       expect(
           find.byKey(const ValueKey('alertDetailOpenSocial')), findsOneWidget);
+    });
+
+    testWidgets(
+        '#1298 / 1499 fail 5: a push for a brand-new alert tapped while page 1 is cached re-fetches page 1 and renders it',
+        (tester) async {
+      // Mutant: deciding from the cached page 1 (and its stale total) renders alertDetailUnavailable.
+      var calls = 0;
+      final oldItem = {
+        'id': 'alert-old',
+        'childId': 'child-1',
+        'deviceId': 'dev-1',
+        'category': 'app_blocked',
+        'severity': 'info',
+        'title': 'Old alert',
+        'body': 'Old body',
+        'metadata': const <String, dynamic>{},
+        'createdAt': alertTime.toUtc().toIso8601String(),
+      };
+      final newItem = {
+        'id': 'alert-new-tamper',
+        'childId': 'child-1',
+        'deviceId': 'dev-1',
+        'category': 'tamper',
+        'severity': 'critical',
+        'title': 'Device admin was removed',
+        'body': 'Uninstall is no longer blocked.',
+        'metadata': const {'type': 'device_admin_removed'},
+        'createdAt': alertTime.toUtc().toIso8601String(),
+      };
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/alerts': (opts) {
+          calls++;
+          // The first read is the page the app already held before the push; it predates the alert.
+          final items = calls == 1 ? [oldItem] : [newItem, oldItem];
+          return {
+            'items': items,
+            'meta': {'total': items.length, 'page': 1, 'limit': 50},
+          };
+        },
+      });
+
+      await pumpDetail(tester, api: api, alertId: 'alert-new-tamper');
+      expect(calls, 2);
+      expect(
+          find.byKey(const ValueKey('alertDetailUnavailable')), findsNothing);
     });
 
     testWidgets(
@@ -1050,7 +1097,8 @@ void main() {
       });
 
       await pumpDetail(tester, api: api, alertId: 'alert-very-old-1499');
-      expect(pagesRequested, 20);
+      // #1298: cached page 1, a fresh page 1, then pages 2..20.
+      expect(pagesRequested, 21);
       expect(find.byKey(const ValueKey('alertDetailLookupIncomplete')),
           findsOneWidget);
       expect(
