@@ -138,7 +138,11 @@ class SosActivity : ComponentActivity() {
             // because a MIUI force-stop removes every WorkManager job the app owns and then nothing outside
             // JobScheduler knows an SOS is waiting. The record is what `SosPendingRequeue` hands back on the
             // next app start or boot; `dedupeKey` keeps the server from paging twice.
-            SosPendingStore.save(applicationContext, SosAlertCodec.Queued(alert = alert, tappedAtMs = sentAtMs, retryIndex = 0))
+            // A storage failure must never stop an SOS from being sent: the queue below is the primary
+            // path, this record only covers the case where the OS drops that queue.
+            runCatching {
+                SosPendingStore.save(applicationContext, SosAlertCodec.Queued(alert = alert, tappedAtMs = sentAtMs, retryIndex = 0))
+            }
             // #1507: persist the SOS in the queue too, before the first try. A multi-minute outage (3 Dec
             // failover: ~5 min of 503s) outlasts the fast tries below, and the app can be closed mid-send; the
             // WorkManager queue keeps posting this same AlertDto until the server has it, and is cancelled when
@@ -150,8 +154,9 @@ class SosActivity : ComponentActivity() {
                     api.postInternalAlert(alert)
                     Log.i(TAG, SosSendLogger.successLine())
                     SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
-                    // #1507 (S2): delivered, so a later app start must not send it again.
-                    SosPendingStore.remove(applicationContext, alert.dedupeKey)
+                    // #1507 (S2): delivered, so a later app start must not send it again. A failure here
+                    // costs one duplicate POST, which the server's dedupe key already collapses.
+                    runCatching { SosPendingStore.remove(applicationContext, alert.dedupeKey) }
                     return@launch
                 } catch (err: Exception) {
                     val retryable = when (err) {

@@ -49,7 +49,7 @@ class SosRetryWorker(
             Log.w(TAG, "sos queue gave up after ${SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS} ms")
             // #1507 (S2): the record exists so a dropped job can be rebuilt; past the cap it must not
             // come back on the next app start.
-            SosPendingStore.remove(applicationContext, queued.alert.dedupeKey)
+            runCatching { SosPendingStore.remove(applicationContext, queued.alert.dedupeKey) }
             return Result.success()
         }
         val api = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java).apiService()
@@ -78,8 +78,9 @@ class SosRetryWorker(
             SosDeliveryPolicy.Outcome.RETRY -> Unit
         }
         if (outcome != SosDeliveryPolicy.Outcome.RETRY) {
-            // #1507 (S2): answered, one way or the other — nothing left for a restart to deliver.
-            SosPendingStore.remove(applicationContext, queued.alert.dedupeKey)
+            // #1507 (S2): answered, one way or the other — nothing left for a restart to deliver. A
+            // storage failure here must not fail the run: the alert is already with the server.
+            runCatching { SosPendingStore.remove(applicationContext, queued.alert.dedupeKey) }
         }
         // #1507 (Codex review): this run ends only once the next link is confirmed queued. If WorkManager refuses
         // it, the same attempt is re-run (Result.retry, 10 s linear backoff) so the SOS never has no pending work.
@@ -93,8 +94,9 @@ class SosRetryWorker(
             val next = queued.copy(retryIndex = queued.retryIndex + 1)
             schedule(applicationContext, next, delayMs)
             // #1507 (S2): the stored copy follows the live chain, so a restart re-queues the same
-            // link instead of restarting from retry 0.
-            SosPendingStore.save(applicationContext, next)
+            // link instead of restarting from retry 0. `schedule` above already rethrew on failure;
+            // a storage failure here must not undo a queued successor.
+            runCatching { SosPendingStore.save(applicationContext, next) }
         }
         return when (next) {
             SosQueueStep.Next.DONE -> Result.success()
