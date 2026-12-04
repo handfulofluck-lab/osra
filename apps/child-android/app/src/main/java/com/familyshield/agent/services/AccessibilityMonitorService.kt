@@ -1394,13 +1394,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         // increments from the stored count instead of opening a new alert.
         val attempt = GuardAttemptWindow.record(TamperState.guardAttemptWindow(this), now, screen.name.lowercase())
         TamperState.setGuardAttemptWindow(this, attempt.state)
-        TamperAlertWorker.enqueue(
+        TamperAlertWorker.enqueueAndPostGuardTriggeredImmediately(
             this,
-            TamperAlertWorker.TYPE_GUARD_TRIGGERED,
             detail = "Screen: ${screen.name.lowercase()} in $pkg",
-            windowStartMs = attempt.state.windowStartMs,
-            attemptCount = attempt.state.count,
-            screens = attempt.state.screens,
+            window = attempt.state,
         )
     }
 
