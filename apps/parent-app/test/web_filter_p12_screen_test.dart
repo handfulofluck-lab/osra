@@ -44,8 +44,8 @@ Map<String, dynamic> _overview({
 /// Two iPhones on one child, each reporting its own web-filter state (#1279 follow-up,
 /// Codex 14:11 4 Dec). The card names no device, so the fixture exists to prove the
 /// message does not depend on which device the API happens to list first.
-Map<String, dynamic> _overviewTwoIphones(List<Map<String, String>> reports) {
-  final base = _overview(platform: 'ios', features: reports.first);
+Map<String, dynamic> _overviewTwoIphones(List<Map<String, String>?> reports) {
+  final base = _overview(platform: 'ios', features: reports.first ?? const <String, String>{});
   return {
     ...base,
     'devices': [
@@ -57,12 +57,15 @@ Map<String, dynamic> _overviewTwoIphones(List<Map<String, String>> reports) {
           'model': 'iPhone 15',
           'rulesVersion': 2,
           'appliedRulesVersion': 2,
-          'setup': {
-            'reportedAt': '2026-11-26T12:00:00.000Z',
-            'stale': false,
-            'features': reports[i],
-            'missing': <String>[],
-          },
+          // A null entry is a phone that has never reported: no `setup` at all,
+          // which is the case Codex's diagnostic says must stay in the aggregate.
+          if (reports[i] != null)
+            'setup': {
+              'reportedAt': '2026-11-26T12:00:00.000Z',
+              'stale': false,
+              'features': reports[i],
+              'missing': <String>[],
+            },
         },
     ],
   };
@@ -793,5 +796,28 @@ void main() {
           reason: 'every reporting phone enforces ($reports)');
       expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing, reason: '$reports');
     }
+
+    // A silent phone does not confirm the claim: enforcing + never-reported must
+    // not read "sites you block are blocked" (Codex 7408694846), in either order.
+    for (final reports in [
+      [const {'web_filter': 'degraded'}, null],
+      [null, const {'web_filter': 'ready'}],
+    ]) {
+      await _pumpScreen(tester, api: _makeApi(overview: _overviewTwoIphones(reports)));
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+      expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsOneWidget,
+          reason: 'a silent phone leaves the child-wide claim unsupported ($reports)');
+      expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing,
+          reason: 'must not claim enforcement for a phone that never reported ($reports)');
+    }
+
+    // Two phones, neither has ever reported: nothing is claimed at all.
+    await _pumpScreen(tester,
+        api: _makeApi(overview: _overviewTwoIphones([null, null])));
+    await _scrollTo(tester, find.byKey(const ValueKey('p12-iphone-not-available')));
+    expect(find.byKey(const ValueKey('p12-iphone-not-available')), findsOneWidget,
+        reason: 'two silent phones read "not yet available", as one silent phone does');
+    expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing);
+    expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing);
   });
 }

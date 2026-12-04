@@ -163,11 +163,16 @@ class WebFilterP12Screen extends ConsumerWidget {
     // order warned. The card names no device, so it may only claim enforcement
     // when every reporting phone enforces; one phone that reports it cannot
     // enforce wins the warning, and silence stays "not yet available".
-    final iosReports = iosOnly
-        ? devices.map((d) => d.setup?.feature('web_filter')).whereType<String>().toList()
-        : const <String>[];
-    final iosReported = iosReports.isNotEmpty;
-    final iosEnforcing = iosReported && iosReports.every((s) => s == 'ready' || s == 'degraded');
+    // Codex 7408694846: filtering missing reports out let one silent iPhone hide
+    // behind an enforcing sibling, so a child with two phones still got the
+    // child-wide "sites you block are blocked" claim. Every phone the card covers
+    // must confirm; a silent one leaves the claim unsupported.
+    final iosStates = iosOnly
+        ? devices.map((d) => d.setup?.feature('web_filter')).toList()
+        : const <String?>[];
+    final iosReported = iosStates.any((s) => s != null);
+    final iosEnforcing = iosStates.isNotEmpty &&
+        iosStates.every((s) => s == 'ready' || s == 'degraded');
     // #1238 review (Codex, 11:26): the browser card's affirmative sentence claims
     // active enforcement and inspection. Only say that when an Android phone
     // actually reports the filter ready; a pending, empty or degraded device list
