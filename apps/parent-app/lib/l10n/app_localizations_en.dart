@@ -463,6 +463,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noDevicesRegistered => 'No devices registered';
 
   @override
+  String get removeDevice => 'Remove device';
+
+  @override
+  String removeDeviceConfirmTitle(String device) {
+    return 'Remove $device?';
+  }
+
+  @override
+  String get removeDeviceConfirmBody =>
+      'This phone will stop being protected. To use it again, you must pair it again.';
+
+  @override
+  String removeDeviceSuccess(String device) {
+    return '$device was removed.';
+  }
+
+  @override
+  String get removeDeviceFailed =>
+      'Couldn\'t remove the device. Check your connection and try again.';
+
+  @override
   String lastSeenLabel(String time) {
     return 'Last seen: $time';
   }
@@ -1973,6 +1994,45 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your session ended when two-step verification was turned on. Sign in again with your new authenticator.';
 
   @override
+  String get forgotPasswordLink => 'Forgot password?';
+
+  @override
+  String get forgotPasswordTitle => 'Reset your password';
+
+  @override
+  String get forgotPasswordIntro =>
+      'Enter the email for your account. We\'ll send you a link to choose a new password. The link works for 15 minutes.';
+
+  @override
+  String get forgotPasswordSubmit => 'Send link';
+
+  @override
+  String get forgotPasswordSent =>
+      'If an account uses this email, a link to choose a new password is on its way. Check your inbox and spam folder.';
+
+  @override
+  String get forgotPasswordBackToSignIn => 'Back to sign in';
+
+  @override
+  String get forgotPasswordEmailRequired => 'Enter your email.';
+
+  @override
+  String get forgotPasswordInvalidEmail =>
+      'Check the email address and try again.';
+
+  @override
+  String get forgotPasswordUnavailable =>
+      'We couldn\'t send the link right now. Try again in a minute.';
+
+  @override
+  String get forgotPasswordNetwork =>
+      'Couldn\'t reach OSRA. Check your connection and try again.';
+
+  @override
+  String get mfaEnabledOtherDevicesSignedOut =>
+      'Two-step verification is on. Your other devices were signed out.';
+
+  @override
   String get mfaReauthTitle => 'Confirm it is you';
 
   @override
@@ -3109,6 +3169,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleDataCleared => 'OSRA\'s data was cleared on a phone';
 
   @override
+  String get alertTitleAppUninstalled => 'OSRA was uninstalled';
+
+  @override
+  String get alertTitleProtectionRemovedForUninstall =>
+      'OSRA protection turned off';
+
+  @override
   String get alertTitleVpnDetected => 'VPN detected';
 
   @override
@@ -3329,6 +3396,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get grantUsbDebugging => 'USB debugging off';
+
+  @override
+  String get grantInstallUpdates => 'Allow OSRA to install its updates';
+
+  @override
+  String get phoneSetupUpdateStale =>
+      'This phone could not check for the latest OSRA update.';
 
   @override
   String get grantNotificationListener => 'Notification access';
@@ -3811,6 +3885,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String alertBodyAppUninstalled(String childName, String model) {
+    return 'OSRA was uninstalled from $childName\'s $model.';
+  }
+
+  @override
+  String get alertBodyProtectionRemovedForUninstall =>
+      'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.';
+
+  @override
   String accessRequestTitle(String child, String app) {
     return '$child asks to use $app';
   }
@@ -4207,7 +4290,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeTabHome => 'Home';
 
   @override
-  String get homeTabFamily => 'Family';
+  String get homeTabFamily => 'Parents';
 
   @override
   String get homeTabSettings => 'Settings';
@@ -4572,6 +4655,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not confirmed yet. Open the link in the email first, then try again.';
 
   @override
+  String get verifyEmailCheckFailed =>
+      'Couldn\'t check your email confirmation. Try again.';
+
+  @override
   String get verifyEmailResend => 'Send a new link';
 
   @override
@@ -4756,4 +4843,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatNameUncertainButton => 'Got it';
+
+  @override
+  String deleteChildButton(String child) {
+    return 'Remove $child from OSRA';
+  }
+
+  @override
+  String deleteChildTitle(String child) {
+    return 'Remove $child?';
+  }
+
+  @override
+  String deleteChildBody(String child) {
+    return 'This permanently deletes $child\'s rules, alerts, activity and location history, and unpairs their phones. Those phones will no longer be protected. This can\'t be undone.';
+  }
+
+  @override
+  String get deleteChildConfirm => 'Remove permanently';
+
+  @override
+  String get deleteChildWrongProof =>
+      'That password or code is not right. Nothing was removed.';
+
+  @override
+  String get deleteChildRateLimited =>
+      'Too many attempts. Wait a few minutes and try again. Nothing was removed.';
+
+  @override
+  String deleteChildFailed(String child) {
+    return 'We couldn\'t confirm whether $child was removed. Check your family list before trying again.';
+  }
+
+  @override
+  String deleteChildDone(String child) {
+    return '$child was removed. Their phones are no longer protected.';
+  }
+
+  @override
+  String get alertCategoryChildDeleted => 'Child removed';
+
+  @override
+  String alertTitleChildDeleted(String child) {
+    return '$child was removed';
+  }
+
+  @override
+  String alertBodyChildDeleted(String who, String child) {
+    return '$who removed $child from your family on OSRA. $child\'s data was deleted and their phones are no longer protected. If this was a mistake, $who can add $child again and pair their phones.';
+  }
+
+  @override
+  String get alertTitleLocationDisabled => 'Location turned off';
+
+  @override
+  String get alertBodyLocationDisabled =>
+      'Location services were turned off on this device. Other apps are blocked until location is turned back on.';
+
+  @override
+  String get alertTitleLocationRestored => 'Location turned back on';
+
+  @override
+  String get alertBodyLocationRestored =>
+      'Location is back on for this device. Normal use has resumed.';
+
+  @override
+  String commandRefusedLocationServicesDisabled(String command, String device) {
+    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
+  }
+
+  @override
+  String get homeAddPhoneTitle => 'Add your phone number';
+
+  @override
+  String get homeAddPhoneBody =>
+      'Add a verified phone number so your child can reach you when they tap Call a parent.';
 }

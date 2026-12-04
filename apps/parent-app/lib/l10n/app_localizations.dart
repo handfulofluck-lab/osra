@@ -908,6 +908,36 @@ abstract class AppLocalizations {
   /// **'No devices registered'**
   String get noDevicesRegistered;
 
+  /// No description provided for @removeDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove device'**
+  String get removeDevice;
+
+  /// No description provided for @removeDeviceConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {device}?'**
+  String removeDeviceConfirmTitle(String device);
+
+  /// No description provided for @removeDeviceConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone will stop being protected. To use it again, you must pair it again.'**
+  String get removeDeviceConfirmBody;
+
+  /// No description provided for @removeDeviceSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} was removed.'**
+  String removeDeviceSuccess(String device);
+
+  /// No description provided for @removeDeviceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t remove the device. Check your connection and try again.'**
+  String get removeDeviceFailed;
+
   /// No description provided for @lastSeenLabel.
   ///
   /// In en, this message translates to:
@@ -3302,6 +3332,72 @@ abstract class AppLocalizations {
   /// **'Your session ended when two-step verification was turned on. Sign in again with your new authenticator.'**
   String get mfaSessionNotice;
 
+  /// No description provided for @forgotPasswordLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get forgotPasswordLink;
+
+  /// No description provided for @forgotPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset your password'**
+  String get forgotPasswordTitle;
+
+  /// No description provided for @forgotPasswordIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the email for your account. We\'ll send you a link to choose a new password. The link works for 15 minutes.'**
+  String get forgotPasswordIntro;
+
+  /// No description provided for @forgotPasswordSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Send link'**
+  String get forgotPasswordSubmit;
+
+  /// No description provided for @forgotPasswordSent.
+  ///
+  /// In en, this message translates to:
+  /// **'If an account uses this email, a link to choose a new password is on its way. Check your inbox and spam folder.'**
+  String get forgotPasswordSent;
+
+  /// No description provided for @forgotPasswordBackToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get forgotPasswordBackToSignIn;
+
+  /// No description provided for @forgotPasswordEmailRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your email.'**
+  String get forgotPasswordEmailRequired;
+
+  /// No description provided for @forgotPasswordInvalidEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the email address and try again.'**
+  String get forgotPasswordInvalidEmail;
+
+  /// No description provided for @forgotPasswordUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the link right now. Try again in a minute.'**
+  String get forgotPasswordUnavailable;
+
+  /// No description provided for @forgotPasswordNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach OSRA. Check your connection and try again.'**
+  String get forgotPasswordNetwork;
+
+  /// No description provided for @mfaEnabledOtherDevicesSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step verification is on. Your other devices were signed out.'**
+  String get mfaEnabledOtherDevicesSignedOut;
+
   /// No description provided for @mfaReauthTitle.
   ///
   /// In en, this message translates to:
@@ -5180,6 +5276,18 @@ abstract class AppLocalizations {
   /// **'OSRA\'s data was cleared on a phone'**
   String get alertTitleDataCleared;
 
+  /// No description provided for @alertTitleAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled'**
+  String get alertTitleAppUninstalled;
+
+  /// No description provided for @alertTitleProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA protection turned off'**
+  String get alertTitleProtectionRemovedForUninstall;
+
   /// No description provided for @alertTitleVpnDetected.
   ///
   /// In en, this message translates to:
@@ -5533,6 +5641,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'USB debugging off'**
   String get grantUsbDebugging;
+
+  /// No description provided for @grantInstallUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow OSRA to install its updates'**
+  String get grantInstallUpdates;
+
+  /// No description provided for @phoneSetupUpdateStale.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone could not check for the latest OSRA update.'**
+  String get phoneSetupUpdateStale;
 
   /// No description provided for @grantNotificationListener.
   ///
@@ -6165,6 +6285,18 @@ abstract class AppLocalizations {
   /// **'OSRA was reinstalled on {model}. Its protection was off until it was paired again.'**
   String alertBodyDataCleared(String model);
 
+  /// No description provided for @alertBodyAppUninstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA was uninstalled from {childName}\'s {model}.'**
+  String alertBodyAppUninstalled(String childName, String model);
+
+  /// No description provided for @alertBodyProtectionRemovedForUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.'**
+  String get alertBodyProtectionRemovedForUninstall;
+
   /// No description provided for @accessRequestTitle.
   ///
   /// In en, this message translates to:
@@ -6775,7 +6907,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeTabFamily.
   ///
   /// In en, this message translates to:
-  /// **'Family'**
+  /// **'Parents'**
   String get homeTabFamily;
 
   /// No description provided for @homeTabSettings.
@@ -7378,6 +7510,12 @@ abstract class AppLocalizations {
   /// **'Not confirmed yet. Open the link in the email first, then try again.'**
   String get verifyEmailNotYet;
 
+  /// No description provided for @verifyEmailCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check your email confirmation. Try again.'**
+  String get verifyEmailCheckFailed;
+
   /// #1305 item 12: asks for a fresh verification link.
   ///
   /// In en, this message translates to:
@@ -7689,6 +7827,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Got it'**
   String get chatNameUncertainButton;
+
+  /// No description provided for @deleteChildButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {child} from OSRA'**
+  String deleteChildButton(String child);
+
+  /// No description provided for @deleteChildTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {child}?'**
+  String deleteChildTitle(String child);
+
+  /// No description provided for @deleteChildBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes {child}\'s rules, alerts, activity and location history, and unpairs their phones. Those phones will no longer be protected. This can\'t be undone.'**
+  String deleteChildBody(String child);
+
+  /// No description provided for @deleteChildConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove permanently'**
+  String get deleteChildConfirm;
+
+  /// No description provided for @deleteChildWrongProof.
+  ///
+  /// In en, this message translates to:
+  /// **'That password or code is not right. Nothing was removed.'**
+  String get deleteChildWrongProof;
+
+  /// No description provided for @deleteChildRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Wait a few minutes and try again. Nothing was removed.'**
+  String get deleteChildRateLimited;
+
+  /// No description provided for @deleteChildFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm whether {child} was removed. Check your family list before trying again.'**
+  String deleteChildFailed(String child);
+
+  /// No description provided for @deleteChildDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{child} was removed. Their phones are no longer protected.'**
+  String deleteChildDone(String child);
+
+  /// No description provided for @alertCategoryChildDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Child removed'**
+  String get alertCategoryChildDeleted;
+
+  /// No description provided for @alertTitleChildDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{child} was removed'**
+  String alertTitleChildDeleted(String child);
+
+  /// No description provided for @alertBodyChildDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} removed {child} from your family on OSRA. {child}\'s data was deleted and their phones are no longer protected. If this was a mistake, {who} can add {child} again and pair their phones.'**
+  String alertBodyChildDeleted(String who, String child);
+
+  /// No description provided for @alertTitleLocationDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Location turned off'**
+  String get alertTitleLocationDisabled;
+
+  /// No description provided for @alertBodyLocationDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Location services were turned off on this device. Other apps are blocked until location is turned back on.'**
+  String get alertBodyLocationDisabled;
+
+  /// No description provided for @alertTitleLocationRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Location turned back on'**
+  String get alertTitleLocationRestored;
+
+  /// No description provided for @alertBodyLocationRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Location is back on for this device. Normal use has resumed.'**
+  String get alertBodyLocationRestored;
+
+  /// No description provided for @commandRefusedLocationServicesDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'{command} couldn\'t run because Location is turned off on {device}. Turn Location on in the phone\'s settings and try again.'**
+  String commandRefusedLocationServicesDisabled(String command, String device);
+
+  /// No description provided for @homeAddPhoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your phone number'**
+  String get homeAddPhoneTitle;
+
+  /// No description provided for @homeAddPhoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
+  String get homeAddPhoneBody;
 }
 
 class _AppLocalizationsDelegate

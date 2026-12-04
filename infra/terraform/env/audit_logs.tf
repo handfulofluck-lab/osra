@@ -1,8 +1,8 @@
 # --- Audit and access logs (production, #766 item 2) ------------------------------------------
 # VPC flow logs go to a bucket in this account; WAF logs and PostgreSQL logs go to CloudWatch. ALB access logs
 # stay off: they store the full URL, and the WebSocket ticket is in the query string (see env/ecs.tf). Every one of them is kept exactly 90 days: at least 90 for an investigation (Ahmed), at most 90
-# because the privacy policy promises it (site/privacy). Staging creates none of this (cost; nothing real
-# flows there). The account-wide trail and GuardDuty are in org-audit/ and base/guardduty.tf.
+# because the privacy policy promises it (site/privacy). Staging turns these on too (terraform.tfvars, Karim's
+# decision of 2 Dec 2026), so the WAF and the logs are proven before launch; the load-test stack leaves them off. The account-wide trail and GuardDuty are in org-audit/ and base/guardduty.tf.
 
 locals {
   audit_logs_enabled = var.audit_logs_enabled

@@ -130,6 +130,7 @@
     <string name="c05_pair_code_hint">رمز من 6 أرقام</string>
     <string name="c05_pair_connect">ربط</string>
     <string name="c05_pair_scan_qr">مسح رمز QR</string>
+    <string name="c05_pair_scan_qr_required">امسح رمز QR من هاتف أهلك للربط.</string>
     <string name="c05_checks_title">ما الذي يتابعه تطبيق أسرة</string>
     <string name="c05_checks_badge">لا شيء مخفي</string>
     <string name="c05_checks_screen_time_title">وقت شاشتك وروتينك اليومي</string>
@@ -186,6 +187,7 @@
     <string name="c05_grant_accessibility_title">خدمة إمكانية الوصول</string>
     <string name="c05_grant_accessibility_why">تتيح لتطبيق أسرة حظر التطبيقات وتطبيق الحدود. لا يعمل تطبيق أسرة بدونها.</string>
     <string name="c05_grant_accessibility_button">السماح بخدمة إمكانية الوصول</string>
+    <string name="setup_accessibility_settings_unavailable">تعذّر فتح إعدادات إمكانية الوصول. افتح الإعدادات، ثم إمكانية الوصول، ثم التطبيقات التي تم تنزيلها، ثم OSRA، وفعّل الخدمة.</string>
     <string name="c05_grant_usage_title">الوصول إلى بيانات الاستخدام</string>
     <string name="c05_grant_usage_why">يحسب وقت الشاشة لكل تطبيق لتكون الحدود دقيقة.</string>
     <string name="c05_grant_usage_button">السماح بالوصول إلى بيانات الاستخدام</string>
@@ -223,6 +225,7 @@
     <string name="setup_complete_body">بدأ تطبيق أسرة للأطفال مراقبة هذا الجهاز.</string>
     <string name="setup_call_sms_invite">اختياري: السماح لتطبيق أسرة للأطفال بفحص المكالمات والرسائل القصيرة حفاظًا على سلامتك.</string>
     <string name="setup_grant_call_sms">السماح بالمكالمات والرسائل القصيرة</string>
+    <string name="setup_call_sms_done">✓ المكالمات والرسائل القصيرة: مفعّلة</string>
     <string name="setup_open_status">افتح الحالة</string>
     <string name="setup_checklist_first_title">أكمل حماية هذا الجهاز</string>
     <string name="setup_checklist_title">قائمة الحماية</string>
@@ -384,6 +387,8 @@
     <string name="miui_popup_confirm_hint">لا يُبلغ هذا الهاتف عمّا إذا كانت النوافذ المنبثقة في الخلفية مفعّلة. لذا يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم التأكيد أدناه.</string>
     <string name="miui_popup_confirm_button">تم تفعيل النوافذ المنبثقة في الخلفية</string>
     <string name="miui_autostart_confirm_button">تم تفعيل التشغيل التلقائي واختيار «بدون قيود»</string>
+    <string name="miui_autostart_confirm_hint">لا يُبلغ هذا الهاتف عن هذا الإعداد. إذا تم تفعيل التشغيل التلقائي واختيار «بدون قيود»، يُرجى التأكيد أدناه.</string>
+    <string name="miui_popup_off">النوافذ المنبثقة في الخلفية غير مفعّلة. يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم العودة إلى هنا.</string>
 
     <!-- C-02 Time's up / blocked (#1179; Arabic Bureau staged core copy 7191839045 + 7204732398). -->
     <string name="c02_paused_title">%1$s متوقف مؤقتًا</string>
@@ -410,6 +415,8 @@
     <string name="c02_ask_more_time_15">طلب 15 دقيقة إضافية من وقت الشاشة</string>
     <string name="c02_ask_to_open">طلب فتح %1$s</string>
     <string name="c02_waiting_reply">بانتظار الرد</string>
+    <string name="c02_request_kept_blocked_title">ليس الآن</string>
+    <string name="c02_request_kept_blocked_line">أبقى أهلك هذا التطبيق محظورًا.</string>
     <string name="c02_call_parent">الاتصال بأهلي</string>
     <string name="c02_see_my_rules">عرض قواعدي</string>
     <string name="c02_send_sos_row">إرسال استغاثة إلى أهلي</string>
@@ -526,7 +533,29 @@
     <string name="c03_send_failed">تعذّر الإرسال الآن. حاول مرة أخرى.</string>
     <string name="c03_pending_title">أُرسل الطلب: +%1$s دقيقة من وقت الشاشة</string>
     <string name="c03_waiting_reply">بانتظار الرد</string>
+    <string name="c03_reply_granted_title">تمت إضافة +%1$s دقيقة</string>
+    <string name="c03_reply_granted_generic_title">تمت إضافة وقت إضافي</string>
+    <string name="c03_reply_granted_line">أضاف أهلك مزيدًا من وقت الشاشة.</string>
+    <string name="c03_reply_declined_title">ليس اليوم</string>
+    <string name="c03_reply_declined_line">لم يُضف أهلك وقتًا إضافيًا الآن.</string>
     <string name="c03_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c03_no_daily_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c03_footer_honest">سيظهر الرد في «الطلبات». يمكن إرسال طلب واحد فقط في كل مرة.</string>
+    <string name="onboarding_grant_updates_title">السماح لتطبيق أسرة بتثبيت تحديثاته</string>
+    <string name="onboarding_grant_updates_why">حافظ على تحديث تطبيق الطفل دون الحاجة إلى تنزيل كل إصدار بنفسك.</string>
+    <string name="onboarding_grant_updates_button">فتح الإعدادات</string>
+    <!-- #1304: Remove protection reachable in the final UX -->
+    <string name="c01_parent_settings">إعدادات الوالدين</string>
+    <string name="c01_parent_settings_subtitle">إعادة الربط أو إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="pin_gate_settings_unlocked_hint">لإزالة أسرة، افتح أسرة ثم إعدادات الوالدين ثم أزل الحماية.</string>
+
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
+    <string name="location_off_block_pill">الموقع متوقف</string>
+    <string name="location_off_block_title">أعِد تشغيل الموقع</string>
+    <string name="location_off_block_body">يحتاج أهلك إلى تشغيل الموقع ليطمئنوا عليك. شغّله لتتابع استخدام هاتفك.</string>
+    <string name="location_off_open_settings">فتح إعدادات الموقع</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet (pending Arabic Bureau review). -->
+    <string name="call_parent_no_number_title">لا يوجد رقم هاتف لأهلك بعد</string>
+    <string name="call_parent_no_number_body">اطلب من أهلك إضافة رقم هاتف في تطبيق OSRA للوالدين لتتمكّن من الاتصال بهم من هنا. مكالمات الطوارئ تعمل دائماً.</string>
 </resources>

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -54,6 +55,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.ui.callparent.CallParentChooser
+import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
+import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.enforcement.AndroidPackageFacts
 import com.familyshield.agent.enforcement.KeyguardPolicy
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
@@ -129,6 +135,8 @@ object LockEmergencyDialPolicy {
 class LockActivity : ComponentActivity() {
 
     private val allowedAppsState = mutableStateOf<List<AlwaysAllowedShortcut>>(emptyList())
+    private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
+    private val showNoParentNumberDialog = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,6 +164,20 @@ class LockActivity : ComponentActivity() {
      * broadcast. The background path needs nothing new: [onResume] already finishes when [LockState]
      * no longer holds a locking mode.
      */
+    private fun currentEffectiveMode(): String {
+        val manual = LockState.mode(this)
+        if (LockEnforcementPolicy.isLockingMode(manual) && manual != MODE_BEDTIME) return manual
+        return runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolveEffectiveMode(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(manual)
+    }
+
     private val unlinkedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DeviceUnlinker.ACTION_UNLINKED) return
@@ -190,10 +212,10 @@ class LockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Issue #233 review (F2): an instance restored from Recents may still be drawing a mode the
-        // parent already cleared (unlock, or resume_internet's dismiss). LockState is the truth, so a
-        // stale instance finishes instead of re-asserting a restriction that is no longer stored.
-        val decision = LockScreenPolicy.resolve(LockState.mode(this), intent.getStringExtra(EXTRA_MODE))
+        // Issue #233 review (F2) / #1445: an instance restored from Recents may still be drawing a
+        // mode the parent already cleared or a bedtime window that ended. The effective lock mode
+        // (manual LockState or active scheduled bedtime) is the truth.
+        val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
         if (decision !is LockScreenPolicy.Decision.Show) finish()
         else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
     }
@@ -222,7 +244,7 @@ class LockActivity : ComponentActivity() {
         // intent let a replayed MODE_UNLOCK — queued on an activity record a refused `lock` created
         // and never started — finish a lock screen a later `lock` had just raised (measured on the
         // Flip4, 2026-10-20: 5 ms after on_create, with the `lock` ack saying via=overlay).
-        when (val decision = LockScreenPolicy.resolve(LockState.mode(this), intent.getStringExtra(EXTRA_MODE))) {
+        when (val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))) {
             is LockScreenPolicy.Decision.Show -> {
                 // Issue #87: never draw over the keyguard. The bouncer must stay reachable so the
                 // owner can enter their PIN; LockState keeps the mode and AccessibilityMonitorService
@@ -236,13 +258,38 @@ class LockActivity : ComponentActivity() {
                 setContent {
                     MaterialTheme {
                         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
-                            OverlayScreen(
-                                mode = decision.mode,
-                                alwaysAllowedApps = allowedAppsState.value,
-                                onOpenAllowedApp = ::openAllowedApp,
-                                onEmergencyCall = ::openEmergencyDialer,
-                                onCallParent = ::openDialer,
-                            )
+                            Box {
+                                OverlayScreen(
+                                    mode = decision.mode,
+                                    alwaysAllowedApps = allowedAppsState.value,
+                                    onOpenAllowedApp = ::openAllowedApp,
+                                    onEmergencyCall = ::openEmergencyDialer,
+                                    onCallParent = ::openCallParent,
+                                )
+                                // #1394 review (Claude, 7319905824): the parent button uses the same
+                                // policy and chooser as BlockActivity. One parent is dialled directly;
+                                // two or more open the chooser instead of guessing.
+                                if (callParentChoices.value.isNotEmpty()) {
+                                    CallParentChooser(
+                                        title = stringResource(R.string.c02_call_parent),
+                                        closeLabel = stringResource(R.string.c02_rules_close),
+                                        contacts = callParentChoices.value,
+                                        onDismiss = { callParentChoices.value = emptyList() },
+                                        onContactSelected = { contact ->
+                                            callParentChoices.value = emptyList()
+                                            openParentDialer(contact.phoneE164)
+                                        },
+                                    )
+                                }
+                                if (showNoParentNumberDialog.value) {
+                                    CallParentNoNumberDialog(
+                                        title = stringResource(R.string.call_parent_no_number_title),
+                                        body = stringResource(R.string.call_parent_no_number_body),
+                                        closeLabel = stringResource(R.string.c02_rules_close),
+                                        onDismiss = { showNoParentNumberDialog.value = false },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -258,7 +305,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun loadAlwaysAllowedShortcuts(mode: String): List<AlwaysAllowedShortcut> {
-        if (mode != MODE_LOCKED && mode != MODE_PAUSED) return emptyList()
+        if (!LockEnforcementPolicy.isLockingMode(mode)) return emptyList()
         val packages = runCatching {
             EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .ruleRepository()
@@ -314,9 +361,36 @@ class LockActivity : ComponentActivity() {
         openDialer()
     }
 
+    /**
+     * #1394 review (Claude, 7319905824): only the "Call a parent" button moves onto the shared policy.
+     * One parent is dialled directly; several open [CallParentChooser], as BlockActivity does. The
+     * emergency control keeps [openEmergencyDialer] and is not routed through this at all.
+     */
+    private fun openCallParent() {
+        val rules = EntryPointAccessors.fromApplication(
+            applicationContext,
+            WorkerEntryPoint::class.java,
+        ).ruleRepository()
+        when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.NoNumber -> showNoParentNumberDialog.value = true
+            is CallParentDecision.Dial -> openParentDialer(decision.phoneE164)
+            is CallParentDecision.Choose -> callParentChoices.value = decision.contacts
+        }
+    }
+
     private fun openDialer() {
         runCatching {
             startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** The parent number, when the policy picked one; the emergency path keeps [openDialer] untouched. */
+    private fun openParentDialer(phoneE164: String?) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                phoneE164?.let { data = Uri.parse(CallParentPolicy.dialUri(it)) }
+            })
         }
     }
 
@@ -331,6 +405,9 @@ class LockActivity : ComponentActivity() {
 
         /** Shows the paused overlay (same mechanics, paused messaging). */
         const val MODE_PAUSED: String = "paused"
+
+        /** Shows the scheduled bedtime lock overlay (#1445). */
+        const val MODE_BEDTIME: String = com.familyshield.agent.enforcement.BedtimeLockPolicy.MODE_BEDTIME
 
         /** Shows the pause-internet overlay (Feature #11); stays up until resume_internet dismisses it. */
         const val MODE_PAUSED_INTERNET: String = "paused_internet"
@@ -375,11 +452,13 @@ private fun OverlayScreen(
 ) {
     val title = when (mode) {
         LockActivity.MODE_PAUSED -> R.string.lock_paused_title
+        LockActivity.MODE_BEDTIME -> R.string.c02_reason_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_title
         else -> R.string.lock_locked_title
     }
     val subtitle = when (mode) {
         LockActivity.MODE_PAUSED -> R.string.lock_paused_body
+        LockActivity.MODE_BEDTIME -> R.string.c02_subtitle_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_body
         else -> R.string.lock_locked_body
     }

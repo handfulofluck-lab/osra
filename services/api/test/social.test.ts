@@ -1343,6 +1343,63 @@ describe("social routes", () => {
     await app.close();
   });
 
+  // Mutant: ignoring `eventIds` in GET /v1/social/events either leaks unlinked events (`se-unrelated`)
+  // or fails to pass `id: { in: [...] }` scoped to `childId` (#1349).
+  it("resolves explicit grouped eventIds for the same child only and rejects oversize/empty lists (#1349)", async () => {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    const previewCipher = JSON.stringify(encryptForFamily("Grouped excerpt", VAULT_KEY));
+    const events = [
+      { id: "se-unrelated", childId: CHILD.id, createdAt: "2026-12-02T10:05:00Z" },
+      { id: "se-g2", childId: CHILD.id, createdAt: "2026-12-02T10:02:00Z" },
+      { id: "se-other-child", childId: "child-2", createdAt: "2026-12-02T10:01:00Z" },
+      { id: "se-g1", childId: CHILD.id, createdAt: "2026-12-02T10:00:00Z" },
+    ].map((event) => ({ ...event, app: "whatsapp", contact: "c-1", severity: "warning", previewCipher, concernTypes: [] }));
+
+    prismaMock.socialEvent.findMany.mockImplementation((async ({ where, take }: {
+      where: { childId?: string; id?: string | { in: string[] } };
+      take?: number;
+    }) => events
+      .filter((event) => {
+        if (where.childId !== undefined && event.childId !== where.childId) return false;
+        if (typeof where.id === "string") return event.id === where.id;
+        if (where.id && typeof where.id === "object" && "in" in where.id) {
+          return where.id.in.includes(event.id);
+        }
+        return true;
+      })
+      .slice(0, take)) as never);
+
+    const res = await app.inject({
+      method: "GET",
+      url: `/v1/social/events?childId=${CHILD.id}&eventIds=se-g1,se-g2,se-other-child&limit=10`,
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items.map((e: { id: string }) => e.id)).toEqual(["se-g2", "se-g1"]);
+    expect(prismaMock.socialEvent.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { childId: CHILD.id, id: { in: ["se-g1", "se-g2", "se-other-child"] } },
+      take: 10,
+    }));
+
+    // Empty eventIds or > 25 IDs must be rejected with 400.
+    const emptyRes = await app.inject({
+      method: "GET",
+      url: `/v1/social/events?childId=${CHILD.id}&eventIds=`,
+      headers: authHeader(app),
+    });
+    expect(emptyRes.statusCode).toBe(400);
+
+    const tooMany = Array.from({ length: 26 }, (_, i) => `se-${i}`).join(",");
+    const oversizeRes = await app.inject({
+      method: "GET",
+      url: `/v1/social/events?childId=${CHILD.id}&eventIds=${tooMany}`,
+      headers: authHeader(app),
+    });
+    expect(oversizeRes.statusCode).toBe(400);
+    await app.close();
+  });
+
   it("requires a parent JWT for the vault (401 without, 403 for device tokens, 403 cross-family)", async () => {
     const app = await buildApp(socialRoutes, "/v1/social");
     const noAuth = await app.inject({ method: "GET", url: "/v1/social/events?childId=child-1" });

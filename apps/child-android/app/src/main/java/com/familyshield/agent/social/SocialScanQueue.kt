@@ -3,6 +3,7 @@ package com.familyshield.agent.social
 import android.os.SystemClock
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.comms.Allowlist
+import com.familyshield.agent.comms.CommsSmsScanPolicy
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.network.ApiService
@@ -52,6 +53,7 @@ class SocialScanQueue @Inject constructor(
     private val sendTimestamps = ArrayDeque<Long>()
     private val lastAlertAt = HashMap<String, Long>()
     private var flushJob: Job? = null
+    private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
 
     /** #1305 item 7 (ADR-0051): strictly in-memory bounded 3-before / 3-after context buffer. */
@@ -67,9 +69,7 @@ class SocialScanQueue @Inject constructor(
         runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
     }
 
-    private data class PendingOccurrenceKey(val app: String, val contact: String?, val text: String, val createdAt: Long)
-
-    private val pendingOccurrences = LinkedHashMap<PendingOccurrenceKey, String>()
+    private val pendingOccurrences = LinkedHashMap<Long, String>()
 
     /**
      * #1305 item 6 -> item 7 handoff sink (`StagedChatLine.kt`, Codex `b3ad5ab1`).
@@ -143,27 +143,72 @@ class SocialScanQueue @Inject constructor(
     ) {
         if (text.isBlank()) return
         scope.launch {
-            mutex.withLock {
-                if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId)) return@withLock
-                if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
-                    return@withLock // NOTE: over rate — drop; the next user action re-captures.
-                }
-                pruneLocked(nowMs)
-                val inserted = runCatching {
-                    dao.insert(com.familyshield.agent.data.db.PendingScanEntity(app = app, contact = contact, text = text, source = source, createdAt = nowMs, contactUncertain = contactUncertain))
-                }
-                if (inserted.isSuccess) {
-                    dedupe.record(app, contact, text, nowMs, source, occurrenceId)
-                    if (contextEnabled && !occurrenceId.isNullOrBlank()) {
-                        synchronized(contextLock) {
-                            rememberOccurrenceLocked(PendingOccurrenceKey(app, contact, text, nowMs), occurrenceId)
-                        }
-                    }
-                }
-                if (flushJob == null) {
-                    flushJob = scope.launch { delay(FLUSH_DELAY_MS); flush() }
+            enqueueDurable(app, contact, text, nowMs, source, occurrenceId, contactUncertain)
+        }
+    }
+
+    /**
+     * #1435: suspending durable queue admission under [mutex]. Returns `true` only once the row is
+     * durably inserted into Room (or was already deduped in this session), and `false` if rate-limited
+     * or if the Room write failed so callers (such as [com.familyshield.agent.comms.CommsLogger]) can
+     * hold their watermark and retry on the next harvest.
+     */
+    suspend fun enqueueDurable(
+        app: String,
+        contact: String?,
+        text: String,
+        nowMs: Long = System.currentTimeMillis(),
+        source: String = ScanQueuePolicy.SOURCE_SCREEN,
+        occurrenceId: String? = null,
+        contactUncertain: Boolean = false,
+        markerTimestampMs: Long = nowMs,
+    ): Boolean {
+        if (text.isBlank()) return true
+        return mutex.withLock {
+            if (!dedupe.canEnqueue(app, contact, text, nowMs, source, occurrenceId)) return@withLock true
+            if (!withinRateLimit(sendTimestamps, nowMs, RATE_WINDOW_MS, MAX_SENDS_PER_MINUTE)) {
+                return@withLock false // NOTE: over rate — caller keeps watermark and retries next round.
+            }
+            pruneLocked(nowMs)
+            val entity = com.familyshield.agent.data.db.PendingScanEntity(
+                app = app,
+                contact = contact,
+                text = text,
+                source = source,
+                createdAt = nowMs,
+                contactUncertain = contactUncertain,
+            )
+            val insertionResult = runCatching {
+                if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
+                    dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs) to null
+                } else {
+                    true to dao.insert(entity)
                 }
             }
+            if (insertionResult.isFailure) {
+                if (insertionResult.exceptionOrNull() is CancellationException) throw insertionResult.exceptionOrNull()!!
+                return@withLock false
+            }
+            val (newlyInserted, insertedRowId) = insertionResult.getOrDefault(false to null)
+            dedupe.record(app, contact, text, nowMs, source, occurrenceId)
+            if (newlyInserted) {
+                if (contextEnabled && insertedRowId != null && !occurrenceId.isNullOrBlank()) {
+                    synchronized(contextLock) {
+                        rememberOccurrenceLocked(insertedRowId, occurrenceId)
+                    }
+                }
+                val targetDelayMs = if (source == ScanQueuePolicy.SOURCE_SCREEN) {
+                    OPEN_CHAT_FLUSH_DELAY_MS
+                } else {
+                    FLUSH_DELAY_MS
+                }
+                if (flushJob == null || flushJob?.isActive != true || targetDelayMs < flushDelayMs) {
+                    flushJob?.cancel()
+                    flushDelayMs = targetDelayMs
+                    flushJob = scope.launch { delay(targetDelayMs); flush() }
+                }
+            }
+            true
         }
     }
 
@@ -178,6 +223,7 @@ class SocialScanQueue @Inject constructor(
             val callerJob = currentCoroutineContext()[Job]
             if (flushJob != null && flushJob !== callerJob) flushJob?.cancel()
             flushJob = null
+            flushDelayMs = Long.MAX_VALUE
             val now = System.currentTimeMillis()
             runCatching { dao.purge(now - ScanQueuePolicy.MAX_AGE_MS, ScanQueuePolicy.MAX_ATTEMPTS) }
                 .onFailure { if (it is CancellationException) throw it }
@@ -207,15 +253,19 @@ class SocialScanQueue @Inject constructor(
                 },
                 post = { items -> api.postSocialScanBatch(SocialScanBatchDto(deviceId = deviceId, items = items)).results },
                 isPermanentRejection = { e -> e is retrofit2.HttpException && e.code() in 400..499 && e.code() != 429 },
+                isImmediateDropReason = { reason -> reason in IMMEDIATE_DROP_REASONS },
             ).send(batch)
             val nowElapsed = elapsedClock()
             for ((row, result) in outcome.sentResults) {
                 sendTimestamps.addLast(System.currentTimeMillis())
                 val occurrenceId = synchronized(contextLock) {
-                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                    pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.delete(row.id) }
-                row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                // #1435: CommsLogger.persist already runs unknown-contact alerting for SMS rows.
+                if (row.app != CommsSmsScanPolicy.APP_KEY) {
+                    row.contact?.let { maybeAlertUnknownContact(it, row.app) }
+                }
                 // Item 7 trigger (Codex 7254047937): `ok` alone is NEVER permission to send context.
                 // Context uploads ONLY with an opaque server receipt issued for a concerning verdict.
                 if (contextEnabled && result.flagged && !result.contextReceipt.isNullOrBlank() && occurrenceId != null) {
@@ -229,10 +279,18 @@ class SocialScanQueue @Inject constructor(
                     if (upload != null) contextUploads += upload
                 }
             }
+            // osra-security#113 (#1435): server refused for good (monitoring switch off / invalid SMS source / 403) —
+            // delete at once so no second send occurs.
+            for (row in outcome.dropped) {
+                synchronized(contextLock) {
+                    pendingOccurrences.remove(row.id)
+                }
+                runCatching { dao.delete(row.id) }
+            }
             // The server will never take these: count them down to the drop.
             for (row in outcome.rejected) {
                 synchronized(contextLock) {
-                    pendingOccurrences.remove(PendingOccurrenceKey(row.app, row.contact, row.text, row.createdAt))
+                    pendingOccurrences.remove(row.id)
                 }
                 runCatching { dao.bumpAttempts(row.id) }
             }
@@ -254,9 +312,9 @@ class SocialScanQueue @Inject constructor(
     /** Rows waiting to be sent (for the status screen and tests). */
     suspend fun pendingCount(): Int = runCatching { dao.count() }.getOrDefault(0)
 
-    private fun rememberOccurrenceLocked(key: PendingOccurrenceKey, occurrenceId: String) {
-        pendingOccurrences.remove(key)
-        pendingOccurrences[key] = occurrenceId
+    private fun rememberOccurrenceLocked(rowId: Long, occurrenceId: String) {
+        pendingOccurrences.remove(rowId)
+        pendingOccurrences[rowId] = occurrenceId
         while (pendingOccurrences.size > MAX_PENDING_OCCURRENCES) {
             val oldest = pendingOccurrences.keys.firstOrNull() ?: break
             pendingOccurrences.remove(oldest)
@@ -347,8 +405,14 @@ class SocialScanQueue @Inject constructor(
     }
 
     companion object {
-        /** Quiet period before a batch is flushed. */
+        /** osra-security#113 (#1435): batch item refusal reasons that delete the queued row immediately. */
+        val IMMEDIATE_DROP_REASONS: Set<String> = setOf("social_monitoring_disabled", "invalid_sms_source")
+
+        /** Quiet period before a notification/background batch is flushed. */
         const val FLUSH_DELAY_MS: Long = 3000L
+
+        /** #1453: shorter flush delay for open-chat screen lines so parent alerts do not lag behind live chats. */
+        const val OPEN_CHAT_FLUSH_DELAY_MS: Long = 500L
 
         /** A hash is considered a duplicate within this window. */
         const val DEDUPE_WINDOW_MS: Long = 10 * 60_000L

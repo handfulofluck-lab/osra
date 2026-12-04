@@ -12,7 +12,8 @@ import {
 } from "../src/lib/deviceSetupTransitions.js";
 import { getRedis } from "../src/redis.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
-import { buildApp, MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
+import { deviceRoutes } from "../src/routes/devices.js";
+import { buildApp, deviceHeader, MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => ({ prisma: (await import("./helpers.js")).prismaMock }));
 vi.mock("ioredis", async () => ({ Redis: (await import("./helpers.js")).MockRedis }));
@@ -40,7 +41,7 @@ function caps(grants: Record<string, string>, flavour: "full" | "play" = "full")
 type Row = Record<string, unknown> & { id: string };
 
 describe("#1208 / osra-security#82: one setup notice per pairing, protection only at the last grant", () => {
-  const send = vi.fn(async () => ({ ok: true }));
+  const send = vi.fn(async (_token: string) => ({ ok: true }));
   const provider: PushProvider = { platform: "android", send };
   let alerts: Row[];
   let deviceRow: Record<string, unknown>;
@@ -109,7 +110,13 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
     // The Device row lock read (#1230) sees the committed completion state, not a caller's snapshot.
     prismaMock.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) =>
       Array.from(strings ?? []).join("").includes("FOR NO KEY UPDATE")
-        ? [{ setupCompletedAt: deviceRow.setupCompletedAt, capabilities: deviceRow.capabilities, capabilitiesReportedAt: deviceRow.capabilitiesReportedAt ?? null }]
+        ? [{
+            setupCompletedAt: deviceRow.setupCompletedAt,
+            capabilities: deviceRow.capabilities,
+            capabilitiesReportedAt: deviceRow.capabilitiesReportedAt ?? null,
+            protectionRemovedAt: deviceRow.protectionRemovedAt ?? null,
+            pairedAt: deviceRow.pairedAt ?? null,
+          }]
         : []);
     prismaMock.alert.findFirst.mockImplementation(async ({ where }) =>
       alerts.find((a) =>
@@ -132,6 +139,109 @@ describe("#1208 / osra-security#82: one setup notice per pairing, protection onl
 
   afterEach(() => {
     setPushProviders(null);
+  });
+
+  it("M5 reports a missing Android permission from telemetry to both family parents once", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    const alertsApp = await buildApp(alertsRoutes, "/v1/alerts");
+    deviceRow.child = CHILD;
+    deviceRow.setupCompletedAt = new Date(START.getTime() + 1_000);
+    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted" });
+    prismaMock.device.update.mockImplementation(async ({ data }) => {
+      Object.assign(deviceRow, data);
+      return deviceRow;
+    });
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "parent-1" }, { id: "parent-2" }]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "token-1", parentId: "parent-1", platform: "android", token: "owner-token" },
+      { id: "token-2", parentId: "parent-2", platform: "android", token: "co-parent-token" },
+      { id: "token-3", parentId: "other-family", platform: "android", token: "unrelated-token" },
+    ]);
+    try {
+      const telemetry = {
+        method: "POST" as const,
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: { capabilities: caps({ ...SEVEN, accessibility: "missing", notification_listener: "granted" }) },
+      };
+      expect((await app.inject(telemetry)).statusCode).toBe(202);
+      expect((await app.inject(telemetry)).statusCode).toBe(202);
+      const { raw, headers } = phoneNotice();
+      expect((await alertsApp.inject({ method: "POST", url: "/v1/alerts/internal", headers, payload: raw })).statusCode).toBe(200);
+      // Removing the server telemetry trigger leaves no alert. Narrowing fan-out to the first parent
+      // drops the co-parent wake, and dropping the family scope would expose the notice to another family.
+      expect(setupNotices()).toHaveLength(1);
+      expect(setupNotices()[0].metadata).toMatchObject({ type: "setup_incomplete_permissions", missingGrants: "accessibility" });
+      expect(prismaMock.parent.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ familyId: CHILD.familyId }),
+      }));
+      expect(prismaMock.parentPushToken.findMany).toHaveBeenCalledWith({
+        where: { parentId: { in: ["parent-1", "parent-2"] } },
+      });
+      expect(send.mock.calls.map((call) => call[0]).sort()).toEqual(["co-parent-token", "owner-token"]);
+    } finally {
+      await app.close();
+      await alertsApp.close();
+    }
+  });
+
+  it("#1419 (Ahmed finding 1): a PIN removal after setup suppresses the missing Device Admin notice", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    deviceRow.child = CHILD;
+    deviceRow.setupCompletedAt = new Date(START.getTime() + 1_000);
+    deviceRow.pairedAt = START;
+    deviceRow.protectionRemovedAt = new Date(START.getTime() + 2_000);
+    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted" });
+    prismaMock.device.update.mockImplementation(async ({ data }) => {
+      Object.assign(deviceRow, data);
+      return deviceRow;
+    });
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "parent-1" }, { id: "parent-2" }]);
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: { capabilities: caps({ ...SEVEN, device_admin: "missing", notification_listener: "granted" }) },
+      });
+      expect(res.statusCode).toBe(202);
+      // The authorised removal explains the missing admin: no "setup needs attention", no push.
+      expect(setupNotices()).toHaveLength(0);
+      expect(send).not.toHaveBeenCalled();
+      expect(deviceRow.status).toBe("offline");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("#1419: another required grant missing is still a real notice after a PIN removal", async () => {
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+    deviceRow.child = CHILD;
+    deviceRow.setupCompletedAt = new Date(START.getTime() + 1_000);
+    deviceRow.pairedAt = START;
+    deviceRow.protectionRemovedAt = new Date(START.getTime() + 2_000);
+    deviceRow.capabilities = caps({ ...SEVEN, notification_listener: "granted" });
+    prismaMock.device.update.mockImplementation(async ({ data }) => {
+      Object.assign(deviceRow, data);
+      return deviceRow;
+    });
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "parent-1" }]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([{ id: "token-1", parentId: "parent-1", platform: "android", token: "owner-token" }]);
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/devices/dev-1/telemetry",
+        headers: deviceHeader(app),
+        payload: { capabilities: caps({ ...SEVEN, device_admin: "missing", accessibility: "missing", notification_listener: "granted" }) },
+      });
+      expect(res.statusCode).toBe(202);
+      // Only the admin grant is excused; the phone still needs attention for the other one.
+      expect(setupNotices()).toHaveLength(1);
+      expect(setupNotices()[0].metadata).toMatchObject({ type: "setup_incomplete_permissions", missingGrants: "accessibility" });
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
   });
 
   it("phone notice first, then the 30-minute reminder: one row, one push", async () => {

@@ -484,6 +484,27 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noDevicesRegistered => 'لا توجد أجهزة مسجّلة';
 
   @override
+  String get removeDevice => 'إزالة الجهاز';
+
+  @override
+  String removeDeviceConfirmTitle(String device) {
+    return 'إزالة $device؟';
+  }
+
+  @override
+  String get removeDeviceConfirmBody =>
+      'ستتوقف حماية هذا الهاتف. لاستخدامه مرة أخرى، يجب إقرانه من جديد.';
+
+  @override
+  String removeDeviceSuccess(String device) {
+    return 'تمت إزالة $device.';
+  }
+
+  @override
+  String get removeDeviceFailed =>
+      'تعذّرت إزالة الجهاز. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
   String lastSeenLabel(String time) {
     return 'آخر ظهور: $time';
   }
@@ -2163,6 +2184,45 @@ class AppLocalizationsAr extends AppLocalizations {
       'انتهت جلستك عند تفعيل التحقق بخطوتين. سجّل الدخول مجددًا باستخدام تطبيق المصادقة الجديد.';
 
   @override
+  String get forgotPasswordLink => 'هل نسيت كلمة المرور؟';
+
+  @override
+  String get forgotPasswordTitle => 'إعادة تعيين كلمة المرور';
+
+  @override
+  String get forgotPasswordIntro =>
+      'أدخل البريد الإلكتروني لحسابك. سنرسل لك رابطًا لاختيار كلمة مرور جديدة. يظل الرابط صالحًا لمدة 15 دقيقة.';
+
+  @override
+  String get forgotPasswordSubmit => 'إرسال الرابط';
+
+  @override
+  String get forgotPasswordSent =>
+      'إذا كان هناك حساب يستخدم هذا البريد الإلكتروني، فسيصلك رابط لاختيار كلمة مرور جديدة. تحقّق من صندوق الوارد ومجلد الرسائل غير المرغوب فيها.';
+
+  @override
+  String get forgotPasswordBackToSignIn => 'العودة إلى تسجيل الدخول';
+
+  @override
+  String get forgotPasswordEmailRequired => 'أدخل بريدك الإلكتروني.';
+
+  @override
+  String get forgotPasswordInvalidEmail =>
+      'تحقّق من عنوان البريد الإلكتروني وحاول مجددًا.';
+
+  @override
+  String get forgotPasswordUnavailable =>
+      'تعذّر إرسال الرابط الآن. حاول مجددًا بعد دقيقة.';
+
+  @override
+  String get forgotPasswordNetwork =>
+      'تعذّر الوصول إلى خدمة أسرة. تحقّق من اتصالك وحاول مجددًا.';
+
+  @override
+  String get mfaEnabledOtherDevicesSignedOut =>
+      'تم تفعيل التحقق بخطوتين. تم تسجيل خروج أجهزتك الأخرى.';
+
+  @override
   String get mfaReauthTitle => 'أكّد هويتك';
 
   @override
@@ -3301,6 +3361,12 @@ class AppLocalizationsAr extends AppLocalizations {
       'مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف';
 
   @override
+  String get alertTitleAppUninstalled => 'أُزيل تطبيق OSRA';
+
+  @override
+  String get alertTitleProtectionRemovedForUninstall => 'أُوقفت حماية OSRA';
+
+  @override
   String get alertTitleVpnDetected => 'تم اكتشاف شبكة VPN';
 
   @override
@@ -3532,6 +3598,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get grantUsbDebugging => 'إيقاف تصحيح USB';
+
+  @override
+  String get grantInstallUpdates => 'السماح لتطبيق أسرة بتثبيت تحديثاته';
+
+  @override
+  String get phoneSetupUpdateStale =>
+      'تعذّر على هذا الهاتف التحقّق من أحدث تحديث لتطبيق أسرة.';
 
   @override
   String get grantNotificationListener => 'الوصول إلى الإشعارات';
@@ -4052,6 +4125,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String alertBodyAppUninstalled(String childName, String model) {
+    return 'أُزيل تطبيق OSRA من جهاز $model الخاص بـ $childName.';
+  }
+
+  @override
+  String get alertBodyProtectionRemovedForUninstall =>
+      'استُخدم رمز PIN للوالدين لإيقاف حماية OSRA على جهاز طفلك، ويمكن الآن إلغاء تثبيت التطبيق. إن لم يكن ذلك منك أو من وليّ أمر آخر، فتحقّق من الجهاز.';
+
+  @override
   String accessRequestTitle(String child, String app) {
     return 'طلب من $child لاستخدام $app';
   }
@@ -4482,7 +4564,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeTabHome => 'الرئيسية';
 
   @override
-  String get homeTabFamily => 'العائلة';
+  String get homeTabFamily => 'أولياء الأمور';
 
   @override
   String get homeTabSettings => 'الإعدادات';
@@ -4868,6 +4950,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا، ثم حاول مرة أخرى.';
 
   @override
+  String get verifyEmailCheckFailed =>
+      'تعذّر التحقّق من تأكيد بريدك الإلكتروني. حاول مرة أخرى.';
+
+  @override
   String get verifyEmailResend => 'إرسال رابط جديد';
 
   @override
@@ -5051,4 +5137,79 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatNameUncertainButton => 'حسنًا';
+
+  @override
+  String deleteChildButton(String child) {
+    return 'إزالة $child من تطبيق أسرة';
+  }
+
+  @override
+  String deleteChildTitle(String child) {
+    return 'إزالة $child؟';
+  }
+
+  @override
+  String deleteChildBody(String child) {
+    return 'سيُحذف نهائيًا كل ما يخص $child: القواعد والتنبيهات والنشاط وسجل المواقع، ويُلغى ربط كل هاتف مقترن. لن تكون تلك الهواتف محمية بعد ذلك. ولا يمكن التراجع عن ذلك.';
+  }
+
+  @override
+  String get deleteChildConfirm => 'إزالة نهائية';
+
+  @override
+  String get deleteChildWrongProof =>
+      'كلمة المرور أو الرمز غير صحيح. لم يُحذف أي شيء.';
+
+  @override
+  String get deleteChildRateLimited =>
+      'محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا. لم يُحذف أي شيء.';
+
+  @override
+  String deleteChildFailed(String child) {
+    return 'تعذّر التأكد من إتمام إزالة $child. تحقّق من قائمة العائلة قبل المحاولة مجددًا.';
+  }
+
+  @override
+  String deleteChildDone(String child) {
+    return 'تمت إزالة $child، ولم تعد الهواتف التي كانت مقترنة محمية.';
+  }
+
+  @override
+  String get alertCategoryChildDeleted => 'إزالة طفل';
+
+  @override
+  String alertTitleChildDeleted(String child) {
+    return 'تمت إزالة $child';
+  }
+
+  @override
+  String alertBodyChildDeleted(String who, String child) {
+    return 'تمت إزالة $child من عائلتك في خدمة أسرة بطلب من $who. حُذفت بيانات $child، ولم تعد الهواتف التي كانت مقترنة محمية. إن حدث ذلك بالخطأ، فبإمكان $who إضافة $child من جديد وإقران الهواتف.';
+  }
+
+  @override
+  String get alertTitleLocationDisabled => 'تم إيقاف الموقع';
+
+  @override
+  String get alertBodyLocationDisabled =>
+      'تم إيقاف خدمات الموقع على هذا الهاتف. ستبقى التطبيقات الأخرى محجوبة حتى يُعاد تشغيل الموقع.';
+
+  @override
+  String get alertTitleLocationRestored => 'أُعيد تشغيل الموقع';
+
+  @override
+  String get alertBodyLocationRestored =>
+      'أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.';
+
+  @override
+  String commandRefusedLocationServicesDisabled(String command, String device) {
+    return 'تعذّر تنفيذ $command لأن خدمة الموقع متوقفة على $device. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.';
+  }
+
+  @override
+  String get homeAddPhoneTitle => 'أضف رقم هاتفك';
+
+  @override
+  String get homeAddPhoneBody =>
+      'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 }

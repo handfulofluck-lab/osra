@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../api/models.dart';
+import '../features/alerts/alert_detail_screen.dart' show formatAppUninstalledBody;
 import '../l10n/l10n.dart';
 import 'alert_notification.dart';
 import 'notification_tap.dart';
@@ -63,6 +64,11 @@ class VisibleAlert {
             now: now,
           ) ??
           l10n.alertPushBodyGeneric;
+    } else if (alert.category == 'tamper' && alert.metadata['type'] == 'app_uninstalled') {
+      body = formatAppUninstalledBody(alert, l10n: l10n) ?? l10n.alertPushBodyGeneric;
+    } else if (alert.category == 'tamper' &&
+        alert.metadata['type'] == 'protection_removed_for_uninstall') {
+      body = l10n.alertBodyProtectionRemovedForUninstall;
     } else {
       body = l10n.alertPushBodyGeneric;
     }

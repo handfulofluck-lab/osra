@@ -212,9 +212,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Re-reads /v1/family/me so a parent who just tapped the emailed link sees the banner go and the family
-  /// come back, without signing out.
-  Future<void> refreshVerification() => bootstrap();
+  /// Re-reads the family from the confirmation screen; a temporary failure can be retried.
+  Future<bool> refreshVerification() => _restoreSession(confirmationSession: state);
 
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.
   Future<void> _authenticate(Future<Response<dynamic>> Function() call) async {
@@ -333,48 +332,63 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// a 401 clears the stale tokens quietly and returns to the plain sign-in screen
   /// with no red error message.
   Future<void> bootstrap({bool silentOn401 = true}) async {
+    await _restoreSession(silentOn401: silentOn401);
+  }
+
+  Future<bool> _restoreSession({AuthState? confirmationSession, bool silentOn401 = false}) async {
+    bool superseded() =>
+        _disposed || (confirmationSession != null && (_loggingOut || !identical(state, confirmationSession)));
     try {
       await _applyServerUrl();
     } catch (_) {
       // A broken server-URL read must not leave the app on the startup frame.
-      _setState(const AuthState());
-      return;
+      if (!superseded() && confirmationSession == null) _setState(const AuthState());
+      return false;
     }
     String? token;
     try {
       token = await _storage.read(key: 'jwt');
     } catch (_) {
-      token = null; // secure storage unavailable (e.g. tests) — stay logged out
+      if (!superseded() && confirmationSession == null) _setState(const AuthState());
+      return false;
     }
+    if (superseded()) return false;
     if (token == null) {
       _setState(const AuthState());
-      return;
+      return false;
     }
     try {
       final res = await _api.raw.get('/v1/family/me');
       final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
+      if (superseded()) return false;
       _loggingOut = false;
       _setState(AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family));
       // #1173: Notification permission prompting and token registration are
       // coordinated by NotificationPermissionController once the parent is
       // signed in and past first-run family setup (never during onboarding or
       // cold start before sign-in), and re-checked on AppLifecycleState.resumed.
+      return true;
     } on DioException catch (e) {
+      if (superseded()) return false;
+      final error = _errorMessage(e);
       if (e.response?.statusCode == 401) {
         try {
           await _storage.delete(key: 'jwt');
           await _storage.delete(key: 'refresh');
         } catch (_) {}
-        if (silentOn401) {
-          _setState(const AuthState());
-          return;
+        if (!superseded()) {
+          _setState(silentOn401 ? const AuthState() : AuthState(error: error));
         }
+      } else if (confirmationSession == null) {
+        _setState(AuthState(error: error));
       }
-      _setState(AuthState(error: _errorMessage(e)));
     } catch (e) {
       logParentError(e);
-      _setState(const AuthState(error: 'unexpected_error'));
+      if (!superseded() && confirmationSession == null) {
+        _setState(const AuthState(error: 'unexpected_error'));
+      }
     }
+    return false;
   }
 
   /// Deletes the stored tokens and resets to the logged-out state.

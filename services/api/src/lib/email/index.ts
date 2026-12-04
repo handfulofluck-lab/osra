@@ -26,7 +26,16 @@ export interface EmailMessage {
 }
 
 export type EmailResult =
-  | { ok: true; id?: string }
+  | {
+      ok: true;
+      id?: string;
+      /**
+       * `false` for non-delivering fallback senders (`ConsoleEmailSender`), so callers such as
+       * SOS out-of-band telemetry never log or count an unconfigured/console fallback as sent.
+       * Omitted or `true` means an email provider accepted the message.
+       */
+      delivered?: boolean;
+    }
   /**
    * `retryable` is the sender's classification of the refusal, not a guess by the caller: a
    * transport/rate-limit/server failure may succeed on the next attempt, a 4xx (an address the
@@ -128,10 +137,18 @@ export class SesEmailSender implements EmailSender {
         status >= 500 ||
         e.name === "ThrottlingException" ||
         e.name === "TooManyRequestsException";
-      return { ok: false, reason: `${e.name ?? "error"}: ${(e.message ?? "").slice(0, 200)}`, retryable };
+      // #1450: the reason is logged by callers, and SES puts the recipient in some messages ("Email address is
+      // not verified … : someone@example.com"). Gate #637 keeps addresses out of the log, so they are masked here,
+      // once, for every caller — the error name and the rest of the text are what diagnose a failed send.
+      const text = redactEmailAddresses(e.message ?? "").slice(0, 200);
+      return { ok: false, reason: `${e.name ?? "error"}: ${text}`, retryable };
     }
   }
 }
+
+/** Replace every email address in a provider message with `[address]` (gate #637: no addresses in logs). */
+export const redactEmailAddresses = (text: string): string =>
+  text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[address]");
 
 const redactVerificationLinks = (text: string) =>
   text.replace(/https?:\/\/[^\s<>"']*\/verify-email\?token=[^\s<>"']*/g, "[verification link redacted]");
@@ -149,7 +166,7 @@ export class ConsoleEmailSender implements EmailSender {
       const to = Array.isArray(message.to) ? message.to.join(",") : message.to;
       console.log(`[email:dev] to=${to} subject="${message.subject}"\n${redactVerificationLinks(message.text)}`);
     }
-    return { ok: true };
+    return { ok: true, delivered: false };
   }
 }
 

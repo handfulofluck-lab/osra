@@ -6,10 +6,12 @@ import 'package:go_router/go_router.dart';
 import '../../api/models.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/social_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
+import '../social/social_screen.dart' show CallsSmsSection;
 import 'insights_v2_view.dart';
 
 /// Feature #4 + Insights v2 (#1305 item 14): per-child activity & insights
@@ -27,10 +29,45 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   int _days = 7;
   bool _insightsAvailable = false;
+  final _scrollController = ScrollController();
+  final _callsAndTextsController = ExpansibleController();
+
+  @override
+  void dispose() {
+    _callsAndTextsController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   void _refresh() {
     ref.invalidate(childInsightsProvider((childId: widget.childId, days: _days)));
     ref.invalidate(reportSummaryProvider((childId: widget.childId, days: _days)));
+    ref.invalidate(activityProvider((childId: widget.childId, days: _days)));
+  }
+
+  Widget _callsAndTexts(BuildContext context) => ExpansionTile(
+        key: const ValueKey('insightsCallsAndTexts'),
+        controller: _callsAndTextsController,
+        leading: const Icon(Icons.forum_outlined),
+        title: Text(context.l10n.callsAndTexts),
+        childrenPadding: const EdgeInsets.all(AppSpace.md),
+        children: [CallsSmsSection(childId: widget.childId, days: _days)],
+      );
+
+  void _openTimelineItem(InsightsTimelineItem item) {
+    if (item.kind == 'call' || item.kind == 'sms') {
+      _callsAndTextsController.expand();
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          0,
+          duration: kThemeAnimationDuration,
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
+    final route = insightsTimelineRoute(widget.childId, item);
+    if (route != null) GoRouter.maybeOf(context)?.push(route);
   }
 
   @override
@@ -94,6 +131,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               insights: insights,
               days: _days,
               onDaysChanged: (d) => setState(() => _days = d),
+              callsAndTexts: _callsAndTexts(context),
+              scrollController: _scrollController,
+              onTimelineItemTap: _openTimelineItem,
               webAndSocialFooter: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -113,18 +153,22 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               message: friendlyErrorText(l10n, e, () => l10n.reportLoadFailed),
               onRetry: _refresh,
             ),
-            data: (data) => data.isEmpty
-                ? Center(child: Text(l10n.noActivityDays(_days)))
-                : ListView(
-                    padding: const EdgeInsets.all(AppSpace.lg),
-                    children: [
-                      _UsageSection(summary: data, days: _days),
-                      const SizedBox(height: AppSpace.lg),
-                      _WebSection(summary: data),
-                      const SizedBox(height: AppSpace.lg),
-                      _SocialSection(summary: data),
-                    ],
-                  ),
+            data: (data) => ListView(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              children: [
+                _callsAndTexts(context),
+                const SizedBox(height: AppSpace.lg),
+                if (data.isEmpty)
+                  Center(child: Text(l10n.noActivityDays(_days)))
+                else ...[
+                  _UsageSection(summary: data, days: _days),
+                  const SizedBox(height: AppSpace.lg),
+                  _WebSection(summary: data),
+                  const SizedBox(height: AppSpace.lg),
+                  _SocialSection(summary: data),
+                ],
+              ],
+            ),
           );
         },
       ),

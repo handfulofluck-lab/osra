@@ -1216,7 +1216,8 @@ describe("applied rules version push (#865)", () => {
     resetPrismaMock();
     stored = null;
     prismaMock.device.updateMany.mockImplementation(
-      async ({ where, data }: { where: { OR?: Guard[] }; data: { appliedRulesVersion: number } }) => {
+      async ({ where, data }: { where: { OR?: Guard[] }; data: { appliedRulesVersion?: number } }) => {
+        if (data.appliedRulesVersion === undefined) return { count: 1 };
         if (!guardAllows(where, stored)) return { count: 0 };
         stored = data.appliedRulesVersion;
         return { count: 1 };

@@ -4,8 +4,15 @@ import android.content.Context
 import android.view.accessibility.AccessibilityNodeInfo
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
+import com.familyshield.agent.data.db.PendingScanDao
+import com.familyshield.agent.data.db.PendingScanEntity
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
@@ -97,7 +104,8 @@ class SocialCaptureTest {
         val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
         Mockito.`when`(event.packageName).thenReturn(packageId)
         Mockito.`when`(event.source).thenReturn(root)
-        capture.onAccessibilityEvent(event, nowMs)
+        Mockito.`when`(root.packageName).thenReturn(packageId)
+        capture.onAccessibilityEvent(event, nowMs = nowMs)
     }
 
     private fun realConsent(): ConsentState {
@@ -129,6 +137,78 @@ class SocialCaptureTest {
         assertEquals("whatsapp", args[0])
         assertEquals("Alex", args[1])
         assertEquals("business bubble", args[2])
+    }
+
+    @Test
+    fun `facebook screen text reaches the queue as facebook`() {
+        // #1358: the accessibility path is the other capture witness. A Facebook screen maps to the
+        // "facebook" key and its visible text becomes a scan, so the app is monitored on both paths.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("facebook")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules, queue, realConsent(), context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val root = node(null, "com.facebook.katana:id/root", children = listOf(
+            node("Sara", "com.facebook.katana:id/title"),
+            node("are you coming on friday?", "com.facebook.katana:id/message_text"),
+        ))
+
+        fire(capture, "com.facebook.katana", root)
+
+        val args = enqueueInvocations(queue).single().arguments
+        assertEquals("facebook", args[0])
+        assertEquals("Sara", args[1])
+        assertEquals("are you coming on friday?", args[2])
+    }
+
+    @Test
+    fun `every non-whatsapp monitored app scans the newer short reply as well as the older long bubble`() {
+        // #958 + the all-apps rule: WhatsApp has its own open-chat path; the other thirteen share this one.
+        val packages = mapOf(
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+        )
+        assertEquals(MonitoredApps.APP_KEYS - "whatsapp", packages.keys)
+        val longBubble = "Hey, how was school today and did you finish the science assignment?"
+        for ((appKey, packageId) in packages) {
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(
+                rules, queue, realConsent(), context,
+                Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            )
+            val root = node(null, "$packageId:id/root", children = listOf(
+                node("Alex", "$packageId:id/title"),
+                node(longBubble, "$packageId:id/message_text"),
+                node("hey i got weed after school", "$packageId:id/message_text"),
+                node("draft text", "$packageId:id/compose", className = "android.widget.EditText", editable = true),
+            ))
+
+            fire(capture, packageId, root)
+
+            val calls = enqueueInvocations(queue).map { it.arguments }
+            assertEquals(appKey, listOf(appKey, appKey), calls.map { it[0] })
+            assertEquals(appKey, listOf("Alex", "Alex"), calls.map { it[1] })
+            assertEquals(appKey, listOf(longBubble, "hey i got weed after school"), calls.map { it[2] })
+        }
     }
 
     @Test
@@ -419,5 +499,1049 @@ class SocialCaptureTest {
 
         assertEquals(1, queue.contextBuffer.trackedScopeCount)
         assertEquals(1, queue.contextBuffer.trackedOccurrenceCount)
+    }
+
+    private fun liveCapture(): Pair<SocialCapture, SocialScanQueue> {
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        return SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)) to queue
+    }
+
+    private fun chatTree(message: String, packageId: String = "com.whatsapp"): AccessibilityNodeInfo =
+        chatTree(listOf(message), packageId)
+
+    private fun chatTree(messages: List<String>, packageId: String = "com.whatsapp"): AccessibilityNodeInfo {
+        val header = node("Saved Peer", "$packageId:id/conversation_contact_name")
+        val rows = messages.map { message ->
+            val date = node(null, "$packageId:id/date_wrapper", children = listOf(node("18:42", "$packageId:id/date")))
+            val textRow = node(null, "$packageId:id/conversation_text_row", children = listOf(
+                node(message, "$packageId:id/message_text"), date,
+            ))
+            val main = node(null, "$packageId:id/main_layout", children = listOf(textRow))
+            node(null, "$packageId:id/conversation_row_text", children = listOf(main))
+        }
+        return node(null, "$packageId:id/root", children = listOf(header) + rows).apply {
+            Mockito.`when`(findAccessibilityNodeInfosByViewId("$packageId:id/conversation_contact_name"))
+                .thenReturn(listOf(header))
+        }
+    }
+
+    private fun fireWithWindow(
+        capture: SocialCapture,
+        source: AccessibilityNodeInfo,
+        windowRoot: AccessibilityNodeInfo,
+        nowMs: Long,
+        packageId: String = "com.whatsapp",
+        windowPackage: String = packageId,
+    ) {
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn(packageId)
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+        val window = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        Mockito.`when`(window.root).thenReturn(windowRoot)
+        Mockito.`when`(source.window).thenReturn(window)
+        Mockito.`when`(windowRoot.packageName).thenReturn(windowPackage)
+        // Same shape as AccessibilityMonitorService: the live provider is rootInActiveWindow.
+        capture.onAccessibilityEvent(event, { windowRoot }, nowMs = nowMs)
+    }
+
+    @Test
+    fun `a changed text node uses its full window root`() {
+        val (capture, queue) = liveCapture()
+        val source = node("row-only live line", "com.whatsapp:id/message_text")
+
+        fireWithWindow(capture, source, chatTree("row-only live line"), System.currentTimeMillis())
+
+        assertEquals("row-only live line", enqueueInvocations(queue).single().arguments[2])
+    }
+
+    @Test
+    fun `a header then list burst captures once after the trailing boundary`() = kotlinx.coroutines.runBlocking {
+        val (capture, queue) = liveCapture()
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        val headerRoot = node(null, "com.whatsapp:id/root", children = listOf(header)).apply {
+            Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+                .thenReturn(listOf(header))
+        }
+        val started = System.currentTimeMillis()
+
+        fireWithWindow(capture, node("typing", "com.whatsapp:id/status"), headerRoot, started)
+        fireWithWindow(capture, node("new row", "com.whatsapp:id/message_text"), chatTree("after burst"), started + 100)
+
+        kotlinx.coroutines.withTimeout(4_000) {
+            while (enqueueInvocations(queue).isEmpty()) kotlinx.coroutines.yield()
+        }
+        assertEquals("after burst", enqueueInvocations(queue).single().arguments[2])
+    }
+
+    @Test
+    fun `three rows arriving together after a debounced event all enqueue`() = kotlinx.coroutines.runBlocking {
+        val (capture, queue) = liveCapture()
+        val started = System.currentTimeMillis()
+        val settled = chatTree(listOf("before burst", "burst one", "burst two", "burst three"))
+
+        fireWithWindow(capture, node("before burst", "com.whatsapp:id/message_text"), chatTree("before burst"), started)
+        fireWithWindow(capture, node("burst three", "com.whatsapp:id/message_text"), settled, started + 100)
+
+        kotlinx.coroutines.withTimeout(4_000) {
+            while (enqueueInvocations(queue).size < 4) kotlinx.coroutines.yield()
+        }
+        assertEquals(
+            listOf("before burst", "burst one", "burst two", "burst three"),
+            enqueueInvocations(queue).map { it.arguments[2] },
+        )
+    }
+
+    @Test
+    fun `a foreign root does not consume the next real WhatsApp debounce slot or its reopen`() = kotlinx.coroutines.runBlocking {
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val actual = packages.associateWith { packageId ->
+            val (capture, queue) = liveCapture()
+            val foreign = chatTree("foreign window", packageId).apply {
+                Mockito.`when`(packageName).thenReturn("com.android.systemui")
+            }
+            val real = chatTree("new row", packageId).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(foreign)
+            val source = node("new row", "$packageId:id/message_text")
+            val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+            Mockito.`when`(event.packageName).thenReturn(packageId)
+            Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(event.source).thenReturn(source)
+            val started = System.currentTimeMillis()
+
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = started)
+            active.set(real)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = started + 100)
+            assertEquals(listOf("new row"), enqueueInvocations(queue).map { it.arguments[2] })
+            active.set(foreign)
+            kotlinx.coroutines.delay(2_500)
+
+            active.set(real)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+            assertEquals(1, enqueueInvocations(queue).size)
+            active.set(foreign)
+            kotlinx.coroutines.delay(2_500)
+
+            enqueueInvocations(queue).map { it.arguments[2] }
+        }
+
+        assertEquals(packages.associateWith { listOf("new row") }, actual)
+    }
+
+    @Test
+    fun `a row missed by a foreign trailing read is recovered when the chat reopens`() = kotlinx.coroutines.runBlocking {
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val actual = packages.associateWith { packageId ->
+            val (capture, queue) = liveCapture()
+            val baseline = chatTree("baseline", packageId).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            val withMissed = chatTree(listOf("baseline", "missed until reopen"), packageId).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            val foreign = chatTree("foreign window", packageId).apply {
+                Mockito.`when`(packageName).thenReturn("com.android.systemui")
+            }
+            val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(baseline)
+            val source = node("missed until reopen", "$packageId:id/message_text")
+            val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+            Mockito.`when`(event.packageName).thenReturn(packageId)
+            Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(event.source).thenReturn(source)
+            val started = System.currentTimeMillis()
+
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = started)
+            active.set(withMissed)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = started + 100)
+            assertEquals(listOf("baseline"), enqueueInvocations(queue).map { it.arguments[2] })
+            active.set(foreign)
+            kotlinx.coroutines.delay(2_500)
+            assertEquals(listOf("baseline"), enqueueInvocations(queue).map { it.arguments[2] })
+
+            active.set(withMissed)
+            capture.onAccessibilityEvent(event, { active.get() }, nowMs = System.currentTimeMillis())
+            assertEquals(listOf("baseline", "missed until reopen"), enqueueInvocations(queue).map { it.arguments[2] })
+            active.set(foreign)
+            kotlinx.coroutines.delay(2_500)
+
+            enqueueInvocations(queue).map { it.arguments[2] }
+        }
+
+        assertEquals(packages.associateWith { listOf("baseline", "missed until reopen") }, actual)
+    }
+
+    @Test
+    fun `a debounce-rejected root is recycled without traversing its children`() {
+        val (capture, queue) = liveCapture()
+        val first = chatTree("first").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val rejected = chatTree("rejected").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(first)
+        val source = node("rejected", "com.whatsapp:id/message_text")
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+        val started = System.currentTimeMillis()
+
+        capture.onAccessibilityEvent(event, { active.get() }, nowMs = started)
+        active.set(rejected)
+        capture.onAccessibilityEvent(event, { active.get() }, nowMs = started + 100)
+
+        assertEquals(1, enqueueInvocations(queue).size)
+        Mockito.verify(rejected).recycle()
+        Mockito.verify(rejected, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `an unreadable source does not consume the next debounce slot for other monitored apps`() {
+        val packages = listOf(
+            "com.instagram.android",
+            "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
+            "com.snapchat.android",
+            "com.twitter.android", "com.x.android",
+            "com.discord",
+            "com.roblox.client",
+            "jp.naver.line.android",
+            "com.google.android.youtube", "com.google.android.apps.youtube.kids",
+            "org.telegram.messenger", "org.telegram.plus",
+            "com.reddit.frontpage",
+            "com.facebook.orca",
+        )
+        val actual = packages.associateWith { packageId ->
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+            val started = System.currentTimeMillis()
+            val missing = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+            Mockito.`when`(missing.packageName).thenReturn(packageId)
+            Mockito.`when`(missing.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(missing.source).thenReturn(null)
+
+            capture.onAccessibilityEvent(missing, nowMs = started)
+
+            val root = node(null, "$packageId:id/root", children = listOf(
+                node("Peer", "$packageId:id/contact"),
+                node("new row", "$packageId:id/message"),
+            )).apply { Mockito.`when`(packageName).thenReturn(packageId) }
+            val real = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+            Mockito.`when`(real.packageName).thenReturn(packageId)
+            Mockito.`when`(real.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(real.source).thenReturn(root)
+            capture.onAccessibilityEvent(real, nowMs = started + 100)
+
+            enqueueInvocations(queue).map { it.arguments[2] }
+        }
+
+        assertEquals(packages.associateWith { listOf("new row") }, actual)
+    }
+
+    @Test
+    fun `a live window root from another app is never read, now or on the trailing re-read`() = kotlinx.coroutines.runBlocking {
+        // osra-security#107: a WhatsApp event while another app's window is active must not traverse or enqueue it.
+        val (capture, queue) = liveCapture()
+
+        fireWithWindow(
+            capture,
+            node("row", "com.whatsapp:id/message_text"),
+            chatTree("foreign window line"),
+            System.currentTimeMillis(),
+            windowPackage = "com.android.chrome",
+        )
+        kotlinx.coroutines.delay(2_500)
+
+        assertTrue(enqueueInvocations(queue).isEmpty())
+    }
+
+    private fun chatTreeWithBothDirections(): AccessibilityNodeInfo {
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        fun row(message: String, outbound: Boolean): AccessibilityNodeInfo {
+            val date = node(null, "com.whatsapp:id/date_wrapper", children = listOf(node("18:42", "com.whatsapp:id/date")))
+            val status = if (outbound) {
+                node(null, "com.whatsapp:id/status", "android.widget.ImageView")
+            } else {
+                null
+            }
+            val textRow = node(null, "com.whatsapp:id/conversation_text_row", children = listOfNotNull(
+                node(message, "com.whatsapp:id/message_text"), date, status,
+            ))
+            val main = node(null, "com.whatsapp:id/main_layout", children = listOf(textRow))
+            return node(null, "com.whatsapp:id/conversation_row_text", children = listOf(main))
+        }
+        return node(null, "com.whatsapp:id/root", children = listOf(
+            header,
+            row("incoming line", outbound = false),
+            row("outgoing line", outbound = true),
+        )).apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+            Mockito.`when`(findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+                .thenReturn(listOf(header))
+        }
+    }
+
+    @Test
+    fun `event window root recovers both directions when active root is foreign`() = kotlinx.coroutines.runBlocking<Unit> {
+        // #1434: parser control passes, but the current active-root-only capture drops both directions.
+        // Mutant: ignore the event window or remove its same-package guard and this must not pass safely.
+        val (capture, queue) = liveCapture()
+        val controlRoot = chatTreeWithBothDirections()
+        val collected = mutableListOf<ConversationCapturePolicy.VisibleNode>()
+        capture.collectVisibleText(controlRoot, StringBuilder(), collected)
+        val control = ConversationCapturePolicy.parse(collected)
+        assertEquals(listOf("incoming line", "outgoing line"), control?.messages)
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), control?.directions)
+
+        val source = node("outgoing line", "com.whatsapp:id/message_text").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val eventRoots = mutableListOf<AccessibilityNodeInfo>()
+        val window = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        Mockito.`when`(window.root).thenAnswer {
+            chatTreeWithBothDirections().also(eventRoots::add)
+        }
+        Mockito.`when`(source.window).thenReturn(window)
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+        val foreignRoots = mutableListOf<AccessibilityNodeInfo>()
+        fun foreignRoot(): AccessibilityNodeInfo = node(null, "com.android.inputmethod.latin:id/root", children = listOf(
+            node("not chat", "com.android.inputmethod.latin:id/message"),
+        )).apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }.also(foreignRoots::add)
+
+        capture.onAccessibilityEvent(event, ::foreignRoot, nowMs = System.currentTimeMillis())
+
+        assertEquals(listOf("incoming line", "outgoing line"), enqueueInvocations(queue).map { it.arguments[2] })
+        Mockito.verify(source).recycle()
+        assertEquals(1, eventRoots.size)
+        assertEquals(1, foreignRoots.size)
+        Mockito.verify(eventRoots.single()).recycle()
+        Mockito.verify(foreignRoots.single()).recycle()
+        kotlinx.coroutines.delay(2_500)
+        assertEquals(2, eventRoots.size)
+        assertEquals(2, foreignRoots.size)
+        eventRoots.forEach { Mockito.verify(it).recycle() }
+        foreignRoots.forEach {
+            Mockito.verify(it).recycle()
+            Mockito.verify(it, Mockito.never()).getChild(Mockito.anyInt())
+        }
+        Mockito.verify(window).recycle()
+    }
+
+    private fun fireWithEventWindow(
+        capture: SocialCapture,
+        eventRoot: AccessibilityNodeInfo,
+        activeRoot: AccessibilityNodeInfo,
+        nowMs: Long,
+        window: android.view.accessibility.AccessibilityWindowInfo = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java),
+    ): android.view.accessibility.AccessibilityWindowInfo =
+        fireWithEventWindow(capture, { eventRoot }, { activeRoot }, nowMs, window)
+
+    private fun fireWithEventWindow(
+        capture: SocialCapture,
+        eventRootProvider: () -> AccessibilityNodeInfo,
+        activeRootProvider: () -> AccessibilityNodeInfo,
+        nowMs: Long,
+        window: android.view.accessibility.AccessibilityWindowInfo = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java),
+    ): android.view.accessibility.AccessibilityWindowInfo {
+        val source = node("source", "com.whatsapp:id/message_text").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        if (Mockito.mockingDetails(window).stubbings.isEmpty()) {
+            Mockito.`when`(window.root).thenAnswer { eventRootProvider() }
+        }
+        Mockito.`when`(source.window).thenReturn(window)
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+        capture.onAccessibilityEvent(event, activeRootProvider, nowMs = nowMs)
+        return window
+    }
+
+    @Test
+    fun `trailing read recovers new rows when active root stays foreign`() = kotlinx.coroutines.runBlocking<Unit> {
+        // The immediate read is debounce-rejected, so the trailing read must retain the safe event window.
+        val (capture, queue) = liveCapture()
+        val oldRoot = chatTree("older line").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        val newRoot = chatTreeWithBothDirections()
+        val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }
+        val started = System.currentTimeMillis()
+
+        fireWithEventWindow(capture, oldRoot, oldRoot, started)
+        fireWithEventWindow(capture, newRoot, foreignRoot, started + 100)
+        kotlinx.coroutines.delay(2_500)
+
+        assertEquals(listOf("older line", "incoming line", "outgoing line"), enqueueInvocations(queue).map { it.arguments[2] })
+        Mockito.verify(foreignRoot, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `both roots foreign never capture or traverse either tree`() = kotlinx.coroutines.runBlocking<Unit> {
+        val (capture, queue) = liveCapture()
+        val eventRoots = mutableListOf<AccessibilityNodeInfo>()
+        fun eventRoot(): AccessibilityNodeInfo = chatTree("not an eligible chat").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.systemui")
+        }.also(eventRoots::add)
+        val activeRoots = mutableListOf<AccessibilityNodeInfo>()
+        fun activeRoot(): AccessibilityNodeInfo = node(null, "com.android.inputmethod.latin:id/root", children = listOf(
+            node("also not chat", "com.android.inputmethod.latin:id/message"),
+        )).apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }.also(activeRoots::add)
+
+        val window = fireWithEventWindow(capture, ::eventRoot, ::activeRoot, System.currentTimeMillis())
+
+        kotlinx.coroutines.delay(2_500)
+        assertTrue(enqueueInvocations(queue).isEmpty())
+        assertEquals(2, eventRoots.size)
+        assertEquals(2, activeRoots.size)
+        eventRoots.forEach {
+            Mockito.verify(it).recycle()
+            Mockito.verify(it, Mockito.never()).getChild(Mockito.anyInt())
+        }
+        activeRoots.forEach {
+            Mockito.verify(it).recycle()
+            Mockito.verify(it, Mockito.never()).getChild(Mockito.anyInt())
+        }
+        Mockito.verify(window).recycle()
+    }
+
+    @Test
+    fun `replacing a pending event releases the previous window once`() = kotlinx.coroutines.runBlocking<Unit> {
+        val (capture, queue) = liveCapture()
+        val chatRoot = chatTreeWithBothDirections()
+        val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }
+        val firstWindow = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        val secondWindow = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        val started = System.currentTimeMillis()
+
+        fireWithEventWindow(capture, chatRoot, foreignRoot, started, firstWindow)
+        fireWithEventWindow(capture, chatRoot, foreignRoot, started + 100, secondWindow)
+
+        Mockito.verify(firstWindow).recycle()
+        kotlinx.coroutines.delay(2_500)
+        Mockito.verify(firstWindow).recycle()
+        Mockito.verify(secondWindow).recycle()
+    }
+
+    @Test
+    fun `enabled monitoring does not clean up before the trailing read`() = kotlinx.coroutines.runBlocking<Unit> {
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }
+        val window = fireWithEventWindow(capture, chatTreeWithBothDirections(), foreignRoot, System.currentTimeMillis())
+
+        Mockito.verify(window, Mockito.never()).recycle()
+        kotlinx.coroutines.delay(2_500)
+        Mockito.verify(window).recycle()
+    }
+
+    @Test
+    fun `an older trailing completion cannot release a newer event window`() = kotlinx.coroutines.runBlocking<Unit> {
+        val (capture, queue) = liveCapture()
+        val chatRoot = chatTreeWithBothDirections()
+        val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }
+        val firstWindow = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        val firstCleanup = java.util.concurrent.CountDownLatch(1)
+        Mockito.doAnswer { firstCleanup.countDown(); null }.`when`(firstWindow).recycle()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val block = java.util.concurrent.atomic.AtomicBoolean(false)
+        Mockito.`when`(firstWindow.root).thenAnswer {
+            if (block.get()) {
+                entered.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            chatRoot
+        }
+        val started = System.currentTimeMillis()
+        fireWithEventWindow(capture, chatRoot, foreignRoot, started, firstWindow)
+
+        val secondWindow = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        val secondCleanup = java.util.concurrent.CountDownLatch(1)
+        Mockito.doAnswer { secondCleanup.countDown(); null }.`when`(secondWindow).recycle()
+        block.set(true)
+        try {
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            fireWithEventWindow(capture, chatRoot, foreignRoot, System.currentTimeMillis(), secondWindow)
+            release.countDown()
+            assertTrue(firstCleanup.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            Mockito.verify(secondWindow, Mockito.never()).recycle()
+            assertTrue(secondCleanup.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+        }
+        Mockito.verify(firstWindow).recycle()
+        Mockito.verify(secondWindow).recycle()
+        assertEquals(2, enqueueInvocations(queue).size)
+    }
+
+    @Test
+    fun `consent pause releases a retained event window once and cancels trailing`() = kotlinx.coroutines.runBlocking<Unit> {
+        val (capture, queue) = liveCapture()
+        val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }
+        val window = fireWithEventWindow(capture, chatTreeWithBothDirections(), foreignRoot, System.currentTimeMillis())
+        assertEquals(2, enqueueInvocations(queue).size)
+
+        capture.onMonitoringPaused()
+        Mockito.verify(window).recycle()
+        kotlinx.coroutines.delay(2_500)
+
+        Mockito.verify(window).recycle()
+        assertEquals(2, enqueueInvocations(queue).size)
+    }
+
+    @Test
+    fun `app opt out releases a retained event window once and cancels trailing`() = kotlinx.coroutines.runBlocking<Unit> {
+        // Mutant: remove the per-package pending cleanup and this retained window is never recycled.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        val enabled = java.util.concurrent.atomic.AtomicBoolean(true)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenAnswer { enabled.get() }
+        var appliedListener: (() -> Unit)? = null
+        Mockito.doAnswer { invocation ->
+            appliedListener = invocation.arguments[0] as () -> Unit
+            null
+        }.`when`(rules).addRulesAppliedListener(Mockito.any<() -> Unit>() ?: {})
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val foreignRoot = node(null, "com.android.inputmethod.latin:id/root").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }
+        val window = fireWithEventWindow(capture, chatTreeWithBothDirections(), foreignRoot, System.currentTimeMillis())
+        assertEquals(2, enqueueInvocations(queue).size)
+
+        enabled.set(false)
+        appliedListener!!()
+        Mockito.verify(window).recycle()
+        kotlinx.coroutines.delay(2_500)
+
+        Mockito.verify(window).recycle()
+        assertEquals(2, enqueueInvocations(queue).size)
+    }
+
+    private fun lifecycleWindowEvent(
+        window: android.view.accessibility.AccessibilityWindowInfo,
+    ): android.view.accessibility.AccessibilityEvent {
+        val source = node("source", "com.whatsapp:id/message_text").apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+            Mockito.`when`(this.window).thenReturn(window)
+        }
+        Mockito.`when`(window.root).thenAnswer { chatTreeWithBothDirections() }
+        return Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(source)
+        }
+    }
+
+    private fun lifecycleForeignRoot(): AccessibilityNodeInfo =
+        node(null, "com.android.inputmethod.latin:id/root").apply {
+            Mockito.`when`(packageName).thenReturn("com.android.inputmethod.latin")
+        }
+
+    private fun windowCalls(
+        window: android.view.accessibility.AccessibilityWindowInfo,
+        methodName: String,
+    ): Int = Mockito.mockingDetails(window).invocations.count { it.method.name == methodName }
+
+    @Test
+    fun `immediate read cannot reacquire a window after trailing cleanup`() = kotlinx.coroutines.runBlocking<Unit> {
+        // Mutant: clear the AtomicReference without a closed state; the late immediate read publishes a new window.
+        val (capture, _) = liveCapture()
+        val window = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        val windowRecycled = java.util.concurrent.CountDownLatch(1)
+        Mockito.doAnswer { windowRecycled.countDown(); null }.`when`(window).recycle()
+        val event = lifecycleWindowEvent(window)
+        val immediateEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseImmediate = java.util.concurrent.CountDownLatch(1)
+        val activeCalls = java.util.concurrent.atomic.AtomicInteger()
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val immediate = Thread {
+            try {
+                capture.onAccessibilityEvent(event, {
+                    if (activeCalls.incrementAndGet() == 1) {
+                        immediateEntered.countDown()
+                        releaseImmediate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    }
+                    lifecycleForeignRoot()
+                }, nowMs = System.currentTimeMillis())
+            } catch (error: Throwable) {
+                failure.set(error)
+            }
+        }
+        immediate.start()
+        try {
+            assertTrue(immediateEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(windowRecycled.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            releaseImmediate.countDown()
+        }
+        immediate.join(10_000)
+        assertTrue(!immediate.isAlive)
+        failure.get()?.let { throw it }
+
+        assertEquals(1, windowCalls(window, "getRoot"))
+        assertEquals(1, windowCalls(window, "recycle"))
+    }
+
+    @Test
+    fun `replacement before first acquisition cannot leave an unowned window`() = kotlinx.coroutines.runBlocking<Unit> {
+        // Every acquisition after replacement cleanup must either be prevented or recycled by that wrapper.
+        val (capture, _) = liveCapture()
+        val firstWindow = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        val firstEvent = lifecycleWindowEvent(firstWindow)
+        val immediateEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseImmediate = java.util.concurrent.CountDownLatch(1)
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val immediate = Thread {
+            try {
+                capture.onAccessibilityEvent(firstEvent, {
+                    immediateEntered.countDown()
+                    releaseImmediate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    lifecycleForeignRoot()
+                }, nowMs = System.currentTimeMillis())
+            } catch (error: Throwable) {
+                failure.set(error)
+            }
+        }
+        immediate.start()
+        assertTrue(immediateEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val secondEvent = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        }
+        capture.onAccessibilityEvent(secondEvent, { chatTreeWithBothDirections() }, nowMs = System.currentTimeMillis())
+        releaseImmediate.countDown()
+        immediate.join(10_000)
+        assertTrue(!immediate.isAlive)
+        failure.get()?.let { throw it }
+        capture.onMonitoringPaused()
+
+        assertEquals(windowCalls(firstWindow, "getRoot"), windowCalls(firstWindow, "recycle"))
+    }
+
+    @Test
+    fun `cancellation before first acquisition cannot leave an unowned window`() = kotlinx.coroutines.runBlocking<Unit> {
+        // Mutant: cleanup sees null but does not close the wrapper, so the released provider acquires afterward.
+        val (capture, _) = liveCapture()
+        val window = Mockito.mock(android.view.accessibility.AccessibilityWindowInfo::class.java)
+        val event = lifecycleWindowEvent(window)
+        val immediateEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseImmediate = java.util.concurrent.CountDownLatch(1)
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val immediate = Thread {
+            try {
+                capture.onAccessibilityEvent(event, {
+                    immediateEntered.countDown()
+                    releaseImmediate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    lifecycleForeignRoot()
+                }, nowMs = System.currentTimeMillis())
+            } catch (error: Throwable) {
+                failure.set(error)
+            }
+        }
+        immediate.start()
+        assertTrue(immediateEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        capture.onMonitoringPaused()
+        releaseImmediate.countDown()
+        immediate.join(10_000)
+        assertTrue(!immediate.isAlive)
+        failure.get()?.let { throw it }
+
+        assertEquals(windowCalls(window, "getRoot"), windowCalls(window, "recycle"))
+    }
+
+    @Test
+    fun `continuous WhatsApp UI churn does not starve trailing open-chat capture past max wait (#1453)`() = kotlinx.coroutines.runBlocking {
+        // Mutant: removing TRAILING_MAX_WAIT_MS starves trailing capture indefinitely while events arrive every 300ms (< TRAILING_QUIET_MS).
+        val (capture, queue) = liveCapture()
+        val baseline = chatTree("baseline").apply { Mockito.`when`(packageName).thenReturn("com.whatsapp") }
+        val updated = chatTree(listOf("baseline", "urgent line during churn")).apply {
+            Mockito.`when`(packageName).thenReturn("com.whatsapp")
+        }
+        // Kimi Code (#1464): isolate the trailing path. Immediate reads run on this test thread and only ever
+        // see the baseline; the trailing job runs on a coroutine worker and sees the updated chat. So the urgent
+        // line can only come from the trailing read, and immediate reads every ~1.5s still move the debounce.
+        val testThread = Thread.currentThread()
+        val trailingReads = java.util.concurrent.atomic.AtomicInteger(0)
+        val active = java.util.concurrent.atomic.AtomicReference<AccessibilityNodeInfo>(baseline)
+        val provider: () -> AccessibilityNodeInfo? = {
+            if (Thread.currentThread() === testThread) {
+                baseline
+            } else {
+                trailingReads.incrementAndGet()
+                active.get()
+            }
+        }
+        val source = node("urgent line during churn", "com.whatsapp:id/message_text")
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+        Mockito.`when`(event.packageName).thenReturn("com.whatsapp")
+        Mockito.`when`(event.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        Mockito.`when`(event.source).thenReturn(source)
+
+        capture.onAccessibilityEvent(event, provider, nowMs = System.currentTimeMillis())
+        active.set(updated)
+
+        // Fire continuous UI events every 300ms for 2.7s (faster than TRAILING_QUIET_MS=600ms). Without
+        // TRAILING_MAX_WAIT_MS the quiet gap never comes; without the hard cap the immediate reads at ~0s and
+        // ~1.5s push the trailing read to ~3.0s. Either mutant misses the urgent line by 2.7s.
+        repeat(9) {
+            kotlinx.coroutines.delay(300)
+            capture.onAccessibilityEvent(event, provider, nowMs = System.currentTimeMillis())
+        }
+
+        assertTrue("Expected the trailing read itself to run within the 2s hard deadline", trailingReads.get() >= 1)
+        val capturedTexts = enqueueInvocations(queue).map { it.arguments[2] }
+        assertTrue(
+            "Expected trailing capture to fire despite continuous churn, got $capturedTexts",
+            capturedTexts.contains("urgent line during churn"),
+        )
+    }
+
+    @Test
+    fun `trailing read deadline is hard and later immediate reads cannot postpone it (Kimi Code #1464)`() {
+        val max = SocialCapture.TRAILING_MAX_WAIT_MS
+        // Quiet chat: waits for the 600ms quiet gap, then the 1.5s debounce of the read at t=0.
+        assertEquals(1_500L, SocialCapture.trailingReadAtMs(lastEventAtMs = 100L, firstPendingAtMs = 0L, lastReadAtMs = 0L))
+        // Quiet chat with no recent read: the quiet gap alone.
+        assertEquals(700L, SocialCapture.trailingReadAtMs(lastEventAtMs = 100L, firstPendingAtMs = 0L, lastReadAtMs = -10_000L))
+        // Churn: events every 300ms and an immediate read at t=1600 (debounce until 3100). Mutant
+        // `maxOf(quiet, lastRead + 1500)` without the cap returns 3100; the hard deadline is 2000.
+        assertEquals(max, SocialCapture.trailingReadAtMs(lastEventAtMs = 1_900L, firstPendingAtMs = 0L, lastReadAtMs = 1_600L))
+        // Repeated 1.5s immediate reads keep moving lastReadAt; the deadline never moves past first + max.
+        for (lastRead in listOf(1_500L, 3_000L, 4_500L, 6_000L)) {
+            assertTrue(SocialCapture.trailingReadAtMs(lastEventAtMs = lastRead + 200L, firstPendingAtMs = 0L, lastReadAtMs = lastRead) <= max)
+        }
+        // The trailing loop uses this function for both the wait and the due check, and its read bypasses the debounce.
+        val src = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        assertEquals(2, Regex("trailingReadAtMs\\(lastEventAt, firstAt, lastReadAt\\)").findAll(src).count())
+        assertTrue(src.contains("bypassDebounce = true,"))
+        assertTrue(src.contains("if (!bypassDebounce && !SocialHeuristics.shouldCapture("))
+    }
+
+    @Test
+    fun `non-WhatsApp feeds stay bounded to at most two non-noise candidates and exclude compose drafts (osra-security#116)`() {
+        // osra-security#116: preserve the bounded SocialHeuristics admission boundary on non-WhatsApp apps
+        // (no 20-line arbitrary visible-text expansion without row IDs/noise filtering) and exclude editable/focused
+        // compose drafts from EVERY branch of SocialHeuristics.extractCandidates.
+        val samplePackagePerApp = mapOf(
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+        )
+        assertEquals(MonitoredApps.APP_KEYS - "whatsapp", samplePackagePerApp.keys)
+
+        for ((appKey, packageId) in samplePackagePerApp) {
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(
+                rules, queue, realConsent(), context,
+                Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+            )
+
+            // 20-line feed with UI chrome, timestamps, and an editable compose draft that happens to be the longest string.
+            val draftText = "unsent compose draft that is longer than every other visible string on the screen right now"
+            val feedChildren = buildList {
+                add(node("FeedTitle", "$packageId:id/title"))
+                add(node("Today", "$packageId:id/day"))
+                add(node("12:34", "$packageId:id/time"))
+                add(node("Online", "$packageId:id/status"))
+                repeat(15) { i ->
+                    add(node("feed caption item number $i", "$packageId:id/item_$i"))
+                }
+                add(node("newest visible reply", "$packageId:id/latest"))
+                add(node(draftText, "$packageId:id/compose", className = "android.widget.EditText", editable = true, focused = true))
+            }
+            val root = node(null, "$packageId:id/root", children = feedChildren).apply {
+                Mockito.`when`(packageName).thenReturn(packageId)
+            }
+            fire(capture, packageId, root, nowMs = 1_000L)
+
+            val calls = enqueueInvocations(queue)
+            assertTrue("$appKey must stay bounded at <= 2 candidates per event, got ${calls.size}", calls.size <= 2)
+            val texts = calls.map { it.arguments[2] as String }
+            assertTrue("$appKey must never upload editable/focused draft text", draftText !in texts)
+            assertTrue("$appKey must never upload UI chrome or timestamps", texts.none { it in setOf("Today", "12:34", "Online") })
+        }
+
+        // Direct SocialHeuristics check: even if the ONLY non-chrome string is an editable draft, zero candidates emit.
+        val (_, onlyDraft) = SocialHeuristics.extractCandidates(
+            texts = listOf("Today", "12:34", "super secret unsent draft message"),
+            draftTexts = listOf("super secret unsent draft message"),
+        )
+        assertTrue("Editable draft must be excluded even from longest/fallback branches, got $onlyDraft", onlyDraft.isEmpty())
+    }
+
+    @Test
+    fun `cancelDisabledTrailing is lock-guarded and safe under concurrent schedule and rule updates (#1453)`() {
+        // Ahmed's #1345 review note: cancelDisabledTrailing must hold lock while iterating trailingJobs.keys.
+        val src = File("src/main/java/com/familyshield/agent/social/SocialCapture.kt").readText()
+        val body = src.substringAfter("fun cancelDisabledTrailing()").substringBefore("internal fun collectVisibleText")
+        assertTrue(
+            "cancelDisabledTrailing() must wrap trailingJobs iteration in synchronized(lock)",
+            body.contains("synchronized(lock)"),
+        )
+
+        val enabled = java.util.concurrent.atomic.AtomicBoolean(true)
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenAnswer { enabled.get() }
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules, queue, realConsent(), context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        val t1 = Thread {
+            runCatching {
+                repeat(150) { i ->
+                    val pkg = packages[i % packages.size]
+                    val root = chatTree("msg $i", pkg).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+                    val ev = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java)
+                    Mockito.`when`(ev.packageName).thenReturn(pkg)
+                    Mockito.`when`(ev.eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                    Mockito.`when`(ev.source).thenReturn(root)
+                    capture.onAccessibilityEvent(ev, { root }, nowMs = System.currentTimeMillis())
+                }
+            }.onFailure { errors += it }
+        }
+        val t2 = Thread {
+            runCatching {
+                repeat(150) { i ->
+                    enabled.set(i % 2 == 0)
+                    capture.cancelDisabledTrailing()
+                }
+            }.onFailure { errors += it }
+        }
+        t1.start()
+        t2.start()
+        t1.join(10_000)
+        t2.join(10_000)
+        // Kimi Code (#1464): a deadlock must fail the test, not pass after the join timeouts.
+        assertFalse("schedule thread still running after 10s (deadlock?)", t1.isAlive)
+        assertFalse("cancelDisabledTrailing thread still running after 10s (deadlock?)", t2.isAlive)
+        assertTrue("Expected zero concurrency errors, got $errors", errors.isEmpty())
+    }
+
+    @Test
+    fun `every non-whatsapp app queues selected multiline text as separate lines`() {
+        // Mutant: do not split the selected candidate and every app enqueues one diluted block.
+        val packages = mapOf(
+            "instagram" to "com.instagram.android",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "snapchat" to "com.snapchat.android",
+            "twitter" to "com.twitter.android",
+            "discord" to "com.discord",
+            "roblox" to "com.roblox.client",
+            "line" to "jp.naver.line.android",
+            "youtube" to "com.google.android.youtube",
+            "telegram" to "org.telegram.messenger",
+            "reddit" to "com.reddit.frontpage",
+            "messenger" to "com.facebook.orca",
+            "facebook" to "com.facebook.katana",
+            "facebook_lite" to "com.facebook.lite",
+        )
+        assertEquals(MonitoredApps.APP_KEYS - "whatsapp", packages.keys)
+        for ((appKey, packageId) in packages) {
+            val queue = mockQueue()
+            val rules = Mockito.mock(RuleRepository::class.java)
+            Mockito.`when`(rules.socialMonitoringEnabled(appKey)).thenReturn(true)
+            val context = Mockito.mock(Context::class.java)
+            Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+            val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+            val root = node(null, "$packageId:id/root", children = listOf(
+                node("Peer", "$packageId:id/contact"),
+                node("safe context\nharmful line", "$packageId:id/message"),
+            ))
+
+            fire(capture, packageId, root)
+
+            assertEquals(appKey, listOf("safe context", "harmful line"), enqueueInvocations(queue).map { it.arguments[2] })
+        }
+    }
+
+    @Test
+    fun `non whatsapp identical split lines survive real queue and redraw adds none`() = runBlocking {
+        // Mutant: enqueue split lines without occurrence IDs and the real queue retains only the first.
+        val rows = CopyOnWriteArrayList<PendingScanEntity>()
+        val dao = object : PendingScanDao {
+            private val nextId = java.util.concurrent.atomic.AtomicLong(1L)
+            override suspend fun insert(scan: PendingScanEntity): Long {
+                val id = nextId.getAndIncrement()
+                rows += scan.copy(id = id)
+                return id
+            }
+            override suspend fun insertOccurrenceMarker(
+                marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity,
+            ): Long = error("Unexpected SMS occurrence marker insert in Instagram/chat-only fixture")
+            override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+            override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
+            override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun count(): Int = rows.size
+        }
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val queue = SocialScanQueue(
+            Mockito.mock(com.familyshield.agent.network.ApiService::class.java),
+            settings,
+            rules,
+            dao,
+            context,
+        )
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val packageId = "com.instagram.android"
+        val root = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("repeat\nrepeat", "$packageId:id/message"),
+        ))
+
+        fire(capture, packageId, root)
+        withTimeoutOrNull(5_000) {
+            while (rows.size < 2) yield()
+        }
+        assertEquals(listOf("repeat", "repeat"), rows.map { it.text })
+
+        fire(capture, packageId, root, nowMs = 3_000L)
+        withTimeoutOrNull(1_000) {
+            while (rows.size < 3) yield()
+        }
+        assertEquals(2, rows.size)
+    }
+
+    @Test
+    fun `non whatsapp candidate reorder preserves line occurrence identity`() {
+        // Mutant: use the flattened candidate index and reversing these equal-length candidates renames both IDs.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        val firstRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("alpha", "$packageId:id/message-a"),
+            node("bravo", "$packageId:id/message-b"),
+        ))
+        val reorderedRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("bravo", "$packageId:id/message-b"),
+            node("alpha", "$packageId:id/message-a"),
+        ))
+
+        fire(capture, packageId, firstRoot)
+        val firstCalls = enqueueInvocations(queue).toList()
+        assertEquals(listOf("alpha", "bravo"), firstCalls.map { it.arguments[2] })
+        fire(capture, packageId, reorderedRoot, nowMs = 3_000L)
+        val reorderedCalls = enqueueInvocations(queue).drop(firstCalls.size)
+        assertEquals(listOf("bravo", "alpha"), reorderedCalls.map { it.arguments[2] })
+
+        val firstIds = firstCalls.associate { it.arguments[2] to it.arguments[5] }
+        val reorderedIds = reorderedCalls.associate { it.arguments[2] to it.arguments[5] }
+        assertEquals(2, firstIds.values.filterNotNull().toSet().size)
+        assertEquals(firstIds, reorderedIds)
+    }
+
+    @Test
+    fun `non whatsapp redaction collisions preserve occurrence identity across candidate changes`() {
+        // Mutant: sign redacted text and the shared 2000 changes ID while the new 3000 reuses its old ID.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        val firstRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("meet 1000", "$packageId:id/message-a"),
+            node("meet 2000", "$packageId:id/message-b"),
+        ))
+        val laterRoot = node(null, "$packageId:id/root", children = listOf(
+            node("Peer", "$packageId:id/contact"),
+            node("meet 2000", "$packageId:id/message-b"),
+            node("meet 3000", "$packageId:id/message-c"),
+        ))
+
+        fire(capture, packageId, firstRoot)
+        val firstCalls = enqueueInvocations(queue).toList()
+        assertEquals(listOf("meet [num]", "meet [num]"), firstCalls.map { it.arguments[2] })
+        fire(capture, packageId, laterRoot, nowMs = 3_000L)
+        val laterCalls = enqueueInvocations(queue).drop(firstCalls.size)
+        assertEquals(listOf("meet [num]", "meet [num]"), laterCalls.map { it.arguments[2] })
+
+        val firstSharedId = firstCalls[1].arguments[5]
+        val laterSharedId = laterCalls[0].arguments[5]
+        val newId = laterCalls[1].arguments[5]
+        assertTrue(firstSharedId != null)
+        assertEquals(firstSharedId, laterSharedId)
+        assertTrue(newId != null)
+        assertTrue(newId != firstSharedId)
     }
 }
