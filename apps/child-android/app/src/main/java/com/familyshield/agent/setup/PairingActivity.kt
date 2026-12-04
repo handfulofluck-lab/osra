@@ -2107,6 +2107,16 @@ class PairingActivity : ComponentActivity() {
                     addRulesChangedListener = { listener -> rules.addRulesChangedListener(listener) },
                     removeRulesChangedListener = { listener -> rules.removeRulesChangedListener(listener) },
                     onRefresh = {
+                        // #1442 (1499 fail 4): the 60 s tick also keeps the screen-time interval open while
+                        // the child stays on Child Home, so it cannot stop at the 5-minute gap cap.
+                        if (isChildHomeResumed()) {
+                            runCatching {
+                                dagger.hilt.android.EntryPointAccessors.fromApplication(
+                                    applicationContext,
+                                    com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                                ).usageReporter().recordOwnScreen(System.currentTimeMillis())
+                            }
+                        }
                         runOnUiThread {
                             if (isChildHomeResumed()) {
                                 childHomeCopyState.value = buildChildHomeCopy()
