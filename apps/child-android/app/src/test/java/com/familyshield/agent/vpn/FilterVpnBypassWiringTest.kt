@@ -33,7 +33,10 @@ class FilterVpnBypassWiringTest {
 
     @Test
     fun `openTunnel applies that list and nothing else`() {
-        assertTrue(openTunnel.contains("for (pkg in bypass) runCatching { builder.addDisallowedApplication(pkg) }"))
+        val exclusionLoop = openTunnel.substringAfter("for (pkg in bypass) {").substringBefore("val configure")
+        assertTrue(exclusionLoop.contains("runCatching { builder.addDisallowedApplication(pkg) }"))
+        assertTrue(exclusionLoop.contains("if (pkg == packageName)"))
+        assertTrue(exclusionLoop.contains("agent tunnel exclusion accepted="))
         assertEquals(
             "one exclusion site, so the policy is the whole list",
             1,
