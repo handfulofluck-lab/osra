@@ -157,10 +157,17 @@ class WebFilterP12Screen extends ConsumerWidget {
     // filter at all is NOT "not yet available" — WebContentSettings applies
     // blocked sites there. Only say the features are missing when the phone
     // has reported nothing.
-    final iosState = iosOnly
-        ? devices.map((d) => d.setup?.feature('web_filter')).firstWhere((f) => f != null,
-            orElse: () => null)
-        : null;
+    // Codex 7408… (14:11, 4 Dec): with two iPhones reporting different states,
+    // taking the first non-null report made the card depend on device order —
+    // `degraded` then `unavailable` claimed blocked sites are blocked, the reverse
+    // order warned. The card names no device, so it may only claim enforcement
+    // when every reporting phone enforces; one phone that reports it cannot
+    // enforce wins the warning, and silence stays "not yet available".
+    final iosReports = iosOnly
+        ? devices.map((d) => d.setup?.feature('web_filter')).whereType<String>().toList()
+        : const <String>[];
+    final iosReported = iosReports.isNotEmpty;
+    final iosEnforcing = iosReported && iosReports.every((s) => s == 'ready' || s == 'degraded');
     // #1238 review (Codex, 11:26): the browser card's affirmative sentence claims
     // active enforcement and inspection. Only say that when an Android phone
     // actually reports the filter ready; a pending, empty or degraded device list
@@ -186,7 +193,10 @@ class WebFilterP12Screen extends ConsumerWidget {
         _safeSearchAndYouTubeCard(context, l10n, tokens),
         const SizedBox(height: AppSpace.md),
         _browsersCard(context, l10n, tokens,
-            iosOnly: iosOnly, androidReady: androidReady, iosState: iosState),
+            iosOnly: iosOnly,
+            androidReady: androidReady,
+            iosReported: iosReported,
+            iosEnforcing: iosEnforcing),
         const SizedBox(height: AppSpace.sm),
         _searchesRow(context, l10n, tokens),
       ],
@@ -657,13 +667,16 @@ class WebFilterP12Screen extends ConsumerWidget {
   /// Which browsers the filter covers, in the Android wording the existing app
   /// uses; an iPhone-only child gets the "Not yet available" state instead (F8).
   Widget _browsersCard(BuildContext context, AppLocalizations l10n, AppTokens tokens,
-      {required bool iosOnly, required bool androidReady, required String? iosState}) {
+      {required bool iosOnly,
+      required bool androidReady,
+      required bool iosReported,
+      required bool iosEnforcing}) {
     // Codex 7227751401: the iPhone sends `unavailable` when Screen Time access is
     // absent (CapabilityReport.swift:74–75), so the affirmative sentence belongs
-    // only to a phone that reports it is actually enforcing. Everything else that
-    // is not `ready`/`degraded` reads "Not blocking yet" — the approved fallback
-    // (UI/UX 7224921514) — rather than claiming blocked sites are blocked.
-    final iosEnforcing = iosState == 'ready' || iosState == 'degraded';
+    // only to phones that report they are enforcing (all of them: see build()).
+    // Everything else that is not `ready`/`degraded` reads "Not blocking yet" —
+    // the approved fallback (UI/UX 7224921514) — rather than claiming blocked
+    // sites are blocked.
     return Card(
       key: const ValueKey('p12-browsers-card'),
       child: Padding(
@@ -679,7 +692,7 @@ class WebFilterP12Screen extends ConsumerWidget {
             Icon(
               Icons.public,
               color: iosOnly
-                  ? (iosState == null
+                  ? (!iosReported
                       ? tokens.onSurfaceVariant
                       : (iosEnforcing ? tokens.primary : tokens.warn))
                   : (androidReady ? tokens.primary : tokens.warn),
@@ -714,7 +727,7 @@ class WebFilterP12Screen extends ConsumerWidget {
                                 .bodySmall
                                 ?.copyWith(color: tokens.onSurfaceVariant),
                           )
-                        else if (iosState != null)
+                        else if (iosReported)
                           // `unavailable` (no Screen Time access) and any other
                           // reported non-enforcing state: the phone is there, so
                           // "Not yet available on iPhone" would be false, and

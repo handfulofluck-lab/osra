@@ -41,6 +41,33 @@ Map<String, dynamic> _overview({
       'openAlerts': <dynamic>[],
     };
 
+/// Two iPhones on one child, each reporting its own web-filter state (#1279 follow-up,
+/// Codex 14:11 4 Dec). The card names no device, so the fixture exists to prove the
+/// message does not depend on which device the API happens to list first.
+Map<String, dynamic> _overviewTwoIphones(List<Map<String, String>> reports) {
+  final base = _overview(platform: 'ios', features: reports.first);
+  return {
+    ...base,
+    'devices': [
+      for (var i = 0; i < reports.length; i++)
+        {
+          'id': 'dev-${i + 1}',
+          'childId': 'child-1',
+          'platform': 'ios',
+          'model': 'iPhone 15',
+          'rulesVersion': 2,
+          'appliedRulesVersion': 2,
+          'setup': {
+            'reportedAt': '2026-11-26T12:00:00.000Z',
+            'stale': false,
+            'features': reports[i],
+            'missing': <String>[],
+          },
+        },
+    ],
+  };
+}
+
 Map<String, dynamic> _rules({
   List<String> blockedCategories = const ['pornography'],
   List<String> allowedDomains = const [],
@@ -732,6 +759,39 @@ void main() {
       expect(line.right, lessThanOrEqualTo(320.0), reason: '$locale');
       expect(find.text(lookupAppLocalizations(locale).p12IphoneBlockedSitesOnly), findsOneWidget,
           reason: '$locale');
+    }
+  });
+
+  testWidgets(
+      'two iPhones reporting different states: the card never claims enforcement, in either order '
+      '(mutant: first non-null report wins, so the message follows the device list order)',
+      (tester) async {
+    // Reported-not-enforcing beats the affirmative sentence: the card speaks for
+    // the whole child and one phone says it cannot enforce.
+    for (final reports in [
+      [const {'web_filter': 'degraded'}, const {'web_filter': 'unavailable'}],
+      [const {'web_filter': 'unavailable'}, const {'web_filter': 'degraded'}],
+    ]) {
+      await _pumpScreen(tester, api: _makeApi(overview: _overviewTwoIphones(reports)));
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+      expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsOneWidget,
+          reason: 'one phone cannot enforce, so the warn pill must show ($reports)');
+      expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing,
+          reason: 'must not claim blocked sites are blocked while one phone says otherwise ($reports)');
+      expect(find.byKey(const ValueKey('p12-iphone-not-available')), findsNothing,
+          reason: 'both phones reported, so "not yet available" would be false ($reports)');
+    }
+
+    // Every reporting phone enforces: the affirmative sentence, again in both orders.
+    for (final reports in [
+      [const {'web_filter': 'ready'}, const {'web_filter': 'degraded'}],
+      [const {'web_filter': 'degraded'}, const {'web_filter': 'ready'}],
+    ]) {
+      await _pumpScreen(tester, api: _makeApi(overview: _overviewTwoIphones(reports)));
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-ios-reported')));
+      expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsOneWidget,
+          reason: 'every reporting phone enforces ($reports)');
+      expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing, reason: '$reports');
     }
   });
 }
