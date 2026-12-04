@@ -98,7 +98,20 @@ class AlertLookupResult {
 final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref, alertId) async {
   const pageLimit = 50;
   const maxPages = 20;
-  final firstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
+  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+
+  // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
+  // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
+  // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
+  // and paginate from that fresh page's total.
+  final api = ref.watch(apiClientProvider);
+  final freshRes = await api.raw.get(
+    '/v1/alerts',
+    queryParameters: {'page': 1, 'limit': pageLimit},
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data);
   final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
   if (firstHit != null) return AlertLookupResult.found(firstHit);
 
@@ -106,7 +119,6 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
   final total = firstPage.total;
   if (seen == 0 || seen >= total) return const AlertLookupResult.notFound();
 
-  final api = ref.watch(apiClientProvider);
   var exhausted = false;
   for (var page = 2; page <= maxPages && seen < total; page++) {
     final res = await api.raw.get(
