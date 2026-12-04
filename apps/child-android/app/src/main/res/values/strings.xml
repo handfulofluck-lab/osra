@@ -121,6 +121,7 @@
     <string name="c05_pair_code_hint">6-digit code</string>
     <string name="c05_pair_connect">Connect</string>
     <string name="c05_pair_scan_qr">Scan QR code</string>
+    <string name="c05_pair_scan_qr_required">Scan the QR code on your parent\'s phone to connect.</string>
     <string name="c05_checks_title">What OSRA checks</string>
     <string name="c05_checks_badge">Never hidden</string>
     <string name="c05_checks_screen_time_title">Your screen time and routines</string>
@@ -378,6 +379,7 @@
     <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups are turned on. Open Other permissions, turn on \"Display pop-up windows while running in the background\", then confirm below.</string>
     <string name="miui_popup_confirm_button">I turned on background pop-ups</string>
     <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
+    <string name="miui_autostart_confirm_hint">This phone does not report this setting. If you turned on Autostart and chose \"No restrictions\", confirm below.</string>
     <string name="miui_popup_off">Background pop-ups are off. In Other permissions, turn on \"Display pop-up windows while running in the background\", then come back here.</string>
     <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
@@ -408,6 +410,8 @@
     <string name="c02_ask_more_time_15">Ask for 15 more minutes of screen time</string>
     <string name="c02_ask_to_open">Ask to open %1$s</string>
     <string name="c02_waiting_reply">Waiting for a reply</string>
+    <string name="c02_request_kept_blocked_title">Not right now</string>
+    <string name="c02_request_kept_blocked_line">Your parent kept this app blocked.</string>
     <string name="c02_call_parent">Call a parent</string>
     <string name="c02_see_my_rules">See my rules</string>
     <string name="c02_send_sos_row">Send SOS to my parents</string>
@@ -508,7 +512,29 @@
     <string name="c03_send_failed">Couldn\'t send right now. Try again.</string>
     <string name="c03_pending_title">Request sent: +%1$s min of screen time</string>
     <string name="c03_waiting_reply">Waiting for a reply</string>
+    <string name="c03_reply_granted_title">+%1$s min added</string>
+    <string name="c03_reply_granted_generic_title">Extra time added</string>
+    <string name="c03_reply_granted_line">Your parent gave you more screen time.</string>
+    <string name="c03_reply_declined_title">Not today</string>
+    <string name="c03_reply_declined_line">Your parent didn\'t add extra time right now.</string>
     <string name="c03_sent_to_line">Sent to %1$s · %2$s</string>
     <string name="c03_no_daily_limit">No daily screen-time limit is active right now.</string>
     <string name="c03_footer_honest">You\'ll see the answer in Requests. One request at a time.</string>
+    <string name="onboarding_grant_updates_title">Allow OSRA to install its updates</string>
+    <string name="onboarding_grant_updates_why">Keep this child app up to date without downloading each version yourself.</string>
+    <string name="onboarding_grant_updates_button">Open settings</string>
+    <!-- #1304: Remove protection reachable in the final UX -->
+    <string name="c01_parent_settings">Parent settings</string>
+    <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
+    <string name="pin_gate_settings_unlocked_hint">To remove OSRA, open OSRA, then Parent settings, then Remove protection.</string>
+
+    <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
+    <string name="location_off_block_pill">Location is off</string>
+    <string name="location_off_block_title">Turn Location back on</string>
+    <string name="location_off_block_body">Your parent needs location on to keep you safe. Turn it on to keep using your phone.</string>
+    <string name="location_off_open_settings">Open location settings</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
+    <string name="call_parent_no_number_title">No parent phone number yet</string>
+    <string name="call_parent_no_number_body">Ask a parent to add their phone number in the OSRA parent app so you can call them from here. Emergency calls always work.</string>
 </resources>

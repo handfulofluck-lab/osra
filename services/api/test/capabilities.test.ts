@@ -36,6 +36,19 @@ function report(overrides: Record<string, unknown> = {}) {
 }
 
 describe("A2 — the schema is strict, enum-keyed and capped", () => {
+  it("accepts the updater permission and an expired manifest report from Android Full only", () => {
+    const full = report({ grants: { install_updates: "missing" }, updateStatus: "update_stale" });
+    expect(parseCapabilities(full, "android").ok).toBe(true);
+    const setup = setupFor({ capabilities: full, capabilitiesReportedAt: new Date(NOW) }, NOW);
+    expect(setup.missing).toContain("install_updates");
+    expect(setup.updateStatus).toBe("update_stale");
+    // Removing the Full-only report guard would accept either input from a Play device.
+    expect(parseCapabilities({ ...full, client: { ...full.client, flavour: "play" } }, "android").ok).toBe(false);
+    expect(parseCapabilities({
+      ...report(), grants: { install_updates: "missing" }, client: { ...full.client, flavour: "play" },
+    }, "android").ok).toBe(false);
+  });
+
   it("accepts only the desktop tray as report provenance", () => {
     expect(CapabilitiesSchema.safeParse(report({
       client: { app: "agent-desktop", version: "0.1.0", build: 1, flavour: "dev" },

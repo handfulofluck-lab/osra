@@ -104,7 +104,10 @@ class SosActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_DISMISS, false)) finish()
     }
 
-    /** Fire-and-forget critical sos alert, with the phone's last known fix; failures swallowed. */
+    /**
+     * Critical sos alert with the phone's last known fix: fast tries here, then the persistent [SosRetryWorker]
+     * queue (#1507) until the server confirms or a day has passed.
+     */
     private fun sendSos() {
         val sentAtMs = System.currentTimeMillis()
         scope.launch {
@@ -113,26 +116,58 @@ class SosActivity : ComponentActivity() {
             // 10 s budget from the tap does not survive a longer wait.
             val fix = lastKnownFix()
             Log.i(TAG, SosSendLogger.startedLine(hasFix = fix != null))
-            runCatching {
-                val deviceId = settings.deviceId()
-                api.postInternalAlert(
-                    AlertDto(
-                        childId = settings.childId(),
-                        deviceId = deviceId,
-                        severity = "critical",
-                        category = "sos",
-                        title = "SOS from ${Build.MODEL}",
-                        body = "Your child pressed the SOS button",
-                        // Issue #672: the five location keys join the id, and are simply absent when the
-                        // phone has no fix — an SOS without a place is still an SOS.
-                        metadata = mapOf("deviceId" to (deviceId ?: "")) +
-                            SosLocationPolicy.metadata(fix, sentAtMs),
-                    ),
-                )
-            }.onSuccess {
-                Log.i(TAG, SosSendLogger.successLine())
-            }.onFailure { err ->
-                Log.w(TAG, SosSendLogger.failureLine(err))
+            val deviceId = settings.deviceId()
+            // #1405 (Codex/Ahmed): a fast `503 overloaded` used to lose the SOS on the one request. Every
+            // retry of this tap carries the same dedupeKey, so the server stores and pages once.
+            val alert = AlertDto(
+                childId = settings.childId(),
+                deviceId = deviceId,
+                severity = "critical",
+                category = "sos",
+                title = "SOS from ${Build.MODEL}",
+                body = "Your child pressed the SOS button",
+                // Issue #672: the five location keys join the id, and are simply absent when the phone has
+                // no fix — an SOS without a place is still an SOS.
+                metadata = mapOf("deviceId" to (deviceId ?: "")) +
+                    SosLocationPolicy.metadata(fix, sentAtMs) +
+                    // #1507: a queued SOS can land hours later; the tap time travels even with no fix.
+                    SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
+                dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
+            )
+            // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
+            // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
+            // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
+            var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
+            var attempt = 0
+            while (true) {
+                try {
+                    api.postInternalAlert(alert)
+                    Log.i(TAG, SosSendLogger.successLine())
+                    SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
+                    return@launch
+                } catch (err: Exception) {
+                    val retryable = when (err) {
+                        is retrofit2.HttpException -> SosDeliveryPolicy.isRetryableStatus(err.code())
+                        is java.io.IOException -> true
+                        else -> false
+                    }
+                    val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
+                    if (!retryable || waitMs == null) {
+                        // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
+                        Log.w(TAG, SosSendLogger.failureLine(err))
+                        // #1507 (Codex review): the queue must be confirmed before the activity lets go.
+                        if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
+                        Log.i(TAG, "sos send handoff=queue queued=$queued")
+                        return@launch
+                    }
+                    attempt += 1
+                    Log.w(
+                        TAG,
+                        "SOS delivery retry $attempt/${SosDeliveryPolicy.MAX_ATTEMPTS} in $waitMs ms " +
+                            "(${err.javaClass.simpleName})",
+                    )
+                    delay(waitMs)
+                }
             }
         }
         requestFreshFix()

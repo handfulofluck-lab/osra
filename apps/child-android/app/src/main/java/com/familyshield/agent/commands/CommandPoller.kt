@@ -60,7 +60,7 @@ class CommandPoller @Inject constructor(
             dispatchOne = { command ->
                 // NOTE: server payload values are untyped JSON; dispatcher takes strings.
                 val payload = command.payload?.mapValues { (_, v) -> v.toString() } ?: emptyMap()
-                dispatcher.dispatchAndAck(command.type, payload, command.id)
+                dispatcher.dispatchAndAck(command.type, payload, command.id, issuedAtIso = command.ts)
             },
             onFailure = { command, error ->
                 Log.w(TAG, CommandLogFormat.dispatchFailureLine(command.type, error))

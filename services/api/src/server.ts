@@ -37,6 +37,7 @@ import { sessionGuardHook } from "./middleware/sessionGuard.js";
 import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
+import { registerLoadShedding } from "./middleware/loadShedding.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
 import { registerErrorHandler } from "./lib/errorHandler.js";
 import { registerIdleBudgetHook } from "./lib/idleBudget.js";
@@ -111,6 +112,9 @@ await app.register(cors, {
   credentials: true,
 });
 await app.register(jwt, { secret: JWT_SECRET ?? "dev-insecure-jwt-secret" });
+// Load test 1 Dec 2026: past ~200 requests in flight per task, answer 503 + Retry-After at once instead of
+// queueing to the ALB's 60 s timeout (`middleware/loadShedding.ts`). First onRequest hook, so a shed request costs nothing.
+registerLoadShedding(app);
 await registerRateLimits(app, getRedis());
 await app.register(websocket);
 

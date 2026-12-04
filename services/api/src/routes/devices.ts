@@ -13,8 +13,8 @@ import { ackDeviceCommand, claimPendingCommands, enqueueDeviceCommand, enqueueFa
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
-import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import { protectionOffAt } from "../lib/deviceSetup.js";
+import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
   PUSH_TOKEN_HEADER,
@@ -114,6 +114,8 @@ const ClaimSchema = z.object({
   osVersion: DeviceText.pipe(z.string().min(1)),
   deviceName: DeviceText.optional().transform((v) => (v ? v : undefined)),
   pushToken: z.string().optional(),
+  // Issue #1409: domain-separated SHA-256 hash of ANDROID_ID (stable per-device identifier, 64 lowercase hex chars).
+  deviceFingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   // Issue #81: the phone detected that OSRA's data was cleared on it. A claim still needs a live parent code.
   dataCleared: z.boolean().optional(),
   // ADR-0034 A2: the same strict report a new phone sends in telemetry, so it is described from its
@@ -413,7 +415,7 @@ export async function deviceRoutes(app: FastifyInstance) {
   app.post("/pair/claim", { config: { rateLimit: PAIR_CLAIM_RATE_LIMIT } }, async (req, reply) => {
     const parsed = ClaimSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const { code, platform, model, osVersion, deviceName, pushToken, dataCleared, capabilities } = parsed.data;
+    const { code, platform, model, osVersion, deviceName, pushToken, deviceFingerprint, dataCleared, capabilities } = parsed.data;
     // ADR-0034 A2: the strict schema, the same one telemetry uses. A claim has nothing else to keep, so a
     // bad report refuses the claim rather than half-describing the phone.
     if (capabilities !== undefined) {
@@ -431,6 +433,7 @@ export async function deviceRoutes(app: FastifyInstance) {
       osVersion,
       deviceName,
       pushToken,
+      ...(deviceFingerprint ? { deviceFingerprint } : {}),
       ...(dataCleared ? { dataCleared: true } : {}),
       ...(capabilities !== undefined
         ? { capabilities, capabilitiesReportedAt: new Date().toISOString() }
@@ -584,6 +587,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         model: record.deviceName ?? record.model,
         osVersion: record.osVersion,
         ...(record.pushToken ? { pushToken: record.pushToken } : {}),
+        ...(record.deviceFingerprint ? { deviceFingerprint: record.deviceFingerprint } : {}),
         childId: record.childId,
         status: "offline",
         pairedAt: null,
@@ -605,8 +609,8 @@ export async function deviceRoutes(app: FastifyInstance) {
     // #602: the child's own phone shows the child's name on its status screen instead of an id. The name the
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
-    // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column is not echoed back.
-    const { internalSecret: _stored, ...shownDevice } = device;
+    // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
+    const { internalSecret: _stored, deviceFingerprint: _fp, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -755,16 +759,28 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const parsed = InstalledAppsSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const device = (req as unknown as { device: { id: string; childId: string } }).device;
+    const device = (req as unknown as { device: { id: string; childId: string; protectionRemovedAt?: Date | null } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
 
     const apps = normalizeInstalledApps(parsed.data.apps);
     const reportedAt = new Date();
+    // osra-security#115: timestamp/inventory update never writes `status`; the online transition is
+    // strictly conditional on `protectionRemovedAt: null` at write time inside the same transaction.
     const ops: Prisma.PrismaPromise<unknown>[] = [
       prisma.deviceApp.deleteMany({ where: { deviceId: id } }),
       prisma.device.update({
         where: { id },
-        data: { lastSeen: reportedAt, status: "online", appsReportedAt: reportedAt, appsVersion: parsed.data.version },
+        data: {
+          lastSeen: reportedAt,
+          appsReportedAt: reportedAt,
+          appsVersion: parsed.data.version,
+        },
+      }),
+      // osra-security#115: gate status -> "online" on `protectionRemovedAt: null` at write time
+      // inside the same transaction rather than trusting the earlier request snapshot.
+      prisma.device.updateMany({
+        where: { id, protectionRemovedAt: null },
+        data: { status: "online" },
       }),
     ];
     if (apps.length > 0) {
@@ -904,8 +920,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // within seconds instead of staying on "pending". Never carry `row.payload` (may hold a witness
     // code before clearing) or free-text `detail`.
     const device = (req as unknown as {
-      device?: { childId?: string; child?: { familyId?: string } };
+      device?: PolledDevice & { childId?: string; child?: { familyId?: string } };
     }).device;
+    // #1454 item 1: a phone confirming a command (e.g. Locate) is alive — refresh lastSeen/status.
+    if (device) await touchLastSeen(device);
     const familyId = device?.child?.familyId ?? (user as { familyId?: string }).familyId;
     if (familyId) {
       // Best-effort after the durable DB write (#968 review): the shared Redis client has no command
@@ -1168,15 +1186,17 @@ export async function deviceRoutes(app: FastifyInstance) {
     // deliberately unprotected, so it leaves the online list at the removal and stays off it until it pairs
     // again or reports the admin granted again.
     const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
-    const protectionOff = protectionOffAt(
-      (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null,
-      adminGranted,
-    );
+    const priorRemovedAt = (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
+    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted);
+    // osra-security#115: never write `status` or clear `protectionRemovedAt` from an earlier request
+    // snapshot. First write updates metadata only (`lastSeen`, battery, grants, capabilities, boot);
+    // second awaited write transitions `status` atomically via a conditional `updateMany` guarded on
+    // `protectionRemovedAt` at write time in BOTH directions so neither a newer PIN removal nor a
+    // newer Device Admin recovery is ever overwritten by a stale snapshot.
     await prisma.device.update({
       where: { id },
       data: {
         lastSeen: now,
-        status: protectionOff ? "offline" : "online",
         ...(parsed.data.batteryPct !== undefined ? { batteryPct: parsed.data.batteryPct } : {}),
         // Issue #221 (D1): the latest grant report wins; omitting the field leaves the stored value
         // untouched (an old agent does not erase what a newer one reported). The report is timestamped
@@ -1190,9 +1210,6 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(capabilitiesOk
           ? { capabilities: capabilitiesParsed as Prisma.InputJsonValue, capabilitiesReportedAt: new Date() }
           : {}),
-        // #1419: Device Admin granted again ends the suppression (the other end is a new pairing, whose
-        // `pairedAt` is simply newer than the record).
-        ...(adminGranted ? { protectionRemovedAt: null, protectionRemovedReason: null } : {}),
         // Issue #867: a new boot and a first report both write the baseline that the next tick compares
         // against, in the same update that refreshes `lastSeen`. A tick that repeats the same boot writes
         // nothing — not even a moved instant, which here means the clock moved rather than the phone.
@@ -1208,6 +1225,27 @@ export async function deviceRoutes(app: FastifyInstance) {
         ...(boot.kind === "same_boot_adopt_count" ? { lastBootCount: boot.bootCount } : {}),
       },
     });
+    if (protectionOff) {
+      // osra-security#115: write `status: "offline"` ONLY if `protectionRemovedAt` is still non-null
+      // at write time — a stale telemetry request must never overwrite a newer Device Admin recovery.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: { not: null } },
+        data: { status: "offline" },
+      });
+    } else {
+      // #1419 + osra-security#115: Device Admin granted again ends an already-known suppression ONLY
+      // when `protectionRemovedAt` still equals `priorRemovedAt` at write time; without adminGranted,
+      // `status: "online"` requires `protectionRemovedAt: null` at write time.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: adminGranted ? priorRemovedAt : null },
+        data: {
+          status: "online",
+          ...(adminGranted && priorRemovedAt !== null
+            ? { protectionRemovedAt: null, protectionRemovedReason: null }
+            : {}),
+        },
+      });
+    }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored
     // reports are deliberately excluded; a failed protected-alert write rolls back this attempt, and
     // a failed rollback is recovered by retrying the deduped alert on a later all-ready report.
@@ -1281,7 +1319,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const parsed = ActivityBatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const device = (req as unknown as { device: { id: string; childId: string } }).device;
+    const device = (req as unknown as { device: PolledDevice & { id: string; childId: string } }).device;
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
     // Filter out live-activity heartbeat snapshots from persistent historical log (BUG-002), then apply
@@ -1334,6 +1372,8 @@ export async function deviceRoutes(app: FastifyInstance) {
         // Best-effort live update: ingestion must not fail when the realtime bus is down.
       }
     }
+    // #1454 item 1: live-activity heartbeats and call/SMS batches prove the phone is alive.
+    await touchLastSeen(device);
     return reply.code(202).send({ accepted: parsed.data.events.length });
   });
 

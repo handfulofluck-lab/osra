@@ -290,14 +290,23 @@ export async function locationRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "device_revoked" });
     }
 
-    // A device that pings is alive — keep lastSeen fresh for the parent app.
+    // A device that pings is alive — keep lastSeen fresh for the parent app while preserving
+    // #1422's rule (osra-security#115): gate status -> "online" on `protectionRemovedAt: null`
+    // at write time with no prior read that could go stale or fail open.
     try {
-      await prisma.device.update({
-        where: { id: effectiveDeviceId },
-        data: { lastSeen: new Date(), status: "online" },
+      const pingedAt = new Date();
+      const online = await prisma.device.updateMany({
+        where: { id: effectiveDeviceId, protectionRemovedAt: null },
+        data: { lastSeen: pingedAt, status: "online" },
       });
+      if (online?.count === 0) {
+        await prisma.device.updateMany({
+          where: { id: effectiveDeviceId },
+          data: { lastSeen: pingedAt },
+        });
+      }
     } catch {
-      // best-effort
+      // best-effort: never flip status when the write fails
     }
 
     const last = createdPings[createdPings.length - 1];
