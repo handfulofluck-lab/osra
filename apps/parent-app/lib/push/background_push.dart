@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/client_identity.dart';
 import '../api/models.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
@@ -244,14 +245,20 @@ const _shownKey = 'push.shownAlertIds';
 
 /// The real seams, in one place so [firebaseMessagingBackgroundHandler] stays a
 /// three-line entry point and a test can build the same object.
-Future<BackgroundAlertWake> buildWake({bool? presentGroupedDeliveries}) async {
+Future<BackgroundAlertWake> buildWake({
+  bool? presentGroupedDeliveries,
+  HttpClientAdapter? httpClientAdapter,
+}) async {
   const storage = FlutterSecureStorage();
   final prefs = await SharedPreferences.getInstance();
 
   final base = resolveBackgroundBaseUrl(prefs.getString(kServerUrlKey));
   final language = resolveAlertLanguage(prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
   final l10n = lookupAppLocalizations(Locale(language));
-  final dio = base == null ? null : Dio(BaseOptions(baseUrl: base));
+  final dio = base == null ? null : createParentDio(base);
+  if (dio != null && httpClientAdapter != null) {
+    dio.httpClientAdapter = httpClientAdapter;
+  }
 
   return BackgroundAlertWake(
     presentGroupedDeliveries: presentGroupedDeliveries ?? (defaultTargetPlatform != TargetPlatform.iOS),

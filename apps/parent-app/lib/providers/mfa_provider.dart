@@ -14,8 +14,13 @@ final mfaResetApiProvider =
     Provider<MfaResetApi>((ref) => MfaResetApi(ref.watch(apiClientProvider)));
 
 /// A one-shot notice shown on the login screen. `/mfa/verify` revokes every
-/// session, so the app must say why the parent is signing in again instead of
-/// silently landing back on the login form.
+/// older session; since #1443 the enrolling phone gets a new one back, so this
+/// notice is only the fallback when no session was re-issued (an older server
+/// or a storage failure), saying why the parent is signing in again.
 const kLoginNoticeMfaSessionEnded = 'mfa_session_ended';
+
+/// #1305 item 13: text-message codes turned on or off, or the verified phone changed. ADR-0052 ends every
+/// session for each, so the login screen says why the parent is signing in again.
+const kLoginNoticeSecurityChanged = 'security_changed';
 
 final loginNoticeProvider = StateProvider<String?>((ref) => null);

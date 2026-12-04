@@ -97,6 +97,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'device_restarted' => alertCategoryDeviceRestarted,
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
+        'child_deleted' => alertCategoryChildDeleted,
         _ => category,
       };
 
@@ -127,8 +128,13 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => switch (tamperType) {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
+            'app_uninstalled' => alertTitleAppUninstalled,
+            'protection_removed_for_uninstall' =>
+              alertTitleProtectionRemovedForUninstall,
             'setup_complete' => alertTitleSetupComplete,
             'setup_incomplete' => alertTitleSetupIncomplete,
+            'location_disabled' => alertTitleLocationDisabled,
+            'location_restored' => alertTitleLocationRestored,
             _ => alertTitleTamper,
           },
         'vpn_detected' => alertTitleVpnDetected,

@@ -7,8 +7,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
@@ -16,10 +18,14 @@ import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
+import '../../providers/phone_mfa_provider.dart';
+import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/alerts_off_banner.dart';
 import '../../widgets/error_retry_view.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
+import '../settings/phone_verify_screen.dart';
 import '../settings/settings_screen.dart'
     show SettingsP22Body, p22SettingsEnabledProvider;
 import '../alerts/time_request_actions.dart';
@@ -409,6 +415,10 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         final visibleChildren = activeFilter == null
             ? overview.children
             : overview.children.where((c) => c.id == activeFilter).toList();
+        final showAlertsOff = ref.watch(
+          notificationPermissionControllerProvider
+              .select((s) => s.showAlertsOffBanner),
+        );
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -440,6 +450,10 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              if (showAlertsOff)
+                const AlertsOffBanner(
+                  margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
+                ),
               _NeedsYouSection(
                 overview: overview,
                 selectedChildId: activeFilter,
@@ -524,6 +538,19 @@ class _ChildFilterChipsRow extends StatelessWidget {
 bool _isRequestAlert(Alert a) =>
     a.category == 'install_request' || isParentDecisionAlert(a);
 
+/// #1440: Only owners and co-parents populate `parentCall.contacts` in `ruleSync.ts`.
+/// Show the Home "Needs you" prompt when their verified phone number is still missing,
+/// and stay quiet while status is loading/unavailable or for guardians.
+@visibleForTesting
+bool shouldShowAddPhoneNeedsYouCard({
+  required String? parentRole,
+  required PhoneMfaStatus? phoneStatus,
+}) {
+  if (parentRole != 'owner' && parentRole != 'co-parent') return false;
+  if (phoneStatus == null) return false;
+  return !phoneStatus.phoneVerified;
+}
+
 class _NeedsYouSection extends ConsumerWidget {
   final FamilyOverview overview;
   final String? selectedChildId;
@@ -559,8 +586,18 @@ class _NeedsYouSection extends ConsumerWidget {
 
     final finishSetupWidget = _buildFinishSetupBanner(context, ref);
 
+    final parentRole = ref.watch(authProvider.select((s) => s.parent?.role));
+    final phoneStatus = (parentRole == 'owner' || parentRole == 'co-parent')
+        ? ref.watch(phoneMfaStatusProvider).valueOrNull
+        : null;
+    final showAddPhoneCard = shouldShowAddPhoneNeedsYouCard(
+      parentRole: parentRole,
+      phoneStatus: phoneStatus,
+    );
+
     final unacked = ref.watch(unacknowledgedAlertsProvider).valueOrNull?.items ??
         const <Alert>[];
+    final bulk = ref.watch(alertsBulkProvider);
     final filteredUnacked = [
       for (final a in unacked)
         if (!a.acknowledged &&
@@ -568,18 +605,25 @@ class _NeedsYouSection extends ConsumerWidget {
           a,
     ];
     final seenRequestIds = <String>{};
+    // #1433: an answered access request is a decision already taken. The 10-minute summary used to
+    // stamp such a row unacknowledged again; even for rows already in that state, Home must not offer
+    // the card a second time (the Alerts tab and the detail screen already read the resolution).
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
-        if (_isRequestAlert(a) && seenRequestIds.add(a.id))
+        if (_isRequestAlert(a) &&
+            a.accessRequestResolution == null &&
+            seenRequestIds.add(a.id))
           resolvedTimeRequests[a.id] ?? a,
       for (final resolved in resolvedTimeRequests.values)
         if ((selectedChildId == null || resolved.childId == selectedChildId) &&
+            resolved.accessRequestResolution == null &&
             seenRequestIds.add(resolved.id))
           resolved,
     ];
     final safetyAlerts = [
       for (final a in filteredUnacked)
         if (!_isRequestAlert(a) &&
+            !bulk.isCleared(a) &&
             (a.severity == 'critical' || a.severity == 'warning'))
           a,
     ];
@@ -590,6 +634,7 @@ class _NeedsYouSection extends ConsumerWidget {
       if (pairSession != null && hasPendingPairClaim)
         _HomePairingClaimCard(session: pairSession, claim: pairClaim),
       if (finishSetupWidget != null) finishSetupWidget,
+      if (showAddPhoneCard) _buildAddPhoneBanner(context, ref),
       for (final req in requestAlerts)
         _HomeChildRequestCard(
           key: ValueKey('homeRequestCard-${req.id}'),
@@ -700,6 +745,67 @@ class _NeedsYouSection extends ConsumerWidget {
                 ),
                 onPressed: openApproval,
                 child: Text(l10n.mfaResetPendingReview),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddPhoneBanner(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Card(
+      key: const ValueKey('homeAddPhoneCard'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.phone_outlined, size: 20),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.homeAddPhoneTitle,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        l10n.homeAddPhoneBody,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.tonal(
+                key: const ValueKey('homeAddPhoneButton'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(kMinInteractiveDimension, 48),
+                ),
+                onPressed: () async {
+                  await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => const PhoneVerifyScreen(isChange: false),
+                    ),
+                  );
+                  if (context.mounted) {
+                    ref.invalidate(phoneMfaStatusProvider);
+                  }
+                },
+                child: Text(l10n.phoneAddButton),
               ),
             ),
           ],
@@ -1188,6 +1294,34 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
     );
   }
 }
+/// #1454 item 1: picks the primary device shown for a child's Home card Seen/battery line.
+///
+/// Prefers non-iOS devices when present (matching existing control selection), and within
+/// the candidate pool prefers an online device over an offline one and the newest `lastSeen`
+/// over an older stale row so an active phone is never masked by a 103h-old row.
+Device? selectPrimaryHomeDevice(List<Device> devices) {
+  if (devices.isEmpty) return null;
+  final nonIos = [
+    for (final d in devices)
+      if (d.platform.toLowerCase() != 'ios') d,
+  ];
+  final pool = nonIos.isNotEmpty ? nonIos : devices;
+  Device best = pool.first;
+  for (var i = 1; i < pool.length; i++) {
+    final candidate = pool[i];
+    if (candidate.isOnline != best.isOnline) {
+      if (candidate.isOnline) best = candidate;
+      continue;
+    }
+    final candSeen = candidate.lastSeen;
+    final bestSeen = best.lastSeen;
+    if (candSeen != null && (bestSeen == null || candSeen.isAfter(bestSeen))) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 class HomeP07ChildCard extends ConsumerStatefulWidget {
   final Child child;
   final FamilyOverview overview;
@@ -1438,7 +1572,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     const iosBonusReady = false;
     final iosInternetReady =
         iosOnly && devices.any((d) => deviceRunsControl(d, 'pause_internet'));
-    final primaryDevice = nonIosDevices.firstOrNull ?? devices.firstOrNull;
+    final primaryDevice = selectPrimaryHomeDevice(devices);
     final primaryHistory = primaryDevice != null
         ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
             const <DeviceCommand>[])
@@ -2045,6 +2179,12 @@ class _HomeSettingsTab extends ConsumerWidget {
       );
     }
     final items = <(Key, IconData, String, VoidCallback)>[
+      (
+        const ValueKey('homeSettingsPermissions'),
+        Icons.fact_check_outlined,
+        l10n.familyPermissions,
+        () => context.push('/settings/permissions'),
+      ),
       (
         const ValueKey('homeSettingsAppearance'),
         Icons.palette_outlined,

@@ -144,6 +144,43 @@ void main() {
     expect(sorted.map((a) => a.id).toList(), ['grouped', 'single']);
   });
 
+  // Mutant: checking `socialLatestAt` (which falls back to `createdAt`) before `lastActivityAt`
+  // leaves `effectiveTimestamp` at Nov 25 and sorts `grouped-by-activity` below `newer-single` (#1349).
+  test('sortP14Alerts lets server lastActivityAt win without legacy metadata and preserves legacy fallback (#1349)', () {
+    final olderCreatedNewerActivity = Alert.fromJson({
+      ..._sampleAlert(
+        id: 'grouped-by-activity',
+        createdAt: '2026-11-25T08:00:00Z',
+        attemptCount: 4,
+        metadata: const {},
+      ),
+      'lastActivityAt': '2026-12-02T12:00:00Z',
+    });
+    final newerCreated = Alert.fromJson(_sampleAlert(
+      id: 'newer-single',
+      createdAt: '2026-12-01T09:00:00Z',
+    ));
+    final legacyOnly = Alert.fromJson(_sampleAlert(
+      id: 'legacy-meta',
+      createdAt: '2026-11-20T08:00:00Z',
+      metadata: const {'latestAt': '2026-12-01T15:00:00Z'},
+    ));
+
+    expect(
+      olderCreatedNewerActivity.effectiveTimestamp,
+      DateTime.utc(2026, 12, 2, 12, 0),
+    );
+    expect(
+      legacyOnly.effectiveTimestamp,
+      DateTime.utc(2026, 12, 1, 15, 0),
+    );
+    final sorted = sortP14Alerts([newerCreated, legacyOnly, olderCreatedNewerActivity]);
+    expect(
+      sorted.map((a) => a.id).toList(),
+      ['grouped-by-activity', 'legacy-meta', 'newer-single'],
+    );
+  });
+
   // Mutant: rendering AlertsP14Screen when OSRA_UX_P14 is false (or leaving
   // Dismissible in P-14) fails the flag-off/flag-on assertions.
   testWidgets('OSRA_UX_P14 off renders legacy AlertsScreen; on renders AlertsP14Screen with no swipe-dismiss', (tester) async {

@@ -17,9 +17,9 @@ The mark does not mirror in Arabic. It is the same on every surface.
 
 | App | Ground | Ring | Dot (the child) |
 |---|---|---|---|
-| **OSRA** (parent) | `primary` light `#0B5D57` | `onPrimary` light `#FFFFFF` | `warn` dark `#FFB454` |
-| **OSRA Kids** (child, every store and platform) | `tint` light `#EAF2F0` | `primary` light `#0B5D57` | `usageCategory.games` light `#C96A12` |
-| **OSRA Kids Full** (Android, from osratech.com) | `ink` light `#12211F` | `ok` dark `#86D4BE` | `warn` dark `#FFB454` |
+| **OSRA** (parent) | `primary` light `#096A62` | `onPrimary` light `#FFFFFF` | `warn` dark `#FFB454` |
+| **OSRA Kids** (child, every store and platform) | `tint` light `#EAF2F0` | `primary` light `#096A62` | `usageCategory.games` light `#C96A12` |
+| **OSRA Kids Full** (Android, from osratech.com) | `ink` light `#153B36` | `ok` dark `#86D4BE` | `warn` dark `#FFB454` |
 
 The parent app is solid teal. OSRA Kids is the same mark on the light tint. OSRA Kids Full is the same mark on dark,
 so a parent can tell the two child apps apart on a home screen. The dot is always the warm colour.

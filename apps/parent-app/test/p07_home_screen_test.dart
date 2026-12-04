@@ -22,6 +22,7 @@ import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart'
     show p22SettingsEnabledProvider;
 import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -502,6 +503,76 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlertDetailScreen), findsOneWidget);
       expect(api.calls('POST', '/v1/alerts/urgent-1/ack'), isEmpty);
+    });
+
+    // Mutant: Home only looks at server acknowledgement, so all 13 alerts
+    // still appear to need review after a local mark-read.
+    testWidgets('local read marks clear the Home safety count without acknowledging alerts',
+        (tester) async {
+      final alerts = List.generate(13, (i) => <String, dynamic>{
+            'id': 'safety-$i',
+            'childId': 'child-1',
+            'severity': 'warning',
+            'category': 'tamper',
+            'title': 'Safety alert',
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            'attemptCount': 1,
+          });
+      final api = FakeApiClient(p07Routes(alerts: alerts));
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('homeSafetyAlertsCard'));
+      await tester.scrollUntilVisible(card, 120, scrollable: homeVerticalScrollable());
+      expect(find.text('13 safety alerts to review'), findsOneWidget);
+      final container = ProviderScope.containerOf(tester.element(card));
+      final marks = container.read(alertsBulkProvider.notifier);
+      await marks.markRead(alerts.map(Alert.fromJson));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(api.calls('POST', '/v1/alerts/safety-0/ack'), isEmpty);
+    });
+
+    // #1433 mutant: drop the `accessRequestResolution == null` check from the Home request-card
+    // predicate and the answered request reappears as a card a parent can answer again.
+    testWidgets('#1433 an answered access request is not a Home request card', (tester) async {
+      Map<String, dynamic> request(String id, {Map<String, dynamic>? resolution}) => {
+            'id': id,
+            'childId': 'child-1',
+            'deviceId': 'dev-1',
+            'severity': 'warning',
+            'category': 'app_blocked',
+            'title': 'Access requested',
+            'body': 'Child requested access to com.example.security',
+            'metadata': {
+              'packageId': 'com.example.security',
+              'appName': 'Metadata Security',
+              'requestType': 'access',
+            },
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            if (resolution != null) 'accessRequestResolution': resolution,
+          };
+
+      final api = FakeApiClient(p07Routes(alerts: [
+        request('answered', resolution: {
+          'action': 'kept_blocked',
+          'actorName': 'Parent One',
+          'actorParentId': 'parent-1',
+          'resolvedAt': weekdayNow.toIso8601String(),
+        }),
+        request('open'),
+      ]));
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final openCard = find.byKey(const ValueKey('homeRequestCard-open'));
+      await tester.scrollUntilVisible(openCard, 120, scrollable: homeVerticalScrollable());
+      expect(openCard, findsOneWidget);
+      expect(find.byKey(const ValueKey('homeRequestCard-answered')), findsNothing);
     });
 
     /// Mutant: read `GET /v1/devices/pair/:code/claim` only once on mount without
@@ -1165,6 +1236,26 @@ void main() {
               expect(
                 tester.getRect(find.byKey(const ValueKey('p07BottomNav'))).height,
                 lessThanOrEqualTo(80.0),
+              );
+              // #1363 Row 1: the Family tab is "Parents" (en) / the Bureau's Arabic label. The
+              // Arabic label is longer than the old one, so at 320 px it must still sit inside its
+              // tab rather than being clipped or pushed under a neighbour.
+              final familyTabFinder = find.byKey(const ValueKey('p07Tab-family'));
+              final familyLabelFinder = find.descendant(
+                of: familyTabFinder,
+                matching:
+                    find.text(lookupAppLocalizations(locale).homeTabFamily),
+              );
+              expect(familyLabelFinder, findsOneWidget);
+              final familyLabelRect = tester.getRect(familyLabelFinder);
+              final familyTabRect = tester.getRect(familyTabFinder);
+              expect(
+                familyLabelRect.left,
+                greaterThanOrEqualTo(familyTabRect.left - 0.5),
+              );
+              expect(
+                familyLabelRect.right,
+                lessThanOrEqualTo(familyTabRect.right + 0.5),
               );
               // U86 (#650, UI/UX 7214846306): Alerts badge text scale is clamped
               // to <= 1.3x so the badge does not hide the bell icon at 200% text.

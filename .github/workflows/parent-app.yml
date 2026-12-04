@@ -18,6 +18,8 @@ on:
       - "scripts/check-parent-ios-push.mjs"
       - "scripts/build-parent-staging-apk.sh"
       - "scripts/check-parent-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/parent-app.yml"
   pull_request:
     paths:
@@ -27,6 +29,8 @@ on:
       - "scripts/check-parent-ios-push.mjs"
       - "scripts/build-parent-staging-apk.sh"
       - "scripts/check-parent-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
       - ".github/workflows/parent-app.yml"
   schedule:
     - cron: "11 2 * * 1"
@@ -48,6 +52,8 @@ concurrency:
 jobs:
   parent-app:
     runs-on: ubuntu-latest
+    # Only main gets this protected environment; a null environment on PRs has no CI-test secrets.
+    environment: ${{ github.ref == 'refs/heads/main' && 'ci-test' || null }}
     defaults:
       run:
         working-directory: apps/parent-app
@@ -144,7 +150,13 @@ jobs:
           # may leave it unset and keeps the editable field. Never an
           # http:// URL: the release network config is HTTPS-only.
           OSRA_API_BASE: ${{ vars.OSRA_API_BASE }}
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
         run: |
+          source ../../scripts/ci-test-signing.sh
           case "$OSRA_API_BASE" in
             "")
               # Pull-request runs in this repository get the signing key too, but their bundle is never
@@ -165,6 +177,11 @@ jobs:
           # OSRA_UX_FINAL turns on every merged UX-final screen (P-07, P-09, P-12, P-14, P-15, P-17, P-20, ...): each
           # per-screen OSRA_UX_Pxx switch falls back to it, so a test build shows the screens the team signed off.
           flutter build appbundle --release --build-number="${{ github.run_number }}" --dart-define=API_BASE="$OSRA_API_BASE" --dart-define=OSRA_UX_FINAL=true
+          flutter build apk --debug --build-number="${{ github.run_number }}" --dart-define=OSRA_UX_FINAL=true
+      - name: Debug APK has the expected CI-test signer on main
+        env:
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: ../../scripts/ci-test-signing.sh --verify build/app/outputs/flutter-apk/app-debug.apk
       - name: Release manifest must declare INTERNET
         run: |
           unzip -p build/app/outputs/bundle/release/app-release.aab base/manifest/AndroidManifest.xml > /tmp/manifest.bin
@@ -184,9 +201,23 @@ jobs:
           name: parent-app-release-aab
           path: apps/parent-app/build/app/outputs/bundle/release/app-release.aab
           retention-days: 14
+      - name: Prepare server-labelled debug test APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/osra-parent-${{ github.run_number }}-debug-no-built-in-server.apk
+          {
+            echo '| Test APK | Server selection |'
+            echo '| --- | --- |'
+            echo '| osra-parent-${{ github.run_number }}-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parent-app-debug-apk
+          path: apps/parent-app/build/app/outputs/flutter-apk/osra-parent-${{ github.run_number }}-debug-no-built-in-server.apk
+          retention-days: 14
+          if-no-files-found: error
       # Prove the installable staging APK without publishing it. This step deliberately replaces the
       # release config with a synthetic non-secret one: the real config and lab signer stay on the
-      # private build channel, and no APK artifact is uploaded from this public workflow.
+      # private build channel, and no staging APK artifact is uploaded from this public workflow.
       - name: Prepare synthetic staging Firebase config
         run: |
           python - <<'PY'
@@ -314,8 +345,12 @@ jobs:
           test -f ios/Podfile || { echo "ios/Podfile is missing" >&2; exit 1; }
           echo "CocoaPods target confirmed: no SPM reference, Podfile present"
       - run: flutter pub get
+      - name: Verify iOS Maps build inputs
+        run: bash ios/build-with-maps-test.sh
       - name: Build the iOS target unsigned
-        run: flutter build ios --release --no-codesign --dart-define=OSRA_UX_FINAL=true
+        env:
+          MAPS_IOS_API_KEY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.MAPS_IOS_API_KEY || '' }}
+        run: bash ios/build-with-maps.sh ios --release --no-codesign --dart-define=OSRA_UX_FINAL=true
       - name: The bundle identifiers are the Play ids (decision 2B)
         run: |
           # The App Store id equals the Android applicationId, com.osratech.parent (#452); the test

@@ -57,13 +57,14 @@ void main() {
       });
 
   Future<void> pump(WidgetTester tester, Device d,
-      {Locale locale = const Locale('en')}) async {
+      {Locale locale = const Locale('en'), String? childName}) async {
     await tester.pumpWidget(MaterialApp(
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-          body: SingleChildScrollView(child: PhoneSetupSection(device: d))),
+          body: SingleChildScrollView(
+              child: PhoneSetupSection(device: d, childName: childName))),
     ));
     await tester.pumpAndSettle();
   }
@@ -97,6 +98,32 @@ void main() {
         find.text('Notification scan · Not in this version'), findsOneWidget);
     // `call_sms_log` was never reported: no chip, and certainly not "Not available".
     expect(find.textContaining('Calls and texts'), findsNothing);
+  });
+
+  testWidgets(
+      'Windows and Mac administrator accounts show the weak-protection warning',
+      (tester) async {
+    for (final platform in ['windows', 'macos']) {
+      await pump(
+          tester,
+          device(
+              platform: platform,
+              features: {'child_account_admin': 'degraded'}),
+          childName: 'Alex');
+      expect(find.textContaining('Alex'), findsOneWidget);
+      expect(
+          find.textContaining('account on this computer is an administrator'),
+          findsOneWidget);
+      expect(find.textContaining('Use a standard account for full protection.'),
+          findsOneWidget);
+      expect(find.text('Standard account · Limited'), findsOneWidget);
+      expect(find.textContaining('child_account_admin'), findsNothing,
+          reason:
+              'the feature chip must use the Bureau label, not the wire key');
+    }
+    await pump(tester, device(features: {'child_account_admin': 'degraded'}));
+    expect(find.textContaining('account on this computer is an administrator'),
+        findsNothing);
   });
 
   testWidgets('the fix list names the grants a parent can act on',
@@ -209,7 +236,7 @@ void main() {
   });
 
   testWidgets(
-      'all thirteen grant keys get a human label, and the list matches the shared vocabulary',
+      'all grant keys get a human label, and the list matches the shared vocabulary',
       (tester) async {
     // #552 review, point 1: three keys (full_screen_intent, family_controls, background_refresh) reached the
     // screen as raw wire names. Looping the whole vocabulary is what makes a *future* grant fail here instead.
@@ -222,7 +249,7 @@ void main() {
         .allMatches(block)
         .map((m) => m.group(1)!)
         .toList();
-    expect(shared.length, 13,
+    expect(shared.length, 14,
         reason:
             'the vocabulary grew or shrank; update the widget and this row together');
     expect(PhoneSetupSection.grantKeys, shared,
@@ -235,7 +262,7 @@ void main() {
           reason: '$key has no human label');
     }
     // And each one is present as *something* meant for a parent, not silently dropped.
-    expect(find.textContaining('• '), findsNWidgets(13));
+    expect(find.textContaining('• '), findsNWidgets(shared.length));
   });
 
   testWidgets('another space with no named kind still says there is one',

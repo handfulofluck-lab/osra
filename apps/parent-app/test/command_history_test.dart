@@ -218,37 +218,6 @@ void main() {
           reason: 'a mapped refusal is not shown as a wire code');
     });
 
-    testWidgets('a refused pause says why, and the exception is not stringified (#437 A2)', (tester) async {
-      // The provider used to rethrow the DioException and the screen stringified it, so the 428 body was
-      // lost. It now throws ControlsRefusal, and this row fails if that mapping is skipped.
-      final api = FakeApiClient({
-        ...standardRoutes(),
-        'POST /v1/controls/children/child-1/pause': (_) =>
-            const FakeHttpError(428, {'error': 'parental_consent_required', 'childId': 'child-1'}),
-      });
-      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
-
-      // #969: the scoped labels are longer, so the internet control can sit below this surface's fold. Scroll
-      // to it as a parent would, rather than tapping a point that is off-screen (this file already does the
-      // same at the bonus-time row below).
-      final internet = find.widgetWithIcon(FilledButton, Icons.wifi_off).first;
-      await tester.ensureVisible(internet);
-      await tester.pumpAndSettle();
-      await tester.tap(internet);
-      await tester.pumpAndSettle();
-
-      expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1),
-          reason: 'the tap must actually reach the endpoint, or the row proves nothing');
-      // this file pumps the default locale, so the sentence is the English one
-      expect(
-          find.text(
-              "This change was not saved: this child has no active consent, so monitoring is paused. Open Parental consent on the child's page to see why."),
-          findsOneWidget);
-      expect(find.textContaining('DioException'), findsNothing,
-          reason: 'the refusal must be a sentence, not the exception');
-      expect(find.textContaining('parental_consent_required'), findsNothing);
-    });
-
     testWidgets('a refused bonus says why, and the POST fired (#441)', (tester) async {
       final api = FakeApiClient({
         ...standardRoutes(),

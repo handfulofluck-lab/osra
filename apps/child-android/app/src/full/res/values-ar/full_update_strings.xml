@@ -1,0 +1,5 @@
+<resources>
+    <string name="full_update_channel">تحديثات تطبيق أسرة</string>
+    <string name="full_update_install">يحتاج تطبيق أسرة إلى تحديث. اضغط لتثبيته.</string>
+    <string name="full_update_permission">يحتاج تطبيق أسرة إلى إذن لتثبيت تحديثاته. اضغط لفتح الإعدادات.</string>
+</resources>
