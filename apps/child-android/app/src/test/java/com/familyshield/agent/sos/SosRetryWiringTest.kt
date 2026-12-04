@@ -18,6 +18,10 @@ class SosRetryWiringTest {
         .substringAfter("private fun sendSos()", missingDelimiterValue = "")
         .substringBefore("private suspend fun lastKnownFix()", missingDelimiterValue = "")
 
+    private val deliver = source
+        .substringAfter("private suspend fun deliver(")
+        .substringBefore("private suspend fun lastKnownFix()")
+
     @Test
     fun `sendSos sends one identity for every retry of the tap`() {
         assertTrue(sendSos.isNotEmpty())
@@ -34,39 +38,44 @@ class SosRetryWiringTest {
 
     @Test
     fun `sendSos retries only through the policy`() {
-        assertTrue(sendSos.contains("SosDeliveryPolicy.isRetryableStatus(err.code())"))
-        assertTrue(sendSos.contains("SosDeliveryPolicy.retryDelayMs(attempt)"))
-        assertTrue(sendSos.contains("SosDeliveryPolicy.MAX_ATTEMPTS"))
+        assertTrue(deliver.contains("SosDeliveryPolicy.isRetryableStatus(err.code())"))
+        assertTrue(deliver.contains("SosDeliveryPolicy.retryDelayMs(attempt)"))
+        assertTrue(deliver.contains("SosDeliveryPolicy.MAX_ATTEMPTS"))
         assertTrue(
             "an IOException is retried and any other exception is terminal",
-            sendSos.contains("is java.io.IOException -> true") && sendSos.contains("else -> false"),
+            deliver.contains("is java.io.IOException -> true") && deliver.contains("else -> false"),
         )
-        assertTrue("the loop exists rather than one fire-and-forget post", sendSos.contains("while (true)"))
+        assertTrue("the loop exists rather than one fire-and-forget post", deliver.contains("while (true)"))
     }
 
     @Test
     fun `sendSos persists the SOS before the first try and stops the queue on success (#1507)`() {
-        val enqueueAt = sendSos.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)")
-        val loopAt = sendSos.indexOf("while (true)")
+        val enqueueAt = deliver.indexOf("var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)")
+        val loopAt = deliver.indexOf("while (true)")
         assertTrue("the queue is filled before the fast tries", enqueueAt in 0 until loopAt)
-        val successBlock = sendSos.substringAfter("api.postInternalAlert(alert)").substringBefore("return@launch")
+        val successBlock = deliver.substringAfter("api.postInternalAlert(alert)").substringBefore("return")
         assertTrue(
             "a fast-try success cancels this tap's queue",
             successBlock.contains("SosRetryWorker.cancel(applicationContext, alert.dedupeKey)"),
         )
         assertTrue(
             "an unconfirmed first enqueue is tried again before the activity lets go",
-            sendSos.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)"),
+            deliver.contains("if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)"),
         )
     }
 
     @Test
-    fun `the worker keeps one identity, needs a network, and chains its own capped gaps (#1507)`() {
+    fun `the worker keeps one identity and chains its own capped gaps (#1507)`() {
         val worker = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosRetryWorker.kt")
         assertTrue("posts the decoded alert unchanged", worker.contains("api.postInternalAlert(queued.alert)"))
         assertTrue("the gap comes from the policy", worker.contains("SosDeliveryPolicy.persistentDelayMs("))
         assertTrue("the day-long cap is checked", worker.contains("SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)"))
-        assertTrue("waits for a network", worker.contains("setRequiredNetworkType(NetworkType.CONNECTED)"))
+        assertTrue("durable attempts do not depend on JobScheduler connectivity",
+            !worker.contains("setRequiredNetworkType("))
+        assertTrue("the reconnect work is expedited where supported",
+            worker.contains("request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)"))
+        assertTrue("a failed reconnect attempt leaves the durable retry chain alone",
+            worker.contains("if (reconnect) return Result.success()"))
         assertTrue("one tag per tap so a success cancels any link", worker.contains(".addTag(tagFor(key))"))
         assertTrue("a double enqueue of one link is a no-op", worker.contains("ExistingWorkPolicy.KEEP"))
         assertTrue("every enqueue is awaited (Codex review)", worker.contains(".await()"))
@@ -80,8 +89,29 @@ class SosRetryWiringTest {
         assertTrue("cancellation is rethrown, never swallowed as a failure", worker.contains("throw err"))
     }
 
+    @Test
+    fun `a second SOS launch starts a fresh countdown and shows the current delivery status`() {
+        val resumed = source.substringAfter("override fun onNewIntent").substringBefore("private fun sendSos")
+        assertTrue(resumed.contains("finish()"))
+        assertTrue(resumed.contains("progress = SosDeliveryProgress()"))
+        assertTrue(resumed.contains("machine.restart(SystemClock.elapsedRealtime())"))
+        assertTrue(source.contains("Status.DELIVERED -> R.string.sos_sent_title"))
+        assertTrue(source.contains("Status.QUEUED -> R.string.sos_queued_title"))
+        assertTrue(source.contains("Status.FAILED -> R.string.sos_failed_title"))
+        assertTrue(source.contains("Status.SENDING -> R.string.sos_sending_title"))
+        assertTrue(deliver.indexOf("api.postInternalAlert(alert)") < deliver.indexOf("delivery.delivered()"))
+    }
+
+    @Test
+    fun `a default network callback wakes pending SOS work`() {
+        val reconnect = sourceFile("app/src/main/java/com/familyshield/agent/sos/SosReconnect.kt")
+        assertTrue(reconnect.contains("registerDefaultNetworkCallback"))
+        assertTrue(reconnect.contains("override fun onAvailable(network: Network) = wake(context)"))
+        assertTrue(reconnect.contains("SosRetryWorker.enqueueReconnect(context, entry.request)"))
+    }
+
     private fun sourceFile(relative: String): String {
-        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        var dir: File? = File(System.getProperty("user.dir", ".")).absoluteFile
         while (dir != null) {
             val candidate = File(dir, relative)
             if (candidate.isFile) return candidate.readText()
