@@ -48,7 +48,7 @@ class SosRetryWorker(
         val now = System.currentTimeMillis()
         val reconnect = inputData.getBoolean(RECONNECT, false)
         if (!SosDeliveryPolicy.shouldKeepRetrying(now, queued.tappedAtMs)) {
-            SosReconnect.finish(queued.alert.dedupeKey, delivered = false)
+            finish(applicationContext, queued.alert.dedupeKey, delivered = false)
             Log.w(TAG, "sos queue gave up after ${SosDeliveryPolicy.PERSISTENT_GIVE_UP_AFTER_MS} ms")
             return Result.success()
         }
@@ -56,7 +56,7 @@ class SosRetryWorker(
         val settings = entry.agentSettings()
         val deviceId = queued.alert.deviceId
         if (deviceId.isNullOrBlank() || deviceId != settings.deviceId() || queued.alert.childId != settings.childId()) {
-            SosReconnect.finish(queued.alert.dedupeKey, delivered = false)
+            finish(applicationContext, queued.alert.dedupeKey, delivered = false)
             return Result.success()
         }
         val api = entry.apiService()
@@ -100,7 +100,10 @@ class SosRetryWorker(
                 jitter = Random.nextDouble(-1.0, 1.0),
             )
             Log.w(TAG, "sos queue retry ${queued.retryIndex + 1} in $delayMs ms")
-            schedule(applicationContext, queued.copy(retryIndex = queued.retryIndex + 1), delayMs)
+            val next = queued.copy(retryIndex = queued.retryIndex + 1)
+            schedule(applicationContext, next, delayMs)
+            runCatching { SosPendingStore.advance(applicationContext, next) }
+                .onFailure { Log.w(TAG, "sos pending retry index could not be saved") }
         }
         return when (next) {
             SosQueueStep.Next.DONE -> Result.success()
@@ -132,6 +135,8 @@ class SosRetryWorker(
             val key = alert.dedupeKey ?: return false
             return try {
                 val request = SosAlertCodec.Queued(alert.copy(dedupeKey = key), tappedAtMs, retryIndex = 0)
+                runCatching { SosPendingStore.save(context, request) }
+                    .onFailure { Log.w(TAG, "sos pending record could not be saved") }
                 schedule(context, request, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
                 SosReconnect.track(context, request, progress)
                 true
@@ -146,8 +151,21 @@ class SosRetryWorker(
         /** A fast try delivered the SOS: stop the queue for this tap. */
         fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = true)
 
+        /** Restore the same timed link on process start without creating another chain. */
+        suspend fun requeue(context: Context, queued: SosAlertCodec.Queued): Boolean = try {
+            schedule(context, queued, SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS)
+            true
+        } catch (err: kotlinx.coroutines.CancellationException) {
+            throw err
+        } catch (err: Exception) {
+            Log.w(TAG, "sos pending requeue failed (${err.javaClass.simpleName})")
+            false
+        }
+
         private fun finish(context: Context, dedupeKey: String?, delivered: Boolean) {
             val key = dedupeKey ?: return
+            runCatching { SosPendingStore.remove(context, key) }
+                .onFailure { Log.w(TAG, "sos pending record could not be cleared") }
             SosReconnect.finish(key, delivered)
             runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(tagFor(key)) }
         }
