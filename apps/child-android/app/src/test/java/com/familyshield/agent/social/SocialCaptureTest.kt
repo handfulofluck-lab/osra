@@ -341,6 +341,7 @@ class SocialCaptureTest {
         capture.onAccessibilityEvent(event, rootProvider = { null }, nowMs = 1_000L, foregroundPackage = "com.instagram.android")
 
         assertEquals(0, enqueueInvocations(queue).size)
+        Mockito.verify(event, Mockito.never()).source
         Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
     }
 
@@ -373,6 +374,7 @@ class SocialCaptureTest {
         assertEquals(0, enqueueInvocations(queue).size)
         Mockito.verify(foreignRoot, Mockito.never()).getChild(Mockito.anyInt())
         Mockito.verify(foreignRoot).recycle()
+        Mockito.verify(event, Mockito.never()).source
         Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
     }
 
@@ -402,6 +404,7 @@ class SocialCaptureTest {
         assertEquals(0, enqueueInvocations(queue).size)
         Mockito.verify(osraRoot, Mockito.never()).getChild(Mockito.anyInt())
         Mockito.verify(osraRoot).recycle()
+        Mockito.verify(event, Mockito.never()).source
         Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
     }
 
@@ -431,6 +434,7 @@ class SocialCaptureTest {
         assertEquals(0, enqueueInvocations(queue).size)
         Mockito.verify(sysUiRoot, Mockito.never()).getChild(Mockito.anyInt())
         Mockito.verify(sysUiRoot).recycle()
+        Mockito.verify(event, Mockito.never()).source
         Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
     }
 
@@ -478,6 +482,7 @@ class SocialCaptureTest {
         assertEquals(0, enqueueInvocations(disabledQueue).size)
         assertEquals(0, disabledProviderCalls)
         Mockito.verify(disabledRoot, Mockito.never()).getChild(Mockito.anyInt())
+        Mockito.verify(imeEvent, Mockito.never()).source
     }
 
     @Test
@@ -513,6 +518,7 @@ class SocialCaptureTest {
         assertEquals(listOf("instagram", "instagram"), calls.map { it[0] })
         assertEquals(listOf(longBubble, "new reply"), calls.map { it[2] })
         Mockito.verify(matchingRoot).recycle()
+        Mockito.verify(event, Mockito.never()).source
         Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
     }
 
@@ -539,6 +545,7 @@ class SocialCaptureTest {
         capture.onAccessibilityEvent(event, rootProvider = { null }, nowMs = 1_000L, foregroundPackage = "com.instagram.android")
 
         assertEquals(0, enqueueInvocations(queue).size)
+        Mockito.verify(event, Mockito.never()).source
         Mockito.verify(sysUiSource, Mockito.never()).getChild(Mockito.anyInt())
     }
 
