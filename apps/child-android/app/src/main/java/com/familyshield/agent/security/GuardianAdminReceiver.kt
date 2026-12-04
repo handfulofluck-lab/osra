@@ -10,6 +10,11 @@ import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.services.AccessibilityMonitorService
 import com.familyshield.agent.setup.SetupCompletionStore
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Device Admin receiver (ADR-0010). Being an active admin is what lets the agent block uninstall
@@ -159,6 +164,11 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                                 ),
                             )
                         }.onFailure { Log.w(TAG, "could not enqueue protection-removed notice", it) }
+                        // Ahmed's 1499 fail 5: send now, while onDisabled holds the process alive. The
+                        // uninstall that follows drops the queued job above, which stays the retry path.
+                        sendNowBeforeUninstall(context, "protection-removed notice") {
+                            ProtectionRemovedWorker.dispatchNow(context, fromOnDisabled = true)
+                        }
                     }
                 }
             }
@@ -176,6 +186,30 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
                 // the fallback.
                 runCatching { TamperAlertWorker.enqueue(context, TamperAlertWorker.TYPE_ADMIN_REMOVED, eventAtMs = disabledAtMs) }
                     .onFailure { Log.w(TAG, "could not enqueue tamper alert", it) }
+                // Ahmed's 1499 fail 5: an uninstall follows within seconds and drops the queued job (and a
+                // stuck WorkManager network constraint can hold it forever), so post it now as well.
+                sendNowBeforeUninstall(context, "admin-removed tamper alert") {
+                    TamperAlertWorker.postAdminRemovedNow(context, disabledAtMs)
+                }
+            }
+        }
+    }
+
+    /**
+     * Ahmed's 1499 fail 5: runs one bounded direct send while [goAsync] keeps the receiver (and so the
+     * process) alive. Without it the process can be killed by the uninstall before a fire-and-forget
+     * coroutine finishes. Failures are logged; the queued WorkManager job is the retry path.
+     */
+    private fun sendNowBeforeUninstall(context: Context, what: String, send: suspend () -> Any?) {
+        val pending = runCatching { goAsync() }.getOrNull()
+        directScope.launch {
+            try {
+                val done = withTimeoutOrNull(DIRECT_SEND_BUDGET_MS) {
+                    runCatching { send() }.onFailure { Log.w(TAG, "direct $what failed; queued work will retry", it) }
+                }
+                if (done == null) Log.w(TAG, "direct $what timed out; queued work will retry")
+            } finally {
+                runCatching { pending?.finish() }
             }
         }
     }
@@ -192,5 +226,10 @@ class GuardianAdminReceiver : DeviceAdminReceiver() {
         @Volatile private var lastDisableGuardMs: Long = 0L
 
         private const val TAG = "FSDeviceAdmin"
+
+        /** Below the ~10 s Android gives a receiver that called goAsync(). */
+        internal const val DIRECT_SEND_BUDGET_MS = 8_000L
+
+        private val directScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

@@ -32,29 +32,7 @@ class ProtectionRemovedWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val appContext = applicationContext
-        val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
-        val settings = entry.agentSettings()
-        val adminManager = entry.deviceAdminManager()
-        val pinStore = entry.parentPinStore()
-
-        val dispatcher = ProtectionRemovedDispatcher(
-            readPending = { TamperState.pendingProtectionRemoved(appContext) },
-            clearPendingIfMatches = { TamperState.clearPendingProtectionRemovedIfMatches(appContext, it) },
-            readLastSentAtMs = { TamperState.lastProtectionRemovedSentAtMs(appContext) },
-            recordSentAndClearIfMatches = { TamperState.recordProtectionRemovedSentIfMatches(appContext, it) },
-            isPaired = { settings.isPaired() },
-            readDeviceId = { settings.deviceId() },
-            readEnrollmentKey = { settings.enrollmentKey() },
-            isPinConfigured = { pinStore.isConfigured() },
-            isAdminActive = { adminManager.isAdminActive() },
-        )
-
-        val outcome = DISPATCH_MUTEX.withLock {
-            dispatcher.dispatch { deviceId, payload ->
-                entry.apiService().postProtectionRemoved(deviceId, payload)
-            }
-        }
+        val outcome = dispatchNow(applicationContext)
         return when (outcome) {
             ProtectionRemovedDispatchOutcome.SENT -> {
                 Log.i(TAG, "PIN-authorized protection-removed event delivered")
@@ -84,6 +62,41 @@ class ProtectionRemovedWorker(
         const val UNIQUE_WORK_NAME = "protection_removed_by_pin"
 
         private val DISPATCH_MUTEX = Mutex()
+
+        /**
+         * One once-only delivery attempt from the persisted pending record. Used by [doWork] and, since
+         * Ahmed's 1499 fail 5, straight from [GuardianAdminReceiver.onDisabled]: an uninstall follows within
+         * seconds and drops the queued job, so the first attempt cannot wait for WorkManager.
+         *
+         * [fromOnDisabled]: AOSP removes the admin only after the `DEVICE_ADMIN_DISABLED` broadcast is
+         * handled, so `isAdminActive()` can still read true inside `onDisabled`. That broadcast is itself the
+         * proof the admin is going, so the re-enabled check is skipped there; it would clear the record.
+         */
+        suspend fun dispatchNow(context: Context, fromOnDisabled: Boolean = false): ProtectionRemovedDispatchOutcome {
+            val appContext = context.applicationContext
+            val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
+            val settings = entry.agentSettings()
+            val adminManager = entry.deviceAdminManager()
+            val pinStore = entry.parentPinStore()
+
+            val dispatcher = ProtectionRemovedDispatcher(
+                readPending = { TamperState.pendingProtectionRemoved(appContext) },
+                clearPendingIfMatches = { TamperState.clearPendingProtectionRemovedIfMatches(appContext, it) },
+                readLastSentAtMs = { TamperState.lastProtectionRemovedSentAtMs(appContext) },
+                recordSentAndClearIfMatches = { TamperState.recordProtectionRemovedSentIfMatches(appContext, it) },
+                isPaired = { settings.isPaired() },
+                readDeviceId = { settings.deviceId() },
+                readEnrollmentKey = { settings.enrollmentKey() },
+                isPinConfigured = { pinStore.isConfigured() },
+                isAdminActive = { !fromOnDisabled && adminManager.isAdminActive() },
+            )
+
+            return DISPATCH_MUTEX.withLock {
+                dispatcher.dispatch { deviceId, payload ->
+                    entry.apiService().postProtectionRemoved(deviceId, payload)
+                }
+            }
+        }
 
         /**
          * Persists [pending] bound to the originating enrolment and enqueues expedited connected
