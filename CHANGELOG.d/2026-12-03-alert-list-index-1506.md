@@ -1,0 +1,1 @@
+- Parent alert list and count now filter on the indexed `Alert.familyId` instead of an OR that joined Child, which full-scanned the Alert table on every refresh (3 Dec load test). Migration 0058 re-runs the familyId backfill so no older alert is hidden. (#1506)

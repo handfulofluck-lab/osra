@@ -22,6 +22,7 @@ import org.junit.Test
 class RevokedFollowUpWiringTest {
 
     private val poller = sourceFile("app/src/main/java/com/familyshield/agent/commands/CommandPoller.kt")
+    private val scheduler = sourceFile("app/src/main/java/com/familyshield/agent/data/WorkScheduler.kt")
 
     @Test
     fun `a first revoked answer schedules the follow-up poll and a confirmed one does not`() {
@@ -45,6 +46,24 @@ class RevokedFollowUpWiringTest {
                 "${UnlinkPolicy.DEFAULT_CONFIRM_MS} ms interval would always be too soon",
             WorkScheduler.REVOKED_FOLLOW_UP_MS > UnlinkPolicy.DEFAULT_CONFIRM_MS,
         )
+    }
+
+    @Test
+    fun `confirmation worker wakes and a new sequence can rearm itself`() {
+        // Mutants: omit KEY_WAKE; KEEP suppresses a successor enqueued by the running worker;
+        // scheduling every early repeat with REPLACE moves the existing confirmation deadline.
+        val body = scheduler.substringAfter("fun pollCommandsSoon")
+            .substringBefore("const val COMMAND_POLL_SOON")
+        assertTrue(body.contains(".setInputData(workDataOf(CommandPollWorker.KEY_WAKE to true))"))
+        assertTrue(body.contains("ExistingWorkPolicy.REPLACE"))
+
+        val previous = poller.indexOf("val previousRevokedAtMs = unlinkPolicy.pendingSinceMs()")
+        val answer = poller.indexOf("unlinkPolicy.onDeviceRevoked(")
+        val newSequence = poller.indexOf("if (unlinkPolicy.pendingSinceMs() != previousRevokedAtMs)")
+        val schedule = poller.indexOf("WorkScheduler.pollCommandsSoon(context)")
+        assertTrue("capture the prior timestamp before reading the answer", previous >= 0 && previous < answer)
+        assertTrue("only a new first answer replaces the work", newSequence > answer && schedule > newSequence)
+        assertTrue(poller.contains("fun revocationPending(): Boolean = unlinkPolicy.pendingSinceMs() != null"))
     }
 
     private fun sourceFile(relative: String): String {

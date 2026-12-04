@@ -5,13 +5,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +27,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -32,13 +42,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
+import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.ui.callparent.CallParentChooser
+import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
+import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.enforcement.AndroidPackageFacts
 import com.familyshield.agent.enforcement.KeyguardPolicy
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
@@ -48,8 +69,12 @@ import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.DeviceUnlinker
 import dagger.hilt.android.EntryPointAccessors
 
-/** Launchable always-allowed app shortcut shown on [LockActivity] when the device is locked (#1183). */
-data class AlwaysAllowedShortcut(val packageId: String, val label: String)
+/** Launchable always-allowed app shortcut shown on [LockActivity] when the device is locked (#1183, #1305 item 1). */
+data class AlwaysAllowedShortcut(
+    val packageId: String,
+    val label: String,
+    val icon: ImageBitmap? = null,
+)
 
 /** Pure JVM filter/sorter for always-allowed app buttons displayed under Lock (#1183 + #1240 R3). */
 object LockAlwaysAllowedPolicy {
@@ -71,6 +96,30 @@ object LockAlwaysAllowedPolicy {
         .toList()
 }
 
+/** Pure JVM route selection for the [LockActivity] emergency-call control (osra-security#95/#97 L4). */
+object LockEmergencyDialPolicy {
+    /**
+     * Public-SDK string action for the OS emergency dialer (matches
+     * [com.familyshield.agent.enforcement.AndroidPackageFacts.EmergencyDialerIntent] and
+     * `AndroidManifest.xml` `<queries>`). Never uses `@SystemApi` or `ACTION_CALL`.
+     */
+    const val EMERGENCY_DIALER_ACTION: String = "com.android.phone.EmergencyDialer.DIAL"
+
+    enum class EmergencyRoute { SYSTEM_EMERGENCY_DIALER, DIALER_FALLBACK }
+
+    /**
+     * Selects the OS emergency dialer when a handler resolves on this device, falling back to
+     * `Intent.ACTION_DIAL` (which never places a call automatically and is exempt in
+     * [LockEnforcementPolicy]) when an OEM omits or restricts an `EmergencyDialer.DIAL` handler.
+     */
+    fun selectEmergencyRoute(hasEmergencyDialerHandler: Boolean): EmergencyRoute =
+        if (hasEmergencyDialerHandler) {
+            EmergencyRoute.SYSTEM_EMERGENCY_DIALER
+        } else {
+            EmergencyRoute.DIALER_FALLBACK
+        }
+}
+
 /**
  * Full-screen overlay used by CommandDispatcher. MODE_LOCKED shows "device locked by your
  * parent" (fallback when the app is not device owner); MODE_PAUSED shows the paused-device
@@ -86,6 +135,8 @@ object LockAlwaysAllowedPolicy {
 class LockActivity : ComponentActivity() {
 
     private val allowedAppsState = mutableStateOf<List<AlwaysAllowedShortcut>>(emptyList())
+    private val callParentChoices = mutableStateOf<List<ParentCallContactDto>>(emptyList())
+    private val showNoParentNumberDialog = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,6 +164,20 @@ class LockActivity : ComponentActivity() {
      * broadcast. The background path needs nothing new: [onResume] already finishes when [LockState]
      * no longer holds a locking mode.
      */
+    private fun currentEffectiveMode(): String {
+        val manual = LockState.mode(this)
+        if (LockEnforcementPolicy.isLockingMode(manual) && manual != MODE_BEDTIME) return manual
+        return runCatching {
+            val ep = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+            com.familyshield.agent.enforcement.BedtimeLockOverrideStore.resolveEffectiveMode(
+                context = this,
+                rules = ep.ruleRepository(),
+                settings = ep.agentSettings(),
+                consent = ep.consentState(),
+            )
+        }.getOrDefault(manual)
+    }
+
     private val unlinkedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != DeviceUnlinker.ACTION_UNLINKED) return
@@ -147,10 +212,10 @@ class LockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Issue #233 review (F2): an instance restored from Recents may still be drawing a mode the
-        // parent already cleared (unlock, or resume_internet's dismiss). LockState is the truth, so a
-        // stale instance finishes instead of re-asserting a restriction that is no longer stored.
-        val decision = LockScreenPolicy.resolve(LockState.mode(this), intent.getStringExtra(EXTRA_MODE))
+        // Issue #233 review (F2) / #1445: an instance restored from Recents may still be drawing a
+        // mode the parent already cleared or a bedtime window that ended. The effective lock mode
+        // (manual LockState or active scheduled bedtime) is the truth.
+        val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))
         if (decision !is LockScreenPolicy.Decision.Show) finish()
         else allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
     }
@@ -179,7 +244,7 @@ class LockActivity : ComponentActivity() {
         // intent let a replayed MODE_UNLOCK — queued on an activity record a refused `lock` created
         // and never started — finish a lock screen a later `lock` had just raised (measured on the
         // Flip4, 2026-10-20: 5 ms after on_create, with the `lock` ack saying via=overlay).
-        when (val decision = LockScreenPolicy.resolve(LockState.mode(this), intent.getStringExtra(EXTRA_MODE))) {
+        when (val decision = LockScreenPolicy.resolve(currentEffectiveMode(), intent.getStringExtra(EXTRA_MODE))) {
             is LockScreenPolicy.Decision.Show -> {
                 // Issue #87: never draw over the keyguard. The bouncer must stay reachable so the
                 // owner can enter their PIN; LockState keeps the mode and AccessibilityMonitorService
@@ -193,11 +258,38 @@ class LockActivity : ComponentActivity() {
                 setContent {
                     MaterialTheme {
                         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
-                            OverlayScreen(
-                                mode = decision.mode,
-                                alwaysAllowedApps = allowedAppsState.value,
-                                onOpenAllowedApp = ::openAllowedApp,
-                            )
+                            Box {
+                                OverlayScreen(
+                                    mode = decision.mode,
+                                    alwaysAllowedApps = allowedAppsState.value,
+                                    onOpenAllowedApp = ::openAllowedApp,
+                                    onEmergencyCall = ::openEmergencyDialer,
+                                    onCallParent = ::openCallParent,
+                                )
+                                // #1394 review (Claude, 7319905824): the parent button uses the same
+                                // policy and chooser as BlockActivity. One parent is dialled directly;
+                                // two or more open the chooser instead of guessing.
+                                if (callParentChoices.value.isNotEmpty()) {
+                                    CallParentChooser(
+                                        title = stringResource(R.string.c02_call_parent),
+                                        closeLabel = stringResource(R.string.c02_rules_close),
+                                        contacts = callParentChoices.value,
+                                        onDismiss = { callParentChoices.value = emptyList() },
+                                        onContactSelected = { contact ->
+                                            callParentChoices.value = emptyList()
+                                            openParentDialer(contact.phoneE164)
+                                        },
+                                    )
+                                }
+                                if (showNoParentNumberDialog.value) {
+                                    CallParentNoNumberDialog(
+                                        title = stringResource(R.string.call_parent_no_number_title),
+                                        body = stringResource(R.string.call_parent_no_number_body),
+                                        closeLabel = stringResource(R.string.c02_rules_close),
+                                        onDismiss = { showNoParentNumberDialog.value = false },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -213,7 +305,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun loadAlwaysAllowedShortcuts(mode: String): List<AlwaysAllowedShortcut> {
-        if (mode != MODE_LOCKED && mode != MODE_PAUSED) return emptyList()
+        if (!LockEnforcementPolicy.isLockingMode(mode)) return emptyList()
         val packages = runCatching {
             EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
                 .ruleRepository()
@@ -236,16 +328,75 @@ class LockActivity : ComponentActivity() {
                     }.getOrNull()
                 }
             },
-        )
+        ).map { shortcut ->
+            shortcut.copy(icon = loadAppIcon(shortcut.packageId))
+        }
     }
 
+    private fun loadAppIcon(packageId: String): ImageBitmap? = runCatching {
+        packageManager.getApplicationIcon(packageId)
+            .toBitmap(APP_ICON_PX, APP_ICON_PX, Bitmap.Config.ARGB_8888)
+            .asImageBitmap()
+    }.getOrNull()
+
     private fun openAllowedApp(packageId: String) {
+        if (allowedAppsState.value.none { it.packageId == packageId }) return
         val launch = packageManager.getLaunchIntentForPackage(packageId) ?: return
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { startActivity(launch) }
     }
 
+    private fun openEmergencyDialer() {
+        val emergencyIntent = Intent(LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val hasHandler = runCatching {
+            packageManager.resolveActivity(emergencyIntent, 0) != null
+        }.getOrDefault(false)
+        if (LockEmergencyDialPolicy.selectEmergencyRoute(hasHandler) ==
+            LockEmergencyDialPolicy.EmergencyRoute.SYSTEM_EMERGENCY_DIALER &&
+            runCatching { startActivity(emergencyIntent) }.isSuccess
+        ) {
+            return
+        }
+        openDialer()
+    }
+
+    /**
+     * #1394 review (Claude, 7319905824): only the "Call a parent" button moves onto the shared policy.
+     * One parent is dialled directly; several open [CallParentChooser], as BlockActivity does. The
+     * emergency control keeps [openEmergencyDialer] and is not routed through this at all.
+     */
+    private fun openCallParent() {
+        val rules = EntryPointAccessors.fromApplication(
+            applicationContext,
+            WorkerEntryPoint::class.java,
+        ).ruleRepository()
+        when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.NoNumber -> showNoParentNumberDialog.value = true
+            is CallParentDecision.Dial -> openParentDialer(decision.phoneE164)
+            is CallParentDecision.Choose -> callParentChoices.value = decision.contacts
+        }
+    }
+
+    private fun openDialer() {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** The parent number, when the policy picked one; the emergency path keeps [openDialer] untouched. */
+    private fun openParentDialer(phoneE164: String?) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                phoneE164?.let { data = Uri.parse(CallParentPolicy.dialUri(it)) }
+            })
+        }
+    }
+
     companion object {
+        private const val APP_ICON_PX: Int = 96
+
         /** Intent extra selecting the mode (MODE_LOCKED, MODE_PAUSED, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
         const val EXTRA_MODE: String = "mode"
 
@@ -254,6 +405,9 @@ class LockActivity : ComponentActivity() {
 
         /** Shows the paused overlay (same mechanics, paused messaging). */
         const val MODE_PAUSED: String = "paused"
+
+        /** Shows the scheduled bedtime lock overlay (#1445). */
+        const val MODE_BEDTIME: String = com.familyshield.agent.enforcement.BedtimeLockPolicy.MODE_BEDTIME
 
         /** Shows the pause-internet overlay (Feature #11); stays up until resume_internet dismisses it. */
         const val MODE_PAUSED_INTERNET: String = "paused_internet"
@@ -293,14 +447,18 @@ private fun OverlayScreen(
     mode: String,
     alwaysAllowedApps: List<AlwaysAllowedShortcut> = emptyList(),
     onOpenAllowedApp: (String) -> Unit = {},
+    onEmergencyCall: () -> Unit = {},
+    onCallParent: () -> Unit = {},
 ) {
     val title = when (mode) {
         LockActivity.MODE_PAUSED -> R.string.lock_paused_title
+        LockActivity.MODE_BEDTIME -> R.string.c02_reason_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_title
         else -> R.string.lock_locked_title
     }
     val subtitle = when (mode) {
         LockActivity.MODE_PAUSED -> R.string.lock_paused_body
+        LockActivity.MODE_BEDTIME -> R.string.c02_subtitle_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_body
         else -> R.string.lock_locked_body
     }
@@ -333,16 +491,106 @@ private fun OverlayScreen(
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            alwaysAllowedApps.forEach { app ->
-                OutlinedButton(
-                    onClick = { onOpenAllowedApp(app.packageId) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
-                    border = BorderStroke(1.dp, Color(0xFF475569)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            alwaysAllowedApps.chunked(3).forEach { rowApps ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
-                    Text(text = app.label, textAlign = TextAlign.Center)
+                    rowApps.forEach { app ->
+                        AllowedAppIconTile(
+                            app = app,
+                            onClick = { onOpenAllowedApp(app.packageId) },
+                        )
+                    }
                 }
             }
+        }
+        // osra-security#95/#97 L4: emergency calling and calling a parent stay directly reachable
+        // under Lock/Pause even when the parent has configured no always-allowed apps.
+        Spacer(modifier = Modifier.height(28.dp))
+        OutlinedButton(
+            onClick = onEmergencyCall,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+            border = BorderStroke(1.dp, Color(0xFFEF4444)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
+        ) {
+            Text(
+                text = stringResource(R.string.lock_emergency_call),
+                textAlign = TextAlign.Center,
+            )
+        }
+        OutlinedButton(
+            onClick = onCallParent,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+            border = BorderStroke(1.dp, Color(0xFF475569)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+        ) {
+            Text(
+                text = stringResource(R.string.c02_call_parent),
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.c02_emergency_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFF94A3B8),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun AllowedAppIconTile(
+    app: AlwaysAllowedShortcut,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .width(92.dp)
+            .heightIn(min = 92.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF1E222D),
+        border = BorderStroke(1.dp, Color(0xFF334155)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (app.icon != null) {
+                Image(
+                    bitmap = app.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                )
+            } else {
+                val initial = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF334155)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

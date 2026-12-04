@@ -4,7 +4,7 @@ import { publishJson } from "../redis.js";
 import { checkActiveConsent } from "./consent.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
-import { filterAgentRules, toApiRuleSet } from "./ruleSync.js";
+import { filterAgentRules, notifyDevicesForRequestDecision, toApiRuleSet } from "./ruleSync.js";
 
 export const timeDecisionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("grant"), minutes: z.union([z.literal(15), z.literal(30)]) }).strict(),
@@ -43,7 +43,7 @@ export async function resolveTimeRequest(
         timeRequestResolution: true,
       },
     });
-    if (!alert || alert.heldDuringSetup || timeRequestMinutes(alert) === null) {
+    if (!alert || !alert.childId || !alert.child || alert.heldDuringSetup || timeRequestMinutes(alert) === null) {
       return { status: "not_found" } as const;
     }
     const parent = await tx.parent.findUnique({
@@ -100,6 +100,10 @@ export async function resolveTimeRequest(
     void filterAgentRules(result.childId, rules)
       .then((filtered) => publishJson(`child:${result.childId}:rules`, filtered))
       .catch(() => undefined);
+  } else {
+    // #1295: wake paired devices on explicit decline ("Not today") so an open C-03 screen clears
+    // "Waiting for a reply" without waiting for the 2-hour pending window.
+    void notifyDevicesForRequestDecision(result.childId, "time_request_declined").catch(() => undefined);
   }
   return { status: result.status, resolution: result.resolution } as const;
 }

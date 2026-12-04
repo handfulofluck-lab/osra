@@ -1,0 +1,1 @@
+- Parent alert detail (P-15) shows the linked flagged message and its available conversation context on iOS and Android. When the chat identity is uncertain, it shows the flagged excerpt alone. Alerts without a linked preview show its availability instead (#1349). Signed-device verification is pending.

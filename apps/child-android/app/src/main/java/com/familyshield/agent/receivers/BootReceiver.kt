@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.commands.LockActivity
 import com.familyshield.agent.data.WorkScheduler
+import com.familyshield.agent.update.ChildUpdateSchedule
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
 import com.familyshield.agent.enforcement.LockState
@@ -30,6 +31,7 @@ class BootReceiver : BroadcastReceiver() {
             WorkScheduler.scheduleAll(ctx)
             PendingPingWorker.schedule(ctx)
         }
+        guardStep("updates") { ChildUpdateSchedule.schedule(ctx) }
         // Plan 1.4: the web filter comes back with the phone (consent survives reboots; the tunnel does not).
         guardStep("web filter") {
             if (VpnState.isEnabled(ctx)) FilterVpnService.start(ctx)

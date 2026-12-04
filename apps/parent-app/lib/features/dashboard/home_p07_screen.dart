@@ -7,8 +7,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
@@ -16,11 +18,16 @@ import '../../providers/family_provider.dart';
 import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
+import '../../providers/phone_mfa_provider.dart';
+import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/alerts_off_banner.dart';
 import '../../widgets/error_retry_view.dart';
 import '../alerts/alerts_screen.dart';
 import '../alerts/app_alert_presentation.dart';
-import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
+import '../settings/phone_verify_screen.dart';
+import '../settings/settings_screen.dart'
+    show SettingsP22Body, p22SettingsEnabledProvider;
 import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
@@ -408,6 +415,10 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         final visibleChildren = activeFilter == null
             ? overview.children
             : overview.children.where((c) => c.id == activeFilter).toList();
+        final showAlertsOff = ref.watch(
+          notificationPermissionControllerProvider
+              .select((s) => s.showAlertsOffBanner),
+        );
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -439,6 +450,10 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                 ),
                 const SizedBox(height: AppSpace.md),
               ],
+              if (showAlertsOff)
+                const AlertsOffBanner(
+                  margin: EdgeInsetsDirectional.only(bottom: AppSpace.md),
+                ),
               _NeedsYouSection(
                 overview: overview,
                 selectedChildId: activeFilter,
@@ -523,6 +538,19 @@ class _ChildFilterChipsRow extends StatelessWidget {
 bool _isRequestAlert(Alert a) =>
     a.category == 'install_request' || isParentDecisionAlert(a);
 
+/// #1440: Only owners and co-parents populate `parentCall.contacts` in `ruleSync.ts`.
+/// Show the Home "Needs you" prompt when their verified phone number is still missing,
+/// and stay quiet while status is loading/unavailable or for guardians.
+@visibleForTesting
+bool shouldShowAddPhoneNeedsYouCard({
+  required String? parentRole,
+  required PhoneMfaStatus? phoneStatus,
+}) {
+  if (parentRole != 'owner' && parentRole != 'co-parent') return false;
+  if (phoneStatus == null) return false;
+  return !phoneStatus.phoneVerified;
+}
+
 class _NeedsYouSection extends ConsumerWidget {
   final FamilyOverview overview;
   final String? selectedChildId;
@@ -558,8 +586,18 @@ class _NeedsYouSection extends ConsumerWidget {
 
     final finishSetupWidget = _buildFinishSetupBanner(context, ref);
 
+    final parentRole = ref.watch(authProvider.select((s) => s.parent?.role));
+    final phoneStatus = (parentRole == 'owner' || parentRole == 'co-parent')
+        ? ref.watch(phoneMfaStatusProvider).valueOrNull
+        : null;
+    final showAddPhoneCard = shouldShowAddPhoneNeedsYouCard(
+      parentRole: parentRole,
+      phoneStatus: phoneStatus,
+    );
+
     final unacked = ref.watch(unacknowledgedAlertsProvider).valueOrNull?.items ??
         const <Alert>[];
+    final bulk = ref.watch(alertsBulkProvider);
     final filteredUnacked = [
       for (final a in unacked)
         if (!a.acknowledged &&
@@ -567,18 +605,25 @@ class _NeedsYouSection extends ConsumerWidget {
           a,
     ];
     final seenRequestIds = <String>{};
+    // #1433: an answered access request is a decision already taken. The 10-minute summary used to
+    // stamp such a row unacknowledged again; even for rows already in that state, Home must not offer
+    // the card a second time (the Alerts tab and the detail screen already read the resolution).
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
-        if (_isRequestAlert(a) && seenRequestIds.add(a.id))
+        if (_isRequestAlert(a) &&
+            a.accessRequestResolution == null &&
+            seenRequestIds.add(a.id))
           resolvedTimeRequests[a.id] ?? a,
       for (final resolved in resolvedTimeRequests.values)
         if ((selectedChildId == null || resolved.childId == selectedChildId) &&
+            resolved.accessRequestResolution == null &&
             seenRequestIds.add(resolved.id))
           resolved,
     ];
     final safetyAlerts = [
       for (final a in filteredUnacked)
         if (!_isRequestAlert(a) &&
+            !bulk.isCleared(a) &&
             (a.severity == 'critical' || a.severity == 'warning'))
           a,
     ];
@@ -589,6 +634,7 @@ class _NeedsYouSection extends ConsumerWidget {
       if (pairSession != null && hasPendingPairClaim)
         _HomePairingClaimCard(session: pairSession, claim: pairClaim),
       if (finishSetupWidget != null) finishSetupWidget,
+      if (showAddPhoneCard) _buildAddPhoneBanner(context, ref),
       for (final req in requestAlerts)
         _HomeChildRequestCard(
           key: ValueKey('homeRequestCard-${req.id}'),
@@ -699,6 +745,67 @@ class _NeedsYouSection extends ConsumerWidget {
                 ),
                 onPressed: openApproval,
                 child: Text(l10n.mfaResetPendingReview),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddPhoneBanner(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Card(
+      key: const ValueKey('homeAddPhoneCard'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.phone_outlined, size: 20),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.homeAddPhoneTitle,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        l10n.homeAddPhoneBody,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.tonal(
+                key: const ValueKey('homeAddPhoneButton'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(kMinInteractiveDimension, 48),
+                ),
+                onPressed: () async {
+                  await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => const PhoneVerifyScreen(isChange: false),
+                    ),
+                  );
+                  if (context.mounted) {
+                    ref.invalidate(phoneMfaStatusProvider);
+                  }
+                },
+                child: Text(l10n.phoneAddButton),
               ),
             ),
           ],
@@ -1187,6 +1294,34 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
     );
   }
 }
+/// #1454 item 1: picks the primary device shown for a child's Home card Seen/battery line.
+///
+/// Prefers non-iOS devices when present (matching existing control selection), and within
+/// the candidate pool prefers an online device over an offline one and the newest `lastSeen`
+/// over an older stale row so an active phone is never masked by a 103h-old row.
+Device? selectPrimaryHomeDevice(List<Device> devices) {
+  if (devices.isEmpty) return null;
+  final nonIos = [
+    for (final d in devices)
+      if (d.platform.toLowerCase() != 'ios') d,
+  ];
+  final pool = nonIos.isNotEmpty ? nonIos : devices;
+  Device best = pool.first;
+  for (var i = 1; i < pool.length; i++) {
+    final candidate = pool[i];
+    if (candidate.isOnline != best.isOnline) {
+      if (candidate.isOnline) best = candidate;
+      continue;
+    }
+    final candSeen = candidate.lastSeen;
+    final bestSeen = best.lastSeen;
+    if (candSeen != null && (bestSeen == null || candSeen.isAfter(bestSeen))) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 class HomeP07ChildCard extends ConsumerStatefulWidget {
   final Child child;
   final FamilyOverview overview;
@@ -1427,7 +1562,17 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
         if (d.platform.toLowerCase() != 'ios') d,
     ];
     final iosOnly = devices.isNotEmpty && nonIosDevices.isEmpty;
-    final primaryDevice = nonIosDevices.firstOrNull ?? devices.firstOrNull;
+    // #1089: an iPhone joins Lock / Pause internet only once its own report says `ready`.
+    final lockableDevices = [
+      for (final d in devices)
+        if (deviceRunsControl(d, 'lock_screen')) d,
+    ];
+    final iosLockReady = iosOnly && lockableDevices.isNotEmpty;
+    // U104: +15/+30 on an iPhone needs #1278 proven on a device first; flip once its row passes.
+    const iosBonusReady = false;
+    final iosInternetReady =
+        iosOnly && devices.any((d) => deviceRunsControl(d, 'pause_internet'));
+    final primaryDevice = selectPrimaryHomeDevice(devices);
     final primaryHistory = primaryDevice != null
         ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
             const <DeviceCommand>[])
@@ -1441,8 +1586,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     final locationRefused = locationValue.hasError &&
         ReadPermissionRequired.isRefusal(locationValue.error!);
 
-    final derivedLocked = nonIosDevices.isNotEmpty &&
-        nonIosDevices.every((d) {
+    final derivedLocked = lockableDevices.isNotEmpty &&
+        lockableDevices.every((d) {
           final h = ref.watch(deviceCommandHistoryProvider(d.id)).valueOrNull ??
               const <DeviceCommand>[];
           return _isDeviceAckedLocked(h);
@@ -1582,7 +1727,11 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               ),
             ],
             const SizedBox(height: AppSpace.md),
-            if (iosOnly) ...[
+            // U104 (UI/UX 7223975287): the banner names only what is unready and hides once everything is
+            // ready. Bonus +15/+30 is not live on an iPhone yet (`iosBonusReady`), so for now it always shows:
+            // "Extra time isn't available on iPhone yet." once Lock and Pause internet are ready, otherwise the
+            // generic "Not yet available on iPhone".
+            if (iosOnly && !(iosLockReady && iosInternetReady && iosBonusReady)) ...[
               Container(
                 key: ValueKey('homeIosControlsNotYet-${child.id}'),
                 padding: const EdgeInsetsDirectional.symmetric(
@@ -1601,7 +1750,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                     const SizedBox(width: AppSpace.xs),
                     Expanded(
                       child: Text(
-                        l10n.homeNotYetOnIphone,
+                        iosLockReady && iosInternetReady
+                            ? l10n.homeIosExtraTimeNotYet
+                            : l10n.homeNotYetOnIphone,
                         style: text.bodySmall?.copyWith(
                           color: tokens.onSurfaceVariant,
                         ),
@@ -1615,7 +1766,9 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             _ChildActionGroup(
               childId: child.id,
               iosOnly: iosOnly,
-              hasDevices: devices.isNotEmpty,
+              iosLockReady: iosLockReady,
+              iosInternetReady: iosInternetReady,
+              hasDevices: lockableDevices.isNotEmpty,
               bonusBusy: _pendingBonusMinutes != null || _grantingBonus,
               internetBusy: _busyInternet,
               internetPaused: internetPaused,
@@ -1624,7 +1777,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               onPlus15: () => _scheduleBonusGrant(15),
               onPlus30: () => _scheduleBonusGrant(30),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
-              onToggleLock: () => _toggleChildLock(nonIosDevices, isLocked),
+              onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
               onIosNotYetTap: () {
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
@@ -1633,6 +1786,16 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   );
               },
             ),
+            // #1275: an iPhone Lock or Pause lifts by itself after 24 hours (force-quit safety net); UI/UX
+            // 7223625900: one bodySmall line under the row, only while one of them is live.
+            if (iosLockReady || iosInternetReady) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                l10n.homeIosAutoLiftNote,
+                key: ValueKey('homeIosAutoLiftNote-${child.id}'),
+                style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),
+              ),
+            ],
           ],
         ),
       ),
@@ -1796,9 +1959,20 @@ class _HomeTimeLeftBlock extends StatelessWidget {
   }
 }
 
+/// #1089: whether [device] can run the control behind [feature] (`lock_screen`, `pause_internet`).
+///
+/// Android always can. An iPhone can only once its own capability report says `ready`: the server keeps
+/// answering `not_supported` from its table until the iOS build really shields (Screen Time), so the
+/// buttons stay "Not yet available on iPhone" until then and never send a command the phone would refuse.
+@visibleForTesting
+bool deviceRunsControl(Device device, String feature) =>
+    device.platform.toLowerCase() != 'ios' || device.setup?.feature(feature) == 'ready';
+
 class _ChildActionGroup extends StatelessWidget {
   final String childId;
   final bool iosOnly;
+  final bool iosLockReady;
+  final bool iosInternetReady;
   final bool hasDevices;
   final bool bonusBusy;
   final bool internetBusy;
@@ -1814,6 +1988,8 @@ class _ChildActionGroup extends StatelessWidget {
   const _ChildActionGroup({
     required this.childId,
     required this.iosOnly,
+    this.iosLockReady = false,
+    this.iosInternetReady = false,
     required this.hasDevices,
     required this.bonusBusy,
     required this.internetBusy,
@@ -1834,9 +2010,10 @@ class _ChildActionGroup extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
     bool highlighted = false,
+    bool iosReady = false,
   }) {
     final l10n = context.l10n;
-    if (iosOnly) {
+    if (iosOnly && !iosReady) {
       final faded =
           Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45);
       return Semantics(
@@ -1923,6 +2100,7 @@ class _ChildActionGroup extends StatelessWidget {
             : l10n.homePauseInternet,
         onPressed: internetBusy ? null : onToggleInternet,
         highlighted: internetPaused,
+        iosReady: iosInternetReady,
       ),
       _actionButton(
         context,
@@ -1933,6 +2111,7 @@ class _ChildActionGroup extends StatelessWidget {
             : l10n.homeLockAllDevices,
         onPressed: (!hasDevices || lockBusy) ? null : onToggleLock,
         highlighted: isLocked,
+        iosReady: iosLockReady,
       ),
     ];
 
@@ -1989,47 +2168,47 @@ class _HomeSettingsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    // P-22 replaces exactly the four links it holds rows for. With the P-07 home there is no dashboard menu,
-    // so without this the grouped Settings screen would be unreachable when both switches are on — the failure
-    // the dashboard menu entry exists to prevent. Off by default, like P-22 itself.
-    final p22 = ref.watch(p22SettingsEnabledProvider);
+    // U103 (#650, UI/UX 7219547601): when P-22 is on, render P-22's grouped Settings body
+    // directly inside the P-07 Settings tab (no "Settings -> Settings" extra tap) while keeping
+    // "Privacy and data" (`homeSettingsPrivacy`) and Sign out reachable.
+    if (ref.watch(p22SettingsEnabledProvider)) {
+      return SettingsP22Body(
+        key: const ValueKey('homeSettingsP22Body'),
+        onSignOut: onSignOut,
+        includePrivacyRow: true,
+      );
+    }
     final items = <(Key, IconData, String, VoidCallback)>[
-      if (p22)
-        (
-          const ValueKey('homeSettingsP22'),
-          Icons.settings_outlined,
-          l10n.settingsTitle,
-          () => context.push('/settings'),
-        )
-      else ...[
-        (
-          const ValueKey('homeSettingsAppearance'),
-          Icons.palette_outlined,
-          l10n.appearanceMenu,
-          () => context.push('/settings/appearance'),
-        ),
-        (
-          const ValueKey('homeSettingsDigests'),
-          Icons.mail_outline,
-          l10n.digestPreferencesMenu,
-          () => context.push('/settings/digests'),
-        ),
-        (
-          const ValueKey('homeSettingsMfa'),
-          Icons.security_outlined,
-          l10n.mfaMenu,
-          () => context.push('/settings/mfa'),
-        ),
-        (
-          const ValueKey('homeSettingsDeleteAccount'),
-          Icons.delete_outline,
-          l10n.deleteAccountTitle,
-          () => context.push('/settings/delete-account'),
-        ),
-      ],
-      // "Privacy and data" has no row in P-22's approved list and its only other way in is the dashboard menu,
-      // which the P-07 home replaces. It therefore shows in **both** states: the 17:06 rule says a shipped,
-      // signed entry does not drop out without an equivalent in its place (UI/UX Bureau, 17:29).
+      (
+        const ValueKey('homeSettingsPermissions'),
+        Icons.fact_check_outlined,
+        l10n.familyPermissions,
+        () => context.push('/settings/permissions'),
+      ),
+      (
+        const ValueKey('homeSettingsAppearance'),
+        Icons.palette_outlined,
+        l10n.appearanceMenu,
+        () => context.push('/settings/appearance'),
+      ),
+      (
+        const ValueKey('homeSettingsDigests'),
+        Icons.mail_outline,
+        l10n.digestPreferencesMenu,
+        () => context.push('/settings/digests'),
+      ),
+      (
+        const ValueKey('homeSettingsMfa'),
+        Icons.security_outlined,
+        l10n.mfaMenu,
+        () => context.push('/settings/mfa'),
+      ),
+      (
+        const ValueKey('homeSettingsDeleteAccount'),
+        Icons.delete_outline,
+        l10n.deleteAccountTitle,
+        () => context.push('/settings/delete-account'),
+      ),
       (
         const ValueKey('homeSettingsPrivacy'),
         Icons.privacy_tip_outlined,

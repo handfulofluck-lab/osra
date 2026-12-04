@@ -31,15 +31,14 @@ class AccessibilityOffReceiver {
      * is raised; the off state is recorded only after a successful POST so a failed call retries.
      */
     suspend fun checkOnce(context: Context, api: ApiService, settings: AgentSettings, nowMs: Long) {
-        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED)
-        val services = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        val component = ComponentName(context, AccessibilityMonitorService::class.java).flattenToString()
-        val enabledNow = AccessibilityOffPolicy.isEffectivelyEnabled(enabled, services, component)
+        val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
+        val enabledNow = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_AND_BOUND
         // osra-security#29 review (Claude): this poll is the *other* reporter of the same event. A parent who turned
         // the service off inside the PIN's grace window, and a phone that was never paired, must be recorded without
         // paging — which is what the unbind alert already does.
-        // Antigravity's exact replacement: the observation check first (so an "on" observation is recorded as on),
-        // then the switch-off moment, then the decision — which reads that moment, not the clock.
+        // #1359: ENABLED_BUT_NOT_BOUND (listed in Settings.Secure, missing from getEnabledAccessibilityServiceList())
+        // is treated as unprotected so MIUI's Reject RestartService triggers the existing tamper alert with the
+        // autostart-first recovery route metadata (no new copy).
         if (!AccessibilityOffPolicy.shouldAlertOnObservation(settings.accessibilityWasEnabled(), enabledNow)) {
             settings.recordAccessibilityEnabled(enabledNow)
             return
@@ -56,6 +55,19 @@ class AccessibilityOffReceiver {
             return
         }
         val childId = settings.childId() ?: return
+        val metadata = buildMap {
+            put("type", AccessibilityOffPolicy.TYPE)
+            if (bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) {
+                put(
+                    "accessibilityState",
+                    com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
+                )
+                put(
+                    "recoveryRoute",
+                    com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState),
+                )
+            }
+        }
         runCatching {
             api.postInternalAlert(
                 AlertDto(
@@ -65,7 +77,7 @@ class AccessibilityOffReceiver {
                     category = "tamper",
                     title = "Protection was disabled",
                     body = "The OSRA accessibility service was turned off on this device",
-                    metadata = mapOf("type" to AccessibilityOffPolicy.TYPE),
+                    metadata = metadata,
                     // Antigravity's fix: the same key the unbind alert uses for this switch-off, so the server sees
                     // one alert rather than one keyed and one unkeyed page.
                     dedupeKey = TamperAlertDedupe.accessibilityOffKey(settings.deviceId(), eventAtMs),

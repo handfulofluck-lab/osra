@@ -134,6 +134,76 @@ class PauseInternetAndLockAllowlist1183Test {
     }
 
     @Test
+    fun `framework starting window does not relock an allowed app before activation`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(eduApp),
+            ),
+        )
+
+        assertFalse(
+            "an allowed target and a framework starting window must not re-raise Lock",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                setOf(eduApp),
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
+    fun `framework starting window does not relock an emergency target before activation`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(dialer),
+            ),
+        )
+
+        assertFalse(
+            "an emergency target and a framework starting window must not re-raise Lock",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
+    fun `framework starting window does not shield a blocked target`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(gameApp),
+            ),
+        )
+
+        assertTrue(
+            "a blocked target must still raise Lock during the same transition",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
     fun `Ahmed R3 hard deny-set blocks Settings, OEM security, installers, Play Store and launchers even when always-allowed`() {
         val deniedCandidates = listOf(
             "com.android.settings",
@@ -266,7 +336,27 @@ class PauseInternetAndLockAllowlist1183Test {
         val enforceLockFn = service.substringAfter("private fun enforceLockState(")
             .substringBefore("private fun collectTexts(")
         assertTrue("enforceLockState must read alwaysAllowedApps", enforceLockFn.contains("alwaysAllowedApps"))
-        assertTrue("enforceLockState must pass alwaysAllowed to LockEnforcementPolicy", enforceLockFn.contains("shouldReraise(mode, snapshot, packageName, packageFacts, alwaysAllowed)"))
+        val normalizedEnforceLock = enforceLockFn.replace(Regex("\\s+"), " ")
+        assertTrue(
+            "enforceLockState must read GuardGateState.showing into protectedOwnScreenShowing",
+            normalizedEnforceLock.contains("val protectedOwnScreenShowing = GuardGateState.showing"),
+        )
+        assertTrue(
+            "enforceLockState must pass alwaysAllowed, ownWindowClass, and protectedOwnScreenShowing to WindowSnapshot shouldReraise",
+            normalizedEnforceLock.contains(
+                "LockEnforcementPolicy.shouldReraise( mode, snapshot, packageName, packageFacts, alwaysAllowed, ownWindowClass, protectedOwnScreenShowing, )",
+            ) || normalizedEnforceLock.contains(
+                "LockEnforcementPolicy.shouldReraise(mode, snapshot, packageName, packageFacts, alwaysAllowed, ownWindowClass, protectedOwnScreenShowing)",
+            ),
+        )
+        assertTrue(
+            "enforceLockState fallback must pass alwaysAllowed, ownWindowClass, and protectedOwnScreenShowing to shouldReraise",
+            normalizedEnforceLock.contains(
+                "LockEnforcementPolicy.shouldReraise( mode, fallbackPackage, packageName, packageFacts, alwaysAllowed, ownWindowClass, protectedOwnScreenShowing, )",
+            ) || normalizedEnforceLock.contains(
+                "LockEnforcementPolicy.shouldReraise(mode, fallbackPackage, packageName, packageFacts, alwaysAllowed, ownWindowClass, protectedOwnScreenShowing)",
+            ),
+        )
 
         assertTrue("LockActivity must resolve launchable always-allowed shortcuts", lockActivity.contains("LockAlwaysAllowedPolicy.resolveLaunchable("))
         assertTrue("LockActivity must render heading string resource", lockActivity.contains("R.string.lock_always_allowed_heading"))
