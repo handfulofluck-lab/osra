@@ -666,27 +666,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
         }
         if (eventPkg == packageName) {
-            // #1442 + #284: enforcement overlays (block/lock/ring/PIN/SOS) close the blocked app's
-            // interval without charging it, while OSRA Home (PairingActivity when paired & unlocked)
-            // counts toward today's screen-on daily budget.
-            val nowMs = System.currentTimeMillis()
-            val interactive = runCatching {
-                getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: false
-            }.getOrDefault(false)
-            val keyguardLocked = runCatching {
-                getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: false
-            }.getOrDefault(false)
-            if (com.familyshield.agent.telemetry.ScreenOnUsagePolicy.shouldCountOwnWindow(
-                    className = lastClassByPkg[packageName],
-                    paired = settings.isPairedSync(),
-                    screenInteractive = interactive,
-                    keyguardLocked = keyguardLocked,
-                )
-            ) {
-                usage.recordOwnHome(nowMs)
-            } else {
-                usage.recordOwnWindow(nowMs)
-            }
+            // #1442 (Ahmed's rule 7410550983) + #284: every OSRA screen (Home, SOS, block, lock, PIN, ring)
+            // counts toward the device's screen time on an unlocked screen, credited to the screen-on bucket
+            // and never to the blocked app behind an overlay.
+            usage.recordOwnScreen(System.currentTimeMillis())
             // #813 review (Claude): returning to OSRA ends any PermissionController visit, so a latch set during
             // onboarding must not survive it and hide the next real visit.
             permissionWindowLocationActive = null
@@ -753,7 +736,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             // #284: the window in front is our own overlay (a block or time-limit screen) while the
             // event came from somewhere else. Close the blocked app's interval here too, or the time
             // the child spends reading "Daily limit reached" is charged to the app behind it.
-            usage.recordOwnWindow(System.currentTimeMillis())
+            // #1442 (1499 fail 4): System UI ticks while OSRA is in front used to close the screen-time
+            // interval here, freezing Child Home. Same rule as our own events: count it, never the app behind.
+            usage.recordOwnScreen(System.currentTimeMillis())
         }
         // Issue #175: judge every visible application window, including one in the other split pane
         // or a PiP window over Home. This runs even when our own overlay is the active window, which
@@ -1394,13 +1379,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         // increments from the stored count instead of opening a new alert.
         val attempt = GuardAttemptWindow.record(TamperState.guardAttemptWindow(this), now, screen.name.lowercase())
         TamperState.setGuardAttemptWindow(this, attempt.state)
-        TamperAlertWorker.enqueue(
+        // Ahmed's 1499 fail 5: the queued job alone never ran while WorkManager's network constraint was stuck
+        // (osra-security#78 7410978228). Same enqueue, plus the bounded direct POST that shares its dedupe key.
+        TamperAlertWorker.enqueueAndPostGuardTriggeredImmediately(
             this,
-            TamperAlertWorker.TYPE_GUARD_TRIGGERED,
             detail = "Screen: ${screen.name.lowercase()} in $pkg",
-            windowStartMs = attempt.state.windowStartMs,
-            attemptCount = attempt.state.count,
-            screens = attempt.state.screens,
+            window = attempt.state,
         )
     }
 

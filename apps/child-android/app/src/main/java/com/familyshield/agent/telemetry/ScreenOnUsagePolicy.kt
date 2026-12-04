@@ -39,4 +39,18 @@ object ScreenOnUsagePolicy {
         val simple = className?.substringAfterLast('.')?.trim().orEmpty()
         return simple == CHILD_HOME_SIMPLE_NAME
     }
+
+    /**
+     * #1442, Ahmed's rule (7410550983, Karim agreed): while the screen is on and unlocked, **every** screen
+     * counts toward the device's daily screen time, OSRA's own included (Child Home, SOS, block, lock, PIN,
+     * ring). The time goes to [com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET],
+     * never to the app behind an overlay, so #284 holds: a blocked app's own allowance is not charged.
+     * The window class no longer matters: on build 1499 an unknown or stale class (dialogs, a service bound
+     * after Home opened) and every System UI tick over OSRA closed the interval, so Child Home froze.
+     */
+    fun shouldCountOwnScreen(
+        paired: Boolean,
+        screenInteractive: Boolean,
+        keyguardLocked: Boolean,
+    ): Boolean = paired && shouldCountScreenTime(screenInteractive, keyguardLocked)
 }
