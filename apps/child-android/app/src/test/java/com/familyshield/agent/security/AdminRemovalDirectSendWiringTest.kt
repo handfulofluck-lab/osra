@@ -65,6 +65,17 @@ class AdminRemovalDirectSendWiringTest {
         assertTrue(direct.contains("TamperAlertDispatcher("))
     }
 
+    @Test
+    fun `the App-info guard alert is sent directly as well as queued (osra-security#78 7410978228)`() {
+        val service = sourceFile("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val unbound = sourceFile("app/src/main/java/com/familyshield/agent/security/UnboundTamperWatch.kt")
+        val stepIn = service.substringAfter("private fun stepIn(").substringBefore("\n    }\n")
+        assertTrue(stepIn.contains("TamperAlertWorker.enqueueAndPostGuardTriggeredImmediately("))
+        assertTrue("no queue-only guard alert left", !stepIn.contains("TamperAlertWorker.enqueue("))
+        assertTrue(unbound.contains("TamperAlertWorker.enqueueAndPostGuardTriggeredImmediately("))
+        assertTrue(!unbound.contains("TamperAlertWorker.TYPE_GUARD_TRIGGERED,"))
+    }
+
     private fun sourceFile(relative: String): String {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {
