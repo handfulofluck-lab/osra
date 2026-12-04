@@ -21,6 +21,11 @@
 
     <application>
         <receiver android:name=".update.FullUpdater$ResultReceiver" android:exported="false" />
+        <!-- Animated permission guide (Full staging only); never exported, plays a bundled asset. -->
+        <activity
+            android:name=".setup.PermissionGuideActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <service
             android:name=".services.NotificationCaptureService"
             android:exported="true"
