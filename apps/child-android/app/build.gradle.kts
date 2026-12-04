@@ -143,6 +143,9 @@ android {
         // Debug builds may opt in via OSRA_SOCIAL_MESSAGE_CONTEXT=true / -Posra.socialMessageContext=true;
         // release builds below hard-pin false unless API_BASE explicitly targets staging.
         buildConfigField("boolean", "SOCIAL_MESSAGE_CONTEXT_ENABLED", "false")
+        // Animated permission guides (Karim 4 Dec 2026): OFF everywhere except Full debug and the Full
+        // staging channel (test families). The Play build has no guide activity at all.
+        buildConfigField("boolean", "PERMISSION_GUIDE_ENABLED", "false")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never
@@ -314,6 +317,10 @@ androidComponents {
 
         val manifestKey = Regex("[0-9A-Fa-f]{64}")
         field("FULL_UPDATE_CHANNEL", channel)
+        variant.buildConfigFields.put(
+            "PERMISSION_GUIDE_ENABLED",
+            BuildConfigField("boolean", (channel == "staging" || variant.buildType == "debug").toString(), null),
+        )
         setting("production", "M1", manifestKey)
         setting("production", "M2", manifestKey)
         setting("staging", "STAGING_KEY", manifestKey)
