@@ -344,6 +344,204 @@ class SocialCaptureTest {
         Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
     }
 
+    @Test
+    fun `non-whatsapp IME event recycles foreign-package root unread with zero getChild calls`() {
+        // Mutant (osra-security#107 Option A test a): dropping candidate.packageName == pkg traverses the foreign app tree.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val imePkg = "com.google.android.inputmethod.latin"
+        val imeSource = node(null, "$imePkg:id/root", children = listOf(
+            node("Keyboard", "$imePkg:id/title"),
+            node("ime text should never be scanned", "$imePkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(imePkg) }
+        val foreignRoot = node(null, "com.example.bank:id/root", children = listOf(
+            node("Bank", "com.example.bank:id/title"),
+            node("private bank account text should never be scanned", "com.example.bank:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn("com.example.bank") }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(imePkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(imeSource)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { foreignRoot }, nowMs = 1_000L, foregroundPackage = "com.instagram.android")
+
+        assertEquals(0, enqueueInvocations(queue).size)
+        Mockito.verify(foreignRoot, Mockito.never()).getChild(Mockito.anyInt())
+        Mockito.verify(foreignRoot).recycle()
+        Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `non-whatsapp IME event recycles OSRA-package root unread with zero getChild calls`() {
+        // Mutant (osra-security#107 Option A test b): allowing own OSRA active root reads OSRA screen text under Instagram.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val imePkg = "com.google.android.inputmethod.latin"
+        val imeSource = node(null, "$imePkg:id/root").apply { Mockito.`when`(packageName).thenReturn(imePkg) }
+        val osraRoot = node(null, "com.osratech.child.full:id/root", children = listOf(
+            node("OSRA", "com.osratech.child.full:id/title"),
+            node("private OSRA overlay text should never be scanned", "com.osratech.child.full:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn("com.osratech.child.full") }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(imePkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(imeSource)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { osraRoot }, nowMs = 1_000L, foregroundPackage = "com.instagram.android")
+
+        assertEquals(0, enqueueInvocations(queue).size)
+        Mockito.verify(osraRoot, Mockito.never()).getChild(Mockito.anyInt())
+        Mockito.verify(osraRoot).recycle()
+        Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `non-whatsapp IME event recycles SystemUI root unread with zero getChild calls`() {
+        // Mutant (osra-security#107 Option A test c): allowing SystemUI active root reads notification shade text under Telegram.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("telegram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val imePkg = "com.google.android.inputmethod.latin"
+        val imeSource = node(null, "$imePkg:id/root").apply { Mockito.`when`(packageName).thenReturn(imePkg) }
+        val sysUiRoot = node(null, "com.android.systemui:id/root", children = listOf(
+            node("SystemUI", "com.android.systemui:id/title"),
+            node("private notification shade text should never be scanned", "com.android.systemui:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn("com.android.systemui") }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(imePkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(imeSource)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { sysUiRoot }, nowMs = 1_000L, foregroundPackage = "org.telegram.messenger")
+
+        assertEquals(0, enqueueInvocations(queue).size)
+        Mockito.verify(sysUiRoot, Mockito.never()).getChild(Mockito.anyInt())
+        Mockito.verify(sysUiRoot).recycle()
+        Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `non-whatsapp IME event reads nothing when consent is paused or app monitoring is disabled`() {
+        // Mutant (osra-security#107 Option A test d): reading active root before checking consent.isPaused() or socialMonitoringEnabled() leaks text.
+        val pkg = "com.instagram.android"
+        val imePkg = "com.google.android.inputmethod.latin"
+        val longBubble = "Hey, how was school today and did you finish the science assignment?"
+
+        // Case 1: consent paused
+        val pausedQueue = mockQueue()
+        val enabledRules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(enabledRules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val pausedConsent = Mockito.mock(ConsentState::class.java)
+        Mockito.`when`(pausedConsent.isPaused()).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val pausedCapture = SocialCapture(enabledRules, pausedQueue, pausedConsent, context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val pausedRoot = node(null, "$pkg:id/root", children = listOf(
+            node("Alex", "$pkg:id/title"),
+            node(longBubble, "$pkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+        val imeEvent = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(imePkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+        }
+        var pausedProviderCalls = 0
+        pausedCapture.onAccessibilityEvent(imeEvent, rootProvider = { pausedProviderCalls++; pausedRoot }, nowMs = 1_000L, foregroundPackage = pkg)
+        assertEquals(0, enqueueInvocations(pausedQueue).size)
+        assertEquals(0, pausedProviderCalls)
+        Mockito.verify(pausedRoot, Mockito.never()).getChild(Mockito.anyInt())
+
+        // Case 2: app monitoring disabled for child
+        val disabledQueue = mockQueue()
+        val disabledRules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(disabledRules.socialMonitoringEnabled("instagram")).thenReturn(false)
+        val disabledCapture = SocialCapture(disabledRules, disabledQueue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val disabledRoot = node(null, "$pkg:id/root", children = listOf(
+            node("Alex", "$pkg:id/title"),
+            node(longBubble, "$pkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+        var disabledProviderCalls = 0
+        disabledCapture.onAccessibilityEvent(imeEvent, rootProvider = { disabledProviderCalls++; disabledRoot }, nowMs = 1_000L, foregroundPackage = pkg)
+        assertEquals(0, enqueueInvocations(disabledQueue).size)
+        assertEquals(0, disabledProviderCalls)
+        Mockito.verify(disabledRoot, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `non-whatsapp IME event reads matching-package active root and leaves IME source unread`() {
+        // Mutant (osra-security#107 Option A test e): reverting non-WhatsApp to event.source only drops IME-event captures for the other 13 apps.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val pkg = "com.instagram.android"
+        val imePkg = "com.google.android.inputmethod.latin"
+        val longBubble = "Hey, how was school today and did you finish the science assignment?"
+        val imeSource = node(null, "$imePkg:id/root", children = listOf(
+            node("Keyboard", "$imePkg:id/title"),
+            node("keyboard text should never be scanned", "$imePkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(imePkg) }
+        val matchingRoot = node(null, "$pkg:id/root", children = listOf(
+            node("Alex", "$pkg:id/title"),
+            node(longBubble, "$pkg:id/message_text"),
+            node("new reply", "$pkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(imePkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(imeSource)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { matchingRoot }, nowMs = 1_000L, foregroundPackage = pkg)
+
+        val calls = enqueueInvocations(queue).map { it.arguments }
+        assertEquals(listOf("instagram", "instagram"), calls.map { it[0] })
+        assertEquals(listOf(longBubble, "new reply"), calls.map { it[2] })
+        Mockito.verify(matchingRoot).recycle()
+        Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
+    @Test
+    fun `non-whatsapp SystemUI event with null active root refuses SystemUI event source unread`() {
+        // Mutant (osra-security#107 Option A rule 2): omitting event.packageName == pkg fallback guard reads SystemUI source when active root is null.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val sysUiPkg = "com.android.systemui"
+        val sysUiSource = node(null, "$sysUiPkg:id/root", children = listOf(
+            node("SystemUI", "$sysUiPkg:id/title"),
+            node("private notification shade text should never be scanned", "$sysUiPkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(sysUiPkg) }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(sysUiPkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(sysUiSource)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { null }, nowMs = 1_000L, foregroundPackage = "com.instagram.android")
+
+        assertEquals(0, enqueueInvocations(queue).size)
+        Mockito.verify(sysUiSource, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
     private fun realConsent(): ConsentState {
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         val context = Mockito.mock(Context::class.java)
