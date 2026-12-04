@@ -6,8 +6,8 @@ type FamilyScopedModel = "child" | "device" | "geofence" | "alert" | "socialEven
 
 type FamilyScopedResource = {
   id?: string;
-  childId?: string;
-  familyId?: string;
+  childId?: string | null;
+  familyId?: string | null;
   child?: { familyId: string } | null;
   /** Device rows only: null while the device is pending (#790). */
   pairedAt?: Date | null;
@@ -47,7 +47,10 @@ const loaders: Record<
   child: async (id) => prisma.child.findUnique({ where: { id } }),
   device: async (id) => prisma.device.findUnique({ where: { id }, include: { child: true } }),
   geofence: async (id) => prisma.geofence.findUnique({ where: { id }, include: { child: true } }),
-  alert: async (id) => prisma.alert.findUnique({ where: { id }, include: { child: true } }),
+  alert: async (id) => prisma.alert.findUnique({
+    where: { id },
+    include: { child: true, timeRequestResolution: true, accessRequestResolution: true },
+  }),
   socialEvent: async (id) => prisma.socialEvent.findUnique({ where: { id }, include: { child: true } }),
 };
 
@@ -57,15 +60,21 @@ function resourceFamilyId(resource: FamilyScopedResource): string | undefined {
 
 /** The child a resource belongs to; for a child row that is the row itself. */
 function resourceChildId(resource: FamilyScopedResource, model: FamilyScopedModel, id: string): string | undefined {
-  return model === "child" ? resource.id ?? id : resource.childId;
+  return model === "child" ? resource.id ?? id : resource.childId ?? undefined;
 }
 
 import { getRedis } from "../redis.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
+import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
-export function sanitizeDevice<T extends Record<string, any>>(device: T): Omit<T, "internalSecret" | "pushToken"> {
+export function sanitizeDevice<T extends Record<string, any>>(
+  device: T,
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint"> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, ...rest } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, ...rest } = device;
+  if (typeof rest.status === "string") {
+    return { ...rest, status: effectiveDeviceStatus(rest) } as any;
+  }
   return rest as any;
 }
 

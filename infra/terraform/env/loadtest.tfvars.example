@@ -12,6 +12,14 @@ api_image = "<account-id>.dkr.ecr.eu-north-1.amazonaws.com/osra-staging/api:<git
 
 loadtest_mode = true
 
+# Deadline guard (env/loadtest_runner.tf): at this UTC time the API is scaled to 0, other tasks stopped and the
+# database stopped, even if nobody is connected. Required by `loadtest.sh start`. Example: 17:15 UAE on 1 Dec 2026 = 13:15 UTC.
+loadtest_deadline_utc = "<YYYY-MM-DDTHH:MM:SS>"
+
+# 12 generators x 2 vCPU + up to 30 API tasks x 1 vCPU fit the 60-vCPU Fargate quota with staging running.
+loadtest_k6_cpu    = 2048
+loadtest_k6_memory = 8192
+
 # API: production's task size; scale range wide enough to find the knee.
 api_cpu       = 1024
 api_memory    = 2048

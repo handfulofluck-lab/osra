@@ -1,6 +1,7 @@
 package com.familyshield.agent.enforcement
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +27,7 @@ class BlockActivityAlertMetadataTest {
         assertTrue(metadata.contains("\"reason\" to reason"))
         assertTrue(metadata.contains("\"appName\" to appLabelSnapshot"))
         assertFalse("ordinary blocked attempts must remain non-actionable", alert.contains("requestType"))
+        assertFalse("ordinary blocked attempts must not acquire request identity", alert.contains("requestId"))
     }
 
     @Test
@@ -40,6 +42,35 @@ class BlockActivityAlertMetadataTest {
         assertTrue(metadata.contains("\"reason\" to reason"))
         assertTrue(metadata.contains("\"appName\" to appLabelSnapshot"))
         assertTrue(metadata.contains("\"requestType\" to \"access\""))
+    }
+
+    @Test
+    fun `legacy access path generates one UUID per tap before IO and sends it as requestId`() {
+        // Mutant: omit requestId, generate it inside Dispatchers.IO, or generate a second ID in the payload.
+        val request = activity.substringAfter("private fun requestAccess(")
+            .substringBefore("private fun sendChildRequest(")
+        val generated = request.indexOf("UUID.randomUUID().toString()")
+        val launch = request.indexOf("scope.launch")
+
+        assertTrue("request UUID must be generated before scope.launch", generated >= 0 && launch > generated)
+        assertEquals(1, Regex("UUID\\.randomUUID\\(\\)\\.toString\\(\\)").findAll(request).count())
+        assertTrue(request.contains("val requestId = UUID.randomUUID().toString()"))
+        assertTrue(request.metadata().contains("\"requestId\" to requestId"))
+    }
+
+    @Test
+    fun `C02 access path generates one UUID before IO and only access metadata receives it`() {
+        // Mutant: attach the UUID to requestType=time, move generation into IO, or send payload.metadata unchanged.
+        val request = activity.substringAfter("private fun sendChildRequest(")
+            .substringBefore("private fun openStillOpenTarget(")
+        val generated = request.indexOf("UUID.randomUUID().toString()")
+        val launch = request.indexOf("scope.launch")
+
+        assertTrue("request UUID must be generated before scope.launch", generated >= 0 && launch > generated)
+        assertEquals(1, Regex("UUID\\.randomUUID\\(\\)\\.toString\\(\\)").findAll(request).count())
+        assertTrue(request.contains("payload.metadata[\"requestType\"] == \"access\""))
+        assertTrue(request.contains("\"requestId\" to UUID.randomUUID().toString()"))
+        assertTrue(request.contains("metadata = requestMetadata"))
     }
 
     @Test

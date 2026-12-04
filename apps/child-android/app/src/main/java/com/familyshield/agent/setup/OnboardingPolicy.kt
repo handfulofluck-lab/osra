@@ -115,6 +115,14 @@ object OnboardingPolicy {
             R.string.c05_grant_notification_why,
             R.string.c05_grant_notification_button,
         ),
+        INSTALL_UPDATES(
+            R.string.onboarding_grant_updates_title,
+            R.string.onboarding_grant_updates_why,
+            false,
+            R.string.onboarding_grant_updates_title,
+            R.string.onboarding_grant_updates_why,
+            R.string.onboarding_grant_updates_button,
+        ),
     }
 
     data class Row(val grant: Grant, val granted: Boolean, val required: Boolean = grant.required)
@@ -144,6 +152,7 @@ object OnboardingPolicy {
     ): List<Row> =
         Grant.values()
             .filter { it != Grant.NOTIFICATION_LISTENER || notificationCaptureAvailable }
+            .filter { it != Grant.INSTALL_UPDATES }
             .map { Row(it, granted(it), required = isGrantRequired(it, manufacturer)) }
 
     /** Grants still missing among the required ones; empty means pairing may be called complete. */

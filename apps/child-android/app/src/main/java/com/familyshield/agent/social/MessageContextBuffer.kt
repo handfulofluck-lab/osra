@@ -296,7 +296,7 @@ internal class MessageContextBuffer(
         const val POST_WINDOW_MS: Long = 10 * 60 * 1000L
         const val MAX_SCOPES: Int = 32
         const val MAX_TRACKED_OCCURRENCES: Int = 128
-        const val MAX_HISTORY_PER_SCOPE: Int = 8
+        const val MAX_HISTORY_PER_SCOPE: Int = MAX_TRACKED_OCCURRENCES + MAX_AFTER
         const val SCOPE_TTL_MS: Long = 30 * 60 * 1000L
         const val LINE_MAX_CHARS: Int = 240
     }

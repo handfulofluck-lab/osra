@@ -55,7 +55,10 @@ class SocialScanQueueContextTest {
                 rows += row.copy(id = id)
                 return id
             }
-            override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.take(limit)
+            override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long = 1L
+            override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+            override suspend fun oldest(limit: Int): List<PendingScanEntity> =
+                rows.sortedBy { it.createdAt }.take(limit)
             override suspend fun delete(id: Long) {
                 rows.removeIf { it.id == id }
             }
@@ -96,9 +99,12 @@ class SocialScanQueueContextTest {
         queue.stagedContextSink.onLine(staged("occ-benign", 3_000L, Direction.INBOUND, "hello friend"))
         queue.stagedContextSink.onLine(staged("occ-flag", 4_000L, Direction.INBOUND, "flagged message"))
 
-        // Enqueue both benign and flagged rows with matching occurrenceIds.
-        queue.enqueue("whatsapp", "Peer", "hello friend", nowMs = 3_000L, occurrenceId = "occ-benign")
+        // Insert the newer row first to exercise the real DAO's createdAt ordering.
         queue.enqueue("whatsapp", "Peer", "flagged message", nowMs = 4_000L, occurrenceId = "occ-flag")
+        withTimeout(2_000) {
+            while (rows.isEmpty()) yield()
+        }
+        queue.enqueue("whatsapp", "Peer", "hello friend", nowMs = 3_000L, occurrenceId = "occ-benign")
         withTimeout(2_000) {
             while (rows.size < 2 || queue.contextBuffer.trackedOccurrenceCount < 4) yield()
         }
@@ -134,5 +140,59 @@ class SocialScanQueueContextTest {
             while (queue.contextBuffer.pendingWindowCount > 0) yield()
         }
         assertEquals(0, queue.contextBuffer.trackedScopeCount)
+    }
+
+    @Test
+    fun `identical text at one timestamp keeps each row's occurrence identity`() = runBlocking {
+        // Mutant: key pending occurrences by content and the first row resolves the second line's context.
+        val rows = CopyOnWriteArrayList<PendingScanEntity>()
+        val dao = object : PendingScanDao {
+            private var nextId = 1L
+            override suspend fun insert(row: PendingScanEntity): Long {
+                val id = nextId++
+                rows += row.copy(id = id)
+                return id
+            }
+            override suspend fun insertOccurrenceMarker(marker: com.familyshield.agent.data.db.SmsHarvestOccurrenceEntity): Long = 1L
+            override suspend fun pruneOccurrenceMarkers(stage: String, keep: Int, maxPrunableTs: Long) {}
+            override suspend fun oldest(limit: Int): List<PendingScanEntity> = rows.sortedBy { it.createdAt }.take(limit)
+            override suspend fun delete(id: Long) { rows.removeIf { it.id == id } }
+            override suspend fun bumpAttempts(id: Long) {}
+            override suspend fun purge(olderThanMs: Long, maxAttempts: Int): Int = 0
+            override suspend fun count(): Int = rows.size
+        }
+        val contextUploads = CopyOnWriteArrayList<SocialContextUploadDto>()
+        val api = object : ApiService by Mockito.mock(ApiService::class.java) {
+            override suspend fun postSocialScanBatch(batch: SocialScanBatchDto): SocialScanBatchResultDto =
+                SocialScanBatchResultDto(listOf(
+                    SocialScanItemResultDto(ok = true, flagged = true, contextReceipt = "receipt-A"),
+                    SocialScanItemResultDto(ok = true, flagged = false, contextReceipt = null),
+                ))
+            override suspend fun postSocialContext(body: SocialContextUploadDto): SocialContextUploadResultDto {
+                contextUploads += body
+                return SocialContextUploadResultDto(ok = true, alertUpdated = true)
+            }
+        }
+        val settings = Mockito.mock(AgentSettings::class.java)
+        Mockito.`when`(settings.childId()).thenReturn("child-1")
+        Mockito.`when`(settings.deviceId()).thenReturn("dev-1")
+        val queue = SocialScanQueue(api, settings, Mockito.mock(RuleRepository::class.java), dao, Mockito.mock(Context::class.java))
+        queue.contextEnabled = true
+        queue.elapsedClock = { 1_500L }
+        queue.stagedContextSink.onLine(staged("occ-a", 1_000L, Direction.INBOUND, "first context"))
+        queue.stagedContextSink.onLine(staged("occ-b", 1_000L, Direction.INBOUND, "second context"))
+        queue.enqueue("whatsapp", "Peer", "repeat", nowMs = 1_000L, occurrenceId = "occ-a")
+        withTimeout(2_000) {
+            while (rows.isEmpty()) yield()
+        }
+        queue.enqueue("whatsapp", "Peer", "repeat", nowMs = 1_000L, occurrenceId = "occ-b")
+        withTimeout(2_000) {
+            while (rows.size < 2 || queue.contextBuffer.trackedOccurrenceCount < 2) yield()
+        }
+
+        queue.flush()
+
+        assertEquals(null, contextUploads.single().before)
+        assertEquals(listOf("second context"), contextUploads.single().after?.map { it.text })
     }
 }

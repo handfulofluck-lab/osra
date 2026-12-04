@@ -48,7 +48,7 @@ import {
   setPushProviders,
 } from "../src/lib/push/notify.js";
 import type { PushMessage, PushProvider, PushResult } from "../src/lib/push/types.js";
-import { setEmailSender, type EmailMessage, type EmailSender } from "../src/lib/email/index.js";
+import { ConsoleEmailSender, setEmailSender, type EmailMessage, type EmailSender } from "../src/lib/email/index.js";
 import { sosAlertEmail } from "../src/lib/email/templates.js";
 import {
   DisabledSmsSender,
@@ -909,5 +909,109 @@ describe("Item 10 server: SOS push, email, SMS seam, and persistent reminder unt
     expect(smsNoName).toBe(
       "OSRA SOS: Your child needs help. Open OSRA now.\nاستغاثة من تطبيق أسرة: ضغط طفلك على زر الاستغاثة. افتح تطبيق أسرة الآن.",
     );
+  });
+
+  /**
+   * #1305 Item 15 (B1): SOS must never log or count email as sent when no provider delivered it.
+   * Mutant: counting `res.ok` from `ConsoleEmailSender` (or any sender returning `delivered: false`)
+   * into `outcome.emailSent` causes staging logs to report `emailSent=1` right after `[email:unconfigured]`.
+   */
+  it("never logs or counts SOS email as sent when email provider is unconfigured, console, or fails", async () => {
+    setSosPhoneResolver(() => null);
+    prismaMock.parent.findMany.mockResolvedValue([
+      { id: "owner-1", email: "owner@example.invalid", role: "owner", permissions: [] },
+      { id: "co-1", email: "co@example.invalid", role: "co-parent", permissions: [] },
+    ]);
+
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      // 1. Production ConsoleEmailSender (unconfigured staging/prod): 0 sent, 2 unconfigured, 0 failed.
+      setEmailSender(new ConsoleEmailSender(true));
+      const prodOut = await dispatchSosOutOfBandChannels(
+        "fam-unconf",
+        { id: "sos-unconf-prod", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+      );
+      expect(prodOut.emailSent).toBe(0);
+      expect(prodOut.emailUnconfigured).toBe(2);
+      expect(prodOut.emailFailed).toBe(0);
+      const prodLine = infoSpy.mock.calls.at(-1)?.join(" ") ?? "";
+      expect(prodLine).toContain("emailSent=0 emailUnconfigured=2 emailFailed=0");
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+
+      // 2. Dev ConsoleEmailSender: still not delivered to an inbox -> 0 sent, 2 unconfigured.
+      infoSpy.mockClear();
+      setEmailSender(new ConsoleEmailSender(false));
+      const devOut = await dispatchSosOutOfBandChannels(
+        "fam-unconf",
+        { id: "sos-unconf-dev", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+      );
+      expect(devOut.emailSent).toBe(0);
+      expect(devOut.emailUnconfigured).toBe(2);
+      expect(devOut.emailFailed).toBe(0);
+      expect(infoSpy.mock.calls.at(-1)?.join(" ") ?? "").toContain("emailSent=0 emailUnconfigured=2 emailFailed=0");
+
+      // 3. Default getEmailSender(env) with no EMAIL_PROVIDER / RESEND_API_KEY configured.
+      infoSpy.mockClear();
+      setEmailSender(null);
+      const defaultOut = await dispatchSosOutOfBandChannels(
+        "fam-unconf",
+        { id: "sos-unconf-default", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+        { APP_PUBLIC_URL: "https://app.osratech.com" } as NodeJS.ProcessEnv,
+      );
+      expect(defaultOut.emailSent).toBe(0);
+      expect(defaultOut.emailUnconfigured).toBe(2);
+      expect(defaultOut.emailFailed).toBe(0);
+      expect(infoSpy.mock.calls.at(-1)?.join(" ") ?? "").toContain("emailSent=0 emailUnconfigured=2 emailFailed=0");
+
+      // 4. Configured sender returning ok: false or throwing -> emailSent=0, emailUnconfigured=0, emailFailed=2.
+      infoSpy.mockClear();
+      let calls = 0;
+      const failingSender: EmailSender = {
+        name: "ses",
+        async send() {
+          calls += 1;
+          if (calls === 1) return { ok: false, reason: "MessageRejected", retryable: false };
+          throw new Error("socket hang up");
+        },
+      };
+      setEmailSender(failingSender);
+      const failOut = await dispatchSosOutOfBandChannels(
+        "fam-unconf",
+        { id: "sos-fail", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+      );
+      expect(failOut.emailSent).toBe(0);
+      expect(failOut.emailUnconfigured).toBe(0);
+      expect(failOut.emailFailed).toBe(2);
+      expect(infoSpy.mock.calls.at(-1)?.join(" ") ?? "").toContain("emailSent=0 emailUnconfigured=0 emailFailed=2");
+
+      // 5. Custom sender explicitly returning delivered: false -> emailSent=0, emailUnconfigured=2.
+      infoSpy.mockClear();
+      const nonDeliveringSender: EmailSender = {
+        name: "noop-wrapper",
+        async send() {
+          return { ok: true, delivered: false };
+        },
+      };
+      setEmailSender(nonDeliveringSender);
+      const noopOut = await dispatchSosOutOfBandChannels(
+        "fam-unconf",
+        { id: "sos-noop", childId: "c-1", category: "sos", metadata: {} },
+        "Lina",
+      );
+      expect(noopOut.emailSent).toBe(0);
+      expect(noopOut.emailUnconfigured).toBe(2);
+      expect(noopOut.emailFailed).toBe(0);
+      expect(infoSpy.mock.calls.at(-1)?.join(" ") ?? "").toContain("emailSent=0 emailUnconfigured=2 emailFailed=0");
+    } finally {
+      infoSpy.mockRestore();
+      warnSpy.mockRestore();
+      logSpy.mockRestore();
+    }
   });
 });

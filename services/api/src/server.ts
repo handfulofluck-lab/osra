@@ -37,6 +37,7 @@ import { sessionGuardHook } from "./middleware/sessionGuard.js";
 import { emailVerificationReadGuard } from "./middleware/requireVerifiedEmail.js";
 import { registerPairedAtHook } from "./middleware/pairedAt.js";
 import { healthRoutes } from "./routes/health.js";
+import { registerLoadShedding } from "./middleware/loadShedding.js";
 import { consentCopyRoutes } from "./routes/consentCopy.js";
 import { registerErrorHandler } from "./lib/errorHandler.js";
 import { registerIdleBudgetHook } from "./lib/idleBudget.js";
@@ -44,6 +45,8 @@ import { registerClientHeader } from "./middleware/clientHeader.js";
 import { AUTH_RATE_LIMIT, registerRateLimits, trustProxyFromEnv } from "./lib/rateLimits.js";
 import { getRedis } from "./redis.js";
 import { LOGGER_SERIALIZERS } from "./lib/logRedaction.js";
+import { REDACT_PATHS, registerRequestLog } from "./lib/requestLog.js";
+import { registerDeviceHostHeader } from "./lib/deviceHost.js";
 import { assertCorsConfigured } from "./lib/corsConfig.js";
 import { assertDatabaseTls } from "./lib/databaseTls.js";
 import { assertStagingAiScope } from "./lib/stagingQaModel.js";
@@ -84,10 +87,19 @@ try {
 // X-Forwarded-For, trusted for TRUST_PROXY hops (1 in infra/terraform/env/ecs.tf). Unset trusts nothing.
 // #442 PR 3: the request log keeps the URL but not the credential some links carry in it (`?token=`,
 // `?ticket=`), so a mailed deletion or digest link never lands in log aggregation (`lib/logRedaction.ts`).
+// #1397: Fastify's two lines per request are off; `registerRequestLog` writes one line, and samples routine
+// device check-ins (`lib/requestLog.ts`). `redact` keeps credentials and family data out of any line a
+// handler logs itself.
 const app = Fastify({
-  logger: { level: process.env.LOG_LEVEL ?? "info", serializers: LOGGER_SERIALIZERS },
+  logger: {
+    level: process.env.LOG_LEVEL ?? "info",
+    serializers: LOGGER_SERIALIZERS,
+    redact: { paths: REDACT_PATHS, censor: "[redacted]" },
+  },
+  disableRequestLogging: true,
   trustProxy: trustProxyFromEnv(),
 });
+registerRequestLog(app);
 
 // Review API-1: CORS allowlist via env (comma-separated); unset = reflect (dev/test only, NOTE).
 const corsOrigins = process.env.CORS_ORIGIN?.split(",").map((o) => o.trim()).filter(Boolean);
@@ -100,6 +112,9 @@ await app.register(cors, {
   credentials: true,
 });
 await app.register(jwt, { secret: JWT_SECRET ?? "dev-insecure-jwt-secret" });
+// Load test 1 Dec 2026: past ~200 requests in flight per task, answer 503 + Retry-After at once instead of
+// queueing to the ALB's 60 s timeout (`middleware/loadShedding.ts`). First onRequest hook, so a shed request costs nothing.
+registerLoadShedding(app);
 await registerRateLimits(app, getRedis());
 await app.register(websocket);
 
@@ -116,6 +131,9 @@ app.addHook("preHandler", emailVerificationReadGuard);
 // shape the server might not understand), every response carries X-OSRA-Update, and a device's own
 // request records its build. CLIENT_POLICY ships empty, so nothing is refused.
 registerClientHeader(app);
+
+// #1398: tell phones the WAF-free device hostname when Terraform serves one (DEVICE_API_HOST).
+registerDeviceHostHeader(app);
 
 // Issue #790: a device created by an approved pairing claim is PENDING (`Device.pairedAt` null) and
 // invisible to its family until a request from it is accepted. The rule lives in one global hook rather

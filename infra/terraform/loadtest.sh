@@ -5,20 +5,34 @@
 #   ./infra/terraform/loadtest.sh up   -auto-approve        # base + env, migrate, start the API (prints the URL)
 #   ./infra/terraform/loadtest.sh seed 10000                # synthetic families (idempotent; can be re-run)
 #   ./infra/terraform/loadtest.sh run  steady 10000 3 <ref> # SCENARIO FAMILIES GENERATORS [git ref of the k6 scripts]
-#   ./infra/terraform/loadtest.sh down -auto-approve        # env, then the load-test base: nothing is left
+#   ./infra/terraform/loadtest.sh start "<plan>" [<ref>]    # the whole plan, run INSIDE AWS by the runner task
+#   ./infra/terraform/loadtest.sh status [TASK_ID]          # the runner's progress, from its log stream
+#   ./infra/terraform/loadtest.sh results [DIR]             # copy runner, guard, k6 and seed logs to DIR (down does this too)
+#   ./infra/terraform/loadtest.sh down -auto-approve        # results copied out, env, then the load-test base: nothing is left
+#
+# `start` needs loadtest_deadline_utc in env/loadtest.tfvars: it starts the deadline guard task first, which at that time
+# scales the API to zero, stops every other task and stops the database, whether or not anyone is connected
+# (env/loadtest_runner.tf). Plan steps:
+# loadtest/runner/run-plan.sh. Example (day 2 rerun):
+#   start "indexes seed:50000 run:smoke:1000:1 run:steady:50000:12:DURATION=20m run:steady:50000:12:HEADROOM=3,DURATION=10m run:steady:10000:3:DURATION=120m"
 #
 # Run it from a SEPARATE worktree that has only base/loadtest.tfvars and env/loadtest.tfvars: Terraform auto-loads
 # terraform.tfvars, so a staging file next to them would quietly fill values (same rule as production).
 set -euo pipefail
 
-HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# With MSYS_NO_PATHCONV=1 (below) Git Bash no longer turns /c/... into C:/... for terraform.exe, so take the
+# Windows form from pwd -W where it exists (Git Bash); elsewhere pwd -W fails and plain pwd is used.
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && { pwd -W 2>/dev/null || pwd; })
 STAGING_ACCOUNT=222207908538
 : "${AWS_PROFILE:=osra-staging}"
 : "${AWS_REGION:=eu-north-1}"
 export AWS_PROFILE AWS_REGION
+# Git Bash on Windows rewrites arguments that look like paths ("/ecs/osra-loadtest-api" became a Windows path on
+# 1 Dec and every log call failed); keep AWS names as they are.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
 cmd=${1:-}
-[ -n "$cmd" ] || { sed -n '2,12p' "$0"; exit 1; }
+[ -n "$cmd" ] || { sed -n '2,20p' "$0"; exit 1; }
 shift
 
 command -v terraform >/dev/null 2>&1 || { echo "terraform is not on PATH" >&2; exit 1; }
@@ -64,6 +78,35 @@ run_api_task() { # $1 = shell command inside the API image, $2 = extra env JSON 
   [ "$code" = 0 ] || { echo "task exited $code; logs: $(out log_group_name), stream prefix api" >&2; exit 1; }
 }
 
+copy_results() { # $1 = directory: every runner, guard, k6 and one-off API stream of the stack's log group, one file each
+  local dir=$1 group prefix streams stream n=0
+  group=$(out log_group_name); mkdir -p "$dir"
+  for prefix in runner guard k6 api/api; do
+    # A failed listing must fail the copy (on 1 Dec it failed silently and `down` then deleted the only copy).
+    streams=$(aws logs describe-log-streams --log-group-name "$group" --log-stream-name-prefix "$prefix/" \
+      --query 'logStreams[].logStreamName' --output text) || { echo "copy_results: cannot list $prefix/ streams" >&2; return 1; }
+    for stream in $streams; do
+      [ "$stream" = None ] && continue
+      aws logs filter-log-events --log-group-name "$group" --log-stream-names "$stream" --query 'events[].message' \
+        --output text | tr '\t' '\n' >"$dir/$(printf '%s' "$stream" | tr '/' '_').log" || return 1
+      n=$((n + 1))
+    done
+  done
+  [ "$n" -gt 0 ] || { echo "copy_results: no log streams copied from $group" >&2; return 1; }
+  echo "Results in $dir ($n streams)"
+}
+
+stop_all_tasks() { # every task in the load-test cluster, then wait: ECS refuses to delete a cluster with tasks
+  local cluster service arns
+  cluster=$(out cluster_name 2>/dev/null) || return 0
+  service=$(out service_name 2>/dev/null) || service=""
+  [ -n "$service" ] && { aws ecs update-service --cluster "$cluster" --service "$service" --desired-count 0 >/dev/null 2>&1 || true; }
+  arns=$(aws ecs list-tasks --cluster "$cluster" --query 'taskArns' --output text 2>/dev/null) || return 0
+  if [ -z "$arns" ] || [ "$arns" = None ]; then return 0; fi
+  for a in $arns; do aws ecs stop-task --cluster "$cluster" --task "$a" --reason "loadtest down" >/dev/null || true; done
+  aws ecs wait tasks-stopped --cluster "$cluster" --tasks $arns || aws ecs wait tasks-stopped --cluster "$cluster" --tasks $arns || true
+}
+
 case "$cmd" in
   up)
     printf '%s\n' "$(date -u +%s)" >"$HERE/.loadtest-start"
@@ -103,9 +146,48 @@ case "$cmd" in
       --overrides "$overrides" --query 'tasks[].taskArn' --output text
     echo "Results: CloudWatch log group $(out log_group_name), stream prefix k6 (one stream per generator)."
     ;;
-  down)
-    echo "==> load-test env destroy"
+  start)
+    plan=${1:?start "PLAN" [REF]}; ref=${2:-main}
     init_stack env
+    taskdef=$(out loadtest_runner_task_definition_arn); guard=$(out loadtest_guard_task_definition_arn); deadline=$(out loadtest_deadline_utc)
+    [ -n "$taskdef" ] || { echo "no runner task definition: is loadtest_mode = true?" >&2; exit 1; }
+    [ -n "$deadline" ] || { echo "refusing: set loadtest_deadline_utc in env/loadtest.tfvars and apply, then start." >&2; exit 1; }
+    [ "$(date -u +%Y-%m-%dT%H:%M:%S)" \< "$deadline" ] || { echo "refusing: the deadline $deadline UTC has passed." >&2; exit 1; }
+    run_id=$(date -u +%Y%m%dT%H%MZ)
+    cluster=$(out cluster_name); subnets=$(out private_subnet_ids); sg=$(out loadtest_k6_security_group_id)
+    netcfg="awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}"
+    # The guard first: if anything after this fails, the stack still goes to zero at the deadline.
+    garn=$(aws ecs run-task --cluster "$cluster" --task-definition "$guard" --launch-type FARGATE --network-configuration "$netcfg" \
+      --started-by "guard-$run_id" --query 'tasks[0].taskArn' --output text)
+    [ -n "$garn" ] && [ "$garn" != None ] || { echo "refusing to start the runner: the deadline guard did not start." >&2; exit 1; }
+    overrides=$(printf '{"containerOverrides":[{"name":"runner","environment":[{"name":"RUN_ID","value":"%s"},{"name":"PLAN","value":"%s"},{"name":"K6_REF","value":"%s"}]}]}' "$run_id" "$plan" "$ref")
+    arn=$(aws ecs run-task --cluster "$cluster" --task-definition "$taskdef" --launch-type FARGATE --network-configuration "$netcfg" \
+      --overrides "$overrides" --started-by "runner-$run_id" --query 'tasks[0].taskArn' --output text)
+    printf '%s\n' "${arn##*/}" >"$HERE/.loadtest-run"
+    echo "Guard ${garn##*/} armed for $deadline UTC. Runner $run_id started (${arn##*/}). Follow it with: loadtest.sh status"
+    ;;
+  status)
+    init_stack env
+    task=${1:-$(cat "$HERE/.loadtest-run" 2>/dev/null || true)}
+    [ -n "$task" ] || { echo "no runner task id: pass one, or start a run first" >&2; exit 1; }
+    aws logs filter-log-events --log-group-name "$(out log_group_name)" --log-stream-names "runner/runner/$task" \
+      --query 'events[].message' --output text | tr '\t' '\n' | grep -v '^\[' | tail -n "${LINES_SHOWN:-25}"
+    ;;
+  results)
+    init_stack env
+    copy_results "${1:-$HERE/../../loadtest-results/$(date -u +%Y%m%dT%H%MZ)}"
+    ;;
+  down)
+    echo "==> load-test results copied out of the log group before it goes"
+    init_stack env
+    if [ -z "${LOADTEST_SKIP_RESULTS:-}" ] && group=$(out log_group_name 2>/dev/null) && [ -n "$group" ] \
+      && aws logs describe-log-groups --log-group-name-prefix "$group" --query 'logGroups[0].logGroupName' --output text 2>/dev/null | grep -q .; then
+      copy_results "${LOADTEST_RESULTS_DIR:-$HERE/../../loadtest-results/$(date -u +%Y%m%dT%H%MZ)}" \
+        || { echo "refusing: could not copy the results out (retry, or LOADTEST_SKIP_RESULTS=1 to tear down without them)." >&2; exit 1; }
+    fi
+    echo "==> stopping every task in the cluster first (1 Dec 2026: destroy failed three times while tasks drained)"
+    stop_all_tasks
+    echo "==> load-test env destroy"
     terraform -chdir="$HERE/env" destroy -input=false -var-file=loadtest.tfvars "$@"
     echo "==> load-test base destroy (throw-away; staging's base is a different state and is not touched)"
     init_stack base
@@ -116,5 +198,5 @@ case "$cmd" in
       rm -f "$HERE/.loadtest-start"
     fi
     ;;
-  *) echo "unknown command '$cmd' (up | seed | run | down)" >&2; exit 1 ;;
+  *) echo "unknown command '$cmd' (up | seed | run | start | status | results | down)" >&2; exit 1 ;;
 esac

@@ -98,7 +98,20 @@ class AlertLookupResult {
 final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref, alertId) async {
   const pageLimit = 50;
   const maxPages = 20;
-  final firstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
+  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+
+  // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
+  // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
+  // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
+  // and paginate from that fresh page's total.
+  final api = ref.watch(apiClientProvider);
+  final freshRes = await api.raw.get(
+    '/v1/alerts',
+    queryParameters: {'page': 1, 'limit': pageLimit},
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data);
   final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
   if (firstHit != null) return AlertLookupResult.found(firstHit);
 
@@ -106,7 +119,6 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
   final total = firstPage.total;
   if (seen == 0 || seen >= total) return const AlertLookupResult.notFound();
 
-  final api = ref.watch(apiClientProvider);
   var exhausted = false;
   for (var page = 2; page <= maxPages && seen < total; page++) {
     final res = await api.raw.get(
@@ -674,6 +686,10 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       // list is stale too. Two indicators, one frame, no extra polling.
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
+    case 'command_delivered':
+      // #1305 item 27: the child phone claimed one or more pending commands, so move the delivery
+      // summary and history off "Pending" immediately instead of waiting for the later ack.
+      effects.invalidateCommandHistory();
     case 'command_acked':
       // #935: a child device acknowledged a command (lock, pause, resume, etc.), so the delivery
       // summary and command history are stale right away rather than waiting ~15 s.
@@ -694,29 +710,16 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
   if (baseUrl.isEmpty) return null; // no server configured yet (fresh install)
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
   String? token;
   try {
     token = await const FlutterSecureStorage().read(key: 'jwt');
   } catch (_) {
     token = null;
   }
-  if (token == null) return null;
-  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
-  String ticket;
-  try {
-    final res = await api.raw.post('/v1/ws-ticket');
-    ticket = (res.data as Map)['ticket'] as String;
-  } catch (_) {
-    return null; // no ticket -> stay dark; the next reconnect attempt fetches a fresh one
-  }
-  final base = Uri.parse(baseUrl);
-  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
-  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
-
+  if (token == null || disposed) return null;
   Timer? reconnectTimer;
-  var disposed = false;
-
   void scheduleReconnect() {
     if (disposed) return;
     reconnectTimer?.cancel();
@@ -730,11 +733,38 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }
 
   ref.onDispose(() {
-    disposed = true;
     reconnectTimer?.cancel();
+  });
+
+  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
+  String ticket;
+  try {
+    final res = await api.raw.post('/v1/ws-ticket');
+    ticket = (res.data as Map)['ticket'] as String;
+  } catch (_) {
+    // #1305 item 27: a transient ticket failure (e.g. mobile network switch) must schedule a
+    // reconnect rather than leaving wsProvider permanently null for the rest of the app session.
+    scheduleReconnect();
+    return null;
+  }
+  if (disposed) return null;
+  final base = Uri.parse(baseUrl);
+  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
+  final channel = WebSocketChannel.connect(uri);
+
+  ref.onDispose(() {
     channel.sink.close();
   });
+  unawaited(channel.ready.then((_) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
+  }).catchError((_) {}));
   channel.stream.listen((event) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);

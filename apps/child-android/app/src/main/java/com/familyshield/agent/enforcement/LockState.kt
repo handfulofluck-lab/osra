@@ -64,7 +64,7 @@ object LockEnforcementPolicy {
     /** Pre-#1183 overlay mode retired by network-only pause (#1183/#1240 B2). */
     const val LEGACY_PAUSED_INTERNET_MODE = "paused_internet"
 
-    private val LOCKING_MODES = setOf("locked", "paused")
+    private val LOCKING_MODES = setOf("locked", "paused", BedtimeLockPolicy.MODE_BEDTIME)
 
     /** True when [mode] is the retired pre-#1183 full-screen pause-internet overlay mode. */
     fun isLegacyOverlayMode(mode: String?): Boolean = mode == LEGACY_PAUSED_INTERNET_MODE
@@ -264,7 +264,7 @@ object LockEnforcementPolicy {
         if (snapshot.windows.any { it.packageName == ownPackage && it.inPictureInPicture }) return true
         return snapshot.windows.any { window ->
             val pkg = window.packageName
-            !pkg.isNullOrBlank() && if (pkg == ownPackage) {
+            !pkg.isNullOrBlank() && pkg != EssentialPackages.FRAMEWORK_PACKAGE && if (pkg == ownPackage) {
                 !isExemptOwnClass(ownWindowClass)
             } else {
                 !isExemptPackage(pkg, facts, alwaysAllowedPackages)

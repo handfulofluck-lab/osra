@@ -6,9 +6,11 @@ import android.content.Intent
 import android.util.Log
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.WorkScheduler
+import com.familyshield.agent.update.ChildUpdateSchedule
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.security.TamperAlertDedupe
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,23 +47,30 @@ class PackageReplacedReceiver : BroadcastReceiver() {
     private suspend fun alert(context: Context, api: ApiService, settings: AgentSettings) {
         if (!settings.isPaired()) return
         // osra-security#8 F6: only when our own package really was replaced just now, not on a sent intent.
-        if (!BroadcastGate.genuineSelfReplace(ownFacts(context), System.currentTimeMillis())) {
+        val nowMs = System.currentTimeMillis()
+        if (!BroadcastGate.genuineSelfReplace(ownFacts(context), nowMs)) {
             Log.w(TAG, "MY_PACKAGE_REPLACED without a recent update; no alert")
             return
         }
         val childId = settings.childId() ?: return
+        val deviceId = settings.deviceId()
+        val lastUpdateMs = ownFacts(context)?.lastUpdateMs ?: nowMs
         // #1151: an in-place update can carry new rules; the unique durable worker also retries a failed save.
         WorkScheduler.syncNowAtStartup(context)
+        runCatching { ChildUpdateSchedule.schedule(context) }
         runCatching {
             api.postInternalAlert(
                 AlertDto(
                     childId = childId,
-                    deviceId = settings.deviceId(),
+                    deviceId = deviceId,
                     severity = "info",
                     category = "tamper",
                     title = "Agent updated",
                     body = "OSRA agent was reinstalled/updated",
                     metadata = mapOf("type" to "replaced"),
+                    // #1305 Item 30 (Ahmed 7298977662): key on PackageInfo.lastUpdateTime so duplicate
+                    // broadcasts for the same update dedupe while a new update mints a new key.
+                    dedupeKey = TamperAlertDedupe.packageReplacedKey(deviceId, lastUpdateMs),
                 ),
             )
         }
