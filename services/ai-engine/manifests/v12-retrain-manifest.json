@@ -1,8 +1,9 @@
 {
   "schema_version": "v12-retrain-manifest.v1",
   "manifest_id": "osra-own-model-v12-next-20k",
-  "status": "draft_offline_do_not_deploy_before_2026-11-30_1400_uae_test",
+  "status": "ready_offline_for_v12_retrain",
   "created_at": "2026-11-30",
+  "updated_at": "2026-12-04",
   "author": "Hydrogen",
   "source_issue": "#1206",
   "live_serving_changes": false,
@@ -173,7 +174,7 @@
       ],
       "qc_reviewer_family": "kimi",
       "disallowed_writer_seats": [],
-      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "gating_dependency": "None; ready for offline v12 generation (ships with r14 only).",
       "focus": [
         "Colloquial French teen chat, verlan, SMS abbreviations, and indirect insults matching ToxiFrench register",
         "Hard safe lookalikes (football/gaming banter, hyperbolic slang, quoted discussions) to cut testD FP from 17% to <=10%",
@@ -196,7 +197,7 @@
       ],
       "qc_reviewer_family": "openai",
       "disallowed_writer_seats": [],
-      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "gating_dependency": "None; ready for offline v12 generation (ships with r14 only).",
       "focus": [
         "Hard safe lookalikes specifically targeting grooming and violence to unpin v11b thresholds (grooming 0.99, violence 0.995)",
         "Short Turkish teen chat (ASCII-folded and diacritic variants: i/ı, s/ş, c/ç, g/ğ) covering implicit threats and harassment",
@@ -221,12 +222,13 @@
       "disallowed_writer_seats": [
         "neon"
       ],
-      "gating_dependency": "Gated on Task 2 Urdu QC fault taxonomy (cross-family review of Neon's 12,762 ur/ur-latn rows) before writer prompts lock.",
+      "gating_dependency": "Urdu QC completed (2026-12-04): ur-qc-v11 300-row sample (88.7% keep / 11.3% rewrite / 0% drop) + full-batch retrain_qc audit (0.33% <=10w, distinct_1gram=0.0516, distinct_3gram=0.7987, bigram_leak=11.77%, 122/122 singleton pair_ids confirmed orphaned pairs) + ext-train-v5 urduhate dev cliff (509/1,123 = 45.3% safe FP on hate_speech).",
       "focus": [
-        "Natural conversational Urdu script chat replacing Neon's dropped v11 Urdu batch",
-        "Paired hate_speech and cyberbullying safe lookalikes to lower ur hate_speech cut-off (0.97) and cut OCL pilot FP (22% -> <=12%)"
+        "Short conversational Urdu script chat (>=25% <=10 words; v11 had only 0.33%, p10=17w) replacing Neon's dropped v11 Urdu batch",
+        "Strict pair integrity (drop orphan pair_id partners; v11 ur had 122 orphans skewed 80 harmful / 42 lookalike) and lexical diversity >=0.08",
+        "Paired hate_speech and cyberbullying safe lookalikes plus clean ur dev replenishment to unpin urduhate hate_speech cut-off (0.97) and cut OCL pilot FP (22% -> <=12%)"
       ],
-      "evidence_gap": "v11b recovered ur to 58%/8% testD and 75%/22% pilot only by dropping all 12,762 v11 ur/ur-latn rows; pilot FP remains 22%."
+      "evidence_gap": "v11b recovered ur to 58%/8.5% testD and 75%/22% pilot only by dropping all 12,762 v11 ur/ur-latn rows; ext-train-v5 urduhate pins hate_speech at 0.97 (509/1,123 safe dev FP) and pilot FP remains 21.9% (80/149 on cyberbullying)."
     },
     {
       "unit": "ur-latn",
@@ -245,12 +247,12 @@
       "disallowed_writer_seats": [
         "neon"
       ],
-      "gating_dependency": "Gated on Task 2 Urdu QC fault taxonomy before writer prompts lock.",
+      "gating_dependency": "Urdu QC completed (2026-12-04): ur-qc-v11 150-row ur-latn sample (135 keep / 15 rewrite / 0 drop) + full-batch retrain_qc audit (0.05% <=10w, distinct_1gram=0.0696, 112/112 singleton pair_ids confirmed orphaned pairs skewed 71 harmful / 41 lookalike).",
       "focus": [
-        "Realistic WhatsApp Roman Urdu spelling variation (short 3-12 word messages, code-switched English words)",
-        "Paired lookalikes sharing colloquial Urdu profanity/idioms across safe banter vs targeted abuse"
+        "Realistic WhatsApp Roman Urdu spelling variation (>=25% <=10 words; v11 had 0.05%, p10=15w) with code-switched English words",
+        "Paired lookalikes sharing colloquial Urdu profanity/idioms across safe banter vs targeted abuse with zero orphan pair_ids"
       ],
-      "evidence_gap": "All 5,886 v11 ur-latn rows were dropped in v11b; clean cross-family replacement needed."
+      "evidence_gap": "All 5,886 v11 ur-latn rows were dropped in v11b (0.05% short chat, 0.0696 distinct_1gram, 112 orphaned pair_ids); clean cross-family replacement needed."
     },
     {
       "unit": "ar-latn",
@@ -289,7 +291,7 @@
       ],
       "qc_reviewer_family": "kimi",
       "disallowed_writer_seats": [],
-      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "gating_dependency": "None; ready for offline v12 generation (ships with r14 only).",
       "focus": [
         "Heavy safe-lookalike tilt (55% lookalike) targeting violence (cut-off 0.86) and hate_speech (cut-off 0.70)",
         "Cut genB false alarms (17% -> <=10%) while preserving Test C (98%/3%) and H2 (95%/4%)"
@@ -311,7 +313,7 @@
       ],
       "qc_reviewer_family": "kimi",
       "disallowed_writer_seats": [],
-      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "gating_dependency": "None; ready for offline v12 generation (ships with r14 only).",
       "focus": [
         "Safe gaming/banter lookalikes in authentic Indonesian register (gue/lo/gak/banget) strictly separated from Malay",
         "Bring testD FP back <=10% (v11 12%, v11b 11%) while preserving +9 pt catch gain over v9"
@@ -333,7 +335,7 @@
       ],
       "qc_reviewer_family": "openai",
       "disallowed_writer_seats": [],
-      "gating_dependency": "None; ready to generate post-14:00 test.",
+      "gating_dependency": "None; ready for offline v12 generation (ships with r14 only).",
       "focus": [
         "Hard safe lookalikes for cyberbullying (cut-off 0.97) and hate_speech (cut-off 0.91) in teen gaming/sports/music chats",
         "Bring testD FP from 12-13% down to <=10% without losing the +5 pt catch gain over v9"

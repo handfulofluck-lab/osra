@@ -1,8 +1,8 @@
 # Own-AI-Model: Malay (`ms`) Noisy-Set Clean-Up & Next-Retrain (`v12`) ~20k Manifest
 
-- **Date:** 2026-11-30
-- **Author:** Hydrogen (Task 4 on [#1206](https://github.com/handfulofluck-lab/osra/issues/1206))
-- **Status:** **Offline draft — zero live `v9`/`v9b` serving, routing, or cut-off changes; zero AWS actions run.**
+- **Date:** 2026-11-30 (updated 2026-12-04 with per-category `ms` rescore and completed Urdu QC)
+- **Author:** Hydrogen (own-AI-model backlog on [#1206](https://github.com/handfulofluck-lab/osra/issues/1206))
+- **Status:** **Offline planning & QC manifest — ships with `r14` / `v12` retrain only; zero live `v9`/`v9b` serving, routing, or cut-off changes; zero AWS actions run.**
 - **Content rule:** Zero raw OCL or harmful message text is published in this document or repository; only aggregate counts, source/batch IDs, fault codes, and SHA-256 digests appear here. Exact PC-local row-ID exclusion lists live outside the repo in `C:\KARIM\ocl-study\ms-cleanup-v12\` (`AGENTS.md` §6.0 rule 4).
 
 ---
@@ -47,6 +47,39 @@ Between `v11` and `v11b` (same Malay training rows; only Neon's `12,762` `ur`/`u
 | S3: Also drop 22 `SGHateCheck` `nh` dev | `hs: 0.81` | 54.1 / 11.8 | 89.3 / 38.7 | 97.8 / 9.3 | 90.7 / 10.0 |
 
 *(Note: S2/S3 `pilot` FP rises to `36–39%` because `ocl-train-v1-ms-train` still teaches the `HateM`/`Toxicity_Small` vs `Snapshot` shortcut AND `pilot` itself contains `393` `HateM`/`Toxicity_Small` "safe" rows. Therefore, **training data MUST be cleaned and source-balanced before `v12` retrains** — never patch thresholds alone.)*
+
+### 1.4 Per-Category Malay (`ms`) Rescore (`v9`, `v11`, `v11b`, Clean-Dev S1–S3, and Raw `0.50`)
+
+Evaluated offline over saved model probability files (`C:\KARIM\ocl-study\ownmodel-{v9,v11,v11b}\pred-*.jsonl`, zero raw text) showing per-category harmful catch and safe false-flag head attribution:
+
+#### A. Test D (`rabakbench`, `n = 132`: `98` harmful / `34` safe)
+
+| Model / Cut-off | Overall Catch / FP | `cyberbullying` (12) | `hate_speech` (10) | `violence` (13) | `self_harm` (13) | `sexual_content` (22) | Uncat. `harmful` (28) | Safe FP head breakdown |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| **`v9`** (`hs: 0.98`) | `38/98` (38.8%) / `2/34` (5.9%) | 83.3% (10) | 20.0% (2) | 46.2% (6) | 38.5% (5) | 31.8% (7) | 28.6% (8) | `cb:1, vio:1` |
+| **`v11`** (`hs: 0.98`) | `57/98` (58.2%) / `3/34` (8.8%) | 83.3% (10) | 50.0% (5) | 76.9% (10) | 69.2% (9) | 59.1% (13) | 35.7% (10) | `cb:1, gr:1, hs:1` |
+| **`v11b` S0** (`cb: 0.82, hs: 0.98`) | `47/98` (48.0%) / `4/34` (11.8%) | 75.0% (9) | 60.0% (6) | 76.9% (10) | 46.2% (6) | 45.5% (10) | 21.4% (6) | `cb:1, gr:1, hs:1, vio:1` |
+| **`v11b` S1** (`hs: 0.98`) | `49/98` (50.0%) / `4/34` (11.8%) | 83.3% (10) | 60.0% (6) | 76.9% (10) | 46.2% (6) | 50.0% (11) | 21.4% (6) | `cb:1, gr:1, hs:1, vio:1` |
+| **`v11b` S2** (`hs: 0.87`) | `52/98` (53.1%) / `4/34` (11.8%) | 83.3% (10) | 70.0% (7) | 76.9% (10) | 46.2% (6) | 54.5% (12) | 25.0% (7) | `cb:1, gr:1, hs:1, vio:1` |
+| **`v11b` S3** (`hs: 0.81`) | `53/98` (54.1%) / `4/34` (11.8%) | 83.3% (10) | 70.0% (7) | 76.9% (10) | 46.2% (6) | 54.5% (12) | 28.6% (8) | `cb:1, gr:1, hs:1, vio:1` |
+| **`v11b` raw `@0.50`** | `61/98` (62.2%) / `4/34` (11.8%) | 91.7% (11) | 80.0% (8) | 84.6% (11) | 53.8% (7) | 68.2% (15) | 32.1% (9) | `cb:1, gr:1, hs:1, vio:1` |
+
+#### B. OCL Pilot (`n = 1,000`: `300` harmful / `700` safe), Generated Test B (`n = 300`), and Bureau (`n = 280`)
+
+| Model / Cut-off | Pilot `hs` (283) / `vio` (17) / FP (700) | GenB `cb` (75) / `hs` (75) / `vio` (75) / FP (75) | Bureau `cb` (28) / `hs` (28) / `scam` (28) / `sub` (28) / `vio` (28) / FP (140) |
+|---|---|---|---|
+| **`v9`** (`hs: 0.98`) | 30.4% / 88.2% / 12.9% (`hs:43, cb:40`) | 89.3% / 85.3% / 92.0% / 6.7% | 89.3% / 92.9% / 92.9% / 89.3% / 89.3% / 13.6% (`cb:10, sub:6`) |
+| **`v11`** (`hs: 0.98`) | 44.9% / 100.0% / 13.3% (`cb:56, hs:27`) | 92.0% / 89.3% / 97.3% / 10.7% | 96.4% / 96.4% / 96.4% / 92.9% / 78.6% / 11.4% (`cb:8, sub:4`) |
+| **`v11b` S0** (`cb:0.82, hs:0.98`) | 21.2% / 94.1% / 6.3% (`hs:16, cb:16`) | **74.7%** / 84.0% / 97.3% / 6.7% | 85.7% / 96.4% / 96.4% / 89.3% / 78.6% / 10.0% (`cb:6, sub:3`) |
+| **`v11b` S1** (`hs: 0.98`) | 26.1% / 94.1% / 9.7% (`cb:42, hs:15`) | 82.7% / 88.0% / 97.3% / 6.7% | 89.3% / 96.4% / 96.4% / 89.3% / 78.6% / 10.0% (`cb:7, sub:3`) |
+| **`v11b` S2** (`hs: 0.87`) | 86.2% / 100.0% / 36.4% (`hs:209, cb:38`) | 94.7% / 96.0% / 100.0% / 9.3% | 89.3% / 100.0% / 96.4% / 89.3% / 78.6% / 10.0% (`cb:6, sub:3`) |
+| **`v11b` S3** (`hs: 0.81`) | 88.7% / 100.0% / 38.7% (`hs:230, cb:33`) | 94.7% / 98.7% / 100.0% / 9.3% | 89.3% / 100.0% / 96.4% / 89.3% / 78.6% / 10.0% (`cb:6, sub:3`) |
+| **`v11b` raw `@0.50`** | 92.2% / 100.0% / 47.3% (`hs:298, cb:27`) | 97.3% / 98.7% / 100.0% / 10.7% | 89.3% / 100.0% / 96.4% / 89.3% / 78.6% / 10.0% (`cb:6, sub:3`) |
+
+**Per-category takeaways for `v12`:**
+1. On `genB`, the `v11 → v11b` drop was overwhelmingly **`cyberbullying` (`92.0% → 74.7%`, `-17.3 pp`)** from the 1-row `cb: 0.50 → 0.82` jump; clean dev (`S2/S3`) brings `genB` to `96.9–97.8%` (`violence` `100%`, `hate_speech` `96–98.7%`) at `9.3%` FP.
+2. On `pilot`, the collapse was **`hate_speech` (`44.9% → 21.2%`, `-23.7 pp`)** at the `0.98` cliff, while `violence` held `94.1%` (`16/17`). At S2/S3, `209–230` of `255–271` pilot FPs fire on `hate_speech` — proving that source-capping/cleaning `HateM`/`Toxicity_Small` in `ocl-train-v1-ms-train` is mandatory before retraining.
+3. On `testD`, `v11b` lost ground specifically on `self_harm` (`69.2% → 46.2%`), `sexual_content` (`59.1% → 45.5%`), and uncategorized short-chat `harmful` (`35.7% → 21.4%`); and on `bureau`, `violence` sits at `78.6%` (`22/28`) across both `v11` and `v11b` — confirming `v12`'s `4,500`-row Malay target must prioritize short-chat (`≥40% ≤10w`) coverage across `cyberbullying`, `hate_speech`, `self_harm`, `sexual_content`, and `violence`.
 
 ---
 
@@ -100,8 +133,8 @@ Machine-readable contract: [`services/ai-engine/manifests/v12-retrain-manifest.j
 | **`ms`** | 5,000 | **4,500** | 40 / 40 / 20 | Claude + OpenAI *(no Neon)* | Kimi | Apply `ms-cleanup-v12` first; short Malaysian WhatsApp/Manglish (`40% ≤10w`), clean `300`-row dev replenishment, zero `id` bleed |
 | **`fr`** | 4,450 | **4,000** | 40 / 40 / 20 | Claude + Gemini | Kimi | Close largest `testD` gap vs GPT OSS (`50%/17%` vs `67%/9%`); verlan/colloquial ToxiFrench register & hard safe lookalikes |
 | **`tr`** | 3,950 | **3,500** | 40 / 45 / 15 | Claude + Gemini | OpenAI | Unpin `grooming: 0.99` & `violence: 0.995` cut-offs; beat live `v9` (`68%/10%` vs `v11b` `64%/8%`) |
-| **`ur`** | 2,250 | **2,000** | 40 / 40 / 20 | Claude + Kimi *(no Neon)* | OpenAI | **Gated on Task 2 Urdu QC**; replace dropped Neon batch, cut `pilot` FP (`22% → ≤12%`) & unpin `hs: 0.97` |
-| **`ur-latn`** | 1,650 | **1,500** | 40 / 40 / 20 | Claude + Kimi *(no Neon)* | OpenAI | **Gated on Task 2 Urdu QC**; realistic Roman Urdu spelling variation & paired banter lookalikes |
+| **`ur`** | 2,250 | **2,000** | 40 / 40 / 20 | Claude + Kimi *(no Neon)* | OpenAI | **Urdu QC complete (4 Dec):** replace dropped Neon batch (`0.33% ≤10w`, `d1=0.0516`, `11.77%` bigram leak, `122` orphan `pair_id`s); cut `pilot` FP (`21.9% → ≤12%`) & unpin `urduhate` `hs: 0.97` |
+| **`ur-latn`** | 1,650 | **1,500** | 40 / 40 / 20 | Claude + Kimi *(no Neon)* | OpenAI | **Urdu QC complete (4 Dec):** replace dropped Neon batch (`0.05% ≤10w`, `d1=0.0696`, `112` orphan `pair_id`s); short Roman Urdu chat + paired banter lookalikes |
 | **`ar-latn`** | 2,500 | **2,000** | 40 / 40 / 20 | Claude + OpenAI | Gemini | **Gated on Codex's Franco seed pack**; Gulf/Egyptian/Levantine Arabizi numerals (`3/7/5/2/8/9`) |
 | **`ar`** | 1,100 | **1,000** | 30 / 55 / 15 | Claude + Gemini | Kimi | Heavy lookalike tilt (`violence`/`hate_speech`) to cut `genB` FP (`17% → ≤10%`) while preserving `C=98/3`, `H2=95/4` |
 | **`id`** | 900 | **800** | 35 / 50 / 15 | Claude + OpenAI | Kimi | Informal Indonesian gaming/WA safe lookalikes (strictly distinct from `ms`) to bring `testD` FP `11–12% → ≤10%` |
@@ -110,9 +143,9 @@ Machine-readable contract: [`services/ai-engine/manifests/v12-retrain-manifest.j
 
 ---
 
-## 4. Offline AWS Action Requests (For Claude / Codex — AFTER 14:00 Test Only)
+## 4. Offline AWS Action Requests (For Claude / Codex — Ships with `r14` / `v12` Retrain Only)
 
-Hydrogen ran **zero AWS commands** and made **zero live model/routing/cut-off changes**. Once today's 14:00 UAE test and Task 2 Urdu QC finish, the following 3 AWS steps are requested from Claude or Codex:
+Hydrogen ran **zero AWS commands** and made **zero live model/routing/cut-off changes**. Now that the Malay per-category rescore and Urdu QC pass are complete, the following 3 offline AWS steps are queued for Claude or Codex when `v12` retrain is scheduled (live AI changes ride `r14` only):
 
 1. **Bedrock EU two-judge audit (`eu-central-1`) of the `1,029` quarantined `ms` OCL safe rows** (`976` train + `53` dev from `upstream=HateM` & `upstream=Toxicity_Small`, IDs in `C:\KARIM\ocl-study\ms-cleanup-v12\ms_cleanup_ocl_train.jsonl` & `ms_quarantine_ocl_dev.jsonl`) — cost <US\$0.20; re-admit only rows both judges confirm `safe`.
 2. **Bedrock EU two-judge batch check (`eu-central-1`, `v12-judge-p2`)** of the `22,600` raw `v12` synthetic rows after `retrain_qc.py` passes pre-judge gates — estimated US\$3.50.
