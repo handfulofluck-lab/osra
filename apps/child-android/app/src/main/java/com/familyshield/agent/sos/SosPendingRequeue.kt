@@ -26,9 +26,13 @@ object SosPendingRequeue {
     fun schedule(context: Context) {
         val app = context.applicationContext
         scope.launch {
+            val pending = runCatching { SosPendingStore.pending(app) }.getOrElse {
+                Log.w(TAG, "sos pending records could not be read")
+                return@launch
+            }
             var queuedCount = 0
             var failed = 0
-            for (queued in SosPendingStore.pending(app)) {
+            for (queued in pending) {
                 if (SosRetryWorker.requeue(app, queued)) queuedCount++ else failed++
             }
             if (queuedCount > 0 || failed > 0) {

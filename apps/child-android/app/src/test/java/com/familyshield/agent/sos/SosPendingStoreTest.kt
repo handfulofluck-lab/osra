@@ -77,6 +77,29 @@ class SosPendingStoreTest {
         )
     }
 
+    @Test
+    fun `an older retry cannot rewind a saved tap`() {
+        val prefs = GatedPrefs()
+        val tap = queued("sos:dev-1:1")
+        SosPendingStore.save(prefs, tap)
+        SosPendingStore.advance(prefs, tap.copy(retryIndex = 3))
+        SosPendingStore.advance(prefs, tap.copy(retryIndex = 2))
+        SosPendingStore.save(prefs, tap)
+
+        assertEquals(listOf(tap.copy(retryIndex = 3)), SosPendingStore.pending(prefs))
+    }
+
+    @Test
+    fun `an in-flight retry cannot restore a delivered tap`() {
+        val prefs = GatedPrefs()
+        val tap = queued("sos:dev-1:1")
+        SosPendingStore.save(prefs, tap)
+        SosPendingStore.remove(prefs, "sos:dev-1:1")
+        SosPendingStore.advance(prefs, tap.copy(retryIndex = 1))
+
+        assertTrue(SosPendingStore.pending(prefs).isEmpty())
+    }
+
     /** In-memory `SharedPreferences` whose first index read can be held open. */
     private class GatedPrefs : SharedPreferences {
         private val values = LinkedHashMap<String, Any?>()
@@ -87,14 +110,14 @@ class SosPendingStoreTest {
         override fun getString(key: String, defValue: String?): String? = values[key] as? String ?: defValue
 
         override fun getStringSet(key: String, defValues: Set<String>?): Set<String>? {
+            @Suppress("UNCHECKED_CAST")
+            val snapshot = (values[key] as? Set<String>)?.toSet() ?: defValues
             val gate = gate
             if (gate != null) {
                 this.gate = null
                 gate()
             }
-            @Suppress("UNCHECKED_CAST")
-            val stored = values[key] as? Set<String>
-            return stored?.toSet() ?: defValues
+            return snapshot
         }
 
         override fun getInt(key: String, defValue: Int): Int = values[key] as? Int ?: defValue
