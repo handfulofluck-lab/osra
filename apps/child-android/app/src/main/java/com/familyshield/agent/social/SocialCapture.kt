@@ -144,6 +144,24 @@ class SocialCapture @Inject constructor(
         return provider to cleanup
     }
 
+    private fun nonWhatsAppRootProvider(
+        event: AccessibilityEvent,
+        pkg: String,
+        activeProvider: () -> AccessibilityNodeInfo?,
+    ): () -> AccessibilityNodeInfo? = {
+        val candidate = activeProvider()
+        if (candidate?.packageName?.toString() == pkg) {
+            candidate
+        } else {
+            candidate?.recycle()
+            if (event.packageName?.toString() == pkg) {
+                runCatching { event.source }.getOrNull()
+            } else {
+                null
+            }
+        }
+    }
+
     private fun capture(
         event: AccessibilityEvent,
         rootProvider: () -> AccessibilityNodeInfo?,
@@ -154,11 +172,13 @@ class SocialCapture @Inject constructor(
         val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
         val appKey = MonitoredApps.appKeyFor(pkg)
         // osra-security#107: WhatsApp may fall back to the event window only when the active root is
-        // absent/foreign. Every app accepts only a supplied root matching the resolved foreground package.
+        // absent/foreign; non-WhatsApp apps may fall back to event.source only when the active root is
+        // absent/foreign AND event.packageName matches the resolved foreground package (never IME/SystemUI).
+        // Every app accepts only a supplied root matching the resolved foreground package.
         val (provider, cleanup) = if (appKey == "whatsapp") {
             rootProviderWithCleanup(event, pkg, rootProvider)
         } else {
-            rootProvider to ({})
+            nonWhatsAppRootProvider(event, pkg, rootProvider) to ({})
         }
         val keepWindowOpen = scheduleTrailing && appKey == "whatsapp" &&
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED

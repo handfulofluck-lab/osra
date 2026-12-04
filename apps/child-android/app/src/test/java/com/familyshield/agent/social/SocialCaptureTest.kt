@@ -254,6 +254,96 @@ class SocialCaptureTest {
         assertEquals(firstKey, lines.last().scope.verifiedChatKey)
     }
 
+    @Test
+    fun `non-whatsapp same-app event falls back to event source when active root is null`() {
+        // Mutant: dropping the same-app event.source fallback in nonWhatsAppRootProvider leaves the queue empty when rootInActiveWindow is null.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val pkg = "com.instagram.android"
+        val longBubble = "Hey, how was school today and did you finish the science assignment?"
+        val source = node(null, "$pkg:id/root", children = listOf(
+            node("Alex", "$pkg:id/title"),
+            node(longBubble, "$pkg:id/message_text"),
+            node("new reply", "$pkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(pkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(source)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { null }, nowMs = 1_000L, foregroundPackage = pkg)
+
+        val calls = enqueueInvocations(queue).map { it.arguments }
+        assertEquals(listOf("instagram", "instagram"), calls.map { it[0] })
+        assertEquals(listOf(longBubble, "new reply"), calls.map { it[2] })
+    }
+
+    @Test
+    fun `non-whatsapp same-app event recycles foreign active root unread and falls back to same-app event source`() {
+        // Mutant: accepting a foreign active root reads SystemUI text; dropping the fallback drops Telegram capture when SystemUI holds active root.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("telegram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val pkg = "org.telegram.messenger"
+        val longBubble = "Hey, how was school today and did you finish the science assignment?"
+        val foreign = node(null, "com.android.systemui:id/root", children = listOf(
+            node("SystemUI", "com.android.systemui:id/title"),
+            node("private notification text should never be scanned", "com.android.systemui:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn("com.android.systemui") }
+        val source = node(null, "$pkg:id/root", children = listOf(
+            node("Alex", "$pkg:id/title"),
+            node(longBubble, "$pkg:id/message_text"),
+            node("new reply", "$pkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(pkg) }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(pkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(source)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { foreign }, nowMs = 1_000L, foregroundPackage = pkg)
+
+        val calls = enqueueInvocations(queue).map { it.arguments }
+        assertEquals(listOf("telegram", "telegram"), calls.map { it[0] })
+        assertEquals(listOf(longBubble, "new reply"), calls.map { it[2] })
+        Mockito.verify(foreign, Mockito.never()).getChild(Mockito.anyInt())
+        Mockito.verify(foreign).recycle()
+    }
+
+    @Test
+    fun `non-whatsapp IME event with null active root refuses IME event source unread`() {
+        // Mutant: omitting the event.packageName == pkg guard on fallback lets an IME event touch event.source when active root is null.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(rules, queue, realConsent(), context, Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java))
+        val imePkg = "com.google.android.inputmethod.latin"
+        val imeSource = node(null, "$imePkg:id/root", children = listOf(
+            node("Keyboard", "$imePkg:id/title"),
+            node("secret password typed into keyboard buffer", "$imePkg:id/message_text"),
+        )).apply { Mockito.`when`(packageName).thenReturn(imePkg) }
+        val event = Mockito.mock(android.view.accessibility.AccessibilityEvent::class.java).apply {
+            Mockito.`when`(packageName).thenReturn(imePkg)
+            Mockito.`when`(eventType).thenReturn(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+            Mockito.`when`(this.source).thenReturn(imeSource)
+        }
+
+        capture.onAccessibilityEvent(event, rootProvider = { null }, nowMs = 1_000L, foregroundPackage = "com.instagram.android")
+
+        assertEquals(0, enqueueInvocations(queue).size)
+        Mockito.verify(imeSource, Mockito.never()).getChild(Mockito.anyInt())
+    }
+
     private fun realConsent(): ConsentState {
         val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
         val context = Mockito.mock(Context::class.java)
