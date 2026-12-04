@@ -135,9 +135,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(submitFinder);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('removeDeviceError')), findsOneWidget);
-      await tester.ensureVisible(submitFinder);
-      await tester.pumpAndSettle();
+      final errorFinder = find.byKey(const ValueKey('removeDeviceError'));
+      expect(errorFinder, findsOneWidget);
+      final codeRect = tester.getRect(codeFinder);
+      final errorRect = tester.getRect(errorFinder);
+      const visibleBottom = 568.0 - 220.0;
+      expect(codeRect.top, greaterThanOrEqualTo(0.0));
+      expect(codeRect.bottom, lessThanOrEqualTo(visibleBottom));
+      expect(errorRect.top, greaterThanOrEqualTo(codeRect.bottom - 1.0));
+      expect(errorRect.top, lessThan(visibleBottom));
     }
 
     await maybeCaptureFrame(tester, filename);

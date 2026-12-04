@@ -339,12 +339,17 @@ void main() {
         await tester.tap(submitFinder);
         await tester.pumpAndSettle();
 
-        // Inline error appears directly below the code field and the code field retains focus.
+        // Inline error appears directly below the code field, the code field retains focus,
+        // and the focused field stays inside the visible viewport above viewInsets.bottom (220).
         final errorFinder = find.byKey(const ValueKey('removeDeviceError'));
         expect(errorFinder, findsOneWidget);
         final codeRect = tester.getRect(codeFinder);
         final errorRect = tester.getRect(errorFinder);
+        const visibleBottom = 568.0 - 220.0;
+        expect(codeRect.top, greaterThanOrEqualTo(0.0));
+        expect(codeRect.bottom, lessThanOrEqualTo(visibleBottom));
         expect(errorRect.top, greaterThanOrEqualTo(codeRect.bottom - 1.0));
+        expect(errorRect.top, lessThan(visibleBottom));
         final codeField = tester.widget<TextField>(codeFinder);
         expect(codeField.focusNode?.hasFocus, isTrue);
 

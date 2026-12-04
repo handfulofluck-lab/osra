@@ -1886,14 +1886,14 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
     super.dispose();
   }
 
-  void _ensureKeyVisible(GlobalKey key) {
+  void _ensureKeyVisible(GlobalKey key, {double alignment = 0.0}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final ctx = key.currentContext;
       if (ctx != null) {
         Scrollable.ensureVisible(
           ctx,
-          alignment: 0.25,
+          alignment: alignment,
           duration: const Duration(milliseconds: 150),
         );
       }
@@ -1941,7 +1941,19 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         focusNode.requestFocus();
-        _ensureKeyVisible(fieldKey);
+        // Run after EditableText's focus showOnScreen so the failing field + its inline
+        // error always win and stay top-aligned in the visible viewport above the keyboard.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final ctx = fieldKey.currentContext;
+          if (ctx != null) {
+            Scrollable.ensureVisible(
+              ctx,
+              alignment: 0.0,
+              duration: const Duration(milliseconds: 150),
+            );
+          }
+        });
       });
     }
   }
@@ -1973,6 +1985,7 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
         const SizedBox(height: AppSpace.md),
         Container(
           key: _passwordFieldKey,
+          padding: const EdgeInsets.only(top: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1984,7 +1997,7 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
                 obscureText: true,
                 autocorrect: false,
                 enableSuggestions: false,
-                scrollPadding: const EdgeInsets.only(bottom: 140),
+                scrollPadding: const EdgeInsets.only(bottom: 48),
                 textInputAction: mfaEnabled ? TextInputAction.next : TextInputAction.done,
                 onSubmitted: (_) {
                   if (mfaEnabled) {
@@ -2010,6 +2023,7 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
           const SizedBox(height: AppSpace.md),
           Container(
             key: _codeFieldKey,
+            padding: const EdgeInsets.only(top: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -2021,7 +2035,7 @@ class _RemoveDeviceDialogState extends ConsumerState<_RemoveDeviceDialog> {
                   keyboardType: TextInputType.number,
                   autocorrect: false,
                   enableSuggestions: false,
-                  scrollPadding: const EdgeInsets.only(bottom: 140),
+                  scrollPadding: const EdgeInsets.only(bottom: 48),
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _submit(mfaEnabled: true),
                   decoration: InputDecoration(
