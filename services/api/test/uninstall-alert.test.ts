@@ -7,7 +7,7 @@ import {
   setPushProviders,
 } from "../src/lib/push/notify.js";
 import type { PushMessage, PushProvider, PushResult } from "../src/lib/push/types.js";
-import { runDeviceSilenceCheck } from "../src/jobs/deviceSilence.js";
+import { runDeviceSilenceCheck, uninstallProbeStep } from "../src/jobs/deviceSilence.js";
 import { getRedis } from "../src/redis.js";
 import { MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
 import { expectKeyedAlertBody } from "./alertBody.js";
@@ -556,5 +556,41 @@ describe("Item 23: explicit device-unreachable / uninstall-risk alert to every p
 
     await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
     expect(probed).toEqual([{ deviceId: "dev-quiet-7m", commandId: "uninstall-probe" }]);
+  });
+
+  it("1499 fail 5: probes offline devices too, once per ladder step, so a late UNREGISTERED still alerts", async () => {
+    const quietLastSeen = new Date(NOW.getTime() - 45 * 60_000);
+    const probed: string[] = [];
+    setPushProviders([new FakeProvider(() => ({ ok: true }))]);
+    setDeviceWakeSender(async (deviceId) => {
+      probed.push(deviceId);
+      return { delivered: 1, clearedToken: false, skipped: null };
+    });
+    prismaMock.device.findMany.mockResolvedValueOnce([
+      { id: "dev-offline-45m", lastSeen: quietLastSeen, pushToken: "tok" },
+    ]).mockResolvedValueOnce([]);
+    const redis = getRedis() as unknown as MockRedis;
+    redis.set.mockResolvedValue("OK");
+
+    await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+
+    expect(probed).toEqual(["dev-offline-45m"]);
+    const calls = prismaMock.device.findMany.mock.calls;
+    const where = calls.map((c: any[]) => c[0].where).filter((w: any) => w.pushToken).pop();
+    expect(where.status).toEqual({ in: ["online", "offline"] });
+    const claimKey = redis.set.mock.calls.filter((c: unknown[]) => String(c[0]).startsWith("jobs:uninstall-probe:dev-offline")).pop()?.[0];
+    // 45 min quiet: past 5, 10, 20 and 40 -> step 3.
+    expect(claimKey).toBe(`jobs:uninstall-probe:dev-offline-45m:${quietLastSeen.toISOString()}:3`);
+  });
+
+  it("uninstallProbeStep widens: none before 5 min, then one step per ladder rung", () => {
+    const min = 60_000;
+    expect(uninstallProbeStep(4 * min, 5)).toBe(-1);
+    expect(uninstallProbeStep(5 * min, 5)).toBe(0);
+    expect(uninstallProbeStep(12 * min, 5)).toBe(1);
+    expect(uninstallProbeStep(25 * 60 * min, 5)).toBe(8);
+    // A longer first step skips the rungs below it.
+    expect(uninstallProbeStep(15 * min, 15)).toBe(0);
+    expect(uninstallProbeStep(21 * min, 15)).toBe(1);
   });
 });
