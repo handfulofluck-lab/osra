@@ -59,12 +59,15 @@ class CapabilitiesPolicyTest {
             facts(
                 applicable = setOf("accessibility", "usage_access"),
                 granted = setOf("accessibility"),
-            ),
+            ).copy(installUpdates = false),
         )
         assertEquals(CapabilitiesPolicy.GRANT_WIRE, report.keys.toList())
         assertEquals("granted", report["accessibility"])
         assertEquals("missing", report["usage_access"])
         assertEquals("not_applicable", report["overlay"])
+        assertEquals("missing", report["install_updates"])
+        assertNull(CapabilitiesPolicy.grants(facts())["install_updates"])
+        assertNull(CapabilitiesPolicy.grants(facts(fullBuild = false).copy(installUpdates = true))["install_updates"])
     }
 
     @Test

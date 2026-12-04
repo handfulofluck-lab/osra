@@ -95,6 +95,23 @@ class LocationService : Service() {
     private val pingLock = Any()
     private val memoryPings = ArrayList<LocationPingDto>()
     private val accessibilityOffReceiver = AccessibilityOffReceiver()
+    private var locationModeReceiverRegistered = false
+    private val locationModeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == android.location.LocationManager.MODE_CHANGED_ACTION ||
+                action == android.location.LocationManager.PROVIDERS_CHANGED_ACTION
+            ) {
+                com.familyshield.agent.location.LocationOffController.evaluate(
+                    context = applicationContext,
+                    paired = settings.isPairedSync(),
+                    deviceId = settings.deviceIdSync(),
+                    consentPaused = consentState.isPaused(),
+                    launchBlockIfOff = true,
+                )
+            }
+        }
+    }
 
     @Volatile private var intervalMs = STATIONARY_INTERVAL_MS
     @Volatile private var flushLoopStarted = false
@@ -137,6 +154,30 @@ class LocationService : Service() {
         explicitStopRequested = false
         stopRequestedFromCaller = false
         isServiceRunning = true
+        if (!locationModeReceiverRegistered) {
+            val locationFilter = android.content.IntentFilter().apply {
+                addAction(android.location.LocationManager.MODE_CHANGED_ACTION)
+                addAction(android.location.LocationManager.PROVIDERS_CHANGED_ACTION)
+            }
+            runCatching {
+                androidx.core.content.ContextCompat.registerReceiver(
+                    this,
+                    locationModeReceiver,
+                    locationFilter,
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+                )
+                locationModeReceiverRegistered = true
+            }
+        }
+        runCatching {
+            com.familyshield.agent.location.LocationOffController.evaluate(
+                context = applicationContext,
+                paired = settings.isPairedSync(),
+                deviceId = settings.deviceIdSync(),
+                consentPaused = consentState.isPaused(),
+                launchBlockIfOff = true,
+            )
+        }
         com.familyshield.agent.security.UnboundTamperWatch.ensureStarted(applicationContext)
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
@@ -221,6 +262,10 @@ class LocationService : Service() {
         val wasExplicitStop = explicitStopRequested || stopRequestedFromCaller
         stopRequestedFromCaller = false
         isServiceRunning = false
+        if (locationModeReceiverRegistered) {
+            runCatching { unregisterReceiver(locationModeReceiver) }
+            locationModeReceiverRegistered = false
+        }
         com.familyshield.agent.security.UnboundTamperWatch.stopIfNoHostRunning()
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
@@ -497,7 +542,7 @@ class LocationService : Service() {
                 dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(command.type, data, command.id)
+                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts)
                 },
                 onFailure = { command, error ->
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))

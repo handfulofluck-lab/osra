@@ -89,6 +89,20 @@ object TamperAlertDedupe {
         "${deviceId ?: "unknown"}|replaced|$lastUpdateMs"
 
     /**
+     * #1438: one critical tamper alert per location-turned-off episode.
+     * Keyed on the transition timestamp so simultaneous broadcasts and WorkManager retries
+     * dedupe on both client and server while a later off-transition creates a new row.
+     */
+    fun locationDisabledKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_LOCATION_DISABLED}|$eventAtMs"
+
+    /**
+     * #1438: one recovery alert when location is turned back on after an off episode.
+     */
+    fun locationRestoredKey(deviceId: String?, eventAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_LOCATION_RESTORED}|$eventAtMs"
+
+    /**
      * Resolves the event timestamp for polled tamper checks (`overlay_revoked`, `private_dns_bypass`).
      *
      * Reuses [pendingAtMs] while a prior POST for that incident has not yet succeeded

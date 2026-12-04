@@ -165,6 +165,7 @@ class ChildScreenStringsTest {
         OnboardingPolicy.Grant.BATTERY -> "onboarding_grant_battery_$part"
         OnboardingPolicy.Grant.USB_DEBUGGING -> "onboarding_grant_usb_$part"
         OnboardingPolicy.Grant.NOTIFICATION_LISTENER -> "onboarding_grant_notification_$part"
+        OnboardingPolicy.Grant.INSTALL_UPDATES -> "onboarding_grant_updates_$part"
     }
 
     private fun locationLineKey(status: LocationStatus): String = when (status) {
@@ -187,7 +188,7 @@ class ChildScreenStringsTest {
                 "Need help right now?",
                 "Stay calm — tap Cancel if this was accidental.",
                 "Alert sent — stay where you are",
-                "Your parent has been notified.",
+                "OSRA received the alert.",
                 "SOS cancelled.",
             ),
             references = listOf(
@@ -195,6 +196,10 @@ class ChildScreenStringsTest {
                 "R.string.sos_stay_calm",
                 "R.string.sos_sent_title",
                 "R.string.sos_sent_body",
+                "R.string.sos_sending_title",
+                "R.string.sos_queued_title",
+                "R.string.sos_failed_title",
+                "R.string.sos_retry",
                 "R.string.sos_cancelled",
                 "R.string.sos_cancel",
                 "R.string.sos_close",

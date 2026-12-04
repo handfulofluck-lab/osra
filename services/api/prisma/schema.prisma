@@ -369,6 +369,10 @@ model Device {
   /// the 90-second instant comparison in src/lib/bootReport.ts is the fallback.
   lastBootCount Int?
   pushToken  String?
+  /// Issue #1409: domain-separated SHA-256 hash of `Settings.Secure.ANDROID_ID` (a stable per-device
+  /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
+  /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
+  deviceFingerprint String?
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -404,6 +408,7 @@ model Device {
   commands   DeviceCommand[]
   apps       DeviceApp[]
 
+  @@index([childId, deviceFingerprint])
   // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
   @@index([childId])
 }

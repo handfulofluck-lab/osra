@@ -6,6 +6,7 @@ import com.familyshield.agent.network.dto.CommandAckDto
 import com.familyshield.agent.network.dto.DeviceCommandDto
 import com.familyshield.agent.network.dto.InstalledAppsDto
 import com.familyshield.agent.network.dto.LocationPingBatchDto
+import com.familyshield.agent.network.dto.ProtectionRemovedDto
 import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SearchEventDto
@@ -62,6 +63,19 @@ interface ApiService {
      */
     @POST("v1/devices/{id}/push-token")
     suspend fun postPushToken(@Path("id") deviceId: String, @Body body: PushTokenDto)
+
+    /**
+     * Reports a PIN-authorized protection removal (`POST /v1/devices/:id/protection-removed`, #1419).
+     *
+     * Device-authenticated via [DeviceAuthInterceptor] (same auth as [postTelemetry] / [postPushToken]);
+     * server contract in PR #1422 expects `{ "reason": "parent_pin", "at": <ISO-8601 UTC> }` and
+     * answers `204`.
+     */
+    @POST("v1/devices/{id}/protection-removed")
+    suspend fun postProtectionRemoved(
+        @Path("id") deviceId: String,
+        @Body body: ProtectionRemovedDto,
+    )
 
     /**
      * Drains pending parent commands (FCM-free polling fallback, §14.2).

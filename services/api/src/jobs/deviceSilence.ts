@@ -176,8 +176,28 @@ export function uninstallProbeAfterMinutes(env: NodeJS.ProcessEnv = process.env)
   return Math.max(parsed, UNINSTALL_PROBE_MIN_MINUTES);
 }
 
+/** How far back a quiet device is still probed for an uninstall (the ladder's last step is 24 h). */
+export const UNINSTALL_PROBE_LOOKBACK_MS = 26 * 60 * 60_000;
+
+/** Minutes of quiet at which a device is probed again: first step is the configured probe minutes. */
+export const UNINSTALL_PROBE_LADDER_MINUTES = [10, 20, 40, 90, 180, 360, 720, 1440] as const;
+
 /**
- * #1305 Item 23: proactively probe quiet `online` devices with a silent wake (`{ w: "1" }`) after
+ * Index of the probe step a device quiet for [quietMs] has reached, or -1 before the first one. The
+ * first step is [firstMinutes] (5 by default); later steps come from [UNINSTALL_PROBE_LADDER_MINUTES].
+ */
+export function uninstallProbeStep(quietMs: number, firstMinutes: number): number {
+  const quietMinutes = quietMs / 60_000;
+  if (quietMinutes < firstMinutes) return -1;
+  let step = 0;
+  for (const m of UNINSTALL_PROBE_LADDER_MINUTES) {
+    if (m > firstMinutes && quietMinutes >= m) step += 1;
+  }
+  return step;
+}
+
+/**
+ * #1305 Item 23: proactively probe quiet devices with a silent wake (`{ w: "1" }`) after
  * `UNINSTALL_PROBE_DEFAULT_MINUTES` (5 min), so an uninstalled child app surfaces FCM/APNs
  * `UNREGISTERED` within minutes instead of waiting 30 minutes for a generic silence guess.
  * A still-installed phone wakes quietly and refreshes `lastSeen` with no alert.
@@ -189,16 +209,22 @@ export async function runDeviceUninstallProbe(
   if (typeof getPushProviders !== "function" || getPushProviders().size === 0) return [];
   const probeMinutes = uninstallProbeAfterMinutes(env);
   const probeCutoff = new Date(now.getTime() - probeMinutes * 60_000);
+  const lookback = new Date(now.getTime() - UNINSTALL_PROBE_LOOKBACK_MS);
+  // Ahmed's 1499 fail 5: a device already marked offline (or quiet before the uninstall) was never probed
+  // again, and FCM can accept the first push after an uninstall before it reports UNREGISTERED. So every
+  // quiet device that still has a token is probed once per step of a widening ladder, online or offline.
   const candidates = await prisma.device.findMany({
-    where: { status: "online", pushToken: { not: null }, lastSeen: { lt: probeCutoff } },
+    where: { status: { in: ["online", "offline"] }, pushToken: { not: null }, lastSeen: { lt: probeCutoff, gte: lookback } },
     select: { id: true, lastSeen: true, pushToken: true },
   });
   const probed: string[] = [];
   const wake = getDeviceWakeSender();
   for (const d of candidates) {
     if (!d.pushToken) continue;
+    const step = uninstallProbeStep(now.getTime() - d.lastSeen.getTime(), probeMinutes);
+    if (step < 0) continue;
     const claim = await getRedis()
-      .set(`jobs:uninstall-probe:${d.id}:${d.lastSeen.toISOString()}`, now.toISOString(), "EX", 3600, "NX")
+      .set(`jobs:uninstall-probe:${d.id}:${d.lastSeen.toISOString()}:${step}`, now.toISOString(), "EX", 2 * 24 * 3600, "NX")
       .catch(() => null);
     if (claim !== "OK") continue;
     await wake(d.id, "uninstall-probe").catch(() => undefined);

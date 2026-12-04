@@ -96,9 +96,11 @@ ActiveWindow? activeWindowFor({
     }
   }
 
-  // 2. The app's own rule: an `allow` short-circuits both screen-time windows, and `block` /
-  //    `time_limit` are not "a routine overriding an allowed app" (`block` was already returned above).
-  if (appRule != null) return null;
+  // 2. #1444: an explicit `allow` (including apps approved from a child access request) still
+  //    obeys bedtime and school hours (`RuleEngine.kt` only skips step 3 category/VPN defaults for
+  //    `allow`, while `alwaysAllowedApps` in step 0 is the exemption). Only `block` (handled above)
+  //    and `time_limit` suppress the window sentence here.
+  if (appRule != null && appRule.action != 'allow') return null;
 
   // 3. Bedtime, every day — the agent reads it before school hours.
   if (_inWindow(time, rules.screenTime.bedtimeStart, rules.screenTime.bedtimeEnd)) {

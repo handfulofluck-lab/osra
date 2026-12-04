@@ -135,7 +135,7 @@ class LocationCommsAndPauseCleanup1454Test {
         assertEquals(TelemetryRecoveryPolicy.RECOVERY_SETTLE_DELAY_MS, TelemetryRecoveryPolicy.settleDelayMs(restartedLocation))
 
         val worker = readSource("src/main/java/com/familyshield/agent/telemetry/TelemetryWorker.kt")
-        val recoveryIdx = worker.indexOf("ServiceRecovery.run(applicationContext)")
+        val recoveryIdx = worker.indexOf("ServiceRecovery.run(applicationContext, reportUnboundAccessibility = true)")
         val delayIdx = worker.indexOf("delay(settleMs)")
         val uploadIdx = worker.indexOf("aggregateAndUpload()")
         assertTrue("TelemetryWorker must settle after recovery before uploading", recoveryIdx in 0 until delayIdx && delayIdx < uploadIdx)

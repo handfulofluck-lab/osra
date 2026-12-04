@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, immutable;
+    show TargetPlatform, defaultTargetPlatform, immutable, kIsWeb;
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -36,6 +36,14 @@ abstract class NotificationPermissionPlatform {
 
   /// Opens the system app notification settings page.
   Future<bool> openNotificationSettings();
+
+  /// Whether this runtime surface supports mobile push notifications (Android / iOS).
+  /// Unsupported surfaces (web/desktop) keep the alerts-off banner quiet when
+  /// OS permission status is unknown and push is unavailable (#1173).
+  bool get supportsPushNotifications =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Emits rotated push tokens while the app is running.
   Stream<String> get onTokenRefresh => const Stream.empty();
@@ -174,22 +182,29 @@ final notificationPermissionPlatformProvider =
 class NotificationPermissionState {
   final bool? osNotificationsEnabled;
   final PushRegistrationOutcome? lastPushOutcome;
+  final bool pushSupported;
 
   const NotificationPermissionState({
     this.osNotificationsEnabled,
     this.lastPushOutcome,
+    this.pushSupported = true,
   });
 
-  /// True when OS notifications are explicitly off (`false`) or the push source
-  /// reported a permission denial (`PushRegistrationOutcome.denied`).
+  /// True when OS notifications are explicitly off (`false`), push permission
+  /// was denied, or this supported mobile surface failed to obtain a push
+  /// token (`unavailable` or `noToken`) — even if the OS permission read was
+  /// unknown (`null`) (#1173). Unsupported surfaces (web/desktop) stay quiet.
   bool get showAlertsOffBanner =>
       osNotificationsEnabled == false ||
-      (osNotificationsEnabled == null &&
-          lastPushOutcome == PushRegistrationOutcome.denied);
+      lastPushOutcome == PushRegistrationOutcome.denied ||
+      (pushSupported &&
+          (lastPushOutcome == PushRegistrationOutcome.unavailable ||
+              lastPushOutcome == PushRegistrationOutcome.noToken));
 
   NotificationPermissionState copyWith({
     Object? osNotificationsEnabled = _unset,
     Object? lastPushOutcome = _unset,
+    bool? pushSupported,
   }) {
     return NotificationPermissionState(
       osNotificationsEnabled: identical(osNotificationsEnabled, _unset)
@@ -198,6 +213,7 @@ class NotificationPermissionState {
       lastPushOutcome: identical(lastPushOutcome, _unset)
           ? this.lastPushOutcome
           : lastPushOutcome as PushRegistrationOutcome?,
+      pushSupported: pushSupported ?? this.pushSupported,
     );
   }
 }
@@ -258,6 +274,7 @@ class NotificationPermissionController
           state.copyWith(
             osNotificationsEnabled: false,
             lastPushOutcome: PushRegistrationOutcome.denied,
+            pushSupported: platform.supportsPushNotifications,
           ),
         );
         return;
@@ -272,6 +289,7 @@ class NotificationPermissionController
         state.copyWith(
           osNotificationsEnabled: true,
           lastPushOutcome: outcome,
+          pushSupported: platform.supportsPushNotifications,
         ),
       );
     }));
@@ -300,13 +318,17 @@ class NotificationPermissionController
         final alreadyPrompted =
             prefs?.getBool(kPushPermissionPromptedKey) ?? false;
 
+        if (_disposed || !_isReadyForAlerts()) return;
+
         if (!alreadyPrompted && enabled != true) {
           final requested = await platform.requestPermission();
           if (requested != null) {
             enabled = requested;
-            try {
-              await prefs?.setBool(kPushPermissionPromptedKey, true);
-            } catch (_) {}
+            if (!_disposed && _isReadyForAlerts()) {
+              try {
+                await prefs?.setBool(kPushPermissionPromptedKey, true);
+              } catch (_) {}
+            }
           }
         }
 
@@ -317,6 +339,7 @@ class NotificationPermissionController
             state.copyWith(
               osNotificationsEnabled: false,
               lastPushOutcome: PushRegistrationOutcome.denied,
+              pushSupported: platform.supportsPushNotifications,
             ),
           );
           return;
@@ -336,6 +359,7 @@ class NotificationPermissionController
           state.copyWith(
             osNotificationsEnabled: resolvedEnabled,
             lastPushOutcome: outcome,
+            pushSupported: platform.supportsPushNotifications,
           ),
         );
       });
@@ -357,6 +381,7 @@ class NotificationPermissionController
             state.copyWith(
               osNotificationsEnabled: false,
               lastPushOutcome: PushRegistrationOutcome.denied,
+              pushSupported: platform.supportsPushNotifications,
             ),
           );
           return;
@@ -370,6 +395,7 @@ class NotificationPermissionController
           state.copyWith(
             osNotificationsEnabled: resolvedEnabled,
             lastPushOutcome: outcome,
+            pushSupported: platform.supportsPushNotifications,
           ),
         );
       });
@@ -400,6 +426,10 @@ final notificationLifecycleSyncProvider = Provider<void>((ref) {
     authProvider.select((s) => s.isAuthenticated),
     (_, __) => unawaited(controller.evaluate(readyForAlerts: isReady())),
   );
+  ref.listen<bool>(
+    authProvider.select((s) => s.parent?.needsEmailVerification ?? false),
+    (_, __) => unawaited(controller.evaluate(readyForAlerts: isReady())),
+  );
   ref.listen<(bool, bool)>(
     onboardingProvider.select((s) => (s.loaded, s.inProgress)),
     (_, __) => unawaited(controller.evaluate(readyForAlerts: isReady())),
@@ -412,9 +442,12 @@ final notificationLifecycleSyncProvider = Provider<void>((ref) {
 });
 
 /// Shared readiness predicate for launch, foreground resume, and FCM token
-/// refresh: authenticated and past first-run family setup (#1173).
+/// refresh: authenticated, email-verified, and past first-run family setup (#1173).
 bool isReadyForPushAlerts({
   required AuthState auth,
   required OnboardingState onboarding,
 }) =>
-    auth.isAuthenticated && onboarding.loaded && !onboarding.inProgress;
+    auth.isAuthenticated &&
+    !(auth.parent?.needsEmailVerification ?? false) &&
+    onboarding.loaded &&
+    !onboarding.inProgress;

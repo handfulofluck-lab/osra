@@ -67,7 +67,7 @@ object LockEnforcementPolicy {
     /** Retired full-screen pause-device overlay mode removed by Bureau decision (#1454 item 5). */
     const val LEGACY_PAUSED_MODE = "paused"
 
-    private val LOCKING_MODES = setOf("locked")
+    private val LOCKING_MODES = setOf("locked", BedtimeLockPolicy.MODE_BEDTIME)
     private val LEGACY_OVERLAY_MODES = setOf(LEGACY_PAUSED_INTERNET_MODE, LEGACY_PAUSED_MODE)
 
     /** True when [mode] is a retired full-screen pause overlay mode (`paused_internet` or `paused`). */

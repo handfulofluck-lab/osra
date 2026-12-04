@@ -317,6 +317,7 @@ class DeviceSetup {
 
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
+  final bool updateStale;
 
   const DeviceSetup({
     this.reportedAt,
@@ -325,11 +326,13 @@ class DeviceSetup {
     this.missing = const [],
     this.profiles,
     this.groups,
+    this.updateStale = false,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
+        updateStale: json['updateStatus'] == 'update_stale',
         features: json['features'] is Map
             ? {
                 for (final e in (json['features'] as Map).entries)
@@ -1598,6 +1601,26 @@ class Alert {
     addId(metadata['primarySocialEventId']);
     addId(metadata['latestSourceEventId']);
     return ordered;
+  }
+
+  /// #1430: newest SocialEvent ID linked to this alert (prefers `latestSourceEventId`,
+  /// falling back to the last valid ID in stored `metadata['sourceEventIds']`, then
+  /// `primarySocialEventId`). Reads stored `sourceEventIds` directly instead of
+  /// `socialSourceEventIds` (which appends `primarySocialEventId`) so an older primary
+  /// outside the retained list never wins over newer retained IDs.
+  String? get newestSocialEventId {
+    final latest = metadata['latestSourceEventId'];
+    if (latest is String && latest.trim().isNotEmpty) return latest.trim();
+    final rawList = metadata['sourceEventIds'];
+    if (rawList is List) {
+      for (var i = rawList.length - 1; i >= 0; i--) {
+        final item = rawList[i];
+        if (item is String && item.trim().isNotEmpty) return item.trim();
+      }
+    }
+    final primary = metadata['primarySocialEventId'];
+    if (primary is String && primary.trim().isNotEmpty) return primary.trim();
+    return null;
   }
 
   /// #1029: true when this social alert carries running-count aggregate metadata (or attemptCount > 1)
