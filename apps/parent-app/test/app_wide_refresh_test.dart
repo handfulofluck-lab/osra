@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,7 +120,8 @@ void main() {
             wsRuns++;
             return null;
           }),
-          if (signedIn) authProvider.overrideWith((ref) => _AuthedNotifier(ApiClient())),
+          // Always overridden: the real provider's body calls `bootstrap()`, which would try the network.
+          authProvider.overrideWith((ref) => _TestAuthNotifier(signedIn: signedIn)),
         ],
       );
     }
@@ -156,8 +157,6 @@ void main() {
     }
 
     testWidgets('an authenticated iOS resume re-reads locations and reopens the channel', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final container = catchUpContainer(signedIn: true);
       final subs = [
         container.listen(wsProvider, (_, __) {}),
@@ -175,11 +174,9 @@ void main() {
       expect(container.read(wsRetryCountProvider), 0,
           reason: 'mutant: a non-zero retry count makes the reopened channel wait out its backoff');
       await tearDownContainer(tester, container, subs);
-    });
+    }, variant: TargetPlatformVariant({TargetPlatform.iOS}));
 
     testWidgets('a signed-out iOS resume leaves locations and the channel alone', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final container = catchUpContainer(signedIn: false);
       final subs = [
         container.listen(wsProvider, (_, __) {}),
@@ -192,11 +189,9 @@ void main() {
       expect(locationRuns, 1, reason: 'mutant: dropping the auth guard re-reads a family that is not signed in');
       expect(wsRuns, 1, reason: 'mutant: dropping the auth guard opens a channel with no session');
       await tearDownContainer(tester, container, subs);
-    });
+    }, variant: TargetPlatformVariant({TargetPlatform.iOS}));
 
     testWidgets('an Android resume leaves locations and the channel alone', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final container = catchUpContainer(signedIn: true);
       final subs = [
         container.listen(wsProvider, (_, __) {}),
@@ -209,12 +204,12 @@ void main() {
       expect(locationRuns, 1, reason: 'mutant: dropping the platform guard makes Android pay for an iOS fix');
       expect(wsRuns, 1, reason: 'mutant: dropping the platform guard reopens Android\'s channel on every resume');
       await tearDownContainer(tester, container, subs);
-    });
+    }, variant: TargetPlatformVariant({TargetPlatform.android}));
   });
 }
 
-class _AuthedNotifier extends AuthNotifier {
-  _AuthedNotifier(ApiClient api) : super(api) {
-    state = const AuthState(isAuthenticated: true);
+class _TestAuthNotifier extends AuthNotifier {
+  _TestAuthNotifier({required bool signedIn}) : super(ApiClient()) {
+    state = AuthState(isAuthenticated: signedIn);
   }
 }
