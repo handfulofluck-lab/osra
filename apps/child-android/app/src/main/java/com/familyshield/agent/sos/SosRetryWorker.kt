@@ -1,6 +1,7 @@
 package com.familyshield.agent.sos
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
 import android.util.Log
 import androidx.work.BackoffPolicy
@@ -66,12 +67,12 @@ class SosRetryWorker(
             Log.w(TAG, SosSendLogger.failureLine(err))
             SosDeliveryPolicy.outcome(httpCode = err.code(), delivered = false)
         } catch (err: java.io.IOException) {
-            Log.w(TAG, SosSendLogger.failureLine(err))
+            val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
+            val hasDefaultNetwork = runCatching { connectivity?.activeNetwork != null }.getOrNull()
+            Log.w(TAG, SosSendLogger.failureLine(err) + " via=queue defaultNetworkPresent=$hasDefaultNetwork")
             SosDeliveryPolicy.outcome(httpCode = null, delivered = false)
         } catch (err: kotlinx.coroutines.CancellationException) {
-            // Stopped by WorkManager (constraints lost, or the activity's success cancelled the queue). A cancel
-            // from a fast-try success is the only one that should end the chain, and that one also cancels
-            // the next link by tag; anything else is retried by WorkManager re-running this same request.
+            // WorkManager can stop and rerun an attempt. A terminal outcome cancels links by tap tag.
             throw err
         } catch (err: Exception) {
             // Anything unexpected (a serialisation or signing hiccup) must not end an SOS: try again later.
@@ -84,7 +85,7 @@ class SosRetryWorker(
                 cancel(applicationContext, queued.alert.dedupeKey)
             }
             SosDeliveryPolicy.Outcome.REFUSED -> {
-                if (!reconnect) SosReconnect.finish(queued.alert.dedupeKey, delivered = false)
+                finish(applicationContext, queued.alert.dedupeKey, delivered = false)
                 Log.w(TAG, "sos queue stopped: the server refused the alert")
             }
             SosDeliveryPolicy.Outcome.RETRY -> Unit
@@ -143,9 +144,11 @@ class SosRetryWorker(
         }
 
         /** A fast try delivered the SOS: stop the queue for this tap. */
-        fun cancel(context: Context, dedupeKey: String?) {
+        fun cancel(context: Context, dedupeKey: String?) = finish(context, dedupeKey, delivered = true)
+
+        private fun finish(context: Context, dedupeKey: String?, delivered: Boolean) {
             val key = dedupeKey ?: return
-            SosReconnect.finish(key, delivered = true)
+            SosReconnect.finish(key, delivered)
             runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(tagFor(key)) }
         }
 

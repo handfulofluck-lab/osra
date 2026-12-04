@@ -53,6 +53,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -70,7 +71,7 @@ class SosActivity : ComponentActivity() {
     @Inject lateinit var settings: AgentSettings
 
     private val machine = SosStateMachine()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var cycle by mutableStateOf(0)
     private var progress = SosDeliveryProgress()
     private var retry: (() -> Unit)? = null
@@ -149,9 +150,11 @@ class SosActivity : ComponentActivity() {
                     SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
                 dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
             )
-            if (progress === delivery) {
-                retry = {
-                    if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery) }
+            withContext(Dispatchers.Main.immediate) {
+                if (progress === delivery) {
+                    retry = {
+                        if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery) }
+                    }
                 }
             }
             deliver(alert, sentAtMs, delivery)
