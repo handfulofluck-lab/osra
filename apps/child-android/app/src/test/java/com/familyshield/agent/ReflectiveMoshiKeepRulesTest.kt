@@ -11,35 +11,54 @@ import org.junit.Test
  * adapter throws "Cannot serialize abstract class" at runtime. Debug builds and JVM tests are not
  * minified, so only this check catches it before a phone does (build 1517's self-update check crashed).
  *
- * Every class passed to `.adapter(...)` in production sources must sit under a kept package or have its
- * own keep rule in proguard-rules.pro. Mutant: drop the FullUpdateManifest keep line and this turns red.
+ * Every class passed to `.adapter(...)` in production sources must be covered by a real `-keep class` rule
+ * in proguard-rules.pro: either its own name or a `package.**` wildcard. Coverage is read from the rules
+ * file, never from a list in this test, and an adapter whose class can't be resolved fails too.
+ * Mutants: drop the FullUpdateManifest keep line, or the network.dto wildcard, and this turns red.
  */
 class ReflectiveMoshiKeepRulesTest {
 
-    private val keptPackages = listOf("com.familyshield.agent.network.dto")
-
     @Test fun everyReflectiveMoshiModelIsKeptForR8() {
         val rules = sourceFile("app/proguard-rules.pro")
-        val srcRoots = listOf("app/src/main/java", "app/src/full/java", "app/src/play/java")
+        val srcRoots = listOf("main", "full", "play", "debug", "release").map { "app/src/$it/java" }
             .map { File(root(), it) }.filter { it.isDirectory }
         val adapterCall = Regex("""\.adapter\(\s*([A-Z][A-Za-z0-9_]*)::class\.java""")
+        val keeps = keepClassPatterns(rules)
         val missing = mutableListOf<String>()
+        var seen = 0
         srcRoots.flatMap { it.walkTopDown().filter { f -> f.isFile && f.extension == "kt" }.toList() }.forEach { file ->
             val text = file.readText()
             adapterCall.findAll(text).forEach { match ->
                 val simple = match.groupValues[1]
-                val fqcn = resolve(simple, text, srcRoots) ?: return@forEach
-                val kept = keptPackages.any { fqcn.startsWith("$it.") } ||
-                    Regex("""-keep class ${Regex.escape(fqcn)} \{""").containsMatchIn(rules)
-                if (!kept) missing += "$fqcn (from ${file.name})"
+                seen++
+                val fqcn = resolve(simple, text, srcRoots)
+                if (fqcn == null) {
+                    missing += "$simple (unresolved, from ${file.name})"
+                    return@forEach
+                }
+                if (!covered(fqcn, keeps)) missing += "$fqcn (from ${file.name})"
             }
         }
+        assertTrue("found no reflective Moshi adapters; the scan is broken", seen > 0)
         assertTrue("Moshi reflective models with no R8 keep rule: $missing", missing.isEmpty())
     }
 
     @Test fun updaterManifestKeepRuleIsPresent() {
         val rules = sourceFile("app/proguard-rules.pro")
         assertTrue(rules.contains("-keep class com.familyshield.agent.update.FullUpdateManifest { *; }"))
+    }
+
+    /** The class patterns of every `-keep class X { ... }` line, comments ignored. */
+    private fun keepClassPatterns(rules: String): List<String> =
+        rules.lines().map { it.substringBefore('#').trim() }
+            .mapNotNull { Regex("""^-keep class ([\w.*]+)\s*\{""").find(it)?.groupValues?.get(1) }
+
+    private fun covered(fqcn: String, keeps: List<String>): Boolean = keeps.any { pattern ->
+        when {
+            pattern.endsWith(".**") -> fqcn.startsWith(pattern.removeSuffix("**"))
+            pattern.endsWith(".*") -> fqcn.substringBeforeLast('.') == pattern.removeSuffix(".*")
+            else -> pattern == fqcn
+        }
     }
 
     /** Finds the package that declares [simple]: an explicit import, else the file that declares the class. */
