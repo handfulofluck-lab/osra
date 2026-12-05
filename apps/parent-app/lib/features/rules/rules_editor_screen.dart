@@ -544,13 +544,14 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           }
 
           // The UI/UX Bureau's rule (#1558, from the 320/200 frames): one column when each card would be
-          // narrower than about 180 dp, or when the text is scaled >= 1.3 — otherwise the slider thumb is
-          // too small to drag and the Arabic Weekend title wraps one word per line.
+          // narrower than about 160 dp of inner width, or when the text is scaled >= 1.3 — otherwise the
+          // slider thumb is too small to drag and the Arabic Weekend title wraps one word per line. 390 dp
+          // leaves ~173 dp per card and stays a row; 320 dp leaves ~138 and stacks.
           Widget cards() {
             final scale = MediaQuery.textScalerOf(context).scale(1);
             return LayoutBuilder(builder: (context, constraints) {
               final perCard = (constraints.maxWidth - AppSpace.sm) / 2;
-              final stack = perCard < 180 || scale >= 1.3;
+              final stack = perCard < 160 || scale >= 1.3;
               final dailyCard = limitColumn(
                 kind: ScreenTimeLimitKind.daily,
                 minutes: st.dailyLimitMinutes,
