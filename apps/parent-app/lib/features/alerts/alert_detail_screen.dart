@@ -27,6 +27,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'alert_acknowledge_button.dart';
 import 'alert_detail_p15.dart';
 import 'app_alert_presentation.dart';
 import 'time_request_actions.dart';
@@ -1144,6 +1145,14 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             voteAvailability != SocialPreviewAvailability.noPermission &&
             voteAvailability != SocialPreviewAvailability.expired) ...[
           SocialVoteControls(eventId: voteEventId),
+          const SizedBox(height: AppSpace.lg),
+        ] else if (!isAccessRequestAlert(alert) &&
+            !(timeRequestActionsEnabled && isTimeRequest)) ...[
+          AlertAcknowledgeButton(
+            buttonKey: const ValueKey('alertDetailMarkReviewed'),
+            alert: alert,
+            fullWidth: true,
+          ),
           const SizedBox(height: AppSpace.lg),
         ],
         if (!isChildDeleted) ...[

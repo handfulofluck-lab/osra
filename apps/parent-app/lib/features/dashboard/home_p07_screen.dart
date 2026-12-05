@@ -1173,7 +1173,7 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
   }
 }
 
-class _HomeSafetyAlertsCard extends StatelessWidget {
+class _HomeSafetyAlertsCard extends ConsumerStatefulWidget {
   final List<Alert> alerts;
   final FamilyOverview overview;
   final DateTime now;
@@ -1183,6 +1183,81 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
     required this.overview,
     required this.now,
   });
+
+  @override
+  ConsumerState<_HomeSafetyAlertsCard> createState() =>
+      _HomeSafetyAlertsCardState();
+}
+
+class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
+  bool _acknowledging = false;
+  final Set<String> _acknowledgedIds = <String>{};
+
+  bool get _allCurrentAcknowledged =>
+      widget.alerts.isNotEmpty &&
+      widget.alerts.every(
+        (a) => a.acknowledged || _acknowledgedIds.contains(a.id),
+      );
+
+  @override
+  void didUpdateWidget(_HomeSafetyAlertsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final currentIds = {for (final a in widget.alerts) a.id};
+    _acknowledgedIds.retainWhere(currentIds.contains);
+  }
+
+  Future<void> _markReviewed() async {
+    if (_acknowledging || _allCurrentAcknowledged) return;
+    final l10n = context.l10n;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final targets = [
+      for (final alert in widget.alerts)
+        if (!alert.acknowledged && !_acknowledgedIds.contains(alert.id)) alert,
+    ];
+    if (targets.isEmpty) return;
+    setState(() => _acknowledging = true);
+    Object? firstError;
+    final newlyAcknowledged = <String>[];
+    try {
+      for (final alert in targets) {
+        try {
+          await container
+              .read(apiClientProvider)
+              .raw
+              .post('/v1/alerts/${alert.id}/ack');
+          container
+              .read(alertsSeenProvider.notifier)
+              .markAcknowledged(alert.id);
+          container.invalidate(alertByIdProvider(alert.id));
+          newlyAcknowledged.add(alert.id);
+        } catch (e) {
+          firstError ??= e;
+        }
+      }
+      if (newlyAcknowledged.isNotEmpty) {
+        if (mounted) {
+          final currentIds = {for (final a in widget.alerts) a.id};
+          setState(() {
+            for (final id in newlyAcknowledged) {
+              if (currentIds.contains(id)) _acknowledgedIds.add(id);
+            }
+          });
+        }
+        container.invalidate(unacknowledgedAlertsProvider);
+        container.invalidate(unacknowledgedCountProvider);
+        container.invalidate(alertsProvider);
+        container.invalidate(familyProvider);
+      }
+      if (firstError != null && mounted) {
+        showErrorSnackBar(
+          context,
+          friendlyErrorText(l10n, firstError, () => l10n.acknowledgeFailed),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _acknowledging = false);
+    }
+  }
 
   String _categoryLabel(AppLocalizations l10n, String category) =>
       switch (category) {
@@ -1202,6 +1277,9 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final alerts = widget.alerts;
+    final overview = widget.overview;
+    final now = widget.now;
     final l10n = context.l10n;
     final tokens = context.tokens;
     final newest = alerts.first;
@@ -1227,6 +1305,12 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
       _categoryLabel(l10n, newest.category),
       if (ageStr != null) ageStr,
     ];
+    final acknowledged = _allCurrentAcknowledged;
+    final ackLabel = acknowledged
+        ? l10n.alertReviewed
+        : (alerts.length == 1
+            ? l10n.alertMarkReviewed
+            : l10n.alertMarkAllReviewed);
 
     return Card(
       key: const ValueKey('homeSafetyAlertsCard'),
@@ -1271,22 +1355,47 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.sm),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FilledButton.tonal(
-                key: const ValueKey('homeSafetyAlertsReviewButton'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(kMinInteractiveDimension, 48),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('homeSafetyAlertsMarkReviewedButton'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, 48),
+                  ),
+                  onPressed:
+                      (_acknowledging || acknowledged) ? null : _markReviewed,
+                  icon: _acknowledging
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          acknowledged
+                              ? Icons.check_circle_outline
+                              : Icons.check,
+                          size: 18,
+                        ),
+                  label: Text(ackLabel, softWrap: true),
                 ),
-                onPressed: () {
-                  if (alerts.length == 1) {
-                    context.push('/alerts/${newest.id}', extra: newest);
-                  } else {
-                    context.push('/alerts');
-                  }
-                },
-                child: Text(l10n.mfaResetPendingReview),
-              ),
+                FilledButton.tonal(
+                  key: const ValueKey('homeSafetyAlertsReviewButton'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, 48),
+                  ),
+                  onPressed: () {
+                    if (alerts.length == 1) {
+                      context.push('/alerts/${newest.id}', extra: newest);
+                    } else {
+                      context.push('/alerts');
+                    }
+                  },
+                  child: Text(l10n.mfaResetPendingReview),
+                ),
+              ],
             ),
           ],
         ),
