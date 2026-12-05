@@ -4908,4 +4908,37 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'Add a verified phone number so your child can reach you when they tap Call a parent.';
+
+  @override
+  String screenTimeTodayBadge(String day, String limitName, String duration) {
+    return 'Today ($day): $limitName limit, $duration';
+  }
+
+  @override
+  String screenTimeDaysRange(String firstDay, String lastDay) {
+    return '$firstDay–$lastDay';
+  }
+
+  @override
+  String screenTimeNotTodayNote(String days, String otherLimit) {
+    return 'This limit applies $days. Today uses the $otherLimit limit.';
+  }
+
+  @override
+  String get screenTimeAlsoChangeToday => 'Change today's limit too';
+
+  @override
+  String screenTimeTodayChanged(String duration) {
+    return 'Today's limit is now $duration.';
+  }
+
+  @override
+  String get screenTimeTodayChip => 'Today';
+
+  @override
+  String get screenTimeLimitDaily => 'Daily';
+
+  @override
+  String get screenTimeLimitWeekend => 'Weekend';
+
 }

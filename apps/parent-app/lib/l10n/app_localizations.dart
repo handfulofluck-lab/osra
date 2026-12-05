@@ -7917,6 +7917,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// #1552: which screen-time limit applies today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today ({day}): {limitName} limit, {duration}'**
+  String screenTimeTodayBadge(String day, String limitName, String duration);
+
+  /// #1552: a run of weekdays for a limit.
+  ///
+  /// In en, this message translates to:
+  /// **'{firstDay}–{lastDay}'**
+  String screenTimeDaysRange(String firstDay, String lastDay);
+
+  /// #1552: shown after editing the limit that is not in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'This limit applies {days}. Today uses the {otherLimit} limit.'**
+  String screenTimeNotTodayNote(String days, String otherLimit);
+
+  /// #1552: one-tap action next to the note.
+  ///
+  /// In en, this message translates to:
+  /// **'Change today's limit too'**
+  String get screenTimeAlsoChangeToday;
+
+  /// #1552: snackbar after the one-tap action.
+  ///
+  /// In en, this message translates to:
+  /// **'Today's limit is now {duration}.'**
+  String screenTimeTodayChanged(String duration);
+
+  /// #1552: chip on the card of today's limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get screenTimeTodayChip;
+
+  /// #1552: the daily limit's name, without a duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get screenTimeLimitDaily;
+
+  /// #1552: the weekend limit's name, without a duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get screenTimeLimitWeekend;
 }
 
 class _AppLocalizationsDelegate
