@@ -1520,7 +1520,7 @@ class PairingActivity : ComponentActivity() {
             }
             OnboardingPolicy.Grant.LOCATION -> {
                 val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) launchBackgroundLocationPermission()
                 else requestLocationPermission()
             }
             OnboardingPolicy.Grant.BATTERY -> {
