@@ -90,7 +90,7 @@ class LocationServiceCadenceWiringTest {
     @Test
     fun `the poll reads X-Poll-After and keeps the 428 consent path`() {
         val poll = body("private suspend fun pollCommandsOnce()")
-        assertTrue(poll.contains("api.getCommandsWithCadence(deviceId)"))
+        assertTrue(poll.contains("commandPoller.fetchCommands(deviceId)"))
         assertFalse("the header-less call must not come back here", poll.contains("api.getCommands("))
         assertTrue("a non-2xx answer must still throw", poll.contains("if (!response.isSuccessful) throw HttpException(response)"))
         assertTrue(poll.contains("serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])"))

@@ -44,7 +44,10 @@ class SecureStore internal constructor(
             openPlain = { context.getSharedPreferences(FALLBACK_FILE, Context.MODE_PRIVATE) },
             empty = { NoopSharedPreferences() },
             deleteFile = { context.deleteSharedPreferences(it) },
-            entries = { store -> store.all.filterValues { it is String }.mapValues { it.value as String } },
+            entries = { store ->
+                store.all.filter { (key, value) -> key != KEY_UPDATE_TEST_DEVICE && value is String }
+                    .mapValues { it.value as String }
+            },
             contains = { store, key -> store.contains(key) },
             putAll = { store, values -> store.edit().apply { values.forEach { (k, v) -> putString(k, v) } }.commit() },
             log = { message, error -> Log.e(TAG, message, error) },
@@ -99,6 +102,7 @@ class SecureStore internal constructor(
 
     companion object {
         const val KEY_PARENT_PIN = "parent_pin_hash"
+        internal const val KEY_UPDATE_TEST_DEVICE = "update_test_device"
     }
 }
 

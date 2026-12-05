@@ -102,6 +102,28 @@ class FullUpdatePolicyTest {
         assertEquals(false, FullUpdateEndpoints.production.acceptsApk(apk))
     }
 
+    @Test fun stagingChannelsRefuseEachOthersSignedAssetsAndShareRollbackPolicy() {
+        // Mutants: trust either APK for a staging manifest, or reset the checkpoint when changing channels.
+        val host = "https://github.com/handfulofluck-lab/osra/releases/download"
+        val stableUrl = "$host/staging-child-latest/osra-child-full-staging.apk"
+        val testUrl = "$host/staging-child-test/osra-child-full-staging-test.apk"
+        fun verifier(url: String) = FullUpdatePolicy(
+            publicKeys = mapOf("s1" to key.public.encoded.takeLast(32).toByteArray()),
+            packageName = "com.osratech.child.full",
+            installedVersion = 7,
+            sdkVersion = 33,
+            now = { Instant.parse("2026-12-03T00:00:00Z") },
+            acceptsApkUrl = FullUpdateEndpoints.stagingAsset(url, "release-assets.githubusercontent.com")::acceptsApk,
+        )
+        val stable = manifest(version = 8, url = stableUrl, keyId = "s1")
+        val test = manifest(version = 9, url = testUrl, keyId = "s1")
+        assertEquals(UpdateRefusal.BAD_URL, verifier(stableUrl).verifyManifest(test, sign(test)).refusal)
+        assertEquals(UpdateRefusal.BAD_URL, verifier(testUrl).verifyManifest(stable, sign(stable)).refusal)
+        val accepted = requireNotNull(verifier(testUrl).verifyManifest(test, sign(test)).manifest)
+        val checkpoint = UpdateCheckpoint(accepted.versionCode, Instant.parse(accepted.releasedAt))
+        assertEquals(UpdateRefusal.STALE_MANIFEST, verifier(stableUrl).verifyManifest(stable, sign(stable), checkpoint).refusal)
+    }
+
     private fun sign(bytes: ByteArray, other: Boolean = false): ByteArray =
         Signature.getInstance("Ed25519").run {
             initSign(if (other) otherKey.private else key.private)
