@@ -643,4 +643,202 @@ class CommsSmsHarvestCommitterTest {
         assertEquals("consent epoch advanced only after watch + floors succeeded", targetEpoch, storedEpoch)
         assertEquals(listOf("clearWatch", "resetFloors", "commitEpoch"), order)
     }
+
+    @Test
+    fun `reused SMS rowId with identical sender and body is admitted once without double-alerting (#1505)`() = runBlocking {
+        // Mutant: ignoring timestampMs (DATE) in CommsSmsScanPolicy.occurrenceId when rowId > 0
+        // causes rowB (same _id, sender, body, newer DATE) to collide with rowA and be silently
+        // dropped (insightsRows.size == 1, scanRows.size == 1 instead of 2).
+        val insightsMarkers = HashSet<String>()
+        val scanMarkers = HashSet<String>()
+        val insightsRows = mutableListOf<CommsEventEntity>()
+        val scanRows = mutableListOf<CommsSmsScanPolicy.ScanCandidate>()
+        val unknownContactAlerts = mutableListOf<String>()
+        val address = "+971501234567"
+        val body = "nobody wants you here"
+        val t1 = 1_700_000_001_000L
+        val t2 = 1_700_000_065_000L
+
+        fun buildRow(ts: Long): CommsSmsHarvestCommitter.HarvestedSmsRow {
+            val cand = CommsSmsScanPolicy.decide(
+                captureCallSmsEnabled = true,
+                consentPaused = false,
+                monitoringEnabled = true,
+                rowId = 10L,
+                smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+                address = address,
+                rawBody = body,
+                timestampMs = ts,
+                threadId = 4L,
+            )!!
+            return CommsSmsHarvestCommitter.HarvestedSmsRow(
+                dedupeKey = CommsSmsScanPolicy.occurrenceId(10L, ts, address, body, threadId = 4L),
+                event = CommsEventEntity(
+                    type = "sms",
+                    number = address,
+                    direction = "incoming",
+                    bodyPreview = body,
+                    timestamp = ts,
+                ),
+                scanCandidate = cand,
+            )
+        }
+
+        val firstRow = buildRow(t1)
+        val reusedSameBodyRow = buildRow(t2)
+
+        // Harvest 1: original message at _id=10, DATE=t1.
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(firstRow),
+            watermarkToCommit = t1,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = { unknownContactAlerts += it.number },
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+        )
+        // Harvest 2: row 10 deleted and _id=10 reused for a new SMS with the exact same sender & body at DATE=t2.
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(reusedSameBodyRow),
+            watermarkToCommit = t2,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = { unknownContactAlerts += it.number },
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+        )
+        // Harvest 3: crash retry / duplicate re-read of the reused row MUST dedupe cleanly (never alert twice).
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(reusedSameBodyRow),
+            watermarkToCommit = t2,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = { unknownContactAlerts += it.number },
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+        )
+
+        assertEquals("reused _id with same body must admit second Insights row without duplicating on retry", 2, insightsRows.size)
+        assertEquals("unknown-contact alert must fire once per distinct message, never twice on retry", 2, unknownContactAlerts.size)
+        assertEquals("reused _id with same body must admit second Scan row without duplicating on retry", 2, scanRows.size)
+    }
+
+    @Test
+    fun `OUTBOX to SENT transition with provider threadId and DATE still dedupes Insights and scans once (#1505 control)`() = runBlocking {
+        // Mutant: changing occurrenceId between OUTBOX and SENT duplicates the Insights row and fires
+        // a second unknown-contact alert when the watched outbound SMS finishes sending.
+        val t0 = 1_700_000_000_000L
+        val address = "+971501234567"
+        val body = "don't tell your parents"
+        val threadId = 9L
+        val watch = LinkedHashMap<Long, Long>()
+        val insightsMarkers = HashSet<String>()
+        val scanMarkers = HashSet<String>()
+        val insightsRows = mutableListOf<CommsEventEntity>()
+        val scanRows = mutableListOf<CommsSmsScanPolicy.ScanCandidate>()
+        val unknownContactAlerts = mutableListOf<String>()
+
+        // Harvest 1: row 88 observed in OUTBOX -> Insights admitted once, scan deferred, id watched.
+        val outboxRow = CommsSmsHarvestCommitter.HarvestedSmsRow(
+            dedupeKey = CommsSmsScanPolicy.occurrenceId(88L, t0, address, body, threadId = threadId),
+            event = CommsEventEntity(
+                type = "sms",
+                number = address,
+                direction = "outgoing",
+                bodyPreview = body,
+                timestamp = t0,
+            ),
+            scanCandidate = CommsSmsScanPolicy.decide(
+                captureCallSmsEnabled = true,
+                consentPaused = false,
+                monitoringEnabled = true,
+                rowId = 88L,
+                smsType = CommsSmsScanPolicy.SMS_TYPE_OUTBOX,
+                address = address,
+                rawBody = body,
+                timestampMs = t0,
+                threadId = threadId,
+            ),
+        )
+        assertEquals(null, outboxRow.scanCandidate)
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(outboxRow),
+            watermarkToCommit = t0,
+            pendingWatchToAdd = setOf(88L),
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = { unknownContactAlerts += it.number },
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            persistPendingWatch = { ids -> ids.forEach { watch.putIfAbsent(it, t0) } },
+            commitWatermark = {},
+        )
+        assertEquals(1, insightsRows.size)
+        assertEquals(1, unknownContactAlerts.size)
+        assertEquals(0, scanRows.size)
+
+        // Harvest 2: row 88 transitions OUTBOX -> SENT (moveMessageToFolder preserves _id, thread_id, DATE).
+        val recon = CommsSmsHarvestCommitter.reconcileOutboundWatch(
+            watchedFirstSeenMs = watch,
+            queriedRowsById = mapOf(
+                88L to CommsSmsHarvestCommitter.RawSmsRow(
+                    rowId = 88L,
+                    address = address,
+                    body = body,
+                    smsType = CommsSmsScanPolicy.SMS_TYPE_SENT,
+                    timestampMs = t0,
+                    threadId = threadId,
+                ),
+            ),
+            nowMs = t0 + 3_000L,
+        )
+        val resolved = recon.resolvedSentRows.single()
+        val sentCandidate = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = resolved.rowId,
+            smsType = resolved.smsType,
+            address = resolved.address,
+            rawBody = resolved.body,
+            timestampMs = resolved.timestampMs,
+            threadId = resolved.threadId,
+        )!!
+        val sentRow = CommsSmsHarvestCommitter.HarvestedSmsRow(
+            dedupeKey = CommsSmsScanPolicy.occurrenceId(
+                resolved.rowId,
+                resolved.timestampMs,
+                resolved.address,
+                resolved.body,
+                threadId = resolved.threadId,
+            ),
+            event = CommsEventEntity(
+                type = "sms",
+                number = resolved.address,
+                direction = "outgoing",
+                bodyPreview = resolved.body,
+                timestamp = resolved.timestampMs,
+            ),
+            scanCandidate = sentCandidate,
+        )
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(sentRow),
+            watermarkToCommit = t0,
+            pendingWatchToRemove = recon.idsToRemove,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = { unknownContactAlerts += it.number },
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+            removePendingWatch = { ids -> ids.forEach { watch.remove(it) } },
+        )
+        // Harvest 3: duplicate re-read of the SENT row must stay completely idempotent.
+        CommsSmsHarvestCommitter.commit(
+            rows = listOf(sentRow),
+            watermarkToCommit = t0,
+            admitInsightsOnce = { occ, ev -> if (!insightsMarkers.add(occ)) false else { insightsRows += ev; true } },
+            onInsightsInserted = { unknownContactAlerts += it.number },
+            admitScanDurable = { c -> if (scanMarkers.add(c.occurrenceId)) scanRows += c; true },
+            commitWatermark = {},
+        )
+
+        assertEquals("OUTBOX -> SENT must NOT duplicate Insights row", 1, insightsRows.size)
+        assertEquals("OUTBOX -> SENT must NOT fire unknown-contact alert twice", 1, unknownContactAlerts.size)
+        assertEquals("OUTBOX -> SENT must admit scan exactly once", 1, scanRows.size)
+        assertTrue("watch set drained after SENT", watch.isEmpty())
+    }
 }

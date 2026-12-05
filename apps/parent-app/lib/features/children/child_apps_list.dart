@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../core/limit_duration.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
@@ -44,9 +45,8 @@ class ChildAppsList extends ConsumerStatefulWidget {
 
 enum AppsFilter { all, blocked, limited }
 
-/// "30 min", or "1 h" / "2 h" for whole hours.
-String formatAppLimit(AppLocalizations l10n, int minutes) =>
-    minutes >= 60 && minutes % 60 == 0 ? l10n.hoursShort(minutes ~/ 60) : l10n.minutesShort(minutes);
+/// An app's daily limit in full words: "30 minutes", "1 hour", "1 hour and 30 minutes" (#1557).
+String formatAppLimit(AppLocalizations l10n, int minutes) => formatLimitDuration(l10n, minutes);
 
 /// Daily limits offered in an app's sheet, in minutes.
 const kAppLimitChoices = [15, 30, 60, 120];
