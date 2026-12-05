@@ -15,6 +15,9 @@ import {
   silentMinutesForPlatform,
   startDeviceSilenceScheduler,
   stopDeviceSilenceScheduler,
+  hasUninstallPrecursor,
+  UNINSTALL_PROBE_PRECURSOR_MINUTES,
+  uninstallProbeStep,
 } from "../src/jobs/deviceSilence.js";
 import { deviceRoutes } from "../src/routes/devices.js";
 import { RESTART_WARNING_GAP_MINUTES } from "../src/lib/bootReport.js";
@@ -355,5 +358,31 @@ describe("silence window vs the agent's reporting cadence (issue #166)", () => {
       warn.mockRestore();
       log.mockRestore();
     }
+  });
+});
+
+/** #1487: the fast uninstall path only exists for a phone that reported losing protection. */
+describe("uninstall probe fast path (#1487)", () => {
+  beforeEach(() => resetPrismaMock());
+
+  const fakeClient = (metadata: unknown) =>
+    ({ alert: { findFirst: vi.fn(async () => ({ metadata })) } }) as never;
+
+  it("a device that reported admin removal is on the one-minute path", async () => {
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient({ type: "device_admin_removed" }))).toBe(true);
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient({ type: "protection_removed_for_uninstall" }))).toBe(true);
+    expect(uninstallProbeStep(90_000, UNINSTALL_PROBE_PRECURSOR_MINUTES)).toBe(0);
+  });
+
+  it("any other tamper alert, or none, keeps the ordinary five-minute window", async () => {
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient({ type: "uninstall_suspected" }))).toBe(false);
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(undefined))).toBe(false);
+    // 90 seconds is not quiet yet for a phone with no precursor.
+    expect(uninstallProbeStep(90_000, 5)).toBe(-1);
+  });
+
+  it("a failed lookup fails open to the ordinary window", async () => {
+    const broken = { alert: { findFirst: vi.fn(async () => { throw new Error("db down"); }) } } as never;
+    expect(await hasUninstallPrecursor("dev-1", NOW, broken)).toBe(false);
   });
 });
