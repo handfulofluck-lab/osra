@@ -372,9 +372,15 @@ object TamperScreenPolicy {
         if (simpleName(windowClass) in NEVER_CLASSES) return TamperScreen.NONE
 
         // Issue #1539: an OSRA-launched runtime permission prompt (comms, notifications, location, camera)
-        // never gates or alerts while its launcher result is pending. Scoped strictly to PermissionController
-        // packages — never Settings, Uninstall, Device Admin, Special Access, VPN Consent, or Space Setup.
-        if (ownPermissionPromptPending && isPermissionControllerPackage(packageName)) {
+        // never gates or alerts while its launcher result is pending. Scoped strictly to non-management
+        // PermissionController windows — PermissionController management pages (ManagePermissionsActivity,
+        // AppPermissionsActivity, PermissionDetailsActivity) keep their normal `ourLocationActive` gate
+        // below, and Settings, Uninstall, Device Admin, Special Access, VPN Consent, and Space Setup are
+        // never exempt.
+        if (ownPermissionPromptPending &&
+            isPermissionControllerPackage(packageName) &&
+            simpleName(windowClass) !in PERMISSION_MANAGEMENT_CLASSES
+        ) {
             return TamperScreen.NONE
         }
 

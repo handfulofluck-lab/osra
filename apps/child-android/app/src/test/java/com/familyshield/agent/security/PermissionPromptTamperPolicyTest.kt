@@ -16,7 +16,9 @@ import java.io.File
  * - Return `cachedClassForForeground` unconditionally in `TamperScreenPolicy.resolveWindowClass` ->
  *   [management class seen first then runtime prompt classifies as none] fails.
  * - Drop the `ownPermissionPromptPending && isPermissionControllerPackage(packageName)` branch in
- *   `TamperScreenPolicy.classify` -> [osra launched permission prompt never gates even with stale management class] fails.
+ *   `TamperScreenPolicy.classify` -> [osra launched permission prompt allows non-management controller dialogs] fails.
+ * - Drop the `simpleName(windowClass) !in PERMISSION_MANAGEMENT_CLASSES` guard from that branch ->
+ *   [osra launched permission prompt still gates permission management pages when location is active] fails.
  * - Apply `ownPermissionPromptPending` outside PermissionController packages ->
  *   [osra launched permission prompt never exempts settings or uninstall screens] fails.
  * - Keep `ownPermissionPromptPending` active after leaving OSRA and PermissionController ->
@@ -95,12 +97,64 @@ class PermissionPromptTamperPolicyTest {
     }
 
     @Test
-    fun `osra launched permission prompt never gates even with stale management class`() {
-        for (cls in listOf(GRANT_CLS, MANAGE_CLS, APP_PERMS_CLS, PERM_DETAILS_CLS, null)) {
+    fun `osra launched permission prompt allows non-management controller dialogs`() {
+        val oemDialogClass = "com.android.permissioncontroller.permission.ui.CustomGrantDialogActivity"
+        val dialogTextsWithFallbackVerb = listOf(
+            "Allow OSRA Kids to access your phone call logs?",
+            "Clear data or change permissions later in Settings.",
+            "Allow",
+            "Don't allow",
+        )
+        // Control proving the fallback verb actually classifies without the pending-prompt exemption
+        // (so dropping the ownPermissionPromptPending branch kills this test instead of staying green).
+        assertEquals(
+            TamperScreen.APP_INFO,
+            classifyPc(
+                windowClass = oemDialogClass,
+                texts = dialogTextsWithFallbackVerb,
+                ownPermissionPromptPending = false,
+            ),
+        )
+        for (cls in listOf(GRANT_CLS, oemDialogClass, null)) {
             assertEquals(
-                "OSRA-launched prompt must return NONE for $cls",
+                "OSRA-launched non-management prompt must return NONE for $cls",
                 TamperScreen.NONE,
-                classifyPc(windowClass = cls, ownPermissionPromptPending = true),
+                classifyPc(
+                    windowClass = cls,
+                    texts = dialogTextsWithFallbackVerb,
+                    ownPermissionPromptPending = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `osra launched permission prompt still gates permission management pages when location is active`() {
+        for (cls in listOf(MANAGE_CLS, APP_PERMS_CLS, PERM_DETAILS_CLS)) {
+            val screen = classifyPc(
+                windowClass = cls,
+                texts = listOf("OSRA Kids", "Location", "Allow all the time", "All OSRA Kids permissions"),
+                ourLocationActive = true,
+                ownPermissionPromptPending = true,
+            )
+            assertEquals(
+                "PermissionController management class $cls must still return PROTECTION_SETTINGS while ownPermissionPromptPending is true",
+                TamperScreen.PROTECTION_SETTINGS,
+                screen,
+            )
+            assertTrue(
+                "PermissionController management class $cls must still gate when PIN is configured",
+                TamperScreenPolicy.shouldGuard(screen, pinConfigured = true, graceUntilMs = 0L, nowMs = 10_000L),
+            )
+            assertEquals(
+                "Pre-grant management class $cls with ourLocationActive=false keeps existing NONE behavior",
+                TamperScreen.NONE,
+                classifyPc(
+                    windowClass = cls,
+                    texts = listOf("OSRA Kids", "Location", "Allow all the time"),
+                    ourLocationActive = false,
+                    ownPermissionPromptPending = true,
+                ),
             )
         }
     }
