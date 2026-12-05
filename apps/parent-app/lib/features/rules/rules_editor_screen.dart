@@ -72,6 +72,7 @@ class RulesEditorScreen extends ConsumerStatefulWidget {
 class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   RuleSet _draft = const RuleSet();
   RuleSet? _saved;
+  RuleSet? _lastLoadedRuleSet;
   bool _saving = false;
   String? _error;
   final _allowedDomains = TextEditingController();
@@ -120,19 +121,22 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   void _applyLoaded(RuleSet ruleSet) {
     final previous = _saved;
-    if (previous != null) {
+    final lastLoaded = _lastLoadedRuleSet;
+    if (previous != null && lastLoaded != null) {
       // #1532: refresh a mounted, clean RulesEditorScreen when rulesProvider reloads
-      // (for example after allowing an app from an access-request alert), without
-      // clobbering unsaved parent edits.
+      // with a server-side change (for example after allowing an app from an alert),
+      // without clobbering unsaved edits or re-applying an unchanged stale snapshot.
       final domainsDirty =
           _allowedDomains.text != previous.webFilter.allowedDomains.join(', ') ||
               _blockedDomains.text != previous.webFilter.blockedDomains.join(', ');
-      if (identical(previous, ruleSet) ||
+      if (identical(lastLoaded, ruleSet) ||
+          ruleSet.changesFrom(lastLoaded).isEmpty ||
           domainsDirty ||
           _draft.changesFrom(previous).isNotEmpty) {
         return;
       }
     }
+    _lastLoadedRuleSet = ruleSet;
     _saved = ruleSet;
     _draft = ruleSet;
     _allowedDomains.text = ruleSet.webFilter.allowedDomains.join(', ');
@@ -144,39 +148,37 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     if (saved == null || _saving) return;
     final submitted = _draft;
     final l10n = context.l10n;
-    final container = ProviderScope.containerOf(context, listen: false);
-    final childId = widget.childId;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      await container.read(apiClientProvider).raw.patch(
-        '/v1/rules/$childId',
+      await ref.read(apiClientProvider).raw.patch(
+        '/v1/rules/${widget.childId}',
         data: submitted.changesFrom(saved),
       );
-      final savedDevices =
-          container.read(familyProvider).valueOrNull?.devicesFor(childId) ??
-              const <Device>[];
-      container.invalidate(rulesProvider(childId));
+      if (!mounted) return;
+      _saved = submitted;
+      ref.invalidate(rulesProvider(widget.childId));
       // Issue #475: saving bumps `rulesVersion` on the server, and the banner compares that number with
       // what the phone applied. Without this the family snapshot still carries the pre-save version, so
       // right after Save `applied == rules` and the line the parent just earned never appears — which is
       // exactly the "I changed it, why is Meet still blocked?" moment it exists for.
-      container.invalidate(familyProvider);
+      ref.invalidate(familyProvider);
       // Issue #1439: keep web-filter blocked-site lists and reports fresh after any rule change.
-      container.invalidate(reportSummaryProvider);
-      container.invalidate(childInsightsProvider);
-      container.invalidate(webHistoryProvider);
+      ref.invalidate(reportSummaryProvider);
+      ref.invalidate(childInsightsProvider);
+      ref.invalidate(webHistoryProvider);
       // #876: the save queues a `rules_updated` command, so every delivery list on this child is stale from
       // this moment. The family snapshot already carries the devices, so refresh each one's history — the
       // list used to change only after leaving the screen and coming back.
+      final savedDevices = ref.read(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
       for (final device in savedDevices) {
-        container.invalidate(deviceCommandHistoryProvider(device.id));
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
       }
-      if (!mounted) return;
-      _saved = submitted;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
+      }
     } on DioException catch (e) {
       if (!mounted) return;
       // Issue #437 & U43: consent refusals name consent, offline errors keep connection wording,

@@ -51,6 +51,12 @@ Map<String, dynamic> _rulesResponse({required bool youtubeBlocked}) {
 final _effectsProvider =
     Provider<RealtimeEffects>((ref) => RealtimeEffects.fromRef(ref));
 
+Future<void> _flush(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 /// #1532: After Allow on an access-request alert, every mounted Apps view for
 /// that child must update from Blocked to Allowed without restarting the app —
 /// including when a server WS alert frame unmounts the request card mid-PATCH,
@@ -172,6 +178,7 @@ void main() {
 
     // Now let PATCH finish and settle provider invalidations.
     patchCompleter.complete(_rulesResponse(youtubeBlocked: false));
+    await _flush(tester);
     await tester.pumpAndSettle();
 
     expect(rulesGetCount, greaterThan(fetchesBeforeAllow + 1));
@@ -243,6 +250,7 @@ void main() {
       'type': 'rules_applied',
       'payload': {'childId': 'child-1', 'appliedRulesVersion': 3},
     });
+    await _flush(tester);
     await tester.pumpAndSettle();
 
     expect(
