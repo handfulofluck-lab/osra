@@ -24,6 +24,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.R
+import com.familyshield.agent.security.TamperState
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -54,6 +55,7 @@ class PairQrScanActivity : ComponentActivity() {
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        TamperState.endOwnPermissionPrompt()
         if (granted) {
             startCamera()
         } else {
@@ -72,6 +74,7 @@ class PairQrScanActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) TamperState.endOwnPermissionPrompt()
         found.set(true)
         scanner?.close()
         cameraProvider?.unbindAll()
@@ -124,7 +127,9 @@ class PairQrScanActivity : ComponentActivity() {
             .setTitle(getString(R.string.qr_rationale_title))
             .setMessage(getString(R.string.qr_rationale_body))
             .setPositiveButton(getString(R.string.qr_continue)) { _, _ ->
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                TamperState.beginOwnPermissionPrompt()
+                runCatching { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
+                    .onFailure { TamperState.endOwnPermissionPrompt() }
             }
             .setNegativeButton(getString(R.string.qr_enter_code)) { _, _ ->
                 finishWithError(getString(R.string.qr_permission_not_granted))
