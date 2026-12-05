@@ -4908,4 +4908,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'Add a verified phone number so your child can reach you when they tap Call a parent.';
+
+  @override
+  String get blockedAttemptsTitle => 'Blocked attempts';
+
+  @override
+  String blockedAttemptsShowingOf(String shown, String total) {
+    return 'Showing $shown of $total';
+  }
 }

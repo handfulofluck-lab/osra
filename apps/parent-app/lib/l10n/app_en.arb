@@ -3208,5 +3208,8 @@
     }
   },
   "homeAddPhoneTitle": "Add your phone number",
-  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "blockedAttemptsTitle": "Blocked attempts",
+  "blockedAttemptsShowingOf": "Showing {shown} of {total}",
+  "@blockedAttemptsShowingOf": { "placeholders": { "shown": { "type": "String" }, "total": { "type": "String" } } }
 }

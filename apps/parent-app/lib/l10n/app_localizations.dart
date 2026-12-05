@@ -7917,6 +7917,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// No description provided for @blockedAttemptsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked attempts'**
+  String get blockedAttemptsTitle;
+
+  /// No description provided for @blockedAttemptsShowingOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {shown} of {total}'**
+  String blockedAttemptsShowingOf(String shown, String total);
 }
 
 class _AppLocalizationsDelegate

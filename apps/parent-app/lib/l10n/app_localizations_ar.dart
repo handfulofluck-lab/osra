@@ -5202,4 +5202,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+
+  @override
+  String get blockedAttemptsTitle => 'المحاولات المحظورة';
+
+  @override
+  String blockedAttemptsShowingOf(String shown, String total) {
+    return 'عرض $shown من $total';
+  }
 }
