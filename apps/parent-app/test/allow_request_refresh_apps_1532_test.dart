@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +10,7 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/access_request_actions.dart';
 import 'package:familyshield_parent/features/alerts/app_alert_presentation.dart';
 import 'package:familyshield_parent/features/children/child_apps_list.dart';
+import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
@@ -64,6 +66,7 @@ Future<void> _flush(WidgetTester tester) async {
 /// concurrent save.
 void main() {
   setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -342,6 +345,112 @@ void main() {
     saveCompleter.complete({'ok': true});
     await tester.pumpAndSettle();
 
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('appState-$_youtubePkg'))).data,
+      'Allowed',
+    );
+  });
+
+  testWidgets(
+      'leaving RulesEditorScreen while Save is in flight still refreshes another mounted rules consumer (#1532)',
+      (tester) async {
+    // Mutant: checking `if (!mounted) return;` before invalidating `rulesProvider(childId)`
+    // in `RulesEditorScreen._save()` leaves the sibling `ChildAppsList` stuck on 'Blocked'.
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var youtubeBlocked = true;
+    var rulesGetCount = 0;
+    final showEditor = ValueNotifier<bool>(true);
+    addTearDown(showEditor.dispose);
+    final patchCompleter = Completer<Object?>();
+
+    final routes = standardRoutes(familyMe: familyMeTwoChildren());
+    routes['GET /v1/rules/child-1'] = (_) {
+      rulesGetCount += 1;
+      return _rulesResponse(youtubeBlocked: youtubeBlocked);
+    };
+    routes['PATCH /v1/rules/child-1'] = (_) {
+      youtubeBlocked = false;
+      // Simulate the parent leaving RulesEditorScreen while Save PATCH is in flight.
+      showEditor.value = false;
+      return FakeDeferred(patchCompleter.future);
+    };
+
+    final api = FakeApiClient(routes);
+    final report = InstalledAppsReport(
+      apps: const [InstalledApp(packageId: _youtubePkg, label: 'YouTube')],
+      reportedAt: DateTime.utc(2026, 12, 5, 12),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          p09AppsEnabledProvider.overrideWithValue(true),
+        ],
+        child: localizedTestApp(
+          Scaffold(
+            body: Column(
+              children: [
+                Expanded(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: showEditor,
+                    builder: (_, visible, __) => visible
+                        ? const RulesEditorScreen(childId: 'child-1')
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+                Expanded(
+                  child: Consumer(
+                    builder: (_, ref, __) {
+                      final rulesAsync = ref.watch(rulesProvider('child-1'));
+                      return rulesAsync.when(
+                        loading: () => const SizedBox.shrink(),
+                        error: (e, _) => Text('err: $e'),
+                        data: (ruleSet) => SingleChildScrollView(
+                          child: ChildAppsList(
+                            childId: 'child-1',
+                            ruleSet: ruleSet,
+                            report: report,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          theme: AppTheme.light,
+        ),
+      ),
+    );
+    await _flush(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RulesEditorScreen), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('appState-$_youtubePkg'))).data,
+      'Blocked',
+    );
+    final fetchesBeforeSave = rulesGetCount;
+
+    // Tap Save in RulesEditorScreen; PATCH unmounts the editor before completing.
+    await tester.tap(find.text('Save'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+
+    expect(find.byType(RulesEditorScreen), findsNothing);
+    expect(youtubeBlocked, isFalse);
+
+    patchCompleter.complete({'ok': true});
+    await _flush(tester);
+    await tester.pumpAndSettle();
+
+    expect(rulesGetCount, greaterThan(fetchesBeforeSave));
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('appState-$_youtubePkg'))).data,
       'Allowed',
