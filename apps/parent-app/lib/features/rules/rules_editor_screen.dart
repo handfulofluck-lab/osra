@@ -483,10 +483,10 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           }) {
             final titles = Theme.of(context).textTheme;
             final isActive = kind == active;
-            return Expanded(
-              // Each limit keeps its own semantics node: the two sliders sit in one row now, and without
-              // this the screen's container merges them, so a screen reader announced only the first.
-              child: Semantics(
+            return
+              // Each limit keeps its own semantics node: the two sliders share a row when space allows,
+              // and without this the screen's container merges them so a screen reader announced only the first.
+              Semantics(
                 container: true,
                 explicitChildNodes: true,
                 child: Container(
@@ -529,7 +529,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                         min: kLimitSliderMin,
                         max: kLimitSliderMax,
                         divisions: 39,
-                        label: formatLimitDuration(l10n, minutes),
+                        // The value bubble would cover the day-range label; the card title already
+                        // carries the live value (#1558 Bureau polish). Semantics keep the full words.
                         semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()),
                         onChanged: (v) {
                           onChanged(v.round());
@@ -539,8 +540,49 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                     ],
                   ),
                 ),
-              ),
-            );
+              );
+          }
+
+          // The UI/UX Bureau's rule (#1558, from the 320/200 frames): one column when each card would be
+          // narrower than about 180 dp, or when the text is scaled >= 1.3 — otherwise the slider thumb is
+          // too small to drag and the Arabic Weekend title wraps one word per line.
+          Widget cards() {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            return LayoutBuilder(builder: (context, constraints) {
+              final perCard = (constraints.maxWidth - AppSpace.sm) / 2;
+              final stack = perCard < 180 || scale >= 1.3;
+              final dailyCard = limitColumn(
+                kind: ScreenTimeLimitKind.daily,
+                minutes: st.dailyLimitMinutes,
+                days: st.schoolDays,
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              );
+              final weekendCard = limitColumn(
+                kind: ScreenTimeLimitKind.weekend,
+                minutes: st.weekendLimitMinutes,
+                days: otherLimitDays(st.schoolDays),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              );
+              if (stack) {
+                return Column(
+                  key: const ValueKey('screenTimeLimitsStacked'),
+                  children: [
+                    dailyCard,
+                    const SizedBox(height: AppSpace.sm),
+                    weekendCard,
+                  ],
+                );
+              }
+              return Row(
+                key: const ValueKey('screenTimeLimitsRow'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: dailyCard),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(child: weekendCard),
+                ],
+              );
+            });
           }
 
           return Column(
@@ -552,24 +594,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpace.sm),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  limitColumn(
-                    kind: ScreenTimeLimitKind.daily,
-                    minutes: st.dailyLimitMinutes,
-                    days: st.schoolDays,
-                    onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  limitColumn(
-                    kind: ScreenTimeLimitKind.weekend,
-                    minutes: st.weekendLimitMinutes,
-                    days: otherLimitDays(st.schoolDays),
-                    onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
-                  ),
-                ],
-              ),
+              cards(),
               if (_editedNonToday != null && st.dailyLimitMinutes != st.weekendLimitMinutes) ...[
                 const SizedBox(height: AppSpace.sm),
                 Text(

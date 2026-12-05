@@ -57,7 +57,10 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      child: MediaQuery(
+        data: MediaQueryData(size: Size(width, 844), textScaler: TextScaler.linear(textScale)),
+        child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      ),
     ));
     await tester.pumpAndSettle();
     return api;
@@ -136,7 +139,12 @@ void main() {
     DateTime today, {
     int daily = 180,
     int weekend = 240,
+    double width = 390,
+    double textScale = 1.0,
   }) async {
+    tester.view.physicalSize = Size(width, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final payload = ruleSetPayload('child-1');
     payload['screenTime'] = {
       ...Map<String, dynamic>.from(payload['screenTime'] as Map),
@@ -219,6 +227,26 @@ void main() {
     await tester.tap(find.text(l10n.undo));
     await tester.pumpAndSettle();
     expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 180))), findsOneWidget);
+  });
+
+  // #1558 Bureau send-back: at 320/200 the side-by-side columns leave the slider too narrow to drag and
+  // the Arabic Weekend title wraps one word per line. One column when space is tight, the row otherwise.
+  testWidgets('the limit cards stack when the text is large, and stay side by side at normal scale',
+      (tester) async {
+    // 320 dp at 200 % text: stacked, full width.
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await pumpAt(tester, DateTime(2025, 12, 6, 9), textScale: 2.0);
+    expect(find.byKey(const ValueKey('screenTimeLimitsStacked')), findsOneWidget);
+    expect(find.byKey(const ValueKey('screenTimeLimitsRow')), findsNothing);
+    final daily = tester.getRect(find.byKey(const ValueKey('screenTimeTodayChip')));
+    expect(daily.width, lessThanOrEqualTo(320));
+
+    // 390 dp at 100 %: side by side, as the Bureau's frame review approved.
+    await pumpAt(tester, DateTime(2025, 12, 6, 9), width: 390, textScale: 1.0);
+    expect(find.byKey(const ValueKey('screenTimeLimitsRow')), findsOneWidget);
+    expect(find.byKey(const ValueKey('screenTimeLimitsStacked')), findsNothing);
   });
 
   test('limitSliderPosition clamps only out-of-range values', () {
