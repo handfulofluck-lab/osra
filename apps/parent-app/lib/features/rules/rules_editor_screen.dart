@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/digits.dart';
+import '../../core/limit_duration.dart';
 import '../../api/models.dart';
 import '../../core/localized_list.dart';
 import '../../l10n/l10n.dart';
@@ -416,8 +417,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                   children: [
                     Text(
                       kind == ScreenTimeLimitKind.daily
-                          ? l10n.dailyLimit(minutes)
-                          : l10n.weekendLimit(minutes),
+                          ? l10n.dailyLimitDuration(formatLimitDuration(l10n, minutes))
+                          : l10n.weekendLimitDuration(formatLimitDuration(l10n, minutes)),
                       style: titles.titleSmall,
                     ),
                     Text(
@@ -429,8 +430,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                       min: kLimitSliderMin,
                       max: kLimitSliderMax,
                       divisions: 39,
-                      label: l10n.minutesShort(minutes),
-                      semanticFormatterCallback: (v) => l10n.minutesShort(v.round()),
+                      label: formatLimitDuration(l10n, minutes),
+                      semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()),
                       onChanged: (v) => onChanged(v.round()),
                     ),
                   ],
@@ -771,7 +772,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 disabled: {
                   for (final rule in _draft.appRules)
                     rule.packageId: rule.action == 'time_limit'
-                        ? l10n.dailyLimit(rule.dailyLimitMinutes ?? 0)
+                        ? l10n.dailyLimitDuration(formatLimitDuration(l10n, rule.dailyLimitMinutes ?? 0))
                         : rule.action == 'block'
                             ? l10n.blocked
                             : l10n.alreadyRuled,
