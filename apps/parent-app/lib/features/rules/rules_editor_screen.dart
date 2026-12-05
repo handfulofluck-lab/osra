@@ -397,7 +397,12 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
             final titles = Theme.of(context).textTheme;
             final isActive = kind == active;
             return Expanded(
-              child: Container(
+              // Each limit keeps its own semantics node: the two sliders sit in one row now, and without
+              // this the screen's container merges them, so a screen reader announced only the first.
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: Container(
                 padding: const EdgeInsets.all(AppSpace.sm),
                 decoration: BoxDecoration(
                   border: Border.all(
@@ -429,6 +434,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                       onChanged: (v) => onChanged(v.round()),
                     ),
                   ],
+                ),
                 ),
               ),
             );
