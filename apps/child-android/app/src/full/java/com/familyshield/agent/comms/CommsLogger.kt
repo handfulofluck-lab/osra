@@ -54,6 +54,7 @@ class CommsLogger @Inject constructor(
     private val settings: AgentSettings,
     private val rules: RuleRepository,
     private val consent: ConsentState,
+    private val usageReporter: dagger.Lazy<com.familyshield.agent.telemetry.UsageReporter>,
     private val scanQueue: SocialScanQueue,
 ) : CommsCapture {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -82,8 +83,11 @@ class CommsLogger @Inject constructor(
         if (!BuildConfig.CAPTURE_CALL_SMS) return
         if (started) return
         started = true
-        registerObservers()
+        val initialNewlyRegistered = registerObservers()
         scope.launch {
+            if (initialNewlyRegistered) {
+                runCatching { usageReporter.get().reportCapabilitiesIfChanged() }
+            }
             // Issue #520: a restart must harvest what is already in the table instead of waiting for the
             // next text or an app open. This is the first thing the service does, and it runs **before**
             // the flush that would otherwise upload nothing — the measured case was two SMS sitting
@@ -118,7 +122,12 @@ class CommsLogger @Inject constructor(
      * launching it, because its callers are synchronous Android callbacks.
      */
     private suspend fun harvestNow() {
-        runCatching { registerObservers() }
+        val newlyRegistered = runCatching { registerObservers() }.getOrDefault(false)
+        if (newlyRegistered) {
+            // #1454 item 4: report the updated call_sms_log capability immediately when a grant is
+            // picked up in the background so the parent does not stay on "Not available" until reopen.
+            runCatching { usageReporter.get().reportCapabilitiesIfChanged() }
+        }
         runCatching { noteConsentState(db.agentStateDao()) }
         if (consent.isPaused()) return // ADR-0008 §3
         if (callObserverRegistered) runCatching { harvestCalls() }
@@ -128,7 +137,8 @@ class CommsLogger @Inject constructor(
     // Issue #229: four call sites can now reach this (boot, permission result, resume, the loop), two
     // of them on the main thread; the check-then-set on each flag must not register twice.
     @Synchronized
-    private fun registerObservers() {
+    private fun registerObservers(): Boolean {
+        var newlyRegistered = false
         val resolver = context.contentResolver
         val callGranted = granted(Manifest.permission.READ_CALL_LOG)
         if (CommsObserverPolicy.shouldRegister(callGranted, callObserverRegistered)) {
@@ -137,6 +147,8 @@ class CommsLogger @Inject constructor(
             }.onSuccess {
                 callObserverRegistered = true
                 warnedCallPermission = false
+                newlyRegistered = true
+                Log.i(TAG, "call log observer registered")
             }.onFailure {
                 // The permission is present but the provider refused (an OEM policy, not a missing
                 // grant). One INFO line, no stack: the boot log is read on phones without the grant.
@@ -156,6 +168,8 @@ class CommsLogger @Inject constructor(
             }.onSuccess {
                 smsObserverRegistered = true
                 warnedSmsPermission = false
+                newlyRegistered = true
+                Log.i(TAG, "SMS observer registered")
             }.onFailure {
                 if (!warnedSmsPermission) {
                     warnedSmsPermission = true
@@ -165,6 +179,7 @@ class CommsLogger @Inject constructor(
         } else if (!smsGranted) {
             reportMissingSmsPermission()
         }
+        return newlyRegistered
     }
 
     private val callObserver = object : ContentObserver(null) {

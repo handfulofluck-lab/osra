@@ -376,8 +376,6 @@
          28 Nov 2026 review dropped it from the paused bodies: English screens never show the Arabic word. -->
     <string name="lock_locked_title">This device is locked by your parent</string>
     <string name="lock_locked_body">It will unlock when your parent allows it.</string>
-    <string name="lock_paused_title">Device paused by your parent</string>
-    <string name="lock_paused_body">Your parent will resume it shortly.</string>
     <string name="lock_paused_internet_title">Internet paused by your parent</string>
     <string name="lock_paused_internet_body">Educational apps still work.</string>
     <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups are turned on. Open Other permissions, turn on \"Display pop-up windows while running in the background\", then confirm below.</string>
