@@ -385,6 +385,11 @@
     <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
     <string name="miui_autostart_confirm_hint">This phone does not report this setting. If you turned on Autostart and chose \"No restrictions\", confirm below.</string>
     <string name="miui_popup_off">Background pop-ups are off. In Other permissions, turn on \"Display pop-up windows while running in the background\", then come back here.</string>
+    <!-- #1540: OEM two-part overlay step copy (pending UI/UX & Arabic Bureau review on #650). -->
+    <string name="overlay_part2_badge">Part 2 of 2</string>
+    <string name="overlay_part2_title">Background pop-ups</string>
+    <string name="overlay_part2_why">Display over other apps is on. Now allow background pop-ups so the lock screen can open.</string>
+    <string name="overlay_part2_button">Allow background pop-ups</string>
     <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
     <string name="lock_emergency_call">Emergency call</string>
