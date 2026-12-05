@@ -59,7 +59,7 @@ object NetworkModule {
                 )
             },
         )
-        .addInterceptor(SignatureInterceptor { settings.hmacSecretSync() })
+        .addInterceptor(SignatureInterceptor(BuildConfig.STAGING_UPDATE_ROUTING) { settings.hmacSecretSync() })
         // osra-security#8 F4: request lines name the child and the device, so a release build logs nothing.
         .apply { if (BuildConfig.DEBUG) addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }) }
         .connectTimeout(30, TimeUnit.SECONDS)
