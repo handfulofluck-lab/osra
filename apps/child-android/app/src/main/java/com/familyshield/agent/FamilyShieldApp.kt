@@ -20,6 +20,10 @@ class FamilyShieldApp : Application() {
         // #1240 (B2): upgrade migration — drop any retired pre-#1183 "paused_internet" full-screen
         // overlay mode immediately on app startup while keeping network-only VPN pause intact.
         LockState.clearLegacyPausedOverlay(this)
+        // #1507 (S2, child 1499, 4 Dec): a MIUI force-stop drops every WorkManager job the app owns, so a
+        // queued SOS has nothing left to retry. The record written at tap time is handed back to the queue
+        // here — the first moment the app is allowed to run again — and again after a reboot (BootReceiver).
+        com.familyshield.agent.sos.SosPendingRequeue.schedule(this)
         // Feature #6: start the call/SMS content observers as early as possible. Issue #229: a stream
         // whose permission is missing is not registered here; CommsCapture.onPermissionsChanged()
         // retries the registration when the grant arrives, without a reboot.

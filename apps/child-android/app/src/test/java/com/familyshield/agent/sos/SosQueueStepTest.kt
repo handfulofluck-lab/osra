@@ -65,7 +65,11 @@ class SosQueueStepTest {
         var enqueueCalls = 0
         var stored = 0
         var reruns = 0
+        var runs = 0
         while (SosDeliveryPolicy.shouldKeepRetrying(now, 0L)) {
+            // A step that reports DONE without queueing the next link would leave `now` unchanged: fail, don't spin.
+            runs += 1
+            assertTrue("bounded number of runs ($runs)", runs < 100)
             val code = if (now < 5 * 60_000L) 503 else 200
             if (code == 200) stored += 1
             val outcome = SosDeliveryPolicy.outcome(if (code == 200) null else code, delivered = code == 200)

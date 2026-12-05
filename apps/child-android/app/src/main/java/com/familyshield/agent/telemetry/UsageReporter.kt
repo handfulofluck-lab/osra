@@ -328,6 +328,36 @@ class UsageReporter @Inject constructor(
         }
     }
 
+    /**
+     * #1442 (Ahmed's 1499 fail 4): one entry point for "an OSRA window is in front". On a paired, unlocked,
+     * interactive phone it credits the device-level screen-time bucket ([recordOwnHome]); otherwise it only
+     * ends the open interval ([recordOwnWindow]). Either way the app behind an overlay is not charged (#284).
+     * Repeats while the bucket is already open (System UI ticks over OSRA) are dropped for [OWN_SCREEN_REPEAT_MS]:
+     * the open interval keeps running, and the 4-minute heartbeat keeps it under the 5-minute gap cap.
+     */
+    fun recordOwnScreen(ts: Long) {
+        val count = ScreenOnUsagePolicy.shouldCountOwnScreen(
+            paired = settings.isPairedSync(),
+            screenInteractive = isScreenInteractive(),
+            keyguardLocked = isKeyguardLocked(),
+        )
+        if (count != lastOwnScreenCounted) {
+            lastOwnScreenCounted = count
+            Log.i(TAG, "screen-time: OSRA screen in front, counted=$count (#1442)")
+        }
+        if (!count) {
+            recordOwnWindow(ts)
+            return
+        }
+        val bucket = com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET
+        if (activeForegroundPkg == bucket && (ts - lastOwnScreenCreditMs) in 0L until OWN_SCREEN_REPEAT_MS) return
+        lastOwnScreenCreditMs = ts
+        recordOwnHome(ts)
+    }
+
+    @Volatile private var lastOwnScreenCounted: Boolean? = null
+    @Volatile private var lastOwnScreenCreditMs: Long = 0L
+
     /** Closes the active foreground interval at screen-off and flushes the completed session immediately (#830 row 5). */
     suspend fun onScreenOff(ts: Long) {
         activeForegroundPkg = null
@@ -590,5 +620,8 @@ class UsageReporter @Inject constructor(
         private const val KEY_CONSENT_EPOCH = "telemetry_consent_epoch"
 
         private const val TAG = "UsageReporter"
+
+        /** #1442: a repeat own-screen credit inside this window only re-writes what is already open. */
+        internal const val OWN_SCREEN_REPEAT_MS: Long = 60_000L
     }
 }

@@ -3,6 +3,11 @@
 # Moshi with KotlinJsonAdapterFactory reads DTO constructors and property names reflectively.
 -keep class com.familyshield.agent.network.dto.** { *; }
 -keepclassmembers class com.familyshield.agent.network.dto.** { *; }
+# Issue #1537: the Full self-updater parses its signed manifest with the same reflective adapter, from
+# outside network.dto. Without this R8 made FullUpdateManifest abstract and build 1517's update check
+# crashed in FullUpdatePolicy's static init ("Cannot serialize abstract class"), so no phone could update.
+-keep class com.familyshield.agent.update.FullUpdateManifest { *; }
+-keepclassmembers class com.familyshield.agent.update.FullUpdateManifest { *; }
 -keep class kotlin.Metadata { *; }
 -keep class kotlin.reflect.jvm.internal.** { *; }
 -dontwarn kotlin.reflect.jvm.internal.**

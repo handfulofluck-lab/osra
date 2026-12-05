@@ -1471,6 +1471,7 @@
   "p14NoRequestsYet": "لا توجد طلبات بعد",
   "p14GroupedCount": "{count, plural, =1{مرة واحدة · آخرها {time}} =2{مرتان · آخرها {time}} few{{count} مرات · آخرها {time}} many{{count} مرة · آخرها {time}} other{{count} مرة · آخرها {time}}}",
   "p12NotBlockingYet": "لم يبدأ الحظر بعد",
+  "p12IphoneBlockedSitesOnly": "على آيفون، تُحظر المواقع التي تحظرها في Safari والمتصفحات الأخرى. أما الفئات والبحث الآمن فلا تتوفر بعد على آيفون.",
   "p12AllowSite": "السماح بالموقع",
   "p12RecentlyBlocked": "المواقع المحظورة مؤخرًا",
   "p12BlockSiteTitle": "حظر موقع",
@@ -1846,6 +1847,11 @@
   "commandRefusedLocationServicesDisabled": "تعذّر تنفيذ {command} لأن خدمة الموقع متوقفة على {device}. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.",
   "homeAddPhoneTitle": "أضف رقم هاتفك",
   "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».",
+  "durationMinutes": "{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "durationHours": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}}",
+  "durationHoursMinutes": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}} و{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "dailyLimitDuration": "الحد اليومي: {duration}",
+  "weekendLimitDuration": "الحد الأقصى لوقت الشاشة في عطلة نهاية الأسبوع: {duration}",
   "scheduleOverlapSchool": "يتداخل مع المدرسة: {days}. غيّر أحدهما.",
   "weekdayAllDays": "كل الأيام"
 }

@@ -388,6 +388,56 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         private const val DIRECT_ALERT_TIMEOUT_MS = 4_000L
+
+        /**
+         * Ahmed's 1499 fail 5: the admin-removed alert posted straight from [GuardianAdminReceiver.onDisabled].
+         * An uninstall follows the removal within seconds and drops any queued WorkManager job, and on a phone
+         * whose WorkManager network constraint is stuck (osra-security#78) the queued job never ran at all. Shares
+         * [DISPATCH_MUTEX] and the worker's dedupe key, so the queued worker skips once this one lands.
+         * Throws on failure; the caller bounds it with a timeout and keeps the queued worker as the fallback.
+         */
+        suspend fun postAdminRemovedNow(context: Context, eventAtMs: Long): Boolean {
+            val appContext = context.applicationContext
+            val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
+            val settings = entry.agentSettings()
+            val childId = settings.childId() ?: return false
+            val deviceId = settings.deviceId()
+            com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
+            if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)) return false
+            val dedupeKey = dedupeKeyFor(
+                type = TYPE_ADMIN_REMOVED,
+                deviceId = deviceId,
+                guardWindow = null,
+                app = "",
+                layout = "",
+                eventAtMs = 0L,
+                adminRemovedAtMs = eventAtMs,
+            )
+            val dispatcher = TamperAlertDispatcher(
+                wasPosted = { TamperState.isTamperAlertPosted(appContext, it) },
+                recordPosted = { TamperState.markTamperAlertPosted(appContext, it) },
+            )
+            val posted = DISPATCH_MUTEX.withLock {
+                dispatcher.dispatch(dedupeKey) {
+                    entry.apiService().postInternalAlert(
+                        AlertDto(
+                            childId = childId,
+                            deviceId = deviceId,
+                            severity = severityFor(TYPE_ADMIN_REMOVED),
+                            category = "tamper",
+                            title = TITLES[TYPE_ADMIN_REMOVED] ?: "Device admin was removed",
+                            body = bodyFor(TYPE_ADMIN_REMOVED, "", null),
+                            metadata = metadataFor(TYPE_ADMIN_REMOVED, "", ""),
+                            dedupeKey = dedupeKey,
+                        ),
+                    )
+                }
+            }
+            TamperState.setAdminDisabledPending(appContext, false)
+            if (posted) Log.i(TAG, "admin-removed tamper alert sent directly from onDisabled")
+            return posted
+        }
+
         private val DISPATCH_MUTEX = kotlinx.coroutines.sync.Mutex()
         private val directAlertScope = kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,

@@ -2684,6 +2684,10 @@
   "@p12NotBlockingYet": {
     "description": "P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039)."
   },
+  "p12IphoneBlockedSitesOnly": "On iPhone, the sites you block are blocked in Safari and other browsers. Categories and SafeSearch aren't available on iPhone yet.",
+  "@p12IphoneBlockedSitesOnly": {
+    "description": "P-12 browsers card for an iPhone child whose phone has reported the web filter (ready or degraded). Blocked sites apply through WebContentSettings (WebKit browsers only); categories and SafeSearch don't exist on iPhone yet. UI/UX Bureau 7224921514 on #1280."
+  },
   "p12AllowSite": "Allow site",
   "@p12AllowSite": {
     "description": "P-12: button on one recently blocked site; opens the prefilled Allow a site dialog."
@@ -3209,6 +3213,54 @@
   },
   "homeAddPhoneTitle": "Add your phone number",
   "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationMinutes": {
+    "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{hours, plural, =1{1 hour} other{{hours} hours}}",
+  "@durationHours": {
+    "description": "A time limit in whole hours, full words (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHoursMinutes": "{hours, plural, =1{1 hour} other{{hours} hours}} and {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationHoursMinutes": {
+    "description": "A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dailyLimitDuration": "Daily limit: {duration}",
+  "@dailyLimitDuration": {
+    "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "weekendLimitDuration": "Weekend limit: {duration}",
+  "@weekendLimitDuration": {
+    "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
   "scheduleOverlapSchool": "This overlaps with School hours on {days}. Change one of them.",
   "@scheduleOverlapSchool": {
     "placeholders": {

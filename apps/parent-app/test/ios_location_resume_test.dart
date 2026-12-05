@@ -77,6 +77,11 @@ void main() {
       expect(location.read().valueOrNull?.lat, refreshes == 1 ? 3.0 : 1.0);
       expect(socketAttempts, connectionsBeforeResume + refreshes);
       expect(container.read(wsRetryCountProvider), refreshes == 1 ? 0 : 10);
+
+      // #1056: `FamilyShieldApp` now owns the bell badge's fallback poll, and a resume starts its 3 s
+      // `BoundedRefetch` timer. Unmount so the poll is paused and no timer outlives this test.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
     }, variant: TargetPlatformVariant({platform}));
   }
 }
