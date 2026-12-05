@@ -421,6 +421,12 @@ dependencies {
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from
 // disk, so the resource files were not inputs of the test task and an edited translation left it
 // UP-TO-DATE locally. Declaring the directory makes Gradle rerun the tests when a string changes.
+// #1538 review: ReflectiveMoshiKeepRulesTest reads proguard-rules.pro and every flavour's sources from
+// disk, so an edited keep rule (or a new adapter in another flavour) must rerun it, not leave it UP-TO-DATE.
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("proguard-rules.pro").withPathSensitivity(PathSensitivity.RELATIVE)
+    listOf("main", "full", "play", "debug", "release").map { "src/$it/java" }.map { file(it) }.filter { it.isDirectory }.forEach {
+        inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
 }
