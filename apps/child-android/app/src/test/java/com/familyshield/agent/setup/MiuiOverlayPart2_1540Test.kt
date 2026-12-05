@@ -88,6 +88,8 @@ class MiuiOverlayPart2_1540Test {
         assertTrue(guideActivity.contains("PermissionGuideGate.EXTRA_SUBSTEP"))
         assertTrue(guideActivity.contains("appendQueryParameter(\"substep\", substep)"))
 
+        assertTrue("guide.html must label part 1 consistently", guideHtml.contains("title: 'Part 1 of 2: display over other apps'"))
+        assertTrue("guide.html must label part 2 consistently", guideHtml.contains("title: 'Part 2 of 2: background pop-ups'"))
         assertTrue("guide.html must define overlay_part2 step", guideHtml.contains("id: 'overlay_part2'"))
         val part2Block = guideHtml.substringAfter("id: 'overlay_part2'").substringBefore("id: 'admin'")
         assertTrue(part2Block.contains("Other permissions"))

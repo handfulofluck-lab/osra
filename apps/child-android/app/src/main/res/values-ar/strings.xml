@@ -396,7 +396,7 @@
     <!-- #1540: OEM two-part overlay step copy (proposed Arabic pending Arabic Bureau review on #650). -->
     <string name="overlay_part2_badge">الجزء 2 من 2</string>
     <string name="overlay_part2_title">النوافذ المنبثقة في الخلفية</string>
-    <string name="overlay_part2_why">تم تفعيل العرض فوق التطبيقات الأخرى. اسمح الآن بالنوافذ المنبثقة في الخلفية لتفتح شاشة القفل.</string>
+    <string name="overlay_part2_why">تم تفعيل العرض فوق التطبيقات الأخرى. اسمح الآن بالنوافذ المنبثقة في الخلفية لكي تظهر شاشة القفل.</string>
     <string name="overlay_part2_button">السماح بالنوافذ المنبثقة في الخلفية</string>
 
     <!-- C-02 Time's up / blocked (#1179; Arabic Bureau staged core copy 7191839045 + 7204732398). -->
