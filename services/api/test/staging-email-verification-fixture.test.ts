@@ -181,10 +181,10 @@ describe("production guards", () => {
     expect(forbidden).toContain("OSRA_DEPLOYMENT_SCOPE:");
   });
 
-  it("S9 server.ts mounts the staging routes only behind the same gate", () => {
+  it("S9 server.ts mounts staging routes only when at least one of their staging gates holds", () => {
     const server = readFileSync(fileURLToPath(new URL("../src/server.ts", import.meta.url)), "utf8");
     const mount = server.indexOf('await app.register(stagingRoutes, { prefix: "/v1/staging" })');
-    const gate = server.lastIndexOf("if (stagingEmailVerificationFixtureEnabled())", mount);
+    const gate = server.lastIndexOf("if (stagingEmailVerificationFixtureEnabled() || stagingUpdateChannelEnabled())", mount);
     expect(mount).toBeGreaterThan(0);
     expect(gate).toBeGreaterThan(0);
     expect(server.slice(gate, mount)).not.toContain("}");

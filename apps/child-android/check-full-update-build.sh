@@ -44,6 +44,9 @@ OSRA_FULL_UPDATE_CHANNEL=staging OSRA_API_BASE="$staging" \
 grep -Fq 'FULL_UPDATE_CHANNEL = "staging";' "$full_release"
 grep -Fq "FULL_UPDATE_STAGING_KEY = \"$OSRA_FULL_UPDATE_STAGING_KEY\";" "$full_release"
 grep -Fq 'FULL_UPDATE_STAGING_KEY_ID = "s1";' "$full_release"
+# Mutant: bake the test endpoint or enable command-poll routing on every Full build.
+grep -Fq 'STAGING_UPDATE_ROUTING = true;' "$full_release"
+grep -Fq 'FULL_UPDATE_STAGING_TEST_APK = "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-test/osra-child-full-staging-test.apk";' "$full_release"
 grep -Fq 'FULL_UPDATE_M1 = "";' "$full_release"
 grep -Fq 'FULL_UPDATE_M2 = "";' "$full_release"
 grep -Fq 'FULL_UPDATE_CHANNEL = "";' "$full_debug"
@@ -58,7 +61,8 @@ OSRA_FULL_UPDATE_CHANNEL=production OSRA_API_BASE="$production" \
 grep -Fq 'FULL_UPDATE_CHANNEL = "production";' "$full_release"
 grep -Fq "FULL_UPDATE_M1 = \"$OSRA_FULL_UPDATE_M1\";" "$full_release"
 grep -Fq "FULL_UPDATE_M2 = \"$OSRA_FULL_UPDATE_M2\";" "$full_release"
-for suffix in KEY KEY_ID RELEASE ASSET_HOST; do
+grep -Fq 'STAGING_UPDATE_ROUTING = false;' "$full_release"
+for suffix in KEY KEY_ID RELEASE ASSET_HOST TEST_APK; do
     grep -Fq "FULL_UPDATE_STAGING_$suffix = \"\";" "$full_release"
 done
 echo "Full updater build isolation passed"

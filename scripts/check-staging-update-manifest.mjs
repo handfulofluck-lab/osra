@@ -8,6 +8,7 @@ import test, { after } from "node:test";
 const api = await import("./staging-update-manifest.mjs").catch(() => ({}));
 const RELEASED_AT = "2026-12-03T12:00:00.000Z";
 const APK_URL = "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk";
+const TEST_APK_URL = "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-test/osra-child-full-staging-test.apk";
 const BADGING = "package: name='com.osratech.child.full' versionCode='1754' versionName='0.2.0-full'\nminSdkVersion:'26'\ntargetSdkVersion:'35'\n";
 const TEST_TEMP = fs.mkdtempSync(path.join(os.tmpdir(), "osra-staging-manifest-tests-"));
 after(() => fs.rmSync(TEST_TEMP, { recursive: true, force: true }));
@@ -39,6 +40,51 @@ function manifestEnv(overrides = {}) {
     ...overrides,
   };
 }
+
+function promotionFixture(name) {
+  const { dir, apkPath, args } = fixture(name);
+  const testArgs = [...args];
+  testArgs[testArgs.indexOf("--url") + 1] = TEST_APK_URL;
+  const { manifest } = api.main(testArgs, manifestEnv());
+  return { dir, apkPath, manifest, args: [...args, "--publish"] };
+}
+
+test("test artifact is copied intact to stable after checks and signed with the stable URL", () => {
+  // Mutant: synthesize or rebuild APK bytes during promotion, or keep the test URL in the stable manifest.
+  const { dir, apkPath, args } = promotionFixture("promote");
+  const calls = [];
+  const run = (argv) => { calls.push(argv); return { status: 0 }; };
+  const output = api.promote(args, "1754", dir, manifestEnv({ GITHUB_EVENT_NAME: "workflow_dispatch" }), run, (apk) => apk === apkPath);
+  assert.deepEqual(fs.readFileSync(output.apkPath), fs.readFileSync(apkPath));
+  assert.equal(output.manifest.url, APK_URL);
+  assert.equal(output.manifest.sha256, APK_SHA256);
+  assert.ok(verify(null, fs.readFileSync(output.jsonPath), PUBLIC_PEM, Buffer.from(fs.readFileSync(output.signaturePath, "utf8").trim(), "base64")));
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every((argv) => argv[2] === "staging-child-latest"));
+});
+
+test("promotion refusals happen before every release mutation", () => {
+  // Mutants: remove any named guard, or move the release upload ahead of stable manifest verification.
+  const cases = [
+    ["ref", /GITHUB_REF/, { GITHUB_REF: "refs/heads/topic" }],
+    ["event", /workflow_dispatch/, { GITHUB_EVENT_NAME: "push" }],
+    ["version", /versionCode/, {}, (input) => { input.version = "1755"; }],
+    ["badging", /badging/, {}, ({ args }) => fs.writeFileSync(args[3], BADGING.replace("1754", "1755"))],
+    ["digest", /SHA-256/, {}, ({ apkPath }) => fs.writeFileSync(apkPath, "changed-apk")],
+    ["signer", /signer/, {}, (input) => { input.signer = () => false; }],
+    ["test signature", /detached manifest signature/, {}, ({ dir }) => fs.writeFileSync(path.join(dir, "latest.json.sig"), "AAAA")],
+    ["new signature", /detached manifest signature/, { OSRA_STAGING_MANIFEST_ED25519_PEM: generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }) }],
+  ];
+  for (const [name, expected, overrides, mutate] of cases) {
+    const input = { ...promotionFixture("refusal"), version: "1754", signer: () => true };
+    mutate?.(input);
+    const env = manifestEnv({ GITHUB_EVENT_NAME: "workflow_dispatch", ...overrides });
+    let calls = 0;
+    const run = () => { calls += 1; return { status: 0 }; };
+    assert.throws(() => api.promote(input.args, input.version, input.dir, env, run, input.signer), expected, name);
+    assert.equal(calls, 0, name);
+  }
+});
 
 test("manifest uses APK facts and a detached signature over exact JSON bytes", () => {
   assert.equal(typeof api.buildManifest, "function");
