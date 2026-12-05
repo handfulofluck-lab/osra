@@ -2077,3 +2077,31 @@ approved second signed manifest. Record whether Android shows its confirmation, 
 increases, and that pairing, protection and command delivery survive the restart. With install
 permission off, verify that the child is asked to open system Settings and the Parent Phone setup
 screen reports the missing grant. The local tests do not cover device timing or the rolling release.
+
+### One-phone staging update test (#1534)
+
+A push to protected `main` publishes the signed Full APK to `staging-child-test`. Stable remains
+on `staging-child-latest` until a reviewed promotion. Both channels use the same staging signing
+identity. Test and stable manifests name different exact APK URLs.
+
+Include the Full updater R8 fix (#1538) in the first combined build with this channel.
+
+1. Use the leased staging Full handset and a staging parent session with device permissions.
+   The API must be deployed with the existing explicit staging scope and the channel migration.
+2. Install a channel-aware, signed Full staging build on the pilot through the approved device
+   procedure if it is still on an earlier build. The earlier updater only knows the stable feed.
+   Preserve the current OTA proof window and pairing before starting this separate pilot.
+3. Set `{"channel":"test"}` on the pilot via `PUT /v1/staging/devices/:id/update-channel`.
+   Its existing own-device command poll returns the test selection after validating the device HMAC.
+   A missing or failed poll selects stable. Allow the poll to run and record the installed version.
+4. Verify on the pilot that the next combined test build installs and preserves pairing, protection,
+   data and command delivery. Record its exact versionCode and complete the regular release checks.
+5. In the **Child Android** workflow, run **Promote staging update** on `main` with that versionCode.
+   Promotion verifies the detached test manifest, hashes and checks the exact downloaded APK and
+   verifies its signer before it publishes the same bytes with a freshly signed stable manifest.
+6. Send `{"channel":"stable"}` to remove the pilot from test. If stable is behind the installed
+   pilot build, the device waits for a newer stable release. The checkpoint is shared across channels.
+
+Run `node --test scripts/check-staging-update-manifest.mjs` for synthetic promotion receipts and
+failure cases. For the updater crash regression, inspect the minified Full candidate's Moshi adapter
+target, then record a signed-manifest parse and worker result on the approved pilot.

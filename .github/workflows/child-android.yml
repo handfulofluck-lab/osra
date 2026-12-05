@@ -32,9 +32,14 @@ on:
   schedule:
     - cron: "11 2 * * 1"
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Verified versionCode from the staging Child Full test channel"
+        required: true
+        type: string
 
 concurrency:
-  group: child-android-${{ github.event_name }}-${{ github.ref }}
+  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -46,6 +51,7 @@ permissions:
 
 jobs:
   child-android:
+    if: github.event_name != 'workflow_dispatch'
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -370,7 +376,7 @@ jobs:
 
   publish-staging:
     needs: child-android
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: ci-test
     permissions:
@@ -386,7 +392,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Set staging APK output path
-        run: echo "STAGING_APK_OUT=$RUNNER_TEMP/staging-child-latest/osra-child-full-staging.apk" >> "$GITHUB_ENV"
+        run: echo "STAGING_APK_OUT=$RUNNER_TEMP/staging-child-test/osra-child-full-staging-test.apk" >> "$GITHUB_ENV"
       - name: Materialise real staging Firebase config
         env:
           GOOGLE_SERVICES_B64: ${{ secrets.CHILD_GOOGLE_SERVICES_JSON_B64 }}
@@ -424,7 +430,7 @@ jobs:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
         run: |
           ../../scripts/ci-test-signing.sh --verify "$STAGING_APK_OUT"
-      - name: Publish rolling staging update
+      - name: Publish rolling staging test update
         working-directory: .
         env:
           OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
@@ -439,10 +445,42 @@ jobs:
           node scripts/staging-update-manifest.mjs \
             --apk "$STAGING_APK_OUT" \
             --badging "$RUNNER_TEMP/staging-child-badging.txt" \
-            --url "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk" \
+            --url "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-test/osra-child-full-staging-test.apk" \
             --released-at "$RELEASED_AT" \
-            --output-dir "$RUNNER_TEMP/staging-child-latest" \
+            --output-dir "$RUNNER_TEMP/staging-child-test" \
             --expected-sha256 "$APK_SHA256" \
             --publish
-          test -f "$RUNNER_TEMP/staging-child-latest/latest.json"
-          test -f "$RUNNER_TEMP/staging-child-latest/latest.json.sig"
+          test -f "$RUNNER_TEMP/staging-child-test/latest.json"
+          test -f "$RUNNER_TEMP/staging-child-test/latest.json.sig"
+  promote-staging:
+    name: Promote staging update
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: ci-test
+    concurrency:
+      group: child-android-staging-promotion
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and promote the exact tested APK
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+          OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
+        run: |
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Expected a positive versionCode"; exit 1; }
+          INPUT_DIR=$(mktemp -d "$RUNNER_TEMP/staging-test-download.XXXXXXXX")
+          APK="$INPUT_DIR/osra-child-full-staging-test.apk"
+          gh release download staging-child-test --repo handfulofluck-lab/osra --dir "$INPUT_DIR" \
+            --pattern osra-child-full-staging-test.apk --pattern latest.json --pattern latest.json.sig
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump badging "$APK" > "$INPUT_DIR/badging.txt"
+          node scripts/staging-update-manifest.mjs promote "$VERSION_CODE" "$INPUT_DIR" \
+            --apk "$APK" --badging "$INPUT_DIR/badging.txt" \
+            --url "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk" \
+            --released-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --output-dir "$RUNNER_TEMP/staging-child-latest" --publish
