@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
-import { applyVoteMute, classifySender, findActiveMute, mayMute, templateHash, undoVoteMutes } from "../lib/senderMute.js";
+import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
   encryptSocialContext,
@@ -809,7 +809,8 @@ export async function socialRoutes(app: FastifyInstance) {
             familyId,
             childId,
             senderKey,
-            kind: classifySender(event.contact),
+            // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
+            kind: muteKindForVote(event.app ?? "", event.contact),
             app: event.app ?? "",
             templateHash: event.templateHash ?? "",
           });

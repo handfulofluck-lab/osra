@@ -87,6 +87,19 @@ export function templateHash(childId: string, text: string, env: NodeJS.ProcessE
     .slice(0, 32);
 }
 
+/**
+ * Which mute a vote on this event may create.
+ *
+ * Codex's restricted-queue finding (osra-security#121, 5 Dec): the feedback route classified the displayed
+ * contact alone, so a chat contact whose name looks like a sender id ("BATELCO", "DHL123") would be muted
+ * as a business sender — indefinitely, across every template — which the #1531 ruling does not allow. A
+ * permanent sender mute is only for the authenticated SMS ingestion source (`app === "sms"`); every chat
+ * contact stays on the seven-day template policy.
+ */
+export function muteKindForVote(app: string, contact: string): SenderKind {
+  return app.trim().toLowerCase() === "sms" ? classifySender(contact) : "person";
+}
+
 /** True when a vote may create a mute at all (ruling point 3). */
 export function mayMute(severity: string, concernTypes: readonly string[]): boolean {
   if (severity === "critical") return false;

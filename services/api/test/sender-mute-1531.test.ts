@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   applyVoteMute,
+  muteKindForVote,
   classifySender,
   findActiveMute,
   mayMute,
@@ -149,5 +150,16 @@ describe("#1531 what the vote writes", () => {
     const client = fakeClient([]);
     const removed = await undoVoteMutes({ childId: "c1", senderKey: "k1", app: "sms" }, client);
     expect(removed).toBe(2);
+  });
+});
+
+describe("#1531 the vote's mute kind depends on the source (osra-security#121)", () => {
+  it("only the authenticated SMS source can produce a permanent sender mute", () => {
+    expect(muteKindForVote("sms", "BATELCO")).toBe("business");
+    expect(muteKindForVote("sms", "88888")).toBe("business");
+    // A chat contact whose display name looks like an id stays on the seven-day template policy.
+    expect(muteKindForVote("whatsapp", "BATELCO")).toBe("person");
+    expect(muteKindForVote("whatsapp", "DHL123")).toBe("person");
+    expect(muteKindForVote("telegram", "Mum")).toBe("person");
   });
 });
