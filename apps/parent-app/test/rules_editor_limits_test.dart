@@ -57,10 +57,7 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: MediaQuery(
-        data: MediaQueryData(size: Size(width, 844), textScaler: TextScaler.linear(textScale)),
-        child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
-      ),
+      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
     ));
     await tester.pumpAndSettle();
     return api;
@@ -161,7 +158,10 @@ void main() {
         apiClientProvider.overrideWithValue(api),
         clockProvider.overrideWithValue(() => today),
       ],
-      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      child: MediaQuery(
+        data: MediaQueryData(size: Size(width, 844), textScaler: TextScaler.linear(textScale)),
+        child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+      ),
     ));
     await tester.pumpAndSettle();
     return api;
