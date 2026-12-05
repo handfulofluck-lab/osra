@@ -1,0 +1,1 @@
+- After a database failover the API now resets a Prisma pool stuck on timeouts (many P2024/P2028 with no query completing for 10 s), and logs a failed reset instead of swallowing it. A busy but healthy pool is never reset. (#1503)
