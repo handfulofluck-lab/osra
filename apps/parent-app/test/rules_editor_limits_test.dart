@@ -5,8 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/rules/screen_time_today.dart';
 import 'package:familyshield_parent/core/limit_duration.dart';
-import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 
@@ -201,6 +202,11 @@ void main() {
     expect(find.byKey(const ValueKey('screenTimeAlsoChangeTodayButton')), findsOneWidget);
     // The note names the range the edited limit covers and the limit today actually uses.
     expect(find.textContaining(l10n.screenTimeLimitDaily), findsWidgets);
+    // Exact note: the edited Weekend limit covers Sat–Sun, and today (Monday) uses the Daily limit.
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('screenTimeNotTodayNoteText'))).data,
+      l10n.screenTimeNotTodayNote(dayRangeLabel(otherLimitDays(const [1, 2, 3, 4, 5]), l10n.weekdayShort), l10n.screenTimeLimitDaily),
+    );
 
     await tester.tap(find.byKey(const ValueKey('screenTimeAlsoChangeTodayButton')));
     await tester.pumpAndSettle();

@@ -401,9 +401,6 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           final activeName = active == ScreenTimeLimitKind.daily
               ? l10n.screenTimeLimitDaily
               : l10n.screenTimeLimitWeekend;
-          final otherName = active == ScreenTimeLimitKind.daily
-              ? l10n.screenTimeLimitWeekend
-              : l10n.screenTimeLimitDaily;
           final otherKind = active == ScreenTimeLimitKind.daily
               ? ScreenTimeLimitKind.weekend
               : ScreenTimeLimitKind.daily;
@@ -578,7 +575,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 Text(
                   l10n.screenTimeNotTodayNote(
                     daysText(otherKind == ScreenTimeLimitKind.daily ? st.schoolDays : otherLimitDays(st.schoolDays)),
-                    otherName,
+                    // "Today uses the … limit" names the limit in force today, not the one just edited.
+                    activeName,
                   ),
                   key: const ValueKey('screenTimeNotTodayNoteText'),
                   style: Theme.of(context).textTheme.bodySmall,
