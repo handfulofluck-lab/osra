@@ -10,6 +10,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/command_in_flight.dart';
 import '../../core/digits.dart';
+import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../l10n/l10n.dart';
@@ -1106,7 +1107,7 @@ class _AppsTab extends ConsumerWidget {
                   trailing: Text(r.action == 'time_limit'
                       ? (r.dailyLimitMinutes == null
                           ? '—'
-                          : l10n.minutesShort(r.dailyLimitMinutes!))
+                          : formatLimitDuration(l10n, r.dailyLimitMinutes!))
                       : switch (r.action) {
                           'block' => l10n.appActionBlock,
                           'allow' => l10n.appActionAllow,
