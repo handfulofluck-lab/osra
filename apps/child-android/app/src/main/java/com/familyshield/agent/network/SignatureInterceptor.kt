@@ -25,6 +25,7 @@ import okhttp3.Response
  * returns the device HMAC secret, or null to send unsigned (e.g. not yet provisioned).
  */
 class SignatureInterceptor(
+    private val signUpdateChannelPolls: Boolean = false,
     private val secretProvider: () -> String?,
 ) : Interceptor {
     // Overridable for tests only; the single-parameter constructor keeps the trailing-lambda call
@@ -34,14 +35,20 @@ class SignatureInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (!shouldSign(request.url.pathSegments)) return chain.proceed(request)
-        val body = request.body ?: return chain.proceed(request)
+        val segments = request.url.pathSegments
+        val updateProof = signUpdateChannelPolls && request.method == "GET" &&
+            segments.size == 4 && segments[0] == "v1" && segments[1] == "devices" && segments[3] == "commands"
+        if (!updateProof && !shouldSign(segments)) return chain.proceed(request)
         val secret = secretProvider() ?: return chain.proceed(request)
-        val buffer = okio.Buffer()
-        body.writeTo(buffer)
+        val signedContent = if (updateProof) {
+            "commands-update-channel:${segments[2]}".toByteArray(StandardCharsets.UTF_8)
+        } else {
+            val body = request.body ?: return chain.proceed(request)
+            okio.Buffer().also(body::writeTo).readByteArray()
+        }
         val timestamp = clock().toString()
         val nonce = nonceProvider()
-        val signature = hmacSha256Hex(secret, signingBytes(timestamp, nonce, buffer.readByteArray()))
+        val signature = hmacSha256Hex(secret, signingBytes(timestamp, nonce, signedContent))
         return chain.proceed(
             request.newBuilder()
                 .header(HEADER, signature)

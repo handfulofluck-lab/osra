@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -343,7 +344,12 @@ class FilterVpnService : VpnService() {
             selfPackage = packageName,
             alwaysAllowedApps = allowedApps,
         )
-        for (pkg in bypass) runCatching { builder.addDisallowedApplication(pkg) }
+        for (pkg in bypass) {
+            val result = runCatching { builder.addDisallowedApplication(pkg) }
+            if (pkg == packageName) {
+                Log.i(TAG, "agent tunnel exclusion accepted=${result.isSuccess}")
+            }
+        }
         val configure = Intent(this, PairingActivity::class.java)
         builder.setConfigureIntent(PendingIntent.getActivity(this, 0, configure, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         val fd = try {
@@ -367,6 +373,16 @@ class FilterVpnService : VpnService() {
         hadEstablishedTunnel.set(true)
         VpnState.clearFilterLoss(this)
         Log.i(TAG, "tunnel up, mode=$mode")
+        val capabilities = runCatching {
+            val manager = getSystemService(ConnectivityManager::class.java)
+            manager?.activeNetwork?.let { manager.getNetworkCapabilities(it) }
+        }.getOrNull()
+        Log.i(
+            TAG,
+            "agent default network observed=${capabilities != null}" +
+                " vpn=${capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)}" +
+                " validated=${capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}",
+        )
     }
 
     private fun stopTunnel() {
