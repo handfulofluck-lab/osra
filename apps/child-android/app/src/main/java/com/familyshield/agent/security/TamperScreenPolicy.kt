@@ -13,7 +13,11 @@ package com.familyshield.agent.security
  * verb in English or Arabic second. A Settings page that merely lists apps, or the admin list without
  * our row expanded, is not a tamper screen.
  */
-enum class TamperScreen { NONE, DEACTIVATE_ADMIN, UNINSTALL, APP_INFO, PROTECTION_SETTINGS, SPECIAL_ACCESS, PRIVATE_DNS, SPACE_SETUP, VPN_CONSENT }
+/**
+ * [LAUNCHER_UNINSTALL] (#1530) is classified by [LauncherUninstallPolicy], never by [TamperScreenPolicy.classify]: the
+ * home screen's own uninstall, on launchers that delete without opening the package installer (MIUI / HyperOS).
+ */
+enum class TamperScreen { NONE, DEACTIVATE_ADMIN, UNINSTALL, APP_INFO, PROTECTION_SETTINGS, SPECIAL_ACCESS, PRIVATE_DNS, SPACE_SETUP, VPN_CONSENT, LAUNCHER_UNINSTALL }
 
 object TamperScreenPolicy {
 
