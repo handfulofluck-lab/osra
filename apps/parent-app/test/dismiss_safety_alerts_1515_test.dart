@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,11 +16,15 @@ import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
+
+final _effectsProvider =
+    Provider<RealtimeEffects>((ref) => RealtimeEffects.fromRef(ref));
 
 Future<void> _flush(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
@@ -253,6 +259,188 @@ void main() {
 
       expect(api.calls('POST', '/v1/alerts/safety-1/ack'), hasLength(1));
       expect(api.calls('POST', '/v1/alerts/safety-2/ack'), hasLength(1));
+      expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsNothing);
+    });
+
+    testWidgets(
+        'second mounted parent Home clears immediately on alert_acknowledged WS frame (#1515)',
+        (tester) async {
+      // Mutant: omitting `case 'alert_acknowledged':` in `applyRealtimeMessage`
+      // leaves a second parent already on Home seeing the dismissed tamper alert.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final alerts = [
+        <String, dynamic>{
+          'id': 'safety-cross-1',
+          'childId': 'child-1',
+          'severity': 'warning',
+          'category': 'tamper',
+          'title': 'Location turned off',
+          'createdAt': now.toIso8601String(),
+          'acknowledged': false,
+        },
+      ];
+      final routes = <String, FakeRoute>{
+        ...standardRoutes(alerts: alerts, unacked: 1),
+        'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+        'GET /v1/controls/children/child-2/status': (_) => {'paused': false},
+        'GET /v1/alerts': (req) {
+          final filtered = req.query['ack'] == 'false'
+              ? alerts.where((a) => a['acknowledged'] != true).toList()
+              : alerts;
+          return {
+            'items': filtered,
+            'total': filtered.length,
+            'page': 1,
+            'limit': 50,
+            'meta': {'total': filtered.length, 'page': 1, 'limit': 50},
+          };
+        },
+      };
+      final api = FakeApiClient(routes);
+
+      await tester.pumpWidget(buildHome(api: api));
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('homeSafetyAlertsCard'));
+      await tester.scrollUntilVisible(
+        card,
+        120,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('p07HomeList')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+
+      // Parent A acknowledges on the server and gateway broadcasts alert_acknowledged.
+      alerts[0]['acknowledged'] = true;
+      final container = ProviderScope.containerOf(tester.element(card));
+      applyRealtimeMessage(container.read(_effectsProvider), {
+        'type': 'alert_acknowledged',
+        'payload': {
+          'alertId': 'safety-cross-1',
+          'childId': 'child-1',
+          'category': 'tamper',
+        },
+      });
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(card, findsNothing);
+    });
+
+    testWidgets(
+        'fresh alert arriving during in-flight Mark as reviewed keeps button enabled for the new alert (#1515)',
+        (tester) async {
+      // Mutant: setting a single `_acknowledged = true` boolean after the in-flight
+      // ack finishes locks the button disabled on 'Reviewed' even though safety-new
+      // arrived mid-flight and was never acknowledged.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final ack1Completer = Completer<Object?>();
+      final alerts = [
+        <String, dynamic>{
+          'id': 'safety-old',
+          'childId': 'child-1',
+          'severity': 'warning',
+          'category': 'tamper',
+          'title': 'Location turned off',
+          'createdAt': now.subtract(const Duration(minutes: 2)).toIso8601String(),
+          'acknowledged': false,
+        },
+      ];
+      final routes = <String, FakeRoute>{
+        ...standardRoutes(alerts: alerts, unacked: 1),
+        'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+        'GET /v1/controls/children/child-2/status': (_) => {'paused': false},
+        'GET /v1/alerts': (req) {
+          final filtered = req.query['ack'] == 'false'
+              ? alerts.where((a) => a['acknowledged'] != true).toList()
+              : alerts;
+          return {
+            'items': filtered,
+            'total': filtered.length,
+            'page': 1,
+            'limit': 50,
+            'meta': {'total': filtered.length, 'page': 1, 'limit': 50},
+          };
+        },
+        'POST /v1/alerts/safety-old/ack': (_) => FakeDeferred(ack1Completer.future),
+        'POST /v1/alerts/safety-new/ack': (_) {
+          for (final a in alerts) {
+            if (a['id'] == 'safety-new') a['acknowledged'] = true;
+          }
+          return {'ok': true};
+        },
+      };
+      final api = FakeApiClient(routes);
+
+      await tester.pumpWidget(buildHome(api: api));
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      final ackBtn =
+          find.byKey(const ValueKey('homeSafetyAlertsMarkReviewedButton'));
+      await tester.scrollUntilVisible(
+        ackBtn,
+        120,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('p07HomeList')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(tester.element(ackBtn));
+
+      // Tap Mark as reviewed for safety-old (in-flight).
+      await tester.tap(ackBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // While safety-old's ack is pending, safety-new arrives via realtime alert frame.
+      alerts.insert(0, {
+        'id': 'safety-new',
+        'childId': 'child-1',
+        'severity': 'warning',
+        'category': 'vpn_detected',
+        'title': 'VPN revoked',
+        'createdAt': now.toIso8601String(),
+        'acknowledged': false,
+      });
+      applyRealtimeMessage(container.read(_effectsProvider), {
+        'type': 'alert',
+        'payload': {'id': 'safety-new', 'acknowledged': false},
+      });
+      await _flush(tester);
+
+      // Now safety-old finishes acknowledging on server; safety-new is still unacked.
+      for (final a in alerts) {
+        if (a['id'] == 'safety-old') a['acknowledged'] = true;
+      }
+      ack1Completer.complete({'ok': true});
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      // Card remains visible for safety-new and button MUST stay enabled ("Mark as reviewed").
+      expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsOneWidget);
+      expect(find.text('Mark as reviewed'), findsOneWidget);
+      expect(tester.widget<ButtonStyleButton>(ackBtn).onPressed, isNotNull);
+
+      // Tapping again acknowledges safety-new and clears the card.
+      await tester.tap(ackBtn);
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/v1/alerts/safety-old/ack'), hasLength(1));
+      expect(api.calls('POST', '/v1/alerts/safety-new/ack'), hasLength(1));
       expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsNothing);
     });
   });

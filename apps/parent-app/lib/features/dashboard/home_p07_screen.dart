@@ -1191,27 +1191,33 @@ class _HomeSafetyAlertsCard extends ConsumerStatefulWidget {
 
 class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
   bool _acknowledging = false;
-  bool _acknowledged = false;
+  final Set<String> _acknowledgedIds = <String>{};
+
+  bool get _allCurrentAcknowledged =>
+      widget.alerts.isNotEmpty &&
+      widget.alerts.every(
+        (a) => a.acknowledged || _acknowledgedIds.contains(a.id),
+      );
 
   @override
   void didUpdateWidget(_HomeSafetyAlertsCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldIds = [for (final a in oldWidget.alerts) a.id];
-    final nextIds = [for (final a in widget.alerts) a.id];
-    if (oldIds.length != nextIds.length ||
-        !oldIds.asMap().entries.every((e) => nextIds[e.key] == e.value)) {
-      _acknowledged = false;
-    }
+    final currentIds = {for (final a in widget.alerts) a.id};
+    _acknowledgedIds.retainWhere(currentIds.contains);
   }
 
   Future<void> _markReviewed() async {
-    if (_acknowledging || _acknowledged) return;
+    if (_acknowledging || _allCurrentAcknowledged) return;
     final l10n = context.l10n;
     final container = ProviderScope.containerOf(context, listen: false);
-    final targets = List<Alert>.of(widget.alerts);
+    final targets = [
+      for (final alert in widget.alerts)
+        if (!alert.acknowledged && !_acknowledgedIds.contains(alert.id)) alert,
+    ];
+    if (targets.isEmpty) return;
     setState(() => _acknowledging = true);
     Object? firstError;
-    var anySucceeded = false;
+    final newlyAcknowledged = <String>[];
     try {
       for (final alert in targets) {
         try {
@@ -1223,20 +1229,26 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
               .read(alertsSeenProvider.notifier)
               .markAcknowledged(alert.id);
           container.invalidate(alertByIdProvider(alert.id));
-          anySucceeded = true;
+          newlyAcknowledged.add(alert.id);
         } catch (e) {
           firstError ??= e;
         }
       }
-      if (anySucceeded) {
+      if (newlyAcknowledged.isNotEmpty) {
+        if (mounted) {
+          final currentIds = {for (final a in widget.alerts) a.id};
+          setState(() {
+            for (final id in newlyAcknowledged) {
+              if (currentIds.contains(id)) _acknowledgedIds.add(id);
+            }
+          });
+        }
         container.invalidate(unacknowledgedAlertsProvider);
         container.invalidate(unacknowledgedCountProvider);
         container.invalidate(alertsProvider);
         container.invalidate(familyProvider);
       }
-      if (firstError == null) {
-        if (mounted) setState(() => _acknowledged = true);
-      } else if (mounted) {
+      if (firstError != null && mounted) {
         showErrorSnackBar(
           context,
           friendlyErrorText(l10n, firstError, () => l10n.acknowledgeFailed),
@@ -1293,7 +1305,8 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
       _categoryLabel(l10n, newest.category),
       if (ageStr != null) ageStr,
     ];
-    final ackLabel = _acknowledged
+    final acknowledged = _allCurrentAcknowledged;
+    final ackLabel = acknowledged
         ? l10n.alertReviewed
         : (alerts.length == 1
             ? l10n.alertMarkReviewed
@@ -1353,7 +1366,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
                     minimumSize: const Size(kMinInteractiveDimension, 48),
                   ),
                   onPressed:
-                      (_acknowledging || _acknowledged) ? null : _markReviewed,
+                      (_acknowledging || acknowledged) ? null : _markReviewed,
                   icon: _acknowledging
                       ? const SizedBox(
                           width: 16,
@@ -1361,7 +1374,7 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Icon(
-                          _acknowledged
+                          acknowledged
                               ? Icons.check_circle_outline
                               : Icons.check,
                           size: 18,
