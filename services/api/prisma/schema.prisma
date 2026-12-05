@@ -560,11 +560,32 @@ model SocialEvent {
   feedback      SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
+  /// #1531: SHA-256 of the normalised text, so a personal-sender mute can match "the same kind of
+  /// message" without storing the message. Empty when the text was unusable.
+  templateHash  String   @default("")
   contextCipher String?
   contactUncertain Boolean @default(false)
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+}
+
+/// #1531 (ruling 5 Dec): what a "Not concerning" vote mutes. Keyed on the salted contact key, so no
+/// phone number or contact name is stored; `templateHash` is "" for a business sender (muted until
+/// undone) and the message template for a person or chat contact (muted for seven days).
+model SocialSenderMute {
+  id           String   @id @default(uuid())
+  familyId     String
+  childId      String
+  senderKey    String
+  kind         String
+  app          String
+  templateHash String   @default("")
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime?
+  @@unique([childId, senderKey, app, templateHash])
+  @@index([childId, senderKey])
+  @@index([familyId])
 }
 
 model SocialEventFeedback {

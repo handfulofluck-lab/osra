@@ -41,6 +41,8 @@ export const MOCKED_MODELS = [
   "activityEvent",
   "socialEvent",
   "socialEventFeedback",
+  // #1531: what a "Not concerning" vote mutes.
+  "socialSenderMute",
   "trainingFeedbackSample",
   "trainingBatchRun",
   "stagingScanOutcome",
@@ -85,6 +87,9 @@ function makePrismaMock() {
       ? (arg as (tx: unknown) => unknown)(mock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: scans now ask whether the sender is muted; the default answer is "no mute" so every
+  // existing social test keeps its behaviour without wiring this model itself.
+  mock.socialSenderMute.findMany.mockResolvedValue([]);
   return mock;
 }
 
