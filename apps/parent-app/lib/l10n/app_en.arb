@@ -3208,5 +3208,14 @@
     }
   },
   "homeAddPhoneTitle": "Add your phone number",
-  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "scheduleOverlapSchool": "This overlaps with School hours on {days}. Change one of them.",
+  "@scheduleOverlapSchool": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "weekdayAllDays": "all days"
 }

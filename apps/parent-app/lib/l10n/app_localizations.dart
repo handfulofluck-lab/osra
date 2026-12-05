@@ -7917,6 +7917,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// No description provided for @scheduleOverlapSchool.
+  ///
+  /// In en, this message translates to:
+  /// **'This overlaps with School hours on {days}. Change one of them.'**
+  String scheduleOverlapSchool(String days);
+
+  /// No description provided for @weekdayAllDays.
+  ///
+  /// In en, this message translates to:
+  /// **'all days'**
+  String get weekdayAllDays;
 }
 
 class _AppLocalizationsDelegate

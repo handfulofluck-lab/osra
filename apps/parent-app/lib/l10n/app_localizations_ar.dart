@@ -5202,4 +5202,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+
+  @override
+  String scheduleOverlapSchool(String days) {
+    return 'يتداخل هذا الوقت مع «الساعات المدرسية» ($days). غيّر أحد الوقتين.';
+  }
+
+  @override
+  String get weekdayAllDays => 'كل الأيام';
 }
