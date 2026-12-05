@@ -98,7 +98,7 @@ export async function findActiveMute(
   now: Date = new Date(),
   client: PrismaClient = prisma,
 ): Promise<{ id: string; kind: string } | null> {
-  const rows = await client.socialSenderMute.findMany({
+  const rows = (await client.socialSenderMute.findMany({
     where: {
       childId: query.childId,
       senderKey: query.senderKey,
@@ -108,7 +108,7 @@ export async function findActiveMute(
         ...(query.templateHash ? [{ kind: "person", templateHash: query.templateHash }] : []),
       ],
     },
-  });
+  })) ?? [];
   const live = rows.find((row) => row.expiresAt === null || row.expiresAt > now);
   return live ? { id: live.id, kind: live.kind } : null;
 }
@@ -158,7 +158,7 @@ export async function applyVoteMute(
     },
     update: { kind: input.kind, expiresAt },
   });
-  return { id: row.id };
+  return row?.id ? { id: row.id } : null;
 }
 
 /**
@@ -172,5 +172,5 @@ export async function undoVoteMutes(
   const result = await client.socialSenderMute.deleteMany({
     where: { childId: input.childId, senderKey: input.senderKey, app: input.app },
   });
-  return result.count;
+  return result?.count ?? 0;
 }

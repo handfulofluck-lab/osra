@@ -456,6 +456,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "activityEvent",
   "stagingScanOutcome",
   "trainingFeedbackSample",
+  // #1531: a mute is derived from this child's events and must not survive the child.
+  "socialSenderMute",
   "socialEvent",
   "installRequest",
   "webVisit",
