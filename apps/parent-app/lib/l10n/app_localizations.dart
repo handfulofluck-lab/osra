@@ -7923,6 +7923,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// No description provided for @alertBodySearchFlagged.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made on {engine}.'**
+  String alertBodySearchFlagged(String engine);
+
+  /// No description provided for @searchAlertSearchedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched'**
+  String get searchAlertSearchedLabel;
+
+  /// No description provided for @searchAlertMoreSearches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more search in this window} other{{count} more searches in this window}}'**
+  String searchAlertMoreSearches(int count);
+
+  /// No description provided for @searchAlertWordsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The search words are no longer available in the vault.'**
+  String get searchAlertWordsUnavailable;
 }
 
 class _AppLocalizationsDelegate

@@ -3212,5 +3212,23 @@
     }
   },
   "homeAddPhoneTitle": "Add your phone number",
-  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "alertBodySearchFlagged": "A concerning search was made on {engine}.",
+  "@alertBodySearchFlagged": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "searchAlertSearchedLabel": "Searched",
+  "searchAlertMoreSearches": "{count, plural, =1{1 more search in this window} other{{count} more searches in this window}}",
+  "@searchAlertMoreSearches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchAlertWordsUnavailable": "The search words are no longer available in the vault."
 }

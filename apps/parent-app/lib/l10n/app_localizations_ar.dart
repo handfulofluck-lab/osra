@@ -5206,4 +5206,30 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+
+  @override
+  String alertBodySearchFlagged(String engine) {
+    return 'تم إجراء بحث مثير للقلق على $engine.';
+  }
+
+  @override
+  String get searchAlertSearchedLabel => 'عبارة البحث';
+
+  @override
+  String searchAlertMoreSearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count عملية بحث أخرى في هذه الفترة',
+      many: '$count عملية بحث أخرى في هذه الفترة',
+      few: '$count عمليات بحث أخرى في هذه الفترة',
+      two: 'عمليتا بحث أخريان في هذه الفترة',
+      one: 'عملية بحث واحدة أخرى في هذه الفترة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchAlertWordsUnavailable =>
+      'عبارات البحث لم تعد متاحة في الخزنة.';
 }

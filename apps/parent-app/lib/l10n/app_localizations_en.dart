@@ -4912,4 +4912,27 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'Add a verified phone number so your child can reach you when they tap Call a parent.';
+
+  @override
+  String alertBodySearchFlagged(String engine) {
+    return 'A concerning search was made on $engine.';
+  }
+
+  @override
+  String get searchAlertSearchedLabel => 'Searched';
+
+  @override
+  String searchAlertMoreSearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more searches in this window',
+      one: '1 more search in this window',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchAlertWordsUnavailable =>
+      'The search words are no longer available in the vault.';
 }
