@@ -294,7 +294,8 @@ export async function precursorDeviceIds(
       select: { deviceId: true, metadata: true },
     });
     for (const row of rows ?? []) {
-      if (isUninstallPrecursor(row.metadata)) found.add(row.deviceId);
+      // Alert.deviceId is nullable (family-level alerts); only a device-bound row can be a precursor.
+      if (row.deviceId && isUninstallPrecursor(row.metadata)) found.add(row.deviceId);
     }
   } catch {
     // Fail open: no device takes the fast path when the lookup fails.
