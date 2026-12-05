@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/core/limit_duration.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/clock_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
@@ -123,6 +126,93 @@ void main() {
         'schoolHours': {'start': '09:00', 'end': '15:00', 'days': [1, 3]},
       },
     });
+  });
+
+  // #1552 (Karim, 5 Dec): on a weekend the phone uses the Weekend limit and the screen never said so.
+  // The clock is injected so "today" is a weekday or a weekend day on demand, not whatever the CI box runs on.
+  Future<FakeApiClient> pumpAt(
+    WidgetTester tester,
+    DateTime today, {
+    int daily = 180,
+    int weekend = 240,
+  }) async {
+    final payload = ruleSetPayload('child-1');
+    payload['screenTime'] = {
+      ...Map<String, dynamic>.from(payload['screenTime'] as Map),
+      'dailyLimitMinutes': daily,
+      'weekendLimitMinutes': weekend,
+    };
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => payload,
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => today),
+      ],
+      child: localizedTestApp(const RulesEditorScreen(childId: 'child-1')),
+    ));
+    await tester.pumpAndSettle();
+    return api;
+  }
+
+  testWidgets('the badge names the limit in force today — Weekend on a Saturday', (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    // Saturday 6 Dec 2025; school days Mon–Fri, so the weekend limit is in force.
+    await pumpAt(tester, DateTime(2025, 12, 6, 9));
+    expect(
+      find.text(l10n.screenTimeTodayBadge(
+        l10n.weekdaySat,
+        l10n.screenTimeLimitWeekend,
+        formatLimitDuration(l10n, 240),
+      )),
+      findsOneWidget,
+    );
+    // Non-colour cue: the chip sits on the active card.
+    expect(find.byKey(const ValueKey('screenTimeTodayChip')), findsOneWidget);
+  });
+
+  testWidgets('the badge names the Daily limit on a Monday', (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    await pumpAt(tester, DateTime(2025, 12, 8, 9));
+    expect(
+      find.text(l10n.screenTimeTodayBadge(
+        l10n.weekdayMon,
+        l10n.screenTimeLimitDaily,
+        formatLimitDuration(l10n, 180),
+      )),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('editing the non-today limit shows the note and the one tap, and Undo puts today back',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    // Monday: Daily is in force, so the Weekend slider is the non-today one.
+    await pumpAt(tester, DateTime(2025, 12, 8, 9), daily: 180, weekend: 240);
+
+    final weekendSlider = tester.widget<Slider>(find.byType(Slider).at(1));
+    weekendSlider.onChanged!(300);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('screenTimeNotTodayNoteText')), findsOneWidget);
+    expect(find.byKey(const ValueKey('screenTimeAlsoChangeTodayButton')), findsOneWidget);
+    // The note names the range the edited limit covers and the limit today actually uses.
+    expect(find.textContaining(l10n.screenTimeLimitDaily), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('screenTimeAlsoChangeTodayButton')));
+    await tester.pumpAndSettle();
+
+    // Today's Daily limit now carries the edited value, and the note is gone.
+    expect(find.byKey(const ValueKey('screenTimeNotTodayNoteText')), findsNothing);
+    expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 300))), findsOneWidget);
+
+    // Undo restores what today's limit was before the tap.
+    await tester.tap(find.text(l10n.undo));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 180))), findsOneWidget);
   });
 
   test('limitSliderPosition clamps only out-of-range values', () {

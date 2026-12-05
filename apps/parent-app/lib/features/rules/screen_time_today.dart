@@ -22,8 +22,8 @@ List<int> otherLimitDays(List<int> schoolDays) =>
 /// Consecutive numbers collapse to `first–last`; a run that wraps the week (Sunday evening into
 /// Monday, as several Gulf weekends do) prints as one run: `{7,1,2,3,4}` becomes `Sun–Thu`.
 /// [shortName] is the app's own `weekdayShort`, so this introduces no new copy.
-String dayRangeLabel(List<int> days, String Function(int weekday) shortName) {
-  if (days.isEmpty) return '';
+List<List<int>> dayRuns(List<int> days) {
+  if (days.isEmpty) return const [];
   final set = days.toSet();
   final runs = <List<int>>[];
   for (var day = DateTime.monday; day <= DateTime.sunday; day++) {
@@ -40,7 +40,20 @@ String dayRangeLabel(List<int> days, String Function(int weekday) shortName) {
     final monday = runs.removeAt(0);
     runs.insert(0, <int>[...sunday, ...monday]);
   }
-  return runs
-      .map((run) => run.length == 1 ? shortName(run.first) : '${shortName(run.first)}–${shortName(run.last)}')
-      .join(', ');
+  return runs;
 }
+
+String dayRangeLabel(List<int> days, String Function(int weekday) shortName) => dayRuns(days)
+    .map((run) => run.length == 1 ? shortName(run.first) : '${shortName(run.first)}–${shortName(run.last)}')
+    .join(', ');
+
+/// Arabic joins runs with a preceding «و» and builds each run with the Bureau's range string
+/// («من … إلى …»), never a Latin comma or en dash (#1552 Arabic Bureau note 2).
+String arabicDayRangeLabel(
+  List<int> days,
+  String Function(int first, int last) range,
+  String Function(int weekday) name,
+) =>
+    dayRuns(days)
+        .map((run) => run.length == 1 ? name(run.first) : range(run.first, run.last))
+        .join(' و');
