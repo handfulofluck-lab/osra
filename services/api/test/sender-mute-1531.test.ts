@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   applyVoteMute,
@@ -49,13 +50,25 @@ describe("#1531 sender classification", () => {
 describe("#1531 message template", () => {
   it("an amount change keeps one template identity", () => {
     expect(normaliseTemplate("Your balance is 5.500 BHD")).toBe("your balance is bhd");
-    expect(templateHash("Your balance is 5.500 BHD")).toBe(templateHash("Your balance is 20 BHD"));
-    expect(templateHash("Your balance is 5.500 BHD")).not.toBe(templateHash("Your data pack expires today"));
+    expect(templateHash("child-1", "Your balance is 5.500 BHD")).toBe(templateHash("child-1", "Your balance is 20 BHD"));
+    expect(templateHash("child-1", "Your balance is 5.500 BHD")).not.toBe(templateHash("child-1", "Your data pack expires today"));
+  });
+
+  it("the stored template is keyed and child-scoped, never a bare SHA-256 of the text (S1)", () => {
+    const text = "Your balance is 5.500 BHD";
+    const stored = templateHash("child-1", text);
+    // The unsalted hash of the normalised text is exactly what an offline attacker would compute.
+    const guessable = createHash("sha256").update("your balance is bhd").digest("hex").slice(0, 32);
+    expect(stored).not.toBe(guessable);
+    // Same message, different child: the two rows must not link.
+    expect(templateHash("child-2", text)).not.toBe(stored);
+    // Same child, same text: stable, so a repeat vote refreshes one row.
+    expect(templateHash("child-1", text)).toBe(stored);
   });
 
   it("a link is not part of the template, and empty text has none", () => {
-    expect(templateHash("Top up at https://example.invalid/x now")).toBe(templateHash("Top up at now"));
-    expect(templateHash("   ")).toBe("");
+    expect(templateHash("child-1", "Top up at https://example.invalid/x now")).toBe(templateHash("child-1", "Top up at now"));
+    expect(templateHash("child-1", "   ")).toBe("");
   });
 });
 

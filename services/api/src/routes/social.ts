@@ -425,8 +425,9 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     contactUncertain,
     severity: verdict.severity,
     previewCipher,
-    // #1531: lets a later "Not concerning" vote mute this kind of message without ever storing it.
-    templateHash: templateHash(text),
+    // #1531: only a flagged event can be voted on, so only it needs the keyed template; an unflagged
+    // message must not leave a guessable fingerprint behind (S1, Ahmed 5 Dec).
+    templateHash: verdict.flagged ? templateHash(childId, text) : "",
     concernTypes: verdict.concernTypes,
     modelVersion: model?.modelVersion ?? null,
     lang: model?.lang ?? null,
@@ -452,7 +453,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
         childId,
         senderKey: socialContactKey(childId, contact, process.env, contactUncertain),
         app: appName,
-        templateHash: templateHash(text),
+        templateHash: templateHash(childId, text),
       })
     : null;
   if (mutedBy) {
@@ -759,6 +760,7 @@ export async function socialRoutes(app: FastifyInstance) {
       childId?: string;
       app?: string;
       contact?: string;
+      contactUncertain?: boolean;
       templateHash?: string;
       previewCipher?: string;
       concernTypes?: string[];
@@ -798,7 +800,9 @@ export async function socialRoutes(app: FastifyInstance) {
     // until undone, a person's template for seven days); "Concerning" removes what it muted, which is the
     // undo path the parent reaches from the alert.
     if (childId && familyId && event.contact) {
-      const senderKey = socialContactKey(childId, event.contact, process.env, false);
+      // The ingest key includes the uncertain flag; deriving it without it wrote a mute nothing ever
+      // looked up (Ahmed S1 note 1), so the vote uses the event's own flag.
+      const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
       if (parsed.data.verdict === "not_concerning") {
         if (mayMute(event.severity, event.concernTypes ?? [])) {
           await applyVoteMute({
