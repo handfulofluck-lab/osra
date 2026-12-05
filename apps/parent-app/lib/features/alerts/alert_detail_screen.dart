@@ -29,6 +29,7 @@ import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
 import 'alert_detail_p15.dart';
 import 'app_alert_presentation.dart';
+import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
 
@@ -181,6 +182,13 @@ String formatGeneralAlertBody(
         return l10n.alertBodyChildDeleted(
           firstStrongIsolate(who),
           firstStrongIsolate(child),
+        );
+      }
+    case 'alertBodySearchFlagged':
+      final engine = stringParam('engine');
+      if (engine.isNotEmpty) {
+        return l10n.alertBodySearchFlagged(
+          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
         );
       }
   }
@@ -1053,6 +1061,13 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             style: theme.textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpace.md),
+        ],
+        if (isFlaggedSearchAlert(alert)) ...[
+          SearchAlertWordsSection(
+            alert: alert,
+            nowProvider: nowProvider,
+          ),
+          const SizedBox(height: AppSpace.lg),
         ],
         if (isAccessRequestAlert(alert)) ...[
           AccessRequestActions(

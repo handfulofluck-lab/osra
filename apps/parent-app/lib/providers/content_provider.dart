@@ -17,3 +17,11 @@ final searchEventsProvider = FutureProvider.family<List<SearchEventItem>, String
   final res = await api.raw.get('/v1/content/searches', queryParameters: {'childId': childId, 'limit': 50});
   return _itemsOf(res.data, SearchEventItem.fromJson);
 });
+
+/// #1517: Vault-decrypted search words linked to one flagged-search alert
+/// (`GET /v1/alerts/:id/searches`), including later searches throttled inside the 5-minute window.
+final alertSearchEventsProvider = FutureProvider.family<List<SearchEventItem>, String>((ref, alertId) async {
+  final api = ref.watch(apiClientProvider);
+  final res = await api.raw.get('/v1/alerts/$alertId/searches');
+  return _itemsOf(res.data, SearchEventItem.fromJson);
+});

@@ -1846,5 +1846,9 @@
   "alertBodyLocationRestored": "أُعيد تشغيل خدمات الموقع على هذا الهاتف، وعاد الاستخدام المعتاد.",
   "commandRefusedLocationServicesDisabled": "تعذّر تنفيذ {command} لأن خدمة الموقع متوقفة على {device}. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.",
   "homeAddPhoneTitle": "أضف رقم هاتفك",
-  "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي»."
+  "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».",
+  "alertBodySearchFlagged": "تم إجراء بحث مثير للقلق على {engine}.",
+  "searchAlertSearchedLabel": "عبارة البحث",
+  "searchAlertMoreSearches": "{count, plural, =1{عملية بحث واحدة أخرى في هذه الفترة} =2{عمليتا بحث أخريان في هذه الفترة} few{{count} عمليات بحث أخرى في هذه الفترة} many{{count} عملية بحث أخرى في هذه الفترة} other{{count} عملية بحث أخرى في هذه الفترة}}",
+  "searchAlertWordsUnavailable": "عبارات البحث لم تعد متاحة في الخزنة."
 }
