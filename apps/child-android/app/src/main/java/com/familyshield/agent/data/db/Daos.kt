@@ -162,7 +162,7 @@ interface PendingScanDao {
 
     /**
      * #1435: atomically records the durable occurrence key and inserts the pending scan row in a
-     * single SQLite transaction. Returns `true` when newly admitted, `false` when already admitted
+     * single SQLite transaction. Returns the new pending-scan row ID, or null when already admitted
      * (idempotent across crashes/restarts even if the row was already flushed and deleted).
      * Pruning runs only after the harvest watermark has durably committed (Codex #1457).
      */
@@ -171,7 +171,7 @@ interface PendingScanDao {
         occurrenceId: String,
         scan: PendingScanEntity,
         committedAtMs: Long,
-    ): Boolean {
+    ): Long? {
         val inserted = insertOccurrenceMarker(
             SmsHarvestOccurrenceEntity(
                 stage = "scan",
@@ -179,9 +179,8 @@ interface PendingScanDao {
                 committedAtMs = committedAtMs,
             ),
         )
-        if (inserted == -1L) return false
-        insert(scan)
-        return true
+        if (inserted == -1L) return null
+        return insert(scan)
     }
 
     /** Oldest rows first, so a backlog drains in order. */

@@ -58,6 +58,9 @@ class CommsSmsScanWiringTest {
         assertTrue("SocialScanQueue must define IMMEDIATE_DROP_REASONS", scanQueue.contains("val IMMEDIATE_DROP_REASONS"))
         assertTrue("harvestSms must pass candidate.occurrenceId for dedupe", harvest.contains("occurrenceId = candidate.occurrenceId"))
         assertTrue("harvestSms must pass candidate.source", harvest.contains("source = candidate.source"))
+        assertTrue("harvestSms must feed admitted scans into context", harvest.contains("scanQueue.recordContextLine("))
+        assertTrue("harvestSms must preserve candidate direction", harvest.contains("direction = candidate.direction"))
+        assertTrue("SMS context must retain uncertain identity", harvest.contains("contactUncertain = true"))
         assertFalse("harvestSms must not use fire-and-forget scanQueue.enqueue", harvest.contains("scanQueue.enqueue("))
     }
 

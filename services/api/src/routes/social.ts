@@ -37,7 +37,7 @@ const ScanSchema = z.object({
   text: z.string().min(1),
   /** Plan 2.6 + #1435: where the agent captured the text — screen (accessibility), notification, or sms (full flavor CommsLogger). */
   source: z.enum(["screen", "notification", "sms"]).optional(),
-  /** Uncertain identity never suppresses scanning; it only suppresses verified chat context. */
+  /** Uncertain identity never suppresses scanning; it permits only isolated source-scoped context, never verified-chat joining. */
   contactUncertain: z.boolean().optional().default(false),
 });
 

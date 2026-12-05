@@ -290,13 +290,26 @@ class SocialCapture @Inject constructor(
                 }
                 for (capture in captures) {
                     val redacted = TextRedaction.redact(capture.text)
-                    staged.onCapture(
-                        appPackage = pkg,
-                        verifiedChatKey = capture.verifiedChatKey,
-                        direction = capture.direction,
-                        occurrenceId = capture.occurrenceId,
-                        redactedText = redacted,
-                    )
+                    if (capture.verifiedChatKey.isNullOrBlank() || capture.direction == null) {
+                        queue.recordContextLine(
+                            appKey = appKey,
+                            appPackage = pkg,
+                            sourceIdentity = capture.contact?.let { "screen:$it" },
+                            verifiedChatKey = capture.verifiedChatKey,
+                            direction = capture.direction ?: Direction.UNKNOWN,
+                            occurrenceId = capture.occurrenceId,
+                            redactedText = redacted,
+                            consentPaused = consent.isPaused(),
+                        )
+                    } else {
+                        staged.onCapture(
+                            appPackage = pkg,
+                            verifiedChatKey = capture.verifiedChatKey,
+                            direction = capture.direction,
+                            occurrenceId = capture.occurrenceId,
+                            redactedText = redacted,
+                        )
+                    }
                     queue.enqueue(
                         appKey,
                         capture.contact,
@@ -321,11 +334,23 @@ class SocialCapture @Inject constructor(
                 val signature = ConversationCapturePolicy.occurrenceSignature(message)
                 val ordinal = ordinals[signature] ?: 0
                 ordinals[signature] = ordinal + 1
+                val occurrenceId = "$appKey:screen:$signature:$ordinal"
+                queue.recordContextLine(
+                    appKey = appKey,
+                    appPackage = pkg,
+                    sourceIdentity = contact?.let { "screen:$it" },
+                    verifiedChatKey = null,
+                    direction = Direction.UNKNOWN,
+                    occurrenceId = occurrenceId,
+                    redactedText = redacted,
+                    consentPaused = consent.isPaused(),
+                )
                 queue.enqueue(
                     appKey,
                     contact,
                     redacted,
-                    occurrenceId = "$appKey:screen:$signature:$ordinal",
+                    occurrenceId = occurrenceId,
+                    contactUncertain = true,
                 )
             }
         }
