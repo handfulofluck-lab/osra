@@ -522,7 +522,7 @@ class LocationService : Service() {
     private suspend fun pollCommandsOnce() {
         val deviceId = settings.deviceId() ?: return
         try {
-            val response = api.getCommandsWithCadence(deviceId)
+            val response = commandPoller.fetchCommands(deviceId)
             // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
             // reach the shared path or the unlink never fires.
             if (commandPoller.onPollAnswer(response)) return

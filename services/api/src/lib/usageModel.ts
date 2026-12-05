@@ -456,6 +456,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "activityEvent",
   "stagingScanOutcome",
   "trainingFeedbackSample",
+  // #1531: a mute is derived from this child's events and must not survive the child.
+  "socialSenderMute",
   "socialEvent",
   "installRequest",
   "webVisit",
@@ -498,6 +500,8 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.activityEvent.deleteMany({ where: { childId } }),
     prisma.stagingScanOutcome.deleteMany({ where: { childId } }),
     prisma.trainingFeedbackSample.deleteMany({ where: { childId } }),
+    // #1531: mutes are derived from this child's events; they go before the events they were learned from.
+    prisma.socialSenderMute.deleteMany({ where: { childId } }),
     prisma.socialEvent.deleteMany({ where: { childId } }),
     prisma.installRequest.deleteMany({ where: { childId } }),
     prisma.webVisit.deleteMany({ where: { childId } }),

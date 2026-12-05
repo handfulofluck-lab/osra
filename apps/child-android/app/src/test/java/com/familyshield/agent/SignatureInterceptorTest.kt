@@ -108,11 +108,31 @@ class SignatureInterceptorTest {
         assertNotNull(SignatureInterceptor.shouldSign(listOf("v1", "social", "scan")))
     }
 
-    private fun runIntercept(interceptor: SignatureInterceptor, url: String, json: String): Request {
+    @Test
+    fun `only staging update routing adds a device-bound proof to the command GET`() {
+        // Mutants: sign the empty GET body or enable this signature for production.
+        val poll = "https://api.staging.osratech.com/v1/devices/dev-1/commands?ack=1"
+        val interceptor = SignatureInterceptor(signUpdateChannelPolls = true) { "local-test-secret" }.apply {
+            clock = { 1800000000L }
+            nonceProvider = { "nonce-0123456789abcdef" }
+        }
+        val captured = runIntercept(interceptor, poll, null)
+        val expected = SignatureInterceptor.hmacSha256Hex(
+            "local-test-secret",
+            SignatureInterceptor.signingBytes(
+                "1800000000", "nonce-0123456789abcdef", "commands-update-channel:dev-1".toByteArray(),
+            ),
+        )
+        assertEquals(expected, captured.header(SignatureInterceptor.HEADER))
+        assertNull(runIntercept(SignatureInterceptor { "local-test-secret" }, poll, null).header(SignatureInterceptor.HEADER))
+        assertNull(runIntercept(interceptor, poll.replace("commands", "rules"), null).header(SignatureInterceptor.HEADER))
+    }
+
+    private fun runIntercept(interceptor: SignatureInterceptor, url: String, json: String?): Request {
         var seen: Request? = null
         val req = Request.Builder()
             .url(url)
-            .post(json.toRequestBody("application/json".toMediaType()))
+            .apply { if (json != null) post(json.toRequestBody("application/json".toMediaType())) }
             .build()
         interceptor.intercept(object : Interceptor.Chain {
             override fun request(): Request = req

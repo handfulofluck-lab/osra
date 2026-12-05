@@ -1660,3 +1660,74 @@ describe("rules passthrough: socialMonitoring + contactAllowlist", () => {
     await app.close();
   });
 });
+
+/**
+ * #1531 + osra-security#121: the vote's mute kind depends on the ingestion source, not on how the contact
+ * happens to read. A permanent sender mute is only for the authenticated SMS source; a chat contact whose
+ * display name looks like a business id stays on the seven-day template policy.
+ */
+describe("sender mute from a vote (#1531, osra-security#121)", () => {
+  const smsEvent = {
+    id: "se-sms-mute",
+    childId: "child-1",
+    app: "sms",
+    contact: "BATELCO",
+    severity: "warning",
+    concernTypes: ["cyberbullying"],
+    templateHash: "tpl-1",
+    modelVersion: "v9b",
+    lang: "en",
+    topCategory: "cyberbullying",
+    topScore: 0.4,
+    cutoff: null,
+    path: "own",
+    child: { familyId: "fam-1" },
+    contactUncertain: false,
+  };
+
+  const chatEvent = { ...smsEvent, id: "se-chat-mute", app: "whatsapp", contact: "BATELCO" };
+
+  beforeEach(() => {
+    resetPrismaMock();
+    prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
+    prismaMock.$queryRaw.mockImplementation(async () => [{
+      id: "f-1", socialEventId: "se", parentId: "parent-1", verdict: "not_concerning", parentName: "Parent One",
+      firstVotedAt: new Date(), lastChangedAt: new Date(), changeCount: 0,
+      modelVersion: "v9b", lang: "en", topCategory: "cyberbullying", topScore: 0.4, cutoff: null, path: "own", severity: "warning",
+    }]);
+  });
+
+  async function vote(event: Record<string, unknown>, verdict: "not_concerning" | "concerning") {
+    const app = await buildApp(socialRoutes, "/v1/social");
+    prismaMock.socialEvent.findUnique.mockResolvedValue(event);
+    return app.inject({
+      method: "POST",
+      url: `/v1/social/events/${String(event.id)}/feedback`,
+      headers: { ...authHeader(app) },
+      payload: { verdict },
+    });
+  }
+
+  it("an SMS sender that reads like a business id is muted as a business sender", async () => {
+    const res = await vote(smsEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    const args = prismaMock.socialSenderMute.upsert.mock.calls[0]?.[0] as { create: Record<string, unknown> };
+    expect(args.create.kind).toBe("business");
+    expect(args.create.expiresAt).toBeNull();
+  });
+
+  it("the same display name on a chat app stays on the seven-day template policy", async () => {
+    const res = await vote(chatEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    const args = prismaMock.socialSenderMute.upsert.mock.calls[0]?.[0] as { create: Record<string, unknown> };
+    expect(args.create.kind).toBe("person");
+    expect(args.create.templateHash).toBe("tpl-1");
+    expect(args.create.expiresAt).not.toBeNull();
+  });
+
+  it("a chat vote on an event with no stored template writes no mute at all", async () => {
+    const res = await vote({ ...chatEvent, templateHash: "" }, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.socialSenderMute.upsert).not.toHaveBeenCalled();
+  });
+});
