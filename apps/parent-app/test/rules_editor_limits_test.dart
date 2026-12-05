@@ -226,8 +226,9 @@ void main() {
   // control at all. Both limits must sit side by side, both visible, on every width the app supports.
   testWidgets('Daily and Weekend limits sit side by side and are both visible', (tester) async {
     await pumpWith(tester, daily: 180, weekend: 240);
-    final daily = find.text('Daily limit: 180 min');
-    final weekend = find.text('Weekend limit: 240 min');
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final daily = find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 180)));
+    final weekend = find.text(l10n.weekendLimitDuration(formatLimitDuration(l10n, 240)));
     expect(daily, findsOneWidget);
     expect(weekend, findsOneWidget);
     final dailyRect = tester.getRect(daily);
@@ -247,7 +248,8 @@ void main() {
     addTearDown(tester.view.reset);
     await pumpWith(tester, daily: 180, weekend: 240);
     expect(tester.takeException(), isNull, reason: 'side-by-side cards overflowed at 320 dp');
-    expect(find.text('Daily limit: 180 min'), findsOneWidget);
-    expect(find.text('Weekend limit: 240 min'), findsOneWidget);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 180))), findsOneWidget);
+    expect(find.text(l10n.weekendLimitDuration(formatLimitDuration(l10n, 240))), findsOneWidget);
   });
 }
