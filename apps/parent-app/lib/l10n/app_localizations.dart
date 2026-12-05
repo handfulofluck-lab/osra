@@ -7939,13 +7939,13 @@ abstract class AppLocalizations {
   /// #1552: one-tap action next to the note above.
   ///
   /// In en, this message translates to:
-  /// **'Change today's limit too'**
+  /// **'Change today\'s limit too'**
   String get screenTimeAlsoChangeToday;
 
   /// #1552: snackbar after the one-tap action, with an Undo action.
   ///
   /// In en, this message translates to:
-  /// **'Today's limit is now {duration}.'**
+  /// **'Today\'s limit is now {duration}.'**
   String screenTimeTodayChanged(String duration);
 
   /// #1552: short chip on the card of the limit in force today.

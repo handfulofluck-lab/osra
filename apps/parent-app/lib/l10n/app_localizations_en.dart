@@ -4925,11 +4925,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get screenTimeAlsoChangeToday => 'Change today's limit too';
+  String get screenTimeAlsoChangeToday => 'Change today\'s limit too';
 
   @override
   String screenTimeTodayChanged(String duration) {
-    return 'Today's limit is now $duration.';
+    return 'Today\'s limit is now $duration.';
   }
 
   @override
