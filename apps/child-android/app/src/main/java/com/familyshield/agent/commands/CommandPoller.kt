@@ -2,6 +2,7 @@ package com.familyshield.agent.commands
 
 import android.content.Context
 import android.util.Log
+import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.WorkScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -12,6 +13,10 @@ import com.familyshield.agent.network.UnlinkPolicy
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.PushTokenDto
 import com.familyshield.agent.push.PushTokenUploadPolicy
+import com.familyshield.agent.update.ChildUpdateSchedule
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import retrofit2.Response
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,6 +40,20 @@ class CommandPoller @Inject constructor(
     private val unlinkPolicy: UnlinkPolicy,
     private val unlinker: DeviceUnlinker,
 ) {
+    private val updateChannelPoll = Mutex()
+
+    internal suspend fun fetchCommands(deviceId: String): Response<List<DeviceCommandDto>> {
+        if (!BuildConfig.STAGING_UPDATE_ROUTING) return api.getCommandsWithCadence(deviceId)
+        return updateChannelPoll.withLock {
+            pollWithUpdateChannel({ api.getCommandsWithCadence(deviceId) }) { useTest ->
+                if (settings.recordUpdateChannel(deviceId, useTest)) {
+                    runCatching { ChildUpdateSchedule.channelChanged(context) }.onFailure {
+                        Log.w(TAG, "could not schedule the staging update check")
+                    }
+                }
+            }
+        }
+    }
 
     /** Fetches and dispatches pending commands; per-command failures are swallowed and logged. */
     suspend fun pollOnce() {
@@ -43,7 +62,7 @@ class CommandPoller @Inject constructor(
         // Issue #383: the poll is where the server says whether it still holds this phone's token, so
         // the response is read before anything is uploaded. The cadence call keeps the headers; the
         // body is what the dispatcher needs.
-        val response = api.getCommandsWithCadence(deviceId)
+        val response = fetchCommands(deviceId)
         // Issue #465: a revoked device is not a transient failure to retry forever. The answer is read in
         // one place so both polls — this one and LocationService's — reach the same decision.
         if (onPollAnswer(response)) return
@@ -124,5 +143,20 @@ class CommandPoller @Inject constructor(
 
     companion object {
         private const val TAG: String = "CommandPoller"
+    }
+}
+
+/** A failed fetch, including an old server with no channel header, restores stable. */
+internal suspend fun <T> pollWithUpdateChannel(
+    fetch: suspend () -> Response<T>,
+    record: (useTest: Boolean) -> Unit,
+): Response<T> {
+    var useTest = false
+    try {
+        return fetch().also { response ->
+            useTest = response.isSuccessful && response.headers()["X-OSRA-Update-Channel"] == "test"
+        }
+    } finally {
+        record(useTest)
     }
 }

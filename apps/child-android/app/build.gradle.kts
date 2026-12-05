@@ -146,6 +146,7 @@ android {
         // Animated permission guides (Karim 4 Dec 2026): OFF everywhere except Full debug and the Full
         // staging channel (test families). The Play build has no guide activity at all.
         buildConfigField("boolean", "PERMISSION_GUIDE_ENABLED", "false")
+        buildConfigField("boolean", "STAGING_UPDATE_ROUTING", "false")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never
@@ -318,6 +319,10 @@ androidComponents {
         val manifestKey = Regex("[0-9A-Fa-f]{64}")
         field("FULL_UPDATE_CHANNEL", channel)
         variant.buildConfigFields.put(
+            "STAGING_UPDATE_ROUTING",
+            BuildConfigField("boolean", (channel == "staging").toString(), null),
+        )
+        variant.buildConfigFields.put(
             "PERMISSION_GUIDE_ENABLED",
             BuildConfigField("boolean", (channel == "staging" || variant.buildType == "debug").toString(), null),
         )
@@ -331,6 +336,9 @@ androidComponents {
             Regex("https://github[.]com/handfulofluck-lab/osra/releases/download/staging-child-latest"),
         )
         setting("staging", "STAGING_ASSET_HOST", Regex("release-assets[.]githubusercontent[.]com"))
+        field("FULL_UPDATE_STAGING_TEST_APK", if (channel == "staging") {
+            "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-test/osra-child-full-staging-test.apk"
+        } else "")
     }
 }
 
@@ -413,6 +421,12 @@ dependencies {
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from
 // disk, so the resource files were not inputs of the test task and an edited translation left it
 // UP-TO-DATE locally. Declaring the directory makes Gradle rerun the tests when a string changes.
+// #1538 review: ReflectiveMoshiKeepRulesTest reads proguard-rules.pro and every flavour's sources from
+// disk, so an edited keep rule (or a new adapter in another flavour) must rerun it, not leave it UP-TO-DATE.
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("proguard-rules.pro").withPathSensitivity(PathSensitivity.RELATIVE)
+    listOf("main", "full", "play", "debug", "release").map { "src/$it/java" }.map { file(it) }.filter { it.isDirectory }.forEach {
+        inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
 }

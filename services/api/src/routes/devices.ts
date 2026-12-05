@@ -28,11 +28,13 @@ import { publishFamilyEvent } from "../realtime/gateway.js";
 import { familyAppliedVersion, rulesAppliedReached } from "../lib/rulesApplied.js";
 import { gateActivityEvents, recordActivityUsage, recordAppUsage, recordDeviceTotal } from "../lib/usageModel.js";
 import { siteNamesEnabled } from "../lib/siteNames.js";
+import { hasUpdateChannelProof, stagingUpdateChannelEnabled, UPDATE_CHANNEL_HEADER } from "../lib/stagingUpdateChannel.js";
 
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { markDeviceRevoked } from "../lib/deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "../lib/push/notify.js";
-import { PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.js";
+import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.js";
+import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
@@ -609,7 +611,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     // parent typed, for the child this claim was approved for; null when it cannot be read.
     const child = await prisma.child.findUnique({ where: { id: record.childId }, select: { displayName: true } });
     // The phone gets its key once, as `hmacSecret`; the stored (encrypted) column and fingerprint are not echoed back.
-    const { internalSecret: _stored, deviceFingerprint: _fp, ...shownDevice } = device;
+    const { internalSecret: _stored, deviceFingerprint: _fp, updateChannel: _updateChannel, ...shownDevice } = device;
     return reply.code(201).send({
       device: shownDevice,
       token,
@@ -861,7 +863,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     if (user.role !== "device") return reply.code(403).send({ error: "device_role_required", hint: "parents: GET /v1/devices/:id/commands/history" });
     if ((user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
     // ADR-0008 §2b: an agent polling for commands learns from a 428 that monitoring is paused.
-    const device = (req as unknown as { device: PolledDevice & { childId: string } }).device;
+    const device = (req as unknown as { device: PolledDevice & { childId: string; updateChannel: string | null } }).device;
     if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
     // ADR-0047: lazy timeout even with JOBS_ENABLED=0; completion itself is never inferred from this poll.
     if (device) {
@@ -898,6 +900,10 @@ export async function deviceRoutes(app: FastifyInstance) {
     // #383: a wake that failed with a dead token cleared the row; say so, so the phone re-uploads the
     // token it still holds instead of waiting for Firebase to rotate it.
     reply.header(PUSH_TOKEN_HEADER, device?.pushToken ? PUSH_TOKEN_ON_FILE : PUSH_TOKEN_NONE);
+    if (device?.updateChannel === "test" && stagingUpdateChannelEnabled() &&
+        await hasUpdateChannelProof(id, req.headers).catch(() => false)) {
+      reply.header(UPDATE_CHANNEL_HEADER, "test");
+    }
     if (device) await touchLastSeen(device);
     return commands;
   });
@@ -1376,8 +1382,23 @@ export async function deviceRoutes(app: FastifyInstance) {
     return reply.code(202).send({ accepted: parsed.data.events.length });
   });
 
-  /** Unenroll a device from the family; revokes its long-lived JWT (handoff item 4). */
-  app.delete("/:id", { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device" })] }, async (req) => {
+  /**
+   * Unenroll a device from the family; revokes its long-lived JWT (handoff item 4).
+   * #742: requires fresh parent re-authentication (`ReauthSchema`: password + TOTP when MFA is
+   * enabled) behind `AUTH_RATE_LIMIT`, matching `DELETE /v1/family/children/:id` (#1385).
+   */
+  app.delete("/:id", {
+    preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device" })],
+    config: { rateLimit: AUTH_RATE_LIMIT },
+  }, async (req, reply) => {
+    const parsed = ReauthSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const user = req.user as { sub: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    const refusal = await checkReauth(parent, parsed.data);
+    if (refusal) return reply.code(401).send({ error: refusal });
+
     const { id } = req.params as { id: string };
     const target = (
       req as unknown as { device?: { id?: string; pushToken?: string | null; platform?: string | null } }

@@ -348,6 +348,8 @@ model Device {
   /// read excludes it), outside the family's device counts, and deleted by `jobs/pendingDevices.ts`
   /// after 30 minutes. Pair/claim creates it null on purpose; nothing else may.
   pairedAt   DateTime?      @db.Timestamptz(3)
+  /// ADR-0057: parent-selected staging update channel. Null follows the stable release.
+  updateChannel String?
   /// ADR-0047: null during the bounded initial Android setup window; set only from an authenticated
   /// telemetry report with every required grant ready. Existing paired rows are backfilled by 0046.
   setupCompletedAt DateTime? @db.Timestamptz(3)
