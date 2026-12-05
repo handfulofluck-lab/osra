@@ -1382,6 +1382,9 @@ class PairingActivity : ComponentActivity() {
         } else {
             null
         }
+        val miuiBatteryUiPhase = miuiBatteryEval?.let {
+            MiuiAutostartPolicy.uiPhase(Build.MANUFACTURER, it)
+        } ?: BatteryStepUiPhase.PRIMARY
         val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||
             (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted && MiuiAccessibilityRecoveryPolicy.needsUnreadableAutostartConfirm(this))
         val promoteMiuiBatteryConfirm = miuiBatteryEval != null &&
@@ -1394,14 +1397,34 @@ class PairingActivity : ComponentActivity() {
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
-            title = getString(if (c05) g.c05TitleRes else g.titleRes),
-            whyOneSentence = getString(if (c05) g.c05WhyRes else g.whyRes),
-            grantButton = if (c05) {
-                getString(g.c05ButtonRes)
-            } else {
-                getString(R.string.setup_grant_button, getString(g.titleRes))
+            title = when {
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_title)
+                c05 -> getString(g.c05TitleRes)
+                else -> getString(g.titleRes)
             },
-            optionalBadge = if (row.required) null else getString(R.string.setup_recommended),
+            whyOneSentence = when {
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_confirm_why)
+                c05 -> getString(g.c05WhyRes)
+                else -> getString(g.whyRes)
+            },
+            grantButton = when {
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_reopen_button)
+                c05 -> getString(g.c05ButtonRes)
+                else -> getString(R.string.setup_grant_button, getString(g.titleRes))
+            },
+            optionalBadge = when {
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_part2_badge)
+                !row.required -> getString(R.string.setup_recommended)
+                else -> null
+            },
             oemHint = OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
