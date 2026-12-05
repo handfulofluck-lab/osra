@@ -427,12 +427,7 @@ describe("ADR-0032 claim 2 — an unpaired device is refused because its row is 
     prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
     store.set(liveDeviceKey("dev-1"), "1");
     const app = await buildApp(deviceRoutes, "/v1/devices");
-    const del = await app.inject({
-      method: "DELETE",
-      url: "/v1/devices/dev-1",
-      headers: authHeader(app),
-      payload: { password: "CorrectHorseBatteryStaple!" },
-    });
+    const del = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: authHeader(app) });
     expect(del.statusCode).toBe(200);
     expect(store.has(liveDeviceKey("dev-1"))).toBe(false);
     expect(store.get(revokedDeviceKey("dev-1"))).toBeTruthy();
@@ -440,12 +435,7 @@ describe("ADR-0032 claim 2 — an unpaired device is refused because its row is 
     // Fail closed: a Redis that rejects the tombstone must not produce a 200 that says "unpaired".
     prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
     (getRedis() as unknown as MockRedis).set.mockRejectedValueOnce(new Error("redis unavailable"));
-    const failed = await app.inject({
-      method: "DELETE",
-      url: "/v1/devices/dev-1",
-      headers: authHeader(app),
-      payload: { password: "CorrectHorseBatteryStaple!" },
-    });
+    const failed = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: authHeader(app) });
     expect(failed.statusCode).toBe(500);
     await app.close();
   });

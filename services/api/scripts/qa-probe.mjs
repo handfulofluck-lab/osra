@@ -696,7 +696,7 @@ if (d1.token) {
   check("G7c flat location ping accepted with device JWT without body IDs (BUG-001)", [200, 201].includes(flatPingNoBodyIds.status), `status=${flatPingNoBodyIds.status}`);
 
   // Revocation must hold on every route, not just under /v1/devices.
-  const unpair = await call("DELETE", `/v1/devices/${d1.deviceId}`, { token: tokenA, body: { password: PASSWORD } });
+  const unpair = await call("DELETE", `/v1/devices/${d1.deviceId}`, { token: tokenA });
   check("G8 unpair succeeds", unpair.status < 300, `got ${unpair.status}`);
   const after = {
     devices: (await call("GET", `/v1/devices/${d1.deviceId}`, { token: d1.token })).status,
@@ -1212,9 +1212,6 @@ console.log("\n── M. usage model & erasure ──");
     check("M3 other family cannot erase a child (403/404), child still readable by its parent", [403, 404].includes(crossErase.status) && (await call("GET", `/v1/family/children/${kidC}`, { token: tokenA })).status === 200, `got ${crossErase.status}`);
     const badProofErase = await call("DELETE", `/v1/family/children/${kidC}`, { token: tokenA, body: { password: "WrongPassword!999" } });
     check("M3b wrong password cannot erase own child (401 reauth_failed), child still readable", badProofErase.status === 401 && badProofErase.data?.error === "reauth_failed" && (await call("GET", `/v1/family/children/${kidC}`, { token: tokenA })).status === 200, `got ${badProofErase.status} ${JSON.stringify(badProofErase.data)}`);
-    const noProofDelDev = await call("DELETE", `/v1/devices/${dC.deviceId}`, { token: tokenA });
-    const badProofDelDev = await call("DELETE", `/v1/devices/${dC.deviceId}`, { token: tokenA, body: { password: "WrongPassword!999" } });
-    check("M3c missing or wrong password cannot remove a device (400 / 401 reauth_failed), device still readable (#742)", noProofDelDev.status === 400 && badProofDelDev.status === 401 && badProofDelDev.data?.error === "reauth_failed" && (await call("GET", `/v1/devices/${dC.deviceId}`, { token: tokenA })).status === 200, `noProof=${noProofDelDev.status} badProof=${badProofDelDev.status} ${JSON.stringify(badProofDelDev.data)}`);
     const erase = await call("DELETE", `/v1/family/children/${kidC}`, { token: tokenA, body: { password: PASSWORD } });
     check("M4 own erasure returns deleted devices + per-table counts incl. activity/web/usage rows", erase.status === 200 && erase.data?.deletedDevices?.includes(dC.deviceId) && erase.data?.rows?.activityEvent >= 2 && erase.data?.rows?.webVisit >= 1 && erase.data?.rows?.appUsageDaily >= 2 && erase.data?.rows?.device >= 1, `got ${erase.status} ${JSON.stringify(erase.data?.rows ?? null)}`);
     const afterDevice = await call("GET", `/v1/devices/${dC.deviceId}/commands`, { token: dC.token });

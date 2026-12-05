@@ -12,9 +12,6 @@ vi.mock("ioredis", async () => {
   const { MockRedis } = await import("./helpers.js");
   return { Redis: MockRedis };
 });
-vi.mock("argon2", () => ({
-  default: { verify: vi.fn(async () => true), hash: vi.fn(async () => "argon2$stub") },
-}));
 
 const DEVICE = { id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } };
 
@@ -922,33 +919,18 @@ describe("device enrollment & management", () => {
     prismaMock.device.findUnique.mockResolvedValue(DEVICE);
     prismaMock.device.delete.mockResolvedValue(DEVICE);
 
-    const res = await app.inject({
-      method: "DELETE",
-      url: "/v1/devices/dev-1",
-      headers: authHeader(app),
-      payload: { password: "CorrectHorseBatteryStaple!" },
-    });
+    const res = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ deleted: true, id: "dev-1" });
     expect(prismaMock.device.delete).toHaveBeenCalledWith({ where: { id: "dev-1" } });
 
     prismaMock.device.findUnique.mockClear();
-    const deviceToken = await app.inject({
-      method: "DELETE",
-      url: "/v1/devices/dev-1",
-      headers: deviceHeader(app),
-      payload: { password: "CorrectHorseBatteryStaple!" },
-    });
+    const deviceToken = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: deviceHeader(app) });
     expect(deviceToken.statusCode).toBe(403);
     expect(prismaMock.device.findUnique).not.toHaveBeenCalled();
 
     prismaMock.device.findUnique.mockResolvedValue(null);
-    const missing = await app.inject({
-      method: "DELETE",
-      url: "/v1/devices/dev-9",
-      headers: authHeader(app),
-      payload: { password: "CorrectHorseBatteryStaple!" },
-    });
+    const missing = await app.inject({ method: "DELETE", url: "/v1/devices/dev-9", headers: authHeader(app) });
     expect(missing.statusCode).toBe(404);
     await app.close();
   });

@@ -298,7 +298,7 @@ Adb shell am force-stop $PKG | Out-Null
 W ("adb uninstall: " + ((Adb uninstall $PKG) -join " "))
 Adb reverse --remove-all | Out-Null
 W ("packages after: " + (((Adb shell pm list packages) | Select-String familyshield | ForEach-Object { $_.ToString() }) -join ", ") + " (empty = clean)")
-$unpair = Api DELETE ("/v1/devices/" + $DEVICE_ID) @{ password = "CorrectHorseBatteryStaple!" } $TOKEN
+$unpair = Api DELETE ("/v1/devices/" + $DEVICE_ID) $null $TOKEN
 W ("unpair test device $DEVICE_ID -> " + $(if ($unpair) { "ok" } else { "see error above" }))
 $allIds = @(); if ($r1) { $allIds += $r1.ids }; if ($r2) { $allIds += $r2.ids }; $allIds = $allIds | Select-Object -Unique
 $psql = Join-Path $TOOLS "pg\pgsql\bin\psql.exe"

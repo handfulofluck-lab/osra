@@ -471,7 +471,7 @@ const globalSign = createHmac("sha256", HMAC_SECRET).update(bodyWithDev).digest(
 check("same alert with the bare GLOBAL secret (v1, no caller) -> 401 (J5/J6 closed)", (await fetch(`${API}/v1/alerts/internal`, { method: "POST", headers: { "content-type": "application/json", "x-familyshield-signature": globalSign }, body: bodyWithDev })).status === 401);
 const staleHeaders = signV2(devSecret, bodyWithDev, { ts: Math.floor(Date.now() / 1000) - 600 });
 check("a signature with a 10-minute-old timestamp -> 401 stale_timestamp", (await fetch(`${API}/v1/alerts/internal`, { method: "POST", headers: { "content-type": "application/json", ...staleHeaders }, body: bodyWithDev })).status === 401);
-const delDev2 = await call("DELETE", `/v1/devices/${dev2}`, { token, body: { password: "CorrectHorseBatteryStaple!" } });
+const delDev2 = await call("DELETE", `/v1/devices/${dev2}`, { token });
 check("unpair device -> success", delDev2.status === 200);
 const revokedUse = await call("GET", `/v1/devices/${dev2}`, { token: CLAIM2.data.token });
 check("unpaired device's JWT is revoked (401)", revokedUse.status === 401);

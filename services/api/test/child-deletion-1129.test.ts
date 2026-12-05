@@ -340,7 +340,6 @@ describe("DELETE /v1/devices/:id wake after revocation (#1129 / #539)", () => {
       method: "DELETE",
       url: "/v1/devices/dev-1",
       headers: authHeader(app, { sub: OWNER.id, familyId: OWNER.familyId }),
-      payload: { password: "CorrectHorseBatteryStaple!" },
     });
 
     expect(res.statusCode).toBe(200);
