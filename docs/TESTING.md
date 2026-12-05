@@ -200,6 +200,17 @@ creates one protected alert with `setupCompletedAt`. From `apps/parent-app`, run
 timestamp, incomplete/protected/repair states, EN/AR body keys, grant labels, ICU plurals, malformed
 params and generic lock-screen bodies. These are software gates, not a handset run.
 
+### Shared child install link release check (#1431)
+
+Generate the website with `node scripts/site/marketing/build.mjs` and run its `--check` mode.
+After the reviewed Pages publish, `curl -fsSL --output /dev/null https://osratech.com/install`
+must succeed. Open the link on an Android phone and an iPhone. For each platform being
+released, verify that its destination installs the approved **child** app and matches the
+release record. Check the Android APK fingerprint and hash against the release receipt,
+and check the iPhone destination against the approved OSRA Kids TestFlight or App Store
+listing. A page offering beta access keeps the shared link usable while a release is
+pending. Record the installer check as pending for that platform until its link is live.
+
 ## 2. Prerequisites (dev machine)
 
 | Need | Where it lives here |
