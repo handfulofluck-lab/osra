@@ -1356,6 +1356,8 @@ class PairingActivity : ComponentActivity() {
                 sdkInt = Build.VERSION.SDK_INT,
                 installerPackageName = RestrictedSettingsPolicy.installerPackageName(this),
                 isPlayBuild = !BuildConfig.CAPTURE_NOTIFICATIONS,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.readAccessRestrictedSettingsMode(this),
+                packageSource = RestrictedSettingsPolicy.installPackageSource(this),
             )
         ) {
             val serviceLabel = RestrictedSettingsPolicy.isolateServiceLabel(

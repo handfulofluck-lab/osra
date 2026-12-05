@@ -1,5 +1,6 @@
 package com.familyshield.agent.setup
 
+import android.content.pm.PackageInstaller
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -16,11 +17,13 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Issue #1131: Android 13+ non-store install "Allow restricted settings" guidance and live-bound
- * Accessibility completion check.
+ * Issue #1131 / #1287: Android 13+ non-store install "Allow restricted settings" guidance,
+ * live `OP_ACCESS_RESTRICTED_SETTINGS` state check, and live-bound Accessibility completion check.
  *
  * Mutants:
- * - Return true for Play Store (`com.android.vending`) or Play flavor -> store/Play tests go red.
+ * - Ignore `accessRestrictedSettingsMode == MODE_ALLOWED` in `requiresGuide` -> allowed-state test goes red.
+ * - Return false for `MODE_ERRORED` / `MODE_IGNORED` / `MODE_DEFAULT` on sideload -> denied-state test goes red.
+ * - Return true for Play Store (`com.android.vending`), `PACKAGE_SOURCE_STORE`, or Play flavor -> store/Play tests go red.
  * - Return true below API 33 -> Android 12 test goes red.
  * - Ignore `isServiceRunning` in `isAccessibilityBoundAndEnabled` -> listed-but-unbound test goes red.
  */
@@ -31,19 +34,176 @@ class RestrictedSettingsPolicyTest {
     private val enabledList = "$pkg/$service"
 
     @Test
-    fun `sideloaded Full build on Android 13+ shows the restricted settings guide`() {
+    fun `sideloaded Full build on Android 13+ shows the restricted settings guide when denied or unreadable file sideload`() {
+        // Explicit denied / restricted modes on non-store installs -> show guide.
+        assertTrue(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 33,
+                installerPackageName = null,
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ERRORED,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE,
+            ),
+        )
+        assertTrue(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.google.android.packageinstaller",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_IGNORED,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE,
+            ),
+        )
+        assertTrue(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 35,
+                installerPackageName = "com.miui.packageinstaller",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_DEFAULT,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE,
+            ),
+        )
+        // Unreadable AppOps fallback on file sideloads or unknown packageSource -> fail-safe show guide.
         assertTrue(RestrictedSettingsPolicy.requiresGuide(sdkInt = 33, installerPackageName = null, isPlayBuild = false))
-        assertTrue(RestrictedSettingsPolicy.requiresGuide(sdkInt = 34, installerPackageName = "com.google.android.packageinstaller", isPlayBuild = false))
-        assertTrue(RestrictedSettingsPolicy.requiresGuide(sdkInt = 35, installerPackageName = "com.miui.packageinstaller", isPlayBuild = false))
-        assertTrue(RestrictedSettingsPolicy.requiresGuide(sdkInt = 33, installerPackageName = "com.android.shell", isPlayBuild = false))
+        assertTrue(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 35,
+                installerPackageName = "com.miui.packageinstaller",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = null,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE,
+            ),
+        )
+        assertTrue(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.google.android.packageinstaller",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = null,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE,
+            ),
+        )
+    }
+
+    @Test
+    fun `already-allowed restricted settings state skips the guide even on non-store Full builds (#1287)`() {
+        // adb install (installer=null, packageSource=0, MODE_ALLOWED) -> skip.
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 35,
+                installerPackageName = null,
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ALLOWED,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED,
+            ),
+        )
+        // Sideloaded APK where parent already toggled "Allow restricted settings" (MODE_ALLOWED) -> skip.
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 35,
+                installerPackageName = "com.miui.packageinstaller",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ALLOWED,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE,
+            ),
+        )
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.google.android.packageinstaller",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ALLOWED,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE,
+            ),
+        )
+        // Even if AppOps is unreadable on an adb install (packageSource=0 / OTHER), skip rather than showing a false guide.
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 35,
+                installerPackageName = null,
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = null,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED,
+            ),
+        )
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.android.shell",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = null,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_OTHER,
+            ),
+        )
     }
 
     @Test
     fun `store installs and Play flavor never show the restricted settings guide`() {
-        assertFalse(RestrictedSettingsPolicy.requiresGuide(sdkInt = 34, installerPackageName = "com.android.vending", isPlayBuild = false))
-        assertFalse(RestrictedSettingsPolicy.requiresGuide(sdkInt = 34, installerPackageName = "com.sec.android.app.samsungapps", isPlayBuild = false))
-        assertFalse(RestrictedSettingsPolicy.requiresGuide(sdkInt = 34, installerPackageName = "com.xiaomi.mipicks", isPlayBuild = false))
-        assertFalse(RestrictedSettingsPolicy.requiresGuide(sdkInt = 34, installerPackageName = null, isPlayBuild = true))
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.android.vending",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ERRORED,
+            ),
+        )
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.sec.android.app.samsungapps",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ERRORED,
+            ),
+        )
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.xiaomi.mipicks",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ERRORED,
+            ),
+        )
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 35,
+                installerPackageName = "com.regional.unknownstore",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ERRORED,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_STORE,
+            ),
+        )
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = null,
+                isPlayBuild = true,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ERRORED,
+            ),
+        )
+    }
+
+    @Test
+    fun `classifyAccessRestrictedSettings maps allowed, denied, and unreadable modes cleanly`() {
+        assertEquals(
+            RestrictedSettingsState.ALLOWED,
+            RestrictedSettingsPolicy.classifyAccessRestrictedSettings(RestrictedSettingsPolicy.MODE_ALLOWED),
+        )
+        assertEquals(
+            RestrictedSettingsState.DENIED,
+            RestrictedSettingsPolicy.classifyAccessRestrictedSettings(RestrictedSettingsPolicy.MODE_ERRORED),
+        )
+        assertEquals(
+            RestrictedSettingsState.DENIED,
+            RestrictedSettingsPolicy.classifyAccessRestrictedSettings(RestrictedSettingsPolicy.MODE_IGNORED),
+        )
+        assertEquals(
+            RestrictedSettingsState.DENIED,
+            RestrictedSettingsPolicy.classifyAccessRestrictedSettings(RestrictedSettingsPolicy.MODE_DEFAULT),
+        )
+        assertEquals(
+            RestrictedSettingsState.UNREADABLE,
+            RestrictedSettingsPolicy.classifyAccessRestrictedSettings(null),
+        )
     }
 
     @Test
@@ -101,6 +261,8 @@ class RestrictedSettingsPolicyTest {
         assertTrue(grantChecks.contains("RestrictedSettingsPolicy.appInfoIntent"))
 
         assertTrue(activity.contains("RestrictedSettingsPolicy.requiresGuide"))
+        assertTrue(activity.contains("RestrictedSettingsPolicy.readAccessRestrictedSettingsMode"))
+        assertTrue(activity.contains("RestrictedSettingsPolicy.installPackageSource"))
         assertTrue(activity.contains("RestrictedSettingsPolicy.isolateServiceLabel"))
         assertTrue(activity.contains("grants.appInfoIntent()"))
         assertTrue(activity.contains("AccessibilityMonitorService.runningState"))
