@@ -206,4 +206,32 @@ class MessageContextBufferTest {
         assertEquals(0, buf.pendingWindowCount)
         assertNull(buf.onConcerningReceipt("occ-b2", "v1.receipt.b3", 3_200L))
     }
+
+    @Test
+    fun `unknown direction remains explicit in a receipt snapshot`() {
+        // Mutant: mapping unknown to inbound or outbound invents direction for an unverified source.
+        val buf = MessageContextBuffer()
+        buf.onLine(line(scopeA, "occ-unknown", 1_000L, Direction.UNKNOWN, "neutral line"))
+        buf.onLine(line(scopeA, "occ-flagged", 1_100L, Direction.UNKNOWN, "flagged line"))
+
+        val upload = buf.onConcerningReceipt("occ-flagged", "v1.receipt.unknown", 1_200L)
+
+        assertEquals(listOf(Direction.UNKNOWN), upload?.before?.map { it.direction })
+        assertEquals(listOf("neutral line"), upload?.before?.map { it.text })
+    }
+
+    @Test
+    fun `one occurrence id shared by two scopes is retained twice but never cross attributed`() {
+        // Mutant: keying occurrences only by ID lets the later chat replace the first chat's receipt target.
+        val buf = MessageContextBuffer()
+        buf.onLine(line(scopeA, "before-a", 900L, Direction.INBOUND, "A before"))
+        buf.onLine(line(scopeA, "shared", 1_000L, Direction.UNKNOWN, "A flagged"))
+        buf.onLine(line(scopeB, "before-b", 1_100L, Direction.INBOUND, "B before"))
+        buf.onLine(line(scopeB, "shared", 1_200L, Direction.UNKNOWN, "B flagged"))
+
+        assertEquals(4, buf.trackedOccurrenceCount)
+        assertNull(buf.onConcerningReceipt("shared", "receipt-a", 1_300L))
+        assertNull(buf.onConcerningReceipt("shared", "receipt-b", 1_400L))
+        assertEquals(0, buf.pendingWindowCount)
+    }
 }
