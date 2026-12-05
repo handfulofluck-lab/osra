@@ -329,6 +329,16 @@ function workflowJob(workflow, name) {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
+test("empty manual versionCode runs the Android suite and skips staging promotion", () => {
+  // Mutant: require a version or skip the suite on every manual dispatch.
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  assert.match(workflow, /^  workflow_dispatch:\n    inputs:\n      version_code:\n(?:        [^\n]+\n)*        required: false\n        default: ""\n/m);
+  const child = workflowJob(workflow, "child-android");
+  const promote = workflowJob(workflow, "promote-staging");
+  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| inputs\.version_code == ''$/m);
+  assert.match(promote, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != ''$/m);
+});
+
 test("rolling publication is a main push job and stable promotion is a main dispatch job", () => {
   // Mutant: inline publication or job-level write permission on child-android gives PRs release authority.
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
@@ -343,10 +353,9 @@ test("rolling publication is a main push job and stable promotion is a main disp
   assert.doesNotMatch(child, /contents: write|name: Publish rolling staging test update/);
   assert.equal([...workflow.matchAll(/contents: write/g)].length, 2);
   // Mutants: drop the ref restriction, replace dispatch with push, or run Gradle on promotion.
-  assert.match(promote, /if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch'/);
+  assert.match(promote, /if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != ''/);
   assert.match(promote, /environment: ci-test/);
   assert.match(promote, /permissions:\s*\n\s*contents: write/);
-  assert.match(child, /if: github\.event_name != 'workflow_dispatch'/);
   assert.doesNotMatch(promote, /(?:gradle|assembleFull|GH_TOKEN.+\n.+gh release upload)/i);
   assert.match(promote, /gh release download staging-child-test/);
   assert.match(promote, /staging-update-manifest\.mjs promote "\$VERSION_CODE"/);

@@ -35,11 +35,12 @@ on:
     inputs:
       version_code:
         description: "Verified versionCode from the staging Child Full test channel"
-        required: true
+        required: false
+        default: ""
         type: string
 
 concurrency:
-  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -51,7 +52,7 @@ permissions:
 
 jobs:
   child-android:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
@@ -454,7 +455,7 @@ jobs:
           test -f "$RUNNER_TEMP/staging-child-test/latest.json.sig"
   promote-staging:
     name: Promote staging update
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != ''
     runs-on: ubuntu-latest
     environment: ci-test
     concurrency:

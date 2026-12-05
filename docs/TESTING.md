@@ -2094,11 +2094,14 @@ Include the Full updater R8 fix (#1538) in the first combined build with this ch
 3. Set `{"channel":"test"}` on the pilot via `PUT /v1/staging/devices/:id/update-channel`.
    Its existing own-device command poll returns the test selection after validating the device HMAC.
    A missing or failed poll selects stable. Allow the poll to run and record the installed version.
+   A flaky connection can switch to stable and queue another check when the test poll succeeds again.
+   The shared anti-rollback checkpoint keeps the installed version from moving backwards.
 4. Verify on the pilot that the next combined test build installs and preserves pairing, protection,
    data and command delivery. Record its exact versionCode and complete the regular release checks.
 5. In the **Child Android** workflow, run **Promote staging update** on `main` with that versionCode.
    Promotion verifies the detached test manifest, hashes and checks the exact downloaded APK and
    verifies its signer before it publishes the same bytes with a freshly signed stable manifest.
+   Leave `version_code` blank when manually dispatching the regular Android test suite.
 6. Send `{"channel":"stable"}` to remove the pilot from test. If stable is behind the installed
    pilot build, the device waits for a newer stable release. The checkpoint is shared across channels.
 
