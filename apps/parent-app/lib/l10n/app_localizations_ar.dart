@@ -5268,6 +5268,7 @@ class AppLocalizationsAr extends AppLocalizations {
     return 'الحد الأقصى لوقت الشاشة في عطلة نهاية الأسبوع: $duration';
   }
 
+  @override
   String screenTimeTodayBadge(String day, String limitName, String duration) {
     return 'اليوم ($day): $limitName، $duration';
   }

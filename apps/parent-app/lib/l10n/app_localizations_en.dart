@@ -4962,6 +4962,7 @@ class AppLocalizationsEn extends AppLocalizations {
     return 'Weekend limit: $duration';
   }
 
+  @override
   String screenTimeTodayBadge(String day, String limitName, String duration) {
     return 'Today ($day): $limitName limit, $duration';
   }
