@@ -286,6 +286,8 @@ export function resetPrismaMock(): void {
       ? (arg as (tx: unknown) => unknown)(prismaMock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: after a reset the scan asks "is this sender muted?"; "no mute" is the pre-#1531 behaviour.
+  prismaMock.socialSenderMute.findMany.mockResolvedValue([]);
   // Default caller for tests: `authHeader()` signs as parent-1 of fam-1, an owner (ADR-0014 role gates).
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",
