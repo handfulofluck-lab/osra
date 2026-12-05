@@ -172,7 +172,7 @@ export function normalizeSocialSeverity(value: unknown): SocialSeverity {
  * Derive a domain-separated HMAC key from the API's existing classified secrets (`VAULT_KEY` or
  * `INTERNAL_HMAC_SECRET`), avoiding an extra unclassified env var in `check-production-taskdef.mjs`.
  */
-function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
+export function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
   const baseSecret = env.VAULT_KEY || env.INTERNAL_HMAC_SECRET;
   if (baseSecret) {
     return createHmac("sha256", baseSecret).update("osra:social-alert-contact-key:v1").digest();

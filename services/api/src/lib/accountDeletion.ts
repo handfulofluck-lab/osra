@@ -75,6 +75,8 @@ export const FAMILY_SCOPED_DELETES: Record<string, (s: FamilyScope) => unknown> 
   // Issue #1129: family-level alerts (e.g. `child_deleted` with `childId = null`) outlive their
   // child row and must still be removed when the whole family is deleted.
   alert: (s) => ({ familyId: s.familyId }),
+  // #1531: what a "Not concerning" vote muted, per child. Family deletion takes it with the rest.
+  socialSenderMute: (s) => ({ familyId: s.familyId }),
   mfaResetRequest: (s) => ({ parentId: { in: s.parentIds } }),
   phoneVerificationChallenge: (s) => ({ parentId: { in: s.parentIds } }),
   parentPushToken: (s) => ({ parentId: { in: s.parentIds } }),
