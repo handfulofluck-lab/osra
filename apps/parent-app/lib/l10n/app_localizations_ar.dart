@@ -5205,7 +5205,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String scheduleOverlapSchool(String days) {
-    return 'يتداخل هذا الوقت مع «الساعات المدرسية» ($days). غيّر أحد الوقتين.';
+    return 'يتداخل مع المدرسة: $days. غيّر أحدهما.';
   }
 
   @override

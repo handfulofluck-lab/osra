@@ -1846,6 +1846,6 @@
   "commandRefusedLocationServicesDisabled": "تعذّر تنفيذ {command} لأن خدمة الموقع متوقفة على {device}. شغّل الموقع من إعدادات الهاتف ثم حاول مجدداً.",
   "homeAddPhoneTitle": "أضف رقم هاتفك",
   "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».",
-  "scheduleOverlapSchool": "يتداخل هذا الوقت مع «الساعات المدرسية» ({days}). غيّر أحد الوقتين.",
+  "scheduleOverlapSchool": "يتداخل مع المدرسة: {days}. غيّر أحدهما.",
   "weekdayAllDays": "كل الأيام"
 }

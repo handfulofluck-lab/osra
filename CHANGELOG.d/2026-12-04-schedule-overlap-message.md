@@ -9,3 +9,4 @@
 **Tests:** `rules_save_error_u43_test.dart` gains five widget tests on the real rules screen — two-day and five-day examples in English and Arabic, plus the seven-day phrase — each asserting the plain message appears and that the body's own words (`allowOverlap`, `schedule_overlap`, "overlaps school hours") never reach the screen. That is the "message, never the raw server text or a hidden override" contract #801 asks for.
 
 **Not verified here:** no handset run. #801 also asks for a daytime bedtime re-run on the iPhone; this change is copy-and-mapping only and does not alter what the phone enforces, but the row stays open until that run happens.
+- Arabic Bureau shortened the Arabic sentence on 6 Dec («يتداخل مع المدرسة: {days}. غيّر أحدهما.») so the banner fits better at 320 px with 200% text.

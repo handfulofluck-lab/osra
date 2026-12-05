@@ -200,7 +200,8 @@ void main() {
   // Bureaus' sentence with the days that are actually shared — never the body, never a hint at allowOverlap.
   // Two-day, five-day and seven-day cases are the ones the Bureaus said they would review (#801, #604).
   const arSentence =
-      '\u064a\u062a\u062f\u0627\u062e\u0644 \u0647\u0630\u0627 \u0627\u0644\u0648\u0642\u062a \u0645\u0639 \u00ab\u0627\u0644\u0633\u0627\u0639\u0627\u062a \u0627\u0644\u0645\u062f\u0631\u0633\u064a\u0629\u00bb ({days}). \u063a\u064a\u0651\u0631 \u0623\u062d\u062f \u0627\u0644\u0648\u0642\u062a\u064a\u0646.';
+      // Arabic Bureau 6 Dec 03:03 UAE (#1519 comment 7447253174): shorter, so the banner fits at 320 px / 200%.
+      '\u064a\u062a\u062f\u0627\u062e\u0644 \u0645\u0639 \u0627\u0644\u0645\u062f\u0631\u0633\u0629: {days}. \u063a\u064a\u0651\u0631 \u0623\u062d\u062f\u0647\u0645\u0627.';
   for (final c in [
     (
       locale: const Locale('en'),
