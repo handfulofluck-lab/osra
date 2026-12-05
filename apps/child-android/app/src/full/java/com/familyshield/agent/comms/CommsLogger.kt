@@ -568,7 +568,14 @@ class CommsLogger @Inject constructor(
             smsIdFloor = newestSmsId()
             dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, smsIdFloor))
         }
-        fun addCompletedRow(rowId: Long, address: String, rawBody: String, smsType: Int, ts: Long) {
+        fun addCompletedRow(
+            rowId: Long,
+            address: String,
+            rawBody: String,
+            smsType: Int,
+            ts: Long,
+            threadId: Long = -1L,
+        ) {
             val candidate = CommsSmsScanPolicy.decide(
                 captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
                 consentPaused = consent.isPaused(),
@@ -578,10 +585,11 @@ class CommsLogger @Inject constructor(
                 address = address,
                 rawBody = rawBody,
                 timestampMs = ts,
+                threadId = threadId,
             )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
             harvestedRows.add(
                 CommsSmsHarvestCommitter.HarvestedSmsRow(
-                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody),
+                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody, threadId),
                     event = CommsEventEntity(
                         type = "sms",
                         number = address,
@@ -602,6 +610,7 @@ class CommsLogger @Inject constructor(
                     Telephony.Sms.BODY,
                     Telephony.Sms.TYPE,
                     Telephony.Sms.DATE,
+                    Telephony.Sms.THREAD_ID,
                 ),
                 "${Telephony.Sms.DATE} > ?",
                 arrayOf(from.toString()),
@@ -614,6 +623,7 @@ class CommsLogger @Inject constructor(
                     val rawBody = it.getString(2) ?: ""
                     val smsType = it.getInt(3)
                     val ts = it.getLong(4)
+                    val threadId = if (it.isNull(5)) -1L else it.getLong(5)
                     // #1435 (Ahmed osra-security#113 Point B): preserve `main`'s existing Insights
                     // recording for every SMS row at first sight, while watching incomplete outbound
                     // rows (`OUTBOX`, `QUEUED`, `FAILED`) by `_ID` so their later transition to `SENT`
@@ -633,7 +643,7 @@ class CommsLogger @Inject constructor(
                         // without importing, so the tracked check below keeps it out when its date comes.
                         if (CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
                             if (rowId <= 0L || seenRowIds.add(rowId)) {
-                                addCompletedRow(rowId, address, rawBody, smsType, ts)
+                                addCompletedRow(rowId, address, rawBody, smsType, ts, threadId)
                             }
                             if (isWatchableOutbound && rowId > 0L) {
                                 pendingWatchToAdd.add(rowId)
@@ -652,7 +662,7 @@ class CommsLogger @Inject constructor(
                     newest = maxOf(newest, ts)
                     if (tracked) continue
                     if (rowId <= 0L || seenRowIds.add(rowId)) {
-                        addCompletedRow(rowId, address, rawBody, smsType, ts)
+                        addCompletedRow(rowId, address, rawBody, smsType, ts, threadId)
                     }
                     if (isWatchableOutbound && rowId > 0L) {
                         pendingWatchToAdd.add(rowId)
@@ -675,6 +685,7 @@ class CommsLogger @Inject constructor(
                         Telephony.Sms.BODY,
                         Telephony.Sms.TYPE,
                         Telephony.Sms.DATE,
+                        Telephony.Sms.THREAD_ID,
                     ),
                     "${Telephony.Sms._ID} IN ($placeholders)",
                     watchKeys.map { it.toString() }.toTypedArray(),
@@ -690,6 +701,7 @@ class CommsLogger @Inject constructor(
                             body = cursor.getString(2) ?: "",
                             smsType = cursor.getInt(3),
                             timestampMs = cursor.getLong(4),
+                            threadId = if (cursor.isNull(5)) -1L else cursor.getLong(5),
                         )
                     }
                     found
@@ -702,7 +714,7 @@ class CommsLogger @Inject constructor(
                 pendingWatchToRemove.addAll(reconciliation.idsToRemove)
                 for (row in reconciliation.resolvedSentRows) {
                     if (!seenRowIds.add(row.rowId)) continue
-                    addCompletedRow(row.rowId, row.address, row.body, row.smsType, row.timestampMs)
+                    addCompletedRow(row.rowId, row.address, row.body, row.smsType, row.timestampMs, row.threadId)
                 }
             }
         } catch (e: SecurityException) {
