@@ -78,6 +78,7 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
 import dagger.hilt.android.AndroidEntryPoint
@@ -209,12 +210,19 @@ class PairingActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { onCommsPermissionsResult() }
 
+    private fun launchCommsPermissions() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
+    }
+
     /**
      * #1287 finding 5: the step was rendered once, so after granting, "Allow calls and texts" stayed on screen as
      * if it were still needed. The result retries the registration (as before) and re-renders the agreement stage
      * so the ask disappears. Named so the wiring test can bind to this handler rather than to a brace shape.
      */
     private fun onCommsPermissionsResult() {
+        TamperState.endOwnPermissionPrompt()
         commsCapture.onPermissionsChanged()
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
     }
@@ -222,6 +230,7 @@ class PairingActivity : ComponentActivity() {
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
+        TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
         lifecycleScope.launch {
@@ -233,7 +242,7 @@ class PairingActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     ContextCompat.checkSelfPermission(this@PairingActivity, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                     return@launch
                 }
             }
@@ -242,7 +251,14 @@ class PairingActivity : ComponentActivity() {
     }
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        TamperState.endOwnPermissionPrompt()
         onPermissionOrActionReturned()
+    }
+
+    private fun launchBackgroundLocationPermission() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     /**
@@ -1253,7 +1269,7 @@ class PairingActivity : ComponentActivity() {
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.setup_grant_call_sms)
-                        setOnClickListener { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+                        setOnClickListener { launchCommsPermissions() }
                     },
                 )
             }
@@ -1974,7 +1990,9 @@ class PairingActivity : ComponentActivity() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         }
-        locationPermissionLauncher.launch(perms)
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { locationPermissionLauncher.launch(perms) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     private fun startLocationServiceIfPermitted() {
@@ -2007,7 +2025,7 @@ class PairingActivity : ComponentActivity() {
             LocationStatus.MISSING_PERMISSION -> requestLocationPermission()
             LocationStatus.MISSING_BACKGROUND ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                 } else {
                     requestLocationPermission()
                 }
@@ -2464,7 +2482,7 @@ class PairingActivity : ComponentActivity() {
             OnboardingFamilyAgreementScreen(
                 copy = copy,
                 onGrantCallSms = if (offerCallSms) {
-                    { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+                    { launchCommsPermissions() }
                 } else {
                     null
                 },
