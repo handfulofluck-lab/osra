@@ -591,6 +591,10 @@ abstract class RealtimeEffects {
   /// the list it belongs to is stale — refreshing it here is what turns "pending" into "delivered" without
   /// adding a poll loop of its own.
   void invalidateCommandHistory();
+
+  /// #1532: refreshes cached rules for [childId] when `rules_applied` reports that the child's phone
+  /// picked up a rule change (including one made on another parent device).
+  void invalidateRules(String childId);
   void updateLiveActivity(LiveActivity activity);
 }
 
@@ -635,6 +639,9 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
 
   @override
   void invalidateCommandHistory() => _ref.invalidate(deviceCommandHistoryProvider);
+
+  @override
+  void invalidateRules(String childId) => _ref.invalidate(rulesProvider(childId));
 
   @override
   void updateLiveActivity(LiveActivity activity) =>
@@ -683,7 +690,12 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       // #865: the family's lowest applied rules version reached what the server issued, so the
       // "hasn't picked this change up yet" line (which reads that number) is stale from here on.
       // #876: the same frame says the rules command that carried the change has landed, so the delivery
-      // list is stale too. Two indicators, one frame, no extra polling.
+      // list is stale too. #1532: also refresh that child's rulesProvider so mounted Apps/Rules views
+      // stay current across devices.
+      final payload = msg['payload'];
+      if (payload case {'childId': final String childId} when childId.isNotEmpty) {
+        effects.invalidateRules(childId);
+      }
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
     case 'command_delivered':

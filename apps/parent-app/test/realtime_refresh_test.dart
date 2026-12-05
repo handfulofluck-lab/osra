@@ -18,6 +18,8 @@ class RecordingEffects implements RealtimeEffects {
   final List<String> consents = [];
   /// #876: the delivery lists a `rules_applied` frame also refreshes.
   int commandHistory = 0;
+  /// #1532: child rule sets refreshed by `rules_applied`.
+  final List<String> rules = [];
   final List<LiveActivity> activities = [];
 
   @override
@@ -40,6 +42,9 @@ class RecordingEffects implements RealtimeEffects {
 
   @override
   void invalidateCommandHistory() => commandHistory++;
+
+  @override
+  void invalidateRules(String childId) => rules.add(childId);
 
   @override
   void updateLiveActivity(LiveActivity activity) => activities.add(activity);
@@ -79,6 +84,8 @@ void main() {
       expect(effects.family, 1);
       // #876: the same frame means the rules command landed, so the delivery list is refreshed as well.
       expect(effects.commandHistory, 1);
+      // #1532: the child's cached rulesProvider refreshes too so mounted Apps/Rules views stay current.
+      expect(effects.rules, ['child-1']);
       // Mutant: widen this to alerts or a live activity and the counts below go red.
       expect(effects.alerts, 0);
       expect(effects.unacknowledged, 0);
