@@ -397,7 +397,7 @@
     <string name="miui_battery_saver_title">البطارية: بدون قيود</string>
     <string name="miui_battery_saver_why">تم تفعيل التشغيل التلقائي. اختر الآن «بدون قيود» ليبقى تطبيق أسرة يعمل.</string>
     <string name="miui_battery_saver_button">فتح إعدادات البطارية</string>
-    <string name="miui_battery_confirm_why">تم فتح إعدادَي التشغيل التلقائي والبطارية. اضغط أدناه لإنهاء هذه الخطوة.</string>
+    <string name="miui_battery_confirm_why">تأكّد من تفعيل التشغيل التلقائي واختيار «بدون قيود»، ثم اضغط أدناه لإنهاء هذه الخطوة.</string>
     <string name="miui_battery_reopen_button">فتح إعدادات البطارية مرة أخرى</string>
     <string name="miui_popup_off">النوافذ المنبثقة في الخلفية غير مفعّلة. يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم العودة إلى هنا.</string>
 
