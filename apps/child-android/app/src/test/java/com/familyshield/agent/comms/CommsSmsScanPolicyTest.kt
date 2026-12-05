@@ -1,7 +1,6 @@
 package com.familyshield.agent.comms
 
 import com.familyshield.agent.data.RuleRepository
-import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.ScanDedupeTracker
 import com.familyshield.agent.social.ScanQueuePolicy
 import org.junit.Assert.assertEquals
@@ -35,7 +34,6 @@ class CommsSmsScanPolicyTest {
         assertEquals(ScanQueuePolicy.SOURCE_SMS, incoming.source)
         assertEquals("+971501234567", incoming.contact)
         assertEquals("nobody wants you here", incoming.text)
-        assertEquals(Direction.INBOUND, incoming.direction)
         assertTrue(incoming.occurrenceId.startsWith("sms:41:"))
         assertEquals(
             CommsSmsScanPolicy.occurrenceId(41L, 1_700_000_000_000L, "+971501234567", "nobody wants you here"),
@@ -57,7 +55,6 @@ class CommsSmsScanPolicyTest {
         assertEquals(ScanQueuePolicy.SOURCE_SMS, outgoing.source)
         assertEquals("+971509876543", outgoing.contact)
         assertEquals("you are a loser", outgoing.text)
-        assertEquals(Direction.OUTBOUND, outgoing.direction)
         assertTrue(outgoing.occurrenceId.startsWith("sms:42:"))
         assertEquals(
             CommsSmsScanPolicy.occurrenceId(42L, 1_700_000_001_000L, "+971509876543", "you are a loser"),

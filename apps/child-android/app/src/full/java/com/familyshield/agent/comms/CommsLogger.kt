@@ -728,7 +728,7 @@ class CommsLogger @Inject constructor(
             },
             onInsightsInserted = { maybeAlertUnknownContact(it.number, now) },
             admitScanDurable = { candidate ->
-                val admitted = scanQueue.enqueueDurable(
+                scanQueue.enqueueDurable(
                     app = candidate.app,
                     contact = candidate.contact,
                     text = candidate.text,
@@ -736,21 +736,7 @@ class CommsLogger @Inject constructor(
                     source = candidate.source,
                     occurrenceId = candidate.occurrenceId,
                     markerTimestampMs = candidate.timestampMs,
-                    contactUncertain = true,
                 )
-                if (admitted) {
-                    scanQueue.recordContextLine(
-                        appKey = candidate.app,
-                        appPackage = CommsSmsScanPolicy.APP_KEY,
-                        sourceIdentity = candidate.contact?.let { "sms:$it" },
-                        verifiedChatKey = null,
-                        direction = candidate.direction,
-                        occurrenceId = candidate.occurrenceId,
-                        redactedText = candidate.text,
-                        consentPaused = consent.isPaused(),
-                    )
-                }
-                admitted
             },
             persistPendingWatch = { ids ->
                 val commsDao = db.commsEventDao()

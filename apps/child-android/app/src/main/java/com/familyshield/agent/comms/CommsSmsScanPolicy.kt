@@ -1,6 +1,5 @@
 package com.familyshield.agent.comms
 
-import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.TextRedaction
 
@@ -35,7 +34,6 @@ object CommsSmsScanPolicy {
         val source: String,
         val occurrenceId: String,
         val timestampMs: Long = 0L,
-        val direction: Direction = Direction.UNKNOWN,
     )
 
     /**
@@ -124,11 +122,6 @@ object CommsSmsScanPolicy {
             source = SOURCE,
             occurrenceId = occurrenceId(rowId, timestampMs, address, rawBody ?: ""),
             timestampMs = timestampMs,
-            direction = when (smsType) {
-                SMS_TYPE_INBOX -> Direction.INBOUND
-                SMS_TYPE_SENT -> Direction.OUTBOUND
-                else -> Direction.UNKNOWN
-            },
         )
     }
 
