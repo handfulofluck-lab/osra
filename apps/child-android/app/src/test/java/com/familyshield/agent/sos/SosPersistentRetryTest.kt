@@ -88,7 +88,10 @@ class SosPersistentRetryTest {
         var stored = 0
         var now = tap + SosDeliveryPolicy.PERSISTENT_FIRST_DELAY_MS
         var retryIndex = 0
+        var runs = 0
         while (SosDeliveryPolicy.shouldKeepRetrying(now, tap)) {
+            runs += 1
+            assertTrue("bounded number of runs ($runs)", runs < 100)
             val code = when {
                 now < 3 * 60_000L -> 503
                 now < 6 * 60_000L -> 401

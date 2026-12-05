@@ -119,6 +119,22 @@ class PairingActivity : ComponentActivity() {
     private var adminSheetLaunchedAtMs = 0L
 
     /**
+     * Animated permission guide (Full staging builds, Karim 4 Dec 2026). Whatever the guide returns
+     * (Continue, Skip, no guide for this phone, Back), the permission screen opens exactly as before.
+     */
+    private var pendingGuideGrant: OnboardingPolicy.Grant? = null
+    private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
+        // which survives recreation through saved state.
+        val name = PermissionGuideGate.grantAfterGuide(
+            resultGrant = result.data?.getStringExtra(PermissionGuideGate.EXTRA_GRANT),
+            pendingGrant = pendingGuideGrant?.name,
+        )
+        pendingGuideGrant = null
+        OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { triggerGrant(it) }
+    }
+
+    /**
      * ADR-0010: the OS "activate device admin" screen. The stale-Knox state (#186) is named only when
      * the sheet itself refused as "Admin is already added" (#188) — a returned sheet with no admin
      * and Knox merely present is the ordinary not-granted case. Every other answer keeps the old
@@ -331,6 +347,8 @@ class PairingActivity : ComponentActivity() {
             ?.let { name -> GuidedStage.values().firstOrNull { it.name == name } }
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
+        pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
+            ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -476,6 +494,7 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage?.let { outState.putString(KEY_GUIDED_STAGE, it.name) }
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
+        pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         if (skippedPermissionSteps.isNotEmpty()) {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
@@ -1290,7 +1309,7 @@ class PairingActivity : ComponentActivity() {
                     } else {
                         getString(R.string.setup_grant_button, getString(g.titleRes))
                     },
-                    onGrant = { triggerGrant(g) },
+                    onGrant = { requestGrant(g) },
                 )
             },
             footerLabel = when {
@@ -1403,7 +1422,7 @@ class PairingActivity : ComponentActivity() {
         replaceWithCompose {
             OnboardingPermissionStepScreen(
                 copy = copy,
-                onGrant = { triggerGrant(g) },
+                onGrant = { requestGrant(g) },
                 onOpenAppInfo = if (restrictedGuide != null) {
                     { runCatching { startActivity(grants.appInfoIntent()) } }
                 } else {
@@ -1449,6 +1468,27 @@ class PairingActivity : ComponentActivity() {
         if (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted) {
             accessibilityBindObserver.arm(lifecycleScope, lifecycle)
         }
+    }
+
+    /** Plays the permission guide first when allowed (Full staging), then always [triggerGrant]. */
+    private fun requestGrant(g: OnboardingPolicy.Grant) {
+        if (PermissionGuideGate.shouldShow(
+                enabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
+                sdk = Build.VERSION.SDK_INT,
+                grant = g.name,
+                alreadyShown = PermissionGuideGate.alreadyShown(this, g.name),
+            )
+        ) {
+            val guide = Intent().setClassName(packageName, PermissionGuideGate.ACTIVITY_CLASS)
+                .putExtra(PermissionGuideGate.EXTRA_GRANT, g.name)
+            if (packageManager.resolveActivity(guide, 0) != null) {
+                PermissionGuideGate.markShown(this, g.name)
+                pendingGuideGrant = g
+                if (runCatching { guideLauncher.launch(guide) }.isSuccess) return
+                pendingGuideGrant = null
+            }
+        }
+        triggerGrant(g)
     }
 
     private fun triggerGrant(g: OnboardingPolicy.Grant) {
@@ -1526,7 +1566,7 @@ class PairingActivity : ComponentActivity() {
         OnboardingPolicy.oemHint(g, Build.MANUFACTURER)?.let { container.addView(label(it)) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))
-            setOnClickListener { triggerGrant(g) }
+            setOnClickListener { requestGrant(g) }
         }
         container.addView(button)
     }
@@ -2067,6 +2107,16 @@ class PairingActivity : ComponentActivity() {
                     addRulesChangedListener = { listener -> rules.addRulesChangedListener(listener) },
                     removeRulesChangedListener = { listener -> rules.removeRulesChangedListener(listener) },
                     onRefresh = {
+                        // #1442 (1499 fail 4): the 60 s tick also keeps the screen-time interval open while
+                        // the child stays on Child Home, so it cannot stop at the 5-minute gap cap.
+                        if (isChildHomeResumed()) {
+                            runCatching {
+                                dagger.hilt.android.EntryPointAccessors.fromApplication(
+                                    applicationContext,
+                                    com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                                ).usageReporter().recordOwnScreen(System.currentTimeMillis())
+                            }
+                        }
                         runOnUiThread {
                             if (isChildHomeResumed()) {
                                 childHomeCopyState.value = buildChildHomeCopy()
@@ -2556,6 +2606,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_STAGE = "guided_stage"
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
+        private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
 
         /** Feature #6 runtime permissions (declared in the manifest; prompted, not required). */
