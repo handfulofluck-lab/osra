@@ -5234,5 +5234,4 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get screenTimeLimitWeekend => 'حد عطلة نهاية الأسبوع';
-
 }

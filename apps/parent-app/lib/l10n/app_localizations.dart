@@ -7918,49 +7918,49 @@ abstract class AppLocalizations {
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
 
-  /// #1552: which screen-time limit applies today.
+  /// #1552: which screen-time limit applies today. day = full weekday in the family's zone; limitName = screenTimeLimitDaily/Weekend; duration = #1565 full-words format.
   ///
   /// In en, this message translates to:
   /// **'Today ({day}): {limitName} limit, {duration}'**
   String screenTimeTodayBadge(String day, String limitName, String duration);
 
-  /// #1552: a run of weekdays for a limit.
+  /// #1552: a run of weekdays for a limit, e.g. Sun–Thu. En dash, not a hyphen.
   ///
   /// In en, this message translates to:
   /// **'{firstDay}–{lastDay}'**
   String screenTimeDaysRange(String firstDay, String lastDay);
 
-  /// #1552: shown after editing the limit that is not in force today.
+  /// #1552: shown inline after the parent edits the limit that is not in force today.
   ///
   /// In en, this message translates to:
   /// **'This limit applies {days}. Today uses the {otherLimit} limit.'**
   String screenTimeNotTodayNote(String days, String otherLimit);
 
-  /// #1552: one-tap action next to the note.
+  /// #1552: one-tap action next to the note above.
   ///
   /// In en, this message translates to:
   /// **'Change today's limit too'**
   String get screenTimeAlsoChangeToday;
 
-  /// #1552: snackbar after the one-tap action.
+  /// #1552: snackbar after the one-tap action, with an Undo action.
   ///
   /// In en, this message translates to:
   /// **'Today's limit is now {duration}.'**
   String screenTimeTodayChanged(String duration);
 
-  /// #1552: chip on the card of today's limit.
+  /// #1552: short chip on the card of the limit in force today.
   ///
   /// In en, this message translates to:
   /// **'Today'**
   String get screenTimeTodayChip;
 
-  /// #1552: the daily limit's name, without a duration.
+  /// #1552: the limit's name for the badge and note; carries no duration.
   ///
   /// In en, this message translates to:
   /// **'Daily'**
   String get screenTimeLimitDaily;
 
-  /// #1552: the weekend limit's name, without a duration.
+  /// #1552: the limit's name for the badge and note; carries no duration.
   ///
   /// In en, this message translates to:
   /// **'Weekend'**

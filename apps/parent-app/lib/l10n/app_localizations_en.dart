@@ -4940,5 +4940,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get screenTimeLimitWeekend => 'Weekend';
-
 }
