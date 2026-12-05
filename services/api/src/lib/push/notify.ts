@@ -3,6 +3,7 @@ import { prisma } from "../../db.js";
 import { FcmProvider, loadServiceAccountFromEnv } from "./fcm.js";
 import { ApnsProvider, loadApnsConfigFromEnv } from "./apns.js";
 import type { PushMessage, PushPlatform, PushProvider } from "./types.js";
+import { levelFor, type NotificationLevel } from "../notificationLevels.js";
 
 /**
  * Parent notification policy (Phase 2a). Given an alert, decide which parents' devices receive a
@@ -69,6 +70,7 @@ export function buildParentAlertMessage(
   platform: PushPlatform,
   alert?: Pick<AlertLike, "category" | "metadata">,
   env: NodeJS.ProcessEnv = process.env,
+  level: NotificationLevel = "alert",
 ): PushMessage {
   const data = { w: "1" };
   const sosId = sosDeliveryId(alert);
@@ -101,6 +103,10 @@ export function buildParentAlertMessage(
       data: deliveryId ? { ...data, g: "1" } : data,
       locKeys: { titleKey: "PUSH_ALERT_TITLE", bodyKey: "PUSH_ALERT_BODY" },
       priority: "high",
+      // Settings > Notifications "Quiet": no sound, no banner, Notification Centre only. On Android the app
+      // decides from its own copy of the levels, because one collapsed wake can carry alerts of several
+      // categories (PARENT_WAKE_COLLAPSE_KEY), so a per-message marker would be wrong for the others.
+      ...(level === "quiet" ? { interruptionLevel: "passive" as const } : {}),
       collapseKey: PARENT_WAKE_COLLAPSE_KEY,
       threadId: PARENT_WAKE_COLLAPSE_KEY,
       ...(deliveryId ? { apnsCollapseId: deliveryId } : {}),
@@ -393,7 +399,7 @@ export async function notifyParentsOfAlert(
             ...(options?.excludeParentId ? { id: { not: options.excludeParentId } } : {}),
             OR: [{ role: { not: "guardian" } }, { role: "guardian", permissions: { has: "alerts" } }],
           },
-          select: { id: true, sessionVersion: true },
+          select: { id: true, sessionVersion: true, notificationLevels: true },
         });
         const candidateTokens = eligibleParents.length === 0
           ? []
@@ -407,6 +413,16 @@ export async function notifyParentsOfAlert(
     const minSessionVersionByParent = new Map(
       parents.map((p) => [p.id, typeof p.sessionVersion === "number" ? p.sessionVersion : 0]),
     );
+    // Settings > Notifications: each parent's own level for this category. SOS and critical tamper bypass
+    // it (always "alert"), like the family-wide mute above. `app_only` sends nothing to that parent: the
+    // alert row is already written, so it still shows in the Alerts list and the unread badge.
+    const levelByParent = new Map<string, NotificationLevel>(
+      parents.map((p) => [
+        p.id,
+        bypassPrefs ? "alert" : levelFor((p as { notificationLevels?: unknown }).notificationLevels, alert.category),
+      ]),
+    );
+    let appOnlyTokens = 0;
     const retired: Array<{ id: string; parentId: string; minVersion: number }> = [];
     const tokens = rawTokens.filter((row) => {
       const minVersion = minSessionVersionByParent.get(row.parentId);
@@ -419,6 +435,10 @@ export async function notifyParentsOfAlert(
         : 0;
       if (rowVersion < minVersion) {
         retired.push({ id: row.id, parentId: row.parentId, minVersion });
+        return false;
+      }
+      if (levelByParent.get(row.parentId) === "app_only") {
+        appOnlyTokens += 1;
         return false;
       }
       return true;
@@ -435,6 +455,7 @@ export async function notifyParentsOfAlert(
       }).catch(() => undefined);
     }
     if (tokens.length === 0) {
+      const skipped = appOnlyTokens > 0 ? "prefs" : "no_tokens";
       logParentAlertOutcome({
         recipients: 0,
         delivered: 0,
@@ -442,11 +463,11 @@ export async function notifyParentsOfAlert(
         pruned: 0,
         failed: 0,
         cleanup: "none",
-        skipped: "no_tokens",
+        skipped,
         category: alert.category,
         severity: alert.severity,
       });
-      return { ...outcome, skipped: "no_tokens" };
+      return { ...outcome, skipped };
     }
 
     outcome.recipients = tokens.length;
@@ -472,7 +493,12 @@ export async function notifyParentsOfAlert(
           return;
         }
         // #410: per-platform, and never the alert's text. `childName` is deliberately unused here now.
-        const message = buildParentAlertMessage(t.platform as PushPlatform, alert);
+        const message = buildParentAlertMessage(
+          t.platform as PushPlatform,
+          alert,
+          process.env,
+          levelByParent.get(t.parentId) ?? "alert",
+        );
         try {
           const result = await provider.send(t.token, message);
           if (result.ok) {

@@ -1,0 +1,430 @@
+import 'dart:async';
+
+import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/features/settings/notification_levels_screen.dart';
+import 'package:familyshield_parent/providers/notification_levels_provider.dart';
+import 'package:familyshield_parent/push/background_push.dart';
+import 'package:familyshield_parent/push/local_notifier.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'test_app.dart';
+
+/// Settings > Notifications (Karim, 3 Dec 2026): one row per alert category, a switch for on/off and a
+/// Lock screen / Silent choice when on; SOS and protection alerts locked; the Android background wake obeys
+/// the same choice. Each test names the mutant it catches.
+
+class FakeLevelsApi implements NotificationLevelsApi {
+  FakeLevelsApi({
+    Map<String, NotificationLevel>? initial,
+    this.failSave = false,
+    this.familyPushMuted = false,
+    this.receivesAlerts = true,
+  }) : levels = {...?initial};
+  final Map<String, NotificationLevel> levels;
+  bool failSave;
+  final bool familyPushMuted;
+  final bool receivesAlerts;
+  final List<(String, NotificationLevel)> saves = [];
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async => (
+        categories: kNotificationCategories,
+        levels: {...levels},
+        familyPushMuted: familyPushMuted,
+        receivesAlerts: receivesAlerts,
+      );
+
+  @override
+  Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async {
+    saves.add((category, level));
+    if (failSave) throw StateError('offline');
+    levels[category] = level;
+    return {...levels};
+  }
+}
+
+Alert alertOf(String id, String category) => Alert.fromJson({
+      'id': id,
+      'severity': 'warning',
+      'category': category,
+      'title': 't',
+      'body': 'b',
+      'metadata': const <String, dynamic>{},
+      'createdAt': '2026-12-03T10:00:00.000Z',
+      'acknowledged': false,
+    });
+
+class RecordingNotifier implements LocalNotifier {
+  final List<VisibleAlert> shown = [];
+  @override
+  Future<void> show(VisibleAlert alert) async => shown.add(alert);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<FakeLevelsApi> pump(WidgetTester tester,
+      {Map<String, NotificationLevel>? initial,
+      bool failSave = false,
+      bool familyPushMuted = false,
+      bool receivesAlerts = true,
+      Locale locale = const Locale('en')}) async {
+    final api = FakeLevelsApi(
+        initial: initial, failSave: failSave, familyPushMuted: familyPushMuted, receivesAlerts: receivesAlerts);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        notificationLevelsApiProvider.overrideWithValue(api),
+        notificationLevelsCacheWriterProvider.overrideWithValue((_) async {}),
+      ],
+      child: localizedTestApp(const NotificationLevelsScreen(), locale: locale),
+    ));
+    await tester.pumpAndSettle();
+    return api;
+  }
+
+  Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+    await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('every category has a row; SOS and protection are locked with no switch', (tester) async {
+    await pump(tester);
+    expect(find.text('Notifications'), findsOneWidget);
+    for (final category in kNotificationCategories) {
+      final row = find.byKey(ValueKey('notifyLevelsRow-$category'));
+      await scrollTo(tester, row);
+      expect(row, findsOneWidget, reason: '$category must have a row');
+      // Mutant: forgetting the locked check would draw a switch that can silence an SOS.
+      final hasSwitch = find.byKey(ValueKey('notifyLevelsSwitch-$category'));
+      expect(hasSwitch, kLockedNotificationCategories.contains(category) ? findsNothing : findsOneWidget,
+          reason: category);
+    }
+  });
+
+  testWidgets('switching a row off saves "app only" and hides the style choice', (tester) async {
+    final api = await pump(tester);
+    final sw = find.byKey(const ValueKey('notifyLevelsSwitch-geofence'));
+    await scrollTo(tester, sw);
+    expect(find.byKey(const ValueKey('notifyLevelsStyle-geofence')), findsOneWidget);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(api.saves, [('geofence', NotificationLevel.appOnly)]);
+    expect(find.byKey(const ValueKey('notifyLevelsStyle-geofence')), findsNothing);
+    expect(find.text('No notification. Shown in Alerts only'), findsOneWidget);
+  });
+
+  testWidgets('choosing Silent saves "quiet" in one tap', (tester) async {
+    final api = await pump(tester);
+    final style = find.byKey(const ValueKey('notifyLevelsStyle-app_blocked'));
+    await scrollTo(tester, style);
+    await tester.tap(find.descendant(of: style, matching: find.text('Silent')));
+    await tester.pumpAndSettle();
+    expect(api.saves, [('app_blocked', NotificationLevel.quiet)]);
+  });
+
+  testWidgets('turning off a high-risk category asks first, and Cancel keeps it on', (tester) async {
+    final api = await pump(tester);
+    final sw = find.byKey(const ValueKey('notifyLevelsSwitch-self_harm'));
+    await scrollTo(tester, sw);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    // Mutant: dropping the confirm step turns self-harm off on one accidental tap.
+    expect(find.byKey(const ValueKey('notifyLevelsOffDialog-self_harm')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notifyLevelsOffCancel')));
+    await tester.pumpAndSettle();
+    expect(api.saves, isEmpty);
+    expect(tester.widget<Switch>(sw).value, isTrue);
+
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('notifyLevelsOffConfirm')));
+    await tester.pumpAndSettle();
+    expect(api.saves, [('self_harm', NotificationLevel.appOnly)]);
+  });
+
+  testWidgets('making a high-risk category silent also asks first', (tester) async {
+    final api = await pump(tester);
+    final style = find.byKey(const ValueKey('notifyLevelsStyle-grooming'));
+    await scrollTo(tester, style);
+    await tester.tap(find.descendant(of: style, matching: find.text('Silent')));
+    await tester.pumpAndSettle();
+    // Mutant: routing Silent straight to save would silence grooming alerts on one tap.
+    expect(find.byKey(const ValueKey('notifyLevelsQuietDialog-grooming')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notifyLevelsOffCancel')));
+    await tester.pumpAndSettle();
+    expect(api.saves, isEmpty);
+  });
+
+  testWidgets('says so when the family mute or a guardian role means nothing will arrive', (tester) async {
+    await pump(tester, familyPushMuted: true);
+    expect(find.byKey(const ValueKey('notifyLevelsFamilyMuted')), findsOneWidget);
+    await pump(tester, receivesAlerts: false);
+    expect(find.byKey(const ValueKey('notifyLevelsNoAlertAccess')), findsOneWidget);
+    expect(find.byKey(const ValueKey('notifyLevelsFamilyMuted')), findsNothing);
+  });
+
+  for (final lang in ['en', 'ar']) {
+    testWidgets('no overflow at 320 x 568 with 200% text ($lang)', (tester) async {
+      tester.view.physicalSize = const Size(640, 1136);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = FakeLevelsApi(initial: {'app_blocked': NotificationLevel.quiet});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          notificationLevelsApiProvider.overrideWithValue(api),
+          notificationLevelsCacheWriterProvider.overrideWithValue((_) async {}),
+        ],
+        child: localizedTestApp(const NotificationLevelsScreen(), locale: Locale(lang)),
+      ));
+      await tester.pumpAndSettle();
+      final ctx = tester.element(find.byKey(const ValueKey('notifyLevelsList')));
+      expect(MediaQuery.sizeOf(ctx).width, 320);
+      expect(MediaQuery.textScalerOf(ctx).scale(10), 20);
+      // UI/UX Bureau: at 200 % the Sound / Silent control has no icons, so its labels never break mid-word.
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('notifyLevelsStyle-self_harm')),
+              matching: find.byIcon(Icons.notifications_active_outlined)),
+          findsNothing);
+      // Scroll the whole list: an overflow anywhere throws a FlutterError the test fails on.
+      for (final category in kNotificationCategories) {
+        await scrollTo(tester, find.byKey(ValueKey('notifyLevelsRow-$category')));
+        expect(tester.takeException(), isNull, reason: '$lang $category');
+      }
+    });
+  }
+
+  testWidgets('a failed save puts the row back and says so', (tester) async {
+    await pump(tester, failSave: true);
+    final sw = find.byKey(const ValueKey('notifyLevelsSwitch-geofence'));
+    await scrollTo(tester, sw);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    // Mutant: keeping the optimistic value would show "off" while the server still pushes.
+    expect(tester.widget<Switch>(sw).value, isTrue);
+    expect(find.textContaining("Couldn't save"), findsOneWidget);
+  });
+
+  testWidgets('Arabic renders right to left with the approved category names', (tester) async {
+    await pump(tester, locale: const Locale('ar'));
+    expect(find.text('الإشعارات'), findsOneWidget);
+    final context = tester.element(find.byKey(const ValueKey('notifyLevelsList')));
+    expect(Directionality.of(context), TextDirection.rtl);
+    expect(find.text('استغاثة'), findsOneWidget);
+  });
+
+  group('save ordering (Codex review on #1512)', () {
+    test('two overlapping saves whose answers come back in reverse order keep both rows', () async {
+      final gates = <Completer<void>>[];
+      final server = <String, NotificationLevel>{};
+      final api = _GatedApi(server, gates);
+      Map<String, NotificationLevel>? cached;
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (l) async => cached = {...l});
+      await notifier.load();
+
+      final first = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      final second = notifier.setLevel('app_blocked', NotificationLevel.quiet);
+      await Future<void>.delayed(Duration.zero);
+      // Release the newer answer first, then the older one: the order Codex reproduced.
+      expect(gates.length, 1, reason: 'the second save must wait for the first');
+      gates[0].complete();
+      expect(await first, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(gates.length, 2);
+      gates[1].complete();
+      expect(await second, isTrue);
+
+      // Mutant: running saves concurrently and applying each whole answer resets geofence to alert.
+      expect(notifier.state.levelOf('geofence'), NotificationLevel.appOnly);
+      expect(notifier.state.levelOf('app_blocked'), NotificationLevel.quiet);
+      expect(cached?['geofence'], NotificationLevel.appOnly);
+      expect(cached?['app_blocked'], NotificationLevel.quiet);
+    });
+
+    test('while a save is in flight, a later tap on another row is not reset by the earlier answer', () async {
+      final gates = <Completer<void>>[];
+      final api = _GatedApi(<String, NotificationLevel>{}, gates);
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (_) async {});
+      await notifier.load();
+      final first = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      unawaited(notifier.setLevel('app_blocked', NotificationLevel.quiet));
+      await Future<void>.delayed(Duration.zero);
+      gates[0].complete();
+      await first;
+      // The first answer does not know app_blocked yet; the row keeps the parent's newer choice.
+      expect(notifier.state.levelOf('app_blocked'), NotificationLevel.quiet);
+    });
+  });
+
+  group('rollback (Codex review on #1512)', () {
+    test('two rejected taps on one row restore the last confirmed value, in UI and cache', () async {
+      final api = _ScriptedApi([false, false]);
+      Map<String, NotificationLevel>? cached;
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (l) async => cached = {...l});
+      await notifier.load();
+      final a = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      final b = notifier.setLevel('geofence', NotificationLevel.quiet);
+      expect(await a, isFalse);
+      expect(await b, isFalse);
+      // Mutant: restoring the value on screen at tap time leaves the row at App only.
+      expect(notifier.state.levelOf('geofence'), NotificationLevel.alert);
+      expect(notificationLevelFor(cached ?? const {}, 'geofence'), NotificationLevel.alert);
+    });
+
+    test('an earlier success then a later rejection restores the earlier success', () async {
+      final api = _ScriptedApi([true, false]);
+      Map<String, NotificationLevel>? cached;
+      final notifier = NotificationLevelsNotifier(api: api, writeCache: (l) async => cached = {...l});
+      await notifier.load();
+      final a = notifier.setLevel('geofence', NotificationLevel.appOnly);
+      final b = notifier.setLevel('geofence', NotificationLevel.quiet);
+      expect(await a, isTrue);
+      expect(await b, isFalse);
+      expect(notifier.state.levelOf('geofence'), NotificationLevel.appOnly);
+      expect(cached?['geofence'], NotificationLevel.appOnly);
+    });
+  });
+
+  group('cache', () {
+    test('a broken or hostile cache reads as "alert" everywhere, and locked categories ignore it', () {
+      expect(decodeNotificationLevels('not json'), isEmpty);
+      expect(decodeNotificationLevels('[1,2]'), isEmpty);
+      final levels = decodeNotificationLevels('{"sos":"app_only","geofence":"quiet","x":"loud"}');
+      expect(notificationLevelFor(levels, 'sos'), NotificationLevel.alert);
+      expect(notificationLevelFor(levels, 'geofence'), NotificationLevel.quiet);
+      expect(notificationLevelFor(levels, 'x'), NotificationLevel.alert);
+      expect(encodeNotificationLevels({'sos': NotificationLevel.appOnly, 'geofence': NotificationLevel.alert}), '{}');
+    });
+  });
+
+  group('background wake obeys the levels', () {
+    BackgroundAlertWake wake(RecordingNotifier notifier, Map<String, NotificationLevel> levels, Set<String> store) =>
+        BackgroundAlertWake(
+          readJwt: () async => 'jwt',
+          fetchAlerts: (_) async => AlertFetchOk([
+            alertOf('a-geo', 'geofence'),
+            alertOf('a-app', 'app_blocked'),
+            alertOf('a-sos', 'sos'),
+          ]),
+          notifier: notifier,
+          readShown: () async => {...store},
+          writeShown: (ids) async => store
+            ..clear()
+            ..addAll(ids),
+          toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
+          readLevels: (_) async => levels,
+          claimer: AlertPresentationClaimer(),
+        );
+
+    test('app only posts nothing but remembers it; silent posts quietly; SOS stays loud', () async {
+      final notifier = RecordingNotifier();
+      final store = <String>{};
+      final outcome = await wake(notifier, {
+        'geofence': NotificationLevel.appOnly,
+        'app_blocked': NotificationLevel.quiet,
+        'sos': NotificationLevel.appOnly,
+      }, store)
+          .run();
+      expect(outcome, WakeOutcome.shown);
+      // Mutant: ignoring the level would post a-geo too.
+      expect(notifier.shown.map((v) => v.alertId), unorderedEquals(['a-app', 'a-sos']));
+      expect(notifier.shown.firstWhere((v) => v.alertId == 'a-app').quiet, isTrue);
+      expect(notifier.shown.firstWhere((v) => v.alertId == 'a-sos').quiet, isFalse);
+      // Mutant: not remembering a-geo would pop it up on the next wake.
+      expect(store, containsAll(['a-geo', 'a-app', 'a-sos']));
+    });
+
+    test('a wake that cannot read the levels notifies everything with sound (never silent)', () async {
+      final notifier = RecordingNotifier();
+      final store = <String>{};
+      final w = BackgroundAlertWake(
+        readJwt: () async => 'jwt',
+        fetchAlerts: (_) async => AlertFetchOk([alertOf('a-geo', 'geofence')]),
+        notifier: notifier,
+        readShown: () async => {...store},
+        writeShown: (ids) async => store
+          ..clear()
+          ..addAll(ids),
+        toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
+        readLevels: (_) async => throw StateError('offline'),
+        claimer: AlertPresentationClaimer(),
+      );
+      expect(await w.run(), WakeOutcome.shown);
+      // Mutant: treating a failed read as "app only" would drop the alert for good.
+      expect(notifier.shown.single.alertId, 'a-geo');
+      expect(notifier.shown.single.quiet, isFalse);
+    });
+
+    test('when every new alert is app only, nothing is posted and all are remembered', () async {
+      final notifier = RecordingNotifier();
+      final store = <String>{};
+      final levels = {
+        'geofence': NotificationLevel.appOnly,
+        'app_blocked': NotificationLevel.appOnly,
+      };
+      final w = BackgroundAlertWake(
+        readJwt: () async => 'jwt',
+        fetchAlerts: (_) async => AlertFetchOk([alertOf('a-geo', 'geofence'), alertOf('a-app', 'app_blocked')]),
+        notifier: notifier,
+        readShown: () async => {...store},
+        writeShown: (ids) async => store
+          ..clear()
+          ..addAll(ids),
+        toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
+        readLevels: (_) async => levels,
+        claimer: AlertPresentationClaimer(),
+      );
+      expect(await w.run(), WakeOutcome.nothingNew);
+      expect(notifier.shown, isEmpty);
+      expect(store, containsAll(['a-geo', 'a-app']));
+    });
+  });
+}
+
+/// Each save waits on its own gate before answering with the server's whole map, so a test decides when
+/// every answer arrives.
+class _GatedApi implements NotificationLevelsApi {
+  _GatedApi(this.server, this.gates);
+  final Map<String, NotificationLevel> server;
+  final List<Completer<void>> gates;
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async =>
+      (categories: kNotificationCategories, levels: {...server}, familyPushMuted: false, receivesAlerts: true);
+
+  @override
+  Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async {
+    final gate = Completer<void>();
+    gates.add(gate);
+    server[category] = level;
+    final snapshot = {...server};
+    await gate.future;
+    return snapshot;
+  }
+}
+
+/// Answers each save with success or rejection in the scripted order; a success updates the server map.
+class _ScriptedApi implements NotificationLevelsApi {
+  _ScriptedApi(this.script);
+  final List<bool> script;
+  final Map<String, NotificationLevel> server = {};
+  int _i = 0;
+
+  @override
+  Future<NotificationLevelsSnapshot> fetch() async =>
+      (categories: kNotificationCategories, levels: {...server}, familyPushMuted: false, receivesAlerts: true);
+
+  @override
+  Future<Map<String, NotificationLevel>> save(String category, NotificationLevel level) async {
+    await Future<void>.delayed(Duration.zero);
+    if (!script[_i++]) throw StateError('rejected');
+    server[category] = level;
+    return {...server};
+  }
+}

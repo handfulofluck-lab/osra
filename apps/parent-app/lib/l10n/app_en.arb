@@ -3208,5 +3208,41 @@
     }
   },
   "homeAddPhoneTitle": "Add your phone number",
-  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "notifyLevelsTitle": "Notifications",
+  "notifyLevelsRowLabel": "Alert notifications",
+  "notifyLevelsIntro": "Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.",
+  "notifyLevelsGroupSafety": "Safety",
+  "notifyLevelsGroupActivity": "Activity",
+  "notifyLevelAlert": "Sound",
+  "notifyLevelQuiet": "Silent",
+  "notifyLevelAlertHint": "With sound, on the lock screen",
+  "notifyLevelQuietHint": "No sound; still in your notifications",
+  "notifyLevelAppOnlyHint": "No notification. Shown in Alerts only",
+  "notifyLevelLocked": "Always on, for your child's safety",
+  "notifyLevelsOffConfirmTitle": "Turn off notifications for {category}?",
+  "@notifyLevelsOffConfirmTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyLevelsOffConfirmBody": "You won't get a notification for these alerts. They will still appear in Alerts.",
+  "notifyLevelsOffConfirm": "Turn off",
+  "notifyLevelsLoadFailed": "Couldn't load notification settings. Check your connection and try again.",
+  "notifyLevelsSummaryDefault": "All on",
+  "notifyLevelsSummaryCustom": "Custom",
+  "notifyLevelsQuietConfirmTitle": "Make {category} silent?",
+  "@notifyLevelsQuietConfirmTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyLevelsQuietConfirmBody": "These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.",
+  "notifyLevelsQuietConfirm": "Make silent",
+  "notifyLevelsFamilyMuted": "Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.",
+  "notifyLevelsNoAlertAccess": "Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this."
 }

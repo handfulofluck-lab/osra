@@ -5202,4 +5202,80 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+
+  @override
+  String get notifyLevelsTitle => 'الإشعارات';
+
+  @override
+  String get notifyLevelsRowLabel => 'إشعارات التنبيهات';
+
+  @override
+  String get notifyLevelsIntro =>
+      'اختر كيف يُعلمك هذا الهاتف بكل نوع من التنبيهات. يبقى كل تنبيه محفوظًا في قسم التنبيهات مهما كان اختيارك.';
+
+  @override
+  String get notifyLevelsGroupSafety => 'السلامة';
+
+  @override
+  String get notifyLevelsGroupActivity => 'النشاط';
+
+  @override
+  String get notifyLevelAlert => 'بصوت';
+
+  @override
+  String get notifyLevelQuiet => 'صامت';
+
+  @override
+  String get notifyLevelAlertHint => 'مع صوت، على شاشة القفل';
+
+  @override
+  String get notifyLevelQuietHint => 'دون صوت، ويبقى في الإشعارات';
+
+  @override
+  String get notifyLevelAppOnlyHint => 'دون إشعار. يظهر في قسم التنبيهات فقط';
+
+  @override
+  String get notifyLevelLocked => 'مفعّل دائمًا لسلامة طفلك';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return 'إيقاف إشعارات «$category»؟';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'لن يصلك إشعار بهذه التنبيهات، لكنها ستظل تظهر في قسم التنبيهات.';
+
+  @override
+  String get notifyLevelsOffConfirm => 'إيقاف';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'تعذّر تحميل إعدادات الإشعارات. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'الكل مفعّل';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'مخصّص';
+
+  @override
+  String notifyLevelsQuietConfirmTitle(String category) {
+    return 'كتم صوت تنبيهات «$category»؟';
+  }
+
+  @override
+  String get notifyLevelsQuietConfirmBody =>
+      'ستصلك هذه التنبيهات دون صوت، وقد لا تُلاحَظ فورًا. وستظل تظهر في قسم التنبيهات.';
+
+  @override
+  String get notifyLevelsQuietConfirm => 'كتم الصوت';
+
+  @override
+  String get notifyLevelsFamilyMuted =>
+      'الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن تصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى يُعاد تفعيلها.';
+
+  @override
+  String get notifyLevelsNoAlertAccess =>
+      'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.';
 }

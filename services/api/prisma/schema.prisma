@@ -120,6 +120,9 @@ model Parent {
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
+  /// Parent notification levels (lib/notificationLevels.ts): `{ <alert category>: "quiet" | "app_only" }`
+  /// for this parent's own phones. A missing key is "alert" (today's behaviour), so `{}` changes nothing.
+  notificationLevels Json      @default("{}")
   createdAt    DateTime        @default(now())
   emailVerifiedAt DateTime?
   emailVerificationRequiredAt DateTime?

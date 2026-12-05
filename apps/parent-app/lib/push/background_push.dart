@@ -12,6 +12,8 @@ import '../api/models.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show kAppLocaleKey;
+import '../providers/notification_levels_provider.dart'
+    show NotificationLevel, notificationLevelFor, parseNotificationLevels;
 import '../providers/server_provider.dart' show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
 import 'alert_notification.dart';
 import 'local_notifier.dart';
@@ -106,8 +108,15 @@ class BackgroundAlertWake {
     required this.writeShown,
     required this.toVisible,
     this.presentGroupedDeliveries = true,
+    this.readLevels,
     AlertPresentationClaimer? claimer,
   }) : claimer = claimer ?? AlertPresentationClaimer.shared;
+
+  /// Settings > Notifications: this parent's `{category: level}` map, read **from the server** on every wake
+  /// (Fable review: a cached copy can be stale after a change on another phone or a screen left early, and a
+  /// stale "off" would silence an alert for good). `null`, or a failed read, means every category is
+  /// "alert": a wake that cannot learn the choice notifies, it never stays silent.
+  final Future<Map<String, NotificationLevel>> Function(String jwt)? readLevels;
 
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
@@ -157,18 +166,50 @@ class BackgroundAlertWake {
     );
     if (plan.isEmpty) return WakeOutcome.nothingNew;
 
+    Map<String, NotificationLevel> levels = const {};
+    final reader = readLevels;
+    if (reader != null) {
+      try {
+        levels = await reader(jwt);
+      } catch (_) {
+        levels = const {};
+      }
+    }
+
+    // "In the app only": nothing is posted, but the delivery is remembered as handled, so it does not pop
+    // up later when another alert wakes the app (or after the parent turns the category back on).
+    final silenced = <String>{
+      for (final delivery in plan.toShow)
+        if (notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.appOnly)
+          delivery.rememberKey,
+    };
+
     final claimedToShow = <NotificationDelivery>[];
     for (final delivery in plan.toShow) {
+      if (silenced.contains(delivery.rememberKey)) continue;
       if (claimer.tryClaim(delivery.key)) {
         claimedToShow.add(delivery);
       }
     }
-    if (claimedToShow.isEmpty) return WakeOutcome.nothingNew;
+    if (claimedToShow.isEmpty) {
+      if (silenced.isNotEmpty) {
+        final latestShown = await readShown();
+        final shownNow = plan.toShow.map((d) => d.rememberKey).toSet();
+        final merged = {
+          ...latestShown,
+          ...shown,
+          ...plan.remember.where((id) => !shownNow.contains(id) || silenced.contains(id)),
+        };
+        await writeShown(compactShownNotificationKeys(merged, limit: maxRememberedIds));
+      }
+      return WakeOutcome.nothingNew;
+    }
 
     final claimedIds = claimedToShow.map((delivery) => delivery.key).toList(growable: false);
     try {
       for (final delivery in claimedToShow) {
-        await notifier.show(toVisible(delivery.alert).withDeliveryId(delivery.deliveryId));
+        final quiet = notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.quiet;
+        await notifier.show(toVisible(delivery.alert).withDeliveryId(delivery.deliveryId).withQuiet(quiet));
       }
     } catch (_) {
       // A post failed: release claims and write nothing, so the next wake
@@ -183,7 +224,8 @@ class BackgroundAlertWake {
       final latestShown = await readShown();
       final claimedSet = claimedToShow.map((delivery) => delivery.rememberKey).toSet();
       final toShowSet = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
-      final remember = plan.remember.where((id) => !toShowSet.contains(id) || claimedSet.contains(id));
+      final remember = plan.remember
+          .where((id) => !toShowSet.contains(id) || claimedSet.contains(id) || silenced.contains(id));
       final merged = {...latestShown, ...shown, ...remember};
       // Bounded so the store cannot grow without limit across months of wakes.
       final bounded = compactShownNotificationKeys(merged, limit: maxRememberedIds);
@@ -262,6 +304,18 @@ Future<BackgroundAlertWake> buildWake({
 
   return BackgroundAlertWake(
     presentGroupedDeliveries: presentGroupedDeliveries ?? (defaultTargetPlatform != TargetPlatform.iOS),
+    readLevels: (jwt) async {
+      if (dio == null) return const {};
+      try {
+        final res = await dio.get(
+          '/v1/me/notification-levels',
+          options: Options(headers: {'Authorization': 'Bearer $jwt'}),
+        );
+        return parseNotificationLevels(res.data).levels;
+      } catch (_) {
+        return const {};
+      }
+    },
     readJwt: () async {
       try {
         return await storage.read(key: 'jwt');
