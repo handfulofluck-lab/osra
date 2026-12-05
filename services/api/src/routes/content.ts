@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
-import { getRedis } from "../redis.js";
+import { MAX_GROUPED_SEARCH_EVENT_IDS, recordFlaggedSearchAlert } from "../lib/searchAlertWindow.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
@@ -29,11 +29,19 @@ const YouTubeWatchSchema = z.object({
 
 const SearchHistoryQuerySchema = z.object({
   childId: z.string().min(1),
+  eventId: z.string().min(1).optional(),
+  eventIds: z
+    .string()
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean))
+    .refine((ids) => ids.length >= 1 && ids.length <= MAX_GROUPED_SEARCH_EVENT_IDS, {
+      message: `eventIds must contain between 1 and ${MAX_GROUPED_SEARCH_EVENT_IDS} non-empty IDs`,
+    })
+    .transform((ids) => [...new Set(ids)])
+    .optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
 const AI_TIMEOUT_MS = 5000;
-const THROTTLE_SECONDS = 300;
 const PREVIEW_MAX_CHARS = 240;
 
 type Severity = "info" | "warning" | "critical";
@@ -174,7 +182,7 @@ export async function contentRoutes(app: FastifyInstance) {
     }
 
     // Encrypt flagged query in snippet vault
-    await prisma.socialEvent.create({
+    const socialEvent = await prisma.socialEvent.create({
       data: {
         childId,
         app: appKey,
@@ -185,35 +193,29 @@ export async function contentRoutes(app: FastifyInstance) {
       },
     });
 
-    // Alert rate-throttling per child and engine
-    const throttleKey = `content:search-alert:${childId}:${engine.toLowerCase()}`;
-    const throttled = (await getRedis().set(throttleKey, "1", "EX", THROTTLE_SECONDS, "NX")) !== "OK";
-    let alertId: string | undefined;
-
+    // #1517: link the search alert to its encrypted SocialEvent vault row(s), including any
+    // subsequent flagged searches throttled inside the 5-minute window, while keeping Alert
+    // text/metadata and lock-screen push completely free of search words.
     const effectiveDeviceId = deviceId ?? auth.device?.id;
-
-    if (!throttled) {
-      const alert = await raiseAlert({
-        childId,
-        familyId: child.familyId,
-        deviceId: effectiveDeviceId,
-        severity: verdict.severity,
-        category: verdict.concernTypes.includes("self_harm") ? "self_harm" : "ai_concern",
-        title: `Search query concern on ${engine}`,
-        body: `A concerning search was conducted on ${engine}`,
-        bodyKey: "alertBodySearchFlagged",
-        params: { engine },
-        metadata: { engine, concernTypes: verdict.concernTypes, url },
-        childName: child.displayName,
-      });
-      alertId = alert.id;
-    }
+    const alertOutcome = await recordFlaggedSearchAlert({
+      childId,
+      familyId: child.familyId,
+      deviceId: effectiveDeviceId,
+      engine,
+      url,
+      severity: verdict.severity,
+      concernTypes: verdict.concernTypes,
+      childName: child.displayName,
+      sourceEventId: socialEvent?.id,
+    });
 
     return reply.code(201).send({
       flagged: true,
       severity: verdict.severity,
       concernTypes: verdict.concernTypes,
-      alertId,
+      alertId: alertOutcome.alertId,
+      ...(socialEvent?.id ? { socialEventId: socialEvent.id } : {}),
+      throttled: alertOutcome.throttled,
     });
   });
 
@@ -309,6 +311,7 @@ export async function contentRoutes(app: FastifyInstance) {
           app: { startsWith: "search:" },
           // #1305 item 4: unflagged YouTube searches are stored for the Social tab; this list stays the flagged one.
           severity: { not: "info" },
+          ...(q.eventId ? { id: q.eventId } : q.eventIds ? { id: { in: q.eventIds } } : {}),
         },
         orderBy: { createdAt: "desc" },
         take: q.limit,
