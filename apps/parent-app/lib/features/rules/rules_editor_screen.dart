@@ -8,6 +8,7 @@ import '../../core/digits.dart';
 import '../../api/models.dart';
 import '../../core/localized_list.dart';
 import '../../l10n/l10n.dart';
+import 'screen_time_today.dart';
 
 import '../../api/permission_errors.dart';
 import '../../providers/auth_provider.dart';
@@ -382,11 +383,82 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     return ListView(
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
-        Text(l10n.dailyLimit(st.dailyLimitMinutes), style: Theme.of(context).textTheme.titleMedium),
-        Slider(value: limitSliderPosition(st.dailyLimitMinutes), min: kLimitSliderMin, max: kLimitSliderMax, divisions: 39, label: l10n.minutesShort(st.dailyLimitMinutes), semanticFormatterCallback: (v) => l10n.minutesShort(v.round()), onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v.round(), weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        const SizedBox(height: AppSpace.sm),
-        Text(l10n.weekendLimit(st.weekendLimitMinutes), style: Theme.of(context).textTheme.titleMedium),
-        Slider(value: limitSliderPosition(st.weekendLimitMinutes), min: kLimitSliderMin, max: kLimitSliderMax, divisions: 39, label: l10n.minutesShort(st.weekendLimitMinutes), semanticFormatterCallback: (v) => l10n.minutesShort(v.round()), onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v.round(), bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        // #1552 (Karim, 5 Dec): both limits sit side by side at the top and neither is hidden, with
+        // the days each one covers written from the family's own school-day setting. The active one is
+        // emphasised; the "Today" wording waits for the Bureaus because it is user-facing copy.
+        Builder(builder: (context) {
+          final active = activeLimitKindFor(DateTime.now(), st.schoolDays);
+          Widget limitColumn({
+            required ScreenTimeLimitKind kind,
+            required int minutes,
+            required List<int> days,
+            required ValueChanged<int> onChanged,
+          }) {
+            final titles = Theme.of(context).textTheme;
+            final isActive = kind == active;
+            return Expanded(
+              // Each limit keeps its own semantics node: the two sliders sit in one row now, and without
+              // this the screen's container merges them, so a screen reader announced only the first.
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: Container(
+                padding: const EdgeInsets.all(AppSpace.sm),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: isActive ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor,
+                    width: isActive ? 2 : 1,
+                  ),
+                  borderRadius: BorderRadius.circular(AppSpace.sm),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      kind == ScreenTimeLimitKind.daily
+                          ? l10n.dailyLimit(minutes)
+                          : l10n.weekendLimit(minutes),
+                      style: titles.titleSmall,
+                    ),
+                    Text(
+                      dayRangeLabel(days, l10n.weekdayShort),
+                      style: titles.bodySmall?.copyWith(color: Theme.of(context).textTheme.bodySmall?.color),
+                    ),
+                    Slider(
+                      value: limitSliderPosition(minutes),
+                      min: kLimitSliderMin,
+                      max: kLimitSliderMax,
+                      divisions: 39,
+                      label: l10n.minutesShort(minutes),
+                      semanticFormatterCallback: (v) => l10n.minutesShort(v.round()),
+                      onChanged: (v) => onChanged(v.round()),
+                    ),
+                  ],
+                ),
+                ),
+              ),
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              limitColumn(
+                kind: ScreenTimeLimitKind.daily,
+                minutes: st.dailyLimitMinutes,
+                days: st.schoolDays,
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              limitColumn(
+                kind: ScreenTimeLimitKind.weekend,
+                minutes: st.weekendLimitMinutes,
+                days: otherLimitDays(st.schoolDays),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              ),
+            ],
+          );
+        }),
         const Divider(height: AppSpace.xxl),
         Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
         timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),

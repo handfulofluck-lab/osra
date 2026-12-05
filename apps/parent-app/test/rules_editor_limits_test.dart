@@ -129,4 +129,33 @@ void main() {
     expect(limitSliderPosition(5), kLimitSliderMin);
     expect(limitSliderPosition(120), 120);
   });
+
+  // #1552 (Karim, 5 Dec): on a weekend the phone uses the Weekend limit, and Karim could not see that
+  // control at all. Both limits must sit side by side, both visible, on every width the app supports.
+  testWidgets('Daily and Weekend limits sit side by side and are both visible', (tester) async {
+    await pumpWith(tester, daily: 180, weekend: 240);
+    final daily = find.text('Daily limit: 180 min');
+    final weekend = find.text('Weekend limit: 240 min');
+    expect(daily, findsOneWidget);
+    expect(weekend, findsOneWidget);
+    final dailyRect = tester.getRect(daily);
+    final weekendRect = tester.getRect(weekend);
+    expect((dailyRect.center.dy - weekendRect.center.dy).abs(), lessThan(24),
+        reason: 'both limits must share one row, not be stacked');
+    expect(weekendRect.left, greaterThan(dailyRect.right),
+        reason: 'the Weekend limit sits to the right of the Daily one');
+    // The days each limit covers are written out from the family's own school-day setting.
+    expect(find.text('Mon–Fri'), findsOneWidget);
+    expect(find.text('Sat–Sun'), findsOneWidget);
+  });
+
+  testWidgets('the two limit cards do not overflow at 320 dp', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await pumpWith(tester, daily: 180, weekend: 240);
+    expect(tester.takeException(), isNull, reason: 'side-by-side cards overflowed at 320 dp');
+    expect(find.text('Daily limit: 180 min'), findsOneWidget);
+    expect(find.text('Weekend limit: 240 min'), findsOneWidget);
+  });
 }
