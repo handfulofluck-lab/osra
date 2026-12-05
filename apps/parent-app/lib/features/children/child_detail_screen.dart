@@ -1157,12 +1157,20 @@ class _SocialTab extends ConsumerWidget {
       SocialSectionsView(childId: childId);
 }
 
-class _LocationTab extends ConsumerWidget {
+class _LocationTab extends ConsumerStatefulWidget {
   final String childId;
   const _LocationTab({required this.childId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_LocationTab> createState() => _LocationTabState();
+}
+
+class _LocationTabState extends ConsumerState<_LocationTab> {
+  int _followRequest = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final childId = widget.childId;
     final l10n = context.l10n;
     final ping = ref.watch(locationProvider(childId));
     final childName = ref
@@ -1193,7 +1201,12 @@ class _LocationTab extends ConsumerWidget {
               for (final d in devices)
                 OutlinedButton.icon(
                   key: ValueKey('locateNow-${d.id}'),
-                  onPressed: () => _sendCommand(context, ref, d, 'locate_now'),
+                  onPressed: () {
+                    // #1529: pressing "Locate now" re-enables follow so the map re-centres on the
+                    // last fix immediately and follows the fresh fix when it arrives.
+                    setState(() => _followRequest++);
+                    _sendCommand(context, ref, d, 'locate_now');
+                  },
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
                       ? l10n.commandLocateNow
@@ -1224,7 +1237,11 @@ class _LocationTab extends ConsumerWidget {
             Text(l10n.noLocationReported)
           else ...[
             // Karim 22 Nov: a real map, a place name and freshness, never raw coordinates.
-            ChildLocationCard(ping: p, childName: childName),
+            ChildLocationCard(
+              ping: p,
+              childName: childName,
+              followRequest: _followRequest,
+            ),
             const SizedBox(height: AppSpace.md),
           ],
           // Feature #15: today's location history with a time scrubber.
