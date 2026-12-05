@@ -7923,6 +7923,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// No description provided for @alertMarkReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as reviewed'**
+  String get alertMarkReviewed;
+
+  /// No description provided for @alertMarkAllReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as reviewed'**
+  String get alertMarkAllReviewed;
+
+  /// No description provided for @alertReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get alertReviewed;
 }
 
 class _AppLocalizationsDelegate

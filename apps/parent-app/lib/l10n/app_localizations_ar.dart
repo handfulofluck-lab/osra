@@ -5206,4 +5206,13 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+
+  @override
+  String get alertMarkReviewed => 'تأكيد المراجعة';
+
+  @override
+  String get alertMarkAllReviewed => 'تأكيد مراجعة الكل';
+
+  @override
+  String get alertReviewed => 'تمت المراجعة';
 }

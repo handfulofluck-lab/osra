@@ -3212,5 +3212,8 @@
     }
   },
   "homeAddPhoneTitle": "Add your phone number",
-  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "alertMarkReviewed": "Mark as reviewed",
+  "alertMarkAllReviewed": "Mark all as reviewed",
+  "alertReviewed": "Reviewed"
 }

@@ -1,0 +1,467 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/features/alerts/alert_detail_p15.dart';
+import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/children/child_detail_screen.dart';
+import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
+import 'package:familyshield_parent/features/dashboard/home_p07_screen.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/providers/onboarding_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+
+import 'fake_api_client.dart';
+import 'test_app.dart';
+
+Future<void> _flush(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// #1515 + #1292: Home safety card, non-social alert detail, P-15 fallback, and
+/// child-page AlertTile must all expose a clear labelled "Mark as reviewed"
+/// button (EN + AR) that calls POST /v1/alerts/:id/ack, disables as "Reviewed"
+/// once pressed so a second press does nothing, and clears Home immediately,
+/// while social alerts with a source event keep the Concerning/Not concerning vote.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({kOnboardingCompleteKey: true});
+  });
+
+  final now = DateTime.utc(2026, 12, 5, 12, 0);
+
+  Widget buildHome({
+    required FakeApiClient api,
+    Locale locale = const Locale('en'),
+    double textScale = 1.0,
+    Size size = const Size(390, 844),
+  }) {
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const DashboardScreen(),
+          routes: [
+            GoRoute(
+              path: 'alerts/:id',
+              builder: (_, s) => AlertDetailScreen(
+                alertId: s.pathParameters['id']!,
+                initialAlert: s.extra is Alert ? s.extra as Alert : null,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+    return ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        p07HomeEnabledProvider.overrideWithValue(true),
+        clockProvider.overrideWithValue(() => now),
+      ],
+      child: MaterialApp.router(
+        locale: locale,
+        theme: AppTheme.light,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: router,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            size: size,
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: Directionality(
+            textDirection: locale.languageCode == 'ar'
+                ? TextDirection.rtl
+                : TextDirection.ltr,
+            child: child!,
+          ),
+        ),
+      ),
+    );
+  }
+
+  group('#1515 Home safety alerts card — Mark as reviewed', () {
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      testWidgets(
+          'single safety alert acknowledges on server and clears Home (${locale.languageCode})',
+          (tester) async {
+        // Mutant: removing homeSafetyAlertsMarkReviewedButton or skipping
+        // POST /v1/alerts/:id/ack leaves homeSafetyAlertsCard on Home.
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final alerts = [
+          <String, dynamic>{
+            'id': 'safety-1',
+            'childId': 'child-1',
+            'severity': 'warning',
+            'category': 'tamper',
+            'title': 'Location turned off',
+            'body': 'Location services were turned off.',
+            'createdAt': now.toIso8601String(),
+            'acknowledged': false,
+            'metadata': {'type': 'location_disabled'},
+          },
+        ];
+
+        final routes = <String, FakeRoute>{
+          ...standardRoutes(alerts: alerts, unacked: 1),
+          'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+          'GET /v1/controls/children/child-2/status': (_) => {'paused': false},
+          'GET /v1/alerts': (req) {
+            final filtered = req.query['ack'] == 'false'
+                ? alerts.where((a) => a['acknowledged'] != true).toList()
+                : alerts;
+            return {
+              'items': filtered,
+              'total': filtered.length,
+              'page': 1,
+              'limit': 50,
+              'meta': {'total': filtered.length, 'page': 1, 'limit': 50},
+            };
+          },
+          'POST /v1/alerts/safety-1/ack': (_) {
+            alerts[0]['acknowledged'] = true;
+            return {'ok': true};
+          },
+        };
+        final api = FakeApiClient(routes);
+
+        await tester.pumpWidget(buildHome(api: api, locale: locale));
+        await _flush(tester);
+        await tester.pumpAndSettle();
+
+        final ackBtn =
+            find.byKey(const ValueKey('homeSafetyAlertsMarkReviewedButton'));
+        await tester.scrollUntilVisible(
+          ackBtn,
+          120,
+          scrollable: find.descendant(
+            of: find.byKey(const ValueKey('p07HomeList')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(ackBtn, findsOneWidget);
+        expect(
+          find.text(locale.languageCode == 'ar'
+              ? 'تأكيد المراجعة'
+              : 'Mark as reviewed'),
+          findsOneWidget,
+        );
+
+        await tester.tap(ackBtn);
+        await _flush(tester);
+        await tester.pumpAndSettle();
+
+        expect(api.calls('POST', '/v1/alerts/safety-1/ack'), hasLength(1));
+        expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsNothing);
+      });
+    }
+
+    testWidgets(
+        'multiple safety alerts show Mark all as reviewed and ack every alert on server',
+        (tester) async {
+      // Mutant: acking only alerts.first leaves safety-2 open and keeps Home card visible.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final alerts = [
+        <String, dynamic>{
+          'id': 'safety-1',
+          'childId': 'child-1',
+          'severity': 'warning',
+          'category': 'tamper',
+          'title': 'Location turned off',
+          'createdAt': now.toIso8601String(),
+          'acknowledged': false,
+        },
+        <String, dynamic>{
+          'id': 'safety-2',
+          'childId': 'child-1',
+          'severity': 'warning',
+          'category': 'vpn_detected',
+          'title': 'VPN revoked',
+          'createdAt': now.subtract(const Duration(minutes: 5)).toIso8601String(),
+          'acknowledged': false,
+        },
+      ];
+
+      final routes = <String, FakeRoute>{
+        ...standardRoutes(alerts: alerts, unacked: 2),
+        'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+        'GET /v1/controls/children/child-2/status': (_) => {'paused': false},
+        'GET /v1/alerts': (req) {
+          final filtered = req.query['ack'] == 'false'
+              ? alerts.where((a) => a['acknowledged'] != true).toList()
+              : alerts;
+          return {
+            'items': filtered,
+            'total': filtered.length,
+            'page': 1,
+            'limit': 50,
+            'meta': {'total': filtered.length, 'page': 1, 'limit': 50},
+          };
+        },
+        'POST /v1/alerts/safety-1/ack': (_) {
+          alerts[0]['acknowledged'] = true;
+          return {'ok': true};
+        },
+        'POST /v1/alerts/safety-2/ack': (_) {
+          alerts[1]['acknowledged'] = true;
+          return {'ok': true};
+        },
+      };
+      final api = FakeApiClient(routes);
+
+      await tester.pumpWidget(buildHome(api: api));
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      final ackBtn =
+          find.byKey(const ValueKey('homeSafetyAlertsMarkReviewedButton'));
+      await tester.scrollUntilVisible(
+        ackBtn,
+        120,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('p07HomeList')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mark all as reviewed'), findsOneWidget);
+      await tester.tap(ackBtn);
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/v1/alerts/safety-1/ack'), hasLength(1));
+      expect(api.calls('POST', '/v1/alerts/safety-2/ack'), hasLength(1));
+      expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsNothing);
+    });
+  });
+
+  group('#1292 Non-social alert detail — Mark as reviewed', () {
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      testWidgets(
+          'tamper alert detail shows Mark as reviewed, acks once, and disables as Reviewed (${locale.languageCode})',
+          (tester) async {
+        // Mutant: omitting AlertAcknowledgeButton from _GeneralAlertDetailBody
+        // leaves no button to dismiss a tamper/protection alert; leaving it
+        // enabled after tap lets a second press post a duplicate /ack.
+        final alert = Alert(
+          id: 'tamper-1',
+          childId: 'child-1',
+          deviceId: 'dev-1',
+          severity: 'warning',
+          category: 'tamper',
+          title: 'App data cleared',
+          body: 'Agent data was cleared.',
+          metadata: const {'type': 'agent_data_cleared'},
+          createdAt: now,
+          acknowledged: false,
+        );
+        final routes = standardRoutes(alerts: [
+          {
+            'id': 'tamper-1',
+            'childId': 'child-1',
+            'deviceId': 'dev-1',
+            'severity': 'warning',
+            'category': 'tamper',
+            'title': 'App data cleared',
+            'body': 'Agent data was cleared.',
+            'metadata': {'type': 'agent_data_cleared'},
+            'createdAt': now.toIso8601String(),
+            'acknowledged': false,
+          },
+        ]);
+        routes['POST /v1/alerts/tamper-1/ack'] = (_) => {'ok': true};
+        final api = FakeApiClient(routes);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [apiClientProvider.overrideWithValue(api)],
+            child: localizedTestApp(
+              AlertDetailScreen(alertId: 'tamper-1', initialAlert: alert),
+              locale: locale,
+              textDirection: locale.languageCode == 'ar'
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              theme: AppTheme.light,
+            ),
+          ),
+        );
+        await _flush(tester);
+        await tester.pumpAndSettle();
+
+        final btnFinder = find.byKey(const ValueKey('alertDetailMarkReviewed'));
+        await tester.scrollUntilVisible(btnFinder, 120);
+        await tester.pumpAndSettle();
+
+        expect(btnFinder, findsOneWidget);
+        expect(
+          find.text(locale.languageCode == 'ar'
+              ? 'تأكيد المراجعة'
+              : 'Mark as reviewed'),
+          findsOneWidget,
+        );
+
+        await tester.tap(btnFinder);
+        await _flush(tester);
+        await tester.pumpAndSettle();
+
+        expect(api.calls('POST', '/v1/alerts/tamper-1/ack'), hasLength(1));
+        expect(
+          find.text(
+              locale.languageCode == 'ar' ? 'تمت المراجعة' : 'Reviewed'),
+          findsOneWidget,
+        );
+        final disabledBtn = tester.widget<ButtonStyleButton>(btnFinder);
+        expect(disabledBtn.onPressed, isNull);
+
+        // Second press must do nothing.
+        await tester.tap(btnFinder, warnIfMissed: false);
+        await _flush(tester);
+        expect(api.calls('POST', '/v1/alerts/tamper-1/ack'), hasLength(1));
+      });
+    }
+  });
+
+  group('#1515 Child Alerts tab AlertTile button & P-15 social vote control', () {
+    testWidgets(
+        'AlertTile shows clear labelled Mark as reviewed button, disables as Reviewed after tap, and fits 320px / 200% scale',
+        (tester) async {
+      // Mutant: reverting AlertTile to a bare IconButton(Icons.check) breaks
+      // the labelled button check and leaves the control clickable a second time.
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      var ackCount = 0;
+      final alert = Alert(
+        id: 'tile-1',
+        childId: 'child-1',
+        severity: 'warning',
+        category: 'tamper',
+        title: 'Location turned off',
+        body: 'Location services were turned off.',
+        createdAt: now,
+        acknowledged: false,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: localizedTestApp(
+            MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: ListView(
+                  children: [
+                    AlertTile(
+                      alert: alert,
+                      onAck: () {
+                        ackCount += 1;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            theme: AppTheme.light,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final ackBtn = find.byKey(const ValueKey('alert-ack-tile-1'));
+      expect(ackBtn, findsOneWidget);
+      expect(find.text('Mark as reviewed'), findsOneWidget);
+
+      await tester.tap(ackBtn);
+      await tester.pumpAndSettle();
+
+      expect(ackCount, 1);
+      expect(find.text('Reviewed'), findsOneWidget);
+      expect(tester.widget<ButtonStyleButton>(ackBtn).onPressed, isNull);
+
+      await tester.tap(ackBtn, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(ackCount, 1);
+    });
+
+    testWidgets(
+        'P-15 social alert without source event falls back to Mark as reviewed button',
+        (tester) async {
+      // Mutant: omitting the else branch in AlertDetailP15Body leaves a social
+      // alert whose sourceEventId is absent with neither vote controls nor Mark as reviewed.
+      final alert = Alert(
+        id: 'soc-no-event',
+        childId: 'child-1',
+        deviceId: 'dev-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: 'Possible concern in WhatsApp',
+        body: 'Review this message.',
+        metadata: const {'app': 'whatsapp'},
+        createdAt: now,
+        acknowledged: false,
+      );
+      final routes = standardRoutes();
+      routes['POST /v1/alerts/soc-no-event/ack'] = (_) => {'ok': true};
+      final api = FakeApiClient(routes);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            p15AlertDetailEnabledProvider.overrideWithValue(true),
+          ],
+          child: localizedTestApp(
+            Scaffold(
+              body: AlertDetailP15Body(
+                alert: alert,
+                showAllAlertsButton: false,
+                nowProvider: () => now,
+              ),
+            ),
+            theme: AppTheme.light,
+          ),
+        ),
+      );
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      final btn = find.byKey(const ValueKey('p15MarkReviewed'));
+      await tester.scrollUntilVisible(btn, 150);
+      await tester.pumpAndSettle();
+      expect(btn, findsOneWidget);
+      expect(find.byKey(const ValueKey('p15VoteFooter')), findsNothing);
+
+      await tester.tap(btn);
+      await _flush(tester);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/alerts/soc-no-event/ack'), hasLength(1));
+      expect(find.text('Reviewed'), findsOneWidget);
+    });
+  });
+}

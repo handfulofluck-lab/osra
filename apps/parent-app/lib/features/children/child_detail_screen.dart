@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
@@ -24,6 +25,7 @@ import '../../widgets/layout_helpers.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 import '../pairing/pair_qr_screen.dart';
 import '../alerts/access_request_actions.dart';
+import '../alerts/alert_acknowledge_button.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/app_alert_presentation.dart';
 import '../alerts/time_request_actions.dart';
@@ -1422,20 +1424,10 @@ class _AlertsTab extends ConsumerWidget {
                           AlertDetailScreen(alertId: a.id, initialAlert: a),
                     ),
                   ),
-                  onAck: () async {
-                    try {
-                      await ref
-                          .read(apiClientProvider)
-                          .raw
-                          .post('/v1/alerts/${a.id}/ack');
-                      ref
-                          .read(alertsSeenProvider.notifier)
-                          .markAcknowledged(a.id);
-                      ref.invalidate(unacknowledgedAlertsProvider);
-                      ref.invalidate(unacknowledgedCountProvider);
-                    } catch (_) {}
-                    ref.invalidate(alertsProvider);
-                  },
+                  onAck: () => acknowledgeAlertOnServer(
+                    ProviderScope.containerOf(context, listen: false),
+                    a.id,
+                  ),
                 ),
             ],
           ),
@@ -1537,7 +1529,7 @@ class _AppInsightSheet extends ConsumerWidget {
 class AlertTile extends ConsumerWidget {
   final Alert alert;
   final VoidCallback? onTap;
-  final VoidCallback? onAck;
+  final FutureOr<void> Function()? onAck;
   final AccessRequestResolved? onRequestResolved;
   final ValueChanged<Alert>? onTimeRequestResolved;
 
@@ -1726,15 +1718,25 @@ class AlertTile extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
               subtitle: subtitleContent,
-              trailing: onAck == null || isParentDecisionAlert(alert)
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.check),
-                      tooltip: l10n.acknowledgeTooltip,
-                      onPressed: onAck,
-                    ),
               onTap: onTap,
             ),
+            if (onAck != null && !isParentDecisionAlert(alert))
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpace.lg,
+                  0,
+                  AppSpace.lg,
+                  AppSpace.md,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: AlertAcknowledgeButton(
+                    buttonKey: ValueKey('alert-ack-${alert.id}'),
+                    alert: alert,
+                    onAckOverride: onAck,
+                  ),
+                ),
+              ),
             if (isAccessRequestAlert(alert))
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
