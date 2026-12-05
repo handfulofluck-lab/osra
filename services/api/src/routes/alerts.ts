@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { Alert } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
@@ -14,6 +15,13 @@ import { assertProcessingAllowed } from "../lib/consent.js";
 import { cleanByName } from "../lib/actingAdult.js";
 import { notifyDevicesForRequestDecision } from "../lib/ruleSync.js";
 import { resolveTimeRequest, timeDecisionSchema, timeRequestMinutes } from "../lib/timeRequests.js";
+import { decryptSnippet } from "../lib/snippetVault.js";
+import {
+  extractLinkedSearchEventIds,
+  isSearchAlertMetadata,
+  MAX_GROUPED_SEARCH_EVENT_IDS,
+  SEARCH_ALERT_THROTTLE_MS,
+} from "../lib/searchAlertWindow.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 
 function isAppAccessRequestAlert(alert: {
@@ -115,6 +123,91 @@ export async function alertsRoutes(app: FastifyInstance) {
     const items = perms !== null && !perms.includes("location") ? alerts.map(withoutAlertLocation) : alerts;
     return { items, meta: { total, page: query.page, limit: query.limit } };
   });
+
+  /**
+   * #1517: In-app alert detail read for flagged-search alerts.
+   * Decrypts the linked `SocialEvent` search query row(s) — including searches throttled inside the
+   * same 5-minute window — via the snippet vault. Requires parent JWT, both `alerts` and `social`
+   * guardian read permissions, and family ownership; lock-screen pushes and `GET /v1/alerts` stay
+   * completely free of search words.
+   */
+  app.get(
+    "/:id/searches",
+    {
+      preHandler: [
+        requireParent,
+        requireGuardianRead("alerts"),
+        requireGuardianRead("social"),
+        requireFamily({ model: "alert" }),
+      ],
+    },
+    async (req, reply) => {
+      const alert = (req as unknown as { alert?: Alert }).alert;
+      if (!alert || alert.heldDuringSetup) {
+        return reply.code(404).send({ error: "not_found" });
+      }
+      const meta =
+        alert.metadata && typeof alert.metadata === "object" && !Array.isArray(alert.metadata)
+          ? (alert.metadata as Record<string, unknown>)
+          : {};
+      const engine = typeof meta.engine === "string" && meta.engine.trim().length > 0 ? meta.engine.trim() : null;
+      if (!alert.childId || !isSearchAlertMetadata(meta)) {
+        return { alertId: alert.id, childId: alert.childId, engine: null, items: [] };
+      }
+
+      const linkedIds = extractLinkedSearchEventIds(meta);
+      let rows: Array<{
+        id: string;
+        app: string;
+        severity: string;
+        previewCipher: string;
+        concernTypes: string[];
+        createdAt: Date;
+      }> = [];
+
+      if (linkedIds.length > 0) {
+        rows = await prisma.socialEvent.findMany({
+          where: {
+            childId: alert.childId,
+            id: { in: linkedIds },
+            app: { startsWith: "search:" },
+            severity: { not: "info" },
+          },
+          orderBy: { createdAt: "desc" },
+          take: MAX_GROUPED_SEARCH_EVENT_IDS,
+        });
+      } else if (engine && alert.createdAt) {
+        // Backward-compatible fallback for pre-#1517 search alerts that predated sourceEventIds metadata.
+        const createdMs = new Date(alert.createdAt).getTime();
+        if (Number.isFinite(createdMs)) {
+          rows = await prisma.socialEvent.findMany({
+            where: {
+              childId: alert.childId,
+              app: `search:${engine.toLowerCase()}`,
+              severity: { not: "info" },
+              createdAt: {
+                gte: new Date(createdMs - 5_000),
+                lte: new Date(createdMs + SEARCH_ALERT_THROTTLE_MS),
+              },
+            },
+            orderBy: { createdAt: "desc" },
+            take: MAX_GROUPED_SEARCH_EVENT_IDS,
+          });
+        }
+      }
+
+      const items = rows.map((row) => ({
+        id: row.id,
+        engine: row.app.replace(/^search:/, ""),
+        query: decryptSnippet(row.previewCipher),
+        severity: row.severity,
+        concernTypes: row.concernTypes,
+        createdAt: row.createdAt,
+      }));
+
+      return { alertId: alert.id, childId: alert.childId, engine, items };
+    },
+  );
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
