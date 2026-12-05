@@ -240,10 +240,12 @@ export async function runDeviceUninstallProbe(
   });
   const probed: string[] = [];
   const wake = getDeviceWakeSender();
-  for (const d of candidates) {
-    if (!d.pushToken) continue;
-    // #1487: a phone that just lost device admin is probed after one minute of quiet instead of five.
-    const firstMinutes = (await hasUninstallPrecursor(d.id, now)) ? UNINSTALL_PROBE_PRECURSOR_MINUTES : probeMinutes;
+  // #1487 (Codex review): one batched lookup for the whole tick, not a query per quiet device.
+  const tickCandidates = candidates.filter((d) => d.pushToken);
+  const fastPath = await precursorDeviceIds(tickCandidates.map((d) => d.id), now);
+  for (const d of tickCandidates) {
+    // A phone that just lost device admin is probed after one minute of quiet instead of five.
+    const firstMinutes = fastPath.has(d.id) ? UNINSTALL_PROBE_PRECURSOR_MINUTES : probeMinutes;
     const step = uninstallProbeStep(now.getTime() - d.lastSeen.getTime(), firstMinutes);
     if (step < 0) continue;
     const claim = await getRedis()
@@ -261,29 +263,54 @@ export async function runDeviceUninstallProbe(
  * for uninstall) inside the fast-path lookback. Read-only and fail-open: a query error keeps the ordinary
  * five-minute window rather than inventing a fast path.
  */
+export function isUninstallPrecursor(metadata: unknown): boolean {
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
+  const type = (metadata as Record<string, unknown>).type;
+  return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
+}
+
+/**
+ * Devices with a qualifying precursor inside the lookback, in ONE query.
+ *
+ * Codex's exact-head review (5 Dec): the first version read only the single newest tamper event, so a
+ * routine tamper event arriving after the admin removal hid the precursor and the device fell back to
+ * the five-minute window. This filters by type over a bounded window instead of trusting recency, and
+ * batches the lookup so the one-minute tick does not add a query per quiet device.
+ */
+export async function precursorDeviceIds(
+  deviceIds: readonly string[],
+  now: Date = new Date(),
+  client: PrismaClient = prisma,
+): Promise<Set<string>> {
+  const found = new Set<string>();
+  if (deviceIds.length === 0) return found;
+  try {
+    const rows = await client.alert.findMany({
+      where: {
+        deviceId: { in: [...deviceIds] },
+        category: "tamper",
+        createdAt: { gte: new Date(now.getTime() - UNINSTALL_PROBE_PRECURSOR_LOOKBACK_MS) },
+      },
+      select: { deviceId: true, metadata: true },
+    });
+    for (const row of rows ?? []) {
+      if (isUninstallPrecursor(row.metadata)) found.add(row.deviceId);
+    }
+  } catch {
+    // Fail open: no device takes the fast path when the lookup fails.
+    return new Set();
+  }
+  return found;
+}
+
+/** Single-device convenience over [precursorDeviceIds], used by the tests and by callers outside the tick. */
 export async function hasUninstallPrecursor(
   deviceId: string,
   now: Date = new Date(),
   client: PrismaClient = prisma,
 ): Promise<boolean> {
-  if (typeof client.alert?.findFirst !== "function") return false;
-  try {
-    const recent = await client.alert.findFirst({
-      where: {
-        deviceId,
-        category: "tamper",
-        createdAt: { gte: new Date(now.getTime() - UNINSTALL_PROBE_PRECURSOR_LOOKBACK_MS) },
-      },
-      orderBy: { createdAt: "desc" },
-      select: { metadata: true },
-    });
-    const meta = recent?.metadata;
-    if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;
-    const type = (meta as Record<string, unknown>).type;
-    return typeof type === "string" && UNINSTALL_PRECURSOR_TYPES.has(type);
-  } catch {
-    return false;
-  }
+  const ids = await precursorDeviceIds([deviceId], now, client);
+  return ids.has(deviceId);
 }
 
 async function hadRecentAdminRemoval(deviceId: string, now: Date): Promise<boolean> {

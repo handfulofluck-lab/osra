@@ -16,6 +16,7 @@ import {
   startDeviceSilenceScheduler,
   stopDeviceSilenceScheduler,
   hasUninstallPrecursor,
+  precursorDeviceIds,
   UNINSTALL_PROBE_PRECURSOR_MINUTES,
   uninstallProbeStep,
 } from "../src/jobs/deviceSilence.js";
@@ -365,24 +366,42 @@ describe("silence window vs the agent's reporting cadence (issue #166)", () => {
 describe("uninstall probe fast path (#1487)", () => {
   beforeEach(() => resetPrismaMock());
 
-  const fakeClient = (metadata: unknown) =>
-    ({ alert: { findFirst: vi.fn(async () => ({ metadata })) } }) as never;
+  const fakeClient = (rows: Array<{ deviceId: string; metadata: unknown }>) =>
+    ({ alert: { findMany: vi.fn(async () => rows) } }) as never;
 
-  it("a device that reported admin removal is on the one-minute path", async () => {
-    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient({ type: "device_admin_removed" }))).toBe(true);
-    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient({ type: "protection_removed_for_uninstall" }))).toBe(true);
+  it("a qualifying precursor takes the device to the one-minute path even when a routine tamper event came later", async () => {
+    // Codex's finding: the first version read only the newest tamper event, so this ordering fell back to
+    // five minutes. The filter is by type now, not by recency.
+    const rows = [
+      { deviceId: "dev-1", metadata: { type: "uninstall_suspected" } },
+      { deviceId: "dev-1", metadata: { type: "device_admin_removed" } },
+    ];
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(rows))).toBe(true);
     expect(uninstallProbeStep(90_000, UNINSTALL_PROBE_PRECURSOR_MINUTES)).toBe(0);
   });
 
-  it("any other tamper alert, or none, keeps the ordinary five-minute window", async () => {
-    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient({ type: "uninstall_suspected" }))).toBe(false);
-    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(undefined))).toBe(false);
-    // 90 seconds is not quiet yet for a phone with no precursor.
+  it("a device whose only tamper events are routine keeps the five-minute window", async () => {
+    const rows = [{ deviceId: "dev-1", metadata: { type: "uninstall_suspected" } }];
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(rows))).toBe(false);
     expect(uninstallProbeStep(90_000, 5)).toBe(-1);
   });
 
+  it("the tick looks the precursors up in one batched query", async () => {
+    const rows = [
+      { deviceId: "dev-1", metadata: { type: "protection_removed_for_uninstall" } },
+      { deviceId: "dev-2", metadata: { type: "uninstall_suspected" } },
+    ];
+    const client = fakeClient(rows);
+    const fast = await precursorDeviceIds(["dev-1", "dev-2", "dev-3"], NOW, client);
+    expect([...fast]).toEqual(["dev-1"]);
+    const calls = (client as unknown as { alert: { findMany: ReturnType<typeof vi.fn> } }).alert.findMany.mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0].where.deviceId).toEqual({ in: ["dev-1", "dev-2", "dev-3"] });
+    expect(calls[0][0].orderBy).toBeUndefined();
+  });
+
   it("a failed lookup fails open to the ordinary window", async () => {
-    const broken = { alert: { findFirst: vi.fn(async () => { throw new Error("db down"); }) } } as never;
+    const broken = { alert: { findMany: vi.fn(async () => { throw new Error("db down"); }) } } as never;
     expect(await hasUninstallPrecursor("dev-1", NOW, broken)).toBe(false);
   });
 });
