@@ -217,7 +217,15 @@ export async function runDeviceUninstallProbe(
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<string[]> {
-  if (typeof getPushProviders !== "function" || getPushProviders().size === 0) return [];
+  // A test may mock the push module without this export, and vitest's mock throws on the access
+  // rather than returning undefined; failing open keeps a probe tick from crashing the scheduler.
+  let providerCount = 0;
+  try {
+    providerCount = getPushProviders().size;
+  } catch {
+    return [];
+  }
+  if (providerCount === 0) return [];
   const probeMinutes = uninstallProbeAfterMinutes(env);
   // The candidate window starts at the FASTEST first step any device may take; the per-device window is
   // applied below, so a device with no precursor still waits its full quiet period.
