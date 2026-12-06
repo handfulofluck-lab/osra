@@ -1322,17 +1322,33 @@ class PairingActivity : ComponentActivity() {
             rows = rows.map { row ->
                 val g = row.grant
                 val c05 = ChildUxFlags.c05FirstRunEnabled
+                val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
+                    !row.granted &&
+                    MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
                 ChecklistRowUi(
-                    title = getString(if (c05) g.c05TitleRes else g.titleRes),
-                    whyOneSentence = getString(if (c05) g.c05WhyRes else g.whyRes),
+                    title = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_title)
+                        c05 -> getString(g.c05TitleRes)
+                        else -> getString(g.titleRes)
+                    },
+                    whyOneSentence = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_why)
+                        c05 -> getString(g.c05WhyRes)
+                        else -> getString(g.whyRes)
+                    },
                     granted = row.granted,
                     required = row.required,
-                    optionalBadge = if (row.required) null else getString(R.string.setup_recommended),
-                    oemHint = OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
-                    grantLabel = if (c05) {
-                        getString(g.c05ButtonRes)
-                    } else {
-                        getString(R.string.setup_grant_button, getString(g.titleRes))
+                    optionalBadge = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_badge)
+                        !row.required -> getString(R.string.setup_recommended)
+                        else -> null
+                    },
+                    oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                        ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+                    grantLabel = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_button)
+                        c05 -> getString(g.c05ButtonRes)
+                        else -> getString(R.string.setup_grant_button, getString(g.titleRes))
                     },
                     onGrant = { requestGrant(g) },
                 )
@@ -1402,6 +1418,9 @@ class PairingActivity : ComponentActivity() {
             null
         }
         val c05 = ChildUxFlags.c05FirstRunEnabled
+        val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
+            !row.granted &&
+            MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
         val showMiuiConfirm = g == OnboardingPolicy.Grant.OVERLAY &&
             !row.granted &&
             MiuiBackgroundPopupPolicy.needsParentConfirmation(this)
@@ -1410,27 +1429,54 @@ class PairingActivity : ComponentActivity() {
         } else {
             null
         }
+        val miuiBatteryUiPhase = miuiBatteryEval?.let {
+            MiuiAutostartPolicy.uiPhase(Build.MANUFACTURER, it)
+        } ?: BatteryStepUiPhase.PRIMARY
         val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||
             (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted && MiuiAccessibilityRecoveryPolicy.needsUnreadableAutostartConfirm(this))
         val promoteMiuiBatteryConfirm = miuiBatteryEval != null &&
             MiuiAutostartPolicy.shouldPromoteConfirmButton(miuiBatteryEval)
-        // #1287 finding 3: the OS can still read the switch as off after the parent turned it on. In that
-        // state the step stays open and names the second switch instead of looking idle.
-        val miuiStillOff = g == OnboardingPolicy.Grant.OVERLAY &&
-            !row.granted &&
+        // #1287 finding 3 & #1540: once part 1 (AOSP overlay) is granted on MIUI, name part 2
+        // ("Background pop-ups") and, if the OS still reads the switch as off, say why.
+        val miuiStillOff = overlayPart2 &&
             MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
-            title = getString(if (c05) g.c05TitleRes else g.titleRes),
-            whyOneSentence = getString(if (c05) g.c05WhyRes else g.whyRes),
-            grantButton = if (c05) {
-                getString(g.c05ButtonRes)
-            } else {
-                getString(R.string.setup_grant_button, getString(g.titleRes))
+            title = when {
+                overlayPart2 -> getString(R.string.overlay_part2_title)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_title)
+                c05 -> getString(g.c05TitleRes)
+                else -> getString(g.titleRes)
             },
-            optionalBadge = if (row.required) null else getString(R.string.setup_recommended),
-            oemHint = OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+            whyOneSentence = when {
+                overlayPart2 -> getString(R.string.overlay_part2_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_confirm_why)
+                c05 -> getString(g.c05WhyRes)
+                else -> getString(g.whyRes)
+            },
+            grantButton = when {
+                overlayPart2 -> getString(R.string.overlay_part2_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_reopen_button)
+                c05 -> getString(g.c05ButtonRes)
+                else -> getString(R.string.setup_grant_button, getString(g.titleRes))
+            },
+            optionalBadge = when {
+                overlayPart2 -> getString(R.string.overlay_part2_badge)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_part2_badge)
+                !row.required -> getString(R.string.setup_recommended)
+                else -> null
+            },
+            oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)
@@ -1500,17 +1546,26 @@ class PairingActivity : ComponentActivity() {
 
     /** Plays the permission guide first when allowed (Full staging), then always [triggerGrant]. */
     private fun requestGrant(g: OnboardingPolicy.Grant) {
+        val substep = PermissionGuideGate.guideSubstep(
+            grant = g.name,
+            overlayPhase = if (g == OnboardingPolicy.Grant.OVERLAY) {
+                MiuiBackgroundPopupPolicy.overlayPhaseForDevice(this)
+            } else {
+                OverlayStepPhase.PRIMARY_OVERLAY
+            },
+        )
         if (PermissionGuideGate.shouldShow(
                 enabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
                 sdk = Build.VERSION.SDK_INT,
                 grant = g.name,
-                alreadyShown = PermissionGuideGate.alreadyShown(this, g.name),
+                alreadyShown = PermissionGuideGate.alreadyShown(this, g.name, substep),
             )
         ) {
             val guide = Intent().setClassName(packageName, PermissionGuideGate.ACTIVITY_CLASS)
                 .putExtra(PermissionGuideGate.EXTRA_GRANT, g.name)
+                .apply { if (substep != null) putExtra(PermissionGuideGate.EXTRA_SUBSTEP, substep) }
             if (packageManager.resolveActivity(guide, 0) != null) {
-                PermissionGuideGate.markShown(this, g.name)
+                PermissionGuideGate.markShown(this, g.name, substep)
                 pendingGuideGrant = g
                 if (runCatching { guideLauncher.launch(guide) }.isSuccess) return
                 pendingGuideGrant = null

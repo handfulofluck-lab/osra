@@ -21,7 +21,9 @@ import com.familyshield.agent.social.MonitoredApps
 import com.familyshield.agent.social.NotificationCapturePolicy
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
+import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.TestChatCaptureGate
+import com.familyshield.agent.social.TextRedaction
 import com.familyshield.agent.social.WhatsAppCallPolicy
 import com.familyshield.agent.social.WhatsAppCallTracker
 import dagger.hilt.android.AndroidEntryPoint
@@ -147,6 +149,16 @@ class NotificationCaptureService : NotificationListenerService() {
             TestChatCaptureGate.allows(this, appKey, contact)
         }
         captures.forEach { capture ->
+            queue.recordContextLine(
+                appKey = capture.appKey,
+                appPackage = sbn.packageName.orEmpty(),
+                sourceIdentity = "notification:${capture.key}",
+                verifiedChatKey = null,
+                direction = Direction.UNKNOWN,
+                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                redactedText = TextRedaction.redact(capture.text),
+                consentPaused = consentState.isPaused(),
+            )
             queue.enqueue(
                 app = capture.appKey,
                 contact = capture.contact,
@@ -154,6 +166,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 nowMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                contactUncertain = true,
             )
         }
     }

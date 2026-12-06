@@ -33,6 +33,7 @@ object MonitoredApps {
         "com.facebook.orca" -> "messenger"
         "com.facebook.katana" -> "facebook" // #1358: the 13th app
         "com.facebook.lite" -> "facebook_lite" // #1470: the 14th app, its own parent row
+        "sms" -> "sms" // Internal SMS context scope; not an additional monitored app key.
         else -> null
     }
 }
