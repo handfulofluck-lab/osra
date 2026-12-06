@@ -263,6 +263,51 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     }
   });
 
+  it("a matching search while the first alert is still being created joins that alert, not a second one (#1561)", async () => {
+    // Mutant: falling through to createFreshAlert() on the pending sentinel creates two alerts here.
+    let storedAlert: Record<string, unknown> | null = null;
+    let releaseCreate!: () => void;
+    const createGate = new Promise<void>((resolve) => { releaseCreate = resolve; });
+    prismaMock.socialEvent.create
+      .mockResolvedValueOnce({ id: "ev-c1" })
+      .mockResolvedValueOnce({ id: "ev-c2" });
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      await createGate;
+      storedAlert = {
+        id: "alert-c1", createdAt: new Date(), lastActivityAt: new Date(),
+        acknowledged: false, heldDuringSetup: false, ...data,
+      };
+      return storedAlert;
+    });
+    prismaMock.alert.findFirst.mockImplementation(async () => storedAlert);
+    prismaMock.alert.findMany.mockImplementation(async () => (storedAlert ? [storedAlert] : []));
+    prismaMock.alert.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      storedAlert = { ...storedAlert, ...data };
+      return storedAlert;
+    });
+
+    const firstP = postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "buy weed near me" });
+    // Let the first request take the window and block inside alert creation.
+    for (let i = 0; i < 20 && prismaMock.alert.create.mock.calls.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    expect(kv.get("content:search-alert:child-1:google")).toBe("__pending__");
+    const secondP = postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to hack school wifi" });
+    await new Promise((r) => setTimeout(r, 120));
+    releaseCreate();
+    const [first, second] = await Promise.all([firstP, secondP]);
+
+    expect(first.statusCode).toBe(201);
+    expect(second.statusCode).toBe(201);
+    expect(first.json()).toMatchObject({ alertId: "alert-c1", throttled: false });
+    expect(second.json()).toMatchObject({ alertId: "alert-c1", throttled: true });
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    const meta = (storedAlert?.metadata ?? {}) as Record<string, unknown>;
+    expect(meta.sourceEventIds).toEqual(["ev-c1", "ev-c2"]);
+    expect(meta.flaggedCount).toBe(2);
+  });
+
   it("creates a fresh linked alert if the previously throttled alert was deleted", async () => {
     kv.set("content:search-alert:child-1:google", "deleted-alert-id");
 
