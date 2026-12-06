@@ -9,6 +9,8 @@ import '../../core/limit_duration.dart';
 import '../../api/models.dart';
 import '../../core/localized_list.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/clock_provider.dart';
+import 'screen_time_today.dart';
 
 import '../../api/permission_errors.dart';
 import '../../providers/auth_provider.dart';
@@ -73,6 +75,12 @@ class RulesEditorScreen extends ConsumerStatefulWidget {
 class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   RuleSet _draft = const RuleSet();
   RuleSet? _saved;
+  /// #1552: the limit the parent edited that is not the one in force today, so the note and the
+  /// one-tap action can appear under it and disappear when the limits match or the screen is left.
+  ScreenTimeLimitKind? _editedNonToday;
+  /// The snackbar this screen shows after the one-tap. It lives in the app-level ScaffoldMessenger, so
+  /// it outlives a route pop unless the editor closes it on dispose (Codex, #1558 review).
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _todaySnackbar;
   bool _saving = false;
   String? _error;
   final _allowedDomains = TextEditingController();
@@ -80,6 +88,13 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   @override
   void dispose() {
+    // `close()` is not idempotent: once the bar's action dismissed it, the messenger's queue is empty
+    // and closing again throws "Bad state: No element" (hosted test, #1558). A failed close here means
+    // it is already gone, which is the outcome we wanted.
+    try {
+      _todaySnackbar?.close();
+    } catch (_) {}
+    _todaySnackbar = null;
     _allowedDomains.dispose();
     _blockedDomains.dispose();
     super.dispose();
@@ -383,11 +398,240 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     return ListView(
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
-        Text(l10n.dailyLimitDuration(formatLimitDuration(l10n, st.dailyLimitMinutes)), style: Theme.of(context).textTheme.titleMedium),
-        Slider(value: limitSliderPosition(st.dailyLimitMinutes), min: kLimitSliderMin, max: kLimitSliderMax, divisions: 39, label: formatLimitDuration(l10n, st.dailyLimitMinutes), semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()), onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v.round(), weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        const SizedBox(height: AppSpace.sm),
-        Text(l10n.weekendLimitDuration(formatLimitDuration(l10n, st.weekendLimitMinutes)), style: Theme.of(context).textTheme.titleMedium),
-        Slider(value: limitSliderPosition(st.weekendLimitMinutes), min: kLimitSliderMin, max: kLimitSliderMax, divisions: 39, label: formatLimitDuration(l10n, st.weekendLimitMinutes), semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()), onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v.round(), bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        // #1552 (Karim, 5 Dec): both limits sit side by side at the top and neither is hidden, with
+        // the days each one covers written from the family's own school-day setting. The active one is
+        // emphasised; the "Today" wording waits for the Bureaus because it is user-facing copy.
+        Builder(builder: (context) {
+          // The family's clock, injectable so a test can stand on a weekday or a weekend day.
+          final now = ref.watch(clockProvider)();
+          final active = activeLimitKindFor(now, st.schoolDays);
+          final activeMinutes = active == ScreenTimeLimitKind.daily
+              ? st.dailyLimitMinutes
+              : st.weekendLimitMinutes;
+          final activeName = active == ScreenTimeLimitKind.daily
+              ? l10n.screenTimeLimitDaily
+              : l10n.screenTimeLimitWeekend;
+          final otherKind = active == ScreenTimeLimitKind.daily
+              ? ScreenTimeLimitKind.weekend
+              : ScreenTimeLimitKind.daily;
+          String dayName(int weekday) => switch (weekday) {
+                DateTime.monday => l10n.weekdayMon,
+                DateTime.tuesday => l10n.weekdayTue,
+                DateTime.wednesday => l10n.weekdayWed,
+                DateTime.thursday => l10n.weekdayThu,
+                DateTime.friday => l10n.weekdayFri,
+                DateTime.saturday => l10n.weekdaySat,
+                _ => l10n.weekdaySun,
+              };
+          String daysText(List<int> days) {
+            if (Localizations.localeOf(context).languageCode != 'ar') {
+              return dayRangeLabel(days, l10n.weekdayShort);
+            }
+            return arabicDayRangeLabel(
+              days,
+              (first, last) => l10n.screenTimeDaysRange(dayName(first), dayName(last)),
+              dayName,
+            );
+          }
+
+          // #1552: the one-tap applies the edited value to today's limit; Undo restores what today's
+          // limit was before the tap (the UI/UX Bureau's rule), so a mis-tap costs one action.
+          void applyToToday() {
+            final editedValue = otherKind == ScreenTimeLimitKind.daily
+                ? st.dailyLimitMinutes
+                : st.weekendLimitMinutes;
+            final previousToday = activeMinutes;
+            void writeToday(int value) {
+              // Undo can be tapped after the editor was popped; closing the snackbar on dispose is the
+              // main guard, and this one covers a tap already in flight.
+              if (!mounted) return;
+              setState(() => _draft = RuleSet(
+                    id: _draft.id,
+                    childId: _draft.childId,
+                    screenTime: active == ScreenTimeLimitKind.daily
+                        ? ScreenTimeRule(
+                            dailyLimitMinutes: value,
+                            weekendLimitMinutes: _draft.screenTime.weekendLimitMinutes,
+                            bedtimeStart: _draft.screenTime.bedtimeStart,
+                            bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            schoolStart: _draft.screenTime.schoolStart,
+                            schoolEnd: _draft.screenTime.schoolEnd,
+                            schoolDays: _draft.screenTime.schoolDays,
+                          )
+                        : ScreenTimeRule(
+                            dailyLimitMinutes: _draft.screenTime.dailyLimitMinutes,
+                            weekendLimitMinutes: value,
+                            bedtimeStart: _draft.screenTime.bedtimeStart,
+                            bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            schoolStart: _draft.screenTime.schoolStart,
+                            schoolEnd: _draft.screenTime.schoolEnd,
+                            schoolDays: _draft.screenTime.schoolDays,
+                          ),
+                    webFilter: _draft.webFilter,
+                    appRules: _draft.appRules,
+                    routines: _draft.routines,
+                    socialMonitoring: _draft.socialMonitoring,
+                    contactAllowlist: _draft.contactAllowlist,
+                    alwaysAllowedApps: _draft.alwaysAllowedApps,
+                    appGroupRules: _draft.appGroupRules,
+                    updatedAt: _draft.updatedAt,
+                  ));
+            }
+
+            writeToday(editedValue);
+            setState(() => _editedNonToday = null);
+            final messenger = ScaffoldMessenger.of(context);
+            messenger.hideCurrentSnackBar();
+            _todaySnackbar = messenger.showSnackBar(SnackBar(
+              content: Text(l10n.screenTimeTodayChanged(formatLimitDuration(l10n, editedValue))),
+              action: SnackBarAction(label: l10n.undo, onPressed: () => writeToday(previousToday)),
+            ));
+          }
+
+          Widget limitColumn({
+            required ScreenTimeLimitKind kind,
+            required int minutes,
+            required List<int> days,
+            required ValueChanged<int> onChanged,
+          }) {
+            final titles = Theme.of(context).textTheme;
+            final isActive = kind == active;
+            return
+              // Each limit keeps its own semantics node: the two sliders share a row when space allows,
+              // and without this the screen's container merges them so a screen reader announced only the first.
+              Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpace.sm),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: isActive ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor,
+                      width: isActive ? 2 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(AppSpace.sm),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        kind == ScreenTimeLimitKind.daily
+                            ? l10n.dailyLimitDuration(formatLimitDuration(l10n, minutes))
+                            : l10n.weekendLimitDuration(formatLimitDuration(l10n, minutes)),
+                        style: titles.titleSmall,
+                      ),
+                      Text(daysText(days), style: titles.bodySmall),
+                      if (isActive)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.xxs),
+                          child: Container(
+                            key: const ValueKey('screenTimeTodayChip'),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.primary,
+                              borderRadius: BorderRadius.circular(AppSpace.sm),
+                            ),
+                            child: Text(
+                              l10n.screenTimeTodayChip,
+                              style: titles.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onPrimary),
+                            ),
+                          ),
+                        ),
+                      Slider(
+                        value: limitSliderPosition(minutes),
+                        min: kLimitSliderMin,
+                        max: kLimitSliderMax,
+                        divisions: 39,
+                        // The value bubble would cover the day-range label; the card title already
+                        // carries the live value (#1558 Bureau polish). Semantics keep the full words.
+                        semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()),
+                        onChanged: (v) {
+                          onChanged(v.round());
+                          if (!isActive) setState(() => _editedNonToday = kind);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              );
+          }
+
+          // The UI/UX Bureau's rule (#1558, from the 320/200 frames): one column when each card would be
+          // narrower than about 160 dp of inner width, or when the text is scaled >= 1.3 — otherwise the
+          // slider thumb is too small to drag and the Arabic Weekend title wraps one word per line. 390 dp
+          // leaves ~173 dp per card and stays a row; 320 dp leaves ~138 and stacks.
+          Widget cards() {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            return LayoutBuilder(builder: (context, constraints) {
+              final perCard = (constraints.maxWidth - AppSpace.sm) / 2;
+              final stack = perCard < 160 || scale >= 1.3;
+              final dailyCard = limitColumn(
+                kind: ScreenTimeLimitKind.daily,
+                minutes: st.dailyLimitMinutes,
+                days: st.schoolDays,
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              );
+              final weekendCard = limitColumn(
+                kind: ScreenTimeLimitKind.weekend,
+                minutes: st.weekendLimitMinutes,
+                days: otherLimitDays(st.schoolDays),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              );
+              if (stack) {
+                return Column(
+                  key: const ValueKey('screenTimeLimitsStacked'),
+                  children: [
+                    dailyCard,
+                    const SizedBox(height: AppSpace.sm),
+                    weekendCard,
+                  ],
+                );
+              }
+              return Row(
+                key: const ValueKey('screenTimeLimitsRow'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: dailyCard),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(child: weekendCard),
+                ],
+              );
+            });
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.screenTimeTodayBadge(dayName(now.weekday), activeName, formatLimitDuration(l10n, activeMinutes)),
+                key: const ValueKey('screenTimeTodayBadgeText'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpace.sm),
+              cards(),
+              if (_editedNonToday != null && st.dailyLimitMinutes != st.weekendLimitMinutes) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  l10n.screenTimeNotTodayNote(
+                    daysText(otherKind == ScreenTimeLimitKind.daily ? st.schoolDays : otherLimitDays(st.schoolDays)),
+                    // "Today uses the … limit" names the limit in force today, not the one just edited.
+                    activeName,
+                  ),
+                  key: const ValueKey('screenTimeNotTodayNoteText'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const ValueKey('screenTimeAlsoChangeTodayButton'),
+                    onPressed: applyToToday,
+                    child: Text(l10n.screenTimeAlsoChangeToday),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }),
         const Divider(height: AppSpace.xxl),
         Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
         timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
