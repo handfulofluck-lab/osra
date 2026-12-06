@@ -8020,6 +8020,30 @@ abstract class AppLocalizations {
   /// **'Weekend'**
   String get screenTimeLimitWeekend;
 
+  /// No description provided for @alertBodySearchFlagged.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made on {engine}.'**
+  String alertBodySearchFlagged(String engine);
+
+  /// No description provided for @searchAlertSearchedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched'**
+  String get searchAlertSearchedLabel;
+
+  /// No description provided for @searchAlertMoreSearches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more search in this window} other{{count} more searches in this window}}'**
+  String searchAlertMoreSearches(int count);
+
+  /// No description provided for @searchAlertWordsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The search words are no longer available in the vault.'**
+  String get searchAlertWordsUnavailable;
+
   /// No description provided for @scheduleOverlapSchool.
   ///
   /// In en, this message translates to:

@@ -5310,6 +5310,32 @@ class AppLocalizationsAr extends AppLocalizations {
   String get screenTimeLimitWeekend => 'حد عطلة نهاية الأسبوع';
 
   @override
+  String alertBodySearchFlagged(String engine) {
+    return 'تم إجراء بحث مثير للقلق على $engine.';
+  }
+
+  @override
+  String get searchAlertSearchedLabel => 'عبارة البحث';
+
+  @override
+  String searchAlertMoreSearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count عملية بحث أخرى في هذه الفترة',
+      many: '$count عملية بحث أخرى في هذه الفترة',
+      few: '$count عمليات بحث أخرى في هذه الفترة',
+      two: 'عمليتا بحث أخريان في هذه الفترة',
+      one: 'عملية بحث واحدة أخرى في هذه الفترة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchAlertWordsUnavailable =>
+      'عبارات البحث لم تعد متاحة في الخزنة.';
+
+  @override
   String scheduleOverlapSchool(String days) {
     return 'يتداخل مع المدرسة: $days. غيّر أحدهما.';
   }
