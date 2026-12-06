@@ -6,6 +6,7 @@ import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import 'app_alert_presentation.dart';
 
@@ -84,17 +85,25 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
 
   Future<void> _resolveWithRule(_AccessAction action) async {
     if (_saving) return;
+    // #1532: PATCH /v1/rules reconciles pending access requests and publishes a
+    // WebSocket alert frame before returning, which can unmount this widget while
+    // the request is still in flight. Capture the ProviderContainer and IDs up
+    // front so rulesProvider(childId) and related caches always invalidate even if
+    // this State is disposed mid-await.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final childId = widget.alert.childId;
+    final alertId = widget.alert.id;
     setState(() {
       _saving = true;
       _failed = false;
       _pendingAction = action;
     });
     try {
-      final api = ref.read(apiClientProvider).raw;
+      final api = container.read(apiClientProvider).raw;
       final packageId = appAlertPackageId(widget.alert);
       if (packageId.isEmpty)
         throw StateError('app_blocked alert has no packageId');
-      final response = await api.get('/v1/rules/${widget.alert.childId}');
+      final response = await api.get('/v1/rules/$childId');
       final saved =
           RuleSet.fromJson(Map<String, dynamic>.from(response.data as Map));
       final appRules = [...saved.appRules];
@@ -111,21 +120,26 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
       }
       final submitted = saved.copyWith(appRules: appRules);
       await api.patch(
-        '/v1/rules/${widget.alert.childId}',
+        '/v1/rules/$childId',
         data: submitted.changesFrom(saved),
       );
-      final devices = ref
+      final devices = container
               .read(familyProvider)
               .valueOrNull
-              ?.devicesFor(widget.alert.childId) ??
+              ?.devicesFor(childId) ??
           const <Device>[];
-      ref.invalidate(rulesProvider(widget.alert.childId));
-      ref.invalidate(familyProvider);
+      container.invalidate(rulesProvider(childId));
+      container.invalidate(familyProvider);
+      container.invalidate(reportSummaryProvider);
+      container.invalidate(childInsightsProvider);
+      container.invalidate(webHistoryProvider);
       for (final device in devices) {
-        ref.invalidate(deviceCommandHistoryProvider(device.id));
+        container.invalidate(deviceCommandHistoryProvider(device.id));
       }
-      await api.post('/v1/alerts/${widget.alert.id}/ack');
+      await api.post('/v1/alerts/$alertId/ack');
       await _complete(
+        container,
+        alertId,
         action == _AccessAction.allow ? 'allowed' : 'kept_blocked',
       );
     } on DioException {
@@ -147,12 +161,16 @@ class _AccessRequestActionsState extends ConsumerState<AccessRequestActions> {
     }
   }
 
-  Future<void> _complete(String resolution) async {
+  Future<void> _complete(
+    ProviderContainer container,
+    String alertId,
+    String resolution,
+  ) async {
     final at = widget.nowProvider?.call() ?? DateTime.now();
-    ref.read(alertsSeenProvider.notifier).markAcknowledged(widget.alert.id);
-    ref.invalidate(alertsProvider);
-    ref.invalidate(unacknowledgedAlertsProvider);
-    ref.invalidate(unacknowledgedCountProvider);
+    container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+    container.invalidate(alertsProvider);
+    container.invalidate(unacknowledgedAlertsProvider);
+    container.invalidate(unacknowledgedCountProvider);
     if (!mounted) return;
     setState(() {
       _resolution = resolution;
