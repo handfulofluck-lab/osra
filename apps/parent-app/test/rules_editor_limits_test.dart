@@ -249,6 +249,58 @@ void main() {
     expect(find.byKey(const ValueKey('screenTimeLimitsStacked')), findsNothing);
   });
 
+  // #1558 Codex review: the Undo snackbar lives in the app-level ScaffoldMessenger, so it survived a
+  // route pop and its callback called setState on the disposed editor. The editor now closes its own
+  // snackbar on dispose; this row walks that exact path.
+  testWidgets('the Undo snackbar does not outlive the editor or fire on a disposed State', (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final payload = ruleSetPayload('child-1');
+    payload['screenTime'] = {
+      ...Map<String, dynamic>.from(payload['screenTime'] as Map),
+      'dailyLimitMinutes': 180,
+      'weekendLimitMinutes': 240,
+    };
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => payload,
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime(2025, 12, 8, 9)), // Monday: Daily applies
+      ],
+      child: localizedTestApp(Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const RulesEditorScreen(childId: 'child-1')),
+              ),
+              child: const Text('open editor'),
+            ),
+          ),
+        ),
+      )),
+    ));
+    await tester.tap(find.text('open editor'));
+    await tester.pumpAndSettle();
+
+    tester.widget<Slider>(find.byType(Slider).at(1)).onChanged!(300);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('screenTimeAlsoChangeTodayButton')));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.undo), findsOneWidget, reason: 'the snackbar is up while the editor is');
+
+    // Leave the editor with the snackbar still visible: the previous failure path.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.undo), findsNothing,
+        reason: 'the snackbar must be dismissed with the editor, not left on the next screen');
+    expect(tester.takeException(), isNull);
+  });
+
   test('limitSliderPosition clamps only out-of-range values', () {
     expect(limitSliderPosition(1440), kLimitSliderMax);
     expect(limitSliderPosition(0), kLimitSliderMin);

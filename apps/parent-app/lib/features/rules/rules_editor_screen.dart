@@ -78,6 +78,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
   /// #1552: the limit the parent edited that is not the one in force today, so the note and the
   /// one-tap action can appear under it and disappear when the limits match or the screen is left.
   ScreenTimeLimitKind? _editedNonToday;
+  /// The snackbar this screen shows after the one-tap. It lives in the app-level ScaffoldMessenger, so
+  /// it outlives a route pop unless the editor closes it on dispose (Codex, #1558 review).
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _todaySnackbar;
   bool _saving = false;
   String? _error;
   final _allowedDomains = TextEditingController();
@@ -85,6 +88,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   @override
   void dispose() {
+    _todaySnackbar?.close();
     _allowedDomains.dispose();
     _blockedDomains.dispose();
     super.dispose();
@@ -432,6 +436,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 : st.weekendLimitMinutes;
             final previousToday = activeMinutes;
             void writeToday(int value) {
+              // Undo can be tapped after the editor was popped; closing the snackbar on dispose is the
+              // main guard, and this one covers a tap already in flight.
+              if (!mounted) return;
               setState(() => _draft = RuleSet(
                     id: _draft.id,
                     childId: _draft.childId,
@@ -467,12 +474,12 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
             writeToday(editedValue);
             setState(() => _editedNonToday = null);
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(
-                content: Text(l10n.screenTimeTodayChanged(formatLimitDuration(l10n, editedValue))),
-                action: SnackBarAction(label: l10n.undo, onPressed: () => writeToday(previousToday)),
-              ));
+            final messenger = ScaffoldMessenger.of(context);
+            messenger.hideCurrentSnackBar();
+            _todaySnackbar = messenger.showSnackBar(SnackBar(
+              content: Text(l10n.screenTimeTodayChanged(formatLimitDuration(l10n, editedValue))),
+              action: SnackBarAction(label: l10n.undo, onPressed: () => writeToday(previousToday)),
+            ));
           }
 
           Widget limitColumn({
