@@ -136,7 +136,7 @@ An alert created while its category was **app_only** must, after the category is
       defect must not pass this row, so "it notified" is not the observation here, "it did not" is, **and**
 - [ ] a **new** eligible alert must then be able to notify.
 
-Both must be checked on the handset. **Mark this untested until you have the result** — the merge
+All three must be checked on the handset. **Mark this untested until you have the result** — the merge
 receipt records the catch-up and the SOS/tamper regressions passing in tests, which is not a handset
 result.
 
