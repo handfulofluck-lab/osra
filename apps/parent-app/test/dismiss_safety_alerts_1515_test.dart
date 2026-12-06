@@ -188,6 +188,71 @@ void main() {
     }
 
     testWidgets(
+        '#1562 Home hides the alert during the Undo window, sends nothing, and Undo brings it back',
+        (tester) async {
+      // Mutant: rendering widget.alerts unfiltered keeps the "to review" card on Home during the window.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final alerts = [
+        <String, dynamic>{
+          'id': 'safety-1', 'childId': 'child-1', 'severity': 'warning', 'category': 'tamper',
+          'title': 'Location turned off', 'body': 'Location services were turned off.',
+          'createdAt': now.toIso8601String(), 'acknowledged': false,
+          'metadata': {'type': 'location_disabled'},
+        },
+      ];
+      final routes = <String, FakeRoute>{
+        ...standardRoutes(alerts: alerts, unacked: 1),
+        'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+        'GET /v1/controls/children/child-2/status': (_) => {'paused': false},
+        'GET /v1/alerts': (req) {
+          final filtered = req.query['ack'] == 'false'
+              ? alerts.where((a) => a['acknowledged'] != true).toList()
+              : alerts;
+          return {
+            'items': filtered, 'total': filtered.length, 'page': 1, 'limit': 50,
+            'meta': {'total': filtered.length, 'page': 1, 'limit': 50},
+          };
+        },
+        'POST /v1/alerts/safety-1/ack': (_) {
+          alerts[0]['acknowledged'] = true;
+          return {'ok': true};
+        },
+      };
+      final api = FakeApiClient(routes);
+      await tester.pumpWidget(buildHome(api: api, locale: const Locale('en')));
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      final ackBtn = find.byKey(const ValueKey('homeSafetyAlertsMarkReviewedButton'));
+      await tester.scrollUntilVisible(
+        ackBtn,
+        120,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('p07HomeList')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(ackBtn);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Inside the Undo window: the card is gone and the server has not been told.
+      expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsNothing);
+      expect(find.byKey(const ValueKey('homeAckUndoSnack')), findsOneWidget);
+      expect(api.calls('POST', '/v1/alerts/safety-1/ack'), isEmpty);
+
+      await tester.tap(find.text('Undo'));
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/v1/alerts/safety-1/ack'), isEmpty);
+      expect(find.byKey(const ValueKey('homeSafetyAlertsCard')), findsOneWidget);
+    });
+
+    testWidgets(
         'multiple safety alerts show Mark all as reviewed and ack every alert on server',
         (tester) async {
       // Mutant: acking only alerts.first leaves safety-2 open and keeps Home card visible.

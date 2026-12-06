@@ -1308,7 +1308,11 @@ class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final alerts = widget.alerts;
+    // #1562 (UI/UX Bureau 7447294404, Codex #1562 review): an alert marked reviewed leaves the card at once,
+    // during the Undo window too; Undo brings it back. Only the rest of the list stays on the card.
+    final alerts =
+        widget.alerts.where((a) => !_acknowledgedIds.contains(a.id)).toList();
+    if (alerts.isEmpty) return const SizedBox.shrink();
     final overview = widget.overview;
     final now = widget.now;
     final l10n = context.l10n;
