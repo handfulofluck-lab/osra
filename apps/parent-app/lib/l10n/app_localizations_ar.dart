@@ -5334,4 +5334,12 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get searchAlertWordsUnavailable =>
       'عبارات البحث لم تعد متاحة في الخزنة.';
+
+  @override
+  String scheduleOverlapSchool(String days) {
+    return 'يتداخل مع المدرسة: $days. غيّر أحدهما.';
+  }
+
+  @override
+  String get weekdayAllDays => 'كل الأيام';
 }
