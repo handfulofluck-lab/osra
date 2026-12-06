@@ -4,12 +4,13 @@ package com.familyshield.agent.social
 internal data class ConversationScope(
     val pairingGeneration: String,
     val appPackage: String,
+    /** A verified chat key or a device-only pseudonym for an uncertain source. */
     val verifiedChatKey: String,
 )
 
-internal enum class Direction { INBOUND, OUTBOUND }
+enum class Direction { INBOUND, OUTBOUND, UNKNOWN }
 
-/** A new eligible visible row, emitted only after opt-in, direction verification and redaction. */
+/** A newly admitted redacted row; direction is UNKNOWN when its source cannot verify it. */
 internal data class StagedChatLine(
     val scope: ConversationScope,
     val occurrenceId: String,

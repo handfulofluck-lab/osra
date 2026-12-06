@@ -9,8 +9,9 @@ import '../../theme/app_tokens.dart';
 ///
 /// Chat-style directional bubbles (sent at end in `primaryContainer`, received at start
 /// in `surfaceVariant` with a 1 dp `outlineVariant` border, max 85% row width) keep
-/// speaker direction visually distinct across light/dark themes, 320 px / 200% scale,
-/// and Arabic RTL.
+/// known speaker direction visually distinct across light/dark themes, 320 px / 200% scale,
+/// and Arabic RTL. Unknown direction has no Received/Sent label and uses neutral,
+/// non-outbound presentation.
 class SocialContextThread extends StatelessWidget {
   final String flaggedText;
   final String severity;
@@ -184,9 +185,12 @@ class _ContextBubble extends StatelessWidget {
     final tokens = context.tokens;
     final l10n = context.l10n;
     final isOutbound = line.isOutbound;
+    final isUnknown = line.direction == 'unknown';
     final directionLabel = isOutbound
         ? l10n.socialContextDirectionOutbound
-        : l10n.socialContextDirectionInbound;
+        : isUnknown
+            ? null
+            : l10n.socialContextDirectionInbound;
 
     return Align(
       alignment: isOutbound
@@ -210,16 +214,18 @@ class _ContextBubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                directionLabel,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: isOutbound
-                      ? scheme.onPrimaryContainer.withValues(alpha: 0.85)
-                      : tokens.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
+              if (directionLabel != null) ...[
+                Text(
+                  directionLabel,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isOutbound
+                        ? scheme.onPrimaryContainer.withValues(alpha: 0.85)
+                        : tokens.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
+                const SizedBox(height: 2),
+              ],
               selectable
                   ? SelectableText(
                       line.text,

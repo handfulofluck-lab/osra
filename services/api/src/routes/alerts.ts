@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { Alert } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
@@ -14,7 +15,15 @@ import { assertProcessingAllowed } from "../lib/consent.js";
 import { cleanByName } from "../lib/actingAdult.js";
 import { notifyDevicesForRequestDecision } from "../lib/ruleSync.js";
 import { resolveTimeRequest, timeDecisionSchema, timeRequestMinutes } from "../lib/timeRequests.js";
+import { decryptSnippet } from "../lib/snippetVault.js";
+import {
+  extractLinkedSearchEventIds,
+  isSearchAlertMetadata,
+  MAX_GROUPED_SEARCH_EVENT_IDS,
+  SEARCH_ALERT_THROTTLE_MS,
+} from "../lib/searchAlertWindow.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
+import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -112,9 +121,96 @@ export async function alertsRoutes(app: FastifyInstance) {
     // come off every row on this broad read — the same rule that withholds geofences from `GET /v1/family`.
     // `guardianPermissions` is null for owners, co-parents and device tokens, so their rows are untouched.
     const perms = await guardianPermissions(req);
-    const items = perms !== null && !perms.includes("location") ? alerts.map(withoutAlertLocation) : alerts;
+    const located = perms !== null && !perms.includes("location") ? alerts.map(withoutAlertLocation) : alerts;
+    // osra-security#123: a search alert's full URL (which can hold the query) never leaves on the list.
+    const items = located.map(withoutSearchUrl);
     return { items, meta: { total, page: query.page, limit: query.limit } };
   });
+
+  /**
+   * #1517: In-app alert detail read for flagged-search alerts.
+   * Decrypts the linked `SocialEvent` search query row(s) — including searches throttled inside the
+   * same 5-minute window — via the snippet vault. Requires parent JWT, both `alerts` and `social`
+   * guardian read permissions, and family ownership; lock-screen pushes and `GET /v1/alerts` stay
+   * completely free of search words.
+   */
+  app.get(
+    "/:id/searches",
+    {
+      preHandler: [
+        requireParent,
+        requireGuardianRead("alerts"),
+        requireGuardianRead("social"),
+        requireFamily({ model: "alert" }),
+      ],
+    },
+    async (req, reply) => {
+      const alert = (req as unknown as { alert?: Alert }).alert;
+      if (!alert || alert.heldDuringSetup) {
+        return reply.code(404).send({ error: "not_found" });
+      }
+      const meta =
+        alert.metadata && typeof alert.metadata === "object" && !Array.isArray(alert.metadata)
+          ? (alert.metadata as Record<string, unknown>)
+          : {};
+      const engine = typeof meta.engine === "string" && meta.engine.trim().length > 0 ? meta.engine.trim() : null;
+      if (!alert.childId || !isSearchAlertMetadata(meta)) {
+        return { alertId: alert.id, childId: alert.childId, engine: null, items: [] };
+      }
+
+      const linkedIds = extractLinkedSearchEventIds(meta);
+      let rows: Array<{
+        id: string;
+        app: string;
+        severity: string;
+        previewCipher: string;
+        concernTypes: string[];
+        createdAt: Date;
+      }> = [];
+
+      if (linkedIds.length > 0) {
+        rows = await prisma.socialEvent.findMany({
+          where: {
+            childId: alert.childId,
+            id: { in: linkedIds },
+            app: { startsWith: "search:" },
+            severity: { not: "info" },
+          },
+          orderBy: { createdAt: "desc" },
+          take: MAX_GROUPED_SEARCH_EVENT_IDS,
+        });
+      } else if (engine && alert.createdAt) {
+        // Backward-compatible fallback for pre-#1517 search alerts that predated sourceEventIds metadata.
+        const createdMs = new Date(alert.createdAt).getTime();
+        if (Number.isFinite(createdMs)) {
+          rows = await prisma.socialEvent.findMany({
+            where: {
+              childId: alert.childId,
+              app: `search:${engine.toLowerCase()}`,
+              severity: { not: "info" },
+              createdAt: {
+                gte: new Date(createdMs - 5_000),
+                lte: new Date(createdMs + SEARCH_ALERT_THROTTLE_MS),
+              },
+            },
+            orderBy: { createdAt: "desc" },
+            take: MAX_GROUPED_SEARCH_EVENT_IDS,
+          });
+        }
+      }
+
+      const items = rows.map((row) => ({
+        id: row.id,
+        engine: row.app.replace(/^search:/, ""),
+        query: decryptSnippet(row.previewCipher),
+        severity: row.severity,
+        concernTypes: row.concernTypes,
+        createdAt: row.createdAt,
+      }));
+
+      return { alertId: alert.id, childId: alert.childId, engine, items };
+    },
+  );
 
   /** Acknowledge an alert. */
   app.post("/:id/ack", { preHandler: [requireParent, requirePermission("alerts"), requireFamily({ model: "alert" })] }, async (req, reply) => {
@@ -141,7 +237,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // or re-broadcasting `sos_dismissed` or recording a duplicate access-request denial.
     if (target?.acknowledged === true) {
       const perms = await guardianPermissions(req);
-      return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target };
+      return { alert: withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target) };
     }
     // #1305 Item 10: for SOS alerts, gate the `acknowledged: false -> true` transition atomically so
     // concurrent dismiss taps across parent devices broadcast `sos_dismissed` at most once.
@@ -224,7 +320,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // Issue #672 review (Claude's B1b): the ack returns the row, so a guardian holding `alerts` without
     // `location` would read the place here even though the list withholds it. Same rule, same helper.
     const perms = await guardianPermissions(req);
-    return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert };
+    return { alert: withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert) };
   });
 
   /** Resolve a daily-limit request exactly once, with the bonus grant and acknowledgement together. */
