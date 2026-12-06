@@ -8,7 +8,7 @@ internal data class ConversationScope(
     val verifiedChatKey: String,
 )
 
-internal enum class Direction { INBOUND, OUTBOUND, UNKNOWN }
+enum class Direction { INBOUND, OUTBOUND, UNKNOWN }
 
 /** A newly admitted redacted row; direction is UNKNOWN when its source cannot verify it. */
 internal data class StagedChatLine(
