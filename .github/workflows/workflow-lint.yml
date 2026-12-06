@@ -352,7 +352,7 @@ jobs:
           node scripts/check-production-taskdef.mjs --source
 
       - name: CI test signing is main-scoped and its fingerprint guard fails closed (#1418)
-        run: node --test scripts/check-ci-test-signing.mjs
+        run: node --test scripts/check-ci-test-signing.mjs scripts/check-staging-update-manifest.mjs
 
       - name: The staging Parent APK proof is synthetic-only and never a public artifact
         # The build helper also runs on the private channel with real configuration. CI proves the

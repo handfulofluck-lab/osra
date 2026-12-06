@@ -7,4 +7,6 @@ internal object ChildUpdateSchedule {
 
     /** Google Play owns updates for the store variant. */
     fun schedule(@Suppress("UNUSED_PARAMETER") context: Context) = Unit
+
+    fun channelChanged(@Suppress("UNUSED_PARAMETER") context: Context) = Unit
 }

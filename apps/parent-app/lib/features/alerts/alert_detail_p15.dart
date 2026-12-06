@@ -17,6 +17,7 @@ import '../social/chat_identity_uncertainty.dart';
 import '../social/social_context_thread.dart';
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
+import 'alert_acknowledge_button.dart';
 import 'alert_detail_screen.dart'
     show
         PreviewRetryCard,
@@ -482,7 +483,8 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           onTap: () => context.push('/child/${alert.childId}/rules?tab=apps'),
         ),
 
-        // 5. Footer = #1065 "Was OSRA right to flag this?" Concerning / Not concerning (no Mark reviewed).
+        // 5. Footer: social alerts with a source event keep #1065 Concerning / Not concerning;
+        // alerts without a vote footer get a clear "Mark as reviewed" button (#1292, #1515).
         if (latestSourceEventId != null &&
             availability != SocialPreviewAvailability.noPermission &&
             availability != SocialPreviewAvailability.expired) ...[
@@ -492,6 +494,15 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
           KeyedSubtree(
             key: const ValueKey('p15VoteFooter'),
             child: SocialVoteControls(eventId: latestSourceEventId),
+          ),
+        ] else ...[
+          const SizedBox(height: AppSpace.lg),
+          const Divider(),
+          const SizedBox(height: AppSpace.sm),
+          AlertAcknowledgeButton(
+            buttonKey: const ValueKey('p15MarkReviewed'),
+            alert: alert,
+            fullWidth: true,
           ),
         ],
 
