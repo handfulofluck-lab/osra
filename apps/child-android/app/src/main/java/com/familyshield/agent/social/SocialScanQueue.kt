@@ -13,6 +13,10 @@ import com.familyshield.agent.network.dto.SocialContextUploadDto
 import com.familyshield.agent.network.dto.SocialScanBatchDto
 import com.familyshield.agent.network.dto.SocialScanDto
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -34,7 +38,7 @@ import kotlinx.coroutines.sync.withLock
  * WhatsApp number) is also checked against the Feature #27 allowlist; an unknown number raises a
  * throttled unknown_contact alert (1 per hour per number, allowlist empty = disabled).
  *
- * #1305 item 7 (ADR-0051): exposes [stagedContextSink] ([StagedChatLineSink]) for Item 6's staged
+ * #1305 item 7 (ADR-0053): exposes [stagedContextSink] ([StagedChatLineSink]) for Item 6's staged
  * conversation capture. Zero context ever rides on `POST /v1/social/scan`; context uploads ONLY via
  * `POST /v1/social/context` after an accepted concerning `contextReceipt` arrives and while staging
  * context is enabled.
@@ -46,6 +50,7 @@ class SocialScanQueue @Inject constructor(
     private val rules: RuleRepository,
     private val dao: com.familyshield.agent.data.db.PendingScanDao,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    consent: com.familyshield.agent.data.ConsentState,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -56,7 +61,7 @@ class SocialScanQueue @Inject constructor(
     private var flushDelayMs: Long = Long.MAX_VALUE
     private var contextExpiryJob: Job? = null
 
-    /** #1305 item 7 (ADR-0051): strictly in-memory bounded 3-before / 3-after context buffer. */
+    /** #1305 item 7 (ADR-0053): strictly in-memory bounded 3-before / 3-after context buffer. */
     internal val contextBuffer = MessageContextBuffer()
     private val contextLock = Any()
 
@@ -73,10 +78,10 @@ class SocialScanQueue @Inject constructor(
 
     /**
      * #1305 item 6 -> item 7 handoff sink (`StagedChatLine.kt`, Codex `b3ad5ab1`).
-     * Item 6 calls `onLine` for each verified visible occurrence and `onScopeInvalidated` on
-     * opt-out, consent withdrawal, or re-pair. Recording runs synchronously under [contextLock]
-     * so rapid burst lines from one accessibility event preserve strict FIFO order; only network
-     * uploads run asynchronously on [scope].
+     * Verified capture and [recordContextLine] call `onLine` for each admitted occurrence;
+     * `onScopeInvalidated` handles opt-out, consent withdrawal, or re-pair. Recording runs
+     * synchronously under [contextLock] so rapid burst lines from one accessibility event preserve
+     * strict FIFO order; only network uploads run asynchronously on [scope].
      */
     internal val stagedContextSink: StagedChatLineSink = object : StagedChatLineSink {
         override fun onLine(line: StagedChatLine) {
@@ -107,6 +112,9 @@ class SocialScanQueue @Inject constructor(
         settings.addPairingListener { _, _ ->
             onAllContextInvalidated()
         }
+        consent.addListener { paused ->
+            if (paused) onAllContextInvalidated()
+        }
         rules.addRulesAppliedListener {
             synchronized(contextLock) {
                 contextBuffer.retainOnlyPackages { pkg ->
@@ -122,6 +130,62 @@ class SocialScanQueue @Inject constructor(
     fun onAllContextInvalidated() {
         synchronized(contextLock) {
             clearContextStateLocked()
+        }
+    }
+
+    private val contextPseudonymKey = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        ByteArray(32).also(SecureRandom()::nextBytes)
+    }
+
+    /** Best-effort staging context; no recorder failure may escape into the source's scan/alert path. */
+    internal fun recordContextLine(
+        appKey: String,
+        appPackage: String,
+        sourceIdentity: String?,
+        verifiedChatKey: String?,
+        direction: Direction,
+        occurrenceId: String,
+        redactedText: String,
+        consentPaused: Boolean,
+        observedAtElapsedMs: Long? = null,
+    ) {
+        runCatching {
+            if (!contextEnabled || appPackage.isBlank() || !rules.socialMonitoringEnabled(appKey)) return@runCatching
+            if (!StagedCaptureGate.allows(
+                    buildDebug = BuildConfig.DEBUG,
+                    builtInBaseUrl = BuildConfig.API_BASE,
+                    activeBaseUrl = settings.baseUrlSync(),
+                    paired = settings.isPairedSync(),
+                    consentPaused = consentPaused,
+                )
+            ) return@runCatching
+            val generation = settings.pairingGenerationSync()?.takeIf { it.isNotBlank() } ?: return@runCatching
+            val verifiedKey = verifiedChatKey?.takeIf { it.isNotBlank() }
+            val source = sourceIdentity?.trim()?.takeIf { it.isNotEmpty() }
+            if (verifiedKey == null && source == null) return@runCatching
+            val scopeKey = verifiedKey ?: run {
+                val mac = Mac.getInstance("HmacSHA256")
+                mac.init(SecretKeySpec(contextPseudonymKey.value, "HmacSHA256"))
+                val payload = buildString {
+                    append("osra-context-v1")
+                    append('\u0000')
+                    append(generation)
+                    append('\u0000')
+                    append(appPackage)
+                    append('\u0000')
+                    append(source)
+                }
+                Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(payload.toByteArray(Charsets.UTF_8)))
+            }
+            stagedContextSink.onLine(
+                StagedChatLine(
+                    scope = ConversationScope(generation, appPackage, scopeKey),
+                    occurrenceId = occurrenceId,
+                    observedAtElapsedMs = observedAtElapsedMs ?: elapsedClock(),
+                    direction = direction,
+                    redactedText = redactedText,
+                ),
+            )
         }
     }
 
@@ -180,7 +244,8 @@ class SocialScanQueue @Inject constructor(
             )
             val insertionResult = runCatching {
                 if (source == ScanQueuePolicy.SOURCE_SMS && !occurrenceId.isNullOrBlank()) {
-                    dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs) to null
+                    val rowId = dao.insertOnce(occurrenceId = occurrenceId, scan = entity, committedAtMs = markerTimestampMs)
+                    if (rowId == null) false to null else true to rowId
                 } else {
                     true to dao.insert(entity)
                 }
@@ -368,6 +433,7 @@ class SocialScanQueue @Inject constructor(
             direction = when (direction) {
                 Direction.INBOUND -> "inbound"
                 Direction.OUTBOUND -> "outbound"
+                Direction.UNKNOWN -> "unknown"
             },
         )
 

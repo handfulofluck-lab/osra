@@ -36,6 +36,7 @@ const {
   issueContextReceipt,
   isWithinPostContextWindow,
   mergeSocialContext,
+  SocialContextUploadSchema,
   socialMessageContextEnabled,
   verifyContextReceipt,
 } = await import("../src/lib/socialMessageContext.js");
@@ -875,5 +876,25 @@ describe("#1305 item 7 — opaque receipt & 3-before / 3-after message context (
     expect(isSocialMonitoringAppEnabled({ x: true }, "twitter")).toBe(true);
     expect(isSocialMonitoringAppEnabled({ x: true, twitter: false }, "twitter")).toBe(false);
     expect(isSocialMonitoringAppEnabled({ twitter: false, x: true }, "x")).toBe(false);
+  });
+
+  it("preserves explicit unknown direction and rejects an unsupported direction", () => {
+    // Mutant: mapping unknown to inbound/outbound invents direction; dropping it loses the neutral context line.
+    const parsed = SocialContextUploadSchema.safeParse({
+      deviceId: DEVICE.id,
+      receipt: "receipt-unknown-direction",
+      before: [{ text: "neutral context", direction: "unknown" }],
+      after: [],
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+
+    const roundTrip = decryptSocialContext(encryptSocialContext({ before: parsed.data.before ?? [], after: [] }));
+    expect(roundTrip.before).toEqual([{ text: "neutral context", direction: "unknown" }]);
+    expect(SocialContextUploadSchema.safeParse({
+      deviceId: DEVICE.id,
+      receipt: "receipt-unknown-direction",
+      before: [{ text: "invalid", direction: "sideways" }],
+    }).success).toBe(false);
   });
 });

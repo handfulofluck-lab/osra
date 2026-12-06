@@ -21,7 +21,7 @@ export const CONTEXT_LINE_MAX_CHARS = 240;
 export const CONTEXT_POST_WINDOW_MS = 10 * 60 * 1000;
 export const CONTEXT_POST_GRACE_MS = 60 * 1000;
 
-export const ContextDirectionSchema = z.enum(["inbound", "outbound"]);
+export const ContextDirectionSchema = z.enum(["inbound", "outbound", "unknown"]);
 export type ContextDirection = z.infer<typeof ContextDirectionSchema>;
 
 export const ContextLineSchema = z.object({
@@ -264,7 +264,7 @@ export function decryptSocialContext(cipher: string | null | undefined): SocialC
         if (!entry || typeof entry !== "object") continue;
         const item = entry as { text?: unknown; direction?: unknown };
         if (typeof item.text !== "string") continue;
-        if (item.direction !== "inbound" && item.direction !== "outbound") continue;
+        if (item.direction !== "inbound" && item.direction !== "outbound" && item.direction !== "unknown") continue;
         const clean = normalizeLine({ text: item.text, direction: item.direction });
         if (clean) valid.push(clean);
       }

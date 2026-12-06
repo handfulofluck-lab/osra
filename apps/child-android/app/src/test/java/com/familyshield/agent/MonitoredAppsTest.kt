@@ -51,4 +51,10 @@ class MonitoredAppsTest {
         assertNull(MonitoredApps.appKeyFor("com.familyshield.agent"))
         assertNull(MonitoredApps.appKeyFor("com.whatsapp2")) // not a prefix match
     }
+
+    @Test
+    fun `SMS context scope maps to the sms rule without changing the 14 app registry`() {
+        assertEquals("sms", MonitoredApps.appKeyFor("sms"))
+        assertEquals(14, MonitoredApps.APP_KEYS.size)
+    }
 }
