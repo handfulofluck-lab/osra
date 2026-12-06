@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
@@ -16,10 +15,9 @@ export const MAX_GROUPED_SEARCH_EVENT_IDS = 25;
 /** Legacy sentinel an older build held in Redis while it created the initial Alert row. */
 const SEARCH_ALERT_PENDING_SENTINEL = "__pending__";
 
-/** Per-(child, engine) grouping lock: held for one create-or-merge, waited on for up to 30 s. */
-const SEARCH_ALERT_LOCK_TTL_MS = 30_000;
+/** Per-(child, engine) grouping transaction: up to 30 s to start and 60 s to finish one create-or-merge. */
 const SEARCH_ALERT_LOCK_WAIT_MS = 30_000;
-const SEARCH_ALERT_LOCK_POLL_MS = 25;
+const SEARCH_ALERT_LOCK_TTL_MS = 60_000;
 
 export type SearchSeverity = "info" | "warning" | "critical";
 
@@ -169,26 +167,17 @@ export async function recordFlaggedSearchAlert(
     return { alertId: alert.id, throttled: false, escalated: false, flaggedCount: 1 };
   };
 
-  // #1561 (Codex 7448935208 + follow-up): one grouping owner per (child, engine) at a time. The first
-  // write and every later source-event merge run under a short Redis lock, so a slow first write never
-  // yields two alerts and concurrent merges never drop a linked event.
-  const lockKey = `${throttleKey}:lock`;
-  const lockToken = randomUUID();
-  const lockDeadline = Date.now() + SEARCH_ALERT_LOCK_WAIT_MS;
-  let locked = false;
-  while (!locked) {
-    locked = (await redis.set(lockKey, lockToken, "PX", SEARCH_ALERT_LOCK_TTL_MS, "NX").catch(() => null)) === "OK";
-    if (locked || Date.now() > lockDeadline) break;
-    await new Promise((resolve) => setTimeout(resolve, SEARCH_ALERT_LOCK_POLL_MS));
-  }
-  try {
-    return await groupSearchUnderLock();
-  } finally {
-    if (locked) {
-      const holder = await redis.get(lockKey).catch(() => null);
-      if (holder === lockToken) await redis.del(lockKey).catch(() => undefined);
-    }
-  }
+  // #1561 (Codex 7448935208, 7449995453 and the private tracker): one authoritative grouping owner per
+  // (child, engine). The first write and every later source-event merge run while this transaction holds a
+  // Postgres advisory lock, so there is no timed fallback and no unowned write; waiters queue in the
+  // database and the lock is released by commit or rollback (no separate compare-and-delete needed).
+  return await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`search-alert:${throttleKey}`}))`;
+      return await groupSearchUnderLock();
+    },
+    { maxWait: SEARCH_ALERT_LOCK_WAIT_MS, timeout: SEARCH_ALERT_LOCK_TTL_MS },
+  );
 
   async function groupSearchUnderLock(): Promise<RecordFlaggedSearchAlertOutcome> {
   // A new window: nothing is grouping for this (child, engine) yet.

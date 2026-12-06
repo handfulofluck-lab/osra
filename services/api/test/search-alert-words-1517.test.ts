@@ -56,6 +56,37 @@ function wireInMemoryRedis(redis: MockRedis): Map<string, string> {
   return kv;
 }
 
+/**
+ * #1561: the transaction mock holds a FIFO lock from `pg_advisory_xact_lock` to commit, as Postgres does,
+ * so overlapping groupings interleave only where the real database would let them.
+ */
+function installAdvisoryLockMock(): { lockCalls: () => number } {
+  let tail: Promise<void> = Promise.resolve();
+  let calls = 0;
+  prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+    if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+    let release: (() => void) | null = null;
+    const tx = new Proxy(prismaMock as Record<string | symbol, unknown>, {
+      get(target, key) {
+        if (key !== "$executeRaw") return target[key];
+        return async () => {
+          calls += 1;
+          const prev = tail;
+          tail = new Promise<void>((resolve) => { release = resolve; });
+          await prev;
+          return 1;
+        };
+      },
+    });
+    try {
+      return await (arg as (t: unknown) => Promise<unknown>)(tx);
+    } finally {
+      (release as (() => void) | null)?.();
+    }
+  });
+  return { lockCalls: () => calls };
+}
+
 describe("#1517: Flagged-search alert event linking, throttled grouping, text-free push, and vault detail", () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
   let sentPushes: Array<{ platform: string; token: string; message: PushMessage }>;
@@ -264,6 +295,7 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
   });
 
   it("a matching search while the first alert is still being created joins that alert, not a second one (#1561)", { timeout: 15000 }, async () => {
+    const lock = installAdvisoryLockMock();
     // Mutant: falling through to createFreshAlert() on the pending sentinel creates two alerts here.
     let storedAlert: Record<string, unknown> | null = null;
     let releaseCreate!: () => void;
@@ -307,9 +339,11 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     const meta = (storedAlert?.metadata ?? {}) as Record<string, unknown>;
     expect(meta.sourceEventIds).toEqual(["ev-c1", "ev-c2"]);
     expect(meta.flaggedCount).toBe(2);
+    expect(lock.lockCalls()).toBe(2);
   });
 
   it("concurrent searches grouped into one alert keep every source event (#1561)", async () => {
+    const lock = installAdvisoryLockMock();
     // Mutant: an unlocked read-modify-write merge drops one of the two concurrent event ids.
     let storedAlert: Record<string, unknown> | null = null;
     prismaMock.socialEvent.create
@@ -344,6 +378,7 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     const meta = (storedAlert?.metadata ?? {}) as Record<string, unknown>;
     expect([...(meta.sourceEventIds as string[])].sort()).toEqual(["ev-m1", "ev-m2", "ev-m3"]);
     expect(meta.flaggedCount).toBe(3);
+    expect(lock.lockCalls()).toBe(3);
   });
 
   it("creates a fresh linked alert if the previously throttled alert was deleted", async () => {
