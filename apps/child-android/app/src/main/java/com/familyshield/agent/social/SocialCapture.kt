@@ -97,7 +97,8 @@ class SocialCapture @Inject constructor(
         event: AccessibilityEvent,
         rootProvider: () -> AccessibilityNodeInfo? = { event.source },
         nowMs: Long = System.currentTimeMillis(),
-    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true)
+        foregroundPackage: String? = null,
+    ) = capture(event, rootProvider, nowMs, scheduleTrailing = true, foregroundPackage = foregroundPackage)
 
     private fun rootProviderWithCleanup(
         event: AccessibilityEvent,
@@ -143,26 +144,54 @@ class SocialCapture @Inject constructor(
         return provider to cleanup
     }
 
+    private fun nonWhatsAppRootProvider(
+        event: AccessibilityEvent,
+        pkg: String,
+        activeProvider: () -> AccessibilityNodeInfo?,
+    ): () -> AccessibilityNodeInfo? = {
+        val candidate = activeProvider()
+        if (candidate?.packageName?.toString() == pkg) {
+            candidate
+        } else {
+            candidate?.recycle()
+            if (event.packageName?.toString() == pkg) {
+                runCatching { event.source }.getOrNull()
+            } else {
+                null
+            }
+        }
+    }
+
     private fun capture(
         event: AccessibilityEvent,
         rootProvider: () -> AccessibilityNodeInfo?,
         nowMs: Long,
         scheduleTrailing: Boolean,
+        foregroundPackage: String?,
     ) {
-        val pkg = event.packageName?.toString() ?: return
+        val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
         val appKey = MonitoredApps.appKeyFor(pkg)
-        // osra-security#107: only WhatsApp reads the live window root; every other app keeps the event source.
-        // If that root is null/foreign, the event's own window may still hold the conversation (for
-        // example when the IME is active). The same package check below applies to either candidate.
+        // osra-security#107: WhatsApp may fall back to the event window only when the active root is
+        // absent/foreign; non-WhatsApp apps may fall back to event.source only when the active root is
+        // absent/foreign AND event.packageName matches the resolved foreground package (never IME/SystemUI).
+        // Every app accepts only a supplied root matching the resolved foreground package.
         val (provider, cleanup) = if (appKey == "whatsapp") {
             rootProviderWithCleanup(event, pkg, rootProvider)
         } else {
-            ({ event.source }) to ({})
+            nonWhatsAppRootProvider(event, pkg, rootProvider) to ({})
         }
         val keepWindowOpen = scheduleTrailing && appKey == "whatsapp" &&
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         try {
-            capture(pkg, event.eventType, provider, nowMs, scheduleTrailing, eventWindowCleanup = cleanup)
+            capture(
+                pkg,
+                event.eventType,
+                provider,
+                nowMs,
+                scheduleTrailing,
+                eventWindowCleanup = cleanup,
+                eventPackage = event.packageName?.toString(),
+            )
         } finally {
             if (!keepWindowOpen) cleanup()
         }
@@ -176,13 +205,14 @@ class SocialCapture @Inject constructor(
         scheduleTrailing: Boolean,
         eventWindowCleanup: () -> Unit = {},
         bypassDebounce: Boolean = false,
+        eventPackage: String? = null,
     ) {
         if (consent.isPaused()) {
             onMonitoringPaused()
             return // ADR-0008 §3
         }
         val appKey = MonitoredApps.appKeyFor(pkg) ?: return
-        if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (appKey == "whatsapp" && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && eventPackage == pkg) {
             identity.onWindowStateChanged(pkg)
         }
         if (!rules.socialMonitoringEnabled(appKey)) {
@@ -260,13 +290,16 @@ class SocialCapture @Inject constructor(
                 }
                 for (capture in captures) {
                     val redacted = TextRedaction.redact(capture.text)
-                    staged.onCapture(
-                        appPackage = pkg,
-                        verifiedChatKey = capture.verifiedChatKey,
-                        direction = capture.direction,
-                        occurrenceId = capture.occurrenceId,
-                        redactedText = redacted,
-                    )
+                    if (!capture.verifiedChatKey.isNullOrBlank() && capture.direction != null) {
+                        staged.onCapture(
+                            appPackage = pkg,
+                            verifiedChatKey = capture.verifiedChatKey,
+                            direction = capture.direction,
+                            occurrenceId = capture.occurrenceId,
+                            redactedText = redacted,
+                        )
+                    }
+                    // Display-label-only screen captures still queue below but never join context.
                     queue.enqueue(
                         appKey,
                         capture.contact,
@@ -291,11 +324,13 @@ class SocialCapture @Inject constructor(
                 val signature = ConversationCapturePolicy.occurrenceSignature(message)
                 val ordinal = ordinals[signature] ?: 0
                 ordinals[signature] = ordinal + 1
+                val occurrenceId = "$appKey:screen:$signature:$ordinal"
                 queue.enqueue(
                     appKey,
                     contact,
                     redacted,
-                    occurrenceId = "$appKey:screen:$signature:$ordinal",
+                    occurrenceId = occurrenceId,
+                    contactUncertain = true,
                 )
             }
         }

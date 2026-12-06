@@ -672,16 +672,16 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
-      expect(find.text('Daily limit: 120 min'), findsOneWidget);
+      expect(find.text('Daily limit: 2 hours'), findsOneWidget);
       await tester.drag(find.byType(Slider).first, const Offset(200, 0));
       await tester.pumpAndSettle();
 
-      expect(find.text('Daily limit: 120 min'), findsNothing);
+      expect(find.text('Daily limit: 2 hours'), findsNothing);
       final label = tester.widgetList<Text>(find.byWidgetPredicate(
         (w) => w is Text && (w.data ?? '').startsWith('Daily limit:'),
       ));
       expect(label, hasLength(1));
-      expect(label.single.data, matches(RegExp(r'^Daily limit: \d+ min$')));
+      expect(label.single.data, matches(RegExp(r'^Daily limit: \d+ (minutes?|hours?)( and \d+ minutes?)?$')));
     });
 
     testWidgets('SafeSearch switch toggles the web-filter model', (tester) async {

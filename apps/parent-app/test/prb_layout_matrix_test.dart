@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/limit_duration.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -1022,15 +1023,15 @@ void main() {
           expect(sliderFinder, findsNWidgets(2));
           final dailySlider = tester.widget<Slider>(sliderFinder.at(0));
           final weekendSlider = tester.widget<Slider>(sliderFinder.at(1));
-          expect(dailySlider.semanticFormatterCallback?.call(120), l10n.minutesShort(120));
-          expect(weekendSlider.semanticFormatterCallback?.call(240), l10n.minutesShort(240));
+          expect(dailySlider.semanticFormatterCallback?.call(120), formatLimitDuration(l10n, 120));
+          expect(weekendSlider.semanticFormatterCallback?.call(240), formatLimitDuration(l10n, 240));
           expect(
             firstNonEmptySemanticValue(tester.getSemantics(sliderFinder.at(0))),
-            l10n.minutesShort(120),
+            formatLimitDuration(l10n, 120),
           );
           expect(
             firstNonEmptySemanticValue(tester.getSemantics(sliderFinder.at(1))),
-            l10n.minutesShort(240),
+            formatLimitDuration(l10n, 240),
           );
 
           // Scroll to timeTile rows (Bedtime / School hours Starts & Ends).
