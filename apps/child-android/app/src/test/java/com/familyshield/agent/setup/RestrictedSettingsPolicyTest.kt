@@ -138,6 +138,56 @@ class RestrictedSettingsPolicyTest {
     }
 
     @Test
+    fun `1560 unreadable op on source 0 or 1 shows the guide after Accessibility returns still blocked`() {
+        // First visit: no false guide on an adb-style install with an unreadable AppOp.
+        for (source in listOf(PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED, PackageInstaller.PACKAGE_SOURCE_OTHER)) {
+            assertFalse(
+                RestrictedSettingsPolicy.requiresGuide(
+                    sdkInt = 34,
+                    installerPackageName = null,
+                    isPlayBuild = false,
+                    accessRestrictedSettingsMode = null,
+                    packageSource = source,
+                    accessibilityReturnedUngranted = false,
+                ),
+            )
+            // The child opened Accessibility settings and came back with the service still unbound:
+            // Android may be blocking it, so the restricted-settings guide (and App info) must return.
+            assertTrue(
+                RestrictedSettingsPolicy.requiresGuide(
+                    sdkInt = 34,
+                    installerPackageName = null,
+                    isPlayBuild = false,
+                    accessRestrictedSettingsMode = null,
+                    packageSource = source,
+                    accessibilityReturnedUngranted = true,
+                ),
+            )
+        }
+        // A readable ALLOWED op or a store install never brings the guide back.
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = null,
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.MODE_ALLOWED,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED,
+                accessibilityReturnedUngranted = true,
+            ),
+        )
+        assertFalse(
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = 34,
+                installerPackageName = "com.android.vending",
+                isPlayBuild = false,
+                accessRestrictedSettingsMode = null,
+                packageSource = PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED,
+                accessibilityReturnedUngranted = true,
+            ),
+        )
+    }
+
+    @Test
     fun `store installs and Play flavor never show the restricted settings guide`() {
         assertFalse(
             RestrictedSettingsPolicy.requiresGuide(

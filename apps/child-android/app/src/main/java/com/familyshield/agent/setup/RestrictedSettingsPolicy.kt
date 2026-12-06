@@ -92,6 +92,11 @@ object RestrictedSettingsPolicy {
      * (`installer=null, packageSource=0, MODE_ALLOWED`) and sideloads where the parent already
      * granted "Allow restricted settings" skip the step automatically. Play flavor installs and
      * store installs (by installer package name or `PACKAGE_SOURCE_STORE`) never see this guide.
+     *
+     * #1560 review (Kimi Code / Claude): when the AppOp is unreadable and the install source is
+     * unspecified/other, the guide is skipped up front (adb installs), but once the child has opened
+     * Accessibility settings and come back with the service still not bound
+     * ([accessibilityReturnedUngranted]), Android may really be blocking it, so the guide comes back.
      */
     fun requiresGuide(
         sdkInt: Int,
@@ -99,6 +104,7 @@ object RestrictedSettingsPolicy {
         isPlayBuild: Boolean = false,
         accessRestrictedSettingsMode: Int? = null,
         packageSource: Int? = null,
+        accessibilityReturnedUngranted: Boolean = false,
     ): Boolean {
         if (isPlayBuild) return false
         if (sdkInt < MIN_SDK_INT) return false
@@ -109,7 +115,7 @@ object RestrictedSettingsPolicy {
             RestrictedSettingsState.DENIED -> true
             RestrictedSettingsState.UNREADABLE -> when (packageSource) {
                 PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED,
-                PackageInstaller.PACKAGE_SOURCE_OTHER -> false
+                PackageInstaller.PACKAGE_SOURCE_OTHER -> accessibilityReturnedUngranted
                 else -> true
             }
         }
