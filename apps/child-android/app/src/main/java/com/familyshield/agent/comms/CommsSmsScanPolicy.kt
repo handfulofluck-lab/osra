@@ -62,16 +62,39 @@ object CommsSmsScanPolicy {
     fun contactLabel(address: String?): String? = address?.trim()?.takeIf { it.isNotEmpty() }
 
     /**
-     * Stable opaque occurrence id combining `Telephony.Sms._ID` (when positive) or timestamp with a
-     * SHA-256 digest of the normalized address and raw body (Ahmed osra-security#113 Finding 2):
-     * - Re-reading the same SMS row (crash retry or `OUTBOX -> SENT`) yields the identical key.
-     * - A new SMS reusing a deleted `_id` in Android's non-AUTOINCREMENT `sms` table yields a
-     *   distinct key so neither Insights nor scanning drops the new message.
+     * Stable opaque occurrence id combining `Telephony.Sms._ID` (when positive), provider-side
+     * discriminators (`Telephony.Sms.THREAD_ID` when non-negative and `Telephony.Sms.DATE`), and a
+     * SHA-256 digest of the normalized address and raw body (Ahmed osra-security#113 Finding 2;
+     * #1505 / R-1457-1):
+     * - Re-reading the same SMS row (crash retry or `OUTBOX -> SENT`, where Android's
+     *   `Telephony.Sms.moveMessageToFolder` preserves `_id`, `thread_id`, and `date`) yields the
+     *   identical key so Insights never duplicates and alerts never fire twice.
+     * - A new SMS reusing a deleted `_id` in Android's non-AUTOINCREMENT `sms` table — even from
+     *   the same sender with the exact same body — carries a new `date` (and/or `thread_id`) and
+     *   yields a distinct key so neither Insights nor AI scanning drops the new message.
      * - Never stores raw phone numbers or message bodies in the durable occurrence ledger.
      */
-    fun occurrenceId(rowId: Long, timestampMs: Long, address: String?, rawBody: String = ""): String {
+    fun occurrenceId(
+        rowId: Long,
+        timestampMs: Long,
+        address: String?,
+        rawBody: String = "",
+        threadId: Long = -1L,
+    ): String {
         val digest = contentDigest(contactLabel(address), rawBody)
-        return if (rowId > 0L) "sms:$rowId:$digest" else "sms:ts:$timestampMs:$digest"
+        return if (rowId > 0L) {
+            if (threadId >= 0L) {
+                "sms:$rowId:$threadId:$timestampMs:$digest"
+            } else {
+                "sms:$rowId:$timestampMs:$digest"
+            }
+        } else {
+            if (threadId >= 0L) {
+                "sms:ts:$threadId:$timestampMs:$digest"
+            } else {
+                "sms:ts:$timestampMs:$digest"
+            }
+        }
     }
 
     private fun contentDigest(address: String?, rawBody: String): String {
@@ -111,6 +134,7 @@ object CommsSmsScanPolicy {
         address: String?,
         rawBody: String?,
         timestampMs: Long,
+        threadId: Long = -1L,
     ): ScanCandidate? {
         if (!captureCallSmsEnabled) return null
         if (consentPaused) return null
@@ -122,7 +146,7 @@ object CommsSmsScanPolicy {
             contact = contactLabel(address),
             text = text,
             source = SOURCE,
-            occurrenceId = occurrenceId(rowId, timestampMs, address, rawBody ?: ""),
+            occurrenceId = occurrenceId(rowId, timestampMs, address, rawBody ?: "", threadId),
             timestampMs = timestampMs,
             direction = when (smsType) {
                 SMS_TYPE_INBOX -> Direction.INBOUND

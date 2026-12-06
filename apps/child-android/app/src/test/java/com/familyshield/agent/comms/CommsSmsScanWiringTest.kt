@@ -62,6 +62,19 @@ class CommsSmsScanWiringTest {
         assertTrue("harvestSms must preserve candidate direction", harvest.contains("direction = candidate.direction"))
         assertTrue("SMS context must retain uncertain identity", harvest.contains("contactUncertain = true"))
         assertFalse("harvestSms must not use fire-and-forget scanQueue.enqueue", harvest.contains("scanQueue.enqueue("))
+
+        // #1505 (R-1457-1): both the main DATE > watermark cursor and the _ID IN (...) watch cursor
+        // must project Telephony.Sms.THREAD_ID and forward threadId into occurrenceId/decide.
+        val threadIdCount = "Telephony.Sms.THREAD_ID".toRegex().findAll(harvest).count()
+        assertTrue(
+            "harvestSms must project Telephony.Sms.THREAD_ID in both main and outbound-watch cursors (found $threadIdCount)",
+            threadIdCount >= 2,
+        )
+        assertTrue("harvestSms must pass threadId into CommsSmsScanPolicy.decide", harvest.contains("threadId = threadId"))
+        assertTrue(
+            "harvestSms must pass threadId into CommsSmsScanPolicy.occurrenceId",
+            harvest.contains("CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody, threadId)"),
+        )
     }
 
     @Test

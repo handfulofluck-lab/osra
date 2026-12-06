@@ -314,4 +314,137 @@ class CommsSmsScanPolicyTest {
         assertNotNull(noAddress)
         assertNull(noAddress!!.contact)
     }
+
+    @Test
+    fun `reused rowId with same sender and same body produces distinct occurrenceId while OUTBOX-to-SENT still dedupes (#1505)`() {
+        // Mutant: omitting timestampMs (DATE) or threadId from occurrenceId when rowId > 0 makes
+        // message1 and reusedSameBody collide, silently dropping the second SMS in both Insights
+        // and SocialScanQueue; keying occurrenceId by smsType breaks OUTBOX->SENT Insights dedupe.
+        val address = "+971501234567"
+        val body = "meet me behind the school"
+        val t1 = 1_700_000_001_000L
+        val t2 = 1_700_000_061_000L
+
+        // 1. Reused _id with same sender, same body, same thread, newer DATE -> MUST be distinct.
+        val first = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 70L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = address,
+            rawBody = body,
+            timestampMs = t1,
+            threadId = 5L,
+        )!!
+        val reusedSameBodyNewDate = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 70L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = address,
+            rawBody = body,
+            timestampMs = t2,
+            threadId = 5L,
+        )!!
+        assertTrue(
+            "reused _id with same sender+body at a newer DATE must yield a distinct occurrenceId",
+            first.occurrenceId != reusedSameBodyNewDate.occurrenceId,
+        )
+        assertFalse("occurrenceId must never contain raw phone number", reusedSameBodyNewDate.occurrenceId.contains("971501234567"))
+        assertFalse("occurrenceId must never contain raw body", reusedSameBodyNewDate.occurrenceId.contains("behind the school"))
+
+        // Even without threadId (-1L fallback), newer DATE alone must distinguish reused _id + same body.
+        assertTrue(
+            "reused _id without threadId must still distinguish newer DATE",
+            CommsSmsScanPolicy.occurrenceId(70L, t1, address, body) !=
+                CommsSmsScanPolicy.occurrenceId(70L, t2, address, body),
+        )
+
+        // Even at an identical DATE, a recreated thread (new thread_id) must distinguish reused _id + same body.
+        val reusedSameDateNewThread = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 70L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_INBOX,
+            address = address,
+            rawBody = body,
+            timestampMs = t1,
+            threadId = 6L,
+        )!!
+        assertTrue(
+            "reused _id in a new thread_id must yield a distinct occurrenceId even with same DATE",
+            first.occurrenceId != reusedSameDateNewThread.occurrenceId,
+        )
+
+        // ScanDedupeTracker admits both the original and the reused-_id message, then dedupes re-read.
+        val tracker = ScanDedupeTracker()
+        assertTrue(tracker.canEnqueue(first.app, first.contact, first.text, t1, first.source, first.occurrenceId))
+        tracker.record(first.app, first.contact, first.text, t1, first.source, first.occurrenceId)
+        assertTrue(
+            "reused _id with same body must NOT be dropped by ScanDedupeTracker",
+            tracker.canEnqueue(
+                reusedSameBodyNewDate.app,
+                reusedSameBodyNewDate.contact,
+                reusedSameBodyNewDate.text,
+                t2,
+                reusedSameBodyNewDate.source,
+                reusedSameBodyNewDate.occurrenceId,
+            ),
+        )
+        tracker.record(
+            reusedSameBodyNewDate.app,
+            reusedSameBodyNewDate.contact,
+            reusedSameBodyNewDate.text,
+            t2,
+            reusedSameBodyNewDate.source,
+            reusedSameBodyNewDate.occurrenceId,
+        )
+        assertFalse(
+            "re-reading the reused-_id message must dedupe and never alert twice",
+            tracker.canEnqueue(
+                reusedSameBodyNewDate.app,
+                reusedSameBodyNewDate.contact,
+                reusedSameBodyNewDate.text,
+                t2 + 1_000L,
+                reusedSameBodyNewDate.source,
+                reusedSameBodyNewDate.occurrenceId,
+            ),
+        )
+
+        // 2. Control: OUTBOX -> SENT keeps identical (_id, thread_id, date, address, body),
+        // so Insights dedupeKey matches across the transition and SENT is admitted once.
+        val outboxInsightsKey = CommsSmsScanPolicy.occurrenceId(88L, t1, address, body, threadId = 9L)
+        assertNull(
+            CommsSmsScanPolicy.decide(
+                captureCallSmsEnabled = true,
+                consentPaused = false,
+                monitoringEnabled = true,
+                rowId = 88L,
+                smsType = CommsSmsScanPolicy.SMS_TYPE_OUTBOX,
+                address = address,
+                rawBody = body,
+                timestampMs = t1,
+                threadId = 9L,
+            ),
+        )
+        val sentAfterOutbox = CommsSmsScanPolicy.decide(
+            captureCallSmsEnabled = true,
+            consentPaused = false,
+            monitoringEnabled = true,
+            rowId = 88L,
+            smsType = CommsSmsScanPolicy.SMS_TYPE_SENT,
+            address = address,
+            rawBody = body,
+            timestampMs = t1,
+            threadId = 9L,
+        )!!
+        assertEquals(
+            "OUTBOX -> SENT with unchanged provider identity must keep identical occurrenceId",
+            outboxInsightsKey,
+            sentAfterOutbox.occurrenceId,
+        )
+    }
 }
