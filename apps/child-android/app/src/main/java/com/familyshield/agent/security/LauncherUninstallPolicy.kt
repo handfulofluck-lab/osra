@@ -67,8 +67,14 @@ object LauncherUninstallPolicy {
         "الغاء تثبيت", "الغاء التثبيت", "ازالة التثبيت", "ازالة تثبيت", "حذف التطبيق",
     )
 
-    /** A menu item or button is only this verb (and maybe the app's name); "Delete" alone counts only on a button. */
-    private val MENU_ITEM_VERBS = UNINSTALL_VERBS + listOf("delete", "remove", "حذف", "ازالة")
+    /**
+     * A menu item or button is only this verb (and maybe the app's name). Bare "Delete" / «حذف» stay: MIUI's home
+     * screen labels its uninstall action that way. Bare "Remove" / «ازالة» do not: on One UI and Pixel launchers that
+     * item only takes the shortcut off the home screen, so counting it would PIN-gate and alert on a harmless tap.
+     * Known gap: both signals read EN + AR verbs only, so a launcher in another language is not detected (device
+     * admin still refuses the uninstall itself).
+     */
+    private val MENU_ITEM_VERBS = UNINSTALL_VERBS + listOf("delete", "حذف")
 
     fun isLauncher(packageName: String?): Boolean = packageName != null && packageName in LAUNCHER_PACKAGES
 

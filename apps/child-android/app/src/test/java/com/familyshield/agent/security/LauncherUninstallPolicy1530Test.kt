@@ -113,6 +113,12 @@ class LauncherUninstallPolicy1530Test {
         assertTrue(LauncherUninstallPolicy.isUninstallItem("Uninstall"))
         assertTrue(LauncherUninstallPolicy.isUninstallItem("Delete"))
         assertFalse(LauncherUninstallPolicy.isUninstallItem("Remove ads from this app and support the developer"))
+        // Kimi-Mac F1 (7455879885): a bare "Remove" is shortcut removal on One UI / Pixel, never an uninstall.
+        assertFalse(LauncherUninstallPolicy.isUninstallItem("Remove"))
+        assertFalse(LauncherUninstallPolicy.isUninstallItem("Remove OSRA"))
+        assertFalse(LauncherUninstallPolicy.isUninstallItem("إزالة"))
+        assertTrue(LauncherUninstallPolicy.isUninstallItem("Remove app"))
+        assertTrue(LauncherUninstallPolicy.isUninstallItem("حذف"))
         assertFalse(LauncherUninstallPolicy.isUninstallItem("App info"))
         assertTrue(LauncherUninstallPolicy.isOurIcon("OSRA", labels))
         assertTrue(LauncherUninstallPolicy.isOurIcon("OSRA, 2 notifications", labels))
