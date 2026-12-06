@@ -55,13 +55,11 @@ internal object ConversationCapturePolicy {
         listItemCount: Int? = null,
     ): Conversation? {
         if (nodes.isEmpty()) return null
-        val hasMessageRow = nodes.any { matches(it.viewIdResourceName, "conversation_text_row", packageId) }
-        if (!hasMessageRow) return null
         val contact = nodes.firstOrNull { matches(it.viewIdResourceName, "conversation_contact_name", packageId) }
             ?.text?.trim()?.takeIf { it.isNotEmpty() }
         val messageRows = nodes.filter {
             matches(it.viewIdResourceName, "message_text", packageId) &&
-                matches(it.parentViewIdResourceName, "conversation_text_row", packageId) &&
+                isBubbleParent(it.parentViewIdResourceName, packageId) &&
                 !it.isEditable && !it.isFocused && !it.text.isNullOrBlank()
         }.flatMap { node ->
             ScanQueuePolicy.textLines(node.text).map { text -> node to text }
@@ -75,6 +73,16 @@ internal object ConversationCapturePolicy {
             itemIndexes = messageRows.map { (node, _) -> node.listItemIndex },
         )
     }
+
+    /**
+     * The accessibility parent of a message bubble. WhatsApp wraps `message_text` in `conversation_text_row`,
+     * but that wrapper is a plain layout that newer WhatsApp builds (seen on 2.26.47.82, Flip4, 5 Dec 2026) no
+     * longer mark important for accessibility. Our service does not ask for unimportant views, so the wrapper
+     * is absent from its tree and the bubble's parent is the list row `conversation_row_text` itself. Both are
+     * conversation-only ids, so the #958 / osra-security#116 boundary (never read arbitrary nodes) is unchanged.
+     */
+    private fun isBubbleParent(parentId: String, packageId: String): Boolean =
+        matches(parentId, "conversation_text_row", packageId) || matches(parentId, "conversation_row_text", packageId)
 
     private fun directionFor(rowKey: String?, nodes: List<VisibleNode>, packageId: String): Direction? {
         if (rowKey == null) return null

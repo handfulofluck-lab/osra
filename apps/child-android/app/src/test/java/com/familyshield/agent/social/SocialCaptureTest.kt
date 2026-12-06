@@ -873,6 +873,59 @@ class SocialCaptureTest {
         assertTrue(!lines.single().scope.verifiedChatKey.contains("Saved Peer"))
     }
 
+    /**
+     * Flip4, WhatsApp 2.26.47.82, child build 1517 (5 Dec 2026): `main_layout`, `conversation_text_row` and
+     * `date_wrapper` are not important for accessibility, and the service does not request unimportant views.
+     * The tree it receives is list row -> message_text / date / status, with no wrapper node at all. Shape
+     * taken from `uiautomator dump --compressed` on the device; the texts here are synthetic.
+     */
+    @Test
+    fun `open chat is captured when WhatsApp hides the bubble wrapper from accessibility`() {
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("whatsapp")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val settings = Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java)
+        Mockito.`when`(settings.baseUrlSync()).thenReturn("https://api.staging.osratech.com")
+        Mockito.`when`(settings.isPairedSync()).thenReturn(true)
+        Mockito.`when`(settings.pairingGenerationSync()).thenReturn("pairing-1")
+        val capture = SocialCapture(rules, queue, realConsent(), context, settings)
+        val lines = mutableListOf<StagedChatLine>()
+        capture.setStagedChatLineSink(object : StagedChatLineSink {
+            override fun onLine(line: StagedChatLine) { lines += line }
+            override fun onScopeInvalidated(scope: ConversationScope) {}
+        })
+        val header = node("Saved Peer", "com.whatsapp:id/conversation_contact_name")
+        val received = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
+            node("received line", "com.whatsapp:id/message_text"),
+            node("14:00", "com.whatsapp:id/date"),
+        ))
+        val sent = node(null, "com.whatsapp:id/conversation_row_text", children = listOf(
+            node("sent line", "com.whatsapp:id/message_text"),
+            node("14:00", "com.whatsapp:id/date"),
+            node(null, "com.whatsapp:id/status", className = "android.widget.ImageView"),
+        ))
+        val list = node(null, "android:id/list", className = "android.widget.ListView", children = listOf(received, sent))
+        val root = node(null, "com.whatsapp:id/root", children = listOf(header, list))
+        Mockito.`when`(root.findAccessibilityNodeInfosByViewId("com.whatsapp:id/conversation_contact_name"))
+            .thenReturn(listOf(header))
+
+        fire(capture, "com.whatsapp", root)
+
+        assertEquals(listOf("received line", "sent line"), enqueueInvocations(queue).map { it.arguments[2] })
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), lines.map { it.direction })
+    }
+
+    @Test
+    fun `message text outside a conversation row is still never read`() {
+        val stray = ConversationCapturePolicy.VisibleNode(
+            "not a chat bubble", "com.whatsapp:id/message_text", "android.widget.TextView", false, false,
+            parentViewIdResourceName = "com.whatsapp:id/status_playback_text",
+        )
+        assertEquals(null, ConversationCapturePolicy.parse(listOf(stray)))
+    }
+
     @Test
     fun `changing header still queues uncertain scan without a staged line`() {
         val queue = mockQueue()
