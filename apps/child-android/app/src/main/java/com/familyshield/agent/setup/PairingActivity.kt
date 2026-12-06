@@ -78,6 +78,7 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
 import dagger.hilt.android.AndroidEntryPoint
@@ -123,6 +124,13 @@ class PairingActivity : ComponentActivity() {
      * (Continue, Skip, no guide for this phone, Back), the permission screen opens exactly as before.
      */
     private var pendingGuideGrant: OnboardingPolicy.Grant? = null
+
+    /**
+     * #1560: set once Accessibility settings were opened from setup. If the child returns and the
+     * service is still not bound, [RestrictedSettingsPolicy.requiresGuide] shows the restricted-settings
+     * guide even when the AppOp is unreadable on an unspecified/other install source.
+     */
+    private var accessibilitySettingsOpened = false
     private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
         // which survives recreation through saved state.
@@ -209,12 +217,19 @@ class PairingActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { onCommsPermissionsResult() }
 
+    private fun launchCommsPermissions() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
+    }
+
     /**
      * #1287 finding 5: the step was rendered once, so after granting, "Allow calls and texts" stayed on screen as
      * if it were still needed. The result retries the registration (as before) and re-renders the agreement stage
      * so the ask disappears. Named so the wiring test can bind to this handler rather than to a brace shape.
      */
     private fun onCommsPermissionsResult() {
+        TamperState.endOwnPermissionPrompt()
         commsCapture.onPermissionsChanged()
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
     }
@@ -222,6 +237,7 @@ class PairingActivity : ComponentActivity() {
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
+        TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
         lifecycleScope.launch {
@@ -233,7 +249,7 @@ class PairingActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     ContextCompat.checkSelfPermission(this@PairingActivity, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                     return@launch
                 }
             }
@@ -242,7 +258,14 @@ class PairingActivity : ComponentActivity() {
     }
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        TamperState.endOwnPermissionPrompt()
         onPermissionOrActionReturned()
+    }
+
+    private fun launchBackgroundLocationPermission() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     /**
@@ -347,6 +370,7 @@ class PairingActivity : ComponentActivity() {
             ?.let { name -> GuidedStage.values().firstOrNull { it.name == name } }
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
+        accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
@@ -495,6 +519,7 @@ class PairingActivity : ComponentActivity() {
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
+        outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
         if (skippedPermissionSteps.isNotEmpty()) {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
@@ -1253,7 +1278,7 @@ class PairingActivity : ComponentActivity() {
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.setup_grant_call_sms)
-                        setOnClickListener { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+                        setOnClickListener { launchCommsPermissions() }
                     },
                 )
             }
@@ -1356,6 +1381,9 @@ class PairingActivity : ComponentActivity() {
                 sdkInt = Build.VERSION.SDK_INT,
                 installerPackageName = RestrictedSettingsPolicy.installerPackageName(this),
                 isPlayBuild = !BuildConfig.CAPTURE_NOTIFICATIONS,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.readAccessRestrictedSettingsMode(this),
+                packageSource = RestrictedSettingsPolicy.installPackageSource(this),
+                accessibilityReturnedUngranted = accessibilitySettingsOpened,
             )
         ) {
             val serviceLabel = RestrictedSettingsPolicy.isolateServiceLabel(
@@ -1527,7 +1555,7 @@ class PairingActivity : ComponentActivity() {
             }
             OnboardingPolicy.Grant.LOCATION -> {
                 val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) launchBackgroundLocationPermission()
                 else requestLocationPermission()
             }
             OnboardingPolicy.Grant.BATTERY -> {
@@ -1560,6 +1588,7 @@ class PairingActivity : ComponentActivity() {
                     outcome.fallbackFailure?.let {
                         android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
                     }
+                    if (outcome.launched) accessibilitySettingsOpened = true
                     if (!outcome.launched) {
                         android.widget.Toast.makeText(
                             this,
@@ -1997,7 +2026,9 @@ class PairingActivity : ComponentActivity() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         }
-        locationPermissionLauncher.launch(perms)
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { locationPermissionLauncher.launch(perms) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     private fun startLocationServiceIfPermitted() {
@@ -2030,7 +2061,7 @@ class PairingActivity : ComponentActivity() {
             LocationStatus.MISSING_PERMISSION -> requestLocationPermission()
             LocationStatus.MISSING_BACKGROUND ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                 } else {
                     requestLocationPermission()
                 }
@@ -2487,7 +2518,7 @@ class PairingActivity : ComponentActivity() {
             OnboardingFamilyAgreementScreen(
                 copy = copy,
                 onGrantCallSms = if (offerCallSms) {
-                    { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+                    { launchCommsPermissions() }
                 } else {
                     null
                 },
@@ -2630,6 +2661,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
+        private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
 
         /** Feature #6 runtime permissions (declared in the manifest; prompted, not required). */

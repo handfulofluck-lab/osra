@@ -5,9 +5,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const RELEASE_REPO = "handfulofluck-lab/osra";
-const RELEASE_TAG = "staging-child-latest";
-const APK_ASSET_NAME = "osra-child-full-staging.apk";
-const APK_URL = `https://github.com/${RELEASE_REPO}/releases/download/${RELEASE_TAG}/${APK_ASSET_NAME}`;
+function channel(tag, asset) {
+  return { tag, asset, url: `https://github.com/${RELEASE_REPO}/releases/download/${tag}/${asset}` };
+}
+const STABLE = channel("staging-child-latest", "osra-child-full-staging.apk");
+const TEST = channel("staging-child-test", "osra-child-full-staging-test.apk");
 const ASSET_CDN_HOST = "release-assets.githubusercontent.com";
 const PRIVATE_KEY_ENV = "OSRA_STAGING_MANIFEST_ED25519_PEM";
 const PUBLIC_KEY_ENV = "OSRA_FULL_UPDATE_STAGING_KEY";
@@ -46,7 +48,7 @@ export function assertStagingUrl(value, { allowAssetCdn = false } = {}) {
   if (allowAssetCdn && parsed.hostname === ASSET_CDN_HOST) return true;
   if (parsed.hostname !== "github.com") throw new Error("url host is not allowed");
   if (parsed.search) throw new Error("url query is not allowed on the release URL");
-  if (value !== APK_URL) throw new Error("url must be the exact staging release asset");
+  if (value !== STABLE.url && value !== TEST.url) throw new Error("url must be an exact staging release asset");
   return true;
 }
 
@@ -106,35 +108,81 @@ function checkedGh(run, argv, env) {
   if (result.status !== 0) throw new Error(`gh ${argv.slice(0, 2).join(" ")} failed with exit ${result.status}`);
 }
 
+function requirePublication(env) {
+  if (env.GITHUB_REF !== "refs/heads/main") throw new Error("GITHUB_REF must be refs/heads/main for publication");
+  if (!env.GH_TOKEN) throw new Error("GH_TOKEN is required for publication");
+}
+
+function verifyManifestSignature(json, signature, env) {
+  const publicKeyHex = env[PUBLIC_KEY_ENV];
+  if (!publicKeyHex || !/^[0-9A-Fa-f]{64}$/.test(publicKeyHex)) {
+    throw new Error(`${PUBLIC_KEY_ENV} must be 64 hexadecimal characters for publication`);
+  }
+  const publicKey = createPublicKey({
+    key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(publicKeyHex, "hex")]),
+    format: "der",
+    type: "spki",
+  });
+  const signatureBytes = Buffer.from(signature.toString("utf8").trim(), "base64");
+  if (!verify(null, json, publicKey, signatureBytes)) {
+    throw new Error(`detached manifest signature does not match ${PUBLIC_KEY_ENV}`);
+  }
+}
+
+function verifyCiTestSigner(apk, env) {
+  return spawnSync("bash", ["scripts/ci-test-signing.sh", "--verify", apk], {
+    env, stdio: "inherit",
+  }).status === 0;
+}
+
+/** Promote the intact signed test asset. No release mutation happens until every check passes. */
+export function promote(argv, expectedVersion, sourceDir, env = process.env, run = runGh, checkSigner = verifyCiTestSigner) {
+  requirePublication(env);
+  if (env.GITHUB_EVENT_NAME !== "workflow_dispatch") throw new Error("promotion requires workflow_dispatch");
+  if (!/^[1-9]\d*$/.test(expectedVersion ?? "")) throw new Error("expected versionCode must be a positive integer");
+  const args = parseArgs(argv);
+  if (args.get("--url") !== STABLE.url || !args.has("--publish")) throw new Error("promotion targets the stable release");
+
+  const sourceJson = fs.readFileSync(path.join(sourceDir, "latest.json"));
+  const sourceSignature = fs.readFileSync(path.join(sourceDir, "latest.json.sig"));
+  verifyManifestSignature(sourceJson, sourceSignature, env);
+  const source = JSON.parse(sourceJson);
+  if (source.schema !== 1 || source.keyId !== "s1" || source.url !== TEST.url ||
+      source.packageName !== "com.osratech.child.full" ||
+      typeof source.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(source.sha256)) {
+    throw new Error("invalid test manifest");
+  }
+  const expectedCode = Number(expectedVersion);
+  if (!Number.isSafeInteger(expectedCode) || source.versionCode !== expectedCode) {
+    throw new Error("test manifest versionCode does not match the requested version");
+  }
+  const apk = args.get("--apk");
+  // Read APK facts and compare the signed source digest before the signer or release writer is called.
+  const candidateArgs = [...argv, "--expected-sha256", source.sha256];
+  const candidate = buildManifest(candidateArgs);
+  if (candidate.versionCode !== expectedCode || candidate.size !== source.size ||
+      candidate.minSdk !== source.minSdk || candidate.versionName !== source.versionName) {
+    throw new Error("test manifest does not match the APK badging");
+  }
+  if (!checkSigner(apk, env)) throw new Error("test APK signer does not match the CI-test certificate");
+  return main(candidateArgs, env, run);
+}
+
 export function main(argv, env = process.env, run = runGh) {
   const args = parseArgs(argv);
   const publish = args.has("--publish");
-  if (publish && env.GITHUB_REF !== "refs/heads/main") throw new Error("GITHUB_REF must be refs/heads/main for publication");
+  if (publish) requirePublication(env);
   if (publish && !args.has("--expected-sha256")) throw new Error("--expected-sha256 is required for publication");
   const privateKeyPem = env[PRIVATE_KEY_ENV];
   if (!privateKeyPem) throw new Error(`${PRIVATE_KEY_ENV} is required`);
-  if (publish && !env.GH_TOKEN) throw new Error("GH_TOKEN is required for publication");
 
   const manifest = buildManifest(argv);
   const signed = signManifest(manifest, privateKeyPem);
-  if (publish) {
-    const publicKeyHex = env[PUBLIC_KEY_ENV];
-    if (!publicKeyHex || !/^[0-9A-Fa-f]{64}$/.test(publicKeyHex)) {
-      throw new Error(`${PUBLIC_KEY_ENV} must be 64 hexadecimal characters for publication`);
-    }
-    const publicKey = createPublicKey({
-      key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(publicKeyHex, "hex")]),
-      format: "der",
-      type: "spki",
-    });
-    const signatureBytes = Buffer.from(signed.signature.toString("utf8").trim(), "base64");
-    if (!verify(null, signed.json, publicKey, signatureBytes)) {
-      throw new Error(`detached manifest signature does not match ${PUBLIC_KEY_ENV}`);
-    }
-  }
+  if (publish) verifyManifestSignature(signed.json, signed.signature, env);
+  const target = manifest.url === TEST.url ? TEST : STABLE;
   const outputDir = args.get("--output-dir");
   fs.mkdirSync(outputDir, { recursive: true });
-  const apkPath = path.join(outputDir, APK_ASSET_NAME);
+  const apkPath = path.join(outputDir, target.asset);
   const jsonPath = path.join(outputDir, "latest.json");
   const signaturePath = path.join(outputDir, "latest.json.sig");
   if (path.resolve(args.get("--apk")) !== path.resolve(apkPath)) {
@@ -144,20 +192,30 @@ export function main(argv, env = process.env, run = runGh) {
   fs.writeFileSync(signaturePath, signed.signature);
 
   if (publish) {
-    const view = run(["release", "view", RELEASE_TAG, "--repo", RELEASE_REPO], env);
+    const view = run(["release", "view", target.tag, "--repo", RELEASE_REPO], env);
     if (view.status !== 0) {
-      checkedGh(run, ["release", "create", RELEASE_TAG, "--repo", RELEASE_REPO, "--title", "Child Full staging (rolling)", "--notes", "Staging-only Child Full update channel."], env);
+      checkedGh(run, ["release", "create", target.tag, "--repo", RELEASE_REPO,
+        "--title", target === TEST ? "Child Full staging (test)" : "Child Full staging (rolling)",
+        "--notes", "Staging-only Child Full update channel.",
+        ...(target === TEST ? ["--prerelease", "--latest=false"] : [])], env);
     }
-    checkedGh(run, ["release", "upload", RELEASE_TAG, apkPath, "--repo", RELEASE_REPO, "--clobber"], env);
-    checkedGh(run, ["release", "upload", RELEASE_TAG, jsonPath, signaturePath, "--repo", RELEASE_REPO, "--clobber"], env);
+    checkedGh(run, ["release", "upload", target.tag, apkPath, "--repo", RELEASE_REPO, "--clobber"], env);
+    checkedGh(run, ["release", "upload", target.tag, jsonPath, signaturePath, "--repo", RELEASE_REPO, "--clobber"], env);
   }
   return { apkPath, jsonPath, signaturePath, manifest };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    main(process.argv.slice(2));
+    const [, , command, ...rest] = process.argv;
+    if (command === "promote") {
+      const [expectedVersion, sourceDir, ...args] = rest;
+      promote(args, expectedVersion, sourceDir);
+    } else {
+      main(process.argv.slice(2));
+    }
   } catch {
+    // Errors from tool output or private signing material are not printed.
     console.error("staging manifest generation or publication failed");
     process.exitCode = 1;
   }
