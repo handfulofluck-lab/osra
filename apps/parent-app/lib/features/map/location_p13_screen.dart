@@ -61,6 +61,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
   bool _refreshing = false;
   bool _ringSent = false;
   bool _sendingCommand = false;
+  int _followRequest = 0;
 
   @override
   void initState() {
@@ -80,7 +81,10 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
   Future<void> _refreshLocation(Child child, Device? device) async {
     if (_refreshing) return;
     final l10n = context.l10n;
-    setState(() => _refreshing = true);
+    setState(() {
+      _refreshing = true;
+      _followRequest++;
+    });
     try {
       if (device != null) {
         try {
@@ -297,6 +301,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
                                 child: ChildLocationMap(
                                   ping: ping,
                                   childName: focusedChild.displayName,
+                                  followRequest: _followRequest,
                                 ),
                               )
                             : locationAsync.hasError

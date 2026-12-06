@@ -4912,4 +4912,94 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'Add a verified phone number so your child can reach you when they tap Call a parent.';
+
+  @override
+  String get alertMarkReviewed => 'Mark as reviewed';
+
+  @override
+  String get alertMarkAllReviewed => 'Mark all as reviewed';
+
+  @override
+  String get alertReviewed => 'Reviewed';
+
+  @override
+  String durationMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursMinutes(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return '$_temp0 and $_temp1';
+  }
+
+  @override
+  String dailyLimitDuration(String duration) {
+    return 'Daily limit: $duration';
+  }
+
+  @override
+  String weekendLimitDuration(String duration) {
+    return 'Weekend limit: $duration';
+  }
+
+  @override
+  String screenTimeTodayBadge(String day, String limitName, String duration) {
+    return 'Today ($day): $limitName limit, $duration';
+  }
+
+  @override
+  String screenTimeDaysRange(String firstDay, String lastDay) {
+    return '$firstDay–$lastDay';
+  }
+
+  @override
+  String screenTimeNotTodayNote(String days, String otherLimit) {
+    return 'This limit applies $days. Today uses the $otherLimit limit.';
+  }
+
+  @override
+  String get screenTimeAlsoChangeToday => 'Change today\'s limit too';
+
+  @override
+  String screenTimeTodayChanged(String duration) {
+    return 'Today\'s limit is now $duration.';
+  }
+
+  @override
+  String get screenTimeTodayChip => 'Today';
+
+  @override
+  String get screenTimeLimitDaily => 'Daily';
+
+  @override
+  String get screenTimeLimitWeekend => 'Weekend';
 }

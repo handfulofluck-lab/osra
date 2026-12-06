@@ -15,11 +15,12 @@ const socketsByFamily = new Map<string, Set<any>>();
 /**
  * The permission each family event type needs from a **guardian** (ADR-0014 amendment, decision 3).
  * Owners and co-parents are unaffected, so only these are listed; an event type absent here is
- * never withheld. Both `sos_reminder` and `sos_dismissed` are alert-family lifecycle events and
- * require `alerts` (osra-security#99).
+ * never withheld. `alert_acknowledged`, `sos_reminder`, and `sos_dismissed` are alert-family
+ * lifecycle events and require `alerts` (osra-security#99, #1515).
  */
 const EVENT_PERMISSION: Record<string, "alerts" | "location"> = {
   alert: "alerts",
+  alert_acknowledged: "alerts",
   sos_reminder: "alerts",
   sos_dismissed: "alerts",
   location: "location",

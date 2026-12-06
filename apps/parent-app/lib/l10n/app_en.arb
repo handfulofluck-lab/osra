@@ -3212,5 +3212,105 @@
     }
   },
   "homeAddPhoneTitle": "Add your phone number",
-  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent."
+  "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "alertMarkReviewed": "Mark as reviewed",
+  "alertMarkAllReviewed": "Mark all as reviewed",
+  "alertReviewed": "Reviewed",
+  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationMinutes": {
+    "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{hours, plural, =1{1 hour} other{{hours} hours}}",
+  "@durationHours": {
+    "description": "A time limit in whole hours, full words (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHoursMinutes": "{hours, plural, =1{1 hour} other{{hours} hours}} and {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationHoursMinutes": {
+    "description": "A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dailyLimitDuration": "Daily limit: {duration}",
+  "@dailyLimitDuration": {
+    "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "weekendLimitDuration": "Weekend limit: {duration}",
+  "@weekendLimitDuration": {
+    "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+
+  "screenTimeTodayBadge": "Today ({day}): {limitName} limit, {duration}",
+  "@screenTimeTodayBadge": {
+    "description": "#1552: which screen-time limit applies today. day = full weekday in the family's zone; limitName = screenTimeLimitDaily/Weekend; duration = #1565 full-words format.",
+    "placeholders": {
+      "day": {"type": "String"},
+      "limitName": {"type": "String"},
+      "duration": {"type": "String"}
+    }
+  },
+  "screenTimeDaysRange": "{firstDay}–{lastDay}",
+  "@screenTimeDaysRange": {
+    "description": "#1552: a run of weekdays for a limit, e.g. Sun–Thu. En dash, not a hyphen.",
+    "placeholders": {
+      "firstDay": {"type": "String"},
+      "lastDay": {"type": "String"}
+    }
+  },
+  "screenTimeNotTodayNote": "This limit applies {days}. Today uses the {otherLimit} limit.",
+  "@screenTimeNotTodayNote": {
+    "description": "#1552: shown inline after the parent edits the limit that is not in force today.",
+    "placeholders": {
+      "days": {"type": "String"},
+      "otherLimit": {"type": "String"}
+    }
+  },
+  "screenTimeAlsoChangeToday": "Change today's limit too",
+  "@screenTimeAlsoChangeToday": {
+    "description": "#1552: one-tap action next to the note above."
+  },
+  "screenTimeTodayChanged": "Today's limit is now {duration}.",
+  "@screenTimeTodayChanged": {
+    "description": "#1552: snackbar after the one-tap action, with an Undo action.",
+    "placeholders": {
+      "duration": {"type": "String"}
+    }
+  },
+  "screenTimeTodayChip": "Today",
+  "@screenTimeTodayChip": {
+    "description": "#1552: short chip on the card of the limit in force today."
+  },
+  "screenTimeLimitDaily": "Daily",
+  "@screenTimeLimitDaily": {
+    "description": "#1552: the limit's name for the badge and note; carries no duration."
+  },
+  "screenTimeLimitWeekend": "Weekend",
+  "@screenTimeLimitWeekend": {
+    "description": "#1552: the limit's name for the badge and note; carries no duration."
+  }
 }

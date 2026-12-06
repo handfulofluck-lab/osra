@@ -246,6 +246,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // record the explicit `kept_blocked` resolution, and wake the child's phone to refresh live.
     let alert: any;
     let shouldBroadcastDismissal = false;
+    let shouldBroadcastAck = false;
     let shouldNotifyAccessDenied = false;
     if (target?.category === "sos") {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
@@ -257,6 +258,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     } else if (isAppAccessRequestAlert(target) && !target?.accessRequestResolution) {
       const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
       if ((transitioned?.count ?? 0) > 0) {
+        shouldBroadcastAck = true;
         const { sub } = req.user as AuthedUser & { sub?: string };
         const parent = sub
           ? await prisma.parent.findUnique({ where: { id: sub }, select: { displayName: true } })
@@ -281,17 +283,34 @@ export async function alertsRoutes(app: FastifyInstance) {
         include: { timeRequestResolution: true, accessRequestResolution: true },
       })) ?? { ...target, id, acknowledged: true };
     } else {
-      alert = await prisma.alert.update({
+      // #1562 (Codex 7445423194): two parents acking at once must publish one `alert_acknowledged`.
+      // Only the request whose atomic `acknowledged: false -> true` transition wins broadcasts; both
+      // still get the current row back.
+      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+      shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      alert = (await prisma.alert.findUnique({
         where: { id },
-        data: { acknowledged: true },
         include: { timeRequestResolution: true, accessRequestResolution: true },
-      });
+      })) ?? { ...target, id, acknowledged: true };
     }
     if (alert?.category === "sos" && shouldBroadcastDismissal) {
       const { familyId } = req.user as AuthedUser;
       await publishFamilyEvent(familyId, {
         type: "sos_dismissed",
         payload: { alertId: alert.id },
+        ts: new Date().toISOString(),
+      }).catch(() => undefined);
+    } else if (shouldBroadcastAck && alert?.id) {
+      // #1515 / #1292: notify other mounted parents in the family (gated by the `alerts`
+      // guardian permission in realtime/gateway.ts) so their Home safety card clears live.
+      const { familyId } = req.user as AuthedUser;
+      await publishFamilyEvent(familyId, {
+        type: "alert_acknowledged",
+        payload: {
+          alertId: alert.id,
+          childId: alert.childId ?? target?.childId ?? null,
+          category: alert.category ?? target?.category ?? null,
+        },
         ts: new Date().toISOString(),
       }).catch(() => undefined);
     }

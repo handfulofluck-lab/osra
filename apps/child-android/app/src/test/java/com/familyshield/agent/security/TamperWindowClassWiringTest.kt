@@ -52,8 +52,9 @@ class TamperWindowClassWiringTest {
     @Test
     fun `the class is read for the package in front`() {
         assertTrue(
-            "the guard passes the foreground package's own class, so an IME state change cannot erase it",
-            guard.contains("windowClass = pkg?.let { lastClassByPkg[it] }"),
+            "the guard resolves from the current state-change event first and falls back to the foreground package's own cached class (#1539, #817)",
+            guard.contains("windowClass = TamperScreenPolicy.resolveWindowClass(") &&
+                guard.contains("cachedClassForForeground = pkg?.let { lastClassByPkg[it] }"),
         )
         // The cover path reads it the same way, still gated on the pane being the active one. Sliced to the function
         // (Hydrogen's note): `service.contains` was satisfied by the guard's own occurrence, so deleting the cover
