@@ -237,7 +237,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // or re-broadcasting `sos_dismissed` or recording a duplicate access-request denial.
     if (target?.acknowledged === true) {
       const perms = await guardianPermissions(req);
-      return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target };
+      return { alert: withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(target as any) : target) };
     }
     // #1305 Item 10: for SOS alerts, gate the `acknowledged: false -> true` transition atomically so
     // concurrent dismiss taps across parent devices broadcast `sos_dismissed` at most once.
@@ -301,7 +301,7 @@ export async function alertsRoutes(app: FastifyInstance) {
     // Issue #672 review (Claude's B1b): the ack returns the row, so a guardian holding `alerts` without
     // `location` would read the place here even though the list withholds it. Same rule, same helper.
     const perms = await guardianPermissions(req);
-    return { alert: perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert };
+    return { alert: withoutSearchUrl(perms !== null && !perms.includes("location") ? withoutAlertLocation(alert) : alert) };
   });
 
   /** Resolve a daily-limit request exactly once, with the bonus grant and acknowledgement together. */

@@ -143,6 +143,30 @@ describe("osra-security#123: search alert metadata boundary", () => {
     expect(item.metadata).toMatchObject({ engine: "google", primarySocialEventId: "ev-x", flaggedCount: 2 });
   });
 
+  it("Mark as reviewed returns no legacy search URL, on a fresh ack and on a replay", async () => {
+    const legacyRow = (acknowledged: boolean) => ({
+      id: "alert-ack-123", childId: CHILD.id, familyId: CHILD.familyId, category: "self_harm", severity: "critical",
+      title: "Search query concern on google", body: "A concerning search was conducted on google",
+      createdAt: new Date(), lastActivityAt: new Date(), acknowledged, heldDuringSetup: false,
+      metadata: { engine: "google", bodyKey: "alertBodySearchFlagged", url: URL_WITH_QUERY, flaggedCount: 1 },
+      child: { familyId: CHILD.familyId }, timeRequestResolution: null, accessRequestResolution: null,
+    });
+    // Fresh mark: the stored row still carries the URL.
+    prismaMock.alert.findUnique.mockResolvedValue(legacyRow(false));
+    prismaMock.alert.update.mockResolvedValue(legacyRow(true));
+    const fresh = await app.inject({ method: "POST", url: "/v1/alerts/alert-ack-123/ack", headers: authHeader(app, CHILD.familyId) });
+    expect(fresh.statusCode).toBe(200);
+    expect(fresh.body).not.toContain(CANARY);
+    expect(fresh.json().alert.metadata).toMatchObject({ engine: "google", flaggedCount: 1 });
+    expect(fresh.json().alert.metadata).not.toHaveProperty("url");
+    // Replay: the row is already reviewed and is returned as stored.
+    prismaMock.alert.findUnique.mockResolvedValue(legacyRow(true));
+    const replay = await app.inject({ method: "POST", url: "/v1/alerts/alert-ack-123/ack", headers: authHeader(app, CHILD.familyId) });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.body).not.toContain(CANARY);
+    expect(replay.json().alert.metadata).not.toHaveProperty("url");
+  });
+
   it("an unknown engine name from the device is stored as the generic key", async () => {
     prismaMock.socialEvent.create.mockResolvedValue({ id: "ev-b3" });
     prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
