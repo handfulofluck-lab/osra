@@ -58,14 +58,13 @@ class ScreenOnDailyLimit1442Test {
         assertFalse(ScreenOnUsagePolicy.shouldCountOwnScreen(paired = true, screenInteractive = false, keyguardLocked = false))
         assertFalse(ScreenOnUsagePolicy.shouldCountOwnScreen(paired = true, screenInteractive = true, keyguardLocked = true))
 
-        // #284 still holds: YouTube 1 min, then the block screen (counted to the bucket) 3 min.
-        // The device total is 4 min; YouTube's own allowance sees only its 1 min.
+        // OSRA Home counts: 1 min of YouTube, then 3 min on Child Home (System UI ticks repeat the bucket
+        // and the interval keeps running instead of closing). Device total 4 min; YouTube's own allowance 1.
         val day = LocalDate.of(2026, 12, 4)
         val t0 = 1_700_000_000_000L
         val counters = UsageCounters()
         counters.onForegroundEvent("com.google.android.youtube", t0, day)
         counters.onForegroundEvent(EssentialPackages.SCREEN_ON_HOME_BUCKET, t0 + 60_000L, day)
-        // System UI ticks over OSRA repeat the bucket; the interval keeps running instead of closing.
         counters.onForegroundEvent(EssentialPackages.SCREEN_ON_HOME_BUCKET, t0 + 120_000L, day)
         val snap = counters.snapshot(t0 + 4 * 60_000L, day)
         assertEquals(1, snap["com.google.android.youtube"])
