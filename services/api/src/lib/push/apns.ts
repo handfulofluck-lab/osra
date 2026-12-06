@@ -156,7 +156,7 @@ export class ApnsProvider implements PushProvider {
         sound:
           message.interruptionLevel === "critical"
             ? { critical: 1, name: "default", volume: 1.0 }
-            : message.priority === "high"
+            : message.priority === "high" && message.interruptionLevel !== "passive"
               ? "default"
               : undefined,
         ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),

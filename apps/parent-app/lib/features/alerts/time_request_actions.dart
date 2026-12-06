@@ -38,6 +38,7 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
 
   Future<void> _submit(int? minutes) async {
     if (_saving || _completed != null || widget.alert.acknowledged) return;
+    final container = ProviderScope.containerOf(context, listen: false);
     final alert = widget.alert;
     setState(() {
       _saving = true;
@@ -45,7 +46,7 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
       _declining = minutes == null;
     });
     try {
-      final response = await ref.read(apiClientProvider).raw.post(
+      final response = await container.read(apiClientProvider).raw.post(
         '/v1/alerts/${Uri.encodeComponent(alert.id)}/time-decision',
         data: {
           'action': minutes == null ? 'decline' : 'grant',
@@ -60,14 +61,18 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
       if (receipt == null) {
         if (mounted) setState(() => _failed = true);
       } else {
-        _complete(alert, receipt);
+        _complete(container, alert, receipt);
       }
     } on DioException catch (e) {
       final payload = e.response?.data;
       if (e.response?.statusCode == 409 &&
           payload is Map &&
           payload['error'] == 'time_request_already_resolved') {
-        _complete(alert, TimeRequestResolution.fromJson(payload['resolution']));
+        _complete(
+          container,
+          alert,
+          TimeRequestResolution.fromJson(payload['resolution']),
+        );
       } else if (mounted) {
         setState(() => _failed = true);
       }
@@ -76,28 +81,34 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
     }
   }
 
-  void _complete(Alert alert, TimeRequestResolution? receipt) {
-    if (!mounted) return;
+  void _complete(
+    ProviderContainer container,
+    Alert alert,
+    TimeRequestResolution? receipt,
+  ) {
     final updated = alert.copyWith(
       acknowledged: true,
       updatedAt: receipt?.resolvedAt,
       timeRequestResolution: receipt,
     );
-    if (widget.alert.id == alert.id) setState(() => _completed = updated);
-    widget.onResolved?.call(updated);
-    ref.read(alertsSeenProvider.notifier).markAcknowledged(alert.id);
-    ref.invalidate(alertsProvider);
-    ref.invalidate(unacknowledgedAlertsProvider);
-    ref.invalidate(unacknowledgedCountProvider);
+    // #1532: invalidate rules/family/alerts on the captured ProviderContainer
+    // before checking `mounted` so a mid-await WS unmount never skips refresh.
+    container.read(alertsSeenProvider.notifier).markAcknowledged(alert.id);
+    container.invalidate(alertsProvider);
+    container.invalidate(unacknowledgedAlertsProvider);
+    container.invalidate(unacknowledgedCountProvider);
     if (receipt?.grantedMinutes != null) {
       final devices =
-          ref.read(familyProvider).valueOrNull?.devicesFor(alert.childId);
-      ref.invalidate(rulesProvider(alert.childId));
-      ref.invalidate(familyProvider);
+          container.read(familyProvider).valueOrNull?.devicesFor(alert.childId);
+      container.invalidate(rulesProvider(alert.childId));
+      container.invalidate(familyProvider);
       for (final device in devices ?? const <Device>[]) {
-        ref.invalidate(deviceCommandHistoryProvider(device.id));
+        container.invalidate(deviceCommandHistoryProvider(device.id));
       }
     }
+    if (!mounted) return;
+    if (widget.alert.id == alert.id) setState(() => _completed = updated);
+    widget.onResolved?.call(updated);
   }
 
   @override

@@ -51,6 +51,8 @@ import com.familyshield.agent.security.GuardDebouncePolicy
 import com.familyshield.agent.security.GuardWindow
 import com.familyshield.agent.security.GuardCoverPolicy
 import com.familyshield.agent.security.GuardGateState
+import com.familyshield.agent.security.LauncherUninstallPolicy
+import com.familyshield.agent.security.LauncherUninstallTracker
 import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.TamperAlertWorker
 import com.familyshield.agent.security.TamperGuardActivity
@@ -161,6 +163,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     private var lastLocationCheckMs = 0L
     private var lastGuardMs = 0L
+
+    /** #1530: a long-press on our home-screen icon, then a tap on "Uninstall" (MIUI / HyperOS silent uninstall). */
+    private val launcherUninstall = LauncherUninstallTracker()
 
     /**
      * osra-security#29: the unbind handler writes two settings rows and both setters suspend. A service has no
@@ -616,6 +621,14 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             coverSharedProtectionScreens()
             refreshFilterRecovery()
+            return
+        }
+        // #1530: the launcher's own uninstall (MIUI / HyperOS and other makers delete without opening a system
+        // window). Taps and long-presses feed only this; nothing else in the service subscribes to them.
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED ||
+            event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        ) {
+            onLauncherViewEvent(event)
             return
         }
         val eventPkg = event?.packageName?.toString() ?: return
@@ -1329,6 +1342,29 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (!settings.isPairedSync()) return
         // Issue #1174 (path 1): never block Settings changes while initial required grants are incomplete.
         if (requiredGrantsIncompleteForPairedDevice()) return
+        // #1530: a launcher's own "Uninstall “OSRA”?" dialog. Only state changes (a dialog opening), so scrolling the
+        // home screen never makes the guard read its texts.
+        val launcherPkg = event.packageName?.toString()
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && LauncherUninstallPolicy.isLauncher(launcherPkg)) {
+            val texts = ArrayList<CharSequence?>(32)
+            event.text?.let { texts.addAll(it) }
+            event.contentDescription?.let { texts.add(it) }
+            event.source?.let { node ->
+                try {
+                    collectTexts(node, texts, 0)
+                } finally {
+                    runCatching { node.recycle() }
+                }
+            }
+            val screen = LauncherUninstallPolicy.classifyWindow(
+                packageName = launcherPkg,
+                texts = texts,
+                agentLabels = agentLabels(),
+                windowClass = event.className?.toString(),
+            )
+            if (screen != TamperScreen.NONE) guardLauncherUninstall(screen, launcherPkg, event.windowId)
+            return
+        }
         if (!TamperScreenPolicy.mayHostProtectionScreen(pkg)) return
         val now = System.currentTimeMillis()
         // #533 review: suppress only while the gate is in front or still coming up — never while the guarded
@@ -1378,6 +1414,47 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
         lastGuardMs = now
         guardedWindowId = event.windowId
+        stepIn(screen, pkg, now)
+    }
+
+    /** The names our launcher icon and dialogs can carry: the installed label and the app name. */
+    private fun agentLabels(): List<String> = listOfNotNull(
+        runCatching { applicationInfo.loadLabel(packageManager)?.toString() }.getOrNull(),
+        getString(com.familyshield.agent.R.string.app_name),
+    ).distinct()
+
+    /**
+     * #1530 signal 2: a long-press on our icon in a launcher arms the tracker; a tap on that launcher's "Uninstall"
+     * within [LauncherUninstallPolicy.LONG_PRESS_WINDOW_MS] steps in exactly like the package installer's screen.
+     */
+    private fun onLauncherViewEvent(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString()
+        if (!LauncherUninstallPolicy.isLauncher(pkg)) return
+        val texts = ArrayList<CharSequence?>(4)
+        event.text?.let { texts.addAll(it) }
+        event.contentDescription?.let { texts.add(it) }
+        val now = System.currentTimeMillis()
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
+            launcherUninstall.onLongClick(pkg, texts, agentLabels(), now)
+            return
+        }
+        val screen = launcherUninstall.onClick(pkg, texts, now)
+        if (screen != TamperScreen.NONE && settings.isPairedSync() && !requiredGrantsIncompleteForPairedDevice()) {
+            guardLauncherUninstall(screen, pkg, event.windowId)
+        }
+    }
+
+    /** The guard's usual checks (PIN set, no grace window, debounce), then [stepIn]. */
+    private fun guardLauncherUninstall(screen: TamperScreen, pkg: String?, windowId: Int) {
+        val now = System.currentTimeMillis()
+        if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
+        if (GuardDebouncePolicy.suppress(
+                now, lastGuardMs, GuardGateState.showing, GuardGateState.resumedSince(lastGuardMs),
+                gateMultiWindow = GuardGateState.multiWindow, newWindow = windowId != guardedWindowId,
+            )
+        ) return
+        lastGuardMs = now
+        guardedWindowId = windowId
         stepIn(screen, pkg, now)
     }
 

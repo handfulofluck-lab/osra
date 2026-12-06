@@ -64,12 +64,16 @@ object LockEnforcementPolicy {
     /** Pre-#1183 overlay mode retired by network-only pause (#1183/#1240 B2). */
     const val LEGACY_PAUSED_INTERNET_MODE = "paused_internet"
 
-    private val LOCKING_MODES = setOf("locked", "paused", BedtimeLockPolicy.MODE_BEDTIME)
+    /** Retired full-screen pause-device overlay mode removed by Bureau decision (#1454 item 5). */
+    const val LEGACY_PAUSED_MODE = "paused"
 
-    /** True when [mode] is the retired pre-#1183 full-screen pause-internet overlay mode. */
-    fun isLegacyOverlayMode(mode: String?): Boolean = mode == LEGACY_PAUSED_INTERNET_MODE
+    private val LOCKING_MODES = setOf("locked", BedtimeLockPolicy.MODE_BEDTIME)
+    private val LEGACY_OVERLAY_MODES = setOf(LEGACY_PAUSED_INTERNET_MODE, LEGACY_PAUSED_MODE)
 
-    /** Normalizes persisted [LockState] values on upgrade: legacy `paused_internet` becomes `none`. */
+    /** True when [mode] is a retired full-screen pause overlay mode (`paused_internet` or `paused`). */
+    fun isLegacyOverlayMode(mode: String?): Boolean = mode != null && mode in LEGACY_OVERLAY_MODES
+
+    /** Normalizes persisted [LockState] values on upgrade: legacy pause overlay modes become `none`. */
     fun normalizeStoredMode(raw: String?): String =
         if (raw.isNullOrBlank() || isLegacyOverlayMode(raw)) LockState.MODE_NONE else raw
 

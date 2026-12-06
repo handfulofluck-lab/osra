@@ -122,11 +122,11 @@ object LockEmergencyDialPolicy {
 
 /**
  * Full-screen overlay used by CommandDispatcher. MODE_LOCKED shows "device locked by your
- * parent" (fallback when the app is not device owner); MODE_PAUSED shows the paused-device
- * messaging; MODE_PAUSED_INTERNET shows the pause-internet messaging (Feature #11);
- * MODE_UNLOCK requests keyguard dismissal and finishes; MODE_DISMISS just finishes (used by
- * resume_internet to tear the paused-internet overlay down). Single-task: repeat commands
- * re-deliver via onNewIntent and re-apply, so resume/pause always lands on the visible overlay.
+ * parent" (fallback when the app is not device owner); MODE_BEDTIME shows the scheduled
+ * bedtime lock overlay (#1445); MODE_PAUSED_INTERNET is kept as a LockPeriodTracker label
+ * (Feature #11); MODE_UNLOCK requests keyguard dismissal and finishes; MODE_DISMISS just
+ * finishes (used by resume_internet to tear down any legacy paused-internet overlay).
+ * Single-task: repeat commands re-deliver via onNewIntent and re-apply.
  * Cannot be dismissed with Back or Home (AND-05): back is swallowed and navigation away re-raises.
  *
  * Issue #233 review (F2): the intent is only a wake-up — what is drawn comes from [LockState],
@@ -397,19 +397,16 @@ class LockActivity : ComponentActivity() {
     companion object {
         private const val APP_ICON_PX: Int = 96
 
-        /** Intent extra selecting the mode (MODE_LOCKED, MODE_PAUSED, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
+        /** Intent extra selecting the mode (MODE_LOCKED, MODE_BEDTIME, MODE_PAUSED_INTERNET, MODE_UNLOCK or MODE_DISMISS). */
         const val EXTRA_MODE: String = "mode"
 
         /** Shows the lock overlay. */
         const val MODE_LOCKED: String = "locked"
 
-        /** Shows the paused overlay (same mechanics, paused messaging). */
-        const val MODE_PAUSED: String = "paused"
-
         /** Shows the scheduled bedtime lock overlay (#1445). */
         const val MODE_BEDTIME: String = com.familyshield.agent.enforcement.BedtimeLockPolicy.MODE_BEDTIME
 
-        /** Shows the pause-internet overlay (Feature #11); stays up until resume_internet dismisses it. */
+        /** Mode label recorded in LockPeriodTracker for pause-internet (Feature #11). */
         const val MODE_PAUSED_INTERNET: String = "paused_internet"
 
         /** Dismisses the keyguard and finishes. */
@@ -451,13 +448,11 @@ private fun OverlayScreen(
     onCallParent: () -> Unit = {},
 ) {
     val title = when (mode) {
-        LockActivity.MODE_PAUSED -> R.string.lock_paused_title
         LockActivity.MODE_BEDTIME -> R.string.c02_reason_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_title
         else -> R.string.lock_locked_title
     }
     val subtitle = when (mode) {
-        LockActivity.MODE_PAUSED -> R.string.lock_paused_body
         LockActivity.MODE_BEDTIME -> R.string.c02_subtitle_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_body
         else -> R.string.lock_locked_body

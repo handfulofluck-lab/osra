@@ -20,6 +20,7 @@ import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
+import '../../providers/world_class_provider.dart';
 import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
@@ -1025,16 +1026,18 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
 
   Future<void> _ackOnly() async {
     if (_busy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final alertId = widget.alert.id;
     setState(() => _busy = true);
     try {
-      await ref
+      await container
           .read(apiClientProvider)
           .raw
-          .post('/v1/alerts/${widget.alert.id}/ack');
-      ref.read(alertsSeenProvider.notifier).markAcknowledged(widget.alert.id);
-      ref.invalidate(unacknowledgedAlertsProvider);
-      ref.invalidate(unacknowledgedCountProvider);
-      ref.invalidate(alertsProvider);
+          .post('/v1/alerts/$alertId/ack');
+      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container.invalidate(unacknowledgedAlertsProvider);
+      container.invalidate(unacknowledgedCountProvider);
+      container.invalidate(alertsProvider);
     } catch (e) {
       if (mounted) {
         showErrorSnackBar(
@@ -1055,19 +1058,28 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
       await _ackOnly();
       return;
     }
+    // #1532: PATCH /v1/rules reconciles pending access requests and emits a WS
+    // alert frame before returning, which can unmount this Home card mid-await.
+    // Capture ProviderContainer and IDs before awaiting so rulesProvider(childId)
+    // and related providers still invalidate even if this card is disposed.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final childId = widget.alert.childId;
+    final alertId = widget.alert.id;
+    final packageId = _packageId;
+    final appLabel = _appLabel;
     setState(() => _busy = true);
     try {
-      final api = ref.read(apiClientProvider).raw;
-      final res = await api.get('/v1/rules/${widget.alert.childId}');
+      final api = container.read(apiClientProvider).raw;
+      final res = await api.get('/v1/rules/$childId');
       final saved = RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
       final updatedRules = [...saved.appRules];
       final nextRule = AppRule(
-        packageId: _packageId,
-        appName: _appLabel,
+        packageId: packageId,
+        appName: appLabel,
         action: 'allow',
       );
       final existingIdx =
-          updatedRules.indexWhere((r) => r.packageId == _packageId);
+          updatedRules.indexWhere((r) => r.packageId == packageId);
       if (existingIdx == -1) {
         updatedRules.add(nextRule);
       } else {
@@ -1075,19 +1087,30 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
       }
       final submitted = saved.copyWith(appRules: updatedRules);
       await api.patch(
-        '/v1/rules/${widget.alert.childId}',
+        '/v1/rules/$childId',
         data: submitted.changesFrom(saved),
       );
-      await api.post('/v1/alerts/${widget.alert.id}/ack');
-      ref.read(alertsSeenProvider.notifier).markAcknowledged(widget.alert.id);
-      ref.invalidate(rulesProvider(widget.alert.childId));
-      ref.invalidate(familyProvider);
-      ref.invalidate(unacknowledgedAlertsProvider);
-      ref.invalidate(unacknowledgedCountProvider);
-      ref.invalidate(alertsProvider);
+      final devices = container
+              .read(familyProvider)
+              .valueOrNull
+              ?.devicesFor(childId) ??
+          const <Device>[];
+      container.invalidate(rulesProvider(childId));
+      container.invalidate(familyProvider);
+      container.invalidate(reportSummaryProvider);
+      container.invalidate(childInsightsProvider);
+      container.invalidate(webHistoryProvider);
+      for (final device in devices) {
+        container.invalidate(deviceCommandHistoryProvider(device.id));
+      }
+      await api.post('/v1/alerts/$alertId/ack');
+      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container.invalidate(unacknowledgedAlertsProvider);
+      container.invalidate(unacknowledgedCountProvider);
+      container.invalidate(alertsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.appAllowedSnack(ltrIsolate(_appLabel)))),
+          SnackBar(content: Text(l10n.appAllowedSnack(ltrIsolate(appLabel)))),
         );
       }
     } catch (e) {
