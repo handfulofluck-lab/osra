@@ -50,3 +50,22 @@ def test_the_fixture_rows_route_to_english():
 
     rows = [json.loads(line) for line in CASES.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert {detect_language(row["text"]) for row in rows} == {"en"}
+
+
+def test_a_model_path_result_is_rejected(monkeypatch):
+    """Codex review of #1570: a loaded checkpoint must not be reported as the rules floor."""
+    import model
+
+    monkeypatch.setattr(model, "_load_model", lambda: (object(), object()))
+    monkeypatch.setattr(
+        model,
+        "_model_probabilities",
+        lambda pipeline_model, tokenizer, text: {cat: 0.0 for cat in model.CATEGORIES} | {"safe": 0.99},
+    )
+    rows = run_findings.load_cases(CASES)
+    try:
+        run_findings.score(rows, proposed=False)
+    except run_findings.ModelPathInUse as error:
+        assert "path 'own'" in str(error)
+    else:
+        raise AssertionError("a model-path result was accepted as a rules measurement")

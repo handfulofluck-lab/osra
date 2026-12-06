@@ -61,6 +61,10 @@ def load_cases(path: Path) -> list[dict]:
     return rows
 
 
+class ModelPathInUse(RuntimeError):
+    """Raised when a checkpoint answered: the numbers would not be a rules measurement."""
+
+
 def score(rows: list[dict], proposed: bool) -> list[dict]:
     original = model._RULES
     if proposed:
@@ -69,6 +73,13 @@ def score(rows: list[dict], proposed: bool) -> list[dict]:
         out = []
         for row in rows:
             result = model.analyze_text(row["text"])
+            # Codex review of #1570: a loaded checkpoint (or a stub) answers on the "own" path, and
+            # reporting that as the rules floor would make the table say something it did not measure.
+            if result.get("path") != "rules":
+                raise ModelPathInUse(
+                    f"{row['id']}: model.analyze_text used path {result.get('path')!r}; "
+                    "this measurement is the rules layer only — unset MODEL_PATH"
+                )
             out.append(
                 {
                     **row,
