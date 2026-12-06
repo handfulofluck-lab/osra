@@ -114,7 +114,8 @@ class MiuiOverlayPart2_1540Test {
             val arVal = ar[key].orEmpty()
             assertTrue("EN missing $key", enVal.isNotBlank())
             assertTrue("AR missing $key", arVal.isNotBlank())
-            assertFalse("AR $key must not leak Latin letters: $arVal", Regex("[A-Za-z]").containsMatchIn(arVal))
+            // The app's on-device label "OSRA" stays Latin in Arabic (Arabic Bureau 7451315703); nothing else may.
+            assertFalse("AR $key must not leak Latin letters: $arVal", Regex("[A-Za-z]").containsMatchIn(arVal.replace("OSRA", "")))
         }
         assertTrue(en.getValue("overlay_part2_badge").contains("2 of 2"))
         assertTrue("AR badge must use Western digit 2", ar.getValue("overlay_part2_badge").contains("2"))
