@@ -1,5 +1,6 @@
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/alerts/search_alert_words_section.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
@@ -375,4 +376,99 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    '#1564 mounted detail refetches search words when the same alert gains a newer grouped search',
+    (tester) async {
+      var serverItems = <Map<String, dynamic>>[
+        {
+          'id': 'ev-1',
+          'engine': 'google',
+          'query': 'ways to skip school and hide',
+          'severity': 'warning',
+          'concernTypes': ['cyberbullying'],
+          'createdAt': '2026-12-05T18:00:00Z',
+        },
+      ];
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/alerts/alert-search-1/searches': (_) => {
+              'alertId': 'alert-search-1',
+              'childId': 'child-1',
+              'engine': 'google',
+              'items': serverItems,
+            },
+      });
+      final first = _searchAlert();
+      final firstMeta = Map<String, dynamic>.from(first.metadata)
+        ..['latestSourceEventId'] = 'ev-1'
+        ..['sourceEventIds'] = ['ev-1']
+        ..['flaggedCount'] = 1;
+      final current = ValueNotifier<Alert>(Alert(
+        id: first.id,
+        childId: first.childId,
+        deviceId: first.deviceId,
+        severity: first.severity,
+        category: first.category,
+        title: first.title,
+        body: first.body,
+        createdAt: first.createdAt,
+        metadata: firstMeta,
+      ));
+      addTearDown(current.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ValueListenableBuilder<Alert>(
+                  valueListenable: current,
+                  builder: (_, alert, __) => SearchAlertWordsSection(
+                    alert: alert,
+                    nowProvider: () => DateTime.utc(2026, 12, 5, 18, 10),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(api.calls('GET', '/v1/alerts/alert-search-1/searches'), hasLength(1));
+      expect(find.textContaining('ways to skip school and hide'), findsOneWidget);
+      expect(find.textContaining('how to hurt myself'), findsNothing);
+
+      // The server groups a newer search under the same alert; the client receives the updated alert.
+      serverItems = [
+        {
+          'id': 'ev-2',
+          'engine': 'google',
+          'query': 'how to hurt myself',
+          'severity': 'critical',
+          'concernTypes': ['self_harm'],
+          'createdAt': '2026-12-05T18:02:00Z',
+        },
+        ...serverItems,
+      ];
+      current.value = _searchAlert();
+      await tester.pumpAndSettle();
+
+      expect(api.calls('GET', '/v1/alerts/alert-search-1/searches'), hasLength(2));
+      expect(find.textContaining('how to hurt myself'), findsOneWidget);
+      expect(find.text('1 more search in this window'), findsOneWidget);
+
+      // A rebuild with the same revision reuses the cached result.
+      current.value = _searchAlert();
+      await tester.pumpAndSettle();
+      expect(api.calls('GET', '/v1/alerts/alert-search-1/searches'), hasLength(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -16,6 +16,20 @@ import 'alert_detail_screen.dart' show formatAlertLocalTime;
 bool isFlaggedSearchAlert(Alert alert) =>
     alert.metadata['bodyKey'] == 'alertBodySearchFlagged';
 
+/// Grouped-search revision of a flagged-search alert. The server advances `flaggedCount`,
+/// `latestSourceEventId`, `sourceEventIds` and `lastActivityAt` each time it groups a newer
+/// search under the same alert, so any change here means the linked search words changed.
+String searchAlertRevision(Alert alert) {
+  final m = alert.metadata;
+  final ids = m['sourceEventIds'];
+  return [
+    m['flaggedCount'],
+    m['latestSourceEventId'],
+    ids is List ? ids.length : null,
+    m['lastActivityAt'],
+  ].map((v) => v?.toString() ?? '').join('|');
+}
+
 /// Human-friendly display label for a search engine key (`google` -> `Google`, `youtube` -> `YouTube`).
 String formatSearchEngineLabel(String raw, AppLocalizations l10n) {
   final trimmed = raw.trim();
@@ -47,7 +61,8 @@ class SearchAlertWordsSection extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final tokens = context.tokens;
-    final searchesAsync = ref.watch(alertSearchEventsProvider(alert.id));
+    final searchKey = (alertId: alert.id, revision: searchAlertRevision(alert));
+    final searchesAsync = ref.watch(alertSearchEventsProvider(searchKey));
 
     return searchesAsync.when(
       loading: () => Card(
@@ -90,7 +105,7 @@ class SearchAlertWordsSection extends ConsumerWidget {
                     child: FilledButton.tonal(
                       key: const ValueKey('searchAlertWordsRetry'),
                       onPressed: () =>
-                          ref.invalidate(alertSearchEventsProvider(alert.id)),
+                          ref.invalidate(alertSearchEventsProvider(searchKey)),
                       child: Text(l10n.retry),
                     ),
                   ),
