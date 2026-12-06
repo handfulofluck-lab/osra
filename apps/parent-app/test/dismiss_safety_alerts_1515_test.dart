@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/features/alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_p15.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
@@ -27,6 +28,12 @@ final _effectsProvider =
     Provider<RealtimeEffects>((ref) => RealtimeEffects.fromRef(ref));
 
 Future<void> _flush(WidgetTester tester) async {
+  // #1562: Mark as reviewed waits out the Undo window before it tells the server.
+  // Snackbar entrance, then the Undo window (its timer starts once the entrance ends), then exit.
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(kAckUndoWindow + const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 400));
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
@@ -586,6 +593,7 @@ void main() {
       expect(find.text('Mark as reviewed'), findsOneWidget);
 
       await tester.tap(ackBtn);
+      await _flush(tester);
       await tester.pumpAndSettle();
 
       expect(ackCount, 1);
@@ -595,6 +603,51 @@ void main() {
       await tester.tap(ackBtn, warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(ackCount, 1);
+    });
+
+    testWidgets(
+        '#1562 Undo within the window keeps the alert open and never calls the server',
+        (tester) async {
+      // Mutant: acking before the Undo window ends (or ignoring Undo) makes ackCount 1.
+      var ackCount = 0;
+      final alert = Alert(
+        id: 'undo-1',
+        childId: 'child-1',
+        severity: 'warning',
+        category: 'tamper',
+        title: 'Location turned off',
+        body: 'Location services were turned off.',
+        createdAt: now,
+        acknowledged: false,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          child: localizedTestApp(
+            Scaffold(
+              body: ListView(
+                children: [
+                  AlertTile(alert: alert, onAck: () => ackCount += 1),
+                ],
+              ),
+            ),
+            theme: AppTheme.light,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('alert-ack-undo-1')));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Reviewed'), findsWidgets);
+      expect(find.text('Undo'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await _flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(ackCount, 0);
+      expect(find.text('Mark as reviewed'), findsOneWidget);
     });
 
     testWidgets(

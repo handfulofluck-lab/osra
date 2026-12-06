@@ -8,7 +8,9 @@ import '../../api/permission_errors.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
-import '../../widgets/error_retry_view.dart';
+
+/// How long \"Undo\" stays offered after Mark as reviewed before the server is told (#1562).
+const Duration kAckUndoWindow = Duration(seconds: 4);
 
 /// Calls `POST /v1/alerts/:id/ack` and invalidates every alert/home cache on
 /// [container] so every parent's Home card and detail view clears immediately
@@ -67,34 +69,56 @@ class _AlertAcknowledgeButtonState extends State<AlertAcknowledgeButton> {
     }
   }
 
+  /// UI/UX Bureau (#1562, 7447294404): one tap clears a safety alert for every parent, so it must be
+  /// undoable. The alert reads "Reviewed" at once and a snackbar offers Undo for [kAckUndoWindow];
+  /// the server is told only when the snackbar closes without Undo. No API change.
   Future<void> _acknowledge() async {
     if (_saving || _acknowledged || widget.alert.acknowledged) return;
     final l10n = context.l10n;
     final alertId = widget.alert.id;
     final override = widget.onAckOverride;
+    final onAcknowledged = widget.onAcknowledged;
     final container = override == null
         ? ProviderScope.containerOf(context, listen: false)
         : null;
-    setState(() => _saving = true);
-    try {
-      if (override != null) {
-        await override();
-      } else {
-        await acknowledgeAlertOnServer(container!, alertId);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _acknowledged = true);
+
+    Future<void> commit() async {
+      try {
+        if (override != null) {
+          await override();
+        } else {
+          await acknowledgeAlertOnServer(container!, alertId);
+        }
+        onAcknowledged?.call();
+      } catch (e) {
+        if (mounted) setState(() => _acknowledged = false);
+        messenger?.showSnackBar(SnackBar(
+          content: Text(friendlyErrorText(l10n, e, () => l10n.acknowledgeFailed)),
+        ));
       }
-      if (!mounted) return;
-      setState(() => _acknowledged = true);
-      widget.onAcknowledged?.call();
-    } catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          friendlyErrorText(l10n, e, () => l10n.acknowledgeFailed),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
+
+    if (messenger == null) {
+      await commit();
+      return;
+    }
+    final reason = await messenger
+        .showSnackBar(SnackBar(
+          key: ValueKey('alertAckUndoSnack-$alertId'),
+          content: Text(l10n.alertReviewed),
+          duration: kAckUndoWindow,
+          // A SnackBar with an action persists by default (Flutter 3.47); this one must time out.
+          persist: false,
+          action: SnackBarAction(label: l10n.undo, onPressed: () {}),
+        ))
+        .closed;
+    if (reason == SnackBarClosedReason.action) {
+      if (mounted) setState(() => _acknowledged = false);
+      return;
+    }
+    await commit();
   }
 
   @override
