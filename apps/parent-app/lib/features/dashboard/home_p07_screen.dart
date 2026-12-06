@@ -10,6 +10,7 @@ import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
@@ -1173,7 +1174,7 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
   }
 }
 
-class _HomeSafetyAlertsCard extends StatelessWidget {
+class _HomeSafetyAlertsCard extends ConsumerStatefulWidget {
   final List<Alert> alerts;
   final FamilyOverview overview;
   final DateTime now;
@@ -1183,6 +1184,111 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
     required this.overview,
     required this.now,
   });
+
+  @override
+  ConsumerState<_HomeSafetyAlertsCard> createState() =>
+      _HomeSafetyAlertsCardState();
+}
+
+class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
+  bool _acknowledging = false;
+  final Set<String> _acknowledgedIds = <String>{};
+
+  bool get _allCurrentAcknowledged =>
+      widget.alerts.isNotEmpty &&
+      widget.alerts.every(
+        (a) => a.acknowledged || _acknowledgedIds.contains(a.id),
+      );
+
+  @override
+  void didUpdateWidget(_HomeSafetyAlertsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final currentIds = {for (final a in widget.alerts) a.id};
+    _acknowledgedIds.retainWhere(currentIds.contains);
+  }
+
+  /// #1562 (UI/UX Bureau 7447294404): Mark (all) as reviewed hides the alerts here at once and offers
+  /// Undo for [kAckUndoWindow]; the acks go to the server only when the snackbar closes without Undo,
+  /// because the server clears them from every parent's Home and there is no un-ack.
+  Future<void> _markReviewed() async {
+    if (_acknowledging || _allCurrentAcknowledged) return;
+    final l10n = context.l10n;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final targets = [
+      for (final alert in widget.alerts)
+        if (!alert.acknowledged && !_acknowledgedIds.contains(alert.id)) alert,
+    ];
+    if (targets.isEmpty) return;
+    setState(() {
+      _acknowledging = true;
+      for (final alert in targets) {
+        _acknowledgedIds.add(alert.id);
+      }
+    });
+
+    if (messenger != null) {
+      final reason = await messenger
+          .showSnackBar(SnackBar(
+            key: const ValueKey('homeAckUndoSnack'),
+            content: Text(l10n.alertReviewed),
+            duration: kAckUndoWindow,
+            // A SnackBar with an action persists by default (Flutter 3.47); this one must time out.
+            persist: false,
+            action: SnackBarAction(label: l10n.undo, onPressed: () {}),
+          ))
+          .closed;
+      if (reason == SnackBarClosedReason.action) {
+        if (mounted) {
+          setState(() {
+            for (final alert in targets) {
+              _acknowledgedIds.remove(alert.id);
+            }
+            _acknowledging = false;
+          });
+        }
+        return;
+      }
+    }
+
+    Object? firstError;
+    final newlyAcknowledged = <String>[];
+    final failed = <String>[];
+    try {
+      for (final alert in targets) {
+        try {
+          await container
+              .read(apiClientProvider)
+              .raw
+              .post('/v1/alerts/${alert.id}/ack');
+          container
+              .read(alertsSeenProvider.notifier)
+              .markAcknowledged(alert.id);
+          container.invalidate(alertByIdProvider(alert.id));
+          newlyAcknowledged.add(alert.id);
+        } catch (e) {
+          firstError ??= e;
+          failed.add(alert.id);
+        }
+      }
+      if (failed.isNotEmpty && mounted) {
+        setState(() => _acknowledgedIds.removeAll(failed));
+      }
+      if (newlyAcknowledged.isNotEmpty) {
+        container.invalidate(unacknowledgedAlertsProvider);
+        container.invalidate(unacknowledgedCountProvider);
+        container.invalidate(alertsProvider);
+        container.invalidate(familyProvider);
+      }
+      if (firstError != null) {
+        messenger?.showSnackBar(SnackBar(
+          content: Text(friendlyErrorText(l10n, firstError, () => l10n.acknowledgeFailed)),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _acknowledging = false);
+    }
+  }
 
   String _categoryLabel(AppLocalizations l10n, String category) =>
       switch (category) {
@@ -1202,6 +1308,13 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // #1562 (UI/UX Bureau 7447294404, Codex #1562 review): an alert marked reviewed leaves the card at once,
+    // during the Undo window too; Undo brings it back. Only the rest of the list stays on the card.
+    final alerts =
+        widget.alerts.where((a) => !_acknowledgedIds.contains(a.id)).toList();
+    if (alerts.isEmpty) return const SizedBox.shrink();
+    final overview = widget.overview;
+    final now = widget.now;
     final l10n = context.l10n;
     final tokens = context.tokens;
     final newest = alerts.first;
@@ -1227,6 +1340,12 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
       _categoryLabel(l10n, newest.category),
       if (ageStr != null) ageStr,
     ];
+    final acknowledged = _allCurrentAcknowledged;
+    final ackLabel = acknowledged
+        ? l10n.alertReviewed
+        : (alerts.length == 1
+            ? l10n.alertMarkReviewed
+            : l10n.alertMarkAllReviewed);
 
     return Card(
       key: const ValueKey('homeSafetyAlertsCard'),
@@ -1271,22 +1390,47 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.sm),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FilledButton.tonal(
-                key: const ValueKey('homeSafetyAlertsReviewButton'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(kMinInteractiveDimension, 48),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('homeSafetyAlertsMarkReviewedButton'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, 48),
+                  ),
+                  onPressed:
+                      (_acknowledging || acknowledged) ? null : _markReviewed,
+                  icon: _acknowledging
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          acknowledged
+                              ? Icons.check_circle_outline
+                              : Icons.check,
+                          size: 18,
+                        ),
+                  label: Text(ackLabel, softWrap: true),
                 ),
-                onPressed: () {
-                  if (alerts.length == 1) {
-                    context.push('/alerts/${newest.id}', extra: newest);
-                  } else {
-                    context.push('/alerts');
-                  }
-                },
-                child: Text(l10n.mfaResetPendingReview),
-              ),
+                FilledButton.tonal(
+                  key: const ValueKey('homeSafetyAlertsReviewButton'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, 48),
+                  ),
+                  onPressed: () {
+                    if (alerts.length == 1) {
+                      context.push('/alerts/${newest.id}', extra: newest);
+                    } else {
+                      context.push('/alerts');
+                    }
+                  },
+                  child: Text(l10n.mfaResetPendingReview),
+                ),
+              ],
             ),
           ],
         ),

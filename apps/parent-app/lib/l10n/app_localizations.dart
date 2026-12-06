@@ -7924,6 +7924,24 @@ abstract class AppLocalizations {
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
 
+  /// No description provided for @alertMarkReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as reviewed'**
+  String get alertMarkReviewed;
+
+  /// No description provided for @alertMarkAllReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as reviewed'**
+  String get alertMarkAllReviewed;
+
+  /// No description provided for @alertReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get alertReviewed;
+
   /// A time limit in full words, under one hour (#1557, Karim 5 Dec: "6 hours and 10 minutes").
   ///
   /// In en, this message translates to:
@@ -7953,6 +7971,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Weekend limit: {duration}'**
   String weekendLimitDuration(String duration);
+
+  /// #1552: which screen-time limit applies today. day = full weekday in the family's zone; limitName = screenTimeLimitDaily/Weekend; duration = #1565 full-words format.
+  ///
+  /// In en, this message translates to:
+  /// **'Today ({day}): {limitName} limit, {duration}'**
+  String screenTimeTodayBadge(String day, String limitName, String duration);
+
+  /// #1552: a run of weekdays for a limit, e.g. Sun–Thu. En dash, not a hyphen.
+  ///
+  /// In en, this message translates to:
+  /// **'{firstDay}–{lastDay}'**
+  String screenTimeDaysRange(String firstDay, String lastDay);
+
+  /// #1552: shown inline after the parent edits the limit that is not in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'This limit applies {days}. Today uses the {otherLimit} limit.'**
+  String screenTimeNotTodayNote(String days, String otherLimit);
+
+  /// #1552: one-tap action next to the note above.
+  ///
+  /// In en, this message translates to:
+  /// **'Change today\'s limit too'**
+  String get screenTimeAlsoChangeToday;
+
+  /// #1552: snackbar after the one-tap action, with an Undo action.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s limit is now {duration}.'**
+  String screenTimeTodayChanged(String duration);
+
+  /// #1552: short chip on the card of the limit in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get screenTimeTodayChip;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get screenTimeLimitDaily;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get screenTimeLimitWeekend;
 
   /// No description provided for @scheduleOverlapSchool.
   ///

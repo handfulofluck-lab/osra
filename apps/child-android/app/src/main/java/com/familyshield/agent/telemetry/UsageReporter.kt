@@ -72,6 +72,9 @@ class UsageReporter @Inject constructor(
         // can defer further). Every successful refresh — a `rules_updated` command, the worker, a consent
         // re-grant — now tells the server at once, one request per new version.
         rules.addRulesChangedListener { scope.launch { reportAppliedRulesIfChanged() } }
+        // #1554: the moment a free enforcement screen (block, lock, ...) resumes, end the open interval, so an
+        // accessibility event that raced ahead of onResume can't leave the bucket running behind the block screen.
+        EnforcementScreenTracker.setOnFreeScreenShown { ts -> recordOwnWindow(ts) }
     }
 
     /** Records one foreground transition at [ts] (epoch millis); safe to call on the main thread. */
@@ -340,6 +343,7 @@ class UsageReporter @Inject constructor(
             paired = settings.isPairedSync(),
             screenInteractive = isScreenInteractive(),
             keyguardLocked = isKeyguardLocked(),
+            freeScreenVisible = EnforcementScreenTracker.isFreeScreenVisible(),
         )
         if (count != lastOwnScreenCounted) {
             lastOwnScreenCounted = count

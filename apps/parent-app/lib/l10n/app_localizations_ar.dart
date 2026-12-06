@@ -5208,6 +5208,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 
   @override
+  String get alertMarkReviewed => 'تأكيد المراجعة';
+
+  @override
+  String get alertMarkAllReviewed => 'تأكيد مراجعة الكل';
+
+  @override
+  String get alertReviewed => 'تمت المراجعة';
+
+  @override
   String durationMinutes(int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
@@ -5267,6 +5276,38 @@ class AppLocalizationsAr extends AppLocalizations {
   String weekendLimitDuration(String duration) {
     return 'الحد الأقصى لوقت الشاشة في عطلة نهاية الأسبوع: $duration';
   }
+
+  @override
+  String screenTimeTodayBadge(String day, String limitName, String duration) {
+    return 'اليوم ($day): $limitName، $duration';
+  }
+
+  @override
+  String screenTimeDaysRange(String firstDay, String lastDay) {
+    return 'من $firstDay إلى $lastDay';
+  }
+
+  @override
+  String screenTimeNotTodayNote(String days, String otherLimit) {
+    return 'يُطبَّق هذا الحد: $days. أما اليوم فيُطبَّق $otherLimit.';
+  }
+
+  @override
+  String get screenTimeAlsoChangeToday => 'غيّر حد اليوم أيضًا';
+
+  @override
+  String screenTimeTodayChanged(String duration) {
+    return 'حد اليوم الآن: $duration.';
+  }
+
+  @override
+  String get screenTimeTodayChip => 'اليوم';
+
+  @override
+  String get screenTimeLimitDaily => 'الحد اليومي';
+
+  @override
+  String get screenTimeLimitWeekend => 'حد عطلة نهاية الأسبوع';
 
   @override
   String scheduleOverlapSchool(String days) {
