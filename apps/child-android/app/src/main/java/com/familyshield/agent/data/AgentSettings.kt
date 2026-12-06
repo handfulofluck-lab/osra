@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.familyshield.agent.receivers.AlertThrottlePolicy
 import com.familyshield.agent.receivers.InstallAlertPolicy
 import com.familyshield.agent.security.TamperState
+import com.familyshield.agent.security.SecureStore.Companion.KEY_UPDATE_TEST_DEVICE
 import com.familyshield.agent.telemetry.AppliedRulesReportPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -82,6 +83,19 @@ class AgentSettings @Inject constructor(
             }
         }
         return deviceIdCache
+    }
+
+    fun usesStagingTestUpdateChannel(): Boolean =
+        deviceIdSync()?.let { it == secure.getString(KEY_UPDATE_TEST_DEVICE) } == true
+
+    /** Apply the completed authenticated command poll to the pairing that made the request. */
+    internal fun recordUpdateChannel(deviceId: String, useTest: Boolean): Boolean {
+        if (deviceIdSync() != deviceId) return false
+        val previous = secure.getString(KEY_UPDATE_TEST_DEVICE)
+        val selected = if (useTest) deviceId else null
+        if (previous == selected) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, selected)
+        return secure.getString(KEY_UPDATE_TEST_DEVICE) == selected
     }
 
     /**
@@ -322,6 +336,7 @@ class AgentSettings @Inject constructor(
     suspend fun savePairing(baseUrl: String, deviceJwt: String, deviceId: String, childId: String, hmacSecret: String? = null): Boolean {
         secure.reopenIfUnreadable()
         if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         // osra-security#80: a fresh pairing saved on this build is never an upgrade from an earlier build.
         com.familyshield.agent.setup.SetupCompletionStore.markUpgradeMigrated(context)
         val enrollmentKey = java.util.UUID.randomUUID().toString()
@@ -352,6 +367,7 @@ class AgentSettings @Inject constructor(
     /** Clears pairing state (re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
         secure.putString(SECURE_DEVICE_TOKEN, null)
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         store.edit {
             it.remove(KEY_BASE_URL)
             it.remove(KEY_DEVICE_TOKEN)

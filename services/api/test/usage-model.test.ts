@@ -287,7 +287,9 @@ describe("usage model — reads and rollup", () => {
   it("the erasure list covers every child-scoped model that exists in the schema", () => {
     // If a child-scoped model is added to prisma/schema.prisma this list must grow with it.
     expect([...CHILD_SCOPED_DELETE_ORDER]).toEqual([
-      "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "activityEvent", "stagingScanOutcome", "trainingFeedbackSample", "socialEvent", "installRequest",
+      "childInternetOperation", "deviceCommand", "deviceApp", "locationPing", "alert", "activityEvent", "stagingScanOutcome", "trainingFeedbackSample",
+      // #1531: the mute rows are child-scoped and must be erased with the child.
+      "socialSenderMute", "socialEvent", "installRequest",
       "webVisit", "appUsageDaily", "device", "ruleSet", "geofence", "consentRecord", "pairingDecision", "child",
     ]);
   });

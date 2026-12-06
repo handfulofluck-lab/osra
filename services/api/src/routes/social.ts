@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { recordFlaggedSocialAlert } from "../lib/socialAlertWindow.js";
+import { recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
+import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
 import {
   decryptSocialContext,
   encryptSocialContext,
@@ -37,7 +38,7 @@ const ScanSchema = z.object({
   text: z.string().min(1),
   /** Plan 2.6 + #1435: where the agent captured the text — screen (accessibility), notification, or sms (full flavor CommsLogger). */
   source: z.enum(["screen", "notification", "sms"]).optional(),
-  /** Uncertain identity never suppresses scanning; it only suppresses verified chat context. */
+  /** Uncertain identity never suppresses scanning; it permits only isolated source-scoped context, never verified-chat joining. */
   contactUncertain: z.boolean().optional().default(false),
 });
 
@@ -255,6 +256,8 @@ type ScanItemResult =
       concernTypes: string[];
       /** #1305 item 7: opaque, device-bound receipt issued ONLY for accepted concerning verdicts in staging. */
       contextReceipt?: string;
+      /** #1531: the parent muted this sender, so the event was stored and no alert was raised. */
+      muted?: boolean;
     }
   | { ok: false; reason: string; status: number; body?: Record<string, unknown> };
 
@@ -422,6 +425,9 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     contactUncertain,
     severity: verdict.severity,
     previewCipher,
+    // #1531: only a flagged event can be voted on, so only it needs the keyed template; an unflagged
+    // message must not leave a guessable fingerprint behind (S1, Ahmed 5 Dec).
+    templateHash: verdict.flagged ? templateHash(childId, text) : "",
     concernTypes: verdict.concernTypes,
     modelVersion: model?.modelVersion ?? null,
     lang: model?.lang ?? null,
@@ -439,6 +445,27 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // Issue #1029: 10-minute alert window per (child, app, salted contact hash). Repeat flagged
   // messages update the existing alert in place (running count + latestAt), higher severity
   // bypasses immediately, and a window-close sweep sends one summary push if the count rose.
+  // #1531 (ruling 5 Dec): a sender the parent muted does not raise another alert. The SocialEvent above
+  // is already stored, so training and insights are unaffected; SOS and critical self-harm/grooming/sexual
+  // never reach here as muted (`mayMute`).
+  const mutedBy = mayMute(verdict.severity, verdict.concernTypes)
+    ? await findActiveMute({
+        childId,
+        senderKey: socialContactKey(childId, contact, process.env, contactUncertain),
+        app: appName,
+        templateHash: templateHash(childId, text),
+      })
+    : null;
+  if (mutedBy) {
+    return {
+      ok: true,
+      flagged: true,
+      severity: verdict.severity,
+      concernTypes: verdict.concernTypes,
+      muted: true,
+    };
+  }
+
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
   const alertOutcome = await recordFlaggedSocialAlert({
@@ -732,6 +759,9 @@ export async function socialRoutes(app: FastifyInstance) {
       id: string;
       childId?: string;
       app?: string;
+      contact?: string;
+      contactUncertain?: boolean;
+      templateHash?: string;
       previewCipher?: string;
       concernTypes?: string[];
       severity: string;
@@ -766,6 +796,29 @@ export async function socialRoutes(app: FastifyInstance) {
         });
     const childId = event.childId ?? event.child?.id;
     const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
+    // #1531: the vote is also the mute control. "Not concerning" mutes per the ruling (business sender
+    // until undone, a person's template for seven days); "Concerning" removes what it muted, which is the
+    // undo path the parent reaches from the alert.
+    if (childId && familyId && event.contact) {
+      // The ingest key includes the uncertain flag; deriving it without it wrote a mute nothing ever
+      // looked up (Ahmed S1 note 1), so the vote uses the event's own flag.
+      const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
+      if (parsed.data.verdict === "not_concerning") {
+        if (mayMute(event.severity, event.concernTypes ?? [])) {
+          await applyVoteMute({
+            familyId,
+            childId,
+            senderKey,
+            // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
+            kind: muteKindForVote(event.app ?? "", event.contact),
+            app: event.app ?? "",
+            templateHash: event.templateHash ?? "",
+          });
+        }
+      } else {
+        await undoVoteMutes({ childId, senderKey, app: event.app ?? "" });
+      }
+    }
     if (childId && familyId && event.previewCipher) {
       await syncTrainingFeedbackSample({
         socialEventId: event.id,

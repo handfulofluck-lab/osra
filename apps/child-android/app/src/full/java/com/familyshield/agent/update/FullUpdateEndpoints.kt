@@ -26,9 +26,12 @@ internal class FullUpdateEndpoints private constructor(
         )
 
         fun staging(releaseBase: String, assetHost: String): FullUpdateEndpoints {
-            val apkUrl = "$releaseBase/osra-child-full-staging.apk"
+            return stagingAsset("$releaseBase/osra-child-full-staging.apk", assetHost)
+        }
+
+        fun stagingAsset(apkUrl: String, assetHost: String): FullUpdateEndpoints {
             return FullUpdateEndpoints(
-                manifestUrl = "$releaseBase/latest.json",
+                manifestUrl = "${apkUrl.substringBeforeLast('/')}/latest.json",
                 acceptsSourceApk = { it.toASCIIString() == apkUrl },
                 acceptsAssetRedirect = {
                     it.rawAuthority.equals(assetHost, ignoreCase = true) &&

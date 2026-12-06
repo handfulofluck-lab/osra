@@ -78,6 +78,7 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
 import dagger.hilt.android.AndroidEntryPoint
@@ -117,6 +118,29 @@ class PairingActivity : ComponentActivity() {
 
     /** When the admin sheet was launched, so a self-closing refusal can be told from a parent's Cancel. */
     private var adminSheetLaunchedAtMs = 0L
+
+    /**
+     * Animated permission guide (Full staging builds, Karim 4 Dec 2026). Whatever the guide returns
+     * (Continue, Skip, no guide for this phone, Back), the permission screen opens exactly as before.
+     */
+    private var pendingGuideGrant: OnboardingPolicy.Grant? = null
+
+    /**
+     * #1560: set once Accessibility settings were opened from setup. If the child returns and the
+     * service is still not bound, [RestrictedSettingsPolicy.requiresGuide] shows the restricted-settings
+     * guide even when the AppOp is unreadable on an unspecified/other install source.
+     */
+    private var accessibilitySettingsOpened = false
+    private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
+        // which survives recreation through saved state.
+        val name = PermissionGuideGate.grantAfterGuide(
+            resultGrant = result.data?.getStringExtra(PermissionGuideGate.EXTRA_GRANT),
+            pendingGrant = pendingGuideGrant?.name,
+        )
+        pendingGuideGrant = null
+        OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { triggerGrant(it) }
+    }
 
     /**
      * ADR-0010: the OS "activate device admin" screen. The stale-Knox state (#186) is named only when
@@ -193,12 +217,19 @@ class PairingActivity : ComponentActivity() {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { onCommsPermissionsResult() }
 
+    private fun launchCommsPermissions() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
+    }
+
     /**
      * #1287 finding 5: the step was rendered once, so after granting, "Allow calls and texts" stayed on screen as
      * if it were still needed. The result retries the registration (as before) and re-renders the agreement stage
      * so the ask disappears. Named so the wiring test can bind to this handler rather than to a brace shape.
      */
     private fun onCommsPermissionsResult() {
+        TamperState.endOwnPermissionPrompt()
         commsCapture.onPermissionsChanged()
         if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
     }
@@ -206,6 +237,7 @@ class PairingActivity : ComponentActivity() {
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
+        TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
         lifecycleScope.launch {
@@ -217,7 +249,7 @@ class PairingActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     ContextCompat.checkSelfPermission(this@PairingActivity, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                     return@launch
                 }
             }
@@ -226,7 +258,14 @@ class PairingActivity : ComponentActivity() {
     }
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        TamperState.endOwnPermissionPrompt()
         onPermissionOrActionReturned()
+    }
+
+    private fun launchBackgroundLocationPermission() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     /**
@@ -331,6 +370,9 @@ class PairingActivity : ComponentActivity() {
             ?.let { name -> GuidedStage.values().firstOrNull { it.name == name } }
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
+        accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
+        pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
+            ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
         savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
             OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
         }
@@ -476,6 +518,8 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage?.let { outState.putString(KEY_GUIDED_STAGE, it.name) }
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
+        pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
+        outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
         if (skippedPermissionSteps.isNotEmpty()) {
             outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
         }
@@ -1234,7 +1278,7 @@ class PairingActivity : ComponentActivity() {
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.setup_grant_call_sms)
-                        setOnClickListener { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+                        setOnClickListener { launchCommsPermissions() }
                     },
                 )
             }
@@ -1278,19 +1322,35 @@ class PairingActivity : ComponentActivity() {
             rows = rows.map { row ->
                 val g = row.grant
                 val c05 = ChildUxFlags.c05FirstRunEnabled
+                val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
+                    !row.granted &&
+                    MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
                 ChecklistRowUi(
-                    title = getString(if (c05) g.c05TitleRes else g.titleRes),
-                    whyOneSentence = getString(if (c05) g.c05WhyRes else g.whyRes),
+                    title = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_title)
+                        c05 -> getString(g.c05TitleRes)
+                        else -> getString(g.titleRes)
+                    },
+                    whyOneSentence = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_why)
+                        c05 -> getString(g.c05WhyRes)
+                        else -> getString(g.whyRes)
+                    },
                     granted = row.granted,
                     required = row.required,
-                    optionalBadge = if (row.required) null else getString(R.string.setup_recommended),
-                    oemHint = OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
-                    grantLabel = if (c05) {
-                        getString(g.c05ButtonRes)
-                    } else {
-                        getString(R.string.setup_grant_button, getString(g.titleRes))
+                    optionalBadge = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_badge)
+                        !row.required -> getString(R.string.setup_recommended)
+                        else -> null
                     },
-                    onGrant = { triggerGrant(g) },
+                    oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                        ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+                    grantLabel = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_button)
+                        c05 -> getString(g.c05ButtonRes)
+                        else -> getString(R.string.setup_grant_button, getString(g.titleRes))
+                    },
+                    onGrant = { requestGrant(g) },
                 )
             },
             footerLabel = when {
@@ -1337,6 +1397,9 @@ class PairingActivity : ComponentActivity() {
                 sdkInt = Build.VERSION.SDK_INT,
                 installerPackageName = RestrictedSettingsPolicy.installerPackageName(this),
                 isPlayBuild = !BuildConfig.CAPTURE_NOTIFICATIONS,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.readAccessRestrictedSettingsMode(this),
+                packageSource = RestrictedSettingsPolicy.installPackageSource(this),
+                accessibilityReturnedUngranted = accessibilitySettingsOpened,
             )
         ) {
             val serviceLabel = RestrictedSettingsPolicy.isolateServiceLabel(
@@ -1355,6 +1418,9 @@ class PairingActivity : ComponentActivity() {
             null
         }
         val c05 = ChildUxFlags.c05FirstRunEnabled
+        val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
+            !row.granted &&
+            MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
         val showMiuiConfirm = g == OnboardingPolicy.Grant.OVERLAY &&
             !row.granted &&
             MiuiBackgroundPopupPolicy.needsParentConfirmation(this)
@@ -1363,27 +1429,54 @@ class PairingActivity : ComponentActivity() {
         } else {
             null
         }
+        val miuiBatteryUiPhase = miuiBatteryEval?.let {
+            MiuiAutostartPolicy.uiPhase(Build.MANUFACTURER, it)
+        } ?: BatteryStepUiPhase.PRIMARY
         val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||
             (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted && MiuiAccessibilityRecoveryPolicy.needsUnreadableAutostartConfirm(this))
         val promoteMiuiBatteryConfirm = miuiBatteryEval != null &&
             MiuiAutostartPolicy.shouldPromoteConfirmButton(miuiBatteryEval)
-        // #1287 finding 3: the OS can still read the switch as off after the parent turned it on. In that
-        // state the step stays open and names the second switch instead of looking idle.
-        val miuiStillOff = g == OnboardingPolicy.Grant.OVERLAY &&
-            !row.granted &&
+        // #1287 finding 3 & #1540: once part 1 (AOSP overlay) is granted on MIUI, name part 2
+        // ("Background pop-ups") and, if the OS still reads the switch as off, say why.
+        val miuiStillOff = overlayPart2 &&
             MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
         val copy = PermissionStepCopy(
             brandLabel = brand,
             progressLine = progressLine(rows),
-            title = getString(if (c05) g.c05TitleRes else g.titleRes),
-            whyOneSentence = getString(if (c05) g.c05WhyRes else g.whyRes),
-            grantButton = if (c05) {
-                getString(g.c05ButtonRes)
-            } else {
-                getString(R.string.setup_grant_button, getString(g.titleRes))
+            title = when {
+                overlayPart2 -> getString(R.string.overlay_part2_title)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_title)
+                c05 -> getString(g.c05TitleRes)
+                else -> getString(g.titleRes)
             },
-            optionalBadge = if (row.required) null else getString(R.string.setup_recommended),
-            oemHint = OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+            whyOneSentence = when {
+                overlayPart2 -> getString(R.string.overlay_part2_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_confirm_why)
+                c05 -> getString(g.c05WhyRes)
+                else -> getString(g.whyRes)
+            },
+            grantButton = when {
+                overlayPart2 -> getString(R.string.overlay_part2_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_reopen_button)
+                c05 -> getString(g.c05ButtonRes)
+                else -> getString(R.string.setup_grant_button, getString(g.titleRes))
+            },
+            optionalBadge = when {
+                overlayPart2 -> getString(R.string.overlay_part2_badge)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_part2_badge)
+                !row.required -> getString(R.string.setup_recommended)
+                else -> null
+            },
+            oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)
@@ -1403,7 +1496,7 @@ class PairingActivity : ComponentActivity() {
         replaceWithCompose {
             OnboardingPermissionStepScreen(
                 copy = copy,
-                onGrant = { triggerGrant(g) },
+                onGrant = { requestGrant(g) },
                 onOpenAppInfo = if (restrictedGuide != null) {
                     { runCatching { startActivity(grants.appInfoIntent()) } }
                 } else {
@@ -1451,6 +1544,36 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    /** Plays the permission guide first when allowed (Full staging), then always [triggerGrant]. */
+    private fun requestGrant(g: OnboardingPolicy.Grant) {
+        val substep = PermissionGuideGate.guideSubstep(
+            grant = g.name,
+            overlayPhase = if (g == OnboardingPolicy.Grant.OVERLAY) {
+                MiuiBackgroundPopupPolicy.overlayPhaseForDevice(this)
+            } else {
+                OverlayStepPhase.PRIMARY_OVERLAY
+            },
+        )
+        if (PermissionGuideGate.shouldShow(
+                enabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
+                sdk = Build.VERSION.SDK_INT,
+                grant = g.name,
+                alreadyShown = PermissionGuideGate.alreadyShown(this, g.name, substep),
+            )
+        ) {
+            val guide = Intent().setClassName(packageName, PermissionGuideGate.ACTIVITY_CLASS)
+                .putExtra(PermissionGuideGate.EXTRA_GRANT, g.name)
+                .apply { if (substep != null) putExtra(PermissionGuideGate.EXTRA_SUBSTEP, substep) }
+            if (packageManager.resolveActivity(guide, 0) != null) {
+                PermissionGuideGate.markShown(this, g.name, substep)
+                pendingGuideGrant = g
+                if (runCatching { guideLauncher.launch(guide) }.isSuccess) return
+                pendingGuideGrant = null
+            }
+        }
+        triggerGrant(g)
+    }
+
     private fun triggerGrant(g: OnboardingPolicy.Grant) {
         when (g) {
             OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
@@ -1464,7 +1587,7 @@ class PairingActivity : ComponentActivity() {
             }
             OnboardingPolicy.Grant.LOCATION -> {
                 val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) launchBackgroundLocationPermission()
                 else requestLocationPermission()
             }
             OnboardingPolicy.Grant.BATTERY -> {
@@ -1497,6 +1620,7 @@ class PairingActivity : ComponentActivity() {
                     outcome.fallbackFailure?.let {
                         android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
                     }
+                    if (outcome.launched) accessibilitySettingsOpened = true
                     if (!outcome.launched) {
                         android.widget.Toast.makeText(
                             this,
@@ -1526,7 +1650,7 @@ class PairingActivity : ComponentActivity() {
         OnboardingPolicy.oemHint(g, Build.MANUFACTURER)?.let { container.addView(label(it)) }
         val button = Button(this).apply {
             text = getString(R.string.setup_grant_button, getString(g.titleRes))
-            setOnClickListener { triggerGrant(g) }
+            setOnClickListener { requestGrant(g) }
         }
         container.addView(button)
     }
@@ -1934,7 +2058,9 @@ class PairingActivity : ComponentActivity() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         }
-        locationPermissionLauncher.launch(perms)
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { locationPermissionLauncher.launch(perms) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     private fun startLocationServiceIfPermitted() {
@@ -1967,7 +2093,7 @@ class PairingActivity : ComponentActivity() {
             LocationStatus.MISSING_PERMISSION -> requestLocationPermission()
             LocationStatus.MISSING_BACKGROUND ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                 } else {
                     requestLocationPermission()
                 }
@@ -2067,6 +2193,16 @@ class PairingActivity : ComponentActivity() {
                     addRulesChangedListener = { listener -> rules.addRulesChangedListener(listener) },
                     removeRulesChangedListener = { listener -> rules.removeRulesChangedListener(listener) },
                     onRefresh = {
+                        // #1442 (1499 fail 4): the 60 s tick also keeps the screen-time interval open while
+                        // the child stays on Child Home, so it cannot stop at the 5-minute gap cap.
+                        if (isChildHomeResumed()) {
+                            runCatching {
+                                dagger.hilt.android.EntryPointAccessors.fromApplication(
+                                    applicationContext,
+                                    com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                                ).usageReporter().recordOwnScreen(System.currentTimeMillis())
+                            }
+                        }
                         runOnUiThread {
                             if (isChildHomeResumed()) {
                                 childHomeCopyState.value = buildChildHomeCopy()
@@ -2414,7 +2550,7 @@ class PairingActivity : ComponentActivity() {
             OnboardingFamilyAgreementScreen(
                 copy = copy,
                 onGrantCallSms = if (offerCallSms) {
-                    { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+                    { launchCommsPermissions() }
                 } else {
                     null
                 },
@@ -2556,6 +2692,8 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_STAGE = "guided_stage"
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
+        private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
+        private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
 
         /** Feature #6 runtime permissions (declared in the manifest; prompted, not required). */

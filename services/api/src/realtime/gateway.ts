@@ -5,6 +5,7 @@ import { getRedis } from "../redis.js";
 import { prisma } from "../db.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
 import { withoutAlertLocation } from "../lib/alertLocation.js";
+import { scrubRealtimeEvent } from "../lib/searchAlertPublic.js";
 
 // The gateway needs a DEDICATED subscriber connection (psubscribe switches a connection
 // into subscriber mode); publishing reuses the shared lazy publisher via getRedis().
@@ -14,11 +15,12 @@ const socketsByFamily = new Map<string, Set<any>>();
 /**
  * The permission each family event type needs from a **guardian** (ADR-0014 amendment, decision 3).
  * Owners and co-parents are unaffected, so only these are listed; an event type absent here is
- * never withheld. Both `sos_reminder` and `sos_dismissed` are alert-family lifecycle events and
- * require `alerts` (osra-security#99).
+ * never withheld. `alert_acknowledged`, `sos_reminder`, and `sos_dismissed` are alert-family
+ * lifecycle events and require `alerts` (osra-security#99, #1515).
  */
 const EVENT_PERMISSION: Record<string, "alerts" | "location"> = {
   alert: "alerts",
+  alert_acknowledged: "alerts",
   sos_reminder: "alerts",
   sos_dismissed: "alerts",
   location: "location",
@@ -390,7 +392,8 @@ export async function publishFamilyEvent(familyId: string, event: unknown) {
   // #350: `publish` resolves to the number of Redis clients that received the message, and that number is
   // the whole point of this line — `receivers: 0` says the event went nowhere while the route still
   // answered 201, which is the state the 2026-10-23 investigation could not read off the log.
-  const receivers = await getRedis().publish(`family:${familyId}:events`, JSON.stringify(event));
+  // osra-security#123: no realtime alert frame carries a search alert's full URL (old rows included).
+  const receivers = await getRedis().publish(`family:${familyId}:events`, JSON.stringify(scrubRealtimeEvent(event)));
   gatewayLog?.info({ familyId, type: eventType(event), receivers }, "realtime publish");
   return receivers;
 }

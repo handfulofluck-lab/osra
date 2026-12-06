@@ -1,5 +1,6 @@
 package com.familyshield.agent.setup
 
+import com.familyshield.agent.R
 import com.familyshield.agent.network.dto.RuleSetDto
 import com.familyshield.agent.network.dto.SchoolHoursDto
 import com.familyshield.agent.network.dto.ScreenTimeRuleDto
@@ -89,6 +90,12 @@ class OnboardingPolicyTest {
         assertNull(OnboardingPolicy.oemHint(Grant.OVERLAY, "samsung"))
         assertNull(OnboardingPolicy.oemHint(Grant.BATTERY, "Google"))
         assertNull(OnboardingPolicy.oemHint(Grant.BATTERY, null))
+        // #1568: Xiaomi chips come from EN/AR resources; other makers keep the English text.
+        assertEquals(R.string.oem_hint_xiaomi_overlay, OnboardingPolicy.oemHintRes(Grant.OVERLAY, "Redmi"))
+        assertEquals(R.string.oem_hint_xiaomi_battery, OnboardingPolicy.oemHintRes(Grant.BATTERY, "xiaomi"))
+        assertEquals(R.string.oem_hint_xiaomi_accessibility, OnboardingPolicy.oemHintRes(Grant.ACCESSIBILITY, "POCO"))
+        assertNull(OnboardingPolicy.oemHintRes(Grant.BATTERY, "samsung"))
+        assertNull(OnboardingPolicy.oemHintRes(Grant.USAGE_ACCESS, "xiaomi"))
     }
 
     @Test

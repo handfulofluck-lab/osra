@@ -1,4 +1,4 @@
-# ADR-0057: Parent notification levels per alert category
+# ADR-0058: Parent notification levels per alert category
 
 - Status: proposed (draft PR, for the Monday 7 Dec 2026 test)
 - Date: 2026-12-04 (UAE)
@@ -21,7 +21,7 @@ Android, but the two platforms present notifications differently (#410):
 1. Three levels per category, **per parent** (each parent's own phone):
    `alert` (lock screen + sound, the default), `quiet` ("Silent": no sound, no banner, notification list only),
    `app_only` ("off": no notification). **No level hides an alert from the Alerts list or the badge.**
-2. Stored as `Parent.notificationLevels` (JSONB, default `{}`; migration 0059). A missing key is `alert`, so nothing
+2. Stored as `Parent.notificationLevels` (JSONB, default `{}`; migration 0061). A missing key is `alert`, so nothing
    changes for any parent until they choose. Unreadable values read as `alert`.
 3. **SOS and tamper are locked to `alert`** in the server (`levelFor`), the API (400 on a write) and the app (no
    switch, "Always on, for your child's safety"). The existing SOS / critical-tamper prefs bypass in `notify.ts` also
