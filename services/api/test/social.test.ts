@@ -1690,6 +1690,7 @@ describe("sender mute from a vote (#1531, osra-security#121)", () => {
   beforeEach(() => {
     resetPrismaMock();
     prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
+    prismaMock.socialSenderMute.upsert.mockResolvedValue({ id: "mute-1" });
     prismaMock.$queryRaw.mockImplementation(async () => [{
       id: "f-1", socialEventId: "se", parentId: "parent-1", verdict: "not_concerning", parentName: "Parent One",
       firstVotedAt: new Date(), lastChangedAt: new Date(), changeCount: 0,
@@ -1729,5 +1730,30 @@ describe("sender mute from a vote (#1531, osra-security#121)", () => {
     const res = await vote({ ...chatEvent, templateHash: "" }, "not_concerning");
     expect(res.statusCode).toBe(200);
     expect(prismaMock.socialSenderMute.upsert).not.toHaveBeenCalled();
+  });
+
+  // #1531 follow-up: the parent line can only tell the truth if the response says what the vote did.
+  it("reports sender_muted after a business sender is muted", async () => {
+    const res = await vote(smsEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "sender_muted" });
+  });
+
+  it("reports template_suppressed after a person's template is muted", async () => {
+    const res = await vote(chatEvent, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "template_suppressed" });
+  });
+
+  it("reports no_mute when the vote wrote nothing, never a mute that does not exist", async () => {
+    const res = await vote({ ...chatEvent, templateHash: "" }, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "no_mute" });
+  });
+
+  it("reports null on a concerning vote, which undoes a mute rather than creating one", async () => {
+    const res = await vote(smsEvent, "concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toBeNull();
   });
 });
