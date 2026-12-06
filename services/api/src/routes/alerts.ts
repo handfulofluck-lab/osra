@@ -23,6 +23,7 @@ import {
   SEARCH_ALERT_THROTTLE_MS,
 } from "../lib/searchAlertWindow.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
+import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -120,7 +121,9 @@ export async function alertsRoutes(app: FastifyInstance) {
     // come off every row on this broad read — the same rule that withholds geofences from `GET /v1/family`.
     // `guardianPermissions` is null for owners, co-parents and device tokens, so their rows are untouched.
     const perms = await guardianPermissions(req);
-    const items = perms !== null && !perms.includes("location") ? alerts.map(withoutAlertLocation) : alerts;
+    const located = perms !== null && !perms.includes("location") ? alerts.map(withoutAlertLocation) : alerts;
+    // osra-security#123: a search alert's full URL (which can hold the query) never leaves on the list.
+    const items = located.map(withoutSearchUrl);
     return { items, meta: { total, page: query.page, limit: query.limit } };
   });
 

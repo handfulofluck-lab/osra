@@ -8,6 +8,7 @@ import { assertProcessingAllowed } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
+import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 
 const SearchEventSchema = z.object({
   childId: z.string().min(1),
@@ -126,7 +127,9 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
-    const { childId, deviceId, engine, query, url } = parsed.data;
+    // osra-security#123: the engine is a known key, never free text; the full URL is not passed on to the alert.
+    const { childId, deviceId, query } = parsed.data;
+    const engine = safeSearchEngineKey(parsed.data.engine);
 
     if (auth.device) {
       if (auth.device.childId && auth.device.childId !== childId) {
@@ -202,7 +205,6 @@ export async function contentRoutes(app: FastifyInstance) {
       familyId: child.familyId,
       deviceId: effectiveDeviceId,
       engine,
-      url,
       severity: verdict.severity,
       concernTypes: verdict.concernTypes,
       childName: child.displayName,

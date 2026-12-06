@@ -102,6 +102,7 @@ export interface RecordFlaggedSearchAlertInput {
   familyId: string;
   deviceId?: string;
   engine: string;
+  /** Accepted for compatibility; never stored on the alert (osra-security#123). */
   url?: string;
   severity: SearchSeverity;
   concernTypes: string[];
@@ -151,7 +152,7 @@ export async function recordFlaggedSearchAlert(
       metadata: {
         engine: input.engine,
         concernTypes: normalizedConcerns,
-        ...(input.url !== undefined ? { url: input.url } : {}),
+        // osra-security#123: the full search URL can hold the query, so it is never stored on the alert.
         ...(input.sourceEventId ? { primarySocialEventId: input.sourceEventId, latestSourceEventId: input.sourceEventId } : {}),
         ...(sourceEventIds.length > 0 ? { sourceEventIds } : {}),
         flaggedCount: 1,
@@ -229,8 +230,10 @@ export async function recordFlaggedSearchAlert(
       ? "self_harm"
       : existing.category;
 
+  // osra-security#123: an older row may still carry the full search URL; a grouped update drops it.
+  const { url: _legacyUrl, ...existingMetaWithoutUrl } = existingMeta;
   const nextMetadata: Record<string, unknown> = {
-    ...existingMeta,
+    ...existingMetaWithoutUrl,
     engine: typeof existingMeta.engine === "string" && existingMeta.engine.trim() ? existingMeta.engine : input.engine,
     concernTypes: nextConcernTypes,
     bodyKey: "alertBodySearchFlagged",
