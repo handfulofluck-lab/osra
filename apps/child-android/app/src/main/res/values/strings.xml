@@ -382,6 +382,10 @@
     <string name="lock_paused_internet_body">Educational apps still work.</string>
     <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups and the lock screen are allowed. Open Other permissions, turn on \"Display pop-up windows while running in the background\" and \"Show on Lock screen\", then confirm below.</string>
     <string name="miui_popup_confirm_button">I turned on both</string>
+    <!-- #1568: Xiaomi setup chips, localised (AR by the Arabic Language Bureau, 7451315703). -->
+    <string name="oem_hint_xiaomi_battery">Xiaomi: Settings › Apps › Manage apps › OSRA › Autostart On, and Battery saver → No restrictions.</string>
+    <string name="oem_hint_xiaomi_overlay">Xiaomi: Settings › Apps › Manage apps › OSRA › Other permissions › Display pop-up windows while running in the background → Allow, and Show on Lock screen → Allow.</string>
+    <string name="oem_hint_xiaomi_accessibility">Xiaomi: MIUI may turn the service off after a reboot unless Autostart is on for OSRA.</string>
     <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
     <string name="miui_autostart_confirm_hint">This phone does not report this setting. If you turned on Autostart and chose \"No restrictions\", confirm below.</string>
     <string name="miui_popup_off">Background pop-ups are off. In Other permissions, turn on \"Display pop-up windows while running in the background\", then come back here.</string>

@@ -1318,7 +1318,8 @@ class PairingActivity : ComponentActivity() {
                         !row.required -> getString(R.string.setup_recommended)
                         else -> null
                     },
-                    oemHint = OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+                    oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                        ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
                     grantLabel = when {
                         overlayPart2 -> getString(R.string.overlay_part2_button)
                         c05 -> getString(g.c05ButtonRes)
@@ -1431,7 +1432,8 @@ class PairingActivity : ComponentActivity() {
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
-            oemHint = OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+            oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
             restrictedSettingsGuide = restrictedGuide,
             confirmHint = when {
                 showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)

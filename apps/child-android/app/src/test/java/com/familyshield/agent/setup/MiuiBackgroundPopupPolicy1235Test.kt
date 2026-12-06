@@ -172,7 +172,7 @@ class MiuiBackgroundPopupPolicy1235Test {
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
         }
         assertTrue(
-            arStrings.contains("لا يُبلغ هذا الهاتف عمّا إذا كانت النوافذ المنبثقة في الخلفية والعرض على شاشة القفل مسموحة. لذا يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية» و«العرض على شاشة القفل»، ثم التأكيد أدناه."),
+            arStrings.contains("لا يُبلغ هذا الهاتف عمّا إذا كان مسموحًا بالنوافذ المنبثقة في الخلفية وبالعرض على شاشة القفل. لذا يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية» و«العرض على شاشة القفل»، ثم التأكيد أدناه."),
         )
         assertTrue(arStrings.contains("<string name=\"miui_popup_confirm_button\">تم تفعيل الإذنين</string>"))
         // #1550 UI/UX follow-up: the Part 2 step names the lock screen too, so a parent cannot confirm only pop-ups.
