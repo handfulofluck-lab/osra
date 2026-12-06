@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,13 +53,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Feature #14 child SOS, full-screen: a big SOS button starts a 5 s cancelable countdown
  * (pocket-dial guard, pure [SosStateMachine]); at zero it HMAC-POSTs a critical sos alert to
- * /v1/alerts/internal and shows "Alert sent — stay where you are". The parent-side sos_clear
- * command dismisses this screen via EXTRA_DISMISS (single-task onNewIntent).
+ * /v1/alerts/internal. The screen distinguishes an accepted alert from an alert queued on the
+ * phone. The parent-side sos_clear command dismisses it via EXTRA_DISMISS.
  * // NOTE: placing a real call/SMS to the parent's phone number is a placeholder — delivery is
  * the alert pipeline (parent app push), matching the server-side sos category contract.
  */
@@ -69,6 +72,9 @@ class SosActivity : ComponentActivity() {
 
     private val machine = SosStateMachine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var cycle by mutableStateOf(0)
+    private var progress = SosDeliveryProgress()
+    private var retry: (() -> Unit)? = null
 
     /** Issue #672: the platform's own last fix, the same source `locate_now` falls back to. */
     private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -80,15 +86,22 @@ class SosActivity : ComponentActivity() {
             android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
         )
-        applyIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
+            finish()
+            return
+        }
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
-                    SosScreen(
-                        machine = machine,
-                        onFired = ::sendSos,
-                        onClose = { finish() },
-                    )
+                    key(cycle) {
+                        SosScreen(
+                            machine = machine,
+                            progress = progress,
+                            onFired = ::sendSos,
+                            onRetry = { retry?.invoke() },
+                            onClose = { finish() },
+                        )
+                    }
                 }
             }
         }
@@ -96,12 +109,14 @@ class SosActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        applyIntent(intent)
-    }
-
-    /** sos_clear lands here (single-task) and tears the screen down. */
-    private fun applyIntent(intent: android.content.Intent) {
-        if (intent.getBooleanExtra(EXTRA_DISMISS, false)) finish()
+        if (intent.getBooleanExtra(EXTRA_DISMISS, false)) {
+            finish()
+            return
+        }
+        progress = SosDeliveryProgress()
+        retry = null
+        machine.restart(SystemClock.elapsedRealtime())
+        cycle += 1
     }
 
     /**
@@ -110,6 +125,7 @@ class SosActivity : ComponentActivity() {
      */
     private fun sendSos() {
         val sentAtMs = System.currentTimeMillis()
+        val delivery = progress
         scope.launch {
             // Issue #672: the parent needs "where" in the same breath as the SOS. The fix is waited for at
             // most [LAST_FIX_WAIT_MS] — a phone that cannot say where it is must still send the SOS, and the
@@ -134,43 +150,62 @@ class SosActivity : ComponentActivity() {
                     SosDeliveryPolicy.tappedAtMetadata(sentAtMs),
                 dedupeKey = SosDeliveryPolicy.dedupeKey(deviceId, sentAtMs),
             )
-            // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
-            // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
-            // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
-            var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
-            var attempt = 0
-            while (true) {
-                try {
-                    api.postInternalAlert(alert)
-                    Log.i(TAG, SosSendLogger.successLine())
-                    SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
-                    return@launch
-                } catch (err: Exception) {
-                    val retryable = when (err) {
-                        is retrofit2.HttpException -> SosDeliveryPolicy.isRetryableStatus(err.code())
-                        is java.io.IOException -> true
-                        else -> false
+            withContext(Dispatchers.Main.immediate) {
+                if (progress === delivery) {
+                    retry = {
+                        if (delivery.retry()) scope.launch { deliver(alert, sentAtMs, delivery) }
                     }
-                    val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
-                    if (!retryable || waitMs == null) {
-                        // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
-                        Log.w(TAG, SosSendLogger.failureLine(err))
-                        // #1507 (Codex review): the queue must be confirmed before the activity lets go.
-                        if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs)
-                        Log.i(TAG, "sos send handoff=queue queued=$queued")
-                        return@launch
-                    }
-                    attempt += 1
-                    Log.w(
-                        TAG,
-                        "SOS delivery retry $attempt/${SosDeliveryPolicy.MAX_ATTEMPTS} in $waitMs ms " +
-                            "(${err.javaClass.simpleName})",
-                    )
-                    delay(waitMs)
                 }
             }
+            deliver(alert, sentAtMs, delivery)
         }
         requestFreshFix()
+    }
+
+    private suspend fun deliver(alert: AlertDto, sentAtMs: Long, delivery: SosDeliveryProgress) {
+        // #1507: persist the SOS before the first try. A multi-minute outage (3 Dec failover: ~5 min of 503s)
+        // outlasts the fast tries below, and the app can be closed mid-send; the WorkManager queue keeps
+        // posting this same AlertDto until the server has it, and is cancelled when a fast try succeeds.
+        var queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)
+        var attempt = 0
+        while (true) {
+            if (alert.deviceId.isNullOrBlank() || alert.deviceId != settings.deviceId() || alert.childId != settings.childId()) {
+                delivery.failed()
+                return
+            }
+            try {
+                api.postInternalAlert(alert)
+                Log.i(TAG, SosSendLogger.successLine())
+                delivery.delivered()
+                SosRetryWorker.cancel(applicationContext, alert.dedupeKey)
+                return
+            } catch (err: kotlinx.coroutines.CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                val retryable = when (err) {
+                    is retrofit2.HttpException -> SosDeliveryPolicy.isRetryableStatus(err.code())
+                    is java.io.IOException -> true
+                    else -> false
+                }
+                val waitMs = SosDeliveryPolicy.retryDelayMs(attempt)
+                if (!retryable || waitMs == null) {
+                    // #1507: the queued worker takes over from here (it retries 401/403/408/429/5xx and stops only on a validation 4xx).
+                    Log.w(TAG, SosSendLogger.failureLine(err))
+                    // #1507 (Codex review): the queue must be confirmed before the activity lets go.
+                    if (!queued) queued = SosRetryWorker.enqueue(applicationContext, alert, sentAtMs, delivery)
+                    if (!queued) delivery.failed()
+                    Log.i(TAG, "sos send handoff=queue queued=$queued")
+                    return
+                }
+                attempt += 1
+                Log.w(
+                    TAG,
+                    "SOS delivery retry $attempt/${SosDeliveryPolicy.MAX_ATTEMPTS} in $waitMs ms " +
+                        "(${err.javaClass.simpleName})",
+                )
+                delay(waitMs)
+            }
+        }
     }
 
     /**
@@ -240,23 +275,21 @@ class SosActivity : ComponentActivity() {
 @Composable
 private fun SosScreen(
     machine: SosStateMachine,
+    progress: SosDeliveryProgress,
     onFired: () -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
 ) {
     var state by remember { mutableStateOf(machine.state) }
-    var alertDispatched by remember { mutableStateOf(false) }
+    val delivery by progress.status.collectAsState()
 
     // Countdown ticker: re-keyed on every Counting snapshot, ~10 Hz.
     if (state is SosStateMachine.State.Counting) {
         LaunchedEffect(state) {
             delay(100)
             state = machine.tick(SystemClock.elapsedRealtime())
+            if (state == SosStateMachine.State.Fired) onFired()
         }
-    }
-    // Fire exactly once when the machine hits Fired.
-    if (state is SosStateMachine.State.Fired && !alertDispatched) {
-        alertDispatched = true
-        LaunchedEffect(Unit) { onFired() }
     }
 
     // #489: drawn edge to edge at targetSdk 35; keep the content clear of the status bar and the cutout.
@@ -285,18 +318,34 @@ private fun SosScreen(
                 }
             }
             SosStateMachine.State.Fired -> {
+                val title = when (delivery) {
+                    SosDeliveryProgress.Status.SENDING -> R.string.sos_sending_title
+                    SosDeliveryProgress.Status.QUEUED -> R.string.sos_queued_title
+                    SosDeliveryProgress.Status.DELIVERED -> R.string.sos_sent_title
+                    SosDeliveryProgress.Status.FAILED -> R.string.sos_failed_title
+                }
                 Text(
-                    text = stringResource(R.string.sos_sent_title),
+                    text = stringResource(title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color(0xFFEF9A9A),
                     textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.sos_sent_body),
-                    color = Color(0xFFAEB0B8),
-                    textAlign = TextAlign.Center,
-                )
+                if (delivery == SosDeliveryProgress.Status.DELIVERED) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.sos_sent_body),
+                        color = Color(0xFFAEB0B8),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (delivery == SosDeliveryProgress.Status.FAILED) {
+                    TextButton(onClick = onRetry) {
+                        Text(stringResource(R.string.sos_retry), color = Color.White)
+                    }
+                }
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.sos_close), color = Color.White)
+                }
             }
             else -> {
                 Text(

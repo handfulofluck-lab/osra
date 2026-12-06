@@ -59,12 +59,14 @@ void main() {
     return api;
   }
 
+  // #1557: the titles read in full words, never "1440 min".
+  const words = {0: '0 minutes', 5: '5 minutes', 900: '15 hours', 1440: '24 hours'};
   for (final (daily, weekend) in [(1440, 1440), (0, 0), (5, 900)]) {
     testWidgets('the editor opens with $daily / $weekend stored, shows them, and saves them unchanged', (tester) async {
       final api = await pumpWith(tester, daily: daily, weekend: weekend);
       expect(tester.takeException(), isNull, reason: 'the slider must not be handed an out-of-range value');
-      expect(find.text('Daily limit: $daily min'), findsOneWidget);
-      expect(find.text('Weekend limit: $weekend min'), findsOneWidget);
+      expect(find.text('Daily limit: ${words[daily]}'), findsOneWidget);
+      expect(find.text('Weekend limit: ${words[weekend]}'), findsOneWidget);
 
       final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
       expect(sliders, hasLength(2));

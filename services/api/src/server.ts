@@ -20,6 +20,7 @@ import { insightsRoutes } from "./routes/insights.js";
 import { meRoutes } from "./routes/me.js";
 import { stagingRoutes } from "./routes/staging.js";
 import { stagingEmailVerificationFixtureEnabled } from "./lib/stagingEmailVerification.js";
+import { stagingUpdateChannelEnabled } from "./lib/stagingUpdateChannel.js";
 import { accountRoutes } from "./routes/account.js";
 import { billingRoutes } from "./routes/billing.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
@@ -180,6 +181,8 @@ await app.register(meRoutes, { prefix: "/v1/me" });
 // #1319 Task 6: staging QA fixtures, mounted only when the fail-closed switch holds (FORBIDDEN in production).
 if (stagingEmailVerificationFixtureEnabled()) {
   app.log.warn("staging email verification fixture is ON (staging QA only)");
+}
+if (stagingEmailVerificationFixtureEnabled() || stagingUpdateChannelEnabled()) {
   await app.register(stagingRoutes, { prefix: "/v1/staging" });
 }
 // #442 PR 3: the public account-deletion pages (Play's web link). No session; the two POSTs carry

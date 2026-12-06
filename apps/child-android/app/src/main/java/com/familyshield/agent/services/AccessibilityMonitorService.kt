@@ -644,14 +644,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         ) {
             scheduleShadeRecheck(delayMs = SHADE_CONTENT_RECHECK_MS, slot = ShadePulse.CONTENT)
         }
-        // osra-security#7: before the own-window return below, which our gate's events take.
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-            TamperScreenPolicy.mayHostProtectionScreen(eventPkg)
-        ) coverSharedProtectionScreens()
         // #802 item 3 (Hydrogen): the window class is tracked and the ring check runs **before** the
-        // own-package return below. Our own windows are exactly the case that matters — the child app's
-        // launcher activity is the osra-security#31 escape, and RingActivity/the PIN gate are the two classes
-        // the policy must recognise — and the return used to skip both.
+        // own-package return below. Issue #1539: track the new state-change class **before**
+        // coverSharedProtectionScreens() so a floating dialog (such as GrantPermissionsActivity over
+        // PairingActivity) is never classified with a stale PermissionController management class.
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.className?.toString()?.let { lastClassByPkg[eventPkg] = it }
             val nextSystemUi = ShadePolicy.nextSystemUiClass(
@@ -665,31 +661,22 @@ class AccessibilityMonitorService : AccessibilityService() {
                 lastClassByPkg[ShadePolicy.SHADE_PACKAGE] = nextSystemUi
             }
         }
+        // osra-security#7: before the own-window return below, which our gate's events take.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            TamperScreenPolicy.mayHostProtectionScreen(eventPkg)
+        ) coverSharedProtectionScreens()
         if (eventPkg == packageName) {
-            // #1442 + #284: enforcement overlays (block/lock/ring/PIN/SOS) close the blocked app's
-            // interval without charging it, while OSRA Home (PairingActivity when paired & unlocked)
-            // counts toward today's screen-on daily budget.
-            val nowMs = System.currentTimeMillis()
-            val interactive = runCatching {
-                getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: false
-            }.getOrDefault(false)
-            val keyguardLocked = runCatching {
-                getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: false
-            }.getOrDefault(false)
-            if (com.familyshield.agent.telemetry.ScreenOnUsagePolicy.shouldCountOwnWindow(
-                    className = lastClassByPkg[packageName],
-                    paired = settings.isPairedSync(),
-                    screenInteractive = interactive,
-                    keyguardLocked = keyguardLocked,
-                )
-            ) {
-                usage.recordOwnHome(nowMs)
-            } else {
-                usage.recordOwnWindow(nowMs)
-            }
+            // #1442 (Ahmed's rule 7410550983) + #284: every OSRA screen (Home, SOS, block, lock, PIN, ring)
+            // counts toward the device's screen time on an unlocked screen, credited to the screen-on bucket
+            // and never to the blocked app behind an overlay.
+            usage.recordOwnScreen(System.currentTimeMillis())
             // #813 review (Claude): returning to OSRA ends any PermissionController visit, so a latch set during
             // onboarding must not survive it and hide the next real visit.
             permissionWindowLocationActive = null
+            // #1539: returning to OSRA also ends any cached PermissionController class (e.g. setup-time
+            // ManagePermissionsActivity), so a later GrantPermissionsActivity or TYPE_WINDOWS_CHANGED
+            // cannot inherit the stale management class.
+            clearPermissionControllerClasses()
             // A jump straight back into OSRA ends the Settings visit, so the latch goes with it. **No unit row
             // covers this line** (Claude's item 1 on #817): the pure rule's else-branch returns null for any package
             // that is not Settings, so a row there would pass with or without this assignment. A service-level test
@@ -744,7 +731,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // unresolved framework package are neither.
         if (foreground != null && foreground != packageName) {
             // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
-            social.onAccessibilityEvent(event, { rootInActiveWindow })
+            social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
             // #1305 item 4: YouTube searches (app field + youtube.com results address), same gates as comments.
             searches.onAccessibilityEvent(event, { rootInActiveWindow })
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
@@ -753,7 +740,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             // #284: the window in front is our own overlay (a block or time-limit screen) while the
             // event came from somewhere else. Close the blocked app's interval here too, or the time
             // the child spends reading "Daily limit reached" is charged to the app behind it.
-            usage.recordOwnWindow(System.currentTimeMillis())
+            // #1442 (1499 fail 4): System UI ticks while OSRA is in front used to close the screen-time
+            // interval here, freezing Child Home. Same rule as our own events: count it, never the app behind.
+            usage.recordOwnScreen(System.currentTimeMillis())
         }
         // Issue #175: judge every visible application window, including one in the other split pane
         // or a PiP window over Home. This runs even when our own overlay is the active window, which
@@ -1314,6 +1303,14 @@ class AccessibilityMonitorService : AccessibilityService() {
             // parent is granting it") and reset the location latch the same way. The foreground application package
             // is the one whose page is in front, so it is what the latches read.
             val latchPkg = com.familyshield.agent.receivers.AccessibilityOffPolicy.latchPackage(pkg, pkgOfEvent)
+            // Issue #1539: leaving PermissionController evicts its stale cached class; leaving both OSRA and
+            // PermissionController (e.g. Home/Settings) also ends any pending own-permission-prompt window.
+            if (TamperScreenPolicy.shouldClearPermissionControllerClass(latchPkg)) {
+                clearPermissionControllerClasses()
+            }
+            if (TamperScreenPolicy.shouldEndOwnPermissionPrompt(latchPkg, packageName)) {
+                TamperState.endOwnPermissionPrompt()
+            }
             // R2 (Antigravity's re-review): latch the grant on ENTERING a PermissionController window and clear it
             // on entering any other window, so a grant made inside that page cannot trip the gate on the content
             // change that follows the tap. The field was declared and read but never written before this.
@@ -1359,14 +1356,23 @@ class AccessibilityMonitorService : AccessibilityService() {
             adminLabel = getString(com.familyshield.agent.R.string.device_admin_label),
             agentPackage = packageName,
             ourAdminActive = deviceAdmin.isAdminActive(),
-            // Antigravity's Flip4 pass (#817): per package, so the keyboard's state change cannot erase Settings'.
-            windowClass = pkg?.let { lastClassByPkg[it] },
+            // Antigravity's Flip4 pass (#817) + #1539: use the current TYPE_WINDOW_STATE_CHANGED event's
+            // class directly when it matches the foreground package, falling back to lastClassByPkg[pkg]
+            // on content changes / IME state changes so a stale setup-time class never shadows the prompt.
+            windowClass = TamperScreenPolicy.resolveWindowClass(
+                foregroundPkg = pkg,
+                isWindowStateChanged = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                eventPkg = event.packageName?.toString(),
+                eventClass = event.className?.toString(),
+                cachedClassForForeground = pkg?.let { lastClassByPkg[it] },
+            ),
             // Fable's B2 on #813: our own accessibility description, which no other app's page carries.
             agentServiceDescription = getString(com.familyshield.agent.R.string.accessibility_description),
             ourLocationActive = permissionWindowLocationActive ?: locationGrantedNow(),
             ourSpecialAccess = specialAccessLatch ?: specialAccessHeld(),
             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
+            ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
         )
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) return // no filter to bypass yet
         if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
@@ -1394,13 +1400,12 @@ class AccessibilityMonitorService : AccessibilityService() {
         // increments from the stored count instead of opening a new alert.
         val attempt = GuardAttemptWindow.record(TamperState.guardAttemptWindow(this), now, screen.name.lowercase())
         TamperState.setGuardAttemptWindow(this, attempt.state)
-        TamperAlertWorker.enqueue(
+        // Ahmed's 1499 fail 5: the queued job alone never ran while WorkManager's network constraint was stuck
+        // (osra-security#78 7410978228). Same enqueue, plus the bounded direct POST that shares its dedupe key.
+        TamperAlertWorker.enqueueAndPostGuardTriggeredImmediately(
             this,
-            TamperAlertWorker.TYPE_GUARD_TRIGGERED,
             detail = "Screen: ${screen.name.lowercase()} in $pkg",
-            windowStartMs = attempt.state.windowStartMs,
-            attemptCount = attempt.state.count,
-            screens = attempt.state.screens,
+            window = attempt.state,
         )
     }
 
@@ -1455,6 +1460,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                             ourSpecialAccess = specialAccessLatch ?: specialAccessHeld(),
                             filterProtectionActive = !consentState.isPaused() && VpnState.isEnabled(this),
                             ownVpnConsentPending = VpnState.hasPendingOwnConsent(),
+                            ownPermissionPromptPending = TamperState.hasPendingOwnPermissionPrompt(),
                         )
                         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) {
                             screen = TamperScreen.NONE
@@ -1486,6 +1492,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             lastGuardMs = now
             stepIn(firstScreen, firstPkg, now)
         }
+    }
+
+    private fun clearPermissionControllerClasses() {
+        lastClassByPkg.keys.removeAll { TamperScreenPolicy.isPermissionControllerPackage(it) }
     }
 
     private fun removeGuardCover() {
