@@ -40,6 +40,7 @@ object CommsSmsHarvestCommitter {
         val body: String,
         val smsType: Int,
         val timestampMs: Long,
+        val threadId: Long = -1L,
     )
 
     data class WatchReconciliation(

@@ -10,6 +10,7 @@ import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/command_in_flight.dart';
 import '../../core/digits.dart';
+import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../l10n/l10n.dart';
@@ -36,6 +37,9 @@ import 'child_apps_list.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
 import 'pending_command_watcher.dart';
+
+/// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
+const double _kTopBarIconSize = 30;
 
 /// Per-child detail view with Overview / Apps / Social / Location / Alerts tabs.
 class ChildDetailScreen extends ConsumerWidget {
@@ -133,20 +137,26 @@ class ChildDetailScreen extends ConsumerWidget {
                 ],
               )
             else ...[
+              // Karim 5 Dec (build 1881): the three top-bar icons were too small. 30 dp glyphs (from 24) inside the
+              // same 48 dp target; IconButton's padding keeps 3 x 48 dp, so the title width is unchanged.
               IconButton(
+                key: const ValueKey('reportsButton'),
                 tooltip: l10n.reportsTooltip,
+                iconSize: _kTopBarIconSize,
                 icon: const Icon(Icons.insights),
                 onPressed: () => context.push('/child/$childId/reports'),
               ),
               IconButton(
                 key: const ValueKey('searchSafetyButton'),
                 tooltip: l10n.searchSafetyTooltip,
+                iconSize: _kTopBarIconSize,
                 icon: const Icon(Icons.saved_search_outlined),
                 onPressed: () => context.push('/child/$childId/searches'),
               ),
               IconButton(
                 key: const ValueKey('editRulesButton'),
                 tooltip: l10n.editRules,
+                iconSize: _kTopBarIconSize,
                 icon: const Icon(Icons.rule),
                 constraints: const BoxConstraints(
                   minWidth: kMinInteractiveDimension,
@@ -216,32 +226,8 @@ class _OverviewTab extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (child != null) ...[
-              Card(
-                child: ListTile(
-                  leading: CircleAvatar(child: Text(child.initials)),
-                  title: Text(child.displayName),
-                  subtitle: Text(l10n.bornYear(child.birthYear)),
-                ),
-              ),
-              const SizedBox(height: AppSpace.sm),
-              FilledButton.tonal(
-                key: const ValueKey('overviewEditRulesButton'),
-                onPressed: () => context.push('/child/$childId/rules'),
-                child: Text(l10n.editRules),
-              ),
-            ],
-            // NOTE: simplest entry — the chevron jumps to the Social tab instead
-            // of pushing the standalone /child/:id/social route.
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.forum_outlined),
-                title: Text(l10n.socialMonitoringTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => DefaultTabController.of(context).animateTo(2),
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
+            // Karim 5 Dec (parent build 1881): devices are the first thing on Overview; the name, Edit Rules and
+            // Social monitoring shortcuts follow below them.
             // NOTE: Wrap instead of Row — the header overflowed on 320px-wide screens.
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -378,6 +364,32 @@ class _OverviewTab extends ConsumerWidget {
                     ],
                   ),
                 ),
+            const SizedBox(height: AppSpace.sm),
+            if (child != null) ...[
+              Card(
+                child: ListTile(
+                  leading: CircleAvatar(child: Text(child.initials)),
+                  title: Text(child.displayName),
+                  subtitle: Text(l10n.bornYear(child.birthYear)),
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              FilledButton.tonal(
+                key: const ValueKey('overviewEditRulesButton'),
+                onPressed: () => context.push('/child/$childId/rules'),
+                child: Text(l10n.editRules),
+              ),
+            ],
+            // NOTE: simplest entry — the chevron jumps to the Social tab instead
+            // of pushing the standalone /child/:id/social route.
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.forum_outlined),
+                title: Text(l10n.socialMonitoringTitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => DefaultTabController.of(context).animateTo(2),
+              ),
+            ),
             const SizedBox(height: AppSpace.sm),
             _BonusTimeCard(childId: childId),
             const SizedBox(height: AppSpace.sm),
@@ -1106,7 +1118,7 @@ class _AppsTab extends ConsumerWidget {
                   trailing: Text(r.action == 'time_limit'
                       ? (r.dailyLimitMinutes == null
                           ? '—'
-                          : l10n.minutesShort(r.dailyLimitMinutes!))
+                          : formatLimitDuration(l10n, r.dailyLimitMinutes!))
                       : switch (r.action) {
                           'block' => l10n.appActionBlock,
                           'allow' => l10n.appActionAllow,
@@ -1159,12 +1171,20 @@ class _SocialTab extends ConsumerWidget {
       SocialSectionsView(childId: childId);
 }
 
-class _LocationTab extends ConsumerWidget {
+class _LocationTab extends ConsumerStatefulWidget {
   final String childId;
   const _LocationTab({required this.childId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_LocationTab> createState() => _LocationTabState();
+}
+
+class _LocationTabState extends ConsumerState<_LocationTab> {
+  int _followRequest = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final childId = widget.childId;
     final l10n = context.l10n;
     final ping = ref.watch(locationProvider(childId));
     final childName = ref
@@ -1195,7 +1215,12 @@ class _LocationTab extends ConsumerWidget {
               for (final d in devices)
                 OutlinedButton.icon(
                   key: ValueKey('locateNow-${d.id}'),
-                  onPressed: () => _sendCommand(context, ref, d, 'locate_now'),
+                  onPressed: () {
+                    // #1529: pressing "Locate now" re-enables follow so the map re-centres on the
+                    // last fix immediately and follows the fresh fix when it arrives.
+                    setState(() => _followRequest++);
+                    _sendCommand(context, ref, d, 'locate_now');
+                  },
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
                       ? l10n.commandLocateNow
@@ -1226,7 +1251,11 @@ class _LocationTab extends ConsumerWidget {
             Text(l10n.noLocationReported)
           else ...[
             // Karim 22 Nov: a real map, a place name and freshness, never raw coordinates.
-            ChildLocationCard(ping: p, childName: childName),
+            ChildLocationCard(
+              ping: p,
+              childName: childName,
+              followRequest: _followRequest,
+            ),
             const SizedBox(height: AppSpace.md),
           ],
           // Feature #15: today's location history with a time scrubber.

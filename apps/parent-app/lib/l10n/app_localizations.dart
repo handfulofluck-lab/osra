@@ -6664,6 +6664,12 @@ abstract class AppLocalizations {
   /// **'Not blocking yet'**
   String get p12NotBlockingYet;
 
+  /// P-12 browsers card for an iPhone child whose phone has reported the web filter (ready or degraded). Blocked sites apply through WebContentSettings (WebKit browsers only); categories and SafeSearch don't exist on iPhone yet. UI/UX Bureau 7224921514 on #1280.
+  ///
+  /// In en, this message translates to:
+  /// **'On iPhone, the sites you block are blocked in Safari and other browsers. Categories and SafeSearch aren\'t available on iPhone yet.'**
+  String get p12IphoneBlockedSitesOnly;
+
   /// P-12: button on one recently blocked site; opens the prefilled Allow a site dialog.
   ///
   /// In en, this message translates to:
@@ -7917,6 +7923,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// A time limit in full words, under one hour (#1557, Karim 5 Dec: "6 hours and 10 minutes").
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationMinutes(int minutes);
+
+  /// A time limit in whole hours, full words (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}}'**
+  String durationHours(int hours);
+
+  /// A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}} and {minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationHoursMinutes(int hours, int minutes);
+
+  /// Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit: {duration}'**
+  String dailyLimitDuration(String duration);
+
+  /// Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend limit: {duration}'**
+  String weekendLimitDuration(String duration);
+
+  /// #1552: which screen-time limit applies today. day = full weekday in the family's zone; limitName = screenTimeLimitDaily/Weekend; duration = #1565 full-words format.
+  ///
+  /// In en, this message translates to:
+  /// **'Today ({day}): {limitName} limit, {duration}'**
+  String screenTimeTodayBadge(String day, String limitName, String duration);
+
+  /// #1552: a run of weekdays for a limit, e.g. Sun–Thu. En dash, not a hyphen.
+  ///
+  /// In en, this message translates to:
+  /// **'{firstDay}–{lastDay}'**
+  String screenTimeDaysRange(String firstDay, String lastDay);
+
+  /// #1552: shown inline after the parent edits the limit that is not in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'This limit applies {days}. Today uses the {otherLimit} limit.'**
+  String screenTimeNotTodayNote(String days, String otherLimit);
+
+  /// #1552: one-tap action next to the note above.
+  ///
+  /// In en, this message translates to:
+  /// **'Change today\'s limit too'**
+  String get screenTimeAlsoChangeToday;
+
+  /// #1552: snackbar after the one-tap action, with an Undo action.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s limit is now {duration}.'**
+  String screenTimeTodayChanged(String duration);
+
+  /// #1552: short chip on the card of the limit in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get screenTimeTodayChip;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get screenTimeLimitDaily;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get screenTimeLimitWeekend;
 }
 
 class _AppLocalizationsDelegate
