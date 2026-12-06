@@ -961,8 +961,8 @@ class AppGroupReport {
   }
 }
 
-/// #1305 item 7 (ADR-0051): one surrounding redacted message line in a flagged concern's
-/// 3-before / 3-after conversation context (`direction`: `inbound` | `outbound`).
+/// #1305 item 7 (ADR-0053): one surrounding redacted message line in a flagged concern's
+/// 3-before / 3-after conversation context (`direction`: `inbound` | `outbound` | `unknown`).
 @immutable
 class SocialContextLine {
   final String text;
@@ -983,7 +983,9 @@ class SocialContextLine {
       final text = _str(entry['text']).trim();
       final direction = _str(entry['direction']).trim().toLowerCase();
       if (text.isEmpty) continue;
-      if (direction != 'inbound' && direction != 'outbound') continue;
+      if (direction != 'inbound' &&
+          direction != 'outbound' &&
+          direction != 'unknown') continue;
       out.add(SocialContextLine(text: text, direction: direction));
     }
     return out;
@@ -2457,7 +2459,8 @@ class RecoveryCodeBatch {
   /// so turning two-step verification on signed out only the other devices.
   final bool sessionKept;
 
-  const RecoveryCodeBatch({this.codes = const [], this.issuedAt, this.sessionKept = false});
+  const RecoveryCodeBatch(
+      {this.codes = const [], this.issuedAt, this.sessionKept = false});
 
   factory RecoveryCodeBatch.fromJson(Map<String, dynamic> json) =>
       RecoveryCodeBatch(
