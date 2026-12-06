@@ -124,18 +124,28 @@ export class FcmProvider implements PushProvider {
                 ? {
                     alert: { "title-loc-key": message.locKeys.titleKey, "loc-key": message.locKeys.bodyKey },
                     "content-available": 1,
-                    sound:
-                      message.interruptionLevel === "critical"
-                        ? { critical: 1, name: "default", volume: 1.0 }
-                        : "default",
+                    // A passive (Quiet) alert carries no sound key at all: a silent notification.
+                    ...(message.interruptionLevel === "passive"
+                      ? {}
+                      : {
+                          sound:
+                            message.interruptionLevel === "critical"
+                              ? { critical: 1, name: "default", volume: 1.0 }
+                              : "default",
+                        }),
                     ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),
                     ...(thread ? { "thread-id": thread } : {}),
                   }
                 : {
-                    sound:
-                      message.interruptionLevel === "critical"
-                        ? { critical: 1, name: "default", volume: 1.0 }
-                        : "default",
+                    // A passive (Quiet) alert carries no sound key at all: a silent notification.
+                    ...(message.interruptionLevel === "passive"
+                      ? {}
+                      : {
+                          sound:
+                            message.interruptionLevel === "critical"
+                              ? { critical: 1, name: "default", volume: 1.0 }
+                              : "default",
+                        }),
                     ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),
                     ...(thread ? { "thread-id": thread } : {}),
                   },
