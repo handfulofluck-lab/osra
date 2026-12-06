@@ -1,2 +1,3 @@
 - Child setup, Xiaomi Part 2 (#1550 UI/UX follow-up 7451288113): the path chip, the not-reported hint and the confirm button now name Show on Lock screen as well as background pop-ups ("I turned on both"), so a parent cannot confirm with only pop-ups set. EN + AR (AR pending the Arabic Bureau).
 - Xiaomi setup chips (battery, pop-ups + lock screen, accessibility) are now localised: Arabic from the Arabic Language Bureau (7451315703), OSRA kept in Latin.
+- #1568 UI/UX Bureau (7452154355): on the MIUI Battery step with a promoted Confirm, only the Confirm button stays pinned; its multi-line hint scrolls with the step body under the chip, so the 320dp/2.0x footer no longer takes ~60% of the screen.
