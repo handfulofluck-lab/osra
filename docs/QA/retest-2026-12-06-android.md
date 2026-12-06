@@ -120,6 +120,9 @@ Run on **both** the Redmi and the Flip4 if both are to hand; otherwise say which
 - [ ] Long-press the OSRA icon → **Uninstall** → expect the PIN gate and a parent alert.
 - [ ] **Negative case, equally important:** long-press → **Remove** (takes the shortcut off the home
       screen only). This must **not** PIN-gate and must **not** alert. This is what #1533 changed.
+      If the launcher in hand has no *Remove* item because shortcut removal is drag-to-trash, record
+      this row **`not-run`** with the launcher named — do not mark it failed, and do not skip it
+      silently. The Redmi and the Flip4 do not necessarily present the same menu.
 - [ ] After both, device admin is still active and protection is still on.
 - [ ] Arabic launcher (MIUI Arabic): repeat the negative case once — «إزالة» alone must not gate.
 
