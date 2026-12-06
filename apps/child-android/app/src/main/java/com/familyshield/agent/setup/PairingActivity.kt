@@ -1429,6 +1429,9 @@ class PairingActivity : ComponentActivity() {
         } else {
             null
         }
+        val miuiBatteryUiPhase = miuiBatteryEval?.let {
+            MiuiAutostartPolicy.uiPhase(Build.MANUFACTURER, it)
+        } ?: BatteryStepUiPhase.PRIMARY
         val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||
             (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted && MiuiAccessibilityRecoveryPolicy.needsUnreadableAutostartConfirm(this))
         val promoteMiuiBatteryConfirm = miuiBatteryEval != null &&
@@ -1442,21 +1445,33 @@ class PairingActivity : ComponentActivity() {
             progressLine = progressLine(rows),
             title = when {
                 overlayPart2 -> getString(R.string.overlay_part2_title)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_title)
                 c05 -> getString(g.c05TitleRes)
                 else -> getString(g.titleRes)
             },
             whyOneSentence = when {
                 overlayPart2 -> getString(R.string.overlay_part2_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_confirm_why)
                 c05 -> getString(g.c05WhyRes)
                 else -> getString(g.whyRes)
             },
             grantButton = when {
                 overlayPart2 -> getString(R.string.overlay_part2_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_reopen_button)
                 c05 -> getString(g.c05ButtonRes)
                 else -> getString(R.string.setup_grant_button, getString(g.titleRes))
             },
             optionalBadge = when {
                 overlayPart2 -> getString(R.string.overlay_part2_badge)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_part2_badge)
                 !row.required -> getString(R.string.setup_recommended)
                 else -> null
             },
