@@ -263,7 +263,7 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     }
   });
 
-  it("a matching search while the first alert is still being created joins that alert, not a second one (#1561)", async () => {
+  it("a matching search while the first alert is still being created joins that alert, not a second one (#1561)", { timeout: 15000 }, async () => {
     // Mutant: falling through to createFreshAlert() on the pending sentinel creates two alerts here.
     let storedAlert: Record<string, unknown> | null = null;
     let releaseCreate!: () => void;
@@ -292,9 +292,10 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
       await new Promise((r) => setTimeout(r, 10));
     }
     expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
-    expect(kv.get("content:search-alert:child-1:google")).toBe("__pending__");
     const secondP = postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to hack school wifi" });
-    await new Promise((r) => setTimeout(r, 120));
+    // A slow first write (longer than any fixed wait) must still leave one grouping owner.
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
     releaseCreate();
     const [first, second] = await Promise.all([firstP, secondP]);
 
@@ -306,6 +307,43 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     const meta = (storedAlert?.metadata ?? {}) as Record<string, unknown>;
     expect(meta.sourceEventIds).toEqual(["ev-c1", "ev-c2"]);
     expect(meta.flaggedCount).toBe(2);
+  });
+
+  it("concurrent searches grouped into one alert keep every source event (#1561)", async () => {
+    // Mutant: an unlocked read-modify-write merge drops one of the two concurrent event ids.
+    let storedAlert: Record<string, unknown> | null = null;
+    prismaMock.socialEvent.create
+      .mockResolvedValueOnce({ id: "ev-m1" })
+      .mockResolvedValueOnce({ id: "ev-m2" })
+      .mockResolvedValueOnce({ id: "ev-m3" });
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      storedAlert = {
+        id: "alert-m1", createdAt: new Date(), lastActivityAt: new Date(),
+        acknowledged: false, heldDuringSetup: false, ...data,
+      };
+      return storedAlert;
+    });
+    // Each read returns a snapshot, and each write lands after a delay, as a real database round trip would.
+    prismaMock.alert.findFirst.mockImplementation(async () => (storedAlert ? structuredClone(storedAlert) : null));
+    prismaMock.alert.findMany.mockImplementation(async () => (storedAlert ? [structuredClone(storedAlert)] : []));
+    prismaMock.alert.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      await new Promise((r) => setTimeout(r, 40));
+      storedAlert = { ...storedAlert, ...data };
+      return storedAlert;
+    });
+
+    const first = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "buy weed near me" });
+    expect(first.statusCode).toBe(201);
+    const [b, c] = await Promise.all([
+      postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to hack school wifi" }),
+      postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to commit suicide" }),
+    ]);
+    expect(b.statusCode).toBe(201);
+    expect(c.statusCode).toBe(201);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(1);
+    const meta = (storedAlert?.metadata ?? {}) as Record<string, unknown>;
+    expect([...(meta.sourceEventIds as string[])].sort()).toEqual(["ev-m1", "ev-m2", "ev-m3"]);
+    expect(meta.flaggedCount).toBe(3);
   });
 
   it("creates a fresh linked alert if the previously throttled alert was deleted", async () => {

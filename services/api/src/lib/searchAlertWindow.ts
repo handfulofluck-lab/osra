@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
@@ -12,12 +13,13 @@ export const SEARCH_ALERT_THROTTLE_MS = SEARCH_ALERT_THROTTLE_SECONDS * 1000;
 /** Bounded cap on linked SocialEvent IDs persisted on one search Alert metadata row. */
 export const MAX_GROUPED_SEARCH_EVENT_IDS = 25;
 
-/** Sentinel held in Redis while the winning search request creates the initial Alert row. */
+/** Legacy sentinel an older build held in Redis while it created the initial Alert row. */
 const SEARCH_ALERT_PENDING_SENTINEL = "__pending__";
 
-/** How long a matching search waits for the window's first alert to commit (40 x 50 ms = 2 s). */
-const SEARCH_ALERT_PENDING_POLLS = 40;
-const SEARCH_ALERT_PENDING_POLL_MS = 50;
+/** Per-(child, engine) grouping lock: held for one create-or-merge, waited on for up to 30 s. */
+const SEARCH_ALERT_LOCK_TTL_MS = 30_000;
+const SEARCH_ALERT_LOCK_WAIT_MS = 30_000;
+const SEARCH_ALERT_LOCK_POLL_MS = 25;
 
 export type SearchSeverity = "info" | "warning" | "critical";
 
@@ -167,45 +169,36 @@ export async function recordFlaggedSearchAlert(
     return { alertId: alert.id, throttled: false, escalated: false, flaggedCount: 1 };
   };
 
-  const acquired = (await redis.set(throttleKey, SEARCH_ALERT_PENDING_SENTINEL, "EX", SEARCH_ALERT_THROTTLE_SECONDS, "NX")) === "OK";
-  if (acquired) {
-    try {
-      return await createFreshAlert();
-    } catch (err) {
-      await redis.del(throttleKey).catch(() => undefined);
-      throw err;
+  // #1561 (Codex 7448935208 + follow-up): one grouping owner per (child, engine) at a time. The first
+  // write and every later source-event merge run under a short Redis lock, so a slow first write never
+  // yields two alerts and concurrent merges never drop a linked event.
+  const lockKey = `${throttleKey}:lock`;
+  const lockToken = randomUUID();
+  const lockDeadline = Date.now() + SEARCH_ALERT_LOCK_WAIT_MS;
+  let locked = false;
+  while (!locked) {
+    locked = (await redis.set(lockKey, lockToken, "PX", SEARCH_ALERT_LOCK_TTL_MS, "NX").catch(() => null)) === "OK";
+    if (locked || Date.now() > lockDeadline) break;
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_ALERT_LOCK_POLL_MS));
+  }
+  try {
+    return await groupSearchUnderLock();
+  } finally {
+    if (locked) {
+      const holder = await redis.get(lockKey).catch(() => null);
+      if (holder === lockToken) await redis.del(lockKey).catch(() => undefined);
     }
   }
+
+  async function groupSearchUnderLock(): Promise<RecordFlaggedSearchAlertOutcome> {
+  // A new window: nothing is grouping for this (child, engine) yet.
+  const activeVal = await redis.get(throttleKey).catch(() => null);
+  if (!activeVal) return await createFreshAlert();
 
   // Throttled inside the 5-minute window: locate the active search alert for this (childId, familyId, engine).
-  let activeVal = await redis.get(throttleKey).catch(() => null);
   let existing: Alert | null = null;
 
-  // #1561 (Codex 7448935208): another request holds the window but has not committed its alert yet.
-  // Wait for it to publish the alert id instead of creating a second alert for the same window; this is
-  // distinct from the deleted-alert recovery below.
-  if (activeVal === SEARCH_ALERT_PENDING_SENTINEL) {
-    for (let i = 0; i < SEARCH_ALERT_PENDING_POLLS && activeVal === SEARCH_ALERT_PENDING_SENTINEL; i++) {
-      await new Promise((resolve) => setTimeout(resolve, SEARCH_ALERT_PENDING_POLL_MS));
-      activeVal = await redis.get(throttleKey).catch(() => null);
-    }
-    if (activeVal === null) {
-      // The winner failed and released the window: compete for it again (once) rather than double-create.
-      const reacquired =
-        (await redis.set(throttleKey, SEARCH_ALERT_PENDING_SENTINEL, "EX", SEARCH_ALERT_THROTTLE_SECONDS, "NX")) === "OK";
-      if (reacquired) {
-        try {
-          return await createFreshAlert();
-        } catch (err) {
-          await redis.del(throttleKey).catch(() => undefined);
-          throw err;
-        }
-      }
-      activeVal = await redis.get(throttleKey).catch(() => null);
-    }
-  }
-
-  if (activeVal && activeVal !== SEARCH_ALERT_PENDING_SENTINEL && activeVal !== "1") {
+  if (activeVal !== SEARCH_ALERT_PENDING_SENTINEL && activeVal !== "1") {
     existing = await prisma.alert.findFirst({
       where: { id: activeVal, childId: input.childId, familyId: input.familyId },
     });
@@ -303,4 +296,5 @@ export async function recordFlaggedSearchAlert(
     escalated,
     flaggedCount: nextFlaggedCount,
   };
+}
 }
