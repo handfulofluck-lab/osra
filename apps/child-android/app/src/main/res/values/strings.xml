@@ -386,8 +386,15 @@
     <string name="oem_hint_xiaomi_battery">Xiaomi: Settings › Apps › Manage apps › OSRA › Autostart On, and Battery saver → No restrictions.</string>
     <string name="oem_hint_xiaomi_overlay">Xiaomi: Settings › Apps › Manage apps › OSRA › Other permissions › Display pop-up windows while running in the background → Allow, and Show on Lock screen → Allow.</string>
     <string name="oem_hint_xiaomi_accessibility">Xiaomi: MIUI may turn the service off after a reboot unless Autostart is on for OSRA.</string>
-    <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
-    <string name="miui_autostart_confirm_hint">This phone does not report this setting. If you turned on Autostart and chose \"No restrictions\", confirm below.</string>
+    <string name="miui_autostart_confirm_button">Done, both are on</string>
+    <string name="miui_autostart_confirm_hint">This phone can\'t check \"No restrictions\" automatically. Tap below once Autostart and No restrictions are on.</string>
+    <!-- #1541: MIUI battery step stage-2 & one-tap confirm copy (pending UI/UX & Arabic Bureau review on #650). -->
+    <string name="miui_battery_part2_badge">Part 2 of 2</string>
+    <string name="miui_battery_saver_title">Battery: No restrictions</string>
+    <string name="miui_battery_saver_why">Autostart is on. Next, choose \"No restrictions\" so OSRA stays active.</string>
+    <string name="miui_battery_saver_button">Open battery settings</string>
+    <string name="miui_battery_confirm_why">Check that Autostart is on and No restrictions is chosen, then tap below to finish this step.</string>
+    <string name="miui_battery_reopen_button">Open battery settings again</string>
     <string name="miui_popup_off">Background pop-ups are off. In Other permissions, turn on \"Display pop-up windows while running in the background\", then come back here.</string>
     <!-- #1540: OEM two-part overlay step copy (pending UI/UX & Arabic Bureau review on #650). -->
     <string name="overlay_part2_badge">Part 2 of 2</string>

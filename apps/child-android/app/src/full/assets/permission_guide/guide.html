@@ -47,7 +47,7 @@ body{background:var(--page);color:var(--ink);font-family:var(--font);display:fle
 .tabs{display:flex;gap:1em;font-size:.9em;color:var(--s-sub);margin:0 .3em .7em} .tabs .on{color:var(--s-ink);font-weight:600;border-bottom:.15em solid var(--s-acc)}
 .apphead{display:flex;align-items:center;gap:.7em;margin:.1em .3em .8em;font-size:1.05em}
 .prose{font-size:.86em;color:var(--s-sub);margin:0 .4em} .prose p{margin:0 0 .6em} .prose ul{margin:0;padding-left:1.2em}
-.list{background:var(--s-card);border-radius:1.5em;overflow:hidden}
+.list{flex:none;background:var(--s-card);border-radius:1.5em;overflow:hidden}
 .row{display:flex;align-items:center;gap:.7em;padding:.85em .9em;min-height:3.3em;position:relative;transition:background .15s}
 .row+.row::before{content:"";position:absolute;top:0;left:.9em;right:.9em;height:1px;background:var(--s-line)}
 .row.pressed,.rad.pressed{background:color-mix(in srgb,var(--s-acc) 14%,transparent)}
@@ -352,20 +352,22 @@ const PACKS = {
         ] },
       { id: 'battery', title: 'Battery and Autostart', btn: 'Allow background use', need: 'req', when: 'Required on Xiaomi phones', src: 'docs',
         ops: [
-          ['scr', { t: 'Autostart', desc: 'Apps you allow here can start in the background.', rows: [SK, { id: 'osra', t: 'OSRA', ico: 1, sw: 0 }, SK, SK] }],
-          ['tap', 'osra', 'First, turn on Autostart for OSRA.'],
+          ['scr', { t: 'Autostart', desc: 'Apps you allow here can start in the background.', rows: [SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, { id: 'osra', t: 'OSRA', ico: 1, sw: 0 }, SK, SK, SK] }],
+          ['scroll', 'osra', 'Scroll down the Autostart list to find OSRA.'],
+          ['tap', 'osra', 'Turn on Autostart for OSRA.'],
           ['set', 'osra', { sw: 1 }],
-          ['osra', { btn: 'Allow background use' }],
-          ['tap', 'btn', 'Back in OSRA, tap the button again for the battery screen.'],
+          ['osra', { state: 'Part 2 of 2', title: 'Battery: No restrictions', btn: 'Open battery settings' }, 'Back in OSRA, tap Open battery settings.'],
+          ['tap', 'btn', 'Back in OSRA, tap Open battery settings.'],
           ['scr', { t: 'Battery saver', app: 1, rows: [
             { id: 'none', t: 'No restrictions', s: 'Battery saver doesn’t restrict the app’s activity', radio: 0 },
             { id: 'saver', t: 'Battery saver (recommended)', radio: 1 },
             { t: 'Restrict background apps', radio: 0 },
-            { t: 'Restrict background activity', radio: 0 }] }],
+            { t: 'Restrict background activity', radio: 0 }] }, 'Choose No restrictions.'],
           ['tap', 'none', 'Choose No restrictions.'],
           ['set', 'saver', { radio: 0 }], ['set', 'none', { radio: 1 }],
-          ['osra', { btn: 'I turned on Autostart and No restrictions' }],
-          ['tap', 'btn', 'If OSRA asks, confirm that you did both.'],
+          ['say', 'No restrictions is now selected.', 1600],
+          ['osra', { title: 'Battery', btn: 'Done, both are on' }, 'Back in OSRA, tap Done, both are on.'],
+          ['tap', 'btn', 'Back in OSRA, tap Done, both are on.'],
           DONE,
         ] },
       { id: 'notifications', title: 'Notification access', btn: 'Allow notification access', need: 'req', src: 'docs',
@@ -598,6 +600,7 @@ class Player {
         if (!this.fast) v.classList.add('enter');
         this.finger.classList.remove('show');
         if (verb === 'osra' && a.done) this.hooks.caption('Back in OSRA, the step turns green.');
+        else if (typeof b === 'string') this.hooks.caption(b); // #1556: the caption changes with the screen it describes
         await this.sleep(verb === 'osra' && a.done ? 1100 : 750); break;
       }
       case 'dlg': {
@@ -639,6 +642,38 @@ class Player {
         this.layer.querySelectorAll('.rad .radio').forEach((r) => r.classList.remove('on'));
         this.layer.querySelector(`.rad[data-id="${a}"] .radio`).classList.add('on');
         await this.sleep(450); break;
+      }
+      case 'scroll': {
+        const t = this.target(a); if (!t) break;
+        this.hooks.caption(b);
+        const sc = this.view.firstElementChild;
+        if (!sc || !sc.contains(t)) break;
+        const maxScroll = Math.max(0, sc.scrollHeight - sc.clientHeight);
+        const dest = Math.min(maxScroll, Math.max(0, t.offsetTop - Math.floor(sc.clientHeight * 0.45)));
+        if (this.fast || REDUCED || dest <= sc.scrollTop) { sc.scrollTop = dest; await this.sleep(350); break; }
+        const s = this.screen.getBoundingClientRect();
+        const fx = s.width * 0.56, startY = s.height * 0.78, endY = s.height * 0.30;
+        const prevTrans = this.finger.style.transition;
+        this.finger.style.transition = 'opacity .2s';
+        this.finger.style.transform = `translate(${fx}px, ${startY}px)`;
+        this.finger.classList.add('show');
+        await this.sleep(280);
+        this.finger.classList.add('press');
+        const fromTop = sc.scrollTop, dur = c || 850, t0 = performance.now();
+        await new Promise((res) => {
+          const step = (now) => {
+            if (this.fast) { sc.scrollTop = dest; res(); return; }
+            const p = Math.min(1, (now - t0) / dur);
+            const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            sc.scrollTop = fromTop + (dest - fromTop) * ease;
+            this.finger.style.transform = `translate(${fx}px, ${startY + (endY - startY) * ease}px)`;
+            if (p < 1) requestAnimationFrame(step); else res();
+          };
+          requestAnimationFrame(step);
+        });
+        this.finger.classList.remove('press');
+        this.finger.style.transition = prevTrans;
+        await this.sleep(260); break;
       }
       case 'tap': {
         const t = this.target(a); if (!t) break;

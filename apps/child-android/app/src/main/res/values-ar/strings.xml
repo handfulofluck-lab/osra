@@ -394,8 +394,15 @@
     <string name="oem_hint_xiaomi_battery">شاومي: الإعدادات › التطبيقات › إدارة التطبيقات › OSRA › تفعيل «التشغيل التلقائي»، و«توفير البطارية» ← «بدون قيود».</string>
     <string name="oem_hint_xiaomi_overlay">شاومي: الإعدادات › التطبيقات › إدارة التطبيقات › OSRA › أذونات أخرى › «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية» ← السماح، و«العرض على شاشة القفل» ← السماح.</string>
     <string name="oem_hint_xiaomi_accessibility">شاومي: قد يوقف نظام MIUI الخدمة بعد إعادة التشغيل ما لم يكن «التشغيل التلقائي» مفعّلًا لتطبيق OSRA.</string>
-    <string name="miui_autostart_confirm_button">تم تفعيل التشغيل التلقائي واختيار «بدون قيود»</string>
-    <string name="miui_autostart_confirm_hint">لا يُبلغ هذا الهاتف عن هذا الإعداد. إذا تم تفعيل التشغيل التلقائي واختيار «بدون قيود»، يُرجى التأكيد أدناه.</string>
+    <string name="miui_autostart_confirm_button">تم، كلاهما مفعّل</string>
+    <string name="miui_autostart_confirm_hint">لا يمكن لهذا الهاتف التحقق من «بدون قيود» تلقائيًا. اضغط أدناه بعد تفعيل التشغيل التلقائي واختيار «بدون قيود».</string>
+    <!-- #1541: MIUI battery step stage-2 & one-tap confirm copy (proposed Arabic pending Arabic Bureau review on #650). -->
+    <string name="miui_battery_part2_badge">الجزء 2 من 2</string>
+    <string name="miui_battery_saver_title">البطارية: بدون قيود</string>
+    <string name="miui_battery_saver_why">تم تفعيل التشغيل التلقائي. اختر الآن «بدون قيود» ليبقى تطبيق أسرة يعمل.</string>
+    <string name="miui_battery_saver_button">فتح إعدادات البطارية</string>
+    <string name="miui_battery_confirm_why">تأكّد من تفعيل التشغيل التلقائي واختيار «بدون قيود»، ثم اضغط أدناه لإنهاء هذه الخطوة.</string>
+    <string name="miui_battery_reopen_button">فتح إعدادات البطارية مرة أخرى</string>
     <string name="miui_popup_off">النوافذ المنبثقة في الخلفية غير مفعّلة. يلزم فتح «أذونات أخرى» وتفعيل «عرض النوافذ المنبثقة أثناء التشغيل في الخلفية»، ثم العودة إلى هنا.</string>
     <!-- #1540: OEM two-part overlay step copy (proposed Arabic pending Arabic Bureau review on #650). -->
     <string name="overlay_part2_badge">الجزء 2 من 2</string>
