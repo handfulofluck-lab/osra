@@ -2,7 +2,7 @@ import type { Alert, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { getRedis } from "../redis.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
-import { raiseAlert } from "./alerts.js";
+import { storeAlertOnce } from "./alerts.js";
 import { notifyParentsOfAlert } from "./push/notify.js";
 
 /** #1517: 5-minute alert throttle & aggregation window per (child, engine). */
@@ -141,9 +141,13 @@ export async function recordFlaggedSearchAlert(
   const redis = getRedis();
   const normalizedConcerns = mergeConcernTypes(undefined, input.concernTypes);
 
-  const createFreshAlert = async (): Promise<RecordFlaggedSearchAlertOutcome> => {
+  // #1561 (Codex 7450419264): every grouped read and write runs on the locking transaction's client; publish
+  // and push are queued and run only after commit, so a rolled-back grouping never pages a parent.
+  const afterCommit: Array<() => Promise<void>> = [];
+
+  const createFreshAlert = async (db: Prisma.TransactionClient): Promise<RecordFlaggedSearchAlertOutcome> => {
     const sourceEventIds = input.sourceEventId ? [input.sourceEventId] : [];
-    const alert = await raiseAlert({
+    const stored = await storeAlertOnce({
       childId: input.childId,
       familyId: input.familyId,
       deviceId: input.deviceId,
@@ -162,7 +166,9 @@ export async function recordFlaggedSearchAlert(
         flaggedCount: 1,
       },
       childName: input.childName,
-    });
+    }, db);
+    const alert = stored.alert;
+    afterCommit.push(stored.dispatch);
     await redis.set(throttleKey, alert.id, "EX", SEARCH_ALERT_THROTTLE_SECONDS).catch(() => undefined);
     return { alertId: alert.id, throttled: false, escalated: false, flaggedCount: 1 };
   };
@@ -171,31 +177,33 @@ export async function recordFlaggedSearchAlert(
   // (child, engine). The first write and every later source-event merge run while this transaction holds a
   // Postgres advisory lock, so there is no timed fallback and no unowned write; waiters queue in the
   // database and the lock is released by commit or rollback (no separate compare-and-delete needed).
-  return await prisma.$transaction(
+  const outcome = await prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`search-alert:${throttleKey}`}))`;
-      return await groupSearchUnderLock();
+      return await groupSearchUnderLock(tx);
     },
     { maxWait: SEARCH_ALERT_LOCK_WAIT_MS, timeout: SEARCH_ALERT_LOCK_TTL_MS },
   );
+  for (const run of afterCommit) await run();
+  return outcome;
 
-  async function groupSearchUnderLock(): Promise<RecordFlaggedSearchAlertOutcome> {
+  async function groupSearchUnderLock(db: Prisma.TransactionClient): Promise<RecordFlaggedSearchAlertOutcome> {
   // A new window: nothing is grouping for this (child, engine) yet.
   const activeVal = await redis.get(throttleKey).catch(() => null);
-  if (!activeVal) return await createFreshAlert();
+  if (!activeVal) return await createFreshAlert(db);
 
   // Throttled inside the 5-minute window: locate the active search alert for this (childId, familyId, engine).
   let existing: Alert | null = null;
 
   if (activeVal !== SEARCH_ALERT_PENDING_SENTINEL && activeVal !== "1") {
-    existing = await prisma.alert.findFirst({
+    existing = await db.alert.findFirst({
       where: { id: activeVal, childId: input.childId, familyId: input.familyId },
     });
   }
 
   if (!existing) {
     const windowStart = new Date(now.getTime() - SEARCH_ALERT_THROTTLE_MS);
-    const recent = await prisma.alert.findMany({
+    const recent = await db.alert.findMany({
       where: {
         childId: input.childId,
         familyId: input.familyId,
@@ -213,7 +221,7 @@ export async function recordFlaggedSearchAlert(
 
   if (!existing) {
     // Active alert was deleted or never materialized; create a fresh linked alert so the search is not orphaned.
-    return await createFreshAlert();
+    return await createFreshAlert(db);
   }
 
   const existingMeta = asMetaObject(existing.metadata);
@@ -254,7 +262,7 @@ export async function recordFlaggedSearchAlert(
     flaggedCount: nextFlaggedCount,
   };
 
-  const updated = await prisma.alert.update({
+  const updated = await db.alert.update({
     where: { id: existing.id },
     data: {
       severity: nextSeverity,
@@ -267,16 +275,18 @@ export async function recordFlaggedSearchAlert(
   });
 
   if (!updated.heldDuringSetup) {
-    await publishFamilyEvent(input.familyId, {
-      type: "alert",
-      payload: updated,
-      ts: now.toISOString(),
+    afterCommit.push(async () => {
+      await publishFamilyEvent(input.familyId, {
+        type: "alert",
+        payload: updated,
+        ts: now.toISOString(),
+      });
+      // Push remains strictly text-free via notifyParentsOfAlert/buildParentAlertMessage and fires
+      // inside a throttled window ONLY on a strict severity step-up (e.g., warning -> critical).
+      if (escalated) {
+        await notifyParentsOfAlert(input.familyId, updated, input.childName);
+      }
     });
-    // Push remains strictly text-free via notifyParentsOfAlert/buildParentAlertMessage and fires
-    // inside a throttled window ONLY on a strict severity step-up (e.g., warning -> critical).
-    if (escalated) {
-      await notifyParentsOfAlert(input.familyId, updated, input.childName);
-    }
   }
 
   return {

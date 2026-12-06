@@ -381,6 +381,53 @@ describe("#1517: Flagged-search alert event linking, throttled grouping, text-fr
     expect(lock.lockCalls()).toBe(3);
   });
 
+  it("groups on the locking transaction's own client and pages only after commit (#1561)", async () => {
+    // Mutants: reading or writing through the shared client misses the transaction's rows; pushing inside the
+    // transaction pages a parent for an alert whose commit then fails.
+    const txAlert = {
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+        id: "alert-tx1", createdAt: new Date(), lastActivityAt: new Date(),
+        acknowledged: false, heldDuringSetup: false, ...data,
+      })),
+      findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+      update: vi.fn(),
+    };
+    let failCommit = true;
+    prismaMock.$transaction.mockImplementation(async (arg: unknown) => {
+      if (typeof arg !== "function") return Promise.all(arg as Promise<unknown>[]);
+      // Other interactive transactions (the push fan-out) run on the shared mock as usual.
+      let grouping = false;
+      const tx = new Proxy(prismaMock as Record<string | symbol, unknown>, {
+        get(target, key) {
+          if (key === "$executeRaw") return async () => { grouping = true; return 1; };
+          if (key === "alert") return txAlert;
+          return target[key];
+        },
+      });
+      const result = await (arg as (t: unknown) => Promise<unknown>)(tx);
+      if (grouping && failCommit) throw new Error("commit failed");
+      return result;
+    });
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "ev-tx1" });
+
+    // Commit fails: the request errors and nobody is paged.
+    const failed = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to commit suicide" });
+    expect(failed.statusCode).toBe(500);
+    expect(sentPushes).toHaveLength(0);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+
+    // Commit succeeds: the alert came from the transaction's client, and the push follows the commit.
+    failCommit = false;
+    kv.clear();
+    const ok = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to commit suicide" });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.json()).toMatchObject({ alertId: "alert-tx1", throttled: false });
+    expect(txAlert.create).toHaveBeenCalledTimes(2);
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    expect(sentPushes.length).toBeGreaterThan(0);
+  });
+
   it("creates a fresh linked alert if the previously throttled alert was deleted", async () => {
     kv.set("content:search-alert:child-1:google", "deleted-alert-id");
 
