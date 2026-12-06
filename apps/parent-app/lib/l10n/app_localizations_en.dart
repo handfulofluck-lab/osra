@@ -4914,6 +4914,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Add a verified phone number so your child can reach you when they tap Call a parent.';
 
   @override
+  String get alertMarkReviewed => 'Mark as reviewed';
+
+  @override
+  String get alertMarkAllReviewed => 'Mark all as reviewed';
+
+  @override
+  String get alertReviewed => 'Reviewed';
+
+  @override
   String durationMinutes(int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
