@@ -8,6 +8,8 @@ Android only. Ahmed's run: 22:00–23:00 UAE. No iPhone, no Mac, no production �
 | Field | How to get it | Value |
 | --- | --- | --- |
 | Parent `versionName` / `versionCode` | Settings › About in the app |  |
+| Parent APK `sha256` | hash the private Parent asset you installed |  |
+| Previous Parent build installed over | e.g. 1511, older, or "uninstalled 1855" |  |
 | Child Full `versionCode` | in-app version screen, or `adb shell dumpsys package com.osratech.child.full \| grep versionCode` |  |
 | APK `sha256` | hash the file you installed |  |
 | Device model + Android version | Settings › About phone |  |
@@ -15,6 +17,11 @@ Android only. Ahmed's run: 22:00–23:00 UAE. No iPhone, no Mac, no production �
 
 **Stop here if the two versionCodes are not the ones Claude named.** A receipt that cannot
 say which binary it ran is not a receipt.
+
+> **The Parent build number and the Child `versionCode` can read the same** (e.g. Parent 1601 / Child
+> 1601) while being unrelated binaries with different signers. Hash each one separately; a number match
+> proves nothing. The Parent asset installs over lab Parent 1511 or older — a phone carrying a CI debug
+> Parent must uninstall it first, or the build under test is not the one you think.
 
 **Build kind decides whether the gate rows count at all** (`docs/QA/TESTING-STRATEGY.md` §3b,
 issue #178). Since #170 every debug APK declares `android:testOnly="true"` and is `debuggable`, and
@@ -64,7 +71,11 @@ Fix is in `ConversationCapturePolicy`.
 - [ ] **Scoring row:** both are scored. Record the score and the category for each — capture without
       a score is a half pass, and scoring without capture is impossible.
 - [ ] **Alert row:** per the parent's notification level, an alert appears.
-- [ ] **Harmless control:** send a harmless line, then produce a **matched receipt** for it:
+- [ ] **Harmless control:** send a harmless line, then produce a **matched receipt** for it. The
+      receipt comes from **staging, not the phone**: release builds log nothing about social capture,
+      upload or scores, so a tester holding only the handset cannot produce it. It has to be pulled by
+      whoever holds staging access — ids, times, app key, direction, score, category, model id and
+      fallback flag, with no text and no sender values. Plan the run around that dependency.
       captured **and** scored by the **named model, with no fallback**. Only then does "no alert"
       mean anything — an unscored line produces no alert for the wrong reason. If capture or scoring
       is missing, mark the control **unverified**, not passed. An alert on the control is a false
