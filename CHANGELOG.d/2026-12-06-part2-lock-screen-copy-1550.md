@@ -1,0 +1,1 @@
+- Child setup, Xiaomi Part 2 (#1550 UI/UX follow-up 7451288113): the path chip, the not-reported hint and the confirm button now name Show on Lock screen as well as background pop-ups ("I turned on both"), so a parent cannot confirm with only pop-ups set. EN + AR (AR pending the Arabic Bureau).

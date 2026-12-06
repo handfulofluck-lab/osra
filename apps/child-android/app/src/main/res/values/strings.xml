@@ -380,8 +380,8 @@
     <string name="lock_paused_body">Your parent will resume it shortly.</string>
     <string name="lock_paused_internet_title">Internet paused by your parent</string>
     <string name="lock_paused_internet_body">Educational apps still work.</string>
-    <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups are turned on. Open Other permissions, turn on \"Display pop-up windows while running in the background\", then confirm below.</string>
-    <string name="miui_popup_confirm_button">I turned on background pop-ups</string>
+    <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups and the lock screen are allowed. Open Other permissions, turn on \"Display pop-up windows while running in the background\" and \"Show on Lock screen\", then confirm below.</string>
+    <string name="miui_popup_confirm_button">I turned on both</string>
     <string name="miui_autostart_confirm_button">I turned on Autostart and No restrictions</string>
     <string name="miui_autostart_confirm_hint">This phone does not report this setting. If you turned on Autostart and chose \"No restrictions\", confirm below.</string>
     <string name="miui_popup_off">Background pop-ups are off. In Other permissions, turn on \"Display pop-up windows while running in the background\", then come back here.</string>
