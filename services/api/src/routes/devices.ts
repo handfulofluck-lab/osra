@@ -33,7 +33,8 @@ import { hasUpdateChannelProof, stagingUpdateChannelEnabled, UPDATE_CHANNEL_HEAD
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { markDeviceRevoked } from "../lib/deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "../lib/push/notify.js";
-import { PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.js";
+import { AUTH_RATE_LIMIT, PAIR_CLAIM_RATE_LIMIT, PAIR_POLL_RATE_LIMIT } from "../lib/rateLimits.js";
+import { checkReauth, ReauthSchema } from "../lib/accountDeletion.js";
 import { cleanDeviceText, decideClaim, markPaired, pollSecretMatches, readClaim, readClaimForCode, recordPollMiss, releaseClaim, reserveClaim, takeApprovedClaim } from "../lib/pairApproval.js";
 import { raiseAlertOnce } from "../lib/alerts.js";
 import { bootReportBody, decideBootReport, zonedUtcOffsetMinutes } from "../lib/bootReport.js";
@@ -1381,8 +1382,23 @@ export async function deviceRoutes(app: FastifyInstance) {
     return reply.code(202).send({ accepted: parsed.data.events.length });
   });
 
-  /** Unenroll a device from the family; revokes its long-lived JWT (handoff item 4). */
-  app.delete("/:id", { preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device" })] }, async (req) => {
+  /**
+   * Unenroll a device from the family; revokes its long-lived JWT (handoff item 4).
+   * #742: requires fresh parent re-authentication (`ReauthSchema`: password + TOTP when MFA is
+   * enabled) behind `AUTH_RATE_LIMIT`, matching `DELETE /v1/family/children/:id` (#1385).
+   */
+  app.delete("/:id", {
+    preHandler: [requireParent, requirePermission("devices"), requireFamily({ model: "device" })],
+    config: { rateLimit: AUTH_RATE_LIMIT },
+  }, async (req, reply) => {
+    const parsed = ReauthSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const user = req.user as { sub: string };
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    const refusal = await checkReauth(parent, parsed.data);
+    if (refusal) return reply.code(401).send({ error: refusal });
+
     const { id } = req.params as { id: string };
     const target = (
       req as unknown as { device?: { id?: string; pushToken?: string | null; platform?: string | null } }

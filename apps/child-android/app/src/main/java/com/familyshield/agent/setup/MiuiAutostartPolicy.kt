@@ -63,6 +63,20 @@ data class BatteryStepEvaluation(
 )
 
 /**
+ * #1541: Distinct presentation stages for `Grant.BATTERY` on Xiaomi/MIUI so the screen progresses
+ * from Autostart -> Battery saver ("No restrictions") -> one-tap "Done, both are on" instead of
+ * reading like a repeat ask.
+ */
+enum class BatteryStepUiPhase {
+    /** Standard Android or MIUI stage 1 (Autostart not yet granted). */
+    PRIMARY,
+    /** MIUI stage 2: Autostart is on; next tap opens MIUI Battery saver ("No restrictions"). */
+    MIUI_BATTERY_SAVER_NEXT,
+    /** MIUI stage 3: Autostart is on and Battery saver was opened; one-tap confirm finishes the step. */
+    MIUI_CONFIRM_DONE,
+}
+
+/**
  * Single-read launch plan for `Grant.BATTERY` tying the launched route to one evaluation of OS state.
  * [miuiOemBatteryComponent] is non-null only when an explicit MIUI OEM battery-saver activity resolved
  * as [primaryIntent] (never when only the generic Android `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
@@ -255,6 +269,18 @@ object MiuiAutostartPolicy {
      */
     fun shouldPromoteConfirmButton(evaluation: BatteryStepEvaluation): Boolean =
         evaluation.shouldOfferConfirmation && evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER
+
+    /**
+     * #1541: Maps an evaluation to its MIUI UI stage while keeping the #1423 Autostart-first order
+     * intact (`OPEN_MIUI_AUTOSTART` -> `OPEN_BATTERY_SAVER` -> promoted one-tap confirm).
+     */
+    fun uiPhase(manufacturer: String?, evaluation: BatteryStepEvaluation): BatteryStepUiPhase = when {
+        !isXiaomiFamily(manufacturer) -> BatteryStepUiPhase.PRIMARY
+        shouldPromoteConfirmButton(evaluation) -> BatteryStepUiPhase.MIUI_CONFIRM_DONE
+        !evaluation.isGranted && evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER ->
+            BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT
+        else -> BatteryStepUiPhase.PRIMARY
+    }
 
     /**
      * #1423 (Ahmed suggestion 3): one concise diagnostic line per evaluation state naming every

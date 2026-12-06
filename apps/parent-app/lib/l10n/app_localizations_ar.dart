@@ -4415,6 +4415,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get p12NotBlockingYet => 'لم يبدأ الحظر بعد';
 
   @override
+  String get p12IphoneBlockedSitesOnly =>
+      'على آيفون، تُحظر المواقع التي تحظرها في Safari والمتصفحات الأخرى. أما الفئات والبحث الآمن فلا تتوفر بعد على آيفون.';
+
+  @override
   String get p12AllowSite => 'السماح بالموقع';
 
   @override
@@ -5202,4 +5206,140 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
+
+  @override
+  String get alertMarkReviewed => 'تأكيد المراجعة';
+
+  @override
+  String get alertMarkAllReviewed => 'تأكيد مراجعة الكل';
+
+  @override
+  String get alertReviewed => 'تمت المراجعة';
+
+  @override
+  String durationMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ساعة',
+      many: '$hours ساعة',
+      few: '$hours ساعات',
+      two: 'ساعتان',
+      one: 'ساعة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursMinutes(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours ساعة',
+      many: '$hours ساعة',
+      few: '$hours ساعات',
+      two: 'ساعتان',
+      one: 'ساعة واحدة',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return '$_temp0 و$_temp1';
+  }
+
+  @override
+  String dailyLimitDuration(String duration) {
+    return 'الحد اليومي: $duration';
+  }
+
+  @override
+  String weekendLimitDuration(String duration) {
+    return 'الحد الأقصى لوقت الشاشة في عطلة نهاية الأسبوع: $duration';
+  }
+
+  @override
+  String screenTimeTodayBadge(String day, String limitName, String duration) {
+    return 'اليوم ($day): $limitName، $duration';
+  }
+
+  @override
+  String screenTimeDaysRange(String firstDay, String lastDay) {
+    return 'من $firstDay إلى $lastDay';
+  }
+
+  @override
+  String screenTimeNotTodayNote(String days, String otherLimit) {
+    return 'يُطبَّق هذا الحد: $days. أما اليوم فيُطبَّق $otherLimit.';
+  }
+
+  @override
+  String get screenTimeAlsoChangeToday => 'غيّر حد اليوم أيضًا';
+
+  @override
+  String screenTimeTodayChanged(String duration) {
+    return 'حد اليوم الآن: $duration.';
+  }
+
+  @override
+  String get screenTimeTodayChip => 'اليوم';
+
+  @override
+  String get screenTimeLimitDaily => 'الحد اليومي';
+
+  @override
+  String get screenTimeLimitWeekend => 'حد عطلة نهاية الأسبوع';
+
+  @override
+  String alertBodySearchFlagged(String engine) {
+    return 'تم إجراء بحث مثير للقلق على $engine.';
+  }
+
+  @override
+  String get searchAlertSearchedLabel => 'عبارة البحث';
+
+  @override
+  String searchAlertMoreSearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count عملية بحث أخرى في هذه الفترة',
+      many: '$count عملية بحث أخرى في هذه الفترة',
+      few: '$count عمليات بحث أخرى في هذه الفترة',
+      two: 'عمليتا بحث أخريان في هذه الفترة',
+      one: 'عملية بحث واحدة أخرى في هذه الفترة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchAlertWordsUnavailable =>
+      'عبارات البحث لم تعد متاحة في الخزنة.';
+
+  @override
+  String scheduleOverlapSchool(String days) {
+    return 'يتداخل مع المدرسة: $days. غيّر أحدهما.';
+  }
+
+  @override
+  String get weekdayAllDays => 'كل الأيام';
 }

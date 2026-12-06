@@ -47,7 +47,7 @@ body{background:var(--page);color:var(--ink);font-family:var(--font);display:fle
 .tabs{display:flex;gap:1em;font-size:.9em;color:var(--s-sub);margin:0 .3em .7em} .tabs .on{color:var(--s-ink);font-weight:600;border-bottom:.15em solid var(--s-acc)}
 .apphead{display:flex;align-items:center;gap:.7em;margin:.1em .3em .8em;font-size:1.05em}
 .prose{font-size:.86em;color:var(--s-sub);margin:0 .4em} .prose p{margin:0 0 .6em} .prose ul{margin:0;padding-left:1.2em}
-.list{background:var(--s-card);border-radius:1.5em;overflow:hidden}
+.list{flex:none;background:var(--s-card);border-radius:1.5em;overflow:hidden}
 .row{display:flex;align-items:center;gap:.7em;padding:.85em .9em;min-height:3.3em;position:relative;transition:background .15s}
 .row+.row::before{content:"";position:absolute;top:0;left:.9em;right:.9em;height:1px;background:var(--s-line)}
 .row.pressed,.rad.pressed{background:color-mix(in srgb,var(--s-acc) 14%,transparent)}
@@ -310,24 +310,27 @@ const PACKS = {
           ['set', 'sw', { sw: 1 }],
           DONE,
         ] },
-      { id: 'overlay', title: 'Display over other apps', btn: 'Allow display over apps', need: 'req', src: 'docs',
+      { id: 'overlay', title: 'Part 1 of 2: display over other apps', btn: 'Allow display over apps', need: 'req', src: 'docs',
         ops: [
           ['scr', { t: 'Display over other apps', app: 1, rows: [{ id: 'sw', t: 'Allow display over other apps', sw: 0 }], desc: 'Allow this app to display on top of other apps you’re using.' }],
-          ['tap', 'sw', 'Turn the switch on. Xiaomi needs one more screen after this.'],
+          ['tap', 'sw', 'Turn the switch on. Next, OSRA will guide you through part 2: background pop-ups.'],
           ['set', 'sw', { sw: 1 }],
-          ['osra', { btn: 'Allow display over apps' }],
-          ['tap', 'btn', 'Back in OSRA, tap the button again.'],
+          ['osra', { state: 'Part 2 of 2', title: 'Background pop-ups', btn: 'Allow background pop-ups' }],
+          ['say', 'Back in OSRA, tap Allow background pop-ups for part 2.', 1100],
+        ] },
+      { id: 'overlay_part2', title: 'Part 2 of 2: background pop-ups and lock screen', btn: 'Allow pop-ups and lock screen', need: 'req', src: 'docs',
+        ops: [
           ['scr', { t: 'Other permissions', sub: 'OSRA', rows: [
             { id: 'lock', t: 'Show on Lock screen', mark: 'no' },
             { id: 'pop', t: 'Display pop-up windows while running in the background', mark: 'no' },
             { t: 'Home screen shortcuts', mark: 'no' }, { t: 'Permanent notification', mark: 'yes' }] }],
-          ['tap', 'pop', 'Tap Display pop-up windows while running in the background.'],
+          ['tap', 'pop', 'First, tap Display pop-up windows while running in the background.'],
           ['dlg', { t: 'Display pop-up windows while running in the background', v: 1, btns: [{ id: 'always', t: 'Always allow' }, { id: 'deny', t: 'Deny' }] }],
-          ['tap', 'always', 'Choose Always allow.'],
+          ['tap', 'always', 'For background pop-ups, choose Always allow.'],
           ['close'], ['set', 'pop', { mark: 'yes' }],
-          ['tap', 'lock', 'Do the same for Show on Lock screen.'],
+          ['tap', 'lock', 'Next, tap Show on Lock screen.'],
           ['dlg', { t: 'Show on Lock screen', v: 1, btns: [{ id: 'always', t: 'Always allow' }, { id: 'deny', t: 'Deny' }] }],
-          ['tap', 'always', 'Choose Always allow.'],
+          ['tap', 'always', 'For the lock screen, choose Always allow.'],
           ['close'], ['set', 'lock', { mark: 'yes' }],
           DONE,
         ] },
@@ -349,20 +352,22 @@ const PACKS = {
         ] },
       { id: 'battery', title: 'Battery and Autostart', btn: 'Allow background use', need: 'req', when: 'Required on Xiaomi phones', src: 'docs',
         ops: [
-          ['scr', { t: 'Autostart', desc: 'Apps you allow here can start in the background.', rows: [SK, { id: 'osra', t: 'OSRA', ico: 1, sw: 0 }, SK, SK] }],
-          ['tap', 'osra', 'First, turn on Autostart for OSRA.'],
+          ['scr', { t: 'Autostart', desc: 'Apps you allow here can start in the background.', rows: [SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, SK, { id: 'osra', t: 'OSRA', ico: 1, sw: 0 }, SK, SK, SK] }],
+          ['scroll', 'osra', 'Scroll down the Autostart list to find OSRA.'],
+          ['tap', 'osra', 'Turn on Autostart for OSRA.'],
           ['set', 'osra', { sw: 1 }],
-          ['osra', { btn: 'Allow background use' }],
-          ['tap', 'btn', 'Back in OSRA, tap the button again for the battery screen.'],
+          ['osra', { state: 'Part 2 of 2', title: 'Battery: No restrictions', btn: 'Open battery settings' }, 'Back in OSRA, tap Open battery settings.'],
+          ['tap', 'btn', 'Back in OSRA, tap Open battery settings.'],
           ['scr', { t: 'Battery saver', app: 1, rows: [
             { id: 'none', t: 'No restrictions', s: 'Battery saver doesn’t restrict the app’s activity', radio: 0 },
             { id: 'saver', t: 'Battery saver (recommended)', radio: 1 },
             { t: 'Restrict background apps', radio: 0 },
-            { t: 'Restrict background activity', radio: 0 }] }],
+            { t: 'Restrict background activity', radio: 0 }] }, 'Choose No restrictions.'],
           ['tap', 'none', 'Choose No restrictions.'],
           ['set', 'saver', { radio: 0 }], ['set', 'none', { radio: 1 }],
-          ['osra', { btn: 'I turned on Autostart and No restrictions' }],
-          ['tap', 'btn', 'If OSRA asks, confirm that you did both.'],
+          ['say', 'No restrictions is now selected.', 1600],
+          ['osra', { title: 'Battery', btn: 'Done, both are on' }, 'Back in OSRA, tap Done, both are on.'],
+          ['tap', 'btn', 'Back in OSRA, tap Done, both are on.'],
           DONE,
         ] },
       { id: 'notifications', title: 'Notification access', btn: 'Allow notification access', need: 'req', src: 'docs',
@@ -564,8 +569,8 @@ class Player {
     const st = this.step; const v = el('div', 'scr osra-app');
     v.innerHTML = `<div class="o-brand"><i class="ico osra">O</i><span>OSRA Kids</span></div>
       <div class="o-card${o.done ? ' ok' : ''}">
-        <span class="o-state">${o.done ? '<i class="tick"></i>Done' : 'Step to finish'}</span>
-        <b>${esc(st.title)}</b>
+        <span class="o-state">${o.done ? '<i class="tick"></i>Done' : esc(o.state || 'Step to finish')}</span>
+        <b>${esc(o.title || st.title)}</b>
         ${o.done ? '<p>This step is finished. OSRA moves to the next one.</p>' : `<span class="o-btn" data-id="btn">${esc(o.btn || st.btn)}</span>`}
       </div>`;
     return v;
@@ -595,6 +600,7 @@ class Player {
         if (!this.fast) v.classList.add('enter');
         this.finger.classList.remove('show');
         if (verb === 'osra' && a.done) this.hooks.caption('Back in OSRA, the step turns green.');
+        else if (typeof b === 'string') this.hooks.caption(b); // #1556: the caption changes with the screen it describes
         await this.sleep(verb === 'osra' && a.done ? 1100 : 750); break;
       }
       case 'dlg': {
@@ -636,6 +642,38 @@ class Player {
         this.layer.querySelectorAll('.rad .radio').forEach((r) => r.classList.remove('on'));
         this.layer.querySelector(`.rad[data-id="${a}"] .radio`).classList.add('on');
         await this.sleep(450); break;
+      }
+      case 'scroll': {
+        const t = this.target(a); if (!t) break;
+        this.hooks.caption(b);
+        const sc = this.view.firstElementChild;
+        if (!sc || !sc.contains(t)) break;
+        const maxScroll = Math.max(0, sc.scrollHeight - sc.clientHeight);
+        const dest = Math.min(maxScroll, Math.max(0, t.offsetTop - Math.floor(sc.clientHeight * 0.45)));
+        if (this.fast || REDUCED || dest <= sc.scrollTop) { sc.scrollTop = dest; await this.sleep(350); break; }
+        const s = this.screen.getBoundingClientRect();
+        const fx = s.width * 0.56, startY = s.height * 0.78, endY = s.height * 0.30;
+        const prevTrans = this.finger.style.transition;
+        this.finger.style.transition = 'opacity .2s';
+        this.finger.style.transform = `translate(${fx}px, ${startY}px)`;
+        this.finger.classList.add('show');
+        await this.sleep(280);
+        this.finger.classList.add('press');
+        const fromTop = sc.scrollTop, dur = c || 850, t0 = performance.now();
+        await new Promise((res) => {
+          const step = (now) => {
+            if (this.fast) { sc.scrollTop = dest; res(); return; }
+            const p = Math.min(1, (now - t0) / dur);
+            const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            sc.scrollTop = fromTop + (dest - fromTop) * ease;
+            this.finger.style.transform = `translate(${fx}px, ${startY + (endY - startY) * ease}px)`;
+            if (p < 1) requestAnimationFrame(step); else res();
+          };
+          requestAnimationFrame(step);
+        });
+        this.finger.classList.remove('press');
+        this.finger.style.transition = prevTrans;
+        await this.sleep(260); break;
       }
       case 'tap': {
         const t = this.target(a); if (!t) break;
@@ -775,7 +813,9 @@ function host(name, arg) {
 (function () {
   const q = new URLSearchParams(location.search);
   const sdk = parseInt(q.get('sdk') || '0', 10);
-  const stepId = GRANT_TO_STEP[(q.get('grant') || '').toUpperCase()] || q.get('step');
+  const substep = (q.get('substep') || '').toLowerCase();
+  const baseStepId = GRANT_TO_STEP[(q.get('grant') || '').toUpperCase()] || q.get('step');
+  const stepId = substep || baseStepId;
   const dev = { sdk }; ['pack','maker','brand','model','device','oneui','miui','hyperos','coloros','realmeui','funtouch','magic','emui','tranos'].forEach((k) => { if (q.get(k)) dev[k] = q.get(k); });
   const res = resolveGuide(dev); const key = res.pack;
   document.body.dataset.level = res.level;
@@ -784,7 +824,7 @@ function host(name, arg) {
   if (sdk && sdk < 33) return host('onUnavailable', 'android-below-13');
   const pack = PACKS[key];
   const step = pack.steps.find((s) => s.id === stepId);
-  if (!step) return host('onUnavailable', 'no-guide-for-step');
+  if (!step) return host('onUnavailable', substep ? 'no-guide-for-substep' : 'no-guide-for-step');
   const $ = (s) => document.querySelector(s);
   $('#h-sub').textContent = 'How to do this step on this phone';
   $('#h-title').textContent = step.title;

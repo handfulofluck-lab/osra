@@ -204,7 +204,7 @@ class SocialScanQueueFlushTest {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(settings.childId()).thenReturn("child")
         Mockito.`when`(settings.deviceId()).thenReturn("device")
-        val queue = SocialScanQueue(api, settings, rules, dao, context)
+        val queue = SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         val now = System.currentTimeMillis()
 
         assertTrue(queue.enqueueDurable("sms", "+971501234567", "redacted body", nowMs = now, source = "sms", occurrenceId = "sms:501"))
@@ -232,7 +232,7 @@ class SocialScanQueueFlushTest {
                 )
             },
         )
-        val queueInvalidSource = SocialScanQueue(invalidSourceApi, settings, rules, dao, context)
+        val queueInvalidSource = SocialScanQueue(invalidSourceApi, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         assertTrue(queueInvalidSource.enqueueDurable("sms", "+971501234567", "redacted body 2", nowMs = now + 1_000L, source = "sms", occurrenceId = "sms:502"))
         assertEquals(1, dao.rows().size)
         queueInvalidSource.flush()
@@ -257,7 +257,7 @@ class SocialScanQueueFlushTest {
                 )
             },
         )
-        val queue403 = SocialScanQueue(http403Api, settings, rules, dao, context)
+        val queue403 = SocialScanQueue(http403Api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         assertTrue(queue403.enqueueDurable("whatsapp", "Alex", "keep for retry", nowMs = now + 2_000L, source = "notification", occurrenceId = "wa:503"))
         assertEquals(1, dao.rows().size)
         queue403.flush()
@@ -303,7 +303,7 @@ class SocialScanQueueFlushTest {
         return runBlocking {
             Mockito.`when`(settings.childId()).thenReturn("child")
             Mockito.`when`(settings.deviceId()).thenReturn("device")
-            SocialScanQueue(api, settings, rules, dao, context)
+            SocialScanQueue(api, settings, rules, dao, context, Mockito.mock(com.familyshield.agent.data.ConsentState::class.java))
         }
     }
 

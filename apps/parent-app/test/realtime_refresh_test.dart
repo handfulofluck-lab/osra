@@ -67,6 +67,22 @@ void main() {
       expect(effects.activities, isEmpty);
     });
 
+    test('alert_acknowledged and sos_dismissed refresh alerts, badge, and family (#1515)', () {
+      for (final type in const ['alert_acknowledged', 'sos_dismissed']) {
+        final effects = RecordingEffects();
+        applyRealtimeMessage(effects, {
+          'type': type,
+          'payload': {'alertId': 'a1', 'childId': 'child-1'},
+        });
+        expect(effects.alerts, 1, reason: '$type must invalidate alerts');
+        expect(effects.unacknowledged, 1, reason: '$type must invalidate unacknowledged count');
+        expect(effects.family, 1, reason: '$type must invalidate family');
+        expect(effects.locations, isEmpty);
+        expect(effects.consents, isEmpty);
+        expect(effects.activities, isEmpty);
+      }
+    });
+
     test('rules_applied refreshes only the family overview (#865)', () {
       final effects = RecordingEffects();
       applyRealtimeMessage(effects, {

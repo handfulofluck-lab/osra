@@ -183,10 +183,13 @@ class SocialCaptureTest {
                 nowMs = System.currentTimeMillis(),
             )
 
-            appKey to enqueueInvocations(queue).map { it.arguments[2] }
+            val scanCalls = enqueueInvocations(queue)
+            val contextCalls = Mockito.mockingDetails(queue).invocations.count { it.method.name.startsWith("recordContextLine") }
+            appKey to Triple(scanCalls.map { it.arguments[2] }, contextCalls, scanCalls.map { it.arguments[6] }.toSet())
         }
         val expected = packages.keys.associateWith { appKey ->
-            if (appKey == "whatsapp") listOf("incoming line", "outgoing line") else listOf(longBubble, "new reply")
+            val texts = if (appKey == "whatsapp") listOf("incoming line", "outgoing line") else listOf(longBubble, "new reply")
+            Triple(texts, 0, setOf(true))
         }
 
         assertEquals(expected, actual)
@@ -975,6 +978,7 @@ class SocialCaptureTest {
             rules,
             Mockito.mock(com.familyshield.agent.data.db.PendingScanDao::class.java),
             context,
+            realConsent(),
         )
         queue.contextEnabled = true
         val capture = SocialCapture(rules, queue, realConsent(), context, settings)
@@ -1935,6 +1939,7 @@ class SocialCaptureTest {
             rules,
             dao,
             context,
+            realConsent(),
         )
         val capture = SocialCapture(rules, queue, realConsent(), context, settings)
         val packageId = "com.instagram.android"
@@ -2037,5 +2042,63 @@ class SocialCaptureTest {
         assertEquals(firstSharedId, laterSharedId)
         assertTrue(newId != null)
         assertTrue(newId != firstSharedId)
+    }
+
+    @Test
+    fun `non whatsapp identical text in different contacts gets different occurrence ids`() {
+        // Mutant: omitting package/contact from the occurrence ID collides across two independent chats.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        fun root(contact: String) = node(null, "$packageId:id/root", children = listOf(
+            node(contact, "$packageId:id/contact"),
+            node("repeat", "$packageId:id/message"),
+        ))
+
+        fire(capture, packageId, root("Peer A"))
+        fire(capture, packageId, root("Peer B"), nowMs = 3_000L)
+
+        val ids = enqueueInvocations(queue).map { it.arguments[5] }
+        assertEquals(2, ids.size)
+        assertTrue(ids[0] != null)
+        assertTrue(ids[0] != ids[1])
+    }
+
+    @Test
+    fun `same label conversation switch queues candidates without joining screen context`() {
+        // Mutant: using the display label as source identity buffers both conversations in one scope.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        fun root(message: String) = node(null, "$packageId:id/root", children = listOf(
+            node("Same Peer", "$packageId:id/contact"),
+            node(message, "$packageId:id/message"),
+        ))
+
+        fire(capture, packageId, root("first conversation"))
+        fire(capture, packageId, root("flagged after same-label switch"), nowMs = 3_000L)
+
+        assertEquals(listOf("first conversation", "flagged after same-label switch"), enqueueInvocations(queue).map { it.arguments[2] })
+        assertEquals(0, Mockito.mockingDetails(queue).invocations.count { it.method.name.startsWith("recordContextLine") })
     }
 }
