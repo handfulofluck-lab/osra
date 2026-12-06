@@ -10,6 +10,8 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.familyshield.agent.BuildConfig
 import com.familyshield.agent.R
+import com.familyshield.agent.di.WorkerEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -18,7 +20,10 @@ import java.util.Base64
 
 class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result = synchronized(updateLock) {
-        val config = FullUpdateConfig.forBuild() ?: return@synchronized Result.success()
+        val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING &&
+            EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                .agentSettings().usesStagingTestUpdateChannel()
+        val config = FullUpdateConfig.forBuild(useStagingTestChannel) ?: return@synchronized Result.success()
         try {
             checkAndUpdate(config)
             Result.success()
