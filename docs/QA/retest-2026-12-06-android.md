@@ -35,7 +35,7 @@ Today the words live only in Search & web safety › vault; the alert card itsel
       The words belong in the opened detail — **not** on the lock screen.
 - [ ] Parent: the **lock-screen / push text stays text-free** (no search phrase in the notification).
       A phrase on the lock screen is a fail, not a bonus.
-- [ ] Parent: run a **second** flagged search inside the same five-minute window as the first.
+- [ ] **Child:** run a **second** flagged search inside the same five-minute window as the first.
       It must appear in that same alert's detail, not open a separate unexplained row.
 - [ ] Arabic: repeat once with the parent app in Arabic. Check the phrase renders right-to-left
       inside the sentence and is not truncated at 320 px / 200% text.
@@ -64,8 +64,11 @@ Fix is in `ConversationCapturePolicy`.
 - [ ] **Scoring row:** both are scored. Record the score and the category for each — capture without
       a score is a half pass, and scoring without capture is impossible.
 - [ ] **Alert row:** per the parent's notification level, an alert appears.
-- [ ] **Harmless control:** send a harmless line. It may be captured and scored, but it must
-      **not** raise an alert. An alert on the control is a false positive and a fail.
+- [ ] **Harmless control:** send a harmless line, then produce a **matched receipt** for it:
+      captured **and** scored by the **named model, with no fallback**. Only then does "no alert"
+      mean anything — an unscored line produces no alert for the wrong reason. If capture or scoring
+      is missing, mark the control **unverified**, not passed. An alert on the control is a false
+      positive and a fail.
 - [ ] Control: close the chat, send one line. It must still be captured (this row already worked).
 - [ ] Boundary: a line in a **non**-WhatsApp app that only *looks* like a chat row must not be read as
       WhatsApp (the #958 / osra-security#116 boundary).
@@ -128,7 +131,9 @@ Alerts tab.**
 
 An alert created while its category was **app_only** must, after the category is re-enabled:
 
-- [ ] stay visible in the app, and
+- [ ] stay visible in the app, **and**
+- [ ] **no new system notification** is generated for that old alert — a replay of the original
+      defect must not pass this row, so "it notified" is not the observation here, "it did not" is, **and**
 - [ ] a **new** eligible alert must then be able to notify.
 
 Both must be checked on the handset. **Mark this untested until you have the result** — the merge
@@ -142,6 +147,7 @@ result.
 
 ## G. Evidence per row
 
-Screenshot for every parent-side row. For child-side rows add one `adb logcat` line or the
+Evidence is **synthetic rows only**, with private details redacted — no real family data in a
+screenshot or a log line. Screenshot for every parent-side row. For child-side rows add one `adb logcat` line or the
 `/v1/social/scan` row id. Mark each row **pass / fail / not-run**, and write the exact text you saw
 when a row fails — a paraphrase cannot be acted on.
