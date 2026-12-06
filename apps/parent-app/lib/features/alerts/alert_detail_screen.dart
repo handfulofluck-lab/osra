@@ -27,6 +27,7 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'alert_acknowledge_button.dart';
 import 'alert_detail_p15.dart';
 import 'app_alert_presentation.dart';
 import 'search_alert_words_section.dart';
@@ -315,8 +316,12 @@ class AlertDetailScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final canPop = Navigator.of(context).canPop();
     final remoteAlert = ref.watch(alertByIdProvider(alertId));
+    // #1564: a flagged-search alert prefers the freshly loaded alert, so a newer grouped search
+    // (a new revision) reaches the search-words section; the passed-in alert stays the
+    // loading/error/not-found fallback.
     final alertAsync = initialAlert != null &&
-            initialAlert!.category != 'app_blocked'
+            initialAlert!.category != 'app_blocked' &&
+            !isFlaggedSearchAlert(initialAlert!)
         ? AsyncValue<AlertLookupResult>.data(
             AlertLookupResult.found(initialAlert!))
         : remoteAlert.when(
@@ -1159,6 +1164,14 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             voteAvailability != SocialPreviewAvailability.noPermission &&
             voteAvailability != SocialPreviewAvailability.expired) ...[
           SocialVoteControls(eventId: voteEventId),
+          const SizedBox(height: AppSpace.lg),
+        ] else if (!isAccessRequestAlert(alert) &&
+            !(timeRequestActionsEnabled && isTimeRequest)) ...[
+          AlertAcknowledgeButton(
+            buttonKey: const ValueKey('alertDetailMarkReviewed'),
+            alert: alert,
+            fullWidth: true,
+          ),
           const SizedBox(height: AppSpace.lg),
         ],
         if (!isChildDeleted) ...[

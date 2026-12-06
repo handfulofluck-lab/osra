@@ -471,4 +471,80 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    '#1564 detail opened from the feed with an older snapshot shows the newer grouped search from the fetched alert',
+    (tester) async {
+      final fetched = _searchAlert();
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/alerts': (_) => {
+              'items': [
+                {
+                  'id': fetched.id,
+                  'childId': fetched.childId,
+                  'deviceId': fetched.deviceId,
+                  'severity': fetched.severity,
+                  'category': fetched.category,
+                  'title': fetched.title,
+                  'body': fetched.body,
+                  'metadata': fetched.metadata,
+                  'createdAt': fetched.createdAt!.toIso8601String(),
+                  'acknowledged': false,
+                },
+              ],
+              'meta': {'total': 1, 'page': 1, 'limit': 20},
+            },
+        'GET /v1/alerts/alert-search-1/searches': (_) => {
+              'alertId': 'alert-search-1',
+              'childId': 'child-1',
+              'engine': 'google',
+              'items': [
+                {
+                  'id': 'ev-2',
+                  'engine': 'google',
+                  'query': 'how to hurt myself',
+                  'severity': 'critical',
+                  'concernTypes': ['self_harm'],
+                  'createdAt': '2026-12-05T18:02:00Z',
+                },
+                {
+                  'id': 'ev-1',
+                  'engine': 'google',
+                  'query': 'ways to skip school and hide',
+                  'severity': 'warning',
+                  'concernTypes': ['cyberbullying'],
+                  'createdAt': '2026-12-05T18:00:00Z',
+                },
+              ],
+            },
+      });
+      // The feed handed over the snapshot from before the second search was grouped.
+      final stale = Alert(
+        id: fetched.id,
+        childId: fetched.childId,
+        deviceId: fetched.deviceId,
+        severity: fetched.severity,
+        category: fetched.category,
+        title: fetched.title,
+        body: fetched.body,
+        createdAt: fetched.createdAt,
+        metadata: Map<String, dynamic>.from(fetched.metadata)
+          ..['latestSourceEventId'] = 'ev-1'
+          ..['sourceEventIds'] = ['ev-1']
+          ..['flaggedCount'] = 1,
+      );
+
+      await _pumpSearchDetail(tester, api: api, alert: stale);
+
+      expect(api.calls('GET', '/v1/alerts/alert-search-1/searches'), isNotEmpty);
+      // The section ends keyed to the fetched (newer) revision and shows it.
+      expect(find.byKey(const ValueKey('searchAlertWordsCard')), findsOneWidget);
+      expect(find.textContaining('how to hurt myself'), findsOneWidget);
+      expect(find.text('1 more search in this window'), findsOneWidget);
+      final section = tester.widget<SearchAlertWordsSection>(find.byType(SearchAlertWordsSection));
+      expect(searchAlertRevision(section.alert), searchAlertRevision(fetched));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
