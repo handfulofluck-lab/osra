@@ -88,7 +88,13 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   @override
   void dispose() {
-    _todaySnackbar?.close();
+    // `close()` is not idempotent: once the bar's action dismissed it, the messenger's queue is empty
+    // and closing again throws "Bad state: No element" (hosted test, #1558). A failed close here means
+    // it is already gone, which is the outcome we wanted.
+    try {
+      _todaySnackbar?.close();
+    } catch (_) {}
+    _todaySnackbar = null;
     _allowedDomains.dispose();
     _blockedDomains.dispose();
     super.dispose();
