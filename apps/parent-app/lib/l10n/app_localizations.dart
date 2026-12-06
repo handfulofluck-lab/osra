@@ -8043,6 +8043,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The search words are no longer available in the vault.'**
   String get searchAlertWordsUnavailable;
+
+  /// No description provided for @scheduleOverlapSchool.
+  ///
+  /// In en, this message translates to:
+  /// **'This overlaps with School hours on {days}. Change one of them.'**
+  String scheduleOverlapSchool(String days);
+
+  /// No description provided for @weekdayAllDays.
+  ///
+  /// In en, this message translates to:
+  /// **'all days'**
+  String get weekdayAllDays;
 }
 
 class _AppLocalizationsDelegate

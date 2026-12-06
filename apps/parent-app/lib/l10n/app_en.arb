@@ -3345,5 +3345,14 @@
       }
     }
   },
-  "searchAlertWordsUnavailable": "The search words are no longer available in the vault."
+  "searchAlertWordsUnavailable": "The search words are no longer available in the vault.",
+  "scheduleOverlapSchool": "This overlaps with School hours on {days}. Change one of them.",
+  "@scheduleOverlapSchool": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "weekdayAllDays": "all days"
 }

@@ -1866,5 +1866,7 @@
   "alertBodySearchFlagged": "تم إجراء بحث مثير للقلق على {engine}.",
   "searchAlertSearchedLabel": "عبارة البحث",
   "searchAlertMoreSearches": "{count, plural, =1{عملية بحث واحدة أخرى في هذه الفترة} =2{عمليتا بحث أخريان في هذه الفترة} few{{count} عمليات بحث أخرى في هذه الفترة} many{{count} عملية بحث أخرى في هذه الفترة} other{{count} عملية بحث أخرى في هذه الفترة}}",
-  "searchAlertWordsUnavailable": "عبارات البحث لم تعد متاحة في الخزنة."
+  "searchAlertWordsUnavailable": "عبارات البحث لم تعد متاحة في الخزنة.",
+  "scheduleOverlapSchool": "يتداخل مع المدرسة: {days}. غيّر أحدهما.",
+  "weekdayAllDays": "كل الأيام"
 }

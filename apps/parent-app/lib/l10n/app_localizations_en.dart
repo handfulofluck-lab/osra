@@ -5025,4 +5025,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get searchAlertWordsUnavailable =>
       'The search words are no longer available in the vault.';
+
+  @override
+  String scheduleOverlapSchool(String days) {
+    return 'This overlaps with School hours on $days. Change one of them.';
+  }
+
+  @override
+  String get weekdayAllDays => 'all days';
 }
