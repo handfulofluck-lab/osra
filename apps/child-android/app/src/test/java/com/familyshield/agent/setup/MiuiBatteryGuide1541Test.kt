@@ -145,6 +145,24 @@ class MiuiBatteryGuide1541Test {
             "Final battery guide step must guide parent to tap 'Done, both are on'",
             batteryBlock.contains("Done, both are on"),
         )
+
+        // #1556 UI/UX Bureau: each caption plays with its own screen, and No restrictions is shown selected.
+        assertTrue(
+            "Player must show a screen's own caption when the screen appears",
+            html.contains("else if (typeof b === 'string') this.hooks.caption(b);"),
+        )
+        assertTrue(
+            "Battery saver screen must carry its own 'Choose No restrictions.' caption",
+            batteryBlock.contains("radio: 0 }] }, 'Choose No restrictions.'],"),
+        )
+        assertTrue(
+            "Open battery settings screen must carry its own caption",
+            batteryBlock.contains("btn: 'Open battery settings' }, 'Back in OSRA, tap Open battery settings.'],"),
+        )
+        val selectIdx = batteryBlock.indexOf("['set', 'none', { radio: 1 }]")
+        val holdIdx = batteryBlock.indexOf("['say', 'No restrictions is now selected.'")
+        assertTrue("Animation must select No restrictions", selectIdx >= 0)
+        assertTrue("The selected state must stay on screen before OSRA returns", holdIdx > selectIdx)
     }
 
     @Test

@@ -353,16 +353,17 @@ const PACKS = {
           ['scroll', 'osra', 'Scroll down the Autostart list to find OSRA.'],
           ['tap', 'osra', 'Turn on Autostart for OSRA.'],
           ['set', 'osra', { sw: 1 }],
-          ['osra', { state: 'Part 2 of 2', title: 'Battery: No restrictions', btn: 'Open battery settings' }],
+          ['osra', { state: 'Part 2 of 2', title: 'Battery: No restrictions', btn: 'Open battery settings' }, 'Back in OSRA, tap Open battery settings.'],
           ['tap', 'btn', 'Back in OSRA, tap Open battery settings.'],
           ['scr', { t: 'Battery saver', app: 1, rows: [
             { id: 'none', t: 'No restrictions', s: 'Battery saver doesn’t restrict the app’s activity', radio: 0 },
             { id: 'saver', t: 'Battery saver (recommended)', radio: 1 },
             { t: 'Restrict background apps', radio: 0 },
-            { t: 'Restrict background activity', radio: 0 }] }],
+            { t: 'Restrict background activity', radio: 0 }] }, 'Choose No restrictions.'],
           ['tap', 'none', 'Choose No restrictions.'],
           ['set', 'saver', { radio: 0 }], ['set', 'none', { radio: 1 }],
-          ['osra', { title: 'Battery', btn: 'Done, both are on' }],
+          ['say', 'No restrictions is now selected.', 1600],
+          ['osra', { title: 'Battery', btn: 'Done, both are on' }, 'Back in OSRA, tap Done, both are on.'],
           ['tap', 'btn', 'Back in OSRA, tap Done, both are on.'],
           DONE,
         ] },
@@ -596,6 +597,7 @@ class Player {
         if (!this.fast) v.classList.add('enter');
         this.finger.classList.remove('show');
         if (verb === 'osra' && a.done) this.hooks.caption('Back in OSRA, the step turns green.');
+        else if (typeof b === 'string') this.hooks.caption(b); // #1556: the caption changes with the screen it describes
         await this.sleep(verb === 'osra' && a.done ? 1100 : 750); break;
       }
       case 'dlg': {
