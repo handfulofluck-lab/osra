@@ -7924,6 +7924,24 @@ abstract class AppLocalizations {
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
 
+  /// No description provided for @alertMarkReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as reviewed'**
+  String get alertMarkReviewed;
+
+  /// No description provided for @alertMarkAllReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as reviewed'**
+  String get alertMarkAllReviewed;
+
+  /// No description provided for @alertReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get alertReviewed;
+
   /// A time limit in full words, under one hour (#1557, Karim 5 Dec: "6 hours and 10 minutes").
   ///
   /// In en, this message translates to:

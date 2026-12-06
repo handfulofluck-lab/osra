@@ -617,7 +617,10 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   }
 
   @override
-  void invalidateAlerts() => _ref.invalidate(alertsProvider);
+  void invalidateAlerts() {
+    _ref.invalidate(alertsProvider);
+    _ref.invalidate(alertByIdProvider);
+  }
 
   @override
   void invalidateUnacknowledgedCount() => _countRefetch.schedule();
@@ -666,6 +669,13 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       } when childId.isNotEmpty) {
         effects.invalidateSocialEvents(childId);
       }
+    case 'alert_acknowledged':
+    case 'sos_dismissed':
+      // #1515 / #1292: when another parent acknowledges a safety or SOS alert,
+      // refresh alerts, Home unacknowledged count, and family state live.
+      effects.invalidateAlerts();
+      effects.invalidateUnacknowledgedCount();
+      effects.invalidateFamily();
     case 'location':
       final payload = msg['payload'];
       if (payload is Map && payload['childId'] != null) {

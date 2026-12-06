@@ -5208,6 +5208,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».';
 
   @override
+  String get alertMarkReviewed => 'تأكيد المراجعة';
+
+  @override
+  String get alertMarkAllReviewed => 'تأكيد مراجعة الكل';
+
+  @override
+  String get alertReviewed => 'تمت المراجعة';
+
+  @override
   String durationMinutes(int minutes) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,

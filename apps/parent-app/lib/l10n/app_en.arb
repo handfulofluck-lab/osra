@@ -3213,6 +3213,9 @@
   },
   "homeAddPhoneTitle": "Add your phone number",
   "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
+  "alertMarkReviewed": "Mark as reviewed",
+  "alertMarkAllReviewed": "Mark all as reviewed",
+  "alertReviewed": "Reviewed",
   "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
   "@durationMinutes": {
     "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
