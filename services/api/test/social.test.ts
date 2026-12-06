@@ -1756,4 +1756,13 @@ describe("sender mute from a vote (#1531, osra-security#121)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().mute).toBeNull();
   });
+
+  // Codex review of #1569: a saved event can have an empty sender label. The vote wrote no mute, so the
+  // response must say no_mute rather than reusing null, which is reserved for the undo path.
+  it("reports no_mute when the event has no sender label at all", async () => {
+    const res = await vote({ ...smsEvent, contact: "" }, "not_concerning");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mute).toEqual({ kind: "no_mute" });
+    expect(prismaMock.socialSenderMute.upsert).not.toHaveBeenCalled();
+  });
 });

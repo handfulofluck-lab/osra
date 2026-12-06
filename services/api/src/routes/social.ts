@@ -803,14 +803,15 @@ export async function socialRoutes(app: FastifyInstance) {
     // The response reports what the vote actually applied, so the parent can be told the truth (#1531
     // follow-up, Claude 6 Dec): a business sender is "sender_muted", a person's template is
     // "template_suppressed", and a vote that wrote no mute is "no_mute". A "Concerning" vote is the undo,
-    // not a mute, so it returns null rather than inventing a fourth kind.
-    let mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null = null;
+    // not a mute, so it returns null rather than inventing a fourth kind. The default is set by verdict
+    // before the sender guard: an event with no sender label still wrote nothing and must say so.
+    let mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null =
+      parsed.data.verdict === "not_concerning" ? { kind: "no_mute" } : null;
     if (childId && familyId && event.contact) {
       // The ingest key includes the uncertain flag; deriving it without it wrote a mute nothing ever
       // looked up (Ahmed S1 note 1), so the vote uses the event's own flag.
       const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
       if (parsed.data.verdict === "not_concerning") {
-        mute = { kind: "no_mute" };
         if (mayMute(event.severity, event.concernTypes ?? [])) {
           // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
           const kind = muteKindForVote(event.app ?? "", event.contact);
