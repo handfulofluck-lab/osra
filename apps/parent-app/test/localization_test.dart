@@ -180,7 +180,7 @@ void main() {
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
       expect(find.text('وقت الشاشة'), findsWidgets);
-      expect(find.text('الحد اليومي: 120 دقيقة'), findsOneWidget);
+      expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 

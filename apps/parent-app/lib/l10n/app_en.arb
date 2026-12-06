@@ -3215,5 +3215,53 @@
   "homeAddPhoneBody": "Add a verified phone number so your child can reach you when they tap Call a parent.",
   "alertMarkReviewed": "Mark as reviewed",
   "alertMarkAllReviewed": "Mark all as reviewed",
-  "alertReviewed": "Reviewed"
+  "alertReviewed": "Reviewed",
+  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationMinutes": {
+    "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{hours, plural, =1{1 hour} other{{hours} hours}}",
+  "@durationHours": {
+    "description": "A time limit in whole hours, full words (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHoursMinutes": "{hours, plural, =1{1 hour} other{{hours} hours}} and {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationHoursMinutes": {
+    "description": "A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dailyLimitDuration": "Daily limit: {duration}",
+  "@dailyLimitDuration": {
+    "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "weekendLimitDuration": "Weekend limit: {duration}",
+  "@weekendLimitDuration": {
+    "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  }
 }

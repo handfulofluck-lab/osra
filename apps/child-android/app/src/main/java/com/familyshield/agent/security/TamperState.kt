@@ -1,6 +1,7 @@
 package com.familyshield.agent.security
 
 import android.content.Context
+import android.os.SystemClock
 
 /**
  * Tiny persisted flag set by [GuardianAdminReceiver.onDisabled] and read by the tamper check, so a
@@ -39,6 +40,30 @@ object TamperState {
 
     /** Serializes read/write/compare-and-clear on the protection-removed queue across threads. */
     private val PROTECTION_REMOVED_LOCK = Any()
+
+    /** Issue #1539: bounded in-process window while OSRA is waiting on its own runtime permission prompt. */
+    internal const val OWN_PERMISSION_PROMPT_TIMEOUT_MS = 60_000L
+    @Volatile private var ownPermissionPromptUntilMs = 0L
+
+    /**
+     * Issue #1539: marks an in-process "OSRA asked" window for PermissionController while an
+     * OSRA-launched runtime permission prompt (comms, notifications, location, camera) is pending.
+     * Cleared when the launcher result returns, on launch failure, or if the foreground switches
+     * away from OSRA and PermissionController (so a child visit to App permissions still gates).
+     */
+    fun beginOwnPermissionPrompt() {
+        ownPermissionPromptUntilMs = SystemClock.elapsedRealtime() + OWN_PERMISSION_PROMPT_TIMEOUT_MS
+    }
+
+    fun endOwnPermissionPrompt() {
+        ownPermissionPromptUntilMs = 0L
+    }
+
+    fun hasPendingOwnPermissionPrompt(): Boolean =
+        isOwnPermissionPromptActive(ownPermissionPromptUntilMs, SystemClock.elapsedRealtime())
+
+    internal fun isOwnPermissionPromptActive(untilMs: Long, nowMs: Long): Boolean =
+        untilMs > 0L && nowMs < untilMs
 
     fun setAdminDisabledPending(context: Context, pending: Boolean) {
         prefs(context).edit().putBoolean(KEY_ADMIN_DISABLED_PENDING, pending).apply()

@@ -1849,5 +1849,10 @@
   "homeAddPhoneBody": "أضف رقم هاتف موثّقاً حتى يتمكّن طفلك من الاتصال بك عند الضغط على «الاتصال بأهلي».",
   "alertMarkReviewed": "تأكيد المراجعة",
   "alertMarkAllReviewed": "تأكيد مراجعة الكل",
-  "alertReviewed": "تمت المراجعة"
+  "alertReviewed": "تمت المراجعة",
+  "durationMinutes": "{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "durationHours": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}}",
+  "durationHoursMinutes": "{hours, plural, =1{ساعة واحدة} =2{ساعتان} few{{hours} ساعات} many{{hours} ساعة} other{{hours} ساعة}} و{minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}",
+  "dailyLimitDuration": "الحد اليومي: {duration}",
+  "weekendLimitDuration": "الحد الأقصى لوقت الشاشة في عطلة نهاية الأسبوع: {duration}"
 }

@@ -187,12 +187,15 @@ export async function alertsRoutes(app: FastifyInstance) {
         include: { timeRequestResolution: true, accessRequestResolution: true },
       })) ?? { ...target, id, acknowledged: true };
     } else {
-      alert = await prisma.alert.update({
+      // #1562 (Codex 7445423194): two parents acking at once must publish one `alert_acknowledged`.
+      // Only the request whose atomic `acknowledged: false -> true` transition wins broadcasts; both
+      // still get the current row back.
+      const transitioned = await prisma.alert.updateMany({ where: { id, acknowledged: false }, data: { acknowledged: true } });
+      shouldBroadcastAck = (transitioned?.count ?? 0) > 0;
+      alert = (await prisma.alert.findUnique({
         where: { id },
-        data: { acknowledged: true },
         include: { timeRequestResolution: true, accessRequestResolution: true },
-      });
-      shouldBroadcastAck = true;
+      })) ?? { ...target, id, acknowledged: true };
     }
     if (alert?.category === "sos" && shouldBroadcastDismissal) {
       const { familyId } = req.user as AuthedUser;

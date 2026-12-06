@@ -9,6 +9,14 @@ vi.mock("../src/realtime/gateway.js", () => ({
 import { publishFamilyEvent } from "../src/realtime/gateway.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 
+/** #1562: the generic ack is an atomic transition then a re-read; requireFamily's lookup includes `child`. */
+function mockAckedRow(acked: unknown) {
+  const before = prismaMock.alert.findUnique.getMockImplementation();
+  prismaMock.alert.findUnique.mockImplementation((async (args: { include?: { child?: boolean } }) =>
+    args?.include?.child ? before?.(args as never) : acked) as never);
+}
+
+
 /**
  * #1515 / #1292: acknowledging a non-SOS safety alert broadcasts a family-scoped
  * `alert_acknowledged` event once (so a second parent already on Home clears the card live),
@@ -35,7 +43,8 @@ describe("POST /v1/alerts/:id/ack realtime broadcast (#1515)", () => {
       metadata: { type: "location_disabled" },
       child: { familyId: "fam-1" },
     });
-    prismaMock.alert.update.mockResolvedValue({
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({
       id: "tamper-1",
       childId: "child-1",
       category: "tamper",
@@ -77,6 +86,31 @@ describe("POST /v1/alerts/:id/ack realtime broadcast (#1515)", () => {
     expect(replay.statusCode).toBe(200);
     expect(publishFamilyEvent).not.toHaveBeenCalled();
 
+    await app.close();
+  });
+  it("two parents acking at once publish alert_acknowledged once, and both get the reviewed row (#1562)", async () => {
+    // Mutant: an unconditional update + broadcast in the generic branch publishes twice here.
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    const unacked = {
+      id: "tamper-2", childId: "child-1", category: "tamper", acknowledged: false, heldDuringSetup: false,
+      metadata: { type: "location_disabled" }, child: { familyId: "fam-1" },
+    };
+    prismaMock.alert.findUnique.mockResolvedValue(unacked);
+    mockAckedRow({ id: "tamper-2", childId: "child-1", category: "tamper", acknowledged: true });
+    // Both requests read the alert as unacknowledged; only the first atomic transition wins.
+    prismaMock.alert.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    vi.mocked(publishFamilyEvent).mockClear();
+
+    const [a, b] = await Promise.all([
+      app.inject({ method: "POST", url: "/v1/alerts/tamper-2/ack", headers: authHeader(app, "fam-1") }),
+      app.inject({ method: "POST", url: "/v1/alerts/tamper-2/ack", headers: authHeader(app, "fam-1", "parent-2") }),
+    ]);
+    expect(a.statusCode).toBe(200);
+    expect(b.statusCode).toBe(200);
+    expect(a.json().alert.acknowledged).toBe(true);
+    expect(b.json().alert.acknowledged).toBe(true);
+    expect(prismaMock.alert.updateMany).toHaveBeenCalledTimes(2);
+    expect(publishFamilyEvent).toHaveBeenCalledTimes(1);
     await app.close();
   });
 });

@@ -7941,6 +7941,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reviewed'**
   String get alertReviewed;
+
+  /// A time limit in full words, under one hour (#1557, Karim 5 Dec: "6 hours and 10 minutes").
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationMinutes(int minutes);
+
+  /// A time limit in whole hours, full words (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}}'**
+  String durationHours(int hours);
+
+  /// A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}} and {minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationHoursMinutes(int hours, int minutes);
+
+  /// Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit: {duration}'**
+  String dailyLimitDuration(String duration);
+
+  /// Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend limit: {duration}'**
+  String weekendLimitDuration(String duration);
 }
 
 class _AppLocalizationsDelegate
