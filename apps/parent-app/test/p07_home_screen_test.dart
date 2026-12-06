@@ -690,6 +690,91 @@ void main() {
       expect(find.textContaining('Sarah'), findsOneWidget);
       expect(find.textContaining('already gave 30 minutes today'), findsOneWidget);
       expect(find.byKey(const ValueKey('time-request-grant-15')), findsNothing);
+      // Karim 6 Dec: the answered card leaves Home; the receipt is the confirmation snackbar.
+      expect(find.byKey(const ValueKey('homeRequestCard-req-decide-1')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-req-decide-1')),
+          findsOneWidget);
+    });
+
+    /// Karim 6 Dec 2026: "it should disappear from home once approved and it stays in the logs".
+    /// Mutant: keep answered time requests on Home (the old `_resolvedTimeRequests` map, or drop the
+    /// `timeRequestResolution == null` filter) and `homeRequestCard-answered-time` / `-tapped` show.
+    testWidgets('answered extra-time requests leave Home; the open one stays', (tester) async {
+      Map<String, dynamic> timeRequest(String id, {Map<String, dynamic>? resolution}) => {
+            'id': id,
+            'childId': 'child-1',
+            'deviceId': 'dev-1',
+            'severity': 'info',
+            'category': 'app_blocked',
+            'title': 'Time request',
+            'body': 'Body',
+            'metadata': {
+              'requestType': 'time',
+              'reason': 'daily_limit',
+              'minutes': '15',
+            },
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            if (resolution != null) 'timeRequestResolution': resolution,
+          };
+
+      var tappedResolved = false;
+      final alertsList = <Map<String, dynamic>>[
+        // Answered elsewhere but still in an unacknowledged list (stale or re-stamped row).
+        timeRequest('answered-time', resolution: {
+          'action': 'grant',
+          'minutes': 15,
+          'actorName': 'Sarah',
+          'resolvedAt': weekdayNow.toIso8601String(),
+        }),
+        timeRequest('tapped'),
+        timeRequest('open'),
+      ];
+      final api = FakeApiClient({
+        ...p07Routes(alerts: alertsList),
+        'GET /v1/alerts': (req) {
+          // The server is slow to drop the answered row: Home must hide it anyway.
+          final visible = alertsList;
+          return {
+            'items': visible,
+            'total': visible.length,
+            'page': 1,
+            'limit': 50,
+            'meta': {'total': visible.length, 'page': 1, 'limit': 50},
+          };
+        },
+        'POST /v1/alerts/tapped/time-decision': (_) {
+          tappedResolved = true;
+          return {
+            'resolution': {
+              'action': 'grant',
+              'minutes': 15,
+              'actorName': 'Parent One',
+              'resolvedAt': weekdayNow.toIso8601String(),
+            },
+          };
+        },
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeRequestCard-answered-time')), findsNothing);
+      final tappedCard = find.byKey(const ValueKey('homeRequestCard-tapped'));
+      await tester.scrollUntilVisible(tappedCard, 120, scrollable: homeVerticalScrollable());
+      expect(tappedCard, findsOneWidget);
+
+      await tester.tap(find.descendant(
+        of: tappedCard,
+        matching: find.byKey(const ValueKey('time-request-grant-15')),
+      ));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(tappedResolved, isTrue);
+      expect(find.byKey(const ValueKey('homeRequestCard-tapped')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-tapped')), findsOneWidget);
+      expect(find.byKey(const ValueKey('homeRequestCard-open')), findsOneWidget);
     });
 
     /// Mutant: omit `FamilyScreen` or settings items on tabs 2 and 3 (A21, A22, A29)
