@@ -424,12 +424,16 @@ describe("social alert per-contact window (#1029)", () => {
     expect(row.metadata.latestSourceEventId).toBe(latestEvent.id);
     expect(row.metadata.summaryPending).toBe(true);
 
+    await prismaMock.alert.update({ where: { id: row.id }, data: { acknowledged: true } });
+
     // Window closes -> 1 summary push for "3 more", and opens a fresh 10-min window.
     vi.setSystemTime(Date.now() + SOCIAL_ALERT_WINDOW_MS + 1_000);
     const sweep1 = await runSocialAlertSummarySweep(new Date());
     expect(sweep1.pushed).toHaveLength(1);
     expect(sweep1.pushed[0]!.delta).toBe(3);
     expect(pushRounds()).toBe(2);
+    // Regression: making the summary write acknowledged=false reopens content already reviewed.
+    expect(alerts.get(row.id)?.acknowledged).toBe(true);
 
     // 5th same-severity message 1 minute after the summary push stays inside the new 10-min window (no push yet).
     vi.setSystemTime(Date.now() + 60_000);
@@ -442,6 +446,7 @@ describe("social alert per-contact window (#1029)", () => {
     expect(fifth.statusCode).toBe(200);
     expect(alerts.size).toBe(1);
     expect(alerts.get(row.id)?.metadata.flaggedCount).toBe(5);
+    expect(alerts.get(row.id)?.acknowledged).toBe(false);
     expect(alerts.get(row.id)?.metadata.primarySocialEventId).toBe(primaryEvent.id);
     expect(pushRounds()).toBe(2); // still 2 — no >1 push per 10 min
 
