@@ -348,6 +348,8 @@ model Device {
   /// read excludes it), outside the family's device counts, and deleted by `jobs/pendingDevices.ts`
   /// after 30 minutes. Pair/claim creates it null on purpose; nothing else may.
   pairedAt   DateTime?      @db.Timestamptz(3)
+  /// ADR-0057: parent-selected staging update channel. Null follows the stable release.
+  updateChannel String?
   /// ADR-0047: null during the bounded initial Android setup window; set only from an authenticated
   /// telemetry report with every required grant ready. Existing paired rows are backfilled by 0046.
   setupCompletedAt DateTime? @db.Timestamptz(3)
@@ -560,11 +562,32 @@ model SocialEvent {
   feedback      SocialEventFeedback[]
   trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
+  /// #1531: SHA-256 of the normalised text, so a personal-sender mute can match "the same kind of
+  /// message" without storing the message. Empty when the text was unusable.
+  templateHash  String   @default("")
   contextCipher String?
   contactUncertain Boolean @default(false)
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
   @@index([childId, createdAt])
+}
+
+/// #1531 (ruling 5 Dec): what a "Not concerning" vote mutes. Keyed on the salted contact key, so no
+/// phone number or contact name is stored; `templateHash` is "" for a business sender (muted until
+/// undone) and the message template for a person or chat contact (muted for seven days).
+model SocialSenderMute {
+  id           String   @id @default(uuid())
+  familyId     String
+  childId      String
+  senderKey    String
+  kind         String
+  app          String
+  templateHash String   @default("")
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime?
+  @@unique([childId, senderKey, app, templateHash])
+  @@index([childId, senderKey])
+  @@index([familyId])
 }
 
 model SocialEventFeedback {
