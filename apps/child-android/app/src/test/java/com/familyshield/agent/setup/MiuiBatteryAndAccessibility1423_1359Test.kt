@@ -97,9 +97,9 @@ class MiuiBatteryAndAccessibility1423_1359Test {
         )
         assertEquals(
             PermissionStepActionPlacement(
-                scrollable = emptyList(),
+                // #1568: the promoted hint scrolls with the body; only the Confirm button is pinned.
+                scrollable = listOf(PermissionStepActionSlot.CONFIRM_HINT),
                 pinned = listOf(
-                    PermissionStepActionSlot.CONFIRM_HINT,
                     PermissionStepActionSlot.CONFIRM_BUTTON,
                     PermissionStepActionSlot.PRIMARY_GRANT,
                     PermissionStepActionSlot.CHECKLIST_BUTTON,
@@ -119,11 +119,11 @@ class MiuiBatteryAndAccessibility1423_1359Test {
         assertEquals(
             PermissionStepActionPlacement(
                 scrollable = listOf(
+                    PermissionStepActionSlot.CONFIRM_HINT,
                     PermissionStepActionSlot.PRIMARY_GRANT,
                     PermissionStepActionSlot.CHECKLIST_BUTTON,
                 ),
                 pinned = listOf(
-                    PermissionStepActionSlot.CONFIRM_HINT,
                     PermissionStepActionSlot.CONFIRM_BUTTON,
                 ),
             ),
