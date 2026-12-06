@@ -399,9 +399,16 @@ internal fun permissionStepActionPlacement(
         if (hasSkipButton) add(PermissionStepActionSlot.SKIP_BUTTON)
         if (hasChecklistButton) add(PermissionStepActionSlot.CHECKLIST_BUTTON)
     }
+    // #1568 (UI/UX Bureau 7452154355): a promoted Confirm pins only its button. Its multi-line hint
+    // scrolls with the step body under the OEM chip, so at 320dp / 2.0x the pinned footer no longer
+    // eats most of the screen (same pattern as the overlay step).
+    val scrollLead = if (promoteConfirm && hasConfirmHint) {
+        listOf(PermissionStepActionSlot.CONFIRM_HINT)
+    } else {
+        emptyList()
+    }
     val pinnedLead = buildList {
         if (promoteConfirm) {
-            if (hasConfirmHint) add(PermissionStepActionSlot.CONFIRM_HINT)
             add(PermissionStepActionSlot.CONFIRM_BUTTON)
         } else {
             add(PermissionStepActionSlot.PRIMARY_GRANT)
@@ -409,12 +416,12 @@ internal fun permissionStepActionPlacement(
     }
     return if (shouldScrollSecondaryActions(fontScale)) {
         PermissionStepActionPlacement(
-            scrollable = secondary,
+            scrollable = scrollLead + secondary,
             pinned = pinnedLead,
         )
     } else {
         PermissionStepActionPlacement(
-            scrollable = emptyList(),
+            scrollable = scrollLead,
             pinned = pinnedLead + secondary,
         )
     }

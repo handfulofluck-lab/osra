@@ -526,4 +526,19 @@ class NotificationCapturePolicyTest {
         assertFalse(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_001L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[0].occurrenceId))
         assertFalse(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_001L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[1].occurrenceId))
     }
+
+    @Test
+    fun `notification adapter feeds fresh redacted lines into context without inventing direction or verified identity`() {
+        // Mutant: omitting the common recorder, using event-time direction, or dropping the uncertainty flag
+        // leaves closed-chat context missing or presents its identity as verified.
+        val service = java.io.File("src/full/java/com/familyshield/agent/services/NotificationCaptureService.kt").readText()
+        val record = service.indexOf("queue.recordContextLine(")
+        val enqueue = service.indexOf("queue.enqueue(", record)
+
+        assertTrue("notification capture must call the common context recorder", record >= 0)
+        assertTrue("context recording must precede queueing", record < enqueue)
+        assertTrue(service.contains("direction = Direction.UNKNOWN"))
+        assertTrue(service.contains("sourceIdentity = \"notification:\${capture.key}\""))
+        assertTrue(service.contains("contactUncertain = true"))
+    }
 }
