@@ -67,10 +67,12 @@ export const SECURITY_KEYS = ['Ahmed', 'Fable', 'Antigravity'];
 const NEON_PEER_FAMILIES = new Set([FAMILY.Antigravity, FAMILY.Hydrogen]);
 
 function sameReviewFamily(first, second) {
+  const neonFamily = FAMILY['Neon'];
   return first === second ||
-    (first === FAMILY.Neon && NEON_PEER_FAMILIES.has(second)) ||
-    (second === FAMILY.Neon && NEON_PEER_FAMILIES.has(first));
+    (first === neonFamily && NEON_PEER_FAMILIES.has(second)) ||
+    (second === neonFamily && NEON_PEER_FAMILIES.has(first));
 }
+export { sameReviewFamily };
 
 const PREFIXES = [
   [/^(claude|qa|verify)\//, 'Claude'],
