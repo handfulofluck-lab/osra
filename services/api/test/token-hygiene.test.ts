@@ -194,7 +194,12 @@ describe("token hygiene — device JWT revocation (handoff item 4)", () => {
     const app = await buildApp(deviceRoutes, "/v1/devices", { sessionGuard: true });
     prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", childId: "child-1", child: { familyId: "fam-1" } });
 
-    const del = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: authHeader(app) });
+    const del = await app.inject({
+      method: "DELETE",
+      url: "/v1/devices/dev-1",
+      headers: authHeader(app),
+      payload: { password: PASSWORD },
+    });
     expect(del.statusCode).toBe(200);
 
     // A device JWT for that device now gets 401 on an authenticated read.
@@ -210,7 +215,12 @@ describe("token hygiene — device JWT revocation (handoff item 4)", () => {
     const redis = getRedis() as unknown as MockRedis;
     redis.set.mockClear();
 
-    const del = await app.inject({ method: "DELETE", url: "/v1/devices/dev-1", headers: authHeader(app) });
+    const del = await app.inject({
+      method: "DELETE",
+      url: "/v1/devices/dev-1",
+      headers: authHeader(app),
+      payload: { password: PASSWORD },
+    });
     expect(del.statusCode).toBe(200);
     // SET revoked:device:dev-1 <iso> EX <token lifetime> — bounded, not shorter than any token.
     const call = redis.set.mock.calls.find((c) => c[0] === "revoked:device:dev-1");

@@ -11,6 +11,8 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 internal object ChildUpdateSchedule {
+    private const val IMMEDIATE_UPDATE = "full_update_now"
+
     fun reportState(context: Context): ChildUpdateReport? =
         if (FullUpdateConfig.forBuild() == null) null
         else ChildUpdateReport(
@@ -31,8 +33,18 @@ internal object ChildUpdateSchedule {
                 .build(),
         )
         work.enqueueUniqueWork(
-            "full_update_now",
+            IMMEDIATE_UPDATE,
             ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<FullUpdateWorker>().setConstraints(constraints).build(),
+        )
+    }
+
+    fun channelChanged(context: Context) {
+        // Follow a running check so a channel switch cannot be dropped before its next periodic run.
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            IMMEDIATE_UPDATE,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<FullUpdateWorker>().setConstraints(constraints).build(),
         )
     }
