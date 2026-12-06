@@ -368,6 +368,45 @@ describe("realtime gateway — `ready` frame contract (TR-05)", () => {
     guardianAlertsOnly.ws.close();
     owner.ws.close();
   });
+
+  // #1515: `alert_acknowledged` belongs to the `alerts` permission class so a second parent's
+  // Home card clears live without leaking alert lifecycles to guardians lacking `alerts`.
+  // Mutant: delete `alert_acknowledged: "alerts"` from `EVENT_PERMISSION` in `realtime/gateway.ts`
+  // -> `guardianNoAlerts` receives `alert_acknowledged` and fails the assertion below.
+  it("gates alert_acknowledged behind the alerts permission (#1515)", async () => {
+    prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
+      if (where.id === "guardian-no-alerts-ack") return { role: "guardian", permissions: ["location"], familyId: "fam-1" };
+      if (where.id === "guardian-alerts-only-ack") return { role: "guardian", permissions: ["alerts"], familyId: "fam-1" };
+      return { role: "owner", permissions: [], familyId: "fam-1" };
+    });
+
+    const guardianNoAlerts = await subscribe("guardian-no-alerts-ack");
+    const guardianAlertsOnly = await subscribe("guardian-alerts-only-ack");
+    const owner = await subscribe("owner-ack-1");
+
+    const pmessage = subscriberPmessageHandler();
+    pmessage(
+      "family:*:events",
+      "family:fam-1:events",
+      JSON.stringify({
+        type: "alert_acknowledged",
+        payload: { alertId: "tamper-1", childId: "child-1", category: "tamper" },
+      }),
+    );
+    pmessage("family:*:events", "family:fam-1:events", JSON.stringify({ type: "location", payload: { lat: 1 } }));
+
+    await guardianNoAlerts.waitFor(() => guardianNoAlerts.frames.length >= 2);
+    await guardianAlertsOnly.waitFor(() => guardianAlertsOnly.frames.length >= 2);
+    await owner.waitFor(() => owner.frames.length >= 3);
+
+    expect(guardianNoAlerts.frames.map((f) => f.type)).toEqual(["ready", "location"]);
+    expect(guardianAlertsOnly.frames.map((f) => f.type)).toEqual(["ready", "alert_acknowledged"]);
+    expect(owner.frames.map((f) => f.type)).toEqual(["ready", "alert_acknowledged", "location"]);
+
+    guardianNoAlerts.ws.close();
+    guardianAlertsOnly.ws.close();
+    owner.ws.close();
+  });
   // #402 ruling: a guardian socket is checked on every gated frame, and the check fails closed.
   const settle = () => new Promise((r) => setTimeout(r, 50));
 

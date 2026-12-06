@@ -7923,6 +7923,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// No description provided for @alertMarkReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as reviewed'**
+  String get alertMarkReviewed;
+
+  /// No description provided for @alertMarkAllReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as reviewed'**
+  String get alertMarkAllReviewed;
+
+  /// No description provided for @alertReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get alertReviewed;
+
+  /// A time limit in full words, under one hour (#1557, Karim 5 Dec: "6 hours and 10 minutes").
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationMinutes(int minutes);
+
+  /// A time limit in whole hours, full words (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}}'**
+  String durationHours(int hours);
+
+  /// A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}} and {minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationHoursMinutes(int hours, int minutes);
+
+  /// Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit: {duration}'**
+  String dailyLimitDuration(String duration);
+
+  /// Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend limit: {duration}'**
+  String weekendLimitDuration(String duration);
+
+  /// #1552: which screen-time limit applies today. day = full weekday in the family's zone; limitName = screenTimeLimitDaily/Weekend; duration = #1565 full-words format.
+  ///
+  /// In en, this message translates to:
+  /// **'Today ({day}): {limitName} limit, {duration}'**
+  String screenTimeTodayBadge(String day, String limitName, String duration);
+
+  /// #1552: a run of weekdays for a limit, e.g. Sun–Thu. En dash, not a hyphen.
+  ///
+  /// In en, this message translates to:
+  /// **'{firstDay}–{lastDay}'**
+  String screenTimeDaysRange(String firstDay, String lastDay);
+
+  /// #1552: shown inline after the parent edits the limit that is not in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'This limit applies {days}. Today uses the {otherLimit} limit.'**
+  String screenTimeNotTodayNote(String days, String otherLimit);
+
+  /// #1552: one-tap action next to the note above.
+  ///
+  /// In en, this message translates to:
+  /// **'Change today\'s limit too'**
+  String get screenTimeAlsoChangeToday;
+
+  /// #1552: snackbar after the one-tap action, with an Undo action.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s limit is now {duration}.'**
+  String screenTimeTodayChanged(String duration);
+
+  /// #1552: short chip on the card of the limit in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get screenTimeTodayChip;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get screenTimeLimitDaily;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get screenTimeLimitWeekend;
+
+  /// No description provided for @alertBodySearchFlagged.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made on {engine}.'**
+  String alertBodySearchFlagged(String engine);
+
+  /// No description provided for @searchAlertSearchedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched'**
+  String get searchAlertSearchedLabel;
+
+  /// No description provided for @searchAlertMoreSearches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more search in this window} other{{count} more searches in this window}}'**
+  String searchAlertMoreSearches(int count);
+
+  /// No description provided for @searchAlertWordsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The search words are no longer available in the vault.'**
+  String get searchAlertWordsUnavailable;
+
+  /// No description provided for @scheduleOverlapSchool.
+  ///
+  /// In en, this message translates to:
+  /// **'This overlaps with School hours on {days}. Change one of them.'**
+  String scheduleOverlapSchool(String days);
+
+  /// No description provided for @weekdayAllDays.
+  ///
+  /// In en, this message translates to:
+  /// **'all days'**
+  String get weekdayAllDays;
 }
 
 class _AppLocalizationsDelegate

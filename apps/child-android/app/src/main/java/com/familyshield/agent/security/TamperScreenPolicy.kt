@@ -251,6 +251,49 @@ object TamperScreenPolicy {
     fun mayHostProtectionScreen(packageName: String?): Boolean =
         packageName != null && (packageName in SYSTEM_PACKAGES || packageName == VPN_DIALOG_PACKAGE || SPACE_SETUP_SCREENS.any { it.first == packageName })
 
+    /** Issue #1539: whether [packageName] is an Android PermissionController package in [SYSTEM_PACKAGES]. */
+    internal fun isPermissionControllerPackage(packageName: String?): Boolean =
+        packageName != null && packageName in SYSTEM_PACKAGES && packageName.contains("permissioncontroller")
+
+    /**
+     * Issue #1539: resolves the window class to classify without letting a stale `lastClassByPkg` entry
+     * shadow the current `TYPE_WINDOW_STATE_CHANGED` event.
+     *
+     * On a state change for [foregroundPkg], the event's own non-blank class wins directly (so a runtime
+     * prompt `GrantPermissionsActivity` cannot inherit a stale `ManagePermissionsActivity` left behind by
+     * an earlier setup visit). On content changes or IME state changes (`eventPkg != foregroundPkg`),
+     * falls back to [cachedClassForForeground].
+     */
+    internal fun resolveWindowClass(
+        foregroundPkg: String?,
+        isWindowStateChanged: Boolean,
+        eventPkg: String?,
+        eventClass: String?,
+        cachedClassForForeground: String?,
+    ): String? {
+        if (foregroundPkg == null) return null
+        if (isWindowStateChanged && eventPkg == foregroundPkg && !eventClass.isNullOrBlank()) {
+            return eventClass
+        }
+        return cachedClassForForeground
+    }
+
+    /**
+     * Issue #1539: returning to OSRA or entering any non-PermissionController foreground app ends any
+     * earlier PermissionController visit, so a setup-time management class cannot linger in
+     * `lastClassByPkg` and poison a later `GrantPermissionsActivity` or `TYPE_WINDOWS_CHANGED` check.
+     */
+    internal fun shouldClearPermissionControllerClass(foregroundPkg: String?): Boolean =
+        foregroundPkg != null && !isPermissionControllerPackage(foregroundPkg)
+
+    /**
+     * Issue #1539: an active "OSRA asked" permission-prompt window survives only while the foreground is
+     * OSRA or PermissionController. Navigating away (Home, Recents, Settings, another app) ends it at
+     * once so a child who abandons the prompt and visits App permissions still hits the PIN gate.
+     */
+    internal fun shouldEndOwnPermissionPrompt(foregroundPkg: String?, ownPackage: String): Boolean =
+        foregroundPkg != null && foregroundPkg != ownPackage && !isPermissionControllerPackage(foregroundPkg)
+
     /**
      * Classifies a foreground window. [packageName] is the window's package; [texts] every visible
      * text/content-description on it, in any order; [agentLabel] the agent's launcher label
@@ -290,6 +333,7 @@ object TamperScreenPolicy {
         ourSpecialAccess: Set<SpecialAccess> = emptySet(),
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
+        ownPermissionPromptPending: Boolean = false,
     ): TamperScreen {
         if (packageName == VPN_DIALOG_PACKAGE) {
             if (!filterProtectionActive) return TamperScreen.NONE
@@ -326,6 +370,19 @@ object TamperScreenPolicy {
         // accessibility list, the settings hub and the runtime prompt cannot be caught by the description text or
         // by the permission-management branch further down.
         if (simpleName(windowClass) in NEVER_CLASSES) return TamperScreen.NONE
+
+        // Issue #1539: an OSRA-launched runtime permission prompt (comms, notifications, location, camera)
+        // never gates or alerts while its launcher result is pending. Scoped strictly to non-management
+        // PermissionController windows — PermissionController management pages (ManagePermissionsActivity,
+        // AppPermissionsActivity, PermissionDetailsActivity) keep their normal `ourLocationActive` gate
+        // below, and Settings, Uninstall, Device Admin, Special Access, VPN Consent, and Space Setup are
+        // never exempt.
+        if (ownPermissionPromptPending &&
+            isPermissionControllerPackage(packageName) &&
+            simpleName(windowClass) !in PERMISSION_MANAGEMENT_CLASSES
+        ) {
+            return TamperScreen.NONE
+        }
 
 
         // Fable's B2 on #813: our own accessibility description is proof that this is *our* service page, whatever

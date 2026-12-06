@@ -290,13 +290,16 @@ class SocialCapture @Inject constructor(
                 }
                 for (capture in captures) {
                     val redacted = TextRedaction.redact(capture.text)
-                    staged.onCapture(
-                        appPackage = pkg,
-                        verifiedChatKey = capture.verifiedChatKey,
-                        direction = capture.direction,
-                        occurrenceId = capture.occurrenceId,
-                        redactedText = redacted,
-                    )
+                    if (!capture.verifiedChatKey.isNullOrBlank() && capture.direction != null) {
+                        staged.onCapture(
+                            appPackage = pkg,
+                            verifiedChatKey = capture.verifiedChatKey,
+                            direction = capture.direction,
+                            occurrenceId = capture.occurrenceId,
+                            redactedText = redacted,
+                        )
+                    }
+                    // Display-label-only screen captures still queue below but never join context.
                     queue.enqueue(
                         appKey,
                         capture.contact,
@@ -321,11 +324,13 @@ class SocialCapture @Inject constructor(
                 val signature = ConversationCapturePolicy.occurrenceSignature(message)
                 val ordinal = ordinals[signature] ?: 0
                 ordinals[signature] = ordinal + 1
+                val occurrenceId = "$appKey:screen:$signature:$ordinal"
                 queue.enqueue(
                     appKey,
                     contact,
                     redacted,
-                    occurrenceId = "$appKey:screen:$signature:$ordinal",
+                    occurrenceId = occurrenceId,
+                    contactUncertain = true,
                 )
             }
         }

@@ -4,6 +4,14 @@ import { signV2 } from "../src/lib/internalAuth.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
+/** #1562: the generic ack is an atomic transition then a re-read; requireFamily's lookup includes `child`. */
+function mockAckedRow(acked: unknown) {
+  const before = prismaMock.alert.findUnique.getMockImplementation();
+  prismaMock.alert.findUnique.mockImplementation((async (args: { include?: { child?: boolean } }) =>
+    args?.include?.child ? before?.(args as never) : acked) as never);
+}
+
+
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
   return { prisma: prismaMock };
@@ -204,7 +212,8 @@ describe("alerts routes", () => {
   it("acknowledges an alert", async () => {
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     prismaMock.alert.findUnique.mockResolvedValue({ id: "a1", child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ id: "a1", acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ id: "a1", acknowledged: true });
 
     const res = await app.inject({
       method: "POST",
@@ -251,7 +260,8 @@ describe("alerts routes", () => {
     it("still accepts a valid JSON body", async () => {
       const app = await buildApp(alertsRoutes, "/v1/alerts");
       prismaMock.alert.findUnique.mockResolvedValue({ id: "a1", child: { familyId: "fam-1" } });
-      prismaMock.alert.update.mockResolvedValue({ id: "a1", acknowledged: true });
+      prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+      mockAckedRow({ id: "a1", acknowledged: true });
       const res = await app.inject({
         method: "POST",
         url: "/v1/alerts/a1/ack",
@@ -747,7 +757,8 @@ describe("a guardian without `location` reads alerts without a place (issue #672
     // here — the list was stripped and this route was not (Claude's B1b, #743).
     prismaMock.parent.findUnique.mockResolvedValue({ id: "guardian-1", role: "guardian", permissions: ["alerts"], familyId: "fam-1", email: "g@example.com", displayName: "G", passwordHash: "x", mfaEnabled: false, mfaSecret: null });
     prismaMock.alert.findUnique.mockResolvedValue({ id: row.id, child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ ...row, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ ...row, acknowledged: true });
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const res = await app.inject({
       method: "POST",
@@ -765,7 +776,8 @@ describe("a guardian without `location` reads alerts without a place (issue #672
     // that hid the place from the parents who own the family would pass every other row (Claude's k2).
     prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", role: "owner", permissions: null, familyId: "fam-1", email: "o@example.com", displayName: "O", passwordHash: "x", mfaEnabled: false, mfaSecret: null });
     prismaMock.alert.findUnique.mockResolvedValue({ id: row.id, child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ ...row, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ ...row, acknowledged: true });
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const res = await app.inject({
       method: "POST",
@@ -781,7 +793,8 @@ describe("a guardian without `location` reads alerts without a place (issue #672
   it("acknowledging an alert keeps the place for a guardian who holds `location`", async () => {
     prismaMock.parent.findUnique.mockResolvedValue({ id: "guardian-1", role: "guardian", permissions: ["alerts", "location"], familyId: "fam-1", email: "g@example.com", displayName: "G", passwordHash: "x", mfaEnabled: false, mfaSecret: null });
     prismaMock.alert.findUnique.mockResolvedValue({ id: row.id, child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ ...row, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ ...row, acknowledged: true });
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const res = await app.inject({
       method: "POST",
