@@ -61,6 +61,26 @@ class FreeEnforcementScreens1554Test {
         assertFalse(EnforcementScreenTracker.isFreeScreenVisible())
     }
 
+    @Test fun `a replaced instance's late pause or destroy never untracks the new one`() {
+        // Codex, #1555 review: BlockActivity A pauses, B (same class) resumes, then A's destroy arrives.
+        val block = "com.familyshield.agent.enforcement.BlockActivity"
+        val a = Any()
+        val b = Any()
+        EnforcementScreenTracker.onResumed(block, 0L, instance = a)
+        EnforcementScreenTracker.onPaused(block, a)
+        EnforcementScreenTracker.onResumed(block, 0L, instance = b)
+        EnforcementScreenTracker.onPaused(block, a) // A's onActivityDestroyed
+        assertTrue("B is still in front, so its time stays free", EnforcementScreenTracker.isFreeScreenVisible())
+        assertFalse(
+            ScreenOnUsagePolicy.shouldCountOwnScreen(
+                paired = true, screenInteractive = true, keyguardLocked = false,
+                freeScreenVisible = EnforcementScreenTracker.isFreeScreenVisible(),
+            ),
+        )
+        EnforcementScreenTracker.onPaused(block, b)
+        assertFalse(EnforcementScreenTracker.isFreeScreenVisible())
+    }
+
     @Test fun `showing a free screen closes the open interval at once`() {
         var closedAt: Long? = null
         EnforcementScreenTracker.setOnFreeScreenShown { closedAt = it }
@@ -87,8 +107,8 @@ class FreeEnforcementScreens1554Test {
         assertTrue(reporter.contains("EnforcementScreenTracker.setOnFreeScreenShown { ts -> recordOwnWindow(ts) }"))
         val app = sourceFile("app/src/main/java/com/familyshield/agent/FamilyShieldApp.kt")
         assertTrue(app.contains("registerActivityLifecycleCallbacks("))
-        assertTrue(app.contains("EnforcementScreenTracker.onResumed(activity.javaClass.name)"))
-        assertTrue(app.contains("EnforcementScreenTracker.onPaused(activity.javaClass.name)"))
+        assertTrue(app.contains("EnforcementScreenTracker.onResumed(activity.javaClass.name, instance = activity)"))
+        assertTrue(app.contains("EnforcementScreenTracker.onPaused(activity.javaClass.name, activity)"))
     }
 
     private fun sourceFile(relative: String): String {

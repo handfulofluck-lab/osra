@@ -24,15 +24,15 @@ class FamilyShieldApp : Application() {
         // Each resume/pause is reported here so UsageReporter knows when one is showing.
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: android.app.Activity) =
-                com.familyshield.agent.telemetry.EnforcementScreenTracker.onResumed(activity.javaClass.name)
+                com.familyshield.agent.telemetry.EnforcementScreenTracker.onResumed(activity.javaClass.name, instance = activity)
             override fun onActivityPaused(activity: android.app.Activity) =
-                com.familyshield.agent.telemetry.EnforcementScreenTracker.onPaused(activity.javaClass.name)
+                com.familyshield.agent.telemetry.EnforcementScreenTracker.onPaused(activity.javaClass.name, activity)
             override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
             override fun onActivityStarted(activity: android.app.Activity) = Unit
             override fun onActivityStopped(activity: android.app.Activity) = Unit
             override fun onActivitySaveInstanceState(activity: android.app.Activity, state: android.os.Bundle) = Unit
             override fun onActivityDestroyed(activity: android.app.Activity) =
-                com.familyshield.agent.telemetry.EnforcementScreenTracker.onPaused(activity.javaClass.name)
+                com.familyshield.agent.telemetry.EnforcementScreenTracker.onPaused(activity.javaClass.name, activity)
         })
         // #1507 (S2, child 1499, 4 Dec): a MIUI force-stop drops every WorkManager job the app owns, so a
         // queued SOS has nothing left to retry. The record written at tap time is handed back to the queue

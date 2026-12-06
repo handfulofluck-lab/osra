@@ -26,7 +26,15 @@ object EnforcementScreenTracker {
         "SosActivity",
     )
 
-    private val resumed = ConcurrentHashMap.newKeySet<String>()
+    /**
+     * Resumed free screens, keyed by activity *instance* (identity hash), not by class: when a new
+     * BlockActivity replaces an old one, the old instance's late pause/destroy must not untrack the new
+     * one (Codex, #1555 review: A pauses, B of the same class resumes, then A's destroy removed B).
+     */
+    private val resumed = ConcurrentHashMap<Int, String>()
+
+    private fun keyOf(className: String, instance: Any?): Int =
+        if (instance != null) System.identityHashCode(instance) else className.hashCode()
 
     @Volatile private var onFreeScreenShown: ((Long) -> Unit)? = null
 
@@ -38,14 +46,17 @@ object EnforcementScreenTracker {
     fun isFreeScreen(className: String?): Boolean =
         className?.substringAfterLast('.')?.trim() in FREE_SCREENS
 
-    fun onResumed(className: String?, nowMs: Long = System.currentTimeMillis()) {
+    fun onResumed(className: String?, nowMs: Long = System.currentTimeMillis(), instance: Any? = null) {
         if (!isFreeScreen(className)) return
-        resumed += className!!.substringAfterLast('.').trim()
+        val simple = className!!.substringAfterLast('.').trim()
+        resumed[keyOf(simple, instance)] = simple
         runCatching { onFreeScreenShown?.invoke(nowMs) }
     }
 
-    fun onPaused(className: String?) {
-        if (isFreeScreen(className)) resumed -= className!!.substringAfterLast('.').trim()
+    /** Pause or destroy of one instance: removes that instance only, never a newer one of the same class. */
+    fun onPaused(className: String?, instance: Any? = null) {
+        if (!isFreeScreen(className)) return
+        resumed.remove(keyOf(className!!.substringAfterLast('.').trim(), instance))
     }
 
     /** True while any free enforcement screen is resumed in OSRA's process. */
