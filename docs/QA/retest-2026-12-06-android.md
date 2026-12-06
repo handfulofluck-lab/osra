@@ -1,0 +1,103 @@
+# Android retest checklist — combined build, 6 Dec 2026
+
+Android only. Ahmed's run: 22:00–23:00 UAE. No iPhone, no Mac, no production — staging
+(`https://api.staging.osratech.com`) and the two signed staging assets only.
+
+## 0. Record the build you actually ran
+
+| Field | How to get it | Value |
+| --- | --- | --- |
+| Parent `versionName` / `versionCode` | Settings › About in the app |  |
+| Child Full `versionCode` | in-app version screen, or `adb shell dumpsys package com.osratech.child.full \| grep versionCode` |  |
+| APK `sha256` | hash the file you installed |  |
+| Device model + Android version | Settings › About phone |  |
+| Date and start time |  |  |
+
+**Stop here if the two versionCodes are not the ones Claude named.** A receipt that cannot
+say which binary it ran is not a receipt.
+
+**Build kind decides whether the gate rows count at all** (`docs/QA/TESTING-STRATEGY.md` §3b,
+issue #178). Since #170 every debug APK declares `android:testOnly="true"` and is `debuggable`, and
+its device admin is a test admin. Such a build cannot open the Phase 1 tamper gate, and every row it
+produces is recorded `NOT EVIDENCE (testOnly/debuggable build)`.
+
+- The Child must be the **release-signed staging 1601**: `sha256`
+  `5120d4543f2e13373f9c193547478dd088ad0fed1d429999eb3808ab2f607c7f`, 25,514,452 bytes.
+- If a debug Child APK is installed instead, still run the run — but prefix every row in sections
+  **D** and **E** with `NOT EVIDENCE`, because a PASS there says nothing about the shipped artefact.
+
+## A. #1517 — a flagged-search alert must show the search words
+
+Today the words live only in Search & web safety › vault; the alert card itself is the fix.
+
+- [ ] Child: run a search that raises a concern (use the #1517 fixture wording, not a new phrase).
+- [ ] Parent: the **alert card** shows the search phrase itself, not only the category.
+- [ ] Parent: open the same alert from the vault — the phrase matches what the card showed.
+- [ ] Arabic: repeat once with the parent app in Arabic. Check the phrase renders right-to-left
+      inside the sentence and is not truncated at 320 px / 200% text.
+- [ ] Long phrase (the fixture's longest) does not push the card's buttons off-screen.
+
+## B. Build-1881 finding → #1571 — Remove device must ask for re-auth
+
+Ahmed's finding: on an older Parent build, tapping **Remove device** showed no password sheet and
+the app said "connection error".
+
+- [ ] Tap **Remove device**. Expect the password / re-auth sheet, not an error.
+- [ ] Cancel at the sheet: the device is still listed afterwards.
+- [ ] If a 400 still occurs, the message must **not** read "connection error" — that wording is the
+      defect #1571 fixes. Record the exact string shown.
+
+> If #1571 has not merged into the build you were given, record this row as **known-open** and do
+> not fail the build for it. Say which build you were on.
+
+## C. #1551 — WhatsApp with the chat open (the P0)
+
+Root cause was the parser reading the pre-bubble tree; measured on the Flip4, WhatsApp 2.26.47.82.
+Fix is in `ConversationCapturePolicy`.
+
+- [ ] Open a WhatsApp chat. **Receive** one line. Then **send** one line.
+- [ ] Expect two `/v1/social/scan` rows, scoring, and — per the parent's notification level — an alert.
+- [ ] Control: close the chat, send one line. It must still be captured (this row already worked).
+- [ ] Boundary: a line in a **non**-WhatsApp app that only *looks* like a chat row must not be read as
+      WhatsApp (the #958 / osra-security#116 boundary).
+- [ ] Spot-check two other apps from the 14-key table: one that selects by view-id, one that selects
+      by visible text.
+
+## D. #1533 — uninstall started from the home screen
+
+Run on **both** the Redmi and the Flip4 if both are to hand; otherwise say which you used.
+
+- [ ] Long-press the OSRA icon → **Uninstall** → expect the PIN gate and a parent alert.
+- [ ] **Negative case, equally important:** long-press → **Remove** (takes the shortcut off the home
+      screen only). This must **not** PIN-gate and must **not** alert. This is what #1533 changed.
+- [ ] After both, device admin is still active and protection is still on.
+- [ ] Arabic launcher (MIUI Arabic): repeat the negative case once — «إزالة» alone must not gate.
+
+## E. #1512 — notification levels
+
+Levels are per parent, per category: `alert`, `quiet`, `app_only`. `sos` and `tamper` are locked to
+`alert` and the API refuses a write that lowers them. **No level ever removes an alert from the
+Alerts tab.**
+
+- [ ] Pick one non-locked category. Set **alert**: notification with sound and banner.
+- [ ] Set **quiet**: no sound, no banner — and the alert is still in the Alerts tab.
+- [ ] Set **app_only**: no system notification at all — alert still in the Alerts tab.
+- [ ] Try to lower **sos**: the control is disabled or the write is refused.
+- [ ] Try to lower **tamper**: same.
+- [ ] Force a tamper (disable accessibility or similar) and confirm it still wakes with sound
+      regardless of the category's level.
+- [ ] Change level on parent A's phone; parent B's phone keeps its own level (per-parent, not per-family).
+
+## F. Known-open, do not fail the build for these
+
+- The retroactive-notify gap Codex reproduced on #1512: an alert created while a category is off can
+  notify after the category is re-enabled. Note it if you see it; it is a product decision, not a
+  regression in this build.
+- Home-screen uninstall detection in launcher languages other than English and Arabic (K31-Mac's
+  follow-up). Device admin still refuses the uninstall; only the PIN gate and alert are missing.
+
+## G. Evidence per row
+
+Screenshot for every parent-side row. For child-side rows add one `adb logcat` line or the
+`/v1/social/scan` row id. Mark each row **pass / fail / not-run**, and write the exact text you saw
+when a row fails — a paraphrase cannot be acted on.
