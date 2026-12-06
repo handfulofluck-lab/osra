@@ -31,8 +31,12 @@ produces is recorded `NOT EVIDENCE (testOnly/debuggable build)`.
 Today the words live only in Search & web safety › vault; the alert card itself is the fix.
 
 - [ ] Child: run a search that raises a concern (use the #1517 fixture wording, not a new phrase).
-- [ ] Parent: the **alert card** shows the search phrase itself, not only the category.
-- [ ] Parent: open the same alert from the vault — the phrase matches what the card showed.
+- [ ] Parent: open that alert's **in-app detail**. The search phrase appears there, verbatim.
+      The words belong in the opened detail — **not** on the lock screen.
+- [ ] Parent: the **lock-screen / push text stays text-free** (no search phrase in the notification).
+      A phrase on the lock screen is a fail, not a bonus.
+- [ ] Parent: run a **second** flagged search inside the same five-minute window as the first.
+      It must appear in that same alert's detail, not open a separate unexplained row.
 - [ ] Arabic: repeat once with the parent app in Arabic. Check the phrase renders right-to-left
       inside the sentence and is not truncated at 320 px / 200% text.
 - [ ] Long phrase (the fixture's longest) does not push the card's buttons off-screen.
@@ -42,13 +46,13 @@ Today the words live only in Search & web safety › vault; the alert card itsel
 Ahmed's finding: on an older Parent build, tapping **Remove device** showed no password sheet and
 the app said "connection error".
 
-- [ ] Tap **Remove device**. Expect the password / re-auth sheet, not an error.
+- [ ] Tap **Remove device**. Expect the password / re-auth sheet. Parent 1601 carries it, so a
+      missing sheet is a **fail** — not a build mismatch.
 - [ ] Cancel at the sheet: the device is still listed afterwards.
-- [ ] If a 400 still occurs, the message must **not** read "connection error" — that wording is the
-      defect #1571 fixes. Record the exact string shown.
+- [ ] If an error still appears, record the exact string. The misleading "connection error" copy is
+      what #1571 fixes; **that copy alone** is the known-open exception.
 
-> If #1571 has not merged into the build you were given, record this row as **known-open** and do
-> not fail the build for it. Say which build you were on.
+> Known-open here means only the wording. The sheet itself is required acceptance on this build.
 
 ## C. #1551 — WhatsApp with the chat open (the P0)
 
@@ -56,7 +60,12 @@ Root cause was the parser reading the pre-bubble tree; measured on the Flip4, Wh
 Fix is in `ConversationCapturePolicy`.
 
 - [ ] Open a WhatsApp chat. **Receive** one line. Then **send** one line.
-- [ ] Expect two `/v1/social/scan` rows, scoring, and — per the parent's notification level — an alert.
+- [ ] **Capture row:** two `/v1/social/scan` rows exist for those two lines (evidence: row ids).
+- [ ] **Scoring row:** both are scored. Record the score and the category for each — capture without
+      a score is a half pass, and scoring without capture is impossible.
+- [ ] **Alert row:** per the parent's notification level, an alert appears.
+- [ ] **Harmless control:** send a harmless line. It may be captured and scored, but it must
+      **not** raise an alert. An alert on the control is a false positive and a fail.
 - [ ] Control: close the chat, send one line. It must still be captured (this row already worked).
 - [ ] Boundary: a line in a **non**-WhatsApp app that only *looks* like a chat row must not be read as
       WhatsApp (the #958 / osra-security#116 boundary).
@@ -68,22 +77,25 @@ Only WhatsApp matches by view-id (`conversation_row_text`, `conversation_row_tex
 13 read every visible text node and select candidates by text, so a hidden layout wrapper cannot remove
 their input — which is exactly why the WhatsApp defect stayed hidden while the suite was green.
 
-| # | key | packages |
-| --- | --- | --- |
-| 1 | `whatsapp` | `com.whatsapp`, `com.whatsapp.w4b` (two rows, one key) |
-| 2 | `instagram` | `com.instagram.android` |
-| 3 | `tiktok` | `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill` |
-| 4 | `snapchat` | `com.snapchat.android` |
-| 5 | `twitter` | `com.twitter.android`, `com.x.android` |
-| 6 | `discord` | `com.discord` |
-| 7 | `roblox` | `com.roblox.client` |
-| 8 | `line` | `jp.naver.line.android` |
-| 9 | `youtube` | `com.google.android.youtube`, `com.google.android.apps.youtube.kids` |
-| 10 | `telegram` | `org.telegram.messenger`, `org.telegram.plus` |
-| 11 | `reddit` | `com.reddit.frontpage` |
-| 12 | `messenger` | `com.facebook.orca` |
-| 13 | `facebook` | `com.facebook.katana` (#1358) |
-| 14 | `facebook_lite` | `com.facebook.lite` (#1470, its own parent row) |
+Record a result per key: **captured / scored / alerted / not-run**. Every one of the fourteen gets a
+row, and an untested key is written `not-run` rather than left blank — a blank reads as passed.
+
+| # | key | packages | result |
+| --- | --- | --- | --- |
+| 1 | `whatsapp` | `com.whatsapp`, `com.whatsapp.w4b` (two rows, one key) |  |
+| 2 | `instagram` | `com.instagram.android` |  |
+| 3 | `tiktok` | `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill` |  |
+| 4 | `snapchat` | `com.snapchat.android` |  |
+| 5 | `twitter` | `com.twitter.android`, `com.x.android` |  |
+| 6 | `discord` | `com.discord` |  |
+| 7 | `roblox` | `com.roblox.client` |  |
+| 8 | `line` | `jp.naver.line.android` |  |
+| 9 | `youtube` | `com.google.android.youtube`, `com.google.android.apps.youtube.kids` |  |
+| 10 | `telegram` | `org.telegram.messenger`, `org.telegram.plus` |  |
+| 11 | `reddit` | `com.reddit.frontpage` |  |
+| 12 | `messenger` | `com.facebook.orca` |  |
+| 13 | `facebook` | `com.facebook.katana` (#1358) |  |
+| 14 | `facebook_lite` | `com.facebook.lite` (#1470, its own parent row) |  |
 
 `sms` is a separate internal context scope, not a fifteenth monitored app.
 
@@ -112,11 +124,19 @@ Alerts tab.**
       regardless of the category's level.
 - [ ] Change level on parent A's phone; parent B's phone keeps its own level (per-parent, not per-family).
 
+### E2. #1512 catch-up — required acceptance, was a gap, fixed in this build
+
+An alert created while its category was **app_only** must, after the category is re-enabled:
+
+- [ ] stay visible in the app, and
+- [ ] a **new** eligible alert must then be able to notify.
+
+Both must be checked on the handset. **Mark this untested until you have the result** — the merge
+receipt records the catch-up and the SOS/tamper regressions passing in tests, which is not a handset
+result.
+
 ## F. Known-open, do not fail the build for these
 
-- The retroactive-notify gap Codex reproduced on #1512: an alert created while a category is off can
-  notify after the category is re-enabled. Note it if you see it; it is a product decision, not a
-  regression in this build.
 - Home-screen uninstall detection in launcher languages other than English and Arabic (K31-Mac's
   follow-up). Device admin still refuses the uninstall; only the PIN gate and alert are missing.
 
