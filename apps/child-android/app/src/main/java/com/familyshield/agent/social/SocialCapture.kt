@@ -290,18 +290,7 @@ class SocialCapture @Inject constructor(
                 }
                 for (capture in captures) {
                     val redacted = TextRedaction.redact(capture.text)
-                    if (capture.verifiedChatKey.isNullOrBlank() || capture.direction == null) {
-                        queue.recordContextLine(
-                            appKey = appKey,
-                            appPackage = pkg,
-                            sourceIdentity = capture.contact?.let { "screen:$it" },
-                            verifiedChatKey = capture.verifiedChatKey,
-                            direction = capture.direction ?: Direction.UNKNOWN,
-                            occurrenceId = capture.occurrenceId,
-                            redactedText = redacted,
-                            consentPaused = consent.isPaused(),
-                        )
-                    } else {
+                    if (!capture.verifiedChatKey.isNullOrBlank() && capture.direction != null) {
                         staged.onCapture(
                             appPackage = pkg,
                             verifiedChatKey = capture.verifiedChatKey,
@@ -310,6 +299,7 @@ class SocialCapture @Inject constructor(
                             redactedText = redacted,
                         )
                     }
+                    // Display-label-only screen captures still queue below but never join context.
                     queue.enqueue(
                         appKey,
                         capture.contact,
@@ -335,16 +325,6 @@ class SocialCapture @Inject constructor(
                 val ordinal = ordinals[signature] ?: 0
                 ordinals[signature] = ordinal + 1
                 val occurrenceId = "$appKey:screen:$signature:$ordinal"
-                queue.recordContextLine(
-                    appKey = appKey,
-                    appPackage = pkg,
-                    sourceIdentity = contact?.let { "screen:$it" },
-                    verifiedChatKey = null,
-                    direction = Direction.UNKNOWN,
-                    occurrenceId = occurrenceId,
-                    redactedText = redacted,
-                    consentPaused = consent.isPaused(),
-                )
                 queue.enqueue(
                     appKey,
                     contact,

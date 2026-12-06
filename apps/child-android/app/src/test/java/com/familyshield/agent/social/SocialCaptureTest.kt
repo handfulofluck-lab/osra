@@ -189,7 +189,7 @@ class SocialCaptureTest {
         }
         val expected = packages.keys.associateWith { appKey ->
             val texts = if (appKey == "whatsapp") listOf("incoming line", "outgoing line") else listOf(longBubble, "new reply")
-            Triple(texts, 2, setOf(true))
+            Triple(texts, 0, setOf(true))
         }
 
         assertEquals(expected, actual)
@@ -2019,5 +2019,33 @@ class SocialCaptureTest {
         assertEquals(2, ids.size)
         assertTrue(ids[0] != null)
         assertTrue(ids[0] != ids[1])
+    }
+
+    @Test
+    fun `same label conversation switch queues candidates without joining screen context`() {
+        // Mutant: using the display label as source identity buffers both conversations in one scope.
+        val queue = mockQueue()
+        val rules = Mockito.mock(RuleRepository::class.java)
+        Mockito.`when`(rules.socialMonitoringEnabled("instagram")).thenReturn(true)
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.filesDir).thenReturn(File(System.getProperty("java.io.tmpdir")))
+        val capture = SocialCapture(
+            rules,
+            queue,
+            realConsent(),
+            context,
+            Mockito.mock(com.familyshield.agent.data.AgentSettings::class.java),
+        )
+        val packageId = "com.instagram.android"
+        fun root(message: String) = node(null, "$packageId:id/root", children = listOf(
+            node("Same Peer", "$packageId:id/contact"),
+            node(message, "$packageId:id/message"),
+        ))
+
+        fire(capture, packageId, root("first conversation"))
+        fire(capture, packageId, root("flagged after same-label switch"), nowMs = 3_000L)
+
+        assertEquals(listOf("first conversation", "flagged after same-label switch"), enqueueInvocations(queue).map { it.arguments[2] })
+        assertEquals(0, Mockito.mockingDetails(queue).invocations.count { it.method.name.startsWith("recordContextLine") })
     }
 }
