@@ -89,12 +89,15 @@ class MiuiOverlayPart2_1540Test {
         assertTrue(guideActivity.contains("appendQueryParameter(\"substep\", substep)"))
 
         assertTrue("guide.html must label part 1 consistently", guideHtml.contains("title: 'Part 1 of 2: display over other apps'"))
-        assertTrue("guide.html must label part 2 consistently", guideHtml.contains("title: 'Part 2 of 2: background pop-ups'"))
+        assertTrue("guide.html must label part 2 consistently", guideHtml.contains("title: 'Part 2 of 2: background pop-ups and lock screen'"))
         assertTrue("guide.html must define overlay_part2 step", guideHtml.contains("id: 'overlay_part2'"))
         val part2Block = guideHtml.substringAfter("id: 'overlay_part2'").substringBefore("id: 'admin'")
         assertTrue(part2Block.contains("Other permissions"))
         assertTrue(part2Block.contains("Display pop-up windows while running in the background"))
         assertTrue(part2Block.contains("Show on Lock screen"))
+        // #1550 UI/UX Bureau: Part 2 names both MIUI dialogs, each with its own caption.
+        assertTrue(part2Block.contains("For background pop-ups, choose Always allow."))
+        assertTrue(part2Block.contains("For the lock screen, choose Always allow."))
         assertTrue(guideHtml.contains("q.get('substep')"))
         assertTrue(guideHtml.contains("no-guide-for-substep"))
 
