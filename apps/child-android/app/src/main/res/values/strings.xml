@@ -380,8 +380,12 @@
     <string name="lock_paused_body">Your parent will resume it shortly.</string>
     <string name="lock_paused_internet_title">Internet paused by your parent</string>
     <string name="lock_paused_internet_body">Educational apps still work.</string>
-    <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups are turned on. Open Other permissions, turn on \"Display pop-up windows while running in the background\", then confirm below.</string>
-    <string name="miui_popup_confirm_button">I turned on background pop-ups</string>
+    <string name="miui_popup_confirm_hint">This phone does not report whether background pop-ups and the lock screen are allowed. Open Other permissions, turn on \"Display pop-up windows while running in the background\" and \"Show on Lock screen\", then confirm below.</string>
+    <string name="miui_popup_confirm_button">I turned on both</string>
+    <!-- #1568: Xiaomi setup chips, localised (AR by the Arabic Language Bureau, 7451315703). -->
+    <string name="oem_hint_xiaomi_battery">Xiaomi: Settings › Apps › Manage apps › OSRA › Autostart On, and Battery saver → No restrictions.</string>
+    <string name="oem_hint_xiaomi_overlay">Xiaomi: Settings › Apps › Manage apps › OSRA › Other permissions › Display pop-up windows while running in the background → Allow, and Show on Lock screen → Allow.</string>
+    <string name="oem_hint_xiaomi_accessibility">Xiaomi: MIUI may turn the service off after a reboot unless Autostart is on for OSRA.</string>
     <string name="miui_autostart_confirm_button">Done, both are on</string>
     <string name="miui_autostart_confirm_hint">This phone can\'t check \"No restrictions\" automatically. Tap below once Autostart and No restrictions are on.</string>
     <!-- #1541: MIUI battery step stage-2 & one-tap confirm copy (pending UI/UX & Arabic Bureau review on #650). -->
@@ -392,6 +396,11 @@
     <string name="miui_battery_confirm_why">Check that Autostart is on and No restrictions is chosen, then tap below to finish this step.</string>
     <string name="miui_battery_reopen_button">Open battery settings again</string>
     <string name="miui_popup_off">Background pop-ups are off. In Other permissions, turn on \"Display pop-up windows while running in the background\", then come back here.</string>
+    <!-- #1540: OEM two-part overlay step copy (pending UI/UX & Arabic Bureau review on #650). -->
+    <string name="overlay_part2_badge">Part 2 of 2</string>
+    <string name="overlay_part2_title">Background pop-ups and lock screen</string>
+    <string name="overlay_part2_why">Display over other apps is on. Now allow background pop-ups and Show on Lock screen, so OSRA\'s screens can appear even when the phone is locked.</string>
+    <string name="overlay_part2_button">Allow pop-ups and lock screen</string>
     <string name="notification_paused_internet_body">Offline apps still work while internet is paused.</string>
     <string name="lock_always_allowed_heading">Always allowed</string>
     <string name="lock_emergency_call">Emergency call</string>

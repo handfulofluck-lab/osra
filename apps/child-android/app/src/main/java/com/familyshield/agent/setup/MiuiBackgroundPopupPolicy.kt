@@ -18,6 +18,20 @@ enum class MiuiPopupState {
 }
 
 /**
+ * #1540: Two-part overlay grant progression on OEMs that require a second background pop-up screen
+ * after AOSP `Settings.canDrawOverlays` (Xiaomi/MIUI/HyperOS today; extensible via
+ * [MiuiBackgroundPopupPolicy.requiresSecondOverlayPage]).
+ */
+enum class OverlayStepPhase {
+    /** Part 1: AOSP "Display over other apps" (`Settings.canDrawOverlays`) is not yet granted. */
+    PRIMARY_OVERLAY,
+    /** Part 2 of 2: AOSP overlay is granted, and the OEM background pop-up setting is still missing. */
+    OEM_BACKGROUND_POPUP_PART2,
+    /** Both parts (or the sole part on non-OEM devices) are satisfied. */
+    COMPLETE,
+}
+
+/**
  * osra-security#78, #1174, & #1235: Xiaomi/Redmi/POCO (MIUI / HyperOS) enforces a separate
  * background pop-up permission (`MIUIOP 10021`, "Display pop-up windows while running in the
  * background") and lock-screen pop-up (`MIUIOP 10020`) in addition to AOSP
@@ -51,6 +65,33 @@ object MiuiBackgroundPopupPolicy {
         val m = manufacturer?.trim()?.lowercase() ?: return false
         return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")
     }
+
+    /**
+     * #1540: Single OEM seam for devices that require a second overlay/background-popup settings
+     * screen after AOSP `Settings.canDrawOverlays`. Extending this predicate automatically enables
+     * the "Part 2 of 2" step copy and part-2 animated guide routing on additional OEMs.
+     */
+    fun requiresSecondOverlayPage(manufacturer: String?): Boolean = isXiaomiFamily(manufacturer)
+
+    /** Pure phase classifier (JVM-tested): distinguishes part 1 (AOSP overlay) from part 2 (OEM background pop-ups). */
+    fun overlayPhase(
+        manufacturer: String?,
+        canDrawOverlays: Boolean,
+        secondPageGranted: Boolean,
+    ): OverlayStepPhase = when {
+        !canDrawOverlays -> OverlayStepPhase.PRIMARY_OVERLAY
+        requiresSecondOverlayPage(manufacturer) && !secondPageGranted -> OverlayStepPhase.OEM_BACKGROUND_POPUP_PART2
+        else -> OverlayStepPhase.COMPLETE
+    }
+
+    fun overlayPhaseForDevice(context: Context): OverlayStepPhase = overlayPhase(
+        manufacturer = Build.MANUFACTURER,
+        canDrawOverlays = Settings.canDrawOverlays(context),
+        secondPageGranted = isGranted(context),
+    )
+
+    fun isPart2BackgroundPopup(context: Context): Boolean =
+        overlayPhaseForDevice(context) == OverlayStepPhase.OEM_BACKGROUND_POPUP_PART2
 
     /** Pure state classifier (JVM-tested): every readable denial takes precedence over unreadable. */
     fun classifyState(

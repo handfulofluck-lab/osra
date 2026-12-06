@@ -310,24 +310,27 @@ const PACKS = {
           ['set', 'sw', { sw: 1 }],
           DONE,
         ] },
-      { id: 'overlay', title: 'Display over other apps', btn: 'Allow display over apps', need: 'req', src: 'docs',
+      { id: 'overlay', title: 'Part 1 of 2: display over other apps', btn: 'Allow display over apps', need: 'req', src: 'docs',
         ops: [
           ['scr', { t: 'Display over other apps', app: 1, rows: [{ id: 'sw', t: 'Allow display over other apps', sw: 0 }], desc: 'Allow this app to display on top of other apps you’re using.' }],
-          ['tap', 'sw', 'Turn the switch on. Xiaomi needs one more screen after this.'],
+          ['tap', 'sw', 'Turn the switch on. Next, OSRA will guide you through part 2: background pop-ups.'],
           ['set', 'sw', { sw: 1 }],
-          ['osra', { btn: 'Allow display over apps' }],
-          ['tap', 'btn', 'Back in OSRA, tap the button again.'],
+          ['osra', { state: 'Part 2 of 2', title: 'Background pop-ups', btn: 'Allow background pop-ups' }],
+          ['say', 'Back in OSRA, tap Allow background pop-ups for part 2.', 1100],
+        ] },
+      { id: 'overlay_part2', title: 'Part 2 of 2: background pop-ups and lock screen', btn: 'Allow pop-ups and lock screen', need: 'req', src: 'docs',
+        ops: [
           ['scr', { t: 'Other permissions', sub: 'OSRA', rows: [
             { id: 'lock', t: 'Show on Lock screen', mark: 'no' },
             { id: 'pop', t: 'Display pop-up windows while running in the background', mark: 'no' },
             { t: 'Home screen shortcuts', mark: 'no' }, { t: 'Permanent notification', mark: 'yes' }] }],
-          ['tap', 'pop', 'Tap Display pop-up windows while running in the background.'],
+          ['tap', 'pop', 'First, tap Display pop-up windows while running in the background.'],
           ['dlg', { t: 'Display pop-up windows while running in the background', v: 1, btns: [{ id: 'always', t: 'Always allow' }, { id: 'deny', t: 'Deny' }] }],
-          ['tap', 'always', 'Choose Always allow.'],
+          ['tap', 'always', 'For background pop-ups, choose Always allow.'],
           ['close'], ['set', 'pop', { mark: 'yes' }],
-          ['tap', 'lock', 'Do the same for Show on Lock screen.'],
+          ['tap', 'lock', 'Next, tap Show on Lock screen.'],
           ['dlg', { t: 'Show on Lock screen', v: 1, btns: [{ id: 'always', t: 'Always allow' }, { id: 'deny', t: 'Deny' }] }],
-          ['tap', 'always', 'Choose Always allow.'],
+          ['tap', 'always', 'For the lock screen, choose Always allow.'],
           ['close'], ['set', 'lock', { mark: 'yes' }],
           DONE,
         ] },
@@ -810,7 +813,9 @@ function host(name, arg) {
 (function () {
   const q = new URLSearchParams(location.search);
   const sdk = parseInt(q.get('sdk') || '0', 10);
-  const stepId = GRANT_TO_STEP[(q.get('grant') || '').toUpperCase()] || q.get('step');
+  const substep = (q.get('substep') || '').toLowerCase();
+  const baseStepId = GRANT_TO_STEP[(q.get('grant') || '').toUpperCase()] || q.get('step');
+  const stepId = substep || baseStepId;
   const dev = { sdk }; ['pack','maker','brand','model','device','oneui','miui','hyperos','coloros','realmeui','funtouch','magic','emui','tranos'].forEach((k) => { if (q.get(k)) dev[k] = q.get(k); });
   const res = resolveGuide(dev); const key = res.pack;
   document.body.dataset.level = res.level;
@@ -819,7 +824,7 @@ function host(name, arg) {
   if (sdk && sdk < 33) return host('onUnavailable', 'android-below-13');
   const pack = PACKS[key];
   const step = pack.steps.find((s) => s.id === stepId);
-  if (!step) return host('onUnavailable', 'no-guide-for-step');
+  if (!step) return host('onUnavailable', substep ? 'no-guide-for-substep' : 'no-guide-for-step');
   const $ = (s) => document.querySelector(s);
   $('#h-sub').textContent = 'How to do this step on this phone';
   $('#h-title').textContent = step.title;

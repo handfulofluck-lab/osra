@@ -31,6 +31,7 @@ class PermissionGuideActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val grant = intent.getStringExtra(PermissionGuideGate.EXTRA_GRANT)
+        val substep = intent.getStringExtra(PermissionGuideGate.EXTRA_SUBSTEP)?.takeIf { it.isNotBlank() }
         this.grant = grant
         if (grant.isNullOrBlank()) return done()
         val view = try {
@@ -71,6 +72,7 @@ class PermissionGuideActivity : ComponentActivity() {
         view.addJavascriptInterface(Bridge(), "OsraGuide")
         val query = Uri.Builder()
             .appendQueryParameter("grant", grant)
+            .apply { if (substep != null) appendQueryParameter("substep", substep) }
             .appendQueryParameter("sdk", Build.VERSION.SDK_INT.toString())
             .appendQueryParameter("maker", Build.MANUFACTURER.orEmpty())
             .appendQueryParameter("brand", Build.BRAND.orEmpty())
