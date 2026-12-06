@@ -437,6 +437,35 @@ void main() {
       expect(again.shown, isEmpty);
     });
 
+    test('an on-since stamp on SOS or tamper never suppresses them (Codex #1512)', () async {
+      final notifier = RecordingNotifier();
+      final store = <String>{};
+      final w = BackgroundAlertWake(
+        readJwt: () async => 'jwt',
+        fetchAlerts: (_) async => AlertFetchOk([
+          alertOf('old-sos', 'sos', createdAt: '2026-12-06T10:00:00.000Z'),
+          alertOf('old-tamper', 'tamper', createdAt: '2026-12-06T10:00:00.000Z'),
+        ]),
+        notifier: notifier,
+        readShown: () async => {...store},
+        writeShown: (ids) async => store
+          ..clear()
+          ..addAll(ids),
+        toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
+        readLevels: (_) async => WakeNotificationLevels(
+          const {},
+          onSince: {
+            'sos': DateTime.parse('2026-12-06T10:05:00.000Z'),
+            'tamper': DateTime.parse('2026-12-06T10:05:00.000Z'),
+          },
+        ),
+        claimer: AlertPresentationClaimer(),
+      );
+      expect(await w.run(), WakeOutcome.shown);
+      expect(notifier.shown.map((v) => v.alertId), unorderedEquals(['old-sos', 'old-tamper']));
+      expect(notifier.shown.every((v) => !v.quiet), isTrue);
+    });
+
     test('the wake parses the on-since map from the server answer', () {
       final parsed = parseWakeNotificationLevels({
         'levels': {'geofence': 'quiet'},

@@ -238,7 +238,9 @@ class WakeNotificationLevels {
 
   /// True when [category]'s alert from [createdAt] was due "in the app only" when it was made: the category
   /// was turned back on after it. An unknown time is not suppressed (a wake that cannot tell, notifies).
+  /// SOS and tamper are never suppressed, whatever stamp reaches the client (Codex review, #1512).
   bool decidedInAppOnly(String category, DateTime? createdAt) {
+    if (kLockedNotificationCategories.contains(category)) return false;
     final since = onSince[category];
     return since != null && createdAt != null && createdAt.isBefore(since);
   }
