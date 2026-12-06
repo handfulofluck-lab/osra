@@ -60,8 +60,32 @@ Fix is in `ConversationCapturePolicy`.
 - [ ] Control: close the chat, send one line. It must still be captured (this row already worked).
 - [ ] Boundary: a line in a **non**-WhatsApp app that only *looks* like a chat row must not be read as
       WhatsApp (the #958 / osra-security#116 boundary).
-- [ ] Spot-check two other apps from the 14-key table: one that selects by view-id, one that selects
-      by visible text.
+- [ ] Spot-check two other keys from the table below: one of `telegram`, `instagram`, `snapchat`.
+
+### The 14 monitored keys (`social/MonitoredApps.kt`)
+
+Only WhatsApp matches by view-id (`conversation_row_text`, `conversation_row_text` on `w4b`). The other
+13 read every visible text node and select candidates by text, so a hidden layout wrapper cannot remove
+their input — which is exactly why the WhatsApp defect stayed hidden while the suite was green.
+
+| # | key | packages |
+| --- | --- | --- |
+| 1 | `whatsapp` | `com.whatsapp`, `com.whatsapp.w4b` (two rows, one key) |
+| 2 | `instagram` | `com.instagram.android` |
+| 3 | `tiktok` | `com.zhiliaoapp.musically`, `com.ss.android.ugc.trill` |
+| 4 | `snapchat` | `com.snapchat.android` |
+| 5 | `twitter` | `com.twitter.android`, `com.x.android` |
+| 6 | `discord` | `com.discord` |
+| 7 | `roblox` | `com.roblox.client` |
+| 8 | `line` | `jp.naver.line.android` |
+| 9 | `youtube` | `com.google.android.youtube`, `com.google.android.apps.youtube.kids` |
+| 10 | `telegram` | `org.telegram.messenger`, `org.telegram.plus` |
+| 11 | `reddit` | `com.reddit.frontpage` |
+| 12 | `messenger` | `com.facebook.orca` |
+| 13 | `facebook` | `com.facebook.katana` (#1358) |
+| 14 | `facebook_lite` | `com.facebook.lite` (#1470, its own parent row) |
+
+`sms` is a separate internal context scope, not a fifteenth monitored app.
 
 ## D. #1533 — uninstall started from the home screen
 
