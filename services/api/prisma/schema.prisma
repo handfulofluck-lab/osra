@@ -123,6 +123,9 @@ model Parent {
   /// Parent notification levels (lib/notificationLevels.ts): `{ <alert category>: "quiet" | "app_only" }`
   /// for this parent's own phones. A missing key is "alert" (today's behaviour), so `{}` changes nothing.
   notificationLevels Json      @default("{}")
+  /// When each category was last switched back on from "app_only" (`{ <category>: ISO time }`). The Android
+  /// catch-up never posts an alert created before that time: it was decided "in the app only" (ADR-0058).
+  notificationLevelsOnSince Json @default("{}")
   createdAt    DateTime        @default(now())
   emailVerifiedAt DateTime?
   emailVerificationRequiredAt DateTime?

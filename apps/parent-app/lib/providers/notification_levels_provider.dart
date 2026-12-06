@@ -225,6 +225,37 @@ NotificationLevelsSnapshot parseNotificationLevels(Object? data) {
   );
 }
 
+/// What the Android wake needs from `GET /v1/me/notification-levels`: the levels, and per category the time it
+/// was last turned back on from "in the app only". An alert created before that time was decided "in the app
+/// only" and stays that way through the catch-up (Codex review, #1512).
+@immutable
+class WakeNotificationLevels {
+  const WakeNotificationLevels(this.levels, {this.onSince = const {}});
+  final Map<String, NotificationLevel> levels;
+  final Map<String, DateTime> onSince;
+
+  static const none = WakeNotificationLevels({});
+
+  /// True when [category]'s alert from [createdAt] was due "in the app only" when it was made: the category
+  /// was turned back on after it. An unknown time is not suppressed (a wake that cannot tell, notifies).
+  bool decidedInAppOnly(String category, DateTime? createdAt) {
+    final since = onSince[category];
+    return since != null && createdAt != null && createdAt.isBefore(since);
+  }
+}
+
+WakeNotificationLevels parseWakeNotificationLevels(Object? data) {
+  final map = data is Map ? data : const {};
+  final rawOnSince = map['onSince'];
+  final onSince = <String, DateTime>{
+    if (rawOnSince is Map)
+      for (final e in rawOnSince.entries)
+        if (e.key is String && e.value is String && DateTime.tryParse(e.value as String) != null)
+          e.key as String: DateTime.parse(e.value as String),
+  };
+  return WakeNotificationLevels(parseNotificationLevels(data).levels, onSince: onSince);
+}
+
 final notificationLevelsApiProvider = Provider<NotificationLevelsApi>((ref) => HttpNotificationLevelsApi(ref));
 
 /// Writes the cached copy (Settings row value only). A seam so tests do not need shared preferences.

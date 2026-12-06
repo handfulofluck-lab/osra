@@ -13,7 +13,7 @@ import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show kAppLocaleKey;
 import '../providers/notification_levels_provider.dart'
-    show NotificationLevel, notificationLevelFor, parseNotificationLevels;
+    show NotificationLevel, WakeNotificationLevels, notificationLevelFor, parseWakeNotificationLevels;
 import '../providers/server_provider.dart' show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
 import 'alert_notification.dart';
 import 'local_notifier.dart';
@@ -116,7 +116,7 @@ class BackgroundAlertWake {
   /// (Fable review: a cached copy can be stale after a change on another phone or a screen left early, and a
   /// stale "off" would silence an alert for good). `null`, or a failed read, means every category is
   /// "alert": a wake that cannot learn the choice notifies, it never stays silent.
-  final Future<Map<String, NotificationLevel>> Function(String jwt)? readLevels;
+  final Future<WakeNotificationLevels> Function(String jwt)? readLevels;
 
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
@@ -166,21 +166,25 @@ class BackgroundAlertWake {
     );
     if (plan.isEmpty) return WakeOutcome.nothingNew;
 
-    Map<String, NotificationLevel> levels = const {};
+    WakeNotificationLevels wakeLevels = WakeNotificationLevels.none;
     final reader = readLevels;
     if (reader != null) {
       try {
-        levels = await reader(jwt);
+        wakeLevels = await reader(jwt);
       } catch (_) {
-        levels = const {};
+        wakeLevels = WakeNotificationLevels.none;
       }
     }
+    final levels = wakeLevels.levels;
 
     // "In the app only": nothing is posted, but the delivery is remembered as handled, so it does not pop
-    // up later when another alert wakes the app (or after the parent turns the category back on).
+    // up later when another alert wakes the app. An alert made while its category was "in the app only" keeps
+    // that decision even if the parent has turned the category back on since (Codex review, #1512): the server
+    // sent no wake for it, and a later unrelated wake must not post it.
     final silenced = <String>{
       for (final delivery in plan.toShow)
-        if (notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.appOnly)
+        if (notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.appOnly ||
+            wakeLevels.decidedInAppOnly(delivery.alert.category, delivery.createdAt))
           delivery.rememberKey,
     };
 
@@ -224,8 +228,8 @@ class BackgroundAlertWake {
       final latestShown = await readShown();
       final claimedSet = claimedToShow.map((delivery) => delivery.rememberKey).toSet();
       final toShowSet = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
-      final remember = plan.remember
-          .where((id) => !toShowSet.contains(id) || claimedSet.contains(id) || silenced.contains(id));
+      final remember =
+          plan.remember.where((id) => !toShowSet.contains(id) || claimedSet.contains(id) || silenced.contains(id));
       final merged = {...latestShown, ...shown, ...remember};
       // Bounded so the store cannot grow without limit across months of wakes.
       final bounded = compactShownNotificationKeys(merged, limit: maxRememberedIds);
@@ -305,15 +309,15 @@ Future<BackgroundAlertWake> buildWake({
   return BackgroundAlertWake(
     presentGroupedDeliveries: presentGroupedDeliveries ?? (defaultTargetPlatform != TargetPlatform.iOS),
     readLevels: (jwt) async {
-      if (dio == null) return const {};
+      if (dio == null) return WakeNotificationLevels.none;
       try {
         final res = await dio.get(
           '/v1/me/notification-levels',
           options: Options(headers: {'Authorization': 'Bearer $jwt'}),
         );
-        return parseNotificationLevels(res.data).levels;
+        return parseWakeNotificationLevels(res.data);
       } catch (_) {
-        return const {};
+        return WakeNotificationLevels.none;
       }
     },
     readJwt: () async {

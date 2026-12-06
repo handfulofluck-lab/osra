@@ -14,6 +14,8 @@ import {
   NotificationLevelsWriteSchema,
   effectiveLevels,
   mergeLevels,
+  readOnSince,
+  stampOnSince,
 } from "../lib/notificationLevels.js";
 import { approval1Enabled, consentCopyFor } from "../lib/consentCopy.js";
 import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
@@ -118,13 +120,16 @@ export async function meRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const parent = await prisma.parent.findUnique({
       where: { id: user.sub },
-      select: { notificationLevels: true, role: true, permissions: true },
+      select: { notificationLevels: true, notificationLevelsOnSince: true, role: true, permissions: true },
     });
     if (!parent) return reply.code(404).send({ error: "not_found" });
     const prefs = await prisma.digestPrefs.findUnique({ where: { familyId: user.familyId } });
     return {
       categories: NOTIFICATION_CATEGORIES,
       levels: effectiveLevels(parent.notificationLevels),
+      // Per category, when it was last turned back on from "in the app only": the Android catch-up skips any
+      // alert created before then, so an alert decided "in the app only" never pops up later (ADR-0058).
+      onSince: readOnSince(parent.notificationLevelsOnSince),
       locked: LOCKED_NOTIFICATION_CATEGORIES,
       allowedLevels: NOTIFICATION_LEVELS,
       // Fable review: the screen must not promise "with sound" when nothing will arrive. The family-wide
@@ -143,16 +148,24 @@ export async function meRoutes(app: FastifyInstance) {
     // Read and write in one Serializable transaction so two quick toggles on two rows cannot overwrite each
     // other (a concurrent writer fails and the app reverts that one row and says so).
     const stored = await prisma.$transaction(async (tx) => {
-      const parent = await tx.parent.findUnique({ where: { id: user.sub }, select: { notificationLevels: true } });
+      const parent = await tx.parent.findUnique({
+        where: { id: user.sub },
+        select: { notificationLevels: true, notificationLevelsOnSince: true },
+      });
       if (!parent) return null;
       const merged = mergeLevels(parent.notificationLevels, parsed.data.levels);
-      await tx.parent.update({ where: { id: user.sub }, data: { notificationLevels: merged } });
-      return merged;
+      const onSince = stampOnSince(parent.notificationLevelsOnSince, parent.notificationLevels, parsed.data.levels, new Date());
+      await tx.parent.update({
+        where: { id: user.sub },
+        data: { notificationLevels: merged, notificationLevelsOnSince: onSince },
+      });
+      return { merged, onSince };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (stored === null) return reply.code(404).send({ error: "not_found" });
     return {
       categories: NOTIFICATION_CATEGORIES,
-      levels: effectiveLevels(stored),
+      levels: effectiveLevels(stored.merged),
+      onSince: stored.onSince,
       locked: LOCKED_NOTIFICATION_CATEGORIES,
       allowedLevels: NOTIFICATION_LEVELS,
     };

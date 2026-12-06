@@ -91,10 +91,41 @@ describe("GET/PUT /v1/me/notification-levels", () => {
     expect(res.statusCode).toBe(200);
     expect(prismaMock.parent.update).toHaveBeenCalledWith({
       where: { id: "parent-7" },
-      data: { notificationLevels: { app_blocked: "app_only", geofence: "quiet" } },
+      data: { notificationLevels: { app_blocked: "app_only", geofence: "quiet" }, notificationLevelsOnSince: {} },
     });
     expect(res.json().levels.app_blocked).toBe("app_only");
     expect(res.json().levels.geofence).toBe("quiet");
+  });
+
+  it("stamps the time a category is turned back on from app_only, and keeps earlier stamps (Codex #1512)", async () => {
+    prismaMock.parent.findUnique.mockResolvedValue({
+      notificationLevels: { geofence: "app_only", app_blocked: "app_only" },
+      notificationLevelsOnSince: { web_threat: "2026-12-01T00:00:00.000Z", bogus: "x" },
+    });
+    prismaMock.parent.update.mockResolvedValue({});
+    const before = Date.now();
+    const res = await app.inject({
+      method: "PUT",
+      url: "/v1/me/notification-levels",
+      headers: authHeader(app, "fam-1", "parent-7"),
+      payload: { levels: { geofence: "alert", vpn_detected: "quiet" } },
+    });
+    expect(res.statusCode).toBe(200);
+    const onSince = res.json().onSince as Record<string, string>;
+    // geofence went app_only -> alert: stamped now. vpn_detected was never off: no stamp. app_blocked untouched.
+    expect(Object.keys(onSince).sort()).toEqual(["geofence", "web_threat"]);
+    expect(Date.parse(onSince.geofence)).toBeGreaterThanOrEqual(before);
+    expect(onSince.web_threat).toBe("2026-12-01T00:00:00.000Z");
+    expect(prismaMock.parent.update.mock.calls[0][0].data.notificationLevelsOnSince).toEqual(onSince);
+  });
+
+  it("GET returns the on-since map", async () => {
+    prismaMock.parent.findUnique.mockResolvedValue({
+      notificationLevels: {},
+      notificationLevelsOnSince: { geofence: "2026-12-06T10:00:00.000Z", sos: "2026-12-06T10:00:00.000Z" },
+    });
+    const res = await app.inject({ method: "GET", url: "/v1/me/notification-levels", headers: authHeader(app, "fam-1", "parent-7") });
+    expect(res.json().onSince).toEqual({ geofence: "2026-12-06T10:00:00.000Z" });
   });
 
   it.each([

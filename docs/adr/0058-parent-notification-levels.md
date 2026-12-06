@@ -31,7 +31,11 @@ Android, but the two platforms present notifications differently (#410):
      with `interruption-level: passive` and no `sound` key;
    - app: the Android background wake reads this parent's levels from `GET /v1/me/notification-levels` on every
      wake; a failed read means every category is `alert` (fail loud, never silent). `app_only` deliveries are not
-     posted but are remembered, so they never pop up later; `quiet` posts on a new low-importance channel
+     posted but are remembered, so they never pop up later. An alert made while its category was `app_only` keeps
+     that decision through the catch-up even after the parent turns the category back on (Codex review): the
+     server stamps `Parent.notificationLevelsOnSince[category]` when a write moves a category off `app_only`, the
+     GET returns it as `onSince`, and the wake never posts an alert of that category created before that time.
+     `quiet` posts on a new low-importance channel
      `osra_alerts_quiet` (iOS local fallback: passive). A shared-preferences copy (`notify.levels`) only feeds the
      Settings row's "All on / Custom" and is removed at sign-out.
    A per-message Android marker was rejected: one collapsed wake carries alerts of several categories.
@@ -54,6 +58,9 @@ Android, but the two platforms present notifications differently (#410):
 - C4: `PUT {levels:{sos:"quiet"}}` / unknown category / unknown level / `{}` → 400, no write.
 - C5: Android wake with `app_only` from the server → no local notification, key remembered; `quiet` → posted on
   `osra_alerts_quiet`; levels read fails → posted loudly.
+- C6: alert A (geofence) created while geofence is `app_only`; parent switches geofence to Sound; an unrelated alert
+  B wakes Android → only B (and any geofence alert created after the switch) is posted; A stays in Alerts and is
+  remembered, so no later wake posts it either.
 
 ## Costs and limits
 

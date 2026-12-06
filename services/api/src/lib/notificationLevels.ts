@@ -110,3 +110,40 @@ export function mergeLevels(stored: unknown, write: Record<string, NotificationL
   }
   return merged;
 }
+
+/**
+ * Categories this write turns back on from `app_only` (to `alert` or `quiet`). Alerts created while such a
+ * category was "in the app only" got no push; the Android catch-up must not post them later (ADR-0058).
+ */
+export function reenabledCategories(stored: unknown, write: Record<string, NotificationLevel>): string[] {
+  return Object.keys(write).filter(
+    (category) =>
+      (NOTIFICATION_CATEGORIES as readonly string[]).includes(category) &&
+      !isLockedCategory(category) &&
+      levelFor(stored, category) === "app_only" &&
+      write[category] !== "app_only",
+  );
+}
+
+/** The readable `{category: ISO time}` entries of a stored "on since" map; anything else is dropped. */
+export function readOnSince(stored: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return out;
+  for (const [category, value] of Object.entries(stored as Record<string, unknown>)) {
+    if (!(NOTIFICATION_CATEGORIES as readonly string[]).includes(category) || isLockedCategory(category)) continue;
+    if (typeof value === "string" && !Number.isNaN(Date.parse(value))) out[category] = value;
+  }
+  return out;
+}
+
+/** Stamps `now` on every category this write turns back on. */
+export function stampOnSince(
+  storedOnSince: unknown,
+  storedLevels: unknown,
+  write: Record<string, NotificationLevel>,
+  now: Date,
+): Record<string, string> {
+  const next = readOnSince(storedOnSince);
+  for (const category of reenabledCategories(storedLevels, write)) next[category] = now.toISOString();
+  return next;
+}

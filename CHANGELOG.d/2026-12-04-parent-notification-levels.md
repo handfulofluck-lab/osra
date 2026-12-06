@@ -7,3 +7,4 @@
   wake reads the same choice from the server on every wake (a failed read notifies loudly) and posts Silent alerts on the new `osra_alerts_quiet` channel.
 - Verified here: `services/api` vitest (new `notification-levels.test.ts` + full suite), `flutter analyze` clean,
   `flutter test` (new `notification_levels_test.dart` + full suite). Not yet verified on a real phone.
+- Catch-up fix (Codex review): an alert made while its category was "In the app only" is never posted by a later Android wake after the category is turned back on (`Parent.notificationLevelsOnSince`, returned as `onSince`).

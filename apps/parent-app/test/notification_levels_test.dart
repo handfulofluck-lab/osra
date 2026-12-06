@@ -46,14 +46,14 @@ class FakeLevelsApi implements NotificationLevelsApi {
   }
 }
 
-Alert alertOf(String id, String category) => Alert.fromJson({
+Alert alertOf(String id, String category, {String createdAt = '2026-12-03T10:00:00.000Z'}) => Alert.fromJson({
       'id': id,
       'severity': 'warning',
       'category': category,
       'title': 't',
       'body': 'b',
       'metadata': const <String, dynamic>{},
-      'createdAt': '2026-12-03T10:00:00.000Z',
+      'createdAt': createdAt,
       'acknowledged': false,
     });
 
@@ -318,18 +318,21 @@ void main() {
             ..clear()
             ..addAll(ids),
           toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
-          readLevels: (_) async => levels,
+          readLevels: (_) async => WakeNotificationLevels(levels),
           claimer: AlertPresentationClaimer(),
         );
 
     test('app only posts nothing but remembers it; silent posts quietly; SOS stays loud', () async {
       final notifier = RecordingNotifier();
       final store = <String>{};
-      final outcome = await wake(notifier, {
-        'geofence': NotificationLevel.appOnly,
-        'app_blocked': NotificationLevel.quiet,
-        'sos': NotificationLevel.appOnly,
-      }, store)
+      final outcome = await wake(
+              notifier,
+              {
+                'geofence': NotificationLevel.appOnly,
+                'app_blocked': NotificationLevel.quiet,
+                'sos': NotificationLevel.appOnly,
+              },
+              store)
           .run();
       expect(outcome, WakeOutcome.shown);
       // Mutant: ignoring the level would post a-geo too.
@@ -377,12 +380,74 @@ void main() {
           ..clear()
           ..addAll(ids),
         toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
-        readLevels: (_) async => levels,
+        readLevels: (_) async => WakeNotificationLevels(levels),
         claimer: AlertPresentationClaimer(),
       );
       expect(await w.run(), WakeOutcome.nothingNew);
       expect(notifier.shown, isEmpty);
       expect(store, containsAll(['a-geo', 'a-app']));
+    });
+
+    test(
+        'an alert made while its category was app only stays in the app after the category is turned back on '
+        '(Codex #1512)', () async {
+      // a-old was created at 10:00 while geofence was "in the app only" (no wake was sent). The parent turned
+      // geofence back to Sound at 10:05. At 10:10 an unrelated alert wakes the phone; the catch-up sees both.
+      final notifier = RecordingNotifier();
+      final store = <String>{};
+      final w = BackgroundAlertWake(
+        readJwt: () async => 'jwt',
+        fetchAlerts: (_) async => AlertFetchOk([
+          alertOf('old-while-off', 'geofence', createdAt: '2026-12-06T10:00:00.000Z'),
+          alertOf('new-geo', 'geofence', createdAt: '2026-12-06T10:08:00.000Z'),
+          alertOf('new-wake', 'app_blocked', createdAt: '2026-12-06T10:10:00.000Z'),
+        ]),
+        notifier: notifier,
+        readShown: () async => {...store},
+        writeShown: (ids) async => store
+          ..clear()
+          ..addAll(ids),
+        toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
+        readLevels: (_) async => WakeNotificationLevels(
+          const {},
+          onSince: {'geofence': DateTime.parse('2026-12-06T10:05:00.000Z')},
+        ),
+        claimer: AlertPresentationClaimer(),
+      );
+      expect(await w.run(), WakeOutcome.shown);
+      // Mutant: reading only today's level would also post old-while-off.
+      expect(notifier.shown.map((v) => v.alertId), unorderedEquals(['new-geo', 'new-wake']));
+      // Remembered, so it never pops up on a later wake; it is still in the Alerts list (the server keeps it).
+      expect(store, containsAll(['old-while-off', 'new-geo', 'new-wake']));
+      final again = RecordingNotifier();
+      final w2 = BackgroundAlertWake(
+        readJwt: () async => 'jwt',
+        fetchAlerts: (_) async =>
+            AlertFetchOk([alertOf('old-while-off', 'geofence', createdAt: '2026-12-06T10:00:00.000Z')]),
+        notifier: again,
+        readShown: () async => {...store},
+        writeShown: (ids) async => store
+          ..clear()
+          ..addAll(ids),
+        toVisible: (a) => VisibleAlert(alertId: a.id, title: a.title, body: a.body),
+        readLevels: (_) async => WakeNotificationLevels.none,
+        claimer: AlertPresentationClaimer(),
+      );
+      expect(await w2.run(), WakeOutcome.nothingNew);
+      expect(again.shown, isEmpty);
+    });
+
+    test('the wake parses the on-since map from the server answer', () {
+      final parsed = parseWakeNotificationLevels({
+        'levels': {'geofence': 'quiet'},
+        'onSince': {'geofence': '2026-12-06T10:05:00.000Z', 'web_threat': 'not a time', 'x': 3},
+      });
+      expect(parsed.levels['geofence'], NotificationLevel.quiet);
+      expect(parsed.onSince.keys, ['geofence']);
+      expect(parsed.decidedInAppOnly('geofence', DateTime.parse('2026-12-06T10:00:00Z')), isTrue);
+      expect(parsed.decidedInAppOnly('geofence', DateTime.parse('2026-12-06T10:06:00Z')), isFalse);
+      // Unknown creation time: notify (never silent by guess).
+      expect(parsed.decidedInAppOnly('geofence', null), isFalse);
     });
   });
 }
