@@ -142,6 +142,11 @@ class ChildMapSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // #1088: Ring and Stop ring are disabled only where the server says this device's build cannot
+    // run them, with one line saying so; a mixed family keeps them on the Android phone.
+    final ringUnsupported = device?.setup?.commandSupported('ring') == false;
+    final stopRingUnsupported =
+        device?.setup?.commandSupported('stop_ring') == false;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(AppSpace.xl, 0, AppSpace.xl, AppSpace.xl),
@@ -164,11 +169,6 @@ class ChildMapSheet extends ConsumerWidget {
               Text(context.l10n.familyMapBattery(device!.batteryPct)),
             ],
             const SizedBox(height: AppSpace.lg),
-            // #1088: Ring and Stop ring are disabled only where the server says this device's build
-            // cannot run them, with one line saying so; a mixed family keeps them on the Android phone.
-            final ringUnsupported = device?.setup?.commandSupported('ring') == false;
-            final stopRingUnsupported =
-                device?.setup?.commandSupported('stop_ring') == false;
             Wrap(
               spacing: AppSpace.md,
               runSpacing: AppSpace.sm,
