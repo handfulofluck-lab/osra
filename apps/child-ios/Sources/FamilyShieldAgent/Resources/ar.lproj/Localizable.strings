@@ -105,7 +105,7 @@
    «المنبّهات» quotes Apple's own Settings label (rule R8). */
 "alarm_setup_body" = "ليتمكّن والدك أو والدتك من جعل هذا الهاتف يرنّ بصوت عالٍ إذا ضاع.";
 "alarm_setup_button" = "السماح بالرنين";
-"alarm_denied_row" = "الرنين غير مفعّل على هذا الآيفون.";
+"alarm_denied_row" = "الرنين غير مفعّل على هذا الجهاز.";
 "alarm_denied_button" = "التفعيل من الإعدادات";
 "ring_pin_title" = "رمز PIN للوالدين";
 "ring_notification_body" = "افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.";

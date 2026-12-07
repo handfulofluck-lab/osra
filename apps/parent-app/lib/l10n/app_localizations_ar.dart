@@ -3712,7 +3712,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return 'لم يرنّ $device: الرنين غير مفعّل على ذلك الآيفون. اطلب من طفلك فتح تطبيق أسرة للأطفال وتفعيل الرنين من الإعدادات.';
+    return 'لم يرنّ $device: الرنين غير مفعّل على ذلك الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال وتفعيل الرنين من الإعدادات.';
   }
 
   @override

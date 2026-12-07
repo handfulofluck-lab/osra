@@ -106,7 +106,7 @@
    Language Bureau's (604 `7122208660`), including the button label the Bureau wrote because the spec had none. */
 "alarm_setup_body" = "So your parent can ring this phone loudly if it's lost.";
 "alarm_setup_button" = "Allow ringing";
-"alarm_denied_row" = "Ringing is off on this iPhone.";
+"alarm_denied_row" = "Ringing is off on this device.";
 "alarm_denied_button" = "Turn on in Settings";
 "ring_pin_title" = "Parent PIN";
 "ring_notification_title" = "Your parent is ringing this phone";

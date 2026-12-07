@@ -3506,7 +3506,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String commandRefusedRingAlarmPermission(String device) {
-    return '$device didn\'t ring: ringing is off on that iPhone. Ask your child to open OSRA there and turn ringing on in Settings.';
+    return '$device didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.';
   }
 
   @override

@@ -1989,7 +1989,7 @@
   "alertBodyRingTimedOut": "The ring ended by itself after 5 minutes.",
   "alertBodyRingAfterRestart": "The ring ended after the phone was restarted.",
   "commandRefusedRingUnsupportedOs": "This iPhone cannot ring yet. It needs iOS 26 or later.",
-  "commandRefusedRingAlarmPermission": "{device} didn't ring: ringing is off on that iPhone. Ask your child to open OSRA there and turn ringing on in Settings.",
+  "commandRefusedRingAlarmPermission": "{device} didn't ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.",
   "@commandRefusedRingAlarmPermission": {"placeholders": {"device": {"type": "String"}}},
   "webSiteNamesOnlyNote": "Names of sites and online services this phone connected to, not the pages opened. Kept for 90 days.",
   "webSiteVisits": "{count, plural, =1{Visited once} other{Visited {count} times}}",

@@ -83,8 +83,8 @@ void main() {
 
   group('CommandHistoryScreen', () {
     final refusalCopies = {
-      'en': "iPhone 13 didn't ring: ringing is off on that iPhone.",
-      'ar': 'لم يرنّ iPhone 13: الرنين غير مفعّل على ذلك الآيفون.',
+      'en': "iPad Air didn't ring: ringing is off on that device.",
+      'ar': 'لم يرنّ iPad Air: الرنين غير مفعّل على ذلك الجهاز.',
     };
     for (final entry in refusalCopies.entries) {
       // Mutant: fall through to commandFailed for alarm_permission_denied.
@@ -95,7 +95,7 @@ void main() {
           ...standardRoutes(
             familyMe: familyMeTwoChildren(
               alexPlatform: 'ios',
-              alexModel: 'iPhone 13',
+              alexModel: 'iPad Air',
             ),
           ),
           'GET /v1/devices/dev-1/commands/history': (_) => {
