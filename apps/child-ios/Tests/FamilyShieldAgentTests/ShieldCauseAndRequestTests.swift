@@ -50,6 +50,19 @@ final class ShieldCauseAndRequestTests: XCTestCase {
                        "B was drawn as the daily limit, so its tap asks for time")
     }
 
+    /// #1594 review: an app the parent blocked outright, opened after the day's limit is spent, must not offer
+    /// "Ask for more time" — granted minutes cannot lift an explicit block. The mutant this holds: drop the
+    /// `explicitlyBlocked` check and the blocked app resolves to `.dailyLimit`.
+    func testAnExplicitlyBlockedAppKeepsItsBlockedScreenWhenTheLimitIsSpent() {
+        let situation = ShieldText.resolve(window: nil, dailyLimitResetsAt: day, explicitlyBlocked: true)
+        XCTAssertEqual(situation, .window(nil), "an explicit block is not a daily limit")
+        let target = ShieldTargetKey.make("app", "Blocked")
+        ShieldCauseStore.record(situation, for: [target])
+        XCTAssertNil(ShieldCauseStore.timeRequestResetsAt(for: target), "its tap never sends a time request")
+        XCTAssertEqual(ShieldText.resolve(window: nil, dailyLimitResetsAt: day, explicitlyBlocked: false),
+                       .dailyLimit(resetsAt: day), "an unblocked app still gets the daily-limit shield")
+    }
+
     func testAWindowDrawnAfterALimitKeepsItsOwnAccessRequest() {
         let target = ShieldTargetKey.make("app", "A")
         ShieldCauseStore.record(.dailyLimit(resetsAt: day), for: [target])

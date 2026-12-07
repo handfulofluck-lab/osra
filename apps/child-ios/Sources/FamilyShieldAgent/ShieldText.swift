@@ -170,14 +170,20 @@ public struct ShieldText: Equatable {
                                   bedtimeStart: RuleStore.bedtimeStart(), bedtimeEnd: RuleStore.bedtimeEnd(),
                                   routines: RuleStore.routineSchedules(), blocked: RuleStore.blockedApps(),
                                   alwaysAllowed: RuleStore.alwaysAllowedApps(), allowed: RuleStore.allowedApps())
-        return resolve(window: window, dailyLimitResetsAt: dailyLimitResetsAt, requestSentResetsAt: requestSentResetsAt)
+        let explicitlyBlocked = bundleIdentifier.map { RuleStore.blockedApps().contains($0) } ?? false
+        return resolve(window: window, dailyLimitResetsAt: dailyLimitResetsAt, requestSentResetsAt: requestSentResetsAt,
+                       explicitlyBlocked: explicitlyBlocked)
     }
 
     /// The same ordering, with the window supplied instead of read from the rules, so the precedence is testable
     /// without an app group.
+    ///
+    /// An app the parent blocked outright keeps its plain blocked screen even when the day's limit is also spent:
+    /// `activeWindow` returns nil for it, and minutes granted on a time request could never lift that block.
     public static func resolve(window: Window?, dailyLimitResetsAt: Date?,
-                               requestSentResetsAt: Date? = nil) -> Situation {
+                               requestSentResetsAt: Date? = nil, explicitlyBlocked: Bool = false) -> Situation {
         if let window { return .window(window) }
+        if explicitlyBlocked { return .window(nil) }
         guard let resetsAt = dailyLimitResetsAt else { return .window(nil) }
         // U105, Codex's second finding: a request recorded for *this* reset means the confirmation is the truth.
         if let sent = requestSentResetsAt, abs(sent.timeIntervalSince(resetsAt)) < 1 {
