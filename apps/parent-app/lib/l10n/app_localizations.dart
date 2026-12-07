@@ -7006,6 +7006,30 @@ abstract class AppLocalizations {
   /// **'+30 min'**
   String get homeBonusPlus30;
 
+  /// No description provided for @homeBonusPlus1h.
+  ///
+  /// In en, this message translates to:
+  /// **'+1 h'**
+  String get homeBonusPlus1h => '+1 h';
+
+  /// No description provided for @homeBonusPlus2h.
+  ///
+  /// In en, this message translates to:
+  /// **'+2 h'**
+  String get homeBonusPlus2h => '+2 h';
+
+  /// No description provided for @homeBonusRestOfToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest of today'**
+  String get homeBonusRestOfToday => 'Rest of today';
+
+  /// No description provided for @homeBonusRestOfTodayGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit for the rest of today.'**
+  String get homeBonusRestOfTodayGranted => 'No limit for the rest of today.';
+
   /// No description provided for @homePauseInternet.
   ///
   /// In en, this message translates to:

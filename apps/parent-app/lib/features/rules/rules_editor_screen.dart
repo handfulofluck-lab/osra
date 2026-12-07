@@ -593,13 +593,14 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                         min: kLimitSliderMin,
                         max: kLimitSliderMax,
                         divisions: 95,
-                        // The value bubble would cover the day-range label; the card title already
-                        // carries the live value (#1558 Bureau polish). Semantics keep the full words.
-                        semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()),
-                        onChanged: (v) {
+                        // UI/UX (7 Dec): with No limit on, the slider greys out rather than disappearing.
+                        onChanged: minutes >= kNoLimitMinutes ? null : (v) {
                           onChanged(v.round());
                           if (!isActive) setState(() => _editedNonToday = kind);
                         },
+                        // The value bubble would cover the day-range label; the card title already
+                        // carries the live value (#1558 Bureau polish). Semantics keep the full words.
+                        semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()),
                       ),
                     ],
                   ),

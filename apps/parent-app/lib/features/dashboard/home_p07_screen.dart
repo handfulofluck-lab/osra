@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
-import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
@@ -2271,14 +2270,14 @@ class _ChildActionGroup extends StatelessWidget {
         context,
         key: ValueKey('homeActionPlus60-$childId'),
         icon: Icons.more_time,
-        label: '+${formatLimitDuration(l10n, 60)}',
+        label: l10n.homeBonusPlus1h,
         onPressed: bonusBusy ? null : onPlus60,
       ),
       _actionButton(
         context,
         key: ValueKey('homeActionPlus120-$childId'),
         icon: Icons.more_time,
-        label: '+${formatLimitDuration(l10n, 120)}',
+        label: l10n.homeBonusPlus2h,
         onPressed: bonusBusy ? null : onPlus120,
       ),
       _actionButton(
@@ -2309,43 +2308,42 @@ class _ChildActionGroup extends StatelessWidget {
       key: ValueKey('homeActionGroup-$childId'),
       builder: (context, constraints) {
         final singleColumn = constraints.maxWidth < 290 || scale > 1.35;
-        if (singleColumn) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < buttons.length; i++) ...[
-                if (i > 0) const SizedBox(height: AppSpace.xs),
-                buttons[i],
-              ],
-            ],
-          );
-        }
-        // #1577: the row count is not fixed any more (six actions now), so lay them out in
-        // pairs rather than indexing buttons[0..3].
-        final rows = <Widget>[];
-        for (var i = 0; i < buttons.length; i += 2) {
-          final pair = buttons.sublist(
-            i,
-            i + 2 <= buttons.length ? i + 2 : buttons.length,
-          );
-          rows.add(
-            IntrinsicHeight(
+        // UI/UX (7 Dec): the four time extras share one row, then the remaining actions pair up.
+        // A single column would orphan the fifth tile, so the extras go 2x2 first in that mode.
+        Widget pairRow(List<Widget> rowButtons) => IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var j = 0; j < pair.length; j++) ...[
+                  for (var j = 0; j < rowButtons.length; j++) ...[
                     if (j > 0) const SizedBox(width: AppSpace.xs),
-                    Expanded(child: pair[j]),
+                    Expanded(child: rowButtons[j]),
                   ],
                 ],
               ),
-            ),
-          );
-          if (i + 2 < buttons.length) {
-            rows.add(const SizedBox(height: AppSpace.xs));
-          }
-        }
-        return Column(children: rows);
+            );
+
+        final extras = buttons.take(4).toList();
+        final rest = buttons.skip(4).toList();
+        return Column(
+          children: [
+            if (singleColumn) ...[
+              pairRow(extras.sublist(0, 2)),
+              const SizedBox(height: AppSpace.xs),
+              pairRow(extras.sublist(2, 4)),
+            ] else
+              pairRow(extras),
+            if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),
+            if (singleColumn)
+              for (var i = 0; i < rest.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppSpace.xs),
+                rest[i],
+              ]
+            else if (rest.length >= 2)
+              pairRow(rest)
+            else if (rest.isNotEmpty)
+              rest.first,
+          ],
+        );
       },
     );
   }
