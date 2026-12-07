@@ -39,6 +39,7 @@ String commandRefusalText(
     // ADR-0034 PRs 2–3, and the map branch below is ready for it.
     'not_supported' => l10n.commandRefusedNotSupported(type, deviceModel),
     'unsupported_os' => l10n.commandRefusedRingUnsupportedOs,
+    'alarm_permission_denied' => l10n.commandRefusedRingAlarmPermission(deviceModel),
     'invalid_payload' => l10n.commandRefusedInvalidPayload,
     _ => l10n.commandFailed,
   };

@@ -1204,6 +1204,7 @@
   "alertBodyRingTimedOut": "انتهى الرنين تلقائيًا بعد 5 دقائق.",
   "alertBodyRingAfterRestart": "انتهى الرنين بعد إعادة تشغيل الهاتف.",
   "commandRefusedRingUnsupportedOs": "لا يمكن أن يرنّ هذا الآيفون حاليًا. يحتاج إلى iOS 26 أو أحدث.",
+  "commandRefusedRingAlarmPermission": "لم يرنّ {device}: الرنين غير مفعّل على ذلك الآيفون. اطلب من طفلك فتح تطبيق أسرة للأطفال وتفعيل الرنين من الإعدادات.",
   "webSiteNamesOnlyNote": "أسماء المواقع والخدمات على الإنترنت التي وصل إليها هذا الهاتف، لا الصفحات التي فُتحت. تُحفظ لمدة 90 يومًا.",
   "webSiteVisits": "{count, plural, zero{لا زيارات} one{زيارة واحدة} two{زيارتان} few{{count} زيارات} many{{count} زيارة} other{{count} زيارة}}",
   "webSiteSeenRange": "من {first} إلى {last}",

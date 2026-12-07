@@ -3711,6 +3711,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يمكن أن يرنّ هذا الآيفون حاليًا. يحتاج إلى iOS 26 أو أحدث.';
 
   @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return 'لم يرنّ $device: الرنين غير مفعّل على ذلك الآيفون. اطلب من طفلك فتح تطبيق أسرة للأطفال وتفعيل الرنين من الإعدادات.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'أسماء المواقع والخدمات على الإنترنت التي وصل إليها هذا الهاتف، لا الصفحات التي فُتحت. تُحفظ لمدة 90 يومًا.';
 

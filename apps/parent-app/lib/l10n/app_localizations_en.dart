@@ -3505,6 +3505,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'This iPhone cannot ring yet. It needs iOS 26 or later.';
 
   @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return '$device didn\'t ring: ringing is off on that iPhone. Ask your child to open OSRA there and turn ringing on in Settings.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'Names of sites and online services this phone connected to, not the pages opened. Kept for 90 days.';
 

@@ -5804,6 +5804,12 @@ abstract class AppLocalizations {
   /// **'This iPhone cannot ring yet. It needs iOS 26 or later.'**
   String get commandRefusedRingUnsupportedOs;
 
+  /// No description provided for @commandRefusedRingAlarmPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} didn\'t ring: ringing is off on that iPhone. Ask your child to open OSRA there and turn ringing on in Settings.'**
+  String commandRefusedRingAlarmPermission(String device);
+
   /// No description provided for @webSiteNamesOnlyNote.
   ///
   /// In en, this message translates to:
