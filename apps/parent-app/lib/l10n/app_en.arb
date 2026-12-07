@@ -2634,6 +2634,27 @@
       }
     }
   },
+  "homeTimeRequestGrantedSnack": "Gave {child} {minutes} more minutes",
+  "@homeTimeRequestGrantedSnack": {
+    "description": "Home snackbar right after THIS parent grants an extra-time request (#1573). Not used for another caregiver's answer.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeTimeRequestDeclinedSnack": "Declined {child}'s request",
+  "@homeTimeRequestDeclinedSnack": {
+    "description": "Home snackbar right after THIS parent declines (Not today) an extra-time request (#1573).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
   "p15CanBeWrong": "Possible concern — automatic checks can be wrong.",
   "p15PreviewLoadFailed": "Couldn't load the preview. Check your connection and try again.",
   "p15ActionsHeader": "What you can do",

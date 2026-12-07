@@ -62,6 +62,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | Document | Contents |
 |---|---|
 | [`QA/QA-REPORT-2026-10-11.md`](QA/QA-REPORT-2026-10-11.md) | Consolidated QA state: method, results, limits, priority order |
+| [`QA/own-model-ms-cleanup-v12-manifest.md`](QA/own-model-ms-cleanup-v12-manifest.md) | Own-AI-model Malay (`ms`) noisy-row clean-up audit and next-retrain (`v12`) ~20k checked-row manifest (#1206, offline draft) |
 | [`QA/TESTING-STRATEGY.md`](QA/TESTING-STRATEGY.md) | The agreed verification strategy: layers and ownership, the **environment matrix**, the rules each lane holds, cadence, and the anti-pattern checklist |
 | [`QA/SCENARIO-SUITE.md`](QA/SCENARIO-SUITE.md) | The real-device parent/child scenario suite: the test bed and device pairs, the scenario catalogue by phase (`SC-*`, roadmap rows S0–S5), the plan for making runs fast, who does what, and how a run is recorded (#665) |
 | [`QA/pre-test-checklist.md`](QA/pre-test-checklist.md) | Operational pre-flight, live-window, and post-test checklist (`PT-01`–`PT-21`) for live swap and staging full-function runs (#1024) |

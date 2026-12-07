@@ -6610,6 +6610,18 @@ abstract class AppLocalizations {
   /// **'Decided {time}'**
   String timeRequestDecidedAt(String time);
 
+  /// Home snackbar right after THIS parent grants an extra-time request (#1573). Not used for another caregiver's answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Gave {child} {minutes} more minutes'**
+  String homeTimeRequestGrantedSnack(String child, int minutes);
+
+  /// Home snackbar right after THIS parent declines (Not today) an extra-time request (#1573).
+  ///
+  /// In en, this message translates to:
+  /// **'Declined {child}\'s request'**
+  String homeTimeRequestDeclinedSnack(String child);
+
   /// No description provided for @p15CanBeWrong.
   ///
   /// In en, this message translates to:
