@@ -458,6 +458,7 @@
     <string name="c02_hours_and_minutes">%1$s و%2$s</string>
     <string name="c02_rules_sheet_title">قواعدي</string>
     <string name="c02_rules_daily_limit">وقت الشاشة اليومي: المستخدم %1$s، والحد %2$s</string>
+    <string name="c02_rules_daily_limit_no_limit">وقت الشاشة اليومي: بلا حد</string>
     <string name="c02_rules_bedtime">وقت النوم: %1$s</string>
     <string name="c02_rules_school">ساعات المدرسة: %1$s</string>
     <string name="c02_rules_routines">الجداول: %1$s</string>
@@ -474,7 +475,7 @@
     <string name="c01_adults_fallback_addressing">أهلك</string>
     <string name="c01_time_left_today">المتبقي اليوم: %1$s</string>
     <string name="c01_used_of_limit">المستخدم: %1$s · الحد: %2$s</string>
-    <string name="c01_no_daily_limit">لا يوجد حد يومي محدد</string>
+    <string name="c01_no_daily_limit">بلا حد</string>
     <string name="c01_used_today_only">المستخدم اليوم: %1$s</string>
     <string name="c01_ring_unit_min">بالدقائق</string>
     <string name="c01_ask_more_time">طلب وقت إضافي</string>
@@ -484,6 +485,7 @@
     <string name="c01_next_routine_none">لا يوجد جدول قادم اليوم</string>
     <string name="c01_bedtime_label">وقت النوم</string>
     <string name="c01_pending_time_title">طلبك: %1$s دقيقة إضافية من وقت الشاشة</string>
+    <string name="c01_pending_time_title_1h">طلبك: +1 ساعة من وقت الشاشة</string>
     <string name="c01_pending_access_title">طلبك: %1$s</string>
     <string name="c01_sent_to_line">أُرسل إلى %1$s · %2$s</string>
     <string name="c01_waiting_reply">بانتظار الرد</string>
@@ -500,6 +502,7 @@
     <string name="c01_goes_to">سيصل طلبك إلى %1$s</string>
     <string name="c01_request_15_min">طلب 15 دقيقة إضافية من وقت الشاشة</string>
     <string name="c01_request_30_min">طلب 30 دقيقة إضافية من وقت الشاشة</string>
+    <string name="c01_request_60_min">طلب ساعة إضافية من وقت الشاشة</string>
     <string name="c01_requests_no_limit">لا يوجد حد يومي مفعّل لوقت الشاشة حاليًا.</string>
     <string name="c01_messages_title">الرسائل</string>
     <string name="c01_messages_empty">لا توجد تحديثات من %1$s بعد.</string>
@@ -543,13 +546,16 @@
     <string name="c03_question_label">كم من الوقت الإضافي؟</string>
     <string name="c03_option_15_amount">+15 دقيقة</string>
     <string name="c03_option_30_amount">+30 دقيقة</string>
+    <string name="c03_option_60_amount">+1 ساعة</string>
     <string name="c03_preview_eyebrow">ما سيُعرض على %1$s</string>
     <string name="c03_preview_sentence">طلب %1$s دقيقة إضافية من وقت الشاشة، اليوم فقط.</string>
+    <string name="c03_preview_sentence_1h">طلب ساعة إضافية من وقت الشاشة، اليوم فقط.</string>
     <string name="c03_goes_to">سيصل طلبك إلى %1$s</string>
     <string name="c03_send_request">إرسال الطلب</string>
     <string name="c03_sending">جارٍ الإرسال…</string>
     <string name="c03_send_failed">تعذّر الإرسال الآن. حاول مرة أخرى.</string>
     <string name="c03_pending_title">أُرسل الطلب: +%1$s دقيقة من وقت الشاشة</string>
+    <string name="c03_pending_title_1h">أُرسل الطلب: +1 ساعة من وقت الشاشة</string>
     <string name="c03_waiting_reply">بانتظار الرد</string>
     <string name="c03_reply_granted_title">تمت إضافة +%1$s دقيقة</string>
     <string name="c03_reply_granted_generic_title">تمت إضافة وقت إضافي</string>

@@ -191,7 +191,9 @@ object OnboardingPolicy {
 
     fun agreementRulesSummary(ruleSet: RuleSetDto?): AgreementRulesSummary? {
         if (ruleSet == null) return null
-        val dailyLimit = ruleSet.screenTime.dailyLimitMinutes.takeIf { it > 0 }
+        val dailyLimit = ruleSet.screenTime.dailyLimitMinutes.takeIf {
+            it in 1 until com.familyshield.agent.data.RuleEngine.NO_DAILY_LIMIT_MINUTES
+        }
         val bedtimeStart = ruleSet.screenTime.bedtimeStart.trim().takeIf { it.isNotEmpty() }
         val bedtimeEnd = ruleSet.screenTime.bedtimeEnd.trim().takeIf { it.isNotEmpty() }
         val hasBedtime = bedtimeStart != null && bedtimeEnd != null && bedtimeStart != bedtimeEnd

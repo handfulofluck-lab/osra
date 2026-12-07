@@ -103,6 +103,7 @@ data class ChildHomeCopy(
     val requestsGoesToLine: String,
     val request15Label: String,
     val request30Label: String,
+    val request60Label: String = "",
     val requestsDisabledLine: String,
     val requestFailedLine: String = "",
     val messagesHeaderTitle: String,
@@ -753,7 +754,7 @@ private fun RequestsTabContent(
                         color = palette.warn,
                     )
                 }
-                // G2/G3 (Karim 17:02 + Codex 17:37): 15 or 30 min of daily screen time only (no 60 min, no per-app scope, no note).
+                // #1577 (Karim 6 Dec): 15 min, 30 min, or 1 h of daily screen time (no per-app scope, no note).
                 val enabled = !copy.pendingIsWaiting && requestSendState != TimeRequestSendState.SENDING
                 if (compact) {
                     Column(
@@ -774,26 +775,49 @@ private fun RequestsTabContent(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onRequestMoreTime(30) },
                         )
+                        if (copy.request60Label.isNotBlank()) {
+                            TimeOptionButton(
+                                label = copy.request60Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onRequestMoreTime(60) },
+                            )
+                        }
                     }
                 } else {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                        verticalArrangement = Arrangement.spacedBy(spaces.sm),
                     ) {
-                        TimeOptionButton(
-                            label = copy.request15Label,
-                            enabled = enabled,
-                            shape = controlShape,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onRequestMoreTime(15) },
-                        )
-                        TimeOptionButton(
-                            label = copy.request30Label,
-                            enabled = enabled,
-                            shape = controlShape,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onRequestMoreTime(30) },
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                        ) {
+                            TimeOptionButton(
+                                label = copy.request15Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onRequestMoreTime(15) },
+                            )
+                            TimeOptionButton(
+                                label = copy.request30Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onRequestMoreTime(30) },
+                            )
+                        }
+                        if (copy.request60Label.isNotBlank()) {
+                            TimeOptionButton(
+                                label = copy.request60Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onRequestMoreTime(60) },
+                            )
+                        }
                     }
                 }
             }

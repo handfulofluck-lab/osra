@@ -69,6 +69,34 @@ class ChildHomePolicyTest {
     }
 
     @Test
+    fun `timeBudget treats 1440 as no daily limit while keeping weekday and weekend independent (#1577)`() {
+        // Mutant: returning 1440 as effectiveLimitMinutes instead of null shows "24 h left" on Child Home;
+        // dropping weekend/weekday independence loses the finite limit on the other half of the week.
+        val weekendNoLimit = RuleSetDto(
+            screenTime = ScreenTimeRuleDto(dailyLimitMinutes = 120, weekendLimitMinutes = 1440),
+        )
+        val satBudget = ChildHomePolicy.timeBudget(weekendNoLimit, satAfternoon, mapOf("a" to 40), localBonusMinutes = 0)
+        assertNull("Weekend 1440 must show No limit (null), never 24 h left", satBudget.effectiveLimitMinutes)
+        assertNull(satBudget.remainingMinutes)
+        assertEquals(40, satBudget.usedMinutes)
+
+        val wedBudget = ChildHomePolicy.timeBudget(weekendNoLimit, wedAfternoon, mapOf("a" to 40), localBonusMinutes = 0)
+        assertEquals("Weekday 120 must stay active when weekend is 1440", 120, wedBudget.effectiveLimitMinutes)
+        assertEquals(80, wedBudget.remainingMinutes)
+
+        val weekdayNoLimit = RuleSetDto(
+            screenTime = ScreenTimeRuleDto(dailyLimitMinutes = 1440, weekendLimitMinutes = 180),
+        )
+        val wedUnlimited = ChildHomePolicy.timeBudget(weekdayNoLimit, wedAfternoon, mapOf("a" to 40), localBonusMinutes = 0)
+        assertNull("Weekday 1440 must show No limit (null)", wedUnlimited.effectiveLimitMinutes)
+        val satFinite = ChildHomePolicy.timeBudget(weekdayNoLimit, satAfternoon, mapOf("a" to 40), localBonusMinutes = 0)
+        assertEquals("Weekend 180 must stay active when weekday is 1440", 180, satFinite.effectiveLimitMinutes)
+
+        val restOfTodayBonus = ChildHomePolicy.timeBudget(weekendNoLimit, wedAfternoon, mapOf("a" to 40), localBonusMinutes = 1440)
+        assertNull("Rest-of-today 1440 bonus must show No limit (null)", restOfTodayBonus.effectiveLimitMinutes)
+    }
+
+    @Test
     fun `F7 AdultsNameFormatter follows Arabic Bureau 7191839045 rules for 0, 1, 2, 3, and 4+ adults`() {
         assertEquals("أهلي", AdultsNameFormatter.format(emptyList(), "أهلي", isArabic = true))
         assertEquals("\u2068سارة\u2069", AdultsNameFormatter.format(listOf("سارة"), "أهلي", isArabic = true))
@@ -187,6 +215,39 @@ class ChildHomePolicyTest {
         assertEquals("time", saved[0].requestType)
         assertEquals(30, saved[0].minutes)
         assertEquals(1_700_000_000_000L, saved[0].sentAtMs)
+
+        // #1577: 60 minutes (+1 h) is accepted and emitted verbatim; unsupported 45 falls back to 15.
+        // Mutant: keeping `if (minutes == 30) 30 else 15` coerces 60 down to 15.
+        val posted = mutableListOf<Int>()
+        val ok60 = kotlinx.coroutines.runBlocking {
+            ChildHomePolicy.submitTimeRequest(
+                minutes = 60,
+                nowMs = 1_700_000_000_100L,
+                postRequest = { mins ->
+                    posted += mins
+                    Result.success(Unit)
+                },
+                persistPending = { saved += it },
+            )
+        }
+        assertTrue(ok60)
+        assertEquals(listOf(60), posted)
+        assertEquals(60, saved.last().minutes)
+
+        val ok45 = kotlinx.coroutines.runBlocking {
+            ChildHomePolicy.submitTimeRequest(
+                minutes = 45,
+                nowMs = 1_700_000_000_200L,
+                postRequest = { mins ->
+                    posted += mins
+                    Result.success(Unit)
+                },
+                persistPending = { saved += it },
+            )
+        }
+        assertTrue(ok45)
+        assertEquals(listOf(60, 15), posted)
+        assertEquals(15, saved.last().minutes)
     }
 
     @Test
@@ -221,6 +282,10 @@ class ChildHomePolicyTest {
             "c01_call_parent",
             "c01_waiting_reply",
             "c01_request_failed",
+            "c01_request_60_min",
+            "c01_pending_time_title_1h",
+            "c01_no_daily_limit",
+            "c02_rules_daily_limit_no_limit",
         )) {
             assertTrue("EN strings missing $key", enStrings.contains("name=\"$key\""))
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))

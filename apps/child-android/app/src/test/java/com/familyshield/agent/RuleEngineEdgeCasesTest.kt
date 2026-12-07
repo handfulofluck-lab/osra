@@ -268,6 +268,49 @@ class RuleEngineEdgeCasesTest {
     }
 
     @Test
+    fun `weekend global limit of 1440 means no limit on weekend while weekday limit and bedtime still enforce (#1577)`() {
+        // Mutant: omitting the `>= 1440` no-limit guard returns TIME_LIMIT_REACHED at 1440 minutes used on Saturday;
+        // treating weekend 1440 as disabling weekdays breaks Monday enforcement at 60 minutes.
+        val rs = base().copy(
+            screenTime = base().screenTime.copy(dailyLimitMinutes = 60, weekendLimitMinutes = 1440),
+        )
+        assertEquals(
+            "Weekday finite limit still blocks at 60 min",
+            Decision.TIME_LIMIT_REACHED,
+            engine.evaluate(rs, "com.a", at(DayOfWeek.MONDAY, 12), mapOf("com.a" to 60)),
+        )
+        assertEquals(
+            "Weekend 1440 never triggers TIME_LIMIT_REACHED even at 1440 min used",
+            Decision.ALLOW,
+            engine.evaluate(rs, "com.a", at(DayOfWeek.SATURDAY, 12), mapOf("com.a" to 1440)),
+        )
+        assertEquals(
+            "Bedtime still blocks on a 1440 weekend",
+            Decision.BLOCK,
+            engine.evaluate(rs, "com.a", at(DayOfWeek.SATURDAY, 22), mapOf("com.a" to 1440)),
+        )
+        assertEquals(
+            "Rest-of-today 1440 bonus bypasses weekday daily limit even at 1440 min used",
+            Decision.ALLOW,
+            engine.evaluate(rs, "com.a", at(DayOfWeek.MONDAY, 12), mapOf("com.a" to 1440), bonusMinutes = 1440),
+        )
+
+        val weekdayUnlimited = base().copy(
+            screenTime = base().screenTime.copy(dailyLimitMinutes = 1440, weekendLimitMinutes = 90),
+        )
+        assertEquals(
+            "Weekday 1440 allows full day",
+            Decision.ALLOW,
+            engine.evaluate(weekdayUnlimited, "com.a", at(DayOfWeek.MONDAY, 12), mapOf("com.a" to 1440)),
+        )
+        assertEquals(
+            "Weekend finite limit still blocks when weekday is 1440",
+            Decision.TIME_LIMIT_REACHED,
+            engine.evaluate(weekdayUnlimited, "com.a", at(DayOfWeek.SATURDAY, 12), mapOf("com.a" to 90)),
+        )
+    }
+
+    @Test
     fun `global limit sums usage across all apps`() {
         val rs = base().copy(
             screenTime = base().screenTime.copy(dailyLimitMinutes = 60, weekendLimitMinutes = 60),
