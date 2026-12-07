@@ -58,6 +58,8 @@ class GrantChecks(private val context: Context, private val deviceAdmin: DeviceA
                         resolvesDetails = context.packageManager.resolveActivity(
                             Intent(AccessibilitySettingsIntent.ACTION_DETAILS), 0,
                         ) != null,
+                        manufacturer = Build.MANUFACTURER,
+                        brand = Build.BRAND,
                     )
                     Intent(choice.action).takeIf { choice.withComponent }?.putExtra(
                         Intent.EXTRA_COMPONENT_NAME,
