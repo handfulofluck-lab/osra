@@ -38,9 +38,11 @@ final class DeviceCommandsTests: XCTestCase {
 
     func testRuleAndConsentCommandsSyncTheRulesAndTheRestAreRefused() {
         XCTAssertEqual(CommandAction.forType("rules_updated"), .syncRules)
-        XCTAssertEqual(CommandAction.forType("consent_revoked"), .syncRules)
+        XCTAssertEqual(CommandAction.forType("consent_revoked"), .consentRevoked)
         XCTAssertEqual(CommandAction.forType("consent_granted"), .syncRules)
         XCTAssertEqual(CommandAction.forType("bonus_time"), .bonusTime)
+        XCTAssertEqual(CommandAction.forType("ring"), .ring)
+        XCTAssertEqual(CommandAction.forType("stop_ring"), .stopRing)
         // #1089: the device lock and the internet pause are Screen Time stores on iOS now.
         XCTAssertEqual(CommandAction.forType("lock"), .shield(.lock))
         XCTAssertEqual(CommandAction.forType("pause"), .shield(.lock), "pause shares the lock store")
@@ -48,7 +50,7 @@ final class DeviceCommandsTests: XCTestCase {
         XCTAssertEqual(CommandAction.forType("resume"), .unshield(.lock))
         XCTAssertEqual(CommandAction.forType("pause_internet"), .shield(.internet))
         XCTAssertEqual(CommandAction.forType("resume_internet"), .unshield(.internet))
-        for type in ["ring", "stop_ring", "show_reset_code", "something_new"] {
+        for type in ["show_reset_code", "something_new"] {
             XCTAssertEqual(CommandAction.forType(type), .unsupported, type)
         }
     }
@@ -111,7 +113,7 @@ final class DeviceCommandsTests: XCTestCase {
         StubProtocol.responder = { request in
             if request.url?.path.hasSuffix("/commands") == true {
                 return (200, self.json([["id": "c1", "type": "rules_updated"], ["id": "c2", "type": "rules_updated"],
-                                        ["id": "c3", "type": "ring"]]))
+                                        ["id": "c3", "type": "show_reset_code"]]))
             }
             return (200, self.json(["command": [:]]))
         }
@@ -122,7 +124,7 @@ final class DeviceCommandsTests: XCTestCase {
         }
         XCTAssertEqual(syncs, 1, "two rules_updated in one drain cost one fetch")
         XCTAssertEqual(result.handled, ["rules_updated", "rules_updated"])
-        XCTAssertEqual(result.refused, ["ring"])
+        XCTAssertEqual(result.refused, ["show_reset_code"])
 
         let poll = StubProtocol.requests.first?.request
         XCTAssertEqual(poll?.url?.path, "/v1/devices/dev-1/commands")
@@ -133,7 +135,7 @@ final class DeviceCommandsTests: XCTestCase {
         XCTAssertEqual(acks.count, 3, "every command is acked")
         XCTAssertEqual(acks.map { $0["status"] as? String }, ["ok", "ok", "failed"])
         XCTAssertEqual((acks[2]["detail"] as? [String: String])?["reason"], "not_supported",
-                       "a parent sees why the iPhone did not ring, not a silent delivered")
+                       "the parent sees a reason when a command is unsupported")
         XCTAssertEqual(StubProtocol.requests[3].request.url?.path, "/v1/devices/dev-1/commands/c3/ack")
     }
 
@@ -243,6 +245,31 @@ final class DeviceCommandsTests: XCTestCase {
         }
         XCTAssertTrue(result.consentWithdrawn)
         XCTAssertEqual(syncs, 1)
+    }
+
+    func testAPollAnswering428StopsTheRing() async {
+        pair()
+        StubProtocol.response = (428, json(["error": "parental_consent_required"]))
+        let ring = FakeRingCommands()
+        let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session),
+                                                   ring: ring) { .consentWithdrawn }
+        XCTAssertTrue(result.consentWithdrawn)
+        XCTAssertEqual(ring.consentWithdrawalCalls, 1)
+    }
+
+    func testConsentRevokedCommandStopsTheRingAndSyncs() async {
+        pair()
+        StubProtocol.responder = { request in
+            request.url?.path.hasSuffix("/commands") == true
+                ? (200, self.json([["id": "c1", "type": "consent_revoked"]]))
+                : (200, self.json([:]))
+        }
+        let ring = FakeRingCommands()
+        let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session),
+                                                   ring: ring) { .consentWithdrawn }
+        XCTAssertEqual(ring.consentWithdrawalCalls, 1)
+        XCTAssertTrue(result.consentWithdrawn)
+        XCTAssertEqual(result.handled, ["consent_revoked"])
     }
 
     func testUnpairedDoesNotPoll() async {
@@ -376,6 +403,27 @@ final class DeviceCommandsTests: XCTestCase {
         let unpaired = await PushTokenRegistrar.resendAfterServerCleared(session: StubProtocol.session)
         XCTAssertEqual(unpaired, .notPaired)
         XCTAssertTrue(StubProtocol.requests.isEmpty)
+    }
+
+    // MARK: - Peek and single-command claim (#760 device row)
+
+    func testAPeekPollAddsThePeekQueryItem() async throws {
+        pair()
+        StubProtocol.response = (200, json([]))
+        _ = try await CommandClient(session: StubProtocol.session).poll(try XCTUnwrap(AgentIdentityStore.load()), claim: false)
+        let components = URLComponents(url: try XCTUnwrap(StubProtocol.lastRequest?.url), resolvingAgainstBaseURL: false)
+        XCTAssertTrue(components?.queryItems?.contains(URLQueryItem(name: "ack", value: "1")) == true)
+        XCTAssertTrue(components?.queryItems?.contains(URLQueryItem(name: "peek", value: "1")) == true)
+    }
+
+    func testClaimPostsToTheCommandClaimPath() async throws {
+        pair()
+        StubProtocol.response = (200, json(["command": ["id": "c1", "type": "ring"]]))
+        try await CommandClient(session: StubProtocol.session).claim(try XCTUnwrap(AgentIdentityStore.load()), commandId: "c1")
+        let request = try XCTUnwrap(StubProtocol.lastRequest)
+        XCTAssertEqual(request.url?.path, "/v1/devices/dev-1/commands/c1/claim")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer device-jwt")
     }
 
     // MARK: - The wake deadline

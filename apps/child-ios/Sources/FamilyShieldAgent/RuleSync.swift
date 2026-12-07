@@ -367,6 +367,7 @@ public enum RuleSyncer {
         } catch RuleSyncClient.SyncError.httpError(status: 428) {
             guard AgentIdentityStore.load() == identity else { return .notPaired }
             RuleStore.clear()
+            DeviceRevocation.stopRing()
             #if os(iOS)
             if enforce { ScreenTimeController().clearRules() }
             #endif

@@ -33,9 +33,6 @@ const NOT_SUPPORTED: Record<CapabilityApp, Partial<Record<CapabilityFlavour, rea
   },
   // A6: no public iOS API for any of these. `notification_scan` and `call_sms_log` are Android words here
   // too — iOS has silent push, so notification access is not a grant it asks for.
-  // A6: commands no feature describes that a build still cannot run. Since #1089 the iPhone runs `lock`,
-  // `unlock`, `pause`, `resume` and the internet pair through Screen Time stores, so only `ring` has no
-  // implementation there (#750 carries it).
   "child-ios": {
     dev: ["uninstall_guard", "notification_scan", "call_sms_log"],
     testflight: ["uninstall_guard", "notification_scan", "call_sms_log"],
@@ -49,14 +46,10 @@ const NOT_SUPPORTED: Record<CapabilityApp, Partial<Record<CapabilityFlavour, rea
 };
 
 /**
- * A6: commands no feature describes that a build still cannot run. Before #1089 `lock`, `unlock`, `ring` and
- * `pause_internet` to an iPhone were recorded failed at once; the lock, pause and internet commands are now
- * carried by their features above and enforced by the agent's Screen Time stores, so only `ring` is left.
+ * A6: no command is statically refused outside the feature table. On iOS #1089 implements lock,
+ * unlock, pause, resume and the internet commands, while #750 implements ring.
  */
-const NOT_SUPPORTED_COMMANDS: Partial<Record<CapabilityApp, readonly string[]>> = {
-  // #1089: `unlock` is enforceable now (it clears the lock store). `ring` is not — #750 carries it.
-  "child-ios": ["ring"],
-};
+const NOT_SUPPORTED_COMMANDS: Partial<Record<CapabilityApp, readonly string[]>> = {};
 
 /** True when this app cannot run [command] at all, whatever its features say (A6). */
 export function isCommandNotSupported(app: string | null | undefined, command: string): boolean {
