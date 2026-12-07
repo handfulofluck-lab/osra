@@ -777,10 +777,34 @@ void main() {
       expect(find.byKey(const ValueKey('homeRequestCard-open')), findsOneWidget);
     });
 
-    /// Kimi-Mac (#1573 review): "Not today" is an answer too. Mutant: hide only granted requests
-    /// (e.g. filter on `grantedMinutes != null`) and `homeRequestCard-declined` stays on Home.
+    /// Kimi-Mac (#1573 review): "Not today" is an answer too, whoever gave it.
+    /// Mutants: hide only granted requests (filter on `grantedMinutes != null`) and
+    /// `homeRequestCard-declined-elsewhere` (declined by another caregiver, no tap here) stays on Home;
+    /// drop `answeredRequestIds` and `homeRequestCard-declined` (tapped here, list not yet refetched) stays.
     testWidgets('a declined extra-time request leaves Home too', (tester) async {
       final alertsList = <Map<String, dynamic>>[
+        {
+          'id': 'declined-elsewhere',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestResolution': {
+            'action': 'decline',
+            'minutes': null,
+            'actorName': 'Sarah',
+            'resolvedAt': weekdayNow.toIso8601String(),
+          },
+        },
         {
           'id': 'declined',
           'childId': 'child-1',
@@ -813,6 +837,7 @@ void main() {
       await flushHttp(tester);
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const ValueKey('homeRequestCard-declined-elsewhere')), findsNothing);
       final card = find.byKey(const ValueKey('homeRequestCard-declined'));
       await tester.scrollUntilVisible(card, 120, scrollable: homeVerticalScrollable());
       await tester.tap(find.descendant(
