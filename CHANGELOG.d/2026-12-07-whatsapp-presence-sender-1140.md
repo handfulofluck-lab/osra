@@ -1,4 +1,4 @@
-### Android child — WhatsApp capture keeps presence and sender identity separate
+### Android child — WhatsApp capture keeps presence and sender identity separate (#1600)
 - Rejects the reported `online` presence notification before it can create a concern or retain tracker state, while allowing a real message with MessagingStyle or conversation identity (#1140).
 - Uses each MessagingStyle sender first, then the conversation title, then the notification title; Bundle arrays retain sender, text and timestamp together.
 - Regression coverage proves fail-before/pass-after for the presence row, conversation fallback and per-line senders. Live WhatsApp delivery and additional localized presence labels remain separate acceptance work.
