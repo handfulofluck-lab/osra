@@ -35,6 +35,7 @@ class RuleEngine {
         pausedInternet: Boolean = false,
         bonusMinutes: Int = 0,
         declaresVpnService: () -> Boolean = { false },
+        totalMinutesUsedToday: Int? = null,
     ): RuleRepository.Decision = evaluateWithReason(
         ruleSet,
         packageId,
@@ -44,6 +45,7 @@ class RuleEngine {
         pausedInternet,
         bonusMinutes,
         declaresVpnService,
+        totalMinutesUsedToday,
     ).decision
 
     /**
@@ -62,6 +64,7 @@ class RuleEngine {
         pausedInternet: Boolean = false,
         bonusMinutes: Int = 0,
         declaresVpnService: () -> Boolean = { false },
+        totalMinutesUsedToday: Int? = null,
     ): Verdict {
         val local = now.toLocalDateTime()
         val time = local.toLocalTime()
@@ -83,11 +86,15 @@ class RuleEngine {
         routineWindow(ruleSet, packageId, local)?.let { return Verdict(RuleRepository.Decision.BLOCK, it) }
 
         // 2. App-level rules.
+        // Issue #1444: an explicit per-app "allow" (including apps approved from a child access
+        // request) overrides ONLY step 3 (default category blocklist + VPN protection). Bedtime,
+        // school hours, global daily limit, routines, and Pause still apply as disclosed to the
+        // parent; only step 0 `alwaysAllowedApps` bypasses global schedules and limits.
         val appRule = ruleSet.appRules.firstOrNull { it.packageId == packageId }
+        val explicitlyAllowed = appRule?.action == "allow"
         if (appRule != null) {
             when (appRule.action) {
-                // NOTE: an explicit "allow" short-circuits every later window (parent override).
-                "allow" -> return Verdict(RuleRepository.Decision.ALLOW)
+                "allow" -> Unit
                 "block" -> return Verdict(RuleRepository.Decision.BLOCK) // the app's own reason, not a window
                 "time_limit" -> {
                     val limit = appRule.effectiveLimit(local)
@@ -99,7 +106,9 @@ class RuleEngine {
 
         // 3. Apply the category blocklist and VPN app protection after explicit parent allowances.
         // These defaults take precedence over the global time limit, bedtime and school hours.
-        if (blocklist.containsKey(packageId) || declaresVpnService()) return Verdict(RuleRepository.Decision.BLOCK)
+        if (!explicitlyAllowed && (blocklist.containsKey(packageId) || declaresVpnService())) {
+            return Verdict(RuleRepository.Decision.BLOCK)
+        }
 
         // 4. Global screen-time limit (weekday vs weekend) plus today-only bonus minutes
         // (Feature #10): effectiveLimit = base daily limit + bonus.
@@ -111,7 +120,9 @@ class RuleEngine {
                 screenTime.dailyLimitMinutes
             }
             val limit = base + bonusMinutes.coerceAtLeast(0)
-            if (minutesUsedToday.values.sum() >= limit) return Verdict(RuleRepository.Decision.TIME_LIMIT_REACHED)
+            val countableMinutes = totalMinutesUsedToday
+                ?: com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
+            if (countableMinutes >= limit) return Verdict(RuleRepository.Decision.TIME_LIMIT_REACHED)
         }
 
         // 5-6. Bedtime (every day), then school hours (their configured days). Issue #473: both live in

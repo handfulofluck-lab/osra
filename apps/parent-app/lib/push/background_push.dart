@@ -7,10 +7,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/client_identity.dart';
 import '../api/models.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
 import '../providers/locale_provider.dart' show kAppLocaleKey;
+import '../providers/notification_levels_provider.dart'
+    show NotificationLevel, WakeNotificationLevels, notificationLevelFor, parseWakeNotificationLevels;
 import '../providers/server_provider.dart' show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
 import 'alert_notification.dart';
 import 'local_notifier.dart';
@@ -105,8 +108,15 @@ class BackgroundAlertWake {
     required this.writeShown,
     required this.toVisible,
     this.presentGroupedDeliveries = true,
+    this.readLevels,
     AlertPresentationClaimer? claimer,
   }) : claimer = claimer ?? AlertPresentationClaimer.shared;
+
+  /// Settings > Notifications: this parent's `{category: level}` map, read **from the server** on every wake
+  /// (Fable review: a cached copy can be stale after a change on another phone or a screen left early, and a
+  /// stale "off" would silence an alert for good). `null`, or a failed read, means every category is
+  /// "alert": a wake that cannot learn the choice notifies, it never stays silent.
+  final Future<WakeNotificationLevels> Function(String jwt)? readLevels;
 
   final Future<String?> Function() readJwt;
   final Future<Object> Function(String jwt) fetchAlerts;
@@ -156,18 +166,54 @@ class BackgroundAlertWake {
     );
     if (plan.isEmpty) return WakeOutcome.nothingNew;
 
+    WakeNotificationLevels wakeLevels = WakeNotificationLevels.none;
+    final reader = readLevels;
+    if (reader != null) {
+      try {
+        wakeLevels = await reader(jwt);
+      } catch (_) {
+        wakeLevels = WakeNotificationLevels.none;
+      }
+    }
+    final levels = wakeLevels.levels;
+
+    // "In the app only": nothing is posted, but the delivery is remembered as handled, so it does not pop
+    // up later when another alert wakes the app. An alert made while its category was "in the app only" keeps
+    // that decision even if the parent has turned the category back on since (Codex review, #1512): the server
+    // sent no wake for it, and a later unrelated wake must not post it.
+    final silenced = <String>{
+      for (final delivery in plan.toShow)
+        if (notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.appOnly ||
+            wakeLevels.decidedInAppOnly(delivery.alert.category, delivery.createdAt))
+          delivery.rememberKey,
+    };
+
     final claimedToShow = <NotificationDelivery>[];
     for (final delivery in plan.toShow) {
+      if (silenced.contains(delivery.rememberKey)) continue;
       if (claimer.tryClaim(delivery.key)) {
         claimedToShow.add(delivery);
       }
     }
-    if (claimedToShow.isEmpty) return WakeOutcome.nothingNew;
+    if (claimedToShow.isEmpty) {
+      if (silenced.isNotEmpty) {
+        final latestShown = await readShown();
+        final shownNow = plan.toShow.map((d) => d.rememberKey).toSet();
+        final merged = {
+          ...latestShown,
+          ...shown,
+          ...plan.remember.where((id) => !shownNow.contains(id) || silenced.contains(id)),
+        };
+        await writeShown(compactShownNotificationKeys(merged, limit: maxRememberedIds));
+      }
+      return WakeOutcome.nothingNew;
+    }
 
     final claimedIds = claimedToShow.map((delivery) => delivery.key).toList(growable: false);
     try {
       for (final delivery in claimedToShow) {
-        await notifier.show(toVisible(delivery.alert).withDeliveryId(delivery.deliveryId));
+        final quiet = notificationLevelFor(levels, delivery.alert.category) == NotificationLevel.quiet;
+        await notifier.show(toVisible(delivery.alert).withDeliveryId(delivery.deliveryId).withQuiet(quiet));
       }
     } catch (_) {
       // A post failed: release claims and write nothing, so the next wake
@@ -182,7 +228,8 @@ class BackgroundAlertWake {
       final latestShown = await readShown();
       final claimedSet = claimedToShow.map((delivery) => delivery.rememberKey).toSet();
       final toShowSet = plan.toShow.map((delivery) => delivery.rememberKey).toSet();
-      final remember = plan.remember.where((id) => !toShowSet.contains(id) || claimedSet.contains(id));
+      final remember =
+          plan.remember.where((id) => !toShowSet.contains(id) || claimedSet.contains(id) || silenced.contains(id));
       final merged = {...latestShown, ...shown, ...remember};
       // Bounded so the store cannot grow without limit across months of wakes.
       final bounded = compactShownNotificationKeys(merged, limit: maxRememberedIds);
@@ -244,17 +291,35 @@ const _shownKey = 'push.shownAlertIds';
 
 /// The real seams, in one place so [firebaseMessagingBackgroundHandler] stays a
 /// three-line entry point and a test can build the same object.
-Future<BackgroundAlertWake> buildWake({bool? presentGroupedDeliveries}) async {
+Future<BackgroundAlertWake> buildWake({
+  bool? presentGroupedDeliveries,
+  HttpClientAdapter? httpClientAdapter,
+}) async {
   const storage = FlutterSecureStorage();
   final prefs = await SharedPreferences.getInstance();
 
   final base = resolveBackgroundBaseUrl(prefs.getString(kServerUrlKey));
   final language = resolveAlertLanguage(prefs.getString(kAppLocaleKey), PlatformDispatcher.instance.locale);
   final l10n = lookupAppLocalizations(Locale(language));
-  final dio = base == null ? null : Dio(BaseOptions(baseUrl: base));
+  final dio = base == null ? null : createParentDio(base);
+  if (dio != null && httpClientAdapter != null) {
+    dio.httpClientAdapter = httpClientAdapter;
+  }
 
   return BackgroundAlertWake(
     presentGroupedDeliveries: presentGroupedDeliveries ?? (defaultTargetPlatform != TargetPlatform.iOS),
+    readLevels: (jwt) async {
+      if (dio == null) return WakeNotificationLevels.none;
+      try {
+        final res = await dio.get(
+          '/v1/me/notification-levels',
+          options: Options(headers: {'Authorization': 'Bearer $jwt'}),
+        );
+        return parseWakeNotificationLevels(res.data);
+      } catch (_) {
+        return WakeNotificationLevels.none;
+      }
+    },
     readJwt: () async {
       try {
         return await storage.read(key: 'jwt');

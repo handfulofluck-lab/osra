@@ -29,6 +29,8 @@ struct OSRAAgentApp: App {
     var body: some Scene {
         WindowGroup {
             AgentRootView()
+                // Brand teal for buttons, links and toggles (Karim, 28 Nov 2026).
+                .tint(BrandColors.primary)
         }
     }
 }

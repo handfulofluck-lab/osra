@@ -101,6 +101,65 @@ object EssentialPackages {
     )
 
     /**
+     * Platform in-call UI packages that post an incoming call's notification (`#851` / `#828`).
+     * On One UI, `com.samsung.android.incallui` posts the incoming-call `CATEGORY_CALL` notice while
+     * `TelecomManager.defaultDialerPackage` answers `com.samsung.android.dialer`.
+     */
+    val inCallUi: Set<String> = setOf(
+        "com.android.incallui",
+        "com.google.android.incallui",
+        "com.samsung.android.incallui",
+    )
+
+    /**
+     * #1442: synthetic counter bucket for unlocked screen-on time spent on OSRA Home
+     * (`PairingActivity`). Included in [sumDailyBudgetMinutes] and `TelemetryDto.totalMinutes`
+     * so Child Home and Parent "used today" stay in lockstep, while omitted from per-app
+     * `TelemetryDto.appUsage` ("Top apps") and distinct from [OWN_PACKAGE] (which closes blocked-app
+     * intervals on enforcement overlays per #284).
+     */
+    val SCREEN_ON_HOME_BUCKET: String = "$OWN_PACKAGE.screen_on"
+
+    /**
+     * Issue #1283 / #1442: OS chrome packages that must not be backfilled from Android's
+     * `UsageStatsManager` (whose `INTERVAL_DAILY` buckets can include AOD/standby time on OEM
+     * devices). Interactive screen-on time on these packages IS counted in [sumDailyBudgetMinutes]
+     * per Ahmed and Karim's 2 Dec decision (#1442).
+     */
+    val DAILY_BUDGET_EXCLUDED_PACKAGES: Set<String> = setOf(
+        OWN_PACKAGE,
+        "com.android.systemui",
+        "com.android.settings",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.miui.home",
+        "com.mi.android.globallauncher",
+        "com.huawei.android.launcher",
+        "com.hihonor.android.launcher",
+        "com.oppo.launcher",
+        "com.coloros.launcher",
+        "com.oneplus.launcher",
+        "com.bbk.launcher2",
+        "com.transsion.hilauncher",
+    )
+
+    /** True when [packageId] is OS chrome skipped during `UsageStatsManager` backfill. */
+    fun isExcludedFromDailyBudget(packageId: String?): Boolean {
+        if (packageId.isNullOrBlank()) return false
+        return packageId in DAILY_BUDGET_EXCLUDED_PACKAGES
+    }
+
+    /**
+     * #1442 (Ahmed & Karim decision, 2 Dec): sums today's screen-on minutes across all recorded
+     * foreground time — including OSRA Home ([SCREEN_ON_HOME_BUCKET]), launcher, Settings, and
+     * ordinary apps — while [isEssential] keeps essential surfaces uncovered by the block screen.
+     * Single source of truth for daily-budget display, live activity, and enforcement.
+     */
+    fun sumDailyBudgetMinutes(minutesUsedToday: Map<String, Int>): Int =
+        minutesUsedToday.values.sumOf { it.coerceAtLeast(0) }
+
+    /**
      * Issue #1096 (Ahmed's child-2 run, Redmi/MIUI, 24 Nov): the screens a child must reach to finish
      * setup or answer a permission prompt. Pairing a child after 21:00 let the default Bedtime routine
      * cover Xiaomi's Security app (`com.miui.securitycenter`), which hosts the Autostart and permission

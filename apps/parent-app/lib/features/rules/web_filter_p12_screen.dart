@@ -153,6 +153,26 @@ class WebFilterP12Screen extends ConsumerWidget {
     final tokens = context.tokens;
     final devices = ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[];
     final iosOnly = devices.isNotEmpty && devices.every((d) => d.platform == 'ios');
+    // #1279 order (Karim 19:38): an iPhone child whose phone reports the web
+    // filter at all is NOT "not yet available" — WebContentSettings applies
+    // blocked sites there. Only say the features are missing when the phone
+    // has reported nothing.
+    // Codex 7408… (14:11, 4 Dec): with two iPhones reporting different states,
+    // taking the first non-null report made the card depend on device order —
+    // `degraded` then `unavailable` claimed blocked sites are blocked, the reverse
+    // order warned. The card names no device, so it may only claim enforcement
+    // when every reporting phone enforces; one phone that reports it cannot
+    // enforce wins the warning, and silence stays "not yet available".
+    // Codex 7408694846: filtering missing reports out let one silent iPhone hide
+    // behind an enforcing sibling, so a child with two phones still got the
+    // child-wide "sites you block are blocked" claim. Every phone the card covers
+    // must confirm; a silent one leaves the claim unsupported.
+    final iosStates = iosOnly
+        ? devices.map((d) => d.setup?.feature('web_filter')).toList()
+        : const <String?>[];
+    final iosReported = iosStates.any((s) => s != null);
+    final iosEnforcing = iosStates.isNotEmpty &&
+        iosStates.every((s) => s == 'ready' || s == 'degraded');
     // #1238 review (Codex, 11:26): the browser card's affirmative sentence claims
     // active enforcement and inspection. Only say that when an Android phone
     // actually reports the filter ready; a pending, empty or degraded device list
@@ -177,7 +197,11 @@ class WebFilterP12Screen extends ConsumerWidget {
         const SizedBox(height: AppSpace.md),
         _safeSearchAndYouTubeCard(context, l10n, tokens),
         const SizedBox(height: AppSpace.md),
-        _browsersCard(context, l10n, tokens, iosOnly: iosOnly, androidReady: androidReady),
+        _browsersCard(context, l10n, tokens,
+            iosOnly: iosOnly,
+            androidReady: androidReady,
+            iosReported: iosReported,
+            iosEnforcing: iosEnforcing),
         const SizedBox(height: AppSpace.sm),
         _searchesRow(context, l10n, tokens),
       ],
@@ -648,7 +672,16 @@ class WebFilterP12Screen extends ConsumerWidget {
   /// Which browsers the filter covers, in the Android wording the existing app
   /// uses; an iPhone-only child gets the "Not yet available" state instead (F8).
   Widget _browsersCard(BuildContext context, AppLocalizations l10n, AppTokens tokens,
-      {required bool iosOnly, required bool androidReady}) {
+      {required bool iosOnly,
+      required bool androidReady,
+      required bool iosReported,
+      required bool iosEnforcing}) {
+    // Codex 7227751401: the iPhone sends `unavailable` when Screen Time access is
+    // absent (CapabilityReport.swift:74–75), so the affirmative sentence belongs
+    // only to phones that report they are enforcing (all of them: see build()).
+    // Everything else that is not `ready`/`degraded` reads "Not blocking yet" —
+    // the approved fallback (UI/UX 7224921514) — rather than claiming blocked
+    // sites are blocked.
     return Card(
       key: const ValueKey('p12-browsers-card'),
       child: Padding(
@@ -656,7 +689,20 @@ class WebFilterP12Screen extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.public, color: iosOnly ? tokens.onSurfaceVariant : tokens.primary, size: 20),
+            // U96 (#650): when the phone has not reported the filter ready, the globe
+            // carries the warning colour rather than the ordinary accent. On iPhone
+            // (UI/UX 7224921514) an enforcing phone gets the accent, a phone that
+            // reported it cannot enforce gets the same warning, and only a phone
+            // that reported nothing stays muted.
+            Icon(
+              Icons.public,
+              color: iosOnly
+                  ? (!iosReported
+                      ? tokens.onSurfaceVariant
+                      : (iosEnforcing ? tokens.primary : tokens.warn))
+                  : (androidReady ? tokens.primary : tokens.warn),
+              size: 20,
+            ),
             const SizedBox(width: AppSpace.sm),
             Expanded(
               child: iosOnly
@@ -672,13 +718,41 @@ class WebFilterP12Screen extends ConsumerWidget {
                           l10n.tabWebFilter,
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
                         ),
-                        _pill(
-                          context,
-                          key: const ValueKey('p12-iphone-not-available'),
-                          label: l10n.appsNotYetOnIphone,
-                          icon: Icons.phone_iphone,
-                          color: tokens.onSurfaceVariant,
-                        ),
+                        if (iosEnforcing)
+                          // A phone that reports the filter ready or degraded does
+                          // block blocked sites through WebContentSettings, while
+                          // categories and SafeSearch don't exist there yet. The
+                          // Android sentence would overclaim (lead 7224916449,
+                          // UI/UX 7224921514).
+                          Text(
+                            l10n.p12IphoneBlockedSitesOnly,
+                            key: const ValueKey('p12-browsers-ios-reported'),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: tokens.onSurfaceVariant),
+                          )
+                        else if (iosReported)
+                          // `unavailable` (no Screen Time access) and any other
+                          // reported non-enforcing state: the phone is there, so
+                          // "Not yet available on iPhone" would be false, and
+                          // nothing is blocked, so the affirmative sentence would
+                          // be too. The warn pill is the approved wording.
+                          _pill(
+                            context,
+                            key: const ValueKey('p12-iphone-not-blocking'),
+                            label: l10n.p12NotBlockingYet,
+                            icon: Icons.block,
+                            color: tokens.warn,
+                          )
+                        else
+                          _pill(
+                            context,
+                            key: const ValueKey('p12-iphone-not-available'),
+                            label: l10n.appsNotYetOnIphone,
+                            icon: Icons.phone_iphone,
+                            color: tokens.onSurfaceVariant,
+                          ),
                       ],
                     )
                   : androidReady
@@ -690,13 +764,29 @@ class WebFilterP12Screen extends ConsumerWidget {
                               .bodySmall
                               ?.copyWith(color: tokens.onSurfaceVariant),
                         )
-                      : Text(
-                          l10n.p12NotBlockingYet,
-                          key: const ValueKey('p12-browsers-not-ready'),
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: tokens.onSurfaceVariant),
+                      // U96 (#650, UI/UX 12:46): no new copy. The title is the
+                      // screen's own name, and the state is carried by the existing
+                      // warn pill on its own line — the same shape as the banner.
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.tabWebFilter,
+                              key: const ValueKey('p12-browsers-not-ready'),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(color: tokens.onSurface),
+                            ),
+                            const SizedBox(height: AppSpace.xxs),
+                            _pill(
+                              context,
+                              key: const ValueKey('p12-browsers-not-ready-pill'),
+                              label: l10n.p12NotBlockingYet,
+                              icon: Icons.block,
+                              color: tokens.warn,
+                            ),
+                          ],
                         ),
             ),
           ],

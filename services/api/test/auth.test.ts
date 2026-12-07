@@ -177,32 +177,151 @@ describe("auth routes", () => {
     redis.srem.mockImplementation(async () => 1);
     redis.smembers.mockImplementation(async () => []);
     redis.expire.mockImplementation(async () => 1);
+    prismaMock.emailVerificationToken.findMany.mockResolvedValue([]);
+    prismaMock.emailVerificationToken.create.mockResolvedValue({ id: "verification-1" });
   });
 
   afterEach(() => {
     setEmailSender(null);
   });
 
-  it("registers a new parent (201) and returns a token", async () => {
+  it("new and duplicate registrations return byte-equivalent 202 bodies without credentials, and only the owner gets a notice", async () => {
+    // Mutants: restore 201/session material for a new account or 409/email_taken for a duplicate; skip the
+    // dummy-hash verification on the duplicate path; send the verification link instead of the owner notice.
     const app = await buildApp(authRoutes, "/v1/auth");
     prismaMock.parent.findUnique.mockResolvedValue(null);
     prismaMock.family.create.mockResolvedValue({ id: "fam-1" });
     prismaMock.parent.create.mockResolvedValue({ id: "parent-1", email: registerBody.email });
 
-    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
-    expect(res.statusCode).toBe(201);
-    expect(res.json().token).toBeTruthy();
-    expect(res.json().refreshToken).toBeTruthy();
+    const created = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(created.statusCode).toBe(202);
+    expect(created.body).toBe('{"accepted":true,"verificationRequired":true}');
+    expect(created.json()).not.toHaveProperty("token");
+    expect(created.json()).not.toHaveProperty("refreshToken");
+    expect(created.json()).not.toHaveProperty("parent");
+    expect(prismaMock.parent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        email: registerBody.email,
+        emailVerificationRequiredAt: expect.any(Date),
+      }),
+    });
+    expect(capture.sent).toHaveLength(1);
+    expect(capture.sent[0].text).toContain("Verify your OSRA email");
+
+    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", email: registerBody.email });
+    const verifyDummy = vi.spyOn(argon2, "verify");
+    const duplicate = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(duplicate.statusCode).toBe(202);
+    expect(duplicate.rawPayload.equals(created.rawPayload)).toBe(true);
+    expect(verifyDummy).toHaveBeenCalledTimes(1);
+    verifyDummy.mockRestore();
+    expect(prismaMock.parent.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.parent.update).not.toHaveBeenCalled();
+    expect(prismaMock.parentConsentEvent.create).toHaveBeenCalledTimes(1);
+    expect(capture.sent).toHaveLength(2);
+    expect(capture.sent[1].to).toBe(registerBody.email);
+    expect(capture.sent[1].text).toContain("already has an OSRA account");
+    expect(capture.sent[1].text).not.toContain(capture.sent[0].text.match(/token=([a-f0-9]{64})/)?.[1] ?? "missing-token");
     await app.close();
   });
 
-  it("rejects duplicate registration with 409", async () => {
+  it("a registration unique race returns the same 202 and sends only the existing-owner notice", async () => {
+    // Mutant: let P2002 escape or translate it to 409; the racing request then enumerates the winning account.
     const app = await buildApp(authRoutes, "/v1/auth");
-    prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1" });
+    prismaMock.parent.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "parent-1", email: registerBody.email });
+    prismaMock.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
+      "Unique constraint failed on Parent.email",
+      { code: "P2002", clientVersion: "5.22.0", meta: { target: ["email"] } },
+    ));
 
     const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
-    expect(res.statusCode).toBe(409);
-    expect(res.json().error).toBe("email_taken");
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toBe('{"accepted":true,"verificationRequired":true}');
+    expect(prismaMock.emailVerificationToken.create).not.toHaveBeenCalled();
+    expect(capture.sent).toHaveLength(1);
+    expect(capture.sent[0].text).toContain("already has an OSRA account");
+    await app.close();
+  });
+
+  it("a non-email P2002 is rethrown instead of reporting a rolled-back account as accepted", async () => {
+    // Mutant: handle every P2002 as Parent.email; a consent/id unique failure incorrectly returns 202.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    prismaMock.parent.findUnique.mockResolvedValue(null);
+    prismaMock.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
+      "Unique constraint failed on ParentConsentEvent.id",
+      { code: "P2002", clientVersion: "5.22.0", meta: { target: ["id"] } },
+    ));
+
+    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: "invalid_input" });
+    expect(prismaMock.parent.findUnique).toHaveBeenCalledTimes(1);
+    expect(prismaMock.emailVerificationToken.create).not.toHaveBeenCalled();
+    expect(capture.sent).toHaveLength(0);
+    await app.close();
+  });
+
+  it("registration issues and sends only after the family/parent/consent transaction commits", async () => {
+    // Mutant: issue inside the transaction or send before commit; the observed order changes and a provider
+    // call can outlive a rolled-back account.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    const events: string[] = [];
+    prismaMock.parent.findUnique.mockResolvedValue(null);
+    prismaMock.family.create.mockResolvedValue({ id: "fam-1" });
+    prismaMock.parent.create.mockResolvedValue({ id: "parent-1", email: registerBody.email });
+    prismaMock.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const result = await fn(prismaMock);
+      events.push("commit");
+      return result;
+    });
+    prismaMock.emailVerificationToken.create.mockImplementationOnce(async () => {
+      events.push("issue");
+      return { id: "verification-1" };
+    });
+    const send = vi.spyOn(capture, "send").mockImplementationOnce(async (message) => {
+      events.push("send");
+      capture.sent.push(message);
+      return { ok: true };
+    });
+
+    const res = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(res.statusCode).toBe(202);
+    expect(events).toEqual(["commit", "issue", "send"]);
+    send.mockRestore();
+    await app.close();
+  });
+
+  it("provider failure does not roll back registration, drops the unsent link, and leaves login usable", async () => {
+    // Mutants: rethrow the provider refusal, omit dropEmailVerificationLink, or gate login on verification.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    let passwordHash = "";
+    prismaMock.parent.findUnique.mockResolvedValue(null);
+    prismaMock.family.create.mockResolvedValue({ id: "fam-1" });
+    prismaMock.parent.create.mockImplementation(async ({ data }: { data: { passwordHash: string } }) => {
+      passwordHash = data.passwordHash;
+      return { id: "parent-1", email: registerBody.email };
+    });
+    capture.failNext = true;
+
+    const registered = await app.inject({ method: "POST", url: "/v1/auth/register", payload: registerBody });
+    expect(registered.statusCode).toBe(202);
+    expect(registered.body).toBe('{"accepted":true,"verificationRequired":true}');
+    expect(prismaMock.emailVerificationToken.deleteMany).toHaveBeenCalledWith({
+      where: { id: "verification-1", parentId: "parent-1", usedAt: null },
+    });
+
+    prismaMock.parent.findUnique.mockResolvedValue({
+      id: "parent-1", familyId: "fam-1", email: registerBody.email,
+      passwordHash, role: "owner", mfaEnabled: false, mfaSecret: null,
+    });
+    const login = await app.inject({
+      method: "POST", url: "/v1/auth/login",
+      payload: { email: registerBody.email, password: PASSWORD },
+    });
+    expect(login.statusCode).toBe(200);
+    expect(login.json().token).toBeTruthy();
     await app.close();
   });
 
@@ -217,7 +336,7 @@ describe("auth routes", () => {
       url: "/v1/auth/register",
       payload: { ...registerBody, familyName: "F".repeat(81) },
     });
-    // Mutant: remove `.max(80)` from `familyName` in RegisterSchema -> 201 and the 81 characters are
+    // Mutant: remove `.max(80)` from `familyName` in RegisterSchema -> 202 and the 81 characters are
     // stored, in the digest subject of every later send.
     expect(tooLong.statusCode).toBe(400);
     expect(prismaMock.family.create).not.toHaveBeenCalled();
@@ -234,7 +353,7 @@ describe("auth routes", () => {
       url: "/v1/auth/register",
       payload: { ...registerBody, familyName: "F".repeat(80) },
     });
-    expect(atLimit.statusCode).toBe(201);
+    expect(atLimit.statusCode).toBe(202);
     expect(prismaMock.family.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ name: "F".repeat(80) }) }),
     );
@@ -550,6 +669,38 @@ describe("auth routes", () => {
     const updateArg = prismaMock.parent.update.mock.calls[0][0] as { data: { passwordHash: string } };
     expect(updateArg.data.passwordHash).not.toContain("NewCorrectHorse12!");
     expect(await argon2.verify(updateArg.data.passwordHash, "NewCorrectHorse12!")).toBe(true);
+    await app.close();
+  });
+
+  it("a spent password-reset link records mailbox proof and retires outstanding verification links", async () => {
+    // Mutant: reset only the password, or record proof without retiring the parent's old links.
+    const app = await buildApp(authRoutes, "/v1/auth");
+    wireRedisStore();
+    const parent: Record<string, unknown> = {
+      id: "parent-1",
+      email: registerBody.email,
+      emailVerifiedAt: null,
+    };
+    prismaMock.parent.findUnique.mockImplementation(async () => ({ ...parent }));
+    prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      Object.assign(parent, data);
+      return { ...parent };
+    });
+    prismaMock.parent.updateMany.mockImplementation(async ({ where, data }: { where: { emailVerifiedAt?: null }; data: Record<string, unknown> }) => {
+      if (where.emailVerifiedAt === null && parent.emailVerifiedAt) return { count: 0 };
+      Object.assign(parent, data);
+      return { count: 1 };
+    });
+    prismaMock.$queryRaw.mockResolvedValue([{ id: "parent-1" }]);
+
+    const token = await requestResetToken(app);
+    const res = await confirmReset(app, token);
+    expect(res.statusCode).toBe(200);
+    expect(parent.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(prismaMock.emailVerificationToken.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
     await app.close();
   });
 
@@ -910,8 +1061,9 @@ describe("auth routes", () => {
     const app = await buildApp(async (a) => {
       a.get("/boom", async () => {
         throw new Prisma.PrismaClientKnownRequestError(
-          "\nInvalid `prisma.parent.update()` invocation:\n\nCan't reach database server",
-          { code: "P1001", clientVersion: "5.14.0" },
+          "\nInvalid `prisma.parent.update()` invocation:\n\nUnique constraint failed on the fields: (`email`)",
+          // P2002, not a connection code: P1001/P2028 are transient and answer 503 (error-handler-transient-db.test.ts).
+          { code: "P2002", clientVersion: "5.14.0" },
         );
       });
     }, "/v1/test");
@@ -1716,6 +1868,75 @@ describe("auth routes", () => {
       expect(pushRows.size).toBe(0);
     } finally {
       setPushProviders([]);
+      await app.close();
+    }
+  });
+
+  it("#1443: turning on 2FA keeps the enrolling device signed in and revokes only the other sessions", async () => {
+    // Mutant: drop the session re-issue in `/mfa/verify` -> no `token`/`refreshToken` in the body and the
+    // enrolling phone's next request is a 401 (Karim's 2 Dec iPhone sign-out).
+    const app = await buildApp(async (a) => {
+      await a.register(authRoutes, { prefix: "/v1/auth" });
+      await a.register(meRoutes, { prefix: "/v1/me" });
+    });
+    wireRedisStore();
+    try {
+      const passwordHash = await argon2.hash(PASSWORD);
+      let sv = 0;
+      let mfaEnabled = false;
+      let mfaSecret: string | null = null;
+      const row = () => ({
+        id: "parent-1", familyId: "fam-1", email: registerBody.email, displayName: "Demo Parent", role: "owner",
+        permissions: [], passwordHash, mfaEnabled, mfaSecret, sessionVersion: sv,
+      });
+      prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) =>
+        where.email === registerBody.email || where.id === "parent-1" ? row() : null);
+      prismaMock.parent.findMany.mockImplementation(async () => [{ id: "parent-1", sessionVersion: sv }]);
+      prismaMock.parent.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+        if (typeof data.mfaEnabled === "boolean") mfaEnabled = data.mfaEnabled;
+        if ("mfaSecret" in data) mfaSecret = (data.mfaSecret as string | null) ?? null;
+        if (data.sessionVersion !== undefined) sv += 1;
+        return row();
+      });
+      prismaMock.parentMfaRecoveryCode.count.mockResolvedValue(0);
+      prismaMock.parentMfaRecoveryCode.deleteMany.mockResolvedValue({ count: 0 });
+      prismaMock.parentMfaRecoveryCode.createMany.mockResolvedValue({ count: 10 });
+      prismaMock.parentPushToken.findMany.mockResolvedValue([]);
+      prismaMock.parentPushToken.deleteMany.mockResolvedValue({ count: 0 });
+
+      const login = async () => {
+        const res = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: registerBody.email, password: PASSWORD } });
+        expect(res.statusCode).toBe(200);
+        return res.json() as { token: string; refreshToken: string };
+      };
+      const phoneA = await login(); // the phone that turns 2FA on
+      const phoneB = await login(); // another signed-in phone
+      const probe = (token: string) =>
+        app.inject({ method: "GET", url: "/v1/me/push-tokens", headers: { authorization: `Bearer ${token}` } });
+      const refresh = (refreshToken: string) =>
+        app.inject({ method: "POST", url: "/v1/auth/token/refresh", payload: { refreshToken } });
+
+      const enroll = await app.inject({ method: "POST", url: "/v1/auth/mfa/enroll", headers: { authorization: `Bearer ${phoneA.token}` }, payload: {} });
+      expect(enroll.statusCode).toBe(200);
+      const code = totpAtCounter(enroll.json().secret as string, Math.floor(Date.now() / 1000 / 30));
+      const verify = await app.inject({ method: "POST", url: "/v1/auth/mfa/verify", headers: { authorization: `Bearer ${phoneA.token}` }, payload: { code } });
+      expect(verify.statusCode).toBe(200);
+      const body = verify.json();
+      expect(body).toMatchObject({ ok: true, mfaEnabled: true, otherSessionsSignedOut: true });
+      expect(body.recoveryCodes).toHaveLength(10);
+      expect(typeof body.token).toBe("string");
+      expect(typeof body.refreshToken).toBe("string");
+      expect(sv).toBe(1);
+
+      // The re-issued pair is live: the access token reads, and the refresh token rotates.
+      expect((await probe(body.token)).statusCode).toBe(200);
+      expect((await refresh(body.refreshToken)).statusCode).toBe(200);
+      // Everything minted before the switch is dead, including phone A's own old pair.
+      expect((await probe(phoneA.token)).statusCode).toBe(401);
+      expect((await probe(phoneB.token)).statusCode).toBe(401);
+      expect((await refresh(phoneA.refreshToken)).statusCode).toBe(401);
+      expect((await refresh(phoneB.refreshToken)).statusCode).toBe(401);
+    } finally {
       await app.close();
     }
   });

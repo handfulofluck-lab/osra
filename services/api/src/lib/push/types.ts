@@ -33,6 +33,14 @@ export interface PushMessage {
   locKeys?: { titleKey: string; bodyKey: string };
   /** FCM `collapse_key` for Android; one wake reads every unseen alert, so repeated wakes are redundant. */
   collapseKey?: string;
+  /**
+   * iOS APNs `interruption-level` (#1305 Item 10 SOS): `"time-sensitive"` breaks through Focus /
+   * Scheduled Summary today; `"critical"` (with critical sound) is enabled behind
+   * `APNS_CRITICAL_ALERTS_ENABLED=true` once Apple approves the Critical Alerts entitlement.
+   * `"passive"` (Settings > Notifications "Quiet", lib/notificationLevels.ts): no sound, no banner, the
+   * screen does not light up; the notification waits in Notification Centre.
+   */
+  interruptionLevel?: "passive" | "time-sensitive" | "critical";
 }
 
 export type PushResult =

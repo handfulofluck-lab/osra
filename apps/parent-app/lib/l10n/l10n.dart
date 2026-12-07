@@ -48,6 +48,21 @@ extension AppLocalizationsLabels on AppLocalizations {
         _ => '?',
       };
 
+  /// #801: the days a shared school window covers, in the app's own words.
+  ///
+  /// Arabic joins with a space then «و» attached to the next name and nothing after it — no commas, no
+  /// ranges (Arabic Language Bureau, #604 `6855810357`). English uses the same short labels separated by
+  /// commas, which that ruling also allows. Seven days, or none, read as one phrase.
+  String schoolDaysList(Iterable<int> days) {
+    final ordered = [
+      for (final day in days.toSet().toList()..sort())
+        if (day >= 1 && day <= 7) day,
+    ];
+    if (ordered.isEmpty || ordered.length == 7) return weekdayAllDays;
+    final names = [for (final day in ordered) weekdayShort(day)];
+    return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
+  }
+
   String consentMethod(String method) => switch (method) {
         'sms_plus' => consentMethodSmsPlus,
         'kba' => consentMethodKba,
@@ -97,6 +112,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'device_restarted' => alertCategoryDeviceRestarted,
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
+        'child_deleted' => alertCategoryChildDeleted,
         _ => category,
       };
 
@@ -127,8 +143,13 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => switch (tamperType) {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
+            'app_uninstalled' => alertTitleAppUninstalled,
+            'protection_removed_for_uninstall' =>
+              alertTitleProtectionRemovedForUninstall,
             'setup_complete' => alertTitleSetupComplete,
             'setup_incomplete' => alertTitleSetupIncomplete,
+            'location_disabled' => alertTitleLocationDisabled,
+            'location_restored' => alertTitleLocationRestored,
             _ => alertTitleTamper,
           },
         'vpn_detected' => alertTitleVpnDetected,

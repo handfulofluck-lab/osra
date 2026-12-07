@@ -1,0 +1,148 @@
+package com.familyshield.agent.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.util.Log
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.familyshield.agent.BuildConfig
+import com.familyshield.agent.R
+import com.familyshield.agent.di.WorkerEntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.time.Instant
+import java.util.Base64
+
+class FullUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result = synchronized(updateLock) {
+        val useStagingTestChannel = BuildConfig.STAGING_UPDATE_ROUTING &&
+            EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
+                .agentSettings().usesStagingTestUpdateChannel()
+        val config = FullUpdateConfig.forBuild(useStagingTestChannel) ?: return@synchronized Result.success()
+        try {
+            checkAndUpdate(config)
+            Result.success()
+        } catch (error: UpdateTransportRefusal) {
+            refuse(error.reason)
+            Result.success()
+        } catch (_: IOException) {
+            if (runAttemptCount < 2) Result.retry() else Result.success()
+        } catch (_: SecurityException) {
+            Log.w(TAG, "update_install_permission_unavailable")
+            Result.success()
+        }
+    }
+
+    private fun checkAndUpdate(config: FullUpdateConfig) {
+        val transport = FullUpdateTransport(config.endpoints)
+        val store = FullUpdateState(applicationContext)
+        val bytes = transport.read(config.endpoints.manifestUrl, FullUpdatePolicy.MAX_MANIFEST_BYTES.toLong()) {
+            readBounded(it, FullUpdatePolicy.MAX_MANIFEST_BYTES)
+        } ?: return
+        val signature = transport.read(config.endpoints.signatureUrl, SIGNATURE_BYTES.toLong()) {
+            try {
+                Base64.getDecoder().decode(readBounded(it, SIGNATURE_BYTES).decodeToString().trim())
+            } catch (_: IllegalArgumentException) {
+                throw UpdateTransportRefusal(UpdateRefusal.BAD_SIGNATURE)
+            }
+        } ?: return refuse(UpdateRefusal.BAD_SIGNATURE)
+        val policy = FullUpdatePolicy(
+            publicKeys = config.keys,
+            packageName = applicationContext.packageName,
+            installedVersion = BuildConfig.VERSION_CODE.toLong(),
+            sdkVersion = Build.VERSION.SDK_INT,
+            acceptsApkUrl = config.endpoints::acceptsApk,
+        )
+        val result = policy.verifyManifest(bytes, signature, store.checkpoint())
+        val manifest = result.manifest ?: return refuse(requireNotNull(result.refusal))
+        // Do not proceed if the anti-rollback state could not be made durable.
+        if (!store.accept(manifest)) throw IOException("Could not save the update checkpoint")
+        val now = System.currentTimeMillis()
+        val canInstall = applicationContext.packageManager.canRequestPackageInstalls()
+        if (!store.mayPrompt(manifest.versionCode, now, canInstall)) return
+
+        if (!canInstall) {
+            val settings = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.fromParts("package", applicationContext.packageName, null),
+            )
+            FullUpdateNotice.show(applicationContext, settings, R.string.full_update_permission)
+            store.prompted(manifest.versionCode, now, installing = false)
+            return
+        }
+
+        val updater = FullUpdater(applicationContext, policy)
+        val transfer = transport.read(manifest.url, manifest.size) { body ->
+            val refusal = updater.stage(body, manifest)
+            if (refusal != null) refuse(refusal)
+            refusal == null
+        }
+        if (transfer == true) store.prompted(manifest.versionCode, now, installing = true)
+    }
+
+    private fun refuse(reason: UpdateRefusal) {
+        val event = if (reason == UpdateRefusal.STALE_MANIFEST) "update_stale" else "update_refused:${reason.name.lowercase()}"
+        Log.i(TAG, event)
+        if (reason == UpdateRefusal.STALE_MANIFEST) FullUpdateState(applicationContext).stale()
+    }
+
+    private fun readBounded(input: InputStream, max: Int): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) return bytes.toByteArray()
+            if (bytes.size() + count > max) throw UpdateTransportRefusal(UpdateRefusal.BAD_MANIFEST)
+            bytes.write(buffer, 0, count)
+        }
+    }
+
+    companion object {
+        private const val TAG = "FullUpdateWorker"
+        private const val SIGNATURE_BYTES = 256
+        private val updateLock = Any()
+    }
+}
+
+internal class FullUpdateState(context: Context) {
+    private val prefs = context.getSharedPreferences("full_update_state", Context.MODE_PRIVATE)
+
+    fun checkpoint(): UpdateCheckpoint? {
+        val version = prefs.getLong("accepted_version", 0)
+        if (version <= 0) return null
+        return UpdateCheckpoint(version, Instant.ofEpochMilli(prefs.getLong("accepted_released_at", 0)))
+    }
+
+    fun accept(manifest: FullUpdateManifest): Boolean = prefs.edit()
+        .putLong("accepted_version", manifest.versionCode)
+        .putLong("accepted_released_at", Instant.parse(manifest.releasedAt).toEpochMilli())
+        .putBoolean("stale", false)
+        .commit()
+
+    fun isStale(): Boolean = prefs.getBoolean("stale", false)
+
+    fun stale() {
+        prefs.edit().putBoolean("stale", true).apply()
+    }
+
+    fun mayPrompt(version: Long, now: Long, installing: Boolean): Boolean {
+        val key = if (installing) "last_install" else "last_permission_prompt"
+        val previous = prefs.getLong("${key}_at", 0)
+        return prefs.getLong("${key}_version", 0) != version || now < previous ||
+            now - previous >= PROMPT_INTERVAL_MS
+    }
+
+    fun prompted(version: Long, at: Long, installing: Boolean) {
+        val key = if (installing) "last_install" else "last_permission_prompt"
+        prefs.edit().putLong("${key}_version", version).putLong("${key}_at", at).apply()
+    }
+
+    companion object {
+        private const val PROMPT_INTERVAL_MS = 6 * 60 * 60 * 1000L
+    }
+}
