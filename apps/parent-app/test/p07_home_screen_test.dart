@@ -1237,14 +1237,21 @@ void main() {
             if (size.width == 320 && scale == 2.0) {
               final b1 = find.byKey(const ValueKey('homeActionPlus15-child-1'));
               final b2 = find.byKey(const ValueKey('homeActionPlus30-child-1'));
+              final b3 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
               await tester.scrollUntilVisible(
-                b2,
+                b3,
                 120,
                 scrollable: homeVerticalScrollable(),
               );
               await tester.pumpAndSettle();
+              // #1577 (UI/UX 7 Dec): in single-column mode the four time extras wrap 2x2, so
+              // +15 and +30 share a row and +1 h starts the next one.
               expect(
-                tester.getRect(b2).top,
+                (tester.getRect(b2).top - tester.getRect(b1).top).abs(),
+                lessThan(1),
+              );
+              expect(
+                tester.getRect(b3).top,
                 greaterThanOrEqualTo(tester.getRect(b1).bottom - 0.5),
               );
               expect(drainExceptions(tester), isEmpty);

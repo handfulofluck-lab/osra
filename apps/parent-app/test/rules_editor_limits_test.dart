@@ -69,14 +69,17 @@ void main() {
     testWidgets('the editor opens with $daily / $weekend stored, shows them, and saves them unchanged', (tester) async {
       final api = await pumpWith(tester, daily: daily, weekend: weekend);
       expect(tester.takeException(), isNull, reason: 'the slider must not be handed an out-of-range value');
-      // #1577: a stored 1440 is "no limit", so the card says so instead of "24 hours".
-      String title(String kind, int m) => m >= kNoLimitMinutes ? 'No limit' : '$kind: ${words[m]}';
-      expect(find.text(title('Daily limit', daily)),
-          daily >= kNoLimitMinutes && weekend >= kNoLimitMinutes ? findsNWidgets(2) : findsOneWidget);
+      // #1577: a stored 1440 is "no limit", so the card says so instead of "24 hours". Every card
+      // carries a "No limit" switch label; a capped card adds one more as its title.
+      final capped = (daily >= kNoLimitMinutes ? 1 : 0) + (weekend >= kNoLimitMinutes ? 1 : 0);
+      expect(find.text('No limit'), findsNWidgets(2 + capped));
+      String title(String kind, int m) => '$kind: ${words[m]}';
+      if (daily < kNoLimitMinutes) {
+        expect(find.text(title('Daily limit', daily)), findsOneWidget);
+      }
       if (weekend < kNoLimitMinutes) {
         expect(find.text(title('Weekend limit', weekend)), findsOneWidget);
       }
-
       final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
       expect(sliders, hasLength(2));
       for (final s in sliders) {
@@ -363,12 +366,14 @@ void main() {
 
     await tester.tap(dailySwitch);
     await tester.pumpAndSettle();
-    expect(find.text('No limit'), findsOneWidget);
+    // Daily card title + both switch labels read "No limit": three occurrences.
+    expect(find.text('No limit'), findsNWidgets(3));
     expect(tester.widget<Slider>(find.byType(Slider).first).value, kNoLimitMinutes);
 
     await tester.tap(dailySwitch);
     await tester.pumpAndSettle();
     final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text('No limit'), findsNWidgets(2));
     expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 120))), findsOneWidget);
     expect(tester.widget<Slider>(find.byType(Slider).first).value, 120);
   });
@@ -377,7 +382,7 @@ void main() {
     await pumpWith(tester, daily: 120, weekend: 180);
     await tester.tap(find.byKey(const ValueKey('screenTimeNoLimit-weekend')));
     await tester.pumpAndSettle();
-    expect(find.text('No limit'), findsOneWidget);
+    expect(find.text('No limit'), findsNWidgets(3));
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 120))), findsOneWidget);
     expect(tester.widget<Slider>(find.byType(Slider).at(1)).value, kNoLimitMinutes);
