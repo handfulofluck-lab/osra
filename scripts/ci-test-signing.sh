@@ -82,7 +82,8 @@ verify_ci_test_signing() {
     fi
   fi
 
-  local expected="${OSRA_CI_TEST_CERT_SHA256,,}"
+  local expected
+  expected="$(printf '%s' "$OSRA_CI_TEST_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
   local apk actual
   for apk in "$@"; do
     if [[ ! -f "$apk" ]]; then
@@ -104,7 +105,8 @@ verify_ci_test_signing() {
       printf '%s\n' "$certs" | head -20 >&2 || true
       return 1
     fi
-    if [[ "${actual,,}" != "$expected" ]]; then
+    actual="$(printf '%s' "$actual" | tr '[:upper:]' '[:lower:]')"
+    if [[ "$actual" != "$expected" ]]; then
       printf '::error::debug APK signer does not match the expected CI-test certificate: %s\n' "$apk" >&2
       return 1
     fi
