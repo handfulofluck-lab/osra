@@ -98,9 +98,25 @@ jobs:
               "FamilyShieldAgentTests.PairingTests/testNormalizeAddsSchemeAndTrimsSlashes",
               "FamilyShieldAgentTests.InternalSignerTests/testSignatureMatchesServerReferenceVector",
               "FamilyShieldAgentTests.RuleSyncTests/testDecodesTheServerShapeAndPicksTheBlockedApps",
+              "FamilyShieldAgentTests.DailyScreenTimeTests/testOldThresholdCannotReshieldAfterGrant",
               "FamilyShieldAgentTests.L10nTests/testEnglishAndArabicHaveTheSameKeysAndNoEmptyLine",
               "FamilyShieldAgentTests.ShieldTextTests/testBedtimeAndARoutineEachNameTheirWindowAndEnd",
+              "FamilyShieldAgentTests.ShieldTextTests/testArabicDailyLimitKeepsLatinDigitsAndIsolatesTheTime",
+              "FamilyShieldAgentTests.ShieldTextTests/testBedtimeOverExhaustedLimitNamesTheWindowAndSendsTheAccessRequest",
               "FamilyShieldAgentTests.RequestAccessWordingTests/testNoEnglishFooterStillNamesTheOldButton",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTwoShieldsKeepTheirOwnCauseEvenWhenOneIsDrawnAfterTheOther",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheConfirmationIsRecordedOnlyWhenTheServerAccepts",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testACategoryKeyNeverCarriesTheDailyLimit",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnExplicitlyBlockedAppKeepsItsBlockedScreenWhenTheLimitIsSpent",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheRequestKeyNamesItsOwnWindow",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAnAnswerWithoutAStatusIsNotAcceptance",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testOneSituationDrivesBothTheTextAndTheRecordedCause",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAConsentResetInvalidatesADeferredAnswer",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testARecordWrittenUnderAnOlderGenerationIsRejected",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testAConfirmationBelongsToThePairingThatAsked",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testALateAcceptedAnswerFromTheOldPairingDoesNotConfirmTheNewOne",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testUnpairingDropsTheConfirmationAndTheRecordedCauses",
+              "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testANewerConfirmationSurvivesALateAnswerFromTheOlderPairing",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockKeepsOSRAAndPhoneOpenable",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockAndAPauseInternetAckTheStoresOutcome",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockWithoutThePhoneExemptionAcksOkWithANote",
@@ -108,9 +124,9 @@ jobs:
           missing = sorted(required - tests)
           if missing:
               print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
-          if len(tests) != 378:
-              print(f"macOS test count changed: expected 378, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 378:
+          if len(tests) != 421:
+              print(f"macOS test count changed: expected 421, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 421:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")
@@ -144,7 +160,8 @@ jobs:
     name: Build & Test iOS Agent (Simulator + SwiftPM + app with extensions)
     # The newest image: App Store uploads reject apps built with an old SDK.
     runs-on: macos-26
-    timeout-minutes: 30
+    # #1582 ring tests pushed this job past 30 minutes on main (c35cf75e: every step ran, the final bundle check was cut).
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
