@@ -170,9 +170,19 @@ class BlockActivity : ComponentActivity() {
         })
 
         applyIntent(intent)
-        // #830: every block the child meets is reported, not only the "Request access" tap, so the parent
-        // sees "tried to open X" with a growing attempt count.
-        reportBlockedAttempt(request.packageId, request.reason)
+        // Recheck before recording or reporting an attempt: a self-finishing relaunch for an app
+        // that is no longer blocked must not increment AttemptCounter or page the parent.
+        when (evaluateLaunchAction()) {
+            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY -> {
+                finish()
+                return
+            }
+            BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT ->
+                // #830: every confirmed block the child meets is reported, not only the "Request access"
+                // tap, so the parent sees "tried to open X" with a growing attempt count.
+                reportBlockedAttempt(request.packageId, request.reason)
+            BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT -> Unit
+        }
 
         setContent {
             val useC02 = request.reason != REASON_FILTER_LOST && ChildUxFlags.c02BlockedScreenEnabled
@@ -365,6 +375,27 @@ class BlockActivity : ComponentActivity() {
         }
     }
 
+    private fun evaluateLaunchAction(): BlockRecheckPolicy.LaunchAction {
+        val isFilterRecovery = request.reason == REASON_FILTER_LOST
+        val pkg = session.request.packageId
+        val paired = settings.isPairedSync()
+        val consentPaused = consent.isPaused()
+        val filterLost = isFilterRecovery && VpnState.isFilterLost(this, settings, consent)
+        val decision = if (isFilterRecovery || !paired || consentPaused) {
+            RuleRepository.Decision.ALLOW
+        } else {
+            rules.verdict(pkg).decision
+        }
+        return BlockRecheckPolicy.onLaunch(
+            packageId = pkg,
+            isFilterRecovery = isFilterRecovery,
+            paired = paired,
+            consentPaused = consentPaused,
+            filterLost = filterLost,
+            decision = decision,
+        )
+    }
+
     /**
      * Issue #217: a second block reuses this `singleTask` instance. Without this override the screen kept
      * the first app's package, so "Request access" asked the parent to unblock the wrong app.
@@ -375,9 +406,13 @@ class BlockActivity : ComponentActivity() {
         applyIntent(intent)
         // Hydrogen's #836 blocker: a `singleTask` reuse skipped the attempt report, which runs only in
         // onCreate — so a second block of the same or another app never incremented the parent's row.
-        // `session.apply` above has already replaced `request`, so this reports the block in front.
-        reportBlockedAttempt(request.packageId, request.reason)
-        if (request.reason == REASON_FILTER_LOST) closeIfNoLongerBlocked()
+        // Recheck first so a stale/self-finishing relaunch never emits a false attempt report.
+        when (evaluateLaunchAction()) {
+            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY -> finish()
+            BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT ->
+                reportBlockedAttempt(request.packageId, request.reason)
+            BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT -> Unit
+        }
     }
 
     private fun applyIntent(intent: Intent) {

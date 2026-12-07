@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -57,7 +58,9 @@ class RuleRepository @Inject constructor(
      */
     private val startupDone = CompletableDeferred<Unit>()
 
+    private val diskLoadLock = Any()
     @Volatile private var cached: RuleSetDto? = null
+    @Volatile private var diskLoadAttempted: Boolean = false
 
     private val rulesAppliedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
@@ -96,9 +99,41 @@ class RuleRepository @Inject constructor(
             // A DataStore read error must not kill this coroutine before the counters are rebuilt (#287
             // review R1): the persist gate would stay shut for the life of the process, nothing would be
             // saved, and the next restart would lose the day — the bypass this file now closes.
-            cached = runCatching { loadFromDisk() }.getOrNull()
+            ensureDiskLoadedSync()
             rebuildCounters()
             refresh()
+        }
+    }
+
+    /**
+     * Synchronously loads the persisted rule set from DataStore once per process before the first
+     * verdict. Prevents a cold-start race where an accessibility event arrives before [init]'s IO
+     * coroutine finishes reading disk and mistakenly hits the paired-empty fail-closed path for an
+     * allowed app.
+     *
+     * Invariants preserved:
+     * - A paired device that genuinely has no rules on disk (`loadFromDisk()` succeeds and returns
+     *   `null`) still fails closed (`Decision.BLOCK`, AND-03), and records [diskLoadAttempted] so
+     *   the hot path does not re-read DataStore on every event.
+     * - A transient DataStore IO exception leaves [cached] null (fail-closed) and leaves
+     *   [diskLoadAttempted] false so a later call can self-heal.
+     * - Once [refresh] has persisted and cached a fresh rule set, a slower disk read cannot clobber it.
+     */
+    private fun ensureDiskLoadedSync(): RuleSetDto? {
+        cached?.let { return it }
+        if (diskLoadAttempted) return cached
+        synchronized(diskLoadLock) {
+            cached?.let { return it }
+            if (!diskLoadAttempted) {
+                val read = runCatching { runBlocking { loadFromDisk() } }
+                if (read.isSuccess) {
+                    if (cached == null) {
+                        cached = read.getOrNull()
+                    }
+                    diskLoadAttempted = true
+                }
+            }
+            return cached
         }
     }
 
@@ -110,7 +145,7 @@ class RuleRepository @Inject constructor(
      * and a rules sync in between could name a different one.
      */
     fun verdict(packageId: String): Verdict {
-        val ruleSet = cached
+        val ruleSet = ensureDiskLoadedSync()
         val paired = settings.isPairedSync()
         return decideWithReason(
             packageId = packageId,
@@ -293,7 +328,10 @@ class RuleRepository @Inject constructor(
                 settings.saveRulesJson(moshi.adapter(RuleSetDto::class.java).toJson(updated))
             }.isSuccess
             if (!persisted) return@withLock cached
-            cached = updated
+            synchronized(diskLoadLock) {
+                cached = updated
+                diskLoadAttempted = true
+            }
             // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
             // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
             // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
@@ -333,15 +371,15 @@ class RuleRepository @Inject constructor(
      * an unlinked phone should do: nothing to enforce, nothing to block.
      */
     suspend fun forgetRules() {
-        cached = null
         settings.forgetRules()
+        synchronized(diskLoadLock) {
+            cached = null
+            diskLoadAttempted = true
+        }
     }
 
     /** Returns the most recently known rule set, loading it from disk if necessary. */
-    suspend fun currentRules(): RuleSetDto? {
-        cached?.let { return it }
-        return loadFromDisk().also { cached = it }
-    }
+    suspend fun currentRules(): RuleSetDto? = ensureDiskLoadedSync()
 
     private suspend fun loadFromDisk(): RuleSetDto? {
         val json = settings.rulesJson() ?: return null

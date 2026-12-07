@@ -164,4 +164,116 @@ class BlockRecheckPolicyTest {
             )
         }
     }
+
+    /**
+     * Launch/relaunch gate tests (with stated mutants):
+     * - Calling reportBlockedAttempt unconditionally before checking ALLOW -> [relaunch for an allowed app finishes silently without reporting] fails.
+     * - Skipping paired/consent checks -> [launch while unpaired or consent paused finishes silently] fails.
+     * - Reporting on filter recovery -> [filter recovery keeps screen without reporting app_blocked and finishes when recovered] fails.
+     * - Treating TIME_LIMIT_REACHED as non-blocking or blank package as FINISH -> [confirmed block and time limit keep screen and report; blank package stays without reporting] fails.
+     */
+    @Test
+    fun `relaunch for an allowed app finishes silently without reporting`() {
+        val decision = decide(calculator, lifted())
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY,
+            BlockRecheckPolicy.onLaunch(
+                packageId = calculator,
+                isFilterRecovery = false,
+                paired = true,
+                consentPaused = false,
+                filterLost = false,
+                decision = decision,
+            ),
+        )
+    }
+
+    @Test
+    fun `launch while unpaired or consent paused finishes silently`() {
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY,
+            BlockRecheckPolicy.onLaunch(
+                packageId = calculator,
+                isFilterRecovery = false,
+                paired = false,
+                consentPaused = false,
+                filterLost = false,
+                decision = Decision.BLOCK,
+            ),
+        )
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY,
+            BlockRecheckPolicy.onLaunch(
+                packageId = calculator,
+                isFilterRecovery = false,
+                paired = true,
+                consentPaused = true,
+                filterLost = false,
+                decision = Decision.BLOCK,
+            ),
+        )
+    }
+
+    @Test
+    fun `filter recovery keeps screen without reporting app_blocked and finishes when recovered`() {
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT,
+            BlockRecheckPolicy.onLaunch(
+                packageId = calculator,
+                isFilterRecovery = true,
+                paired = true,
+                consentPaused = false,
+                filterLost = true,
+                decision = Decision.ALLOW,
+            ),
+        )
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY,
+            BlockRecheckPolicy.onLaunch(
+                packageId = calculator,
+                isFilterRecovery = true,
+                paired = true,
+                consentPaused = false,
+                filterLost = false,
+                decision = Decision.BLOCK,
+            ),
+        )
+    }
+
+    @Test
+    fun `confirmed block and time limit keep screen and report; blank package stays without reporting`() {
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT,
+            BlockRecheckPolicy.onLaunch(
+                packageId = calculator,
+                isFilterRecovery = false,
+                paired = true,
+                consentPaused = false,
+                filterLost = false,
+                decision = decide(calculator, blocking()),
+            ),
+        )
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT,
+            BlockRecheckPolicy.onLaunch(
+                packageId = calculator,
+                isFilterRecovery = false,
+                paired = true,
+                consentPaused = false,
+                filterLost = false,
+                decision = Decision.TIME_LIMIT_REACHED,
+            ),
+        )
+        assertEquals(
+            BlockRecheckPolicy.LaunchAction.KEEP_WITHOUT_REPORT,
+            BlockRecheckPolicy.onLaunch(
+                packageId = "",
+                isFilterRecovery = false,
+                paired = true,
+                consentPaused = false,
+                filterLost = false,
+                decision = Decision.ALLOW,
+            ),
+        )
+    }
 }
