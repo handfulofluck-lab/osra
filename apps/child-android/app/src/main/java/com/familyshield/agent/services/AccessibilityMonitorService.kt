@@ -48,6 +48,7 @@ import com.familyshield.agent.enforcement.WindowLayout
 import com.familyshield.agent.enforcement.WindowSnapshot
 import com.familyshield.agent.security.GuardAttemptWindow
 import com.familyshield.agent.security.GuardDebouncePolicy
+import com.familyshield.agent.security.GuardDismissSettlePolicy
 import com.familyshield.agent.security.GuardWindow
 import com.familyshield.agent.security.GuardCoverPolicy
 import com.familyshield.agent.security.GuardGateState
@@ -241,6 +242,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /** osra-security#7: the window the gate was last opened over; a state change from any other is a new screen. */
     private var guardedWindowId = -1
+    /** Issue #1576: the screen/package last guarded, used only for the short post-goHome teardown settle window. */
+    private var guardedScreen: TamperScreen = TamperScreen.NONE
+    private var guardedPackage: String? = null
     /**
      * #802 V5 (Claude): the class of the last state change **per package**. A single pair was overwritten by
      * whichever package spoke last — the keyboard when a parent taps the PIN field — after which
@@ -1316,6 +1320,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             // parent is granting it") and reset the location latch the same way. The foreground application package
             // is the one whose page is in front, so it is what the latches read.
             val latchPkg = com.familyshield.agent.receivers.AccessibilityOffPolicy.latchPackage(pkg, pkgOfEvent)
+            if (GuardDismissSettlePolicy.shouldClearOnWindowChange(latchPkg, guardedPackage, packageName)) {
+                guardedScreen = TamperScreen.NONE
+                guardedPackage = null
+            }
             // Issue #1539: leaving PermissionController evicts its stale cached class; leaving both OSRA and
             // PermissionController (e.g. Home/Settings) also ends any pending own-permission-prompt window.
             if (TamperScreenPolicy.shouldClearPermissionControllerClass(latchPkg)) {
@@ -1412,8 +1420,22 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) return // no filter to bypass yet
         if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
+        if (GuardDismissSettlePolicy.shouldIgnoreTeardown(
+                nowMs = now,
+                lastGuardMs = lastGuardMs,
+                dismissedHomeMs = GuardGateState.lastDismissedHomeMs,
+                guardedScreen = guardedScreen,
+                guardedPackage = guardedPackage,
+                currentScreen = screen,
+                currentPackage = pkg,
+                gateMultiWindow = GuardGateState.multiWindow,
+                explicitUserTrigger = false,
+            )
+        ) return
         lastGuardMs = now
         guardedWindowId = event.windowId
+        guardedScreen = screen
+        guardedPackage = pkg
         stepIn(screen, pkg, now)
     }
 
@@ -1435,17 +1457,27 @@ class AccessibilityMonitorService : AccessibilityService() {
         event.contentDescription?.let { texts.add(it) }
         val now = System.currentTimeMillis()
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
-            launcherUninstall.onLongClick(pkg, texts, agentLabels(), now)
+            val labels = agentLabels()
+            if (texts.any { LauncherUninstallPolicy.isOurIcon(it?.toString(), labels) }) {
+                guardedScreen = TamperScreen.NONE
+                guardedPackage = null
+            }
+            launcherUninstall.onLongClick(pkg, texts, labels, now)
             return
         }
         val screen = launcherUninstall.onClick(pkg, texts, now)
         if (screen != TamperScreen.NONE && settings.isPairedSync() && !requiredGrantsIncompleteForPairedDevice()) {
-            guardLauncherUninstall(screen, pkg, event.windowId)
+            guardLauncherUninstall(screen, pkg, event.windowId, explicitUserTrigger = true)
         }
     }
 
     /** The guard's usual checks (PIN set, no grace window, debounce), then [stepIn]. */
-    private fun guardLauncherUninstall(screen: TamperScreen, pkg: String?, windowId: Int) {
+    private fun guardLauncherUninstall(
+        screen: TamperScreen,
+        pkg: String?,
+        windowId: Int,
+        explicitUserTrigger: Boolean = false,
+    ) {
         val now = System.currentTimeMillis()
         if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
         if (GuardDebouncePolicy.suppress(
@@ -1453,8 +1485,22 @@ class AccessibilityMonitorService : AccessibilityService() {
                 gateMultiWindow = GuardGateState.multiWindow, newWindow = windowId != guardedWindowId,
             )
         ) return
+        if (GuardDismissSettlePolicy.shouldIgnoreTeardown(
+                nowMs = now,
+                lastGuardMs = lastGuardMs,
+                dismissedHomeMs = GuardGateState.lastDismissedHomeMs,
+                guardedScreen = guardedScreen,
+                guardedPackage = guardedPackage,
+                currentScreen = screen,
+                currentPackage = pkg,
+                gateMultiWindow = GuardGateState.multiWindow,
+                explicitUserTrigger = explicitUserTrigger,
+            )
+        ) return
         lastGuardMs = now
         guardedWindowId = windowId
+        guardedScreen = screen
+        guardedPackage = pkg
         stepIn(screen, pkg, now)
     }
 
