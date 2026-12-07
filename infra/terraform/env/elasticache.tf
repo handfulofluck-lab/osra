@@ -7,20 +7,19 @@ resource "aws_elasticache_subnet_group" "main" {
   }
 }
 
-# Redis 7 parameter-group family: the Valkey engine could not be listed at the time of writing — see
-# the note on the replication group below.
+# Valkey 8 parameter-group family (switched from redis7 on 2026-12-07; see the note on the replication group below).
 #
 # `maxmemory-policy = noeviction` is a security setting, not a tuning knob (ADR-0032). The default
-# `allkeys-lru` lets Redis silently delete the keys that carry revocation state —
+# `allkeys-lru` lets the cache silently delete the keys that carry revocation state —
 # `auth:session-version:<parentId>`, `revoked:token:<jti>`, `revoked:device:<deviceId>` — under memory
 # pressure, and an evicted key reads as "nothing was revoked". Since the API now stores every
 # revocation in Postgres and treats these keys as a cache, an eviction costs a database read rather
 # than a resurrection; noeviction turns a full node into write errors the API fails closed on instead
 # of a silent data loss whose only symptom is a revoked session that works again.
 resource "aws_elasticache_parameter_group" "cache" {
-  name        = "${local.name_prefix}-redis7"
-  family      = "redis7"
-  description = "OSRA ${var.environment} Redis defaults"
+  name        = "${local.name_prefix}-valkey8"
+  family      = "valkey8"
+  description = "OSRA ${var.environment} Valkey defaults"
 
   parameter {
     name  = "maxmemory-policy"
@@ -28,8 +27,22 @@ resource "aws_elasticache_parameter_group" "cache" {
   }
 
   tags = {
-    Name = "${local.name_prefix}-redis7"
+    Name = "${local.name_prefix}-valkey8"
   }
+
+  # The new group must exist before the replication group moves onto it and the old redis7 group is deleted.
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Staging was switched in place through the API on 2026-12-07 (Karim's go, thread "Model running costs per
+# tier"), creating `osra-staging-valkey8` with exactly the settings above. This adopts it into staging's state
+# on the next apply instead of failing on "already exists". Production creates its group normally.
+import {
+  for_each = var.environment == "staging" ? toset(["osra-staging-valkey8"]) : toset([])
+  to       = aws_elasticache_parameter_group.cache
+  id       = each.value
 }
 
 # Staging: one node, no replica. Production (#714): a primary and a replica in the other AZ with
@@ -38,23 +51,19 @@ resource "aws_elasticache_parameter_group" "cache" {
 # rebuildable — the revocation keys are rebuilt from Postgres, not from another node (ADR-0032).
 # Staging accepts the restart risk.
 #
-# Engine is redis 7.1, not valkey: on 2026-10-22, in me-central-1, `aws elasticache
-# describe-cache-engine-versions --engine valkey` returned InternalFailure (three attempts) while
-# `--engine redis` listed 6.2/7.0/7.1. The API's ioredis client speaks the same protocol.
-#
-# That observation is dated, and staging no longer runs in that region: it moved to eu-north-1 on
-# 2026-10-22 (ADR-0030). The lookup was repeated there afterwards (Claude, read-only) and lists valkey
-# 7.2, 8.0, 8.1, 8.2, 9.0 and 9.1, so this engine choice is valid in Stockholm too — the reason it is
-# still `redis` is the production family, not a regional gap. Switching staging to valkey belongs in
-# its own change (`engine = "valkey"`, family valkey8); it costs nothing to try because `env` is rebuilt
-# every session.
-# Production MUST recheck Valkey in Frankfurt (eu-central-1) before it matters (ADR-0030 decision 6
-# also asks for one staging run there before go-live).
+# Engine is Valkey 8.1 (2026-12-07, Karim: "switch all to valkey"). Valkey is the Linux Foundation fork of
+# Redis OSS 7.2: same protocol and commands, so the API's ioredis client, pub/sub fan-out (psubscribe) and the
+# revocation keys work unchanged. ElastiCache prices Valkey nodes about 20% below Redis OSS (Frankfurt,
+# 7 Dec 2026: cache.t4g.medium US$0.0576 vs US$0.072 an hour; cache.m7g.large US$0.1504 vs US$0.188), and
+# Valkey avoids Redis OSS extended-support fees. The engine change is in place (no replacement, endpoint
+# unchanged); going back to Redis OSS would need a new replication group. Earlier history: on 2026-10-22 the
+# Valkey engine list failed in me-central-1, so staging started on redis 7.1; eu-north-1 and eu-central-1 both
+# list valkey 7.2-9.1.
 resource "aws_elasticache_replication_group" "main" {
   replication_group_id = "${local.name_prefix}-redis"
   description          = "OSRA ${var.environment} cache for fan-out and revocation flags"
-  engine               = "redis"
-  engine_version       = "7.1"
+  engine               = "valkey"
+  engine_version       = "8.1"
   node_type            = var.redis_node_type
   num_cache_clusters   = var.redis_num_nodes
   parameter_group_name = aws_elasticache_parameter_group.cache.name
@@ -103,7 +112,7 @@ resource "aws_cloudwatch_metric_alarm" "redis_memory" {
   count = var.redis_num_nodes
 
   alarm_name          = count.index == 0 ? "${local.name_prefix}-redis-memory-70" : "${local.name_prefix}-redis-memory-70-${format("%03d", count.index + 1)}"
-  alarm_description   = "Redis memory above 70% (noeviction: a full node refuses writes, revocations included)."
+  alarm_description   = "Cache (Valkey) memory above 70% (noeviction: a full node refuses writes, revocations included)."
   namespace           = "AWS/ElastiCache"
   metric_name         = "DatabaseMemoryUsagePercentage"
   statistic           = "Maximum"
