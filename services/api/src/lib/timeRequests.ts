@@ -6,19 +6,21 @@ import { defaultRuleSetRow } from "./defaultRules.js";
 import { toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
 import { filterAgentRules, notifyDevicesForRequestDecision, toApiRuleSet } from "./ruleSync.js";
 
+// #1577 (Karim 6 Dec): the child may ask for an hour, so a parent's grant accepts 60 too.
 export const timeDecisionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("grant"), minutes: z.union([z.literal(15), z.literal(30)]) }).strict(),
+  z.object({ action: z.literal("grant"), minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]) }).strict(),
   z.object({ action: z.literal("decline") }).strict(),
 ]);
 
 type TimeDecision = z.infer<typeof timeDecisionSchema>;
 
-export function timeRequestMinutes(alert: { category: string; metadata: unknown }): 15 | 30 | null {
+export function timeRequestMinutes(alert: { category: string; metadata: unknown }): 15 | 30 | 60 | null {
   if (alert.category !== "app_blocked" || typeof alert.metadata !== "object" || alert.metadata === null) return null;
   const metadata = alert.metadata as Record<string, unknown>;
   if (metadata.requestType !== "time" || metadata.reason !== "daily_limit") return null;
   if (metadata.minutes === 15 || metadata.minutes === "15") return 15;
   if (metadata.minutes === 30 || metadata.minutes === "30") return 30;
+  if (metadata.minutes === 60 || metadata.minutes === "60") return 60;
   return null;
 }
 

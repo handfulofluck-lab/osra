@@ -10,8 +10,10 @@ import { defaultRuleSetRow } from "../lib/defaultRules.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
 import { actingAdultName, withByName } from "../lib/actingAdult.js";
 
+// #1577: a bonus can be any number of minutes up to a whole day. 1440 is the "Rest of today"
+// button's value, and a day is the ceiling any limit can carry.
 const BonusSchema = z.object({
-  minutes: z.number().int().min(1),
+  minutes: z.number().int().min(1).max(1440),
 });
 
 const WindDownSchema = z.object({

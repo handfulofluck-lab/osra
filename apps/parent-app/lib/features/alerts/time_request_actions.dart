@@ -171,7 +171,8 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
           spacing: AppSpace.sm,
           runSpacing: AppSpace.xs,
           children: [
-            for (final minutes in [15, 30])
+            // #1577: the child may ask for an hour; grant it alongside the two short options.
+            for (final minutes in [15, 30, 60])
               FilledButton.tonal(
                 key: ValueKey('time-request-grant-$minutes'),
                 style: _actionSize,

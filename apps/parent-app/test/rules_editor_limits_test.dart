@@ -69,8 +69,13 @@ void main() {
     testWidgets('the editor opens with $daily / $weekend stored, shows them, and saves them unchanged', (tester) async {
       final api = await pumpWith(tester, daily: daily, weekend: weekend);
       expect(tester.takeException(), isNull, reason: 'the slider must not be handed an out-of-range value');
-      expect(find.text('Daily limit: ${words[daily]}'), findsOneWidget);
-      expect(find.text('Weekend limit: ${words[weekend]}'), findsOneWidget);
+      // #1577: a stored 1440 is "no limit", so the card says so instead of "24 hours".
+      String title(String kind, int m) => m >= kNoLimitMinutes ? 'No limit' : '$kind: ${words[m]}';
+      expect(find.text(title('Daily limit', daily)),
+          daily >= kNoLimitMinutes && weekend >= kNoLimitMinutes ? findsNWidgets(2) : findsOneWidget);
+      if (weekend < kNoLimitMinutes) {
+        expect(find.text(title('Weekend limit', weekend)), findsOneWidget);
+      }
 
       final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
       expect(sliders, hasLength(2));
@@ -337,5 +342,44 @@ void main() {
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 180))), findsOneWidget);
     expect(find.text(l10n.weekendLimitDuration(formatLimitDuration(l10n, 240))), findsOneWidget);
+  });
+
+  testWidgets('the sliders reach a whole day (#1577)', (tester) async {
+    await pumpWith(tester, daily: 120, weekend: 180);
+    final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
+    expect(sliders, hasLength(2));
+    for (final s in sliders) {
+      expect(s.max, kLimitSliderMax);
+      expect(s.max, kNoLimitMinutes);
+    }
+  });
+
+  testWidgets('the No limit switch round-trips 1440 and the last limited value (#1577)',
+      (tester) async {
+    // Mutant: always restoring a fixed default, or not remembering the pre-switch value, loses the
+    // parent's setting when they flip No limit off.
+    await pumpWith(tester, daily: 120, weekend: 180);
+    final dailySwitch = find.byKey(const ValueKey('screenTimeNoLimit-daily'));
+
+    await tester.tap(dailySwitch);
+    await tester.pumpAndSettle();
+    expect(find.text('No limit'), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider).first).value, kNoLimitMinutes);
+
+    await tester.tap(dailySwitch);
+    await tester.pumpAndSettle();
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 120))), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider).first).value, 120);
+  });
+
+  testWidgets('the No limit switch is independent per card (#1577)', (tester) async {
+    await pumpWith(tester, daily: 120, weekend: 180);
+    await tester.tap(find.byKey(const ValueKey('screenTimeNoLimit-weekend')));
+    await tester.pumpAndSettle();
+    expect(find.text('No limit'), findsOneWidget);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.dailyLimitDuration(formatLimitDuration(l10n, 120))), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider).at(1)).value, kNoLimitMinutes);
   });
 }

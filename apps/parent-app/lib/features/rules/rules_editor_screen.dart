@@ -49,10 +49,17 @@ const List<String> walletSuggestions = <String>[
   'com.samsung.android.samsungpay.gear',
 ];
 
-/// #505: the screen-time sliders' range, in minutes. The API accepts more than the slider shows (up to
-/// a day), so a value stored by another client can sit outside it.
+/// #505/#1577: the screen-time sliders' range, in minutes, now to a whole day (Karim's 6 Dec decision).
+/// The API accepts 0-1440, so a stored value still clamps only the thumb: the title and draft keep it.
 const double kLimitSliderMin = 15;
-const double kLimitSliderMax = 600;
+const double kLimitSliderMax = 1440;
+
+/// #1577: a day is the ceiling, so 1440 is stored as "no limit" rather than a 24 h number.
+const int kNoLimitMinutes = 1440;
+
+/// The value the switch falls back to when "No limit" is turned off before any limited value was
+/// seen this session: two hours, the old default the slider opened at.
+const int kDefaultLimitedMinutes = 120;
 
 /// #505: where the slider's thumb sits for a stored limit. `Slider` throws for a value outside
 /// `[min, max]`, which took the whole editor down for a child with 1440 stored, so the thumb is clamped.
@@ -73,6 +80,8 @@ class RulesEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
+  /// #1577: the last limited value per card, so the "No limit" switch round-trips (1440 ⇄ last).
+  final Map<ScreenTimeLimitKind, int> _lastLimited = <ScreenTimeLimitKind, int>{};
   RuleSet _draft = const RuleSet();
   RuleSet? _saved;
   RuleSet? _lastLoadedRuleSet;
@@ -537,9 +546,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        kind == ScreenTimeLimitKind.daily
-                            ? l10n.dailyLimitDuration(formatLimitDuration(l10n, minutes))
-                            : l10n.weekendLimitDuration(formatLimitDuration(l10n, minutes)),
+                        minutes >= kNoLimitMinutes
+                            ? l10n.appsNoLimit
+                            : kind == ScreenTimeLimitKind.daily
+                                ? l10n.dailyLimitDuration(formatLimitDuration(l10n, minutes))
+                                : l10n.weekendLimitDuration(formatLimitDuration(l10n, minutes)),
                         style: titles.titleSmall,
                       ),
                       Text(daysText(days), style: titles.bodySmall),
@@ -559,11 +570,29 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                             ),
                           ),
                         ),
+                      // #1577: a stored 1440 means "no limit"; the switch flips between that and the
+                      // last limited value, so turning it off does not drop the parent at zero.
+                      SwitchListTile.adaptive(
+                        key: ValueKey('screenTimeNoLimit-${kind.name}'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: minutes >= kNoLimitMinutes,
+                        title: Text(l10n.appsNoLimit, style: titles.bodySmall),
+                        onChanged: (on) {
+                          if (on) {
+                            if (minutes < kNoLimitMinutes) _lastLimited[kind] = minutes;
+                            onChanged(kNoLimitMinutes);
+                          } else {
+                            onChanged(_lastLimited[kind] ?? kDefaultLimitedMinutes);
+                          }
+                          if (!isActive) setState(() => _editedNonToday = kind);
+                        },
+                      ),
                       Slider(
                         value: limitSliderPosition(minutes),
                         min: kLimitSliderMin,
                         max: kLimitSliderMax,
-                        divisions: 39,
+                        divisions: 95,
                         // The value bubble would cover the day-range label; the card title already
                         // carries the live value (#1558 Bureau polish). Semantics keep the full words.
                         semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()),

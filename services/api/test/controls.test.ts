@@ -400,7 +400,8 @@ describe("controls routes (features #10/#11)", () => {
     const app = await buildFullApp();
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
 
-    for (const minutes of [0, -5, 1.5, "15"]) {
+    // #1577: a day is the ceiling, so 1441 is refused and 1440 (Rest of today) is the most allowed.
+    for (const minutes of [0, -5, 1.5, "15", 1441]) {
       const res = await app.inject({
         method: "POST",
         url: "/v1/controls/children/child-1/bonus",

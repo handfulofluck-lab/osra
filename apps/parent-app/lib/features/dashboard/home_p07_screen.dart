@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
+import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
@@ -1943,6 +1944,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               isLocked: isLocked,
               onPlus15: () => _scheduleBonusGrant(15),
               onPlus30: () => _scheduleBonusGrant(30),
+              onPlus60: () => _scheduleBonusGrant(60),
+              onPlus120: () => _scheduleBonusGrant(120),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
               onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
               onIosNotYetTap: () {
@@ -2148,6 +2151,8 @@ class _ChildActionGroup extends StatelessWidget {
   final bool isLocked;
   final VoidCallback onPlus15;
   final VoidCallback onPlus30;
+  final VoidCallback onPlus60;
+  final VoidCallback onPlus120;
   final VoidCallback onToggleInternet;
   final VoidCallback onToggleLock;
   final VoidCallback onIosNotYetTap;
@@ -2165,6 +2170,8 @@ class _ChildActionGroup extends StatelessWidget {
     required this.isLocked,
     required this.onPlus15,
     required this.onPlus30,
+    required this.onPlus60,
+    required this.onPlus120,
     required this.onToggleInternet,
     required this.onToggleLock,
     required this.onIosNotYetTap,
@@ -2258,6 +2265,22 @@ class _ChildActionGroup extends StatelessWidget {
         label: l10n.homeBonusPlus30,
         onPressed: bonusBusy ? null : onPlus30,
       ),
+      // #1577 (Karim 6 Dec): bigger extras. The label reuses the approved duration words, so the
+      // button needs no new string; "+" is the same prefix the 15/30 buttons already carry.
+      _actionButton(
+        context,
+        key: ValueKey('homeActionPlus60-$childId'),
+        icon: Icons.more_time,
+        label: '+${formatLimitDuration(l10n, 60)}',
+        onPressed: bonusBusy ? null : onPlus60,
+      ),
+      _actionButton(
+        context,
+        key: ValueKey('homeActionPlus120-$childId'),
+        icon: Icons.more_time,
+        label: '+${formatLimitDuration(l10n, 120)}',
+        onPressed: bonusBusy ? null : onPlus120,
+      ),
       _actionButton(
         context,
         key: ValueKey('homeActionPauseInternet-$childId'),
@@ -2297,31 +2320,32 @@ class _ChildActionGroup extends StatelessWidget {
             ],
           );
         }
-        return Column(
-          children: [
+        // #1577: the row count is not fixed any more (six actions now), so lay them out in
+        // pairs rather than indexing buttons[0..3].
+        final rows = <Widget>[];
+        for (var i = 0; i < buttons.length; i += 2) {
+          final pair = buttons.sublist(
+            i,
+            i + 2 <= buttons.length ? i + 2 : buttons.length,
+          );
+          rows.add(
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: buttons[0]),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(child: buttons[1]),
+                  for (var j = 0; j < pair.length; j++) ...[
+                    if (j > 0) const SizedBox(width: AppSpace.xs),
+                    Expanded(child: pair[j]),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: AppSpace.xs),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: buttons[2]),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(child: buttons[3]),
-                ],
-              ),
-            ),
-          ],
-        );
+          );
+          if (i + 2 < buttons.length) {
+            rows.add(const SizedBox(height: AppSpace.xs));
+          }
+        }
+        return Column(children: rows);
       },
     );
   }

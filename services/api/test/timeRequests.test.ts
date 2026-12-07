@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { alertsRoutes } from "../src/routes/alerts.js";
+import { timeRequestMinutes } from "../src/lib/timeRequests.js";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -164,8 +165,22 @@ describe("request-keyed screen time decisions", () => {
     expect(request.state).toMatchObject({ acknowledged: true, bonus: 0, commands: 0 });
   });
 
-  it("rejects unsupported durations before writing or acknowledging", async () => {
+  it("recognises an hour ask from the alert metadata (#1577)", () => {
+    const meta = (minutes: unknown) => ({ category: "app_blocked", metadata: { requestType: "time", reason: "daily_limit", minutes } });
+    expect(timeRequestMinutes(meta(60))).toBe(60);
+    expect(timeRequestMinutes(meta("60"))).toBe(60);
+    expect(timeRequestMinutes(meta(45))).toBeNull();
+  });
+
+  it("accepts the hour a child can now ask for (#1577)", async () => {
+    // Mutant: keeping the 15/30 union refuses the hour the Android ask screen now offers.
     const res = await resolve({ action: "grant", minutes: 60 });
+    expect(res.statusCode).toBe(200);
+    expect(request.state).toMatchObject({ acknowledged: true, bonus: 60, commands: 1 });
+  });
+
+  it("rejects unsupported durations before writing or acknowledging", async () => {
+    const res = await resolve({ action: "grant", minutes: 45 });
     expect(res.statusCode).toBe(400);
     expect(request.state).toEqual({ acknowledged: false, bonus: 0, commands: 0, resolution: null });
   });

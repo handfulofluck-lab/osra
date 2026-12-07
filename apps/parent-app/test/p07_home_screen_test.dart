@@ -808,6 +808,34 @@ void main() {
       expect(find.byKey(const ValueKey('homeSentToPhone-child-1')), findsOneWidget);
     });
 
+    /// #1577: the bigger extras. Mutant: wiring +1 h to 15 min (the labels are built from the
+    /// duration formatter, so a wrong constant would still look plausible on screen).
+    testWidgets('G4b: +1 h and +2 h grant 60 and 120 minutes', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'POST /v1/controls/children/child-1/bonus': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: Duration.zero));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final plus60 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
+      await tester.scrollUntilVisible(plus60, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus60);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').single.body,
+          {'minutes': 60});
+
+      final plus120 = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(plus120, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus120);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').last.body,
+          {'minutes': 120});
+    });
+
     /// Mutant: wire child-card Lock to pause or omit Undo unlock, and device
     /// command calls fail to record `lock` followed by `unlock`.
     testWidgets('Pause internet + Undo and child-wide Lock + Undo dispatch real API calls', (tester) async {
