@@ -4080,6 +4080,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    return 'Gave $child $minutes more minutes';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'Declined $child\'s request';
+  }
+
+  @override
   String get p15CanBeWrong =>
       'Possible concern — automatic checks can be wrong.';
 

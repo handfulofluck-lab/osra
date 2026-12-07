@@ -4346,6 +4346,25 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة إضافية',
+      many: '$minutes دقيقة إضافية',
+      few: '$minutes دقائق إضافية',
+      two: 'دقيقتين إضافيتين',
+      one: 'دقيقة إضافية واحدة',
+    );
+    return 'تم منح $child $_temp0';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'تم رفض طلب $child';
+  }
+
+  @override
   String get p15CanBeWrong => 'مصدر قلق محتمل — قد تخطئ الفحوصات التلقائية.';
 
   @override
