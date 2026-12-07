@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,9 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.familyshield.agent.data.AgentSettings
@@ -58,6 +60,10 @@ import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.network.dto.ParentCallContactDto
 import com.familyshield.agent.sos.SosActivity
 import com.familyshield.agent.ui.block.BlockedAppCopy
+import com.familyshield.agent.ui.brand.OsraBrandBlock
+import com.familyshield.agent.ui.brand.OsraEmergencyNoteBox
+import com.familyshield.agent.ui.brand.OsraSloganFooter
+import com.familyshield.agent.ui.brand.OsraStateBadge
 import com.familyshield.agent.ui.callparent.CallParentChooser
 import com.familyshield.agent.ui.callparent.CallParentDecision
 import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
@@ -67,6 +73,7 @@ import com.familyshield.agent.ui.block.StillOpenAppUi
 import com.familyshield.agent.ui.request.AskParentActivity
 import com.familyshield.agent.ui.theme.ChildUxFlags
 import com.familyshield.agent.ui.theme.OsraTheme
+import com.familyshield.agent.ui.theme.OsraTokens
 import com.familyshield.agent.vpn.FilterVpnService
 import com.familyshield.agent.vpn.VpnState
 import java.time.ZonedDateTime
@@ -179,7 +186,7 @@ class BlockActivity : ComponentActivity() {
             val darkTheme = isSystemInDarkTheme()
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
-                val lightIconsBackground = useC02 && !darkTheme
+                val lightIconsBackground = !darkTheme
                 controller.isAppearanceLightStatusBars = lightIconsBackground
                 controller.isAppearanceLightNavigationBars = lightIconsBackground
             }
@@ -241,8 +248,13 @@ class BlockActivity : ComponentActivity() {
                     }
                 }
             } else {
-                MaterialTheme {
-                    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
+                OsraTheme.OsraTheme(darkTheme = darkTheme) {
+                    val palette = OsraTheme.LocalOsraPalette.current
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = palette.page,
+                        contentColor = palette.ink,
+                    ) {
                         // Keyed on the package so the "Request sent" state belongs to one app, not to the
                         // instance: a second block starts with a fresh button.
                         key(request.packageId, request.reason) {
@@ -686,7 +698,7 @@ class BlockActivity : ComponentActivity() {
         }
 
         return BlockedAppCopy(
-            brandLabel = getString(R.string.app_name),
+            brandLabel = getString(R.string.brand_header),
             reasonPill = reasonPill,
             monogram = monogram,
             headline = getString(R.string.c02_paused_title, isolatedApp),
@@ -709,6 +721,8 @@ class BlockActivity : ComponentActivity() {
             rulesSheetLines = rulesLines,
             rulesSheetEmpty = getString(R.string.c02_rules_none),
             rulesSheetClose = getString(R.string.c02_rules_close),
+            slogan = getString(R.string.brand_slogan),
+            domain = getString(R.string.brand_domain),
         )
     }
 
@@ -752,6 +766,8 @@ private fun windowFrom(intent: Intent): WindowReason? {
 
 @Composable
 private fun FilterRecoveryScreen(onReconnect: () -> Unit, onExit: () -> Unit) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val viewportHeight = maxHeight
         Column(
@@ -764,15 +780,24 @@ private fun FilterRecoveryScreen(onReconnect: () -> Unit, onExit: () -> Unit) {
         ) {
             Text(
                 text = stringResource(R.string.setup_web_filter_disconnected),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.ink,
                 textAlign = TextAlign.Center,
             )
-            Button(onClick = onReconnect) {
+            Button(
+                onClick = onReconnect,
+                shape = RoundedCornerShape(radii.control),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primary,
+                    contentColor = palette.onPrimary,
+                ),
+            ) {
                 Text(stringResource(R.string.setup_web_filter_reconnect))
             }
             TextButton(onClick = onExit) {
-                Text(stringResource(R.string.block_exit_home), color = Color.White)
+                Text(stringResource(R.string.block_exit_home), color = palette.primary)
             }
         }
     }
@@ -786,50 +811,127 @@ private fun BlockScreen(
     onRequestAccess: () -> Unit,
     onExit: () -> Unit,
 ) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
+    val spaces = OsraTokens.spaces
     var sent by remember { mutableStateOf(false) }
     // #489: at targetSdk 35 the screen is drawn edge to edge, so in landscape the title sat under the
     // status bar and the cutout. The root keeps its 32 dp and adds whatever the system bars take.
-    Column(
+    // #829 (U30): OsraTheme ground, brand block, 56 dp state badge, calm emergency note, slogan footer.
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = stringResource(
-                if (timeLimit) R.string.block_title_time_limit else R.string.block_title_blocked,
-            ),
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(text = appLabel, color = Color(0xFFAEB0B8), textAlign = TextAlign.Center)
-        // #473: name the window, so a child in a Study routine and one kept out of school hours stop
-        // reading the same sentence. Absent for every other reason, and then nothing is added.
-        // #473 review: the words come from resources, so an Arabic phone can show Arabic.
-        BlockWindowCopy.line(
-            window = window,
-            bedtime = stringResource(R.string.block_window_bedtime),
-            schoolHours = stringResource(R.string.block_window_school),
-            template = stringResource(R.string.block_window_line),
-        )?.let { line ->
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = line, color = Color(0xFFAEB0B8), textAlign = TextAlign.Center)
-        }
-        Spacer(modifier = Modifier.height(40.dp))
-        if (sent) {
-            Text(text = stringResource(R.string.block_request_sent), color = Color(0xFF9CCC65))
-        } else {
-            Button(onClick = {
-                onRequestAccess()
-                sent = true
-            }) {
-                Text(stringResource(R.string.block_request_access))
+        val viewportHeight = maxHeight
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = viewportHeight),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            OsraBrandBlock(brandLabel = stringResource(R.string.brand_header))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = spaces.xl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                OsraStateBadge(iconRes = R.drawable.ic_state_lock_24)
+                Spacer(modifier = Modifier.height(spaces.lg))
+                Text(
+                    text = stringResource(
+                        if (timeLimit) R.string.block_title_time_limit else R.string.block_title_blocked,
+                    ),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        textDirection = TextDirection.Content,
+                    ),
+                    color = palette.ink,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(spaces.sm))
+                Text(
+                    text = appLabel,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        textDirection = TextDirection.Content,
+                    ),
+                    color = palette.muted,
+                    textAlign = TextAlign.Center,
+                )
+                // #473: name the window, so a child in a Study routine and one kept out of school hours stop
+                // reading the same sentence. Absent for every other reason, and then nothing is added.
+                // #473 review: the words come from resources, so an Arabic phone can show Arabic.
+                BlockWindowCopy.line(
+                    window = window,
+                    bedtime = stringResource(R.string.block_window_bedtime),
+                    schoolHours = stringResource(R.string.block_window_school),
+                    template = stringResource(R.string.block_window_line),
+                )?.let { line ->
+                    Spacer(modifier = Modifier.height(spaces.sm))
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        color = palette.muted,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Spacer(modifier = Modifier.height(spaces.xl))
+                if (sent) {
+                    Text(
+                        text = stringResource(R.string.block_request_sent),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        color = palette.ok,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Button(
+                        onClick = {
+                            onRequestAccess()
+                            sent = true
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.primary,
+                            contentColor = palette.onPrimary,
+                        ),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.block_request_access),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(spaces.md))
+                TextButton(
+                    onClick = onExit,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.block_exit_home),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        color = palette.primary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Spacer(modifier = Modifier.height(spaces.md))
+                OsraEmergencyNoteBox(text = stringResource(R.string.lock_emergency_note))
             }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        TextButton(onClick = onExit) {
-            Text(stringResource(R.string.block_exit_home), color = Color.White)
+
+            OsraSloganFooter(
+                slogan = stringResource(R.string.brand_slogan),
+                domain = stringResource(R.string.brand_domain),
+            )
         }
     }
 }

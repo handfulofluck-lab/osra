@@ -2,9 +2,13 @@
     <!-- NOTE: app_name_ar is the Arabic brand name (أسرة, "family") shown alongside OSRA. -->
     <string name="app_name">OSRA</string>
     <string name="app_name_ar">أسرة</string>
-    <!-- The brand line at the top of the setup screens. English shows OSRA only (Karim, 28 Nov 2026); the Arabic
-         line in values-ar keeps the Arabic name beside it. -->
+    <!-- The brand line at the top of the setup and lock/block screens. English shows OSRA only (Karim, 28 Nov 2026);
+         the Arabic line in values-ar keeps the Arabic name beside it. -->
     <string name="brand_header">OSRA</string>
+    <!-- U30 (#829): slogan and plain non-clickable domain for the child lock and block screen family only. -->
+    <string name="brand_slogan">Safe devices, peaceful homes.</string>
+    <string name="brand_domain">osratech.com</string>
+    <string name="lock_emergency_note">Emergency calls still work.</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">OSRA accessibility</string>
     <string name="accessibility_description">OSRA monitors app usage to enforce your parent\'s screen-time rules.</string>
