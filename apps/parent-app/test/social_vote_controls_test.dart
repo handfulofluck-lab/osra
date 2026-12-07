@@ -385,6 +385,9 @@ void main() {
     final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(snackBar.duration, const Duration(seconds: 4));
 
+    // The confirmation now waits for the response, so let its entrance animation finish
+    // before the Undo tap; a mid-slide snackbar sits below the viewport.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/v1/social/events/event-1/feedback'),
