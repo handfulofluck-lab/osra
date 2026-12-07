@@ -54,7 +54,7 @@ String? formatAppUninstalledBody(
           : alert.metadata['model']?.toString().trim()) ??
       '';
   if (childName.isEmpty || model.isEmpty) return null;
-  return l10n.alertBodyAppUninstalled(firstStrongIsolate(childName), ltrIsolate(model));
+  return l10n.alertBodyAppUninstalled(firstStrongIsolate(childName), isolateDeviceLabel(model));
 }
 
 /// Localized title for a `#1129` family-level `child_deleted` alert.
@@ -162,7 +162,7 @@ String formatGeneralAlertBody(
       return l10n.alertBodySetupIncomplete(isolatedName, count, ': $steps');
     case 'alertBodyDataCleared':
       final model = stringParam('model');
-      if (model.isNotEmpty) return l10n.alertBodyDataCleared(ltrIsolate(model));
+      if (model.isNotEmpty) return l10n.alertBodyDataCleared(isolateDeviceLabel(model));
     case 'alertBodyAppUninstalled':
       final formatted = formatAppUninstalledBody(alert, l10n: l10n);
       if (formatted != null) return formatted;
@@ -527,11 +527,15 @@ class _SocialAlertDetailBodyState
     final isEnglish = context.localeName.startsWith('en');
 
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child =
         overview?.children.where((c) => c.id == alert.childId).firstOrNull;
-    final device = alert.deviceId != null
+    final rawDevice = alert.deviceId != null
         ? overview?.devices.where((d) => d.id == alert.deviceId).firstOrNull
         : null;
+    final device = rawDevice == null
+        ? null
+        : resolveDeviceDisplayName(rawDevice, renameOverrides);
 
     final appKey = alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
     final appLabel = appKey.isEmpty ? null : socialAppLabel(appKey, l10n);
@@ -564,8 +568,10 @@ class _SocialAlertDetailBodyState
     final sevText = tokens.severityText(alert.severity);
 
     final contextParts = <String>[
-      if (child != null && child.displayName.isNotEmpty) child.displayName,
-      if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
+      if (child != null && child.displayName.isNotEmpty)
+        firstStrongIsolate(child.displayName),
+      if (device != null && device.effectiveName.trim().isNotEmpty)
+        firstStrongIsolate(device.effectiveName.trim()),
     ];
 
     // #1430: open on the newest grouped concern when available, falling back to primarySocialEventId.
@@ -928,11 +934,15 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
     final isEnglish = context.localeName.startsWith('en');
 
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child =
         overview?.children.where((c) => c.id == alert.childId).firstOrNull;
-    final device = alert.deviceId != null
+    final rawDevice = alert.deviceId != null
         ? overview?.devices.where((d) => d.id == alert.deviceId).firstOrNull
         : null;
+    final device = rawDevice == null
+        ? null
+        : resolveDeviceDisplayName(rawDevice, renameOverrides);
     final isAppBlocked = alert.category == 'app_blocked';
     final isChildDeleted = alert.category == 'child_deleted';
     final isTimeRequest = alert.requestedScreenTimeMinutes != null;
@@ -966,11 +976,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ? const <String>[]
         : <String>[
             if (child != null && child.displayName.isNotEmpty)
-              isAppBlocked
-                  ? firstStrongIsolate(child.displayName)
-                  : child.displayName,
-            if (device != null && device.model.isNotEmpty)
-              ltrIsolate(device.model),
+              firstStrongIsolate(child.displayName),
+            if (device != null && device.effectiveName.trim().isNotEmpty)
+              firstStrongIsolate(device.effectiveName.trim()),
           ];
     final coachCard = coachCardFor(alert.category, const []);
     final body = isAppBlocked

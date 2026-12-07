@@ -18,6 +18,20 @@ import 'world_class_provider.dart';
 
 import '../api/permission_errors.dart';
 
+/// #1574: optimistic device display-name overrides (`deviceId -> displayName`, null = hardware model)
+/// so renaming or undoing updates every surface at once while the refreshed family envelope loads.
+final deviceDisplayNameOverridesProvider =
+    StateProvider<Map<String, String?>>((ref) => const <String, String?>{});
+
+/// Applies any optimistic #1574 display-name override to [device].
+Device resolveDeviceDisplayName(
+  Device device,
+  Map<String, String?> overrides,
+) =>
+    overrides.containsKey(device.id)
+        ? device.withDisplayName(overrides[device.id])
+        : device;
+
 /// Full family overview for the dashboard; refresh via `ref.invalidate(familyProvider)`.
 final familyProvider = FutureProvider<FamilyOverview>((ref) async {
   final api = ref.watch(apiClientProvider);
@@ -512,7 +526,9 @@ final installedAppsByDeviceProvider =
     }
     groups.add(DeviceApps(
       deviceId: device.id,
-      label: device.model.trim().isEmpty ? device.platform : device.model.trim(),
+      label: device.effectiveName.trim().isEmpty
+          ? device.platform
+          : device.effectiveName.trim(),
       report: report,
     ));
   }

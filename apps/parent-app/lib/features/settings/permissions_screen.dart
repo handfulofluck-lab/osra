@@ -10,6 +10,7 @@ import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/layout_helpers.dart';
 import '../children/phone_setup_section.dart';
+import '../children/rename_device_sheet.dart' show formatDeviceCardSubtitle;
 
 /// M4 (#1305, Batch B2): dedicated `Settings > Permissions` screen (`/settings/permissions`)
 /// showing each paired child device's reported capability/permission status (green Ready / amber
@@ -37,7 +38,10 @@ class PermissionsScreen extends ConsumerWidget {
             onRetry: () => ref.invalidate(familyProvider),
           ),
           data: (overview) {
-            final devices = overview.devices;
+            final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
+            final devices = overview.devices
+                .map((d) => resolveDeviceDisplayName(d, renameOverrides))
+                .toList();
             final childNames = <String, String>{
               for (final c in overview.children) c.id: c.displayName,
             };
@@ -71,12 +75,14 @@ class PermissionsScreen extends ConsumerWidget {
                         final device = devices[index];
                         final childName = childNames[device.childId];
                         final title = childName == null
-                            ? firstStrongIsolate(device.model)
-                            : '${firstStrongIsolate(childName)} · ${firstStrongIsolate(device.model)}';
+                            ? firstStrongIsolate(device.effectiveName)
+                            : '${firstStrongIsolate(childName)} · ${firstStrongIsolate(device.effectiveName)}';
                         final platformLabel = formatDevicePlatformLabel(device.platform, device.osVersion);
-                        final subtitle = platformLabel.isEmpty
-                            ? _statusLabel(l10n, device)
-                            : '$platformLabel · ${_statusLabel(l10n, device)}';
+                        final subtitle = formatDeviceCardSubtitle(
+                          device: device,
+                          platformLabel: platformLabel,
+                          statusLabel: _statusLabel(l10n, device),
+                        );
 
                         return Card(
                           key: ValueKey('permissionsDeviceCard-${device.id}'),

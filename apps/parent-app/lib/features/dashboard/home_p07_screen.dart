@@ -1990,24 +1990,28 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
     return parts.isEmpty ? null : parts.join(' · ');
   }
 }
-class _OfflineDevicePill extends StatelessWidget {
+class _OfflineDevicePill extends ConsumerWidget {
   final Device device;
   final DateTime now;
 
   const _OfflineDevicePill({required this.device, required this.now});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final tokens = context.tokens;
-    final ageText = device.lastSeen == null
+    final resolved = resolveDeviceDisplayName(
+      device,
+      ref.watch(deviceDisplayNameOverridesProvider),
+    );
+    final ageText = resolved.lastSeen == null
         ? l10n.statusOffline
         : l10n.homeOfflineFor(
-            formatHomeElapsed(l10n, now.difference(device.lastSeen!.toLocal()), genitive: true),
+            formatHomeElapsed(l10n, now.difference(resolved.lastSeen!.toLocal()), genitive: true),
           );
-    final label = device.model.trim().isEmpty
+    final label = resolved.effectiveName.trim().isEmpty
         ? ageText
-        : '${ltrIsolate(device.model.trim())} · $ageText';
+        : '${firstStrongIsolate(resolved.effectiveName.trim())} · $ageText';
 
     return Container(
       key: ValueKey('homeOfflinePill-${device.id}'),

@@ -484,6 +484,41 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noDevicesRegistered => 'لا توجد أجهزة مسجّلة';
 
   @override
+  String get renameDevice => 'إعادة تسمية الجهاز';
+
+  @override
+  String get renameDeviceTitle => 'إعادة تسمية الجهاز';
+
+  @override
+  String get deviceNameLabel => 'اسم الجهاز';
+
+  @override
+  String get deviceNameHint => 'مثلًا: هاتف المدرسة';
+
+  @override
+  String get deviceNameHelper => 'يظهر هذا الاسم لك وللوالد المشارك فقط.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'استخدام اسم الطراز ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'يلزم إدخال اسم للجهاز.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'يجب ألا يزيد الاسم على $max حرفًا.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'تمت إعادة تسمية الجهاز';
+
+  @override
+  String get renameDeviceFailed =>
+      'تعذّرت إعادة تسمية الجهاز. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
   String get removeDevice => 'إزالة الجهاز';
 
   @override

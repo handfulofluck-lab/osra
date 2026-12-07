@@ -198,6 +198,10 @@ class Device {
   final String childId;
   final String platform;
   final String model;
+
+  /// #1574: optional parent-chosen label for this device (1–30 chars, family-scoped).
+  /// Null uses the reported hardware [model].
+  final String? displayName;
   final String osVersion;
   final String status;
   final int batteryPct;
@@ -229,6 +233,7 @@ class Device {
     required this.childId,
     required this.platform,
     required this.model,
+    this.displayName,
     required this.osVersion,
     required this.status,
     required this.batteryPct,
@@ -246,6 +251,10 @@ class Device {
         childId: _str(json['childId']),
         platform: _str(json['platform']),
         model: _str(json['model']),
+        displayName: () {
+          final raw = _strOrNull(json['displayName'])?.trim();
+          return (raw == null || raw.isEmpty) ? null : raw;
+        }(),
         osVersion: _str(json['osVersion']),
         status: _str(json['status'], 'offline'),
         batteryPct: _int(json['batteryPct']),
@@ -297,6 +306,39 @@ class Device {
   /// "no report yet". A setup that failed to parse comes back the same way
   /// (`services/api/src/lib/capabilities.ts` `setupFor`), so this is the one test both cases share.
   bool get hasCapabilityReport => setup?.reportedAt != null;
+
+  /// #1574: whether a parent-chosen custom name distinct from [model] is currently set.
+  bool get hasCustomName {
+    final custom = displayName?.trim();
+    if (custom == null || custom.isEmpty) return false;
+    return custom != model.trim();
+  }
+
+  /// #1574: single source of truth for the parent-facing device label across every surface.
+  String get effectiveName {
+    final custom = displayName?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    return model;
+  }
+
+  /// #1574: returns a copy with an updated [displayName] (pass null to reset to hardware [model]).
+  Device withDisplayName(String? nextDisplayName) => Device(
+        id: id,
+        childId: childId,
+        platform: platform,
+        model: model,
+        displayName: nextDisplayName,
+        osVersion: osVersion,
+        status: status,
+        batteryPct: batteryPct,
+        lastSeen: lastSeen,
+        pushToken: pushToken,
+        setup: setup,
+        capabilityGrants: capabilityGrants,
+        capabilityFlavour: capabilityFlavour,
+        setupCompletedAt: setupCompletedAt,
+        hasSetupCompletedAtField: hasSetupCompletedAtField,
+      );
 }
 
 /// ADR-0034 decision 3 — the "Phone setup" answer for one device.
