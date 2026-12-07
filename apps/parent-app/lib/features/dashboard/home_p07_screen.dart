@@ -37,6 +37,7 @@ import '../family/family_screen.dart';
 import '../map/child_location_view.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
+import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import 'dashboard_screen.dart' show openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -2057,6 +2058,13 @@ class _HomeTimeLeftBlock extends StatelessWidget {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
 
+    if (summary.effectiveLimitMinutes >= kNoLimitMinutes) {
+      return Text(
+        l10n.appsNoLimit,
+        key: ValueKey('homeTimeNoLimit-$childId'),
+        style: text.bodyMedium,
+      );
+    }
     if (summary.effectiveLimitMinutes <= 0) {
       return Text(
         formatHomeDuration(l10n, summary.usedMinutes),
@@ -2245,38 +2253,69 @@ class _ChildActionGroup extends StatelessWidget {
     );
   }
 
+  Widget _extraButton(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    if (iosOnly) {
+      return _actionButton(
+        context,
+        key: key,
+        icon: Icons.more_time,
+        label: label,
+        onPressed: onPressed,
+      );
+    }
+    return FilledButton.tonal(
+        key: key,
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(kMinInteractiveDimension, 48),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpace.xs,
+            vertical: AppSpace.xs,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.more_time, size: 18),
+            Text(label, textAlign: TextAlign.center),
+          ],
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final buttons = <Widget>[
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus15-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus15,
         onPressed: bonusBusy ? null : onPlus15,
       ),
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus30-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus30,
         onPressed: bonusBusy ? null : onPlus30,
       ),
       // #1577 (Karim 6 Dec): bigger extras. The label reuses the approved duration words, so the
       // button needs no new string; "+" is the same prefix the 15/30 buttons already carry.
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus60-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus1h,
         onPressed: bonusBusy ? null : onPlus60,
       ),
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus120-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus2h,
         onPressed: bonusBusy ? null : onPlus120,
       ),

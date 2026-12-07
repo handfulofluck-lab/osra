@@ -328,6 +328,53 @@ void main() {
     });
   });
 
+  group('No-limit delivery and Arabic extra-time layout', () {
+    for (final reason in ['rule', 'grant']) {
+      testWidgets('1584 leaves out the countdown for a 1440-minute $reason', (tester) async {
+        final rules = ruleSetPayload('child-1');
+        if (reason == 'rule') {
+          (rules['screenTime'] as Map<String, dynamic>)['dailyLimitMinutes'] = 1440;
+        }
+        final grant = commandJson(
+          'rest-of-today', 'bonus_time', 'acked', weekdayNow,
+          ackedAt: weekdayNow,
+        )..['payload'] = {'minutes': 1440};
+        final api = FakeApiClient({
+          ...p07Routes(),
+          'GET /v1/rules/child-1': (_) => rules,
+          'GET /v1/devices/dev-1/commands/history': (_) => {
+            'items': [if (reason == 'grant') grant],
+          },
+        });
+        await tester.pumpWidget(buildP07App(api: api));
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('homeTimeProgress-child-1')), findsNothing);
+        expect(find.byKey(const ValueKey('homeTimeLeft-child-1')), findsNothing);
+      });
+    }
+
+    testWidgets('1584 keeps the Arabic two-hour label on one line at 390px', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(buildP07App(api: FakeApiClient(p07Routes()), locale: const Locale('ar')));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final action = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(action, 120, scrollable: homeVerticalScrollable());
+      final label = find.descendant(of: action, matching: find.text('+ساعتان'));
+      expect(label, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      final boxes = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 7),
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      expect(boxes.map((box) => box.top.round()).toSet(), hasLength(1));
+    });
+  });
+
   group('Feature switch & excluded anti-patterns', () {
     /// Mutant: drop the `p07HomeEnabledProvider` check in `DashboardScreen.build`
     /// and the fallback renders `HomeP07Screen` even when the switch is false.

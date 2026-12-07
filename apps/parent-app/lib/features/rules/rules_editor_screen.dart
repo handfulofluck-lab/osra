@@ -595,7 +595,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                         divisions: 95,
                         // UI/UX (7 Dec): with No limit on, the slider greys out rather than disappearing.
                         onChanged: minutes >= kNoLimitMinutes ? null : (v) {
-                          onChanged(v.round());
+                          final next = v.round();
+                          if (next >= kNoLimitMinutes) _lastLimited[kind] = minutes;
+                          onChanged(next);
                           if (!isActive) setState(() => _editedNonToday = kind);
                         },
                         // The value bubble would cover the day-range label; the card title already
