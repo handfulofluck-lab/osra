@@ -230,7 +230,10 @@ describe("#1439 unblock app web-filter sync and parent blocked-list parity", () 
         type: "rules_updated",
       }),
     }));
-    expect(wakeSpy).toHaveBeenCalledWith(DEVICE_ID, "cmd-rules-5");
+    expect(prismaMock.ruleSet.upsert).toHaveBeenCalledTimes(1);
+    expect(prismaMock.deviceCommand.create).toHaveBeenCalledTimes(1);
+    expect(wakeSpy).toHaveBeenCalledTimes(1);
+    expect(wakeSpy).toHaveBeenCalledWith(DEVICE_ID, "cmd-rules-5", "rules_updated");
   });
 
   it("blocked-only web-history expresses hidden domains and manual subdomain exceptions in the DB predicate even with 501+ newer hidden rows (Codex 7365273013)", async () => {
