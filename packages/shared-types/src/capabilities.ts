@@ -171,10 +171,18 @@ export const CAPABILITIES_MAX_BYTES = 4096;
  * [stale] is the server's judgement, not the device's: a report older than one telemetry period plus its
  * flex (20 minutes, A4) is shown with its age and is **never** used to refuse a command.
  */
+export type CommandState = "supported" | "not_supported";
+
 export interface DeviceSetup {
   reportedAt: string | null;
   stale: boolean;
   features: Partial<Record<FeatureKey, FeatureState>>;
+  /**
+   * #1088: whether this build can run each command, judged by the server from its static table and the
+   * reported features. Absent on a device that has not reported; a parent must read absence as "unknown",
+   * never as "cannot", so a stale payload does not grey a working control.
+   */
+  commands?: Record<string, CommandState>;
   /** Generic missing permissions; desktop account-administrator state uses ADR-0041 D5's warning instead. */
   missing: GrantKey[];
   /** osra-security#6 item 2: the last reported other spaces, or null when no report has carried them. */

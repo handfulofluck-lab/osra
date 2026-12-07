@@ -259,6 +259,22 @@ function reportedAtMs(reportedAt: Date | string | null | undefined): number | nu
   return Number.isFinite(ms) ? ms : null;
 }
 
+/**
+ * #1088: the commands a parent can send from the app, and the feature that proves the build runs each.
+ * `ring` has no feature — the iOS table names it directly as unsupported (#750 carries it).
+ */
+const UI_COMMAND_FEATURE: Record<string, FeatureKey | null> = {
+  ring: null,
+  stop_ring: null,
+  lock: "lock_screen",
+  unlock: "lock_screen",
+  pause: "pause_screen",
+  resume: "pause_screen",
+  pause_internet: "pause_internet",
+  resume_internet: "pause_internet",
+  locate_now: "location",
+};
+
 /** The slice of a Device row this module needs; keeps it testable without Prisma. */
 export interface CapabilityReport {
   capabilities: unknown;
@@ -277,7 +293,7 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
   const parsed = CapabilitiesSchema.safeParse(report.capabilities);
   const at = reportedAtMs(report.capabilitiesReportedAt);
   if (!parsed.success || at == null) {
-    return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
+    return { reportedAt: null, stale: true, features: {}, commands: {}, missing: [], profiles: null, groups: null };
   }
   const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
@@ -285,10 +301,17 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
     if (shown) shownFeatures[feature as FeatureKey] = shown;
   }
+  const commands: Record<string, "supported" | "not_supported"> = {};
+  for (const [command, feature] of Object.entries(UI_COMMAND_FEATURE)) {
+    const byCommand = isCommandNotSupported(client.app, command);
+    const byFeature = feature !== null && shownFeatures[feature] === "not_supported";
+    commands[command] = byCommand || byFeature ? "not_supported" : "supported";
+  }
   return {
     reportedAt: new Date(at).toISOString(),
     stale: nowMs - at > CAPABILITIES_MAX_AGE_MS,
     features: shownFeatures as DeviceSetup["features"],
+    commands,
     missing: (Object.entries(grants) as Array<[keyof typeof grants, string]>)
       .filter(([, state]) => state === "missing")
       .map(([key]) => key as DeviceSetup["missing"][number]),

@@ -54,8 +54,9 @@ const NOT_SUPPORTED: Record<CapabilityApp, Partial<Record<CapabilityFlavour, rea
  * carried by their features above and enforced by the agent's Screen Time stores, so only `ring` is left.
  */
 const NOT_SUPPORTED_COMMANDS: Partial<Record<CapabilityApp, readonly string[]>> = {
-  // #1089: `unlock` is enforceable now (it clears the lock store). `ring` is not — #750 carries it.
-  "child-ios": ["ring"],
+  // #1089: `unlock` is enforceable now (it clears the lock store). `ring` is not — #750 carries it —
+  // and neither is `stop_ring`, which would stop a ring the build cannot start (#1088).
+  "child-ios": ["ring", "stop_ring"],
 };
 
 /** True when this app cannot run [command] at all, whatever its features say (A6). */

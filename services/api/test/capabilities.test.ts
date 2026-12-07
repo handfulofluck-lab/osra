@@ -108,7 +108,7 @@ describe("decision 3 + A4 — what the parent's setup screen is shown", () => {
 
   it("a device that has never reported is not 'all missing'", () => {
     const setup = setupFor({ capabilities: null, capabilitiesReportedAt: null }, NOW);
-    expect(setup).toEqual({ reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null });
+    expect(setup).toEqual({ reportedAt: null, stale: true, features: {}, commands: {}, missing: [], profiles: null, groups: null });
   });
 
   it("claim 8 — a not_supported claimed outside the build's row is shown as unavailable", () => {
@@ -175,5 +175,40 @@ describe("decision 3 + A1 — when a command is refused instead of queued", () =
 
   it("a device that never reported is never refused", () => {
     expect(commandRefusal({ capabilities: null, capabilitiesReportedAt: null }, "lock", NOW)).toBeNull();
+  });
+});
+
+/**
+ * #1088: the parent app greys a control from the server's word, never from `platform == 'ios'`.
+ * `commands` is that word: a build fact from the table, or a `not_supported` feature the table names.
+ */
+describe("#1088 — which commands a build can run", () => {
+  const iosReport = () =>
+    report({ client: { app: "child-ios", version: "0.1.0", build: 53, flavour: "appstore" } });
+
+  it("marks ring unsupported on an iPhone build and its Screen Time commands supported", () => {
+    const setup = setupFor({ capabilities: iosReport(), capabilitiesReportedAt: new Date(NOW) }, NOW);
+    expect(setup.commands).toMatchObject({
+      ring: "not_supported",
+      stop_ring: "not_supported",
+      // #1089: lock, pause and the internet pair run through Screen Time stores on iOS now.
+      lock: "supported",
+      unlock: "supported",
+      pause: "supported",
+      pause_internet: "supported",
+    });
+  });
+
+  it("marks every parent command supported on an Android Full report", () => {
+    const setup = setupFor({ capabilities: report(), capabilitiesReportedAt: new Date(NOW) }, NOW);
+    expect(Object.values(setup.commands ?? {})).toEqual(
+      expect.arrayContaining(["supported"]),
+    );
+    expect(setup.commands).toMatchObject({ ring: "supported", lock: "supported" });
+    expect(Object.values(setup.commands ?? {})).not.toContain("not_supported");
+  });
+
+  it("leaves the command map empty when the device has never reported", () => {
+    expect(setupFor({ capabilities: null, capabilitiesReportedAt: null }, NOW).commands).toEqual({});
   });
 });

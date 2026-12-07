@@ -529,6 +529,50 @@ Widget _deviceTonalButton({
   );
 }
 
+/// #1088: a control the server says this build cannot run. Greyed, with the chip UI/UX asked for and
+/// one line on tap; the tap never sends the command, so a parent is not told a failed command is a fault.
+Widget _notAvailableOnIphoneButton(
+  BuildContext context, {
+  Key? key,
+  required IconData icon,
+  required String label,
+  required VoidCallback onTap,
+}) {
+  final l10n = context.l10n;
+  final faded = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45);
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      OutlinedButton.icon(
+        key: key,
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm, vertical: AppSpace.sm),
+          alignment: AlignmentDirectional.centerStart,
+          foregroundColor: faded,
+          side: BorderSide(color: context.tokens.border),
+        ),
+        icon: Icon(icon, size: 18),
+        label: Text(label, softWrap: true),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: AppSpace.xxs),
+        child: Text(
+          l10n.homeNotYetOnIphone,
+          textAlign: TextAlign.center,
+          style: Theme.of(context)
+              .textTheme
+              .labelSmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ),
+    ],
+  );
+}
+
 /// U60 (#650, 7119037302): 2-column action grid for per-device controls, falling back to
 /// 1 column on ultra-narrow viewports (`< 268 dp`) so 200% text scale never overflows.
 class _DeviceActionGrid extends StatelessWidget {
@@ -611,19 +655,47 @@ class _DeviceActionsSection extends ConsumerWidget {
       label: l10n.deliveryStatus,
     );
 
+    void unavailableLine() {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.homeNotYetOnIphone)));
+    }
+
+    // #1088: the server's word decides, never `platform == 'ios'`; the chip disappears by itself when
+    // #750 makes Ring work on the iPhone.
+    final ringUnsupported = device.setup?.commandSupported('ring') == false;
+    final stopRingUnsupported = device.setup?.commandSupported('stop_ring') == false;
     final pairChildren = <Widget>[
-      _deviceTonalButton(
-        key: ValueKey('deviceAction-ring-${device.id}'),
-        onPressed: () => onSend('ring'),
-        icon: Icons.notifications_active,
-        label: l10n.ring,
-      ),
-      _deviceTonalButton(
-        key: ValueKey('deviceAction-stopRing-${device.id}'),
-        onPressed: () => onSend('stop_ring'),
-        icon: Icons.notifications_off_outlined,
-        label: l10n.commandStopRing,
-      ),
+      if (ringUnsupported)
+        _notAvailableOnIphoneButton(
+          context,
+          key: ValueKey('deviceAction-ring-${device.id}'),
+          icon: Icons.notifications_active,
+          label: l10n.ring,
+          onTap: unavailableLine,
+        )
+      else
+        _deviceTonalButton(
+          key: ValueKey('deviceAction-ring-${device.id}'),
+          onPressed: () => onSend('ring'),
+          icon: Icons.notifications_active,
+          label: l10n.ring,
+        ),
+      if (stopRingUnsupported)
+        _notAvailableOnIphoneButton(
+          context,
+          key: ValueKey('deviceAction-stopRing-${device.id}'),
+          icon: Icons.notifications_off_outlined,
+          label: l10n.commandStopRing,
+          onTap: unavailableLine,
+        )
+      else
+        _deviceTonalButton(
+          key: ValueKey('deviceAction-stopRing-${device.id}'),
+          onPressed: () => onSend('stop_ring'),
+          icon: Icons.notifications_off_outlined,
+          label: l10n.commandStopRing,
+        ),
       _deviceTonalButton(
         key: ValueKey('deviceAction-lock-${device.id}'),
         onPressed: () => onSend('lock'),

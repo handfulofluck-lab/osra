@@ -312,6 +312,11 @@ class DeviceSetup {
   final DateTime? reportedAt;
   final bool stale;
   final Map<String, String> features;
+
+  /// #1088: the server's word on whether this build can run each parent command
+  /// (`supported` / `not_supported`). Empty when the phone has never reported, which is
+  /// "unknown", never "cannot".
+  final Map<String, String> commands;
   final List<String> missing;
   final DeviceProfiles? profiles;
 
@@ -323,6 +328,7 @@ class DeviceSetup {
     this.reportedAt,
     this.stale = false,
     this.features = const {},
+    this.commands = const {},
     this.missing = const [],
     this.profiles,
     this.groups,
@@ -336,6 +342,12 @@ class DeviceSetup {
         features: json['features'] is Map
             ? {
                 for (final e in (json['features'] as Map).entries)
+                  if (e.value is String) e.key.toString(): e.value as String,
+              }
+            : const {},
+        commands: json['commands'] is Map
+            ? {
+                for (final e in (json['commands'] as Map).entries)
                   if (e.value is String) e.key.toString(): e.value as String,
               }
             : const {},
@@ -356,6 +368,15 @@ class DeviceSetup {
               ]
             : null,
       );
+
+  /// #1088: true when the server says this build runs [command], false when it says it cannot,
+  /// null when the device never reported. Unknown is never greyed out — a stale payload must not
+  /// disable a working control.
+  bool? commandSupported(String command) {
+    final state = commands[command];
+    if (state == null) return null;
+    return state == 'supported';
+  }
 
   /// The state of one feature, or null when this device never mentioned it.
   ///
