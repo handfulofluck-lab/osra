@@ -209,7 +209,7 @@ void main() {
     expect(tester.widget<ListTile>(game).enabled, isFalse);
     expect(tester.widget<Checkbox>(checkbox('com.example.game')).onChanged, isNull);
     // The rule state is the subtitle the parent reads: a 60-minute daily limit in this fixture.
-    expect(find.text('Daily limit: 60 min'), findsOneWidget);
+    expect(find.text('Daily limit: 1 hour'), findsOneWidget);
 
     await tester.tap(game);
     await tester.pumpAndSettle();

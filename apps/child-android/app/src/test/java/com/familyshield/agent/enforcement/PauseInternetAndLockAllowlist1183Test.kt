@@ -77,7 +77,7 @@ class PauseInternetAndLockAllowlist1183Test {
             LockEnforcementPolicy.shouldReraise("locked", eduApp, own, facts, allowed),
         )
         assertFalse(
-            "always-allowed app must stay open under Pause (single-package form)",
+            "retired pause mode must not raise overlay",
             LockEnforcementPolicy.shouldReraise("paused", phoneApp, own, facts, allowed),
         )
         assertTrue(

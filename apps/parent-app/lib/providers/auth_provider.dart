@@ -15,6 +15,7 @@ import '../push/fcm_push_token_source.dart';
 import '../push/notification_permission_service.dart'
     show notificationPermissionPlatformProvider;
 import 'server_provider.dart';
+import 'notification_levels_provider.dart' show clearCachedNotificationLevels;
 
 /// Injectable [ApiClient] source; overridden in tests with a fake.
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
@@ -374,6 +375,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (e.response?.statusCode == 401) {
         try {
           await _storage.delete(key: 'jwt');
+          // A shared phone must not inherit the previous parent's notification choices (Fable review).
+          await clearCachedNotificationLevels();
           await _storage.delete(key: 'refresh');
         } catch (_) {}
         if (!superseded()) {
@@ -411,6 +414,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } catch (_) {}
       try {
         await _storage.delete(key: 'jwt');
+        // A shared phone must not inherit the previous parent's notification choices (Fable review).
+        await clearCachedNotificationLevels();
         await _storage.delete(key: 'refresh');
       } catch (_) {}
       _setState(const AuthState());
@@ -447,6 +452,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     try {
       await _storage.delete(key: 'jwt');
+      // A shared phone must not inherit the previous parent's notification choices (Fable review).
+      await clearCachedNotificationLevels();
       await _storage.delete(key: 'refresh');
     } catch (_) {}
     _setState(const AuthState());

@@ -54,6 +54,7 @@ class CommsLogger @Inject constructor(
     private val settings: AgentSettings,
     private val rules: RuleRepository,
     private val consent: ConsentState,
+    private val usageReporter: dagger.Lazy<com.familyshield.agent.telemetry.UsageReporter>,
     private val scanQueue: SocialScanQueue,
 ) : CommsCapture {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -82,8 +83,11 @@ class CommsLogger @Inject constructor(
         if (!BuildConfig.CAPTURE_CALL_SMS) return
         if (started) return
         started = true
-        registerObservers()
+        val initialNewlyRegistered = registerObservers()
         scope.launch {
+            if (initialNewlyRegistered) {
+                runCatching { usageReporter.get().reportCapabilitiesIfChanged() }
+            }
             // Issue #520: a restart must harvest what is already in the table instead of waiting for the
             // next text or an app open. This is the first thing the service does, and it runs **before**
             // the flush that would otherwise upload nothing — the measured case was two SMS sitting
@@ -118,7 +122,12 @@ class CommsLogger @Inject constructor(
      * launching it, because its callers are synchronous Android callbacks.
      */
     private suspend fun harvestNow() {
-        runCatching { registerObservers() }
+        val newlyRegistered = runCatching { registerObservers() }.getOrDefault(false)
+        if (newlyRegistered) {
+            // #1454 item 4: report the updated call_sms_log capability immediately when a grant is
+            // picked up in the background so the parent does not stay on "Not available" until reopen.
+            runCatching { usageReporter.get().reportCapabilitiesIfChanged() }
+        }
         runCatching { noteConsentState(db.agentStateDao()) }
         if (consent.isPaused()) return // ADR-0008 §3
         if (callObserverRegistered) runCatching { harvestCalls() }
@@ -128,7 +137,8 @@ class CommsLogger @Inject constructor(
     // Issue #229: four call sites can now reach this (boot, permission result, resume, the loop), two
     // of them on the main thread; the check-then-set on each flag must not register twice.
     @Synchronized
-    private fun registerObservers() {
+    private fun registerObservers(): Boolean {
+        var newlyRegistered = false
         val resolver = context.contentResolver
         val callGranted = granted(Manifest.permission.READ_CALL_LOG)
         if (CommsObserverPolicy.shouldRegister(callGranted, callObserverRegistered)) {
@@ -137,6 +147,8 @@ class CommsLogger @Inject constructor(
             }.onSuccess {
                 callObserverRegistered = true
                 warnedCallPermission = false
+                newlyRegistered = true
+                Log.i(TAG, "call log observer registered")
             }.onFailure {
                 // The permission is present but the provider refused (an OEM policy, not a missing
                 // grant). One INFO line, no stack: the boot log is read on phones without the grant.
@@ -156,6 +168,8 @@ class CommsLogger @Inject constructor(
             }.onSuccess {
                 smsObserverRegistered = true
                 warnedSmsPermission = false
+                newlyRegistered = true
+                Log.i(TAG, "SMS observer registered")
             }.onFailure {
                 if (!warnedSmsPermission) {
                     warnedSmsPermission = true
@@ -165,6 +179,7 @@ class CommsLogger @Inject constructor(
         } else if (!smsGranted) {
             reportMissingSmsPermission()
         }
+        return newlyRegistered
     }
 
     private val callObserver = object : ContentObserver(null) {
@@ -568,7 +583,14 @@ class CommsLogger @Inject constructor(
             smsIdFloor = newestSmsId()
             dao.set(AgentStateEntity(KEY_SMS_ID_FLOOR, smsIdFloor))
         }
-        fun addCompletedRow(rowId: Long, address: String, rawBody: String, smsType: Int, ts: Long) {
+        fun addCompletedRow(
+            rowId: Long,
+            address: String,
+            rawBody: String,
+            smsType: Int,
+            ts: Long,
+            threadId: Long = -1L,
+        ) {
             val candidate = CommsSmsScanPolicy.decide(
                 captureCallSmsEnabled = BuildConfig.CAPTURE_CALL_SMS,
                 consentPaused = consent.isPaused(),
@@ -578,10 +600,11 @@ class CommsLogger @Inject constructor(
                 address = address,
                 rawBody = rawBody,
                 timestampMs = ts,
+                threadId = threadId,
             )?.takeIf { c -> seenScanIds.add(c.occurrenceId) }
             harvestedRows.add(
                 CommsSmsHarvestCommitter.HarvestedSmsRow(
-                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody),
+                    dedupeKey = CommsSmsScanPolicy.occurrenceId(rowId, ts, address, rawBody, threadId),
                     event = CommsEventEntity(
                         type = "sms",
                         number = address,
@@ -602,6 +625,7 @@ class CommsLogger @Inject constructor(
                     Telephony.Sms.BODY,
                     Telephony.Sms.TYPE,
                     Telephony.Sms.DATE,
+                    Telephony.Sms.THREAD_ID,
                 ),
                 "${Telephony.Sms.DATE} > ?",
                 arrayOf(from.toString()),
@@ -614,6 +638,7 @@ class CommsLogger @Inject constructor(
                     val rawBody = it.getString(2) ?: ""
                     val smsType = it.getInt(3)
                     val ts = it.getLong(4)
+                    val threadId = if (it.isNull(5)) -1L else it.getLong(5)
                     // #1435 (Ahmed osra-security#113 Point B): preserve `main`'s existing Insights
                     // recording for every SMS row at first sight, while watching incomplete outbound
                     // rows (`OUTBOX`, `QUEUED`, `FAILED`) by `_ID` so their later transition to `SENT`
@@ -633,7 +658,7 @@ class CommsLogger @Inject constructor(
                         // without importing, so the tracked check below keeps it out when its date comes.
                         if (CommsFutureSmsPolicy.shouldImportFuture(rowId, smsIdFloor)) {
                             if (rowId <= 0L || seenRowIds.add(rowId)) {
-                                addCompletedRow(rowId, address, rawBody, smsType, ts)
+                                addCompletedRow(rowId, address, rawBody, smsType, ts, threadId)
                             }
                             if (isWatchableOutbound && rowId > 0L) {
                                 pendingWatchToAdd.add(rowId)
@@ -652,7 +677,7 @@ class CommsLogger @Inject constructor(
                     newest = maxOf(newest, ts)
                     if (tracked) continue
                     if (rowId <= 0L || seenRowIds.add(rowId)) {
-                        addCompletedRow(rowId, address, rawBody, smsType, ts)
+                        addCompletedRow(rowId, address, rawBody, smsType, ts, threadId)
                     }
                     if (isWatchableOutbound && rowId > 0L) {
                         pendingWatchToAdd.add(rowId)
@@ -675,6 +700,7 @@ class CommsLogger @Inject constructor(
                         Telephony.Sms.BODY,
                         Telephony.Sms.TYPE,
                         Telephony.Sms.DATE,
+                        Telephony.Sms.THREAD_ID,
                     ),
                     "${Telephony.Sms._ID} IN ($placeholders)",
                     watchKeys.map { it.toString() }.toTypedArray(),
@@ -690,6 +716,7 @@ class CommsLogger @Inject constructor(
                             body = cursor.getString(2) ?: "",
                             smsType = cursor.getInt(3),
                             timestampMs = cursor.getLong(4),
+                            threadId = if (cursor.isNull(5)) -1L else cursor.getLong(5),
                         )
                     }
                     found
@@ -702,7 +729,7 @@ class CommsLogger @Inject constructor(
                 pendingWatchToRemove.addAll(reconciliation.idsToRemove)
                 for (row in reconciliation.resolvedSentRows) {
                     if (!seenRowIds.add(row.rowId)) continue
-                    addCompletedRow(row.rowId, row.address, row.body, row.smsType, row.timestampMs)
+                    addCompletedRow(row.rowId, row.address, row.body, row.smsType, row.timestampMs, row.threadId)
                 }
             }
         } catch (e: SecurityException) {
@@ -728,7 +755,7 @@ class CommsLogger @Inject constructor(
             },
             onInsightsInserted = { maybeAlertUnknownContact(it.number, now) },
             admitScanDurable = { candidate ->
-                scanQueue.enqueueDurable(
+                val admitted = scanQueue.enqueueDurable(
                     app = candidate.app,
                     contact = candidate.contact,
                     text = candidate.text,
@@ -736,7 +763,21 @@ class CommsLogger @Inject constructor(
                     source = candidate.source,
                     occurrenceId = candidate.occurrenceId,
                     markerTimestampMs = candidate.timestampMs,
+                    contactUncertain = false,
                 )
+                if (admitted) {
+                    scanQueue.recordContextLine(
+                        appKey = candidate.app,
+                        appPackage = CommsSmsScanPolicy.APP_KEY,
+                        sourceIdentity = candidate.contact?.let { "sms:$it" },
+                        verifiedChatKey = null,
+                        direction = candidate.direction,
+                        occurrenceId = candidate.occurrenceId,
+                        redactedText = candidate.text,
+                        consentPaused = consent.isPaused(),
+                    )
+                }
+                admitted
             },
             persistPendingWatch = { ids ->
                 val commsDao = db.commsEventDao()

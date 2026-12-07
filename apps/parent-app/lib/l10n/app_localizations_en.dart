@@ -4090,6 +4090,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    return 'Gave $child $minutes more minutes';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'Declined $child\'s request';
+  }
+
+  @override
   String get p15CanBeWrong =>
       'Possible concern — automatic checks can be wrong.';
 
@@ -4155,6 +4165,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get p12NotBlockingYet => 'Not blocking yet';
+
+  @override
+  String get p12IphoneBlockedSitesOnly =>
+      'On iPhone, the sites you block are blocked in Safari and other browsers. Categories and SafeSearch aren\'t available on iPhone yet.';
 
   @override
   String get p12AllowSite => 'Allow site';
@@ -4918,4 +4932,201 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeAddPhoneBody =>
       'Add a verified phone number so your child can reach you when they tap Call a parent.';
+
+  @override
+  String get alertMarkReviewed => 'Mark as reviewed';
+
+  @override
+  String get alertMarkAllReviewed => 'Mark all as reviewed';
+
+  @override
+  String get alertReviewed => 'Reviewed';
+
+  @override
+  String durationMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursMinutes(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return '$_temp0 and $_temp1';
+  }
+
+  @override
+  String dailyLimitDuration(String duration) {
+    return 'Daily limit: $duration';
+  }
+
+  @override
+  String weekendLimitDuration(String duration) {
+    return 'Weekend limit: $duration';
+  }
+
+  @override
+  String screenTimeTodayBadge(String day, String limitName, String duration) {
+    return 'Today ($day): $limitName limit, $duration';
+  }
+
+  @override
+  String screenTimeDaysRange(String firstDay, String lastDay) {
+    return '$firstDay–$lastDay';
+  }
+
+  @override
+  String screenTimeNotTodayNote(String days, String otherLimit) {
+    return 'This limit applies $days. Today uses the $otherLimit limit.';
+  }
+
+  @override
+  String get screenTimeAlsoChangeToday => 'Change today\'s limit too';
+
+  @override
+  String screenTimeTodayChanged(String duration) {
+    return 'Today\'s limit is now $duration.';
+  }
+
+  @override
+  String get screenTimeTodayChip => 'Today';
+
+  @override
+  String get screenTimeLimitDaily => 'Daily';
+
+  @override
+  String get screenTimeLimitWeekend => 'Weekend';
+
+  @override
+  String alertBodySearchFlagged(String engine) {
+    return 'A concerning search was made on $engine.';
+  }
+
+  @override
+  String get searchAlertSearchedLabel => 'Searched';
+
+  @override
+  String searchAlertMoreSearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more searches in this window',
+      one: '1 more search in this window',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchAlertWordsUnavailable =>
+      'The search words are no longer available in the vault.';
+
+  @override
+  String scheduleOverlapSchool(String days) {
+    return 'This overlaps with School hours on $days. Change one of them.';
+  }
+
+  @override
+  String get weekdayAllDays => 'all days';
+
+  @override
+  String get notifyLevelsTitle => 'Notifications';
+
+  @override
+  String get notifyLevelsRowLabel => 'Alert notifications';
+
+  @override
+  String get notifyLevelsIntro =>
+      'Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.';
+
+  @override
+  String get notifyLevelsGroupSafety => 'Safety';
+
+  @override
+  String get notifyLevelsGroupActivity => 'Activity';
+
+  @override
+  String get notifyLevelAlert => 'Sound';
+
+  @override
+  String get notifyLevelQuiet => 'Silent';
+
+  @override
+  String get notifyLevelAlertHint => 'With sound, on the lock screen';
+
+  @override
+  String get notifyLevelQuietHint => 'No sound; still in your notifications';
+
+  @override
+  String get notifyLevelAppOnlyHint => 'No notification. Shown in Alerts only';
+
+  @override
+  String get notifyLevelLocked => 'Always on, for your child\'s safety';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return 'Turn off notifications for $category?';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'You won\'t get a notification for these alerts. They will still appear in Alerts.';
+
+  @override
+  String get notifyLevelsOffConfirm => 'Turn off';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'Couldn\'t load notification settings. Check your connection and try again.';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'All on';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'Custom';
+
+  @override
+  String notifyLevelsQuietConfirmTitle(String category) {
+    return 'Make $category silent?';
+  }
+
+  @override
+  String get notifyLevelsQuietConfirmBody =>
+      'These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.';
+
+  @override
+  String get notifyLevelsQuietConfirm => 'Make silent';
+
+  @override
+  String get notifyLevelsFamilyMuted =>
+      'Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.';
+
+  @override
+  String get notifyLevelsNoAlertAccess =>
+      'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.';
 }

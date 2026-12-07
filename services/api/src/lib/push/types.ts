@@ -37,8 +37,10 @@ export interface PushMessage {
    * iOS APNs `interruption-level` (#1305 Item 10 SOS): `"time-sensitive"` breaks through Focus /
    * Scheduled Summary today; `"critical"` (with critical sound) is enabled behind
    * `APNS_CRITICAL_ALERTS_ENABLED=true` once Apple approves the Critical Alerts entitlement.
+   * `"passive"` (Settings > Notifications "Quiet", lib/notificationLevels.ts): no sound, no banner, the
+   * screen does not light up; the notification waits in Notification Centre.
    */
-  interruptionLevel?: "time-sensitive" | "critical";
+  interruptionLevel?: "passive" | "time-sensitive" | "critical";
 }
 
 export type PushResult =

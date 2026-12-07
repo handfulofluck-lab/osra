@@ -37,25 +37,26 @@ class LockEnforcementPolicyTest {
     private val facts = FakeFacts(system = oemSystem)
 
     @Test
-    fun `locking modes are locked and paused only - legacy paused_internet is retired (#1240 B2)`() {
+    fun `locking mode is locked only - legacy paused and paused_internet are retired (#1240 B2, #1454 item 5)`() {
         assertTrue(LockEnforcementPolicy.isLockingMode("locked"))
-        assertTrue(LockEnforcementPolicy.isLockingMode("paused"))
+        assertFalse(LockEnforcementPolicy.isLockingMode("paused"))
         assertFalse(LockEnforcementPolicy.isLockingMode("paused_internet"))
         assertTrue(LockEnforcementPolicy.isLegacyOverlayMode("paused_internet"))
+        assertTrue(LockEnforcementPolicy.isLegacyOverlayMode("paused"))
         assertFalse(LockEnforcementPolicy.isLegacyOverlayMode("locked"))
         assertEquals(LockState.MODE_NONE, LockEnforcementPolicy.normalizeStoredMode("paused_internet"))
+        assertEquals(LockState.MODE_NONE, LockEnforcementPolicy.normalizeStoredMode("paused"))
         assertEquals("locked", LockEnforcementPolicy.normalizeStoredMode("locked"))
-        assertEquals("paused", LockEnforcementPolicy.normalizeStoredMode("paused"))
         assertFalse(LockEnforcementPolicy.isLockingMode("none"))
         assertFalse(LockEnforcementPolicy.isLockingMode("unlock"))
         assertFalse(LockEnforcementPolicy.isLockingMode(null))
     }
 
     @Test
-    fun `re-raises over the launcher, recents, settings and other apps while locked but never for retired paused_internet`() {
+    fun `re-raises over the launcher, recents, settings and other apps while locked but never for retired pause modes`() {
         for (pkg in listOf("com.sec.android.app.launcher", "com.android.settings", "com.whatsapp", "com.google.android.youtube")) {
             assertTrue(pkg, LockEnforcementPolicy.shouldReraise("locked", pkg, own, facts))
-            assertTrue(pkg, LockEnforcementPolicy.shouldReraise("paused", pkg, own, facts))
+            assertFalse(pkg, LockEnforcementPolicy.shouldReraise("paused", pkg, own, facts))
             assertFalse(pkg, LockEnforcementPolicy.shouldReraise("paused_internet", pkg, own, facts))
         }
     }
@@ -170,10 +171,6 @@ class LockEnforcementPolicyTest {
         assertTrue(
             "PairingActivity (single-package) must trigger lock reraise",
             LockEnforcementPolicy.shouldReraise("locked", prodOwn, prodOwn, facts, ownWindowClass = pairingClass),
-        )
-        assertTrue(
-            "PairingActivity (paused, single-package) must trigger lock reraise",
-            LockEnforcementPolicy.shouldReraise("paused", prodOwn, prodOwn, facts, ownWindowClass = pairingClass),
         )
         assertTrue(
             "PairingActivity (WindowSnapshot) must trigger lock reraise",

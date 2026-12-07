@@ -53,6 +53,9 @@ object CommandAckPolicy {
     const val REASON_HANDLER_FAILED = "command_failed"
     const val REASON_LOCATION_UNAVAILABLE = "location_unavailable"
 
+    /** #1454 item 2: system Location toggle is switched off on the child's phone. */
+    const val REASON_LOCATION_SERVICES_DISABLED = "location_services_disabled"
+
     /** Issue #231 review: a type this agent does not implement; the parent can ask for an update. */
     const val REASON_UNSUPPORTED_COMMAND = "unsupported_command"
 
@@ -97,7 +100,15 @@ object CommandAckPolicy {
      * null and the row stays `delivered` for the 120 s re-offer. A missing fix is still acked
      * `failed`: there is nothing to upload, and leaving it silent would hide the refusal.
      */
-    fun locateAck(commandId: String?, fix: LocateFix?, uploaded: Boolean): CommandAckDto? {
+    fun locateAck(
+        commandId: String?,
+        fix: LocateFix?,
+        uploaded: Boolean,
+        locationServicesEnabled: Boolean = true,
+    ): CommandAckDto? {
+        if (!locationServicesEnabled) {
+            return ackFor(commandId, CommandOutcome.Refused(REASON_LOCATION_SERVICES_DISABLED))
+        }
         if (fix != null && !uploaded) return null
         return ackFor(
             commandId,
