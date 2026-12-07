@@ -342,7 +342,7 @@ void main() {
                 find.byKey(const ValueKey('setupMonitoring_whatsapp')))
             .value,
         isTrue,
-        reason: 'server defaults stay ON per app when inventory is not uploaded yet',
+        reason: 'installed apps start ticked ON when resuming /setup/monitoring',
       );
 
       await scrollTo(

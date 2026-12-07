@@ -34,10 +34,9 @@ class SetupMonitoringScreen extends ConsumerStatefulWidget {
 }
 
 class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
-  late final Set<String> _selected = {
-    if (widget.childId == null)
-      for (final a in kSocialApps) a.appKey,
-  };
+  final Set<String> _selected = <String>{};
+  final Set<String> _userTouched = <String>{};
+  String? _initializedForChildId;
   bool _selectionInitialized = false;
   bool _xChoiceInitialized = false;
   bool _saving = false;
@@ -54,16 +53,32 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
         : ref.read(onboardingProvider).childId;
   }
 
-  void _applyInstalled(InstalledAppsReport report) {
-    if (_selectionInitialized) return;
+  void _applyNoChildDefaults() {
+    if (_selectionInitialized && _initializedForChildId == null) return;
     _selectionInitialized = true;
+    _initializedForChildId = null;
+    for (final app in kSocialApps) {
+      if (!_userTouched.contains(app.appKey)) _selected.add(app.appKey);
+    }
+  }
+
+  void _applyInstalled(String childId, InstalledAppsReport report) {
+    if (_selectionInitialized && _initializedForChildId == childId) return;
+    _selectionInitialized = true;
+    _initializedForChildId = childId;
+    _xChoiceInitialized = false;
     if (_hasInventory(report)) {
-      _selected.addAll(installedSocialAppsByKey(report).keys);
+      _selected.removeWhere((k) => !_userTouched.contains(k));
+      for (final key in installedSocialAppsByKey(report).keys) {
+        if (!_userTouched.contains(key)) _selected.add(key);
+      }
     } else {
       // #1156: a newly paired phone may not have uploaded an app inventory yet.
       // Keep the server defaults ON per app (#1142/#1155) so Continue never
       // writes an all-false map.
-      _selected.addAll(kSocialApps.map((app) => app.appKey));
+      for (final app in kSocialApps) {
+        if (!_userTouched.contains(app.appKey)) _selected.add(app.appKey);
+      }
     }
   }
 
@@ -73,6 +88,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       if (ruleSet.socialMonitoring.isEmpty) return;
       _xChoiceInitialized = true;
       for (final app in kSocialApps) {
+        if (_userTouched.contains(app.appKey)) continue;
         if (socialMonitoringEnabled(ruleSet.socialMonitoring, app.appKey)) {
           _selected.add(app.appKey);
         } else {
@@ -101,6 +117,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       return;
     }
     _xChoiceInitialized = true;
+    if (_userTouched.contains('twitter')) return;
     if (socialMonitoringEnabled(ruleSet.socialMonitoring, 'twitter')) {
       _selected.add('twitter');
     } else {
@@ -110,7 +127,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
 
   void _setSelected(String appKey, bool selected) {
     setState(() {
-      if (appKey == 'twitter' || !_selectionInitialized) _xChoiceInitialized = true;
+      _userTouched.add(appKey);
+      if (appKey == 'twitter') _xChoiceInitialized = true;
       if (selected) {
         _selected.add(appKey);
       } else {
@@ -167,7 +185,10 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                 ? null
                 : () => setState(() {
                       _xChoiceInitialized = true;
-                      _selected.addAll(kSocialApps.map((app) => app.appKey));
+                      for (final app in kSocialApps) {
+                        _userTouched.add(app.appKey);
+                        _selected.add(app.appKey);
+                      }
                     }),
             icon: const Icon(Icons.select_all),
             label: Text(l10n.selectAll),
@@ -197,6 +218,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       GoRouter.maybeOf(context)?.go('/setup/done');
       return;
     }
+    // F1 (#1591): never PATCH an uninitialized empty selection while inventory is loading or errored.
+    if (!_selectionInitialized || _initializedForChildId != childId) return;
     setState(() => _saving = true);
     try {
       // **PATCH, and only this screen's key.** A PUT of a locally-built `RuleSet` would replace fields this
@@ -234,6 +257,14 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     final inventory =
         childId == null ? null : ref.watch(installedAppsProvider(childId));
     final rules = childId == null ? null : ref.watch(rulesProvider(childId));
+    if (inventory == null) {
+      _applyNoChildDefaults();
+    } else if (inventory.hasValue) {
+      final report = inventory.requireValue;
+      _applyInstalled(childId!, report);
+      rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
+    }
+    final canContinue = !_saving && (inventory == null || inventory.hasValue);
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.setupMonitoringAppBarTitle),
@@ -276,11 +307,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                     l10n, e, () => l10n.installedAppsLoadFailed),
                 onRetry: () => ref.invalidate(installedAppsProvider(childId!)),
               ),
-              data: (report) {
-                _applyInstalled(report);
-                rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
-                return _appList(report, childId);
-              },
+              data: (report) => _appList(report, childId),
             ),
         ],
       ),
@@ -289,7 +316,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
           padding: const EdgeInsets.all(AppSpace.lg),
           child: FilledButton(
             key: const ValueKey('setupMonitoringContinue'),
-            onPressed: _saving ? null : _finish,
+            onPressed: canContinue ? _finish : null,
             child: _saving
                 ? const SizedBox(
                     height: 18,
