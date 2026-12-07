@@ -8,6 +8,7 @@ import '../../l10n/l10n.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/onboarding_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_app_catalog.dart';
@@ -41,14 +42,45 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   bool _xChoiceInitialized = false;
   bool _saving = false;
 
+  bool _hasInventory(InstalledAppsReport report) =>
+      report.reportedAt != null || report.apps.isNotEmpty;
+
+  String? _resolveChildId({required bool watch}) {
+    if (widget.childId != null && widget.childId!.isNotEmpty) {
+      return widget.childId;
+    }
+    return watch
+        ? ref.watch(onboardingProvider).childId
+        : ref.read(onboardingProvider).childId;
+  }
+
   void _applyInstalled(InstalledAppsReport report) {
     if (_selectionInitialized) return;
     _selectionInitialized = true;
-    _selected.addAll(installedSocialAppsByKey(report).keys);
+    if (_hasInventory(report)) {
+      _selected.addAll(installedSocialAppsByKey(report).keys);
+    } else {
+      // #1156: a newly paired phone may not have uploaded an app inventory yet.
+      // Keep the server defaults ON per app (#1142/#1155) so Continue never
+      // writes an all-false map.
+      _selected.addAll(kSocialApps.map((app) => app.appKey));
+    }
   }
 
   void _applyRules(RuleSet ruleSet, InstalledAppsReport report) {
     if (_xChoiceInitialized) return;
+    if (!_hasInventory(report)) {
+      if (ruleSet.socialMonitoring.isEmpty) return;
+      _xChoiceInitialized = true;
+      for (final app in kSocialApps) {
+        if (socialMonitoringEnabled(ruleSet.socialMonitoring, app.appKey)) {
+          _selected.add(app.appKey);
+        } else {
+          _selected.remove(app.appKey);
+        }
+      }
+      return;
+    }
     if (!ruleSet.socialMonitoring.containsKey('twitter') &&
         !ruleSet.socialMonitoring.containsKey('x')) {
       return;
@@ -78,7 +110,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
 
   void _setSelected(String appKey, bool selected) {
     setState(() {
-      if (appKey == 'twitter') _xChoiceInitialized = true;
+      if (appKey == 'twitter' || !_selectionInitialized) _xChoiceInitialized = true;
       if (selected) {
         _selected.add(appKey);
       } else {
@@ -107,18 +139,23 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     );
   }
 
-  Widget _appList(InstalledAppsReport report) {
+  Widget _appList(InstalledAppsReport report, String? childId) {
     final l10n = context.l10n;
+    final hasInventory = _hasInventory(report);
     final installed = installedSocialAppsByKey(report);
-    final present = sortedSocialApps(
-        kSocialApps.where((app) => installed.containsKey(app.appKey)));
-    final absent = sortedSocialApps(
-        kSocialApps.where((app) => !installed.containsKey(app.appKey)));
+    final present = hasInventory
+        ? sortedSocialApps(
+            kSocialApps.where((app) => installed.containsKey(app.appKey)))
+        : sortedSocialApps(kSocialApps);
+    final absent = hasInventory
+        ? sortedSocialApps(
+            kSocialApps.where((app) => !installed.containsKey(app.appKey)))
+        : const <SocialAppInfo>[];
     final child = ref
         .read(familyProvider)
         .valueOrNull
         ?.children
-        .where((c) => c.id == widget.childId)
+        .where((c) => c.id == childId)
         .firstOrNull;
     return Column(
       children: [
@@ -153,10 +190,11 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
 
   Future<void> _finish() async {
     final l10n = context.l10n;
-    final childId = widget.childId;
+    final childId = _resolveChildId(watch: false);
     // Nothing to write without a child: the step must not block onboarding on a state we cannot fix here.
     if (childId == null) {
-      context.go('/setup/done');
+      ref.read(onboardingProvider.notifier).monitoringFinished();
+      GoRouter.maybeOf(context)?.go('/setup/done');
       return;
     }
     setState(() => _saving = true);
@@ -174,7 +212,8 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       });
       ref.invalidate(rulesProvider(childId));
       ref.invalidate(familyProvider);
-      if (mounted) context.go('/setup/done');
+      ref.read(onboardingProvider.notifier).monitoringFinished();
+      if (mounted) GoRouter.maybeOf(context)?.go('/setup/done');
     } catch (e) {
       if (mounted) {
         showErrorSnackBar(
@@ -191,12 +230,22 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final childId = widget.childId;
+    final childId = _resolveChildId(watch: true);
     final inventory =
         childId == null ? null : ref.watch(installedAppsProvider(childId));
     final rules = childId == null ? null : ref.watch(rulesProvider(childId));
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.setupMonitoringAppBarTitle)),
+      appBar: AppBar(
+        title: Text(l10n.setupMonitoringAppBarTitle),
+        leading: BackButton(
+          onPressed: _saving
+              ? null
+              : () {
+                  ref.read(onboardingProvider.notifier).backToPairing();
+                  GoRouter.maybeOf(context)?.go('/setup/pair');
+                },
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.lg),
         children: [
@@ -216,7 +265,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
           ),
           const SizedBox(height: AppSpace.sm),
           if (inventory == null)
-            _appList(const InstalledAppsReport())
+            _appList(const InstalledAppsReport(), childId)
           else
             inventory.when(
               loading: () => const Padding(
@@ -230,7 +279,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
               data: (report) {
                 _applyInstalled(report);
                 rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
-                return _appList(report);
+                return _appList(report, childId);
               },
             ),
         ],

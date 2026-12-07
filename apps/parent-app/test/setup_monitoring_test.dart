@@ -451,4 +451,54 @@ void main() {
     expect(
         find.byKey(const ValueKey('setupMonitoringContinue')), findsOneWidget);
   });
+
+  testWidgets(
+      'when a newly paired phone has not uploaded an app inventory yet, defaults stay ON and can be toggled off (#1156)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+      'GET /v1/devices/dev-1/apps': (_) => {'apps': [], 'version': 1},
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: 'child-1'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('setupMonitoringNotInstalledGroup')),
+        findsNothing);
+    for (final app in kSocialApps) {
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+                find.byKey(ValueKey('setupMonitoring_${app.appKey}')))
+            .value,
+        isTrue,
+        reason: '${app.appKey} must stay ON by default before inventory arrives',
+      );
+    }
+
+    await tester.tap(find.byKey(const ValueKey('setupMonitoring_tiktok')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+    await tester.pumpAndSettle();
+
+    final patches = api.calls('PATCH', '/v1/rules/child-1');
+    expect(patches, hasLength(1));
+    final map =
+        Map<String, dynamic>.from(patches.single.body['socialMonitoring'] as Map);
+    expect(map['tiktok'], isFalse);
+    expect(map['whatsapp'], isTrue);
+  });
 }
