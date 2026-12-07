@@ -465,13 +465,13 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
                   if (!mounted) return;
                   setState(() => _answeredRequestIds.add(updated.id));
                   // The card is gone, so the receipt it used to show becomes a short confirmation.
+                  // UI/UX Bureau (#1573 7477495511): this parent's own tap gets a plain past tense
+                  // ("Gave Alex 15 more minutes"); another caregiver's earlier answer (409) keeps
+                  // the existing "Sarah already gave..." receipt.
                   ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
                     key: ValueKey('homeTimeRequestAnsweredSnack-${updated.id}'),
                     content: Text(
-                      timeRequestReceiptText(
-                        context.l10n,
-                        updated.timeRequestResolution,
-                      ),
+                      _homeTimeRequestSnackText(context.l10n, overview, updated),
                       key: const ValueKey('time-request-receipt'),
                     ),
                   ));
@@ -547,6 +547,28 @@ class _ChildFilterChipsRow extends StatelessWidget {
       ],
     );
   }
+}
+
+String _homeTimeRequestSnackText(
+  AppLocalizations l10n,
+  FamilyOverview overview,
+  Alert answered,
+) {
+  final receipt = answered.timeRequestResolution;
+  if (receipt == null || receipt.decidedByViewer != true) {
+    return timeRequestReceiptText(l10n, receipt);
+  }
+  final name = overview.children
+          .where((c) => c.id == answered.childId)
+          .firstOrNull
+          ?.displayName
+          .trim() ??
+      '';
+  final child = firstStrongIsolate(name.isEmpty ? l10n.childFallback : name);
+  final minutes = receipt.grantedMinutes;
+  return minutes == null
+      ? l10n.homeTimeRequestDeclinedSnack(child)
+      : l10n.homeTimeRequestGrantedSnack(child, minutes);
 }
 
 bool _isRequestAlert(Alert a) =>

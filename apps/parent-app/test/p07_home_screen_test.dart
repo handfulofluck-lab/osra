@@ -774,6 +774,10 @@ void main() {
       expect(tappedResolved, isTrue);
       expect(find.byKey(const ValueKey('homeRequestCard-tapped')), findsNothing);
       expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-tapped')), findsOneWidget);
+      // UI/UX Bureau (#1573): own tap reads as plain past tense, not "You already gave".
+      expect(find.textContaining('Gave '), findsOneWidget);
+      expect(find.textContaining('15 more minutes'), findsOneWidget);
+      expect(find.textContaining('already'), findsNothing);
       expect(find.byKey(const ValueKey('homeRequestCard-open')), findsOneWidget);
     });
 
@@ -851,6 +855,8 @@ void main() {
           {'action': 'decline'});
       expect(find.byKey(const ValueKey('homeRequestCard-declined')), findsNothing);
       expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-declined')), findsOneWidget);
+      expect(find.textContaining("Declined "), findsOneWidget);
+      expect(find.textContaining("'s request"), findsOneWidget);
     });
 
     /// Mutant: omit `FamilyScreen` or settings items on tabs 2 and 3 (A21, A22, A29)

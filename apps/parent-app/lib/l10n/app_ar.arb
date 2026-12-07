@@ -1425,6 +1425,8 @@
   "timeRequestDeclinedBy": "سبق رفض هذا الطلب بقرار من {actor}",
   "timeRequestDeclinedByYou": "سبق رفض هذا الطلب بقرارك",
   "timeRequestDecidedAt": "وقت القرار: {time}",
+  "homeTimeRequestGrantedSnack": "تم منح {child} {minutes, plural, =1{دقيقة إضافية واحدة} =2{دقيقتين إضافيتين} few{{minutes} دقائق إضافية} many{{minutes} دقيقة إضافية} other{{minutes} دقيقة إضافية}}",
+  "homeTimeRequestDeclinedSnack": "تم رفض طلب {child}",
   "p15CanBeWrong": "مصدر قلق محتمل — قد تخطئ الفحوصات التلقائية.",
   "p15ActionsHeader": "ما يمكنك فعله",
   "p15TalkWithChild": "التحدث مع {child}",
