@@ -32,6 +32,10 @@ class SocialVoteState {
   final DateTime? firstVotedAt;
   final DateTime? lastChangedAt;
   final String? ownVerdict;
+  /// #1531: what the last "Not concerning" vote actually did, as the API reported it
+  /// (`sender_muted`, `template_suppressed`, `no_mute`). Null on a legacy response, a
+  /// "Concerning" vote (the undo path) or before any vote.
+  final String? muteKind;
   final DateTime? ownFirstVotedAt;
   final DateTime? ownLastChangedAt;
   final bool isSaving;
@@ -44,6 +48,7 @@ class SocialVoteState {
     this.firstVotedAt,
     this.lastChangedAt,
     this.ownVerdict,
+    this.muteKind,
     this.ownFirstVotedAt,
     this.ownLastChangedAt,
     this.isSaving = false,
@@ -57,6 +62,7 @@ class SocialVoteState {
     Object? firstVotedAt = _unset,
     Object? lastChangedAt = _unset,
     Object? ownVerdict = _unset,
+    Object? muteKind = _unset,
     Object? ownFirstVotedAt = _unset,
     Object? ownLastChangedAt = _unset,
     bool? isSaving,
@@ -258,6 +264,15 @@ class SocialVoteController extends StateNotifier<SocialVoteState> {
       final own = rawOwn is Map ? rawOwn : null;
       final latest = rawLatest is Map ? rawLatest : null;
       final latestParent = latest?['parentDisplayName']?.toString().trim();
+      // #1531: the API reports what the vote wrote. A legacy response has no `mute`, and a
+      // "Concerning" vote is the undo, so both leave the field null and the UI falls back to
+      // the generic acknowledgment.
+      final rawMute = body['mute'];
+      final muteKind = verdict == null
+          ? null
+          : rawMute is Map
+              ? rawMute['kind']?.toString()
+              : null;
       state = state.copyWith(
         verdict: latest?['verdict']?.toString(),
         parentDisplayName:
@@ -271,6 +286,7 @@ class SocialVoteController extends StateNotifier<SocialVoteState> {
             : DateTime.tryParse(latest['lastChangedAt']?.toString() ?? '') ??
                 state.lastChangedAt,
         ownVerdict: own?['verdict']?.toString(),
+        muteKind: muteKind,
         ownFirstVotedAt: own == null
             ? null
             : DateTime.tryParse(own['firstVotedAt']?.toString() ?? '') ??

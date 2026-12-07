@@ -405,6 +405,62 @@ void main() {
     expect(find.text('Thanks, noted'), findsNothing);
   });
 
+  testWidgets(
+      'a not-concerning vote names the sender mute the response reports',
+      (tester) async {
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'sender_muted'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Repeat text message alerts from this sender are muted.'),
+        findsOneWidget);
+    expect(find.text('Thanks, noted'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets(
+      'a not-concerning vote names the seven-day template mute it created',
+      (tester) async {
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'template_suppressed'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            'Alerts for messages matching this one from this sender are muted for 7 days.'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a failed save shows no confirmation at all', (tester) async {
+    // Mutant: keeping the immediate "thanks" would claim a mute after a POST that never landed.
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (_) =>
+          const FakeHttpError(500, {'error': 'boom'}),
+    });
+
+    await tester.tap(find.text('Concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks, noted'), findsNothing);
+    expect(find.text('Saving…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('failed optimistic vote keeps its pill, shows Saving and retries',
       (tester) async {
     var attempts = 0;

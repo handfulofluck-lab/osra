@@ -2972,6 +2972,18 @@ abstract class AppLocalizations {
   /// **'Thanks, noted'**
   String get flagVoteThanks;
 
+  /// No description provided for @socialMuteSenderMuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat text message alerts from this sender are muted.'**
+  String get socialMuteSenderMuted;
+
+  /// No description provided for @socialMuteTemplateSuppressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts for messages matching this one from this sender are muted for 7 days.'**
+  String get socialMuteTemplateSuppressed;
+
   /// No description provided for @flagVoteBy.
   ///
   /// In en, this message translates to:
