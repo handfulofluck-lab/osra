@@ -17,7 +17,7 @@ resource "aws_elasticache_subnet_group" "main" {
 # than a resurrection; noeviction turns a full node into write errors the API fails closed on instead
 # of a silent data loss whose only symptom is a revoked session that works again.
 resource "aws_elasticache_parameter_group" "cache" {
-  name        = "${local.name_prefix}-valkey8"
+  name        = "${local.name_prefix}-valkey"
   family      = "valkey8"
   description = "OSRA ${var.environment} Valkey defaults"
 
@@ -27,7 +27,7 @@ resource "aws_elasticache_parameter_group" "cache" {
   }
 
   tags = {
-    Name = "${local.name_prefix}-valkey8"
+    Name = "${local.name_prefix}-valkey"
   }
 
   # The new group must exist before the replication group moves onto it and the old redis7 group is deleted.
@@ -36,14 +36,11 @@ resource "aws_elasticache_parameter_group" "cache" {
   }
 }
 
-# Staging was switched in place through the API on 2026-12-07 (Karim's go, thread "Model running costs per
-# tier"), creating `osra-staging-valkey8` with exactly the settings above. This adopts it into staging's state
-# on the next apply instead of failing on "already exists". Production creates its group normally.
-import {
-  for_each = var.environment == "staging" ? toset(["osra-staging-valkey8"]) : toset([])
-  to       = aws_elasticache_parameter_group.cache
-  id       = each.value
-}
+# No import block on purpose (Codex review on #1596): staging was switched in place through the API on
+# 2026-12-07 with a hand-made group `osra-staging-valkey8`. This group has a different name, so the next
+# staging apply simply creates it, moves the cluster onto it (the engine is already valkey 8.1, so no engine
+# change) and deletes the old redis7 group; a fresh up.sh after down.sh takes the plain create path. The
+# hand-made group is deleted by hand once staging is on this one. Production gets the in-place engine change.
 
 # Staging: one node, no replica. Production (#714): a primary and a replica in the other AZ with
 # automatic failover, and TLS in transit. ADR-0028 names ElastiCache Valkey because the API fail-closes parent

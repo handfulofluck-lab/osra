@@ -141,15 +141,6 @@ override_resource {
   }
 }
 
-# The staging import block in elasticache.tf adopts the parameter group made in place on 2026-12-07; a mock
-# provider cannot import, so the test overrides that resource instead (the config's family and parameter still apply).
-override_resource {
-  target = aws_elasticache_parameter_group.cache
-  values = {
-    arn = "arn:aws:elasticache:eu-north-1:000000000000:parametergroup:osra-staging-valkey8"
-  }
-}
-
 override_resource {
   target = aws_elasticache_replication_group.main
   values = {
@@ -218,7 +209,7 @@ run "staging_defaults_are_unchanged" {
   }
   # Mutant this catches: engine = "redis" or family = "redis7" back in elasticache.tf (Karim 2026-12-07: all Valkey).
   assert {
-    condition     = aws_elasticache_replication_group.main.engine == "valkey" && aws_elasticache_parameter_group.cache.family == "valkey8"
+    condition     = aws_elasticache_replication_group.main.engine == "valkey" && aws_elasticache_parameter_group.cache.family == "valkey8" && aws_elasticache_parameter_group.cache.name == "osra-staging-valkey"
     error_message = "the cache must run Valkey 8 (Karim 2026-12-07)"
   }
   assert {
@@ -1027,7 +1018,7 @@ run "production_settings" {
     error_message = "production must hand the API a rediss:// URL"
   }
   assert {
-    condition     = aws_elasticache_replication_group.main.engine == "valkey" && aws_elasticache_parameter_group.cache.name == "osra-production-valkey8"
+    condition     = aws_elasticache_replication_group.main.engine == "valkey" && aws_elasticache_parameter_group.cache.name == "osra-production-valkey"
     error_message = "production's cache must run Valkey 8 on its own parameter group"
   }
   assert {
