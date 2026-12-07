@@ -328,6 +328,7 @@ class RuleRepository @Inject constructor(
                 settings.saveRulesJson(moshi.adapter(RuleSetDto::class.java).toJson(updated))
             }.isSuccess
             if (!persisted) return@withLock cached
+            cached = updated
             synchronized(diskLoadLock) {
                 cached = updated
                 diskLoadAttempted = true
