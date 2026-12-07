@@ -1,2 +1,2 @@
-### Changed
-- iOS CI: the simulator test job's time limit is 45 minutes instead of 30. After the ring tests (#1582) landed, the job on `main` ran out of time before its final app-bundle check.
+### iOS CI — the simulator test job gets 45 minutes
+- After the ring tests (#1582), the job on `main` used its whole 30 minutes and was cancelled before its final app-bundle check. No test is skipped or removed.
