@@ -323,4 +323,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(ar.familyMapEnterLabel), findsOneWidget);
   });
+
+  // #1088: the map marks Ring from the server's word for this device, never from `platform`, and the
+  // lock stays usable because iOS runs it since #1089.
+  testWidgets('an iPhone whose build cannot ring disables Ring and says why, keeping Lock',
+      (tester) async {
+    const iphone = Device(
+      id: 'dev-1',
+      childId: 'child-1',
+      platform: 'ios',
+      model: 'iPhone 13',
+      osVersion: '18',
+      status: 'online',
+      batteryPct: 0,
+      setup: DeviceSetup(commands: {
+        'ring': 'not_supported',
+        'stop_ring': 'not_supported',
+        'lock': 'supported',
+      }),
+    );
+    const ping = LocationPing(deviceId: 'dev-1', lat: 25.3, lng: 51.5);
+    final api = await pumpArabic(
+        tester, const ChildMapSheet(child: child, ping: ping, device: iphone));
+
+    final ring = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, ar.familyMapRing));
+    expect(ring.onPressed, isNull);
+    final stop = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, ar.commandStopRing));
+    expect(stop.onPressed, isNull);
+    expect(find.text(ar.homeNotYetOnIphone), findsOneWidget);
+    final lock = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, ar.familyMapLock));
+    expect(lock.onPressed, isNotNull);
+    expect(api.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
 }

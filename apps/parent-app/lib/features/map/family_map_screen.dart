@@ -164,6 +164,11 @@ class ChildMapSheet extends ConsumerWidget {
               Text(context.l10n.familyMapBattery(device!.batteryPct)),
             ],
             const SizedBox(height: AppSpace.lg),
+            // #1088: Ring and Stop ring are disabled only where the server says this device's build
+            // cannot run them, with one line saying so; a mixed family keeps them on the Android phone.
+            final ringUnsupported = device?.setup?.commandSupported('ring') == false;
+            final stopRingUnsupported =
+                device?.setup?.commandSupported('stop_ring') == false;
             Wrap(
               spacing: AppSpace.md,
               runSpacing: AppSpace.sm,
@@ -171,12 +176,16 @@ class ChildMapSheet extends ConsumerWidget {
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.volume_up),
                   label: Text(context.l10n.familyMapRing),
-                  onPressed: device == null ? null : () => _sendCommand(context, ref, device!, 'ring'),
+                  onPressed: device == null || ringUnsupported
+                      ? null
+                      : () => _sendCommand(context, ref, device!, 'ring'),
                 ),
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.notifications_off_outlined),
                   label: Text(context.l10n.commandStopRing),
-                  onPressed: device == null ? null : () => _sendCommand(context, ref, device!, 'stop_ring'),
+                  onPressed: device == null || stopRingUnsupported
+                      ? null
+                      : () => _sendCommand(context, ref, device!, 'stop_ring'),
                 ),
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.lock),
@@ -185,6 +194,13 @@ class ChildMapSheet extends ConsumerWidget {
                 ),
               ],
             ),
+            if (ringUnsupported || stopRingUnsupported) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                context.l10n.homeNotYetOnIphone,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ],
         ),
       ),
