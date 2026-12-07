@@ -2,11 +2,13 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
-import { getRedis } from "../redis.js";
+import { MAX_GROUPED_SEARCH_EVENT_IDS, recordFlaggedSearchAlert } from "../lib/searchAlertWindow.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
+import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
+import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 
 const SearchEventSchema = z.object({
   childId: z.string().min(1),
@@ -28,11 +30,19 @@ const YouTubeWatchSchema = z.object({
 
 const SearchHistoryQuerySchema = z.object({
   childId: z.string().min(1),
+  eventId: z.string().min(1).optional(),
+  eventIds: z
+    .string()
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean))
+    .refine((ids) => ids.length >= 1 && ids.length <= MAX_GROUPED_SEARCH_EVENT_IDS, {
+      message: `eventIds must contain between 1 and ${MAX_GROUPED_SEARCH_EVENT_IDS} non-empty IDs`,
+    })
+    .transform((ids) => [...new Set(ids)])
+    .optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
 const AI_TIMEOUT_MS = 5000;
-const THROTTLE_SECONDS = 300;
 const PREVIEW_MAX_CHARS = 240;
 
 type Severity = "info" | "warning" | "critical";
@@ -87,6 +97,16 @@ async function analyzeContentWithAi(text: string, context: "search" | "web" = "s
   }
 }
 
+/** osra-security#105: the parent's per-app YouTube switch; absent means on, exactly as the agent reads it. */
+export function youtubeCollectionEnabled(socialMonitoring: unknown): boolean {
+  return normalizeSocialMonitoring(socialMonitoring).youtube !== false;
+}
+
+/** #1436: the parent's switch for web search engines; absent means on, exactly as the agent reads it. */
+export function webSearchCollectionEnabled(socialMonitoring: unknown): boolean {
+  return normalizeSocialMonitoring(socialMonitoring).web_search !== false;
+}
+
 export async function contentRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);
 
@@ -107,7 +127,9 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
-    const { childId, deviceId, engine, query, url } = parsed.data;
+    // osra-security#123: the engine is a known key, never free text; the full URL is not passed on to the alert.
+    const { childId, deviceId, query } = parsed.data;
+    const engine = safeSearchEngineKey(parsed.data.engine);
 
     if (auth.device) {
       if (auth.device.childId && auth.device.childId !== childId) {
@@ -120,25 +142,50 @@ export async function contentRoutes(app: FastifyInstance) {
 
     const child = await prisma.child.findUnique({
       where: { id: childId },
-      select: { id: true, familyId: true, birthYear: true, displayName: true },
+      select: {
+        id: true,
+        familyId: true,
+        birthYear: true,
+        displayName: true,
+        ruleSet: { select: { socialMonitoring: true } },
+      },
     });
     if (!child) return reply.code(404).send({ error: "child_not_found" });
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
+    // osra-security#105: the parent's YouTube switch is checked here, not only on the phone, so a send that was
+    // queued or retried after the switch went off never reaches the analyzer and is never stored. Same default as
+    // the agent (RuleRepository.socialMonitoringEnabled): no stored value means on.
+    if (engine.toLowerCase() === "youtube" && !youtubeCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
+    // #1436: web search engines (Google, Bing, …) sit under the parent's `web_search` switch, checked here for the
+    // same reason as YouTube's above. Absent means on, as on the phone.
+    if (engine.toLowerCase() !== "youtube" && !webSearchCollectionEnabled(child.ruleSet?.socialMonitoring)) {
+      return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [], collected: false });
+    }
 
     const childAge = child.birthYear
       ? new Date().getFullYear() - child.birthYear
       : undefined;
 
     const verdict = (await analyzeContentWithAi(query, "search", childAge)) ?? localSearchCheck(query);
+    const appKey = `search:${engine.toLowerCase()}`;
+    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     if (!verdict.flagged) {
+      // #1305 item 4 (Karim's Monday plan, test row K4): every YouTube search shows in the parent's Social tab as
+      // "Searched: …", not only the concerning ones. It is stored encrypted like a flagged one, at `info`, and
+      // raises no alert. Other engines keep the flagged-only rule until a plan asks for them.
+      if (engine.toLowerCase() === "youtube") {
+        await prisma.socialEvent.create({
+          data: { childId, app: appKey, contact: engine, severity: "info", previewCipher, concernTypes: [] },
+        });
+      }
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }
 
     // Encrypt flagged query in snippet vault
-    const appKey = `search:${engine.toLowerCase()}`;
-    const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
-    await prisma.socialEvent.create({
+    const socialEvent = await prisma.socialEvent.create({
       data: {
         childId,
         app: appKey,
@@ -149,35 +196,28 @@ export async function contentRoutes(app: FastifyInstance) {
       },
     });
 
-    // Alert rate-throttling per child and engine
-    const throttleKey = `content:search-alert:${childId}:${engine.toLowerCase()}`;
-    const throttled = (await getRedis().set(throttleKey, "1", "EX", THROTTLE_SECONDS, "NX")) !== "OK";
-    let alertId: string | undefined;
-
+    // #1517: link the search alert to its encrypted SocialEvent vault row(s), including any
+    // subsequent flagged searches throttled inside the 5-minute window, while keeping Alert
+    // text/metadata and lock-screen push completely free of search words.
     const effectiveDeviceId = deviceId ?? auth.device?.id;
-
-    if (!throttled) {
-      const alert = await raiseAlert({
-        childId,
-        familyId: child.familyId,
-        deviceId: effectiveDeviceId,
-        severity: verdict.severity,
-        category: verdict.concernTypes.includes("self_harm") ? "self_harm" : "ai_concern",
-        title: `Search query concern on ${engine}`,
-        body: `A concerning search was conducted on ${engine}`,
-        bodyKey: "alertBodySearchFlagged",
-        params: { engine },
-        metadata: { engine, concernTypes: verdict.concernTypes, url },
-        childName: child.displayName,
-      });
-      alertId = alert.id;
-    }
+    const alertOutcome = await recordFlaggedSearchAlert({
+      childId,
+      familyId: child.familyId,
+      deviceId: effectiveDeviceId,
+      engine,
+      severity: verdict.severity,
+      concernTypes: verdict.concernTypes,
+      childName: child.displayName,
+      sourceEventId: socialEvent?.id,
+    });
 
     return reply.code(201).send({
       flagged: true,
       severity: verdict.severity,
       concernTypes: verdict.concernTypes,
-      alertId,
+      alertId: alertOutcome.alertId,
+      ...(socialEvent?.id ? { socialEventId: socialEvent.id } : {}),
+      throttled: alertOutcome.throttled,
     });
   });
 
@@ -271,6 +311,9 @@ export async function contentRoutes(app: FastifyInstance) {
         where: {
           childId: q.childId,
           app: { startsWith: "search:" },
+          // #1305 item 4: unflagged YouTube searches are stored for the Social tab; this list stays the flagged one.
+          severity: { not: "info" },
+          ...(q.eventId ? { id: q.eventId } : q.eventIds ? { id: { in: q.eventIds } } : {}),
         },
         orderBy: { createdAt: "desc" },
         take: q.limit,

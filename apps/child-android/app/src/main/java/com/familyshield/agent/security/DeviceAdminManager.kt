@@ -110,8 +110,8 @@ class DeviceAdminManager @Inject constructor(
      * opens the sanctioned window; the removal itself is recorded as parent-initiated by
      * [GuardianAdminReceiver.onDisabled], where it is confirmed (issue #188).
      */
-    fun removeAdmin(): AdminRemovalRoute {
-        TamperState.markSanctionedRemoval(context, System.currentTimeMillis() + 60_000L)
+    fun removeAdmin(pinVerified: Boolean = false): AdminRemovalRoute {
+        TamperState.markSanctionedRemoval(context, System.currentTimeMillis() + 60_000L, pinVerified = pinVerified)
         TamperState.setLastTier(context, ProtectionTier.NONE.name)
         val route = removalPolicy.remove(
             adminStillActive = { isAdminActive() },

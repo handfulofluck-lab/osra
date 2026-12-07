@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.familyshield.agent.receivers.AlertThrottlePolicy
 import com.familyshield.agent.receivers.InstallAlertPolicy
 import com.familyshield.agent.security.TamperState
+import com.familyshield.agent.security.SecureStore.Companion.KEY_UPDATE_TEST_DEVICE
 import com.familyshield.agent.telemetry.AppliedRulesReportPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -44,8 +46,11 @@ class AgentSettings @Inject constructor(
         getString = { key -> secure.getString(key) },
     )
 
+    private val pairingGeneration = PairingGeneration()
     @Volatile private var deviceIdCache: String? = null
     @Volatile private var deviceIdLoaded: Boolean = false
+    @Volatile private var enrollmentKeyCache: String? = null
+    @Volatile private var enrollmentKeyLoaded: Boolean = false
     @Volatile private var childIdCache: String? = null
     @Volatile private var tokenCache: String? = null
     @Volatile private var hmacCache: String? = null
@@ -53,6 +58,13 @@ class AgentSettings @Inject constructor(
     @Volatile private var baseUrlCache: String? = null
     @Volatile private var baseUrlLoaded: Boolean = false
     @Volatile private var tokenLoaded: Boolean = false
+
+    // Issue #1162: the first `device_revoked` answer, so a process death between the two answers does not
+    // restart the confirmation clock. Same cold-start pattern as the token cache above.
+    @Volatile private var firstRevokedCache: Long? = null
+    @Volatile private var firstRevokedLoaded: Boolean = false
+    @Volatile private var unlinkPendingCache: Boolean = false
+    @Volatile private var unlinkPendingLoaded: Boolean = false
 
     /** Returns the enrolled device id, or null when not yet provisioned. */
     suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
@@ -71,6 +83,49 @@ class AgentSettings @Inject constructor(
             }
         }
         return deviceIdCache
+    }
+
+    fun usesStagingTestUpdateChannel(): Boolean =
+        deviceIdSync()?.let { it == secure.getString(KEY_UPDATE_TEST_DEVICE) } == true
+
+    /** Apply the completed authenticated command poll to the pairing that made the request. */
+    internal fun recordUpdateChannel(deviceId: String, useTest: Boolean): Boolean {
+        if (deviceIdSync() != deviceId) return false
+        val previous = secure.getString(KEY_UPDATE_TEST_DEVICE)
+        val selected = if (useTest) deviceId else null
+        if (previous == selected) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, selected)
+        return secure.getString(KEY_UPDATE_TEST_DEVICE) == selected
+    }
+
+    /**
+     * Durable per-enrolment key persisted in DataStore on every [savePairing] and removed on
+     * [clearPairing]. Survives process death so queued offline work can verify it still belongs to
+     * the same enrolment. Falls back to [deviceId] only for already-paired upgrades before their
+     * next [savePairing], and returns null when unpaired.
+     */
+    suspend fun enrollmentKey(): String? {
+        if (!isPaired()) return null
+        val key = read(KEY_ENROLLMENT_KEY)?.takeIf { it.isNotBlank() }
+            ?: deviceId()?.takeIf { it.isNotBlank() }
+        enrollmentKeyCache = key
+        enrollmentKeyLoaded = true
+        return key
+    }
+
+    /** Synchronous snapshot of [enrollmentKey] for broadcast receivers. */
+    fun enrollmentKeySync(): String? {
+        if (!isPairedSync()) return null
+        if (!enrollmentKeyLoaded) {
+            synchronized(this) {
+                if (!enrollmentKeyLoaded) {
+                    enrollmentKeyCache = runBlocking { read(KEY_ENROLLMENT_KEY)?.takeIf { it.isNotBlank() } }
+                        ?: deviceIdSync()?.takeIf { it.isNotBlank() }
+                    enrollmentKeyLoaded = true
+                }
+            }
+        }
+        return enrollmentKeyCache ?: deviceIdSync()?.takeIf { it.isNotBlank() }
     }
 
     /** Returns the enrolled child id, or null when not yet provisioned. */
@@ -144,11 +199,55 @@ class AgentSettings @Inject constructor(
      * idempotent, so re-running it is safe.
      */
     suspend fun setUnlinkPending(pending: Boolean) {
+        unlinkPendingCache = pending
+        unlinkPendingLoaded = true
         store.edit { it[KEY_UNLINK_PENDING] = pending }
     }
 
     /** True when an unlink was started and not finished; see [setUnlinkPending]. */
-    suspend fun unlinkPending(): Boolean = store.data.first()[KEY_UNLINK_PENDING] ?: false
+    suspend fun unlinkPending(): Boolean = (store.data.first()[KEY_UNLINK_PENDING] ?: false).also {
+        unlinkPendingCache = it
+        unlinkPendingLoaded = true
+    }
+
+    /** Synchronous snapshot of durable unlink-pending state for service teardown and recovery gates. */
+    fun unlinkPendingSync(): Boolean {
+        if (!unlinkPendingLoaded) {
+            synchronized(this) {
+                if (!unlinkPendingLoaded) {
+                    unlinkPendingCache = runBlocking { store.data.first()[KEY_UNLINK_PENDING] ?: false }
+                    unlinkPendingLoaded = true
+                }
+            }
+        }
+        return unlinkPendingCache
+    }
+
+    /**
+     * Synchronous snapshot of the persisted first revocation answer, for [com.familyshield.agent.network
+     * .UnlinkPolicy] (#1162). Blocking read once per process, for the same reason [deviceTokenSync] does it:
+     * the provider is not a coroutine.
+     */
+    fun firstRevokedAtMsSync(): Long? {
+        if (!firstRevokedLoaded) {
+            synchronized(this) {
+                if (!firstRevokedLoaded) {
+                    firstRevokedCache = runBlocking { store.data.first()[KEY_FIRST_REVOKED_AT] }
+                    firstRevokedLoaded = true
+                }
+            }
+        }
+        return firstRevokedCache
+    }
+
+    /** Stores the first `device_revoked` answer, or clears it. Called from the policy's persist callback. */
+    suspend fun saveFirstRevokedAtMs(ms: Long?) {
+        firstRevokedCache = ms
+        firstRevokedLoaded = true
+        store.edit { prefs ->
+            if (ms == null) prefs.remove(KEY_FIRST_REVOKED_AT) else prefs[KEY_FIRST_REVOKED_AT] = ms
+        }
+    }
 
     /**
      * Issue #465: drop the cached rule set when this phone is no longer linked to a family. The last
@@ -237,33 +336,43 @@ class AgentSettings @Inject constructor(
     suspend fun savePairing(baseUrl: String, deviceJwt: String, deviceId: String, childId: String, hmacSecret: String? = null): Boolean {
         secure.reopenIfUnreadable()
         if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         // osra-security#80: a fresh pairing saved on this build is never an upgrade from an earlier build.
         com.familyshield.agent.setup.SetupCompletionStore.markUpgradeMigrated(context)
+        val enrollmentKey = java.util.UUID.randomUUID().toString()
         store.edit {
             it[KEY_BASE_URL] = baseUrl
             it.remove(KEY_DEVICE_TOKEN)
             it[KEY_DEVICE_ID] = deviceId
+            it[KEY_ENROLLMENT_KEY] = enrollmentKey
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
         }
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
         baseUrlCache = baseUrl
         tokenCache = deviceJwt
         deviceIdCache = deviceId
         deviceIdLoaded = true
+        enrollmentKeyCache = enrollmentKey
+        enrollmentKeyLoaded = true
         childIdCache = childId
         if (hmacSecret != null) hmacCache = hmacSecret
         baseUrlLoaded = true
         tokenLoaded = true
+        pairingGeneration.advance()
         return true
     }
 
     /** Clears pairing state (re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
         secure.putString(SECURE_DEVICE_TOKEN, null)
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         store.edit {
             it.remove(KEY_BASE_URL)
             it.remove(KEY_DEVICE_TOKEN)
             it.remove(KEY_DEVICE_ID)
+            it.remove(KEY_ENROLLMENT_KEY)
             it.remove(KEY_CHILD_ID)
             // Issue #221: a re-pair is a new device identity, so the next grant report is a first
             // report rather than a change the expedited upload should skip.
@@ -282,12 +391,17 @@ class AgentSettings @Inject constructor(
         }
         // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
         TamperState.clearGuardAttemptWindow(context)
+        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
+        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
 // S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
         // enrolment. Left behind, the next child's first lock reports the previous child's period and the
         // next blocked app reports their count — across enrolments, possibly across families.
         com.familyshield.agent.enforcement.LockPeriodTracker.clear(context)
         com.familyshield.agent.enforcement.AttemptCounter.clear(context)
         com.familyshield.agent.setup.MiuiBackgroundPopupPolicy.clearParentConfirmation(context)
+        com.familyshield.agent.setup.MiuiAutostartPolicy.clearParentConfirmation(context)
         // osra-security#24 / #792 (Antigravity B2): and a new enrolment inherits no wrong-PIN debt. Left
         // behind, eight tries from the previous PIN would refuse the new one during the old window and lock
         // for an hour on the first typo afterwards.
@@ -296,11 +410,15 @@ class AgentSettings @Inject constructor(
         tokenCache = null
         deviceIdCache = null
         deviceIdLoaded = true
+        enrollmentKeyCache = null
+        enrollmentKeyLoaded = true
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
+        com.familyshield.agent.recovery.ServiceRevivalScheduler.cancelAll(context)
+        pairingGeneration.advance()
     }
 
     /**
@@ -326,6 +444,22 @@ class AgentSettings @Inject constructor(
     /** Records that an install_request alert was raised for [packageId] at [nowMs] (Feature #8). */
     suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
+    }
+
+    /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
+    suspend fun lastLocationFixMs(): Long? =
+        read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT))?.toLongOrNull()
+
+    /**
+     * #1361: the same value for a non-suspend scheduling call site (`WorkScheduler` runs from
+     * receivers). Follows the existing `consentPausedSync`/`consentPauseEpochSync` pattern.
+     */
+    fun lastLocationFixMsSync(): Long? =
+        runBlocking { read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)) }?.toLongOrNull()
+
+    /** #1357 (M6): records a successful location upload so the 4-hour fallback stays quiet. */
+    suspend fun recordLocationFix(nowMs: Long) {
+        store.edit { it[stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT)] = nowMs.toString() }
     }
 
     /** Returns the epoch-ms of the last tamper/VPN alert of [type], or null (Features #19/#20). */
@@ -382,6 +516,12 @@ class AgentSettings @Inject constructor(
 
     /** Synchronous snapshot of pairing status (device token present). */
     fun isPairedSync(): Boolean = !deviceTokenSync().isNullOrBlank()
+
+    fun pairingGenerationSync(): String? = pairingGeneration.current()
+
+    fun addPairingListener(listener: (childId: String?, deviceId: String?) -> Unit) {
+        pairingGeneration.addListener { listener(childIdCache, deviceIdCache) }
+    }
 
     /**
      * Persists the pause flag with the withdrawal counter and the re-grant time (issue #257 review), so
@@ -546,6 +686,31 @@ class AgentSettings @Inject constructor(
     /** Synchronous cold-start read of the consent-pause flag (once per process). */
     fun consentPausedSync(): Boolean = runBlocking { read(KEY_CONSENT_PAUSED) } == "1"
 
+    /**
+     * #1289: true when device admin was granted by the setup flow of *this* install and pairing has not
+     * completed yet. `WipeDetector` reads it so a first install at the pairing screen is not mistaken for a
+     * `pm clear`; the marker lives in app data, so a real wipe erases it and is still flagged. Suspends.
+     */
+    suspend fun setupAdminGranted(): Boolean = store.data.first()[KEY_SETUP_ADMIN_GRANTED] ?: false
+
+    /** Synchronous read for `PairingActivity`'s claim/notice paths, which are not suspend functions. */
+    fun setupAdminGrantedSync(): Boolean = runBlocking { setupAdminGranted() }
+
+    /** #1289: records that the setup flow's admin step completed on this install. */
+    suspend fun markSetupAdminGranted() {
+        store.edit { it[KEY_SETUP_ADMIN_GRANTED] = true }
+    }
+
+    /**
+     * #1289 (Hydrogen's #1473 review): the ActivityResult callback must have the marker committed before the very
+     * next read — `onPermissionOrActionReturned()` and the `onResume()` that follows it both reach
+     * `dataClearedDetected()` → [setupAdminGrantedSync]. A launched write lets those read `false` and show the
+     * false "data was cleared" banner this fix exists to remove. Same `runBlocking` idiom as [setupAdminGrantedSync].
+     */
+    fun markSetupAdminGrantedSync() {
+        runBlocking { markSetupAdminGranted() }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {
@@ -553,6 +718,7 @@ class AgentSettings @Inject constructor(
         const val USAGE_UNIT_MS: String = "ms"
 
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
         private val KEY_HMAC_SECRET = stringPreferencesKey("hmac_secret")
@@ -561,6 +727,14 @@ class AgentSettings @Inject constructor(
         private val KEY_RULES_JSON = stringPreferencesKey("rules_json")
         private val KEY_APPLIED_RULES_VERSION = stringPreferencesKey("applied_rules_version")
         private val KEY_UNLINK_PENDING = booleanPreferencesKey("unlink_pending")
+
+        /** #1289: device admin was granted by this install's setup flow (erased by `pm clear`, like every key here). */
+        private val KEY_SETUP_ADMIN_GRANTED = booleanPreferencesKey("setup_admin_granted")
+
+        /** Issue #1162: when the first `device_revoked` answer arrived, cleared once it is used or disproved. */
+        private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
+        /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
+        private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")

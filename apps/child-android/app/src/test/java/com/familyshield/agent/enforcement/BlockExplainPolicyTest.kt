@@ -65,6 +65,7 @@ class BlockExplainPolicyTest {
         assertEquals("15", payload.metadata["minutes"])
         assertEquals(minecraft, payload.metadata["packageId"])
         assertEquals("daily_limit", payload.metadata["reason"])
+        assertNull("time requests must not gain access-request identity", payload.metadata["requestId"])
     }
 
     @Test
@@ -125,7 +126,7 @@ class BlockExplainPolicyTest {
     }
 
     @Test
-    fun `explicitly allowed app held by a routine returns at routine end even with the daily limit used up`() {
+    fun `explicitly allowed app held by a routine and used-up daily limit returns tomorrow after bedtime (#1444)`() {
         val rules = RuleSetDto(
             screenTime = ScreenTimeRuleDto(
                 dailyLimitMinutes = 60,
@@ -157,8 +158,8 @@ class BlockExplainPolicyTest {
         )
 
         assertEquals(BlockCause.ROUTINE, exp.cause)
-        assertEquals("RuleEngine exempts an explicit allow from the daily limit", "12:30", exp.backAtTime)
-        assertFalse(exp.backAtTomorrow)
+        assertEquals("RuleEngine enforces daily limit on per-app allow (#1444), so app does not reopen at 12:30", "07:00", exp.backAtTime)
+        assertTrue(exp.backAtTomorrow)
         assertFalse(exp.canAskForMoreTime)
     }
 
@@ -359,6 +360,28 @@ class BlockExplainPolicyTest {
         assertEquals("\u2066Minecraft\u2069", BlockExplainPolicy.ltrIsolate(" Minecraft "))
         assertEquals("\u206621:00\u00A0\u2060–\u2060\u00A007:00\u2069", BlockExplainPolicy.ltrRange(" 21:00 ", " 07:00 "))
         assertEquals("\u2068Homework\u2069", BlockExplainPolicy.firstStrongIsolate(" Homework "))
+    }
+
+    @Test
+    fun `rulesSummary and liveActivityPayload count all screen-on time including OSRA Home, launcher, SystemUI and Settings (#1442)`() {
+        // Mutant (#1442, supersedes #1283): filtering out OSRA Home / launcher / Settings drops used minutes from 95 to 40.
+        val usage = mapOf(
+            EssentialPackages.SCREEN_ON_HOME_BUCKET to 15,
+            "com.sec.android.app.launcher" to 20,
+            "com.android.systemui" to 10,
+            "com.android.settings" to 10,
+            minecraft to 40,
+        )
+        val rules = RuleSetDto(screenTime = ScreenTimeRuleDto(dailyLimitMinutes = 120))
+        val withRules = BlockExplainPolicy.rulesSummary(rules, wedNight, usage, bonusMinutes = 0)
+        assertEquals(95, withRules.dailyUsedMinutes)
+        assertEquals(120, withRules.dailyLimitMinutes)
+
+        val withoutRules = BlockExplainPolicy.rulesSummary(null, wedNight, usage, bonusMinutes = 0)
+        assertEquals(95, withoutRules.dailyUsedMinutes)
+
+        val live = com.familyshield.agent.telemetry.liveActivityPayload(usage, minecraft)
+        assertEquals(95, live.payload["minutes"])
     }
 
     @Test

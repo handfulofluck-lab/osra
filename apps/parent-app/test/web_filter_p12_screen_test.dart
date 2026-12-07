@@ -8,6 +8,7 @@ import 'package:familyshield_parent/features/rules/web_filter_p12_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/theme/app_tokens.dart';
 
 import 'fake_api_client.dart';
 
@@ -39,6 +40,36 @@ Map<String, dynamic> _overview({
       ],
       'openAlerts': <dynamic>[],
     };
+
+/// Two iPhones on one child, each reporting its own web-filter state (#1279 follow-up,
+/// Codex 14:11 4 Dec). The card names no device, so the fixture exists to prove the
+/// message does not depend on which device the API happens to list first.
+Map<String, dynamic> _overviewTwoIphones(List<Map<String, String>?> reports) {
+  final base = _overview(platform: 'ios', features: reports.first ?? const <String, String>{});
+  return {
+    ...base,
+    'devices': [
+      for (var i = 0; i < reports.length; i++)
+        {
+          'id': 'dev-${i + 1}',
+          'childId': 'child-1',
+          'platform': 'ios',
+          'model': 'iPhone 15',
+          'rulesVersion': 2,
+          'appliedRulesVersion': 2,
+          // A null entry is a phone that has never reported: no `setup` at all,
+          // which is the case Codex's diagnostic says must stay in the aggregate.
+          if (reports[i] != null)
+            'setup': {
+              'reportedAt': '2026-11-26T12:00:00.000Z',
+              'stale': false,
+              'features': reports[i],
+              'missing': <String>[],
+            },
+        },
+    ],
+  };
+}
 
 Map<String, dynamic> _rules({
   List<String> blockedCategories = const ['pornography'],
@@ -345,7 +376,10 @@ void main() {
       'an iPhone-only child reads "Not yet available on iPhone" instead of the Android browser coverage line '
       '(mutant: branching on the Android wording for every platform)',
       (tester) async {
-    await _pumpScreen(tester, api: _makeApi(overview: _overview(platform: 'ios')));
+    await _pumpScreen(
+      tester,
+      api: _makeApi(overview: _overview(platform: 'ios', features: const {})),
+    );
     await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
     final pill = find.byKey(const ValueKey('p12-iphone-not-available'));
     expect(pill, findsOneWidget);
@@ -416,7 +450,7 @@ void main() {
 
       await _pumpScreen(
         tester,
-        api: _makeApi(overview: _overview(platform: 'ios')),
+        api: _makeApi(overview: _overview(platform: 'ios', features: const {})),
         locale: locale,
         textScale: 2.0,
       );
@@ -585,5 +619,205 @@ void main() {
       expect(find.byKey(const ValueKey('p12-browsers-not-ready')), ready ? findsNothing : findsOneWidget,
           reason: '${entry.key}: the fallback must be shown when the phone has not reported ready');
     }
+  });
+
+  testWidgets(
+      'U96: the not-ready browser card names the screen, carries the warn pill on its own line and a warn globe '
+      '(mutant: rendering the bare p12NotBlockingYet sentence, or leaving the globe on the accent colour, fails these)',
+      (tester) async {
+    await _pumpScreen(
+      tester,
+      api: _makeApi(overview: _overview(features: const {'web_filter': 'degraded'})),
+    );
+    await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+
+    final card = find.byKey(const ValueKey('p12-browsers-card'));
+    final en = lookupAppLocalizations(const Locale('en'));
+
+    // Title is the screen's own name, in the normal body colour.
+    final title = find.byKey(const ValueKey('p12-browsers-not-ready'));
+    expect(title, findsOneWidget);
+    expect(tester.widget<Text>(title).data, en.tabWebFilter);
+
+    // The state is the existing warn pill, on its own line below the title.
+    final pill = find.byKey(const ValueKey('p12-browsers-not-ready-pill'));
+    expect(pill, findsOneWidget);
+    expect(tester.getRect(pill).top, greaterThanOrEqualTo(tester.getRect(title).bottom),
+        reason: 'the pill must sit on its own line under the title');
+
+    // The globe carries the warning colour, not the ordinary accent.
+    final globe = tester.widget<Icon>(find.descendant(of: card, matching: find.byIcon(Icons.public)));
+    final tokens = AppTokens.light;
+    expect(globe.color, tokens.warn);
+    expect(globe.color, isNot(tokens.primary));
+  });
+
+  testWidgets(
+      'an iPhone child whose phone reports the filter enforcing, ready or degraded, reads the blocked-sites-only '
+      'sentence with the primary globe, never the Android claim or "Not blocking yet" '
+      '(#1280 review 7224916449; mutants: Android sentence on iPhone, warn pill for degraded, any iPhone as "not yet available")',
+      (tester) async {
+    for (final state in ['ready', 'degraded']) {
+      await _pumpScreen(
+        tester,
+        api: _makeApi(overview: _overview(platform: 'ios', features: {'web_filter': state})),
+      );
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+      final card = find.byKey(const ValueKey('p12-browsers-card'));
+      expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsOneWidget, reason: state);
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(
+              "On iPhone, the sites you block are blocked in Safari and other browsers. Categories and SafeSearch aren't available on iPhone yet."),
+        ),
+        findsOneWidget,
+        reason: state,
+      );
+      expect(find.byKey(const ValueKey('p12-iphone-not-available')), findsNothing, reason: state);
+      expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing, reason: state);
+      expect(find.byKey(const ValueKey('p12-browsers-android')), findsNothing, reason: state);
+      expect(find.descendant(of: card, matching: find.text('Not blocking yet')), findsNothing, reason: state);
+      final globe = tester.widget<Icon>(find.descendant(of: card, matching: find.byIcon(Icons.public)));
+      final ctx = tester.element(card);
+      expect(globe.color, ctx.tokens.primary, reason: '$state: an enforcing iPhone gets the primary globe');
+    }
+  });
+
+  testWidgets(
+      'an iPhone that reports it cannot enforce (`unavailable`, no Screen Time access) reads "Not blocking yet" '
+      'and never the blocked-sites sentence; an iPhone that reported nothing still says "Not yet available" '
+      '(Codex 7227751401, CapabilityReport.swift:74-75; mutants: affirmative sentence for `unavailable`, warn pill for an unreported iPhone)',
+      (tester) async {
+    await _pumpScreen(
+      tester,
+      api: _makeApi(overview: _overview(platform: 'ios', features: const {'web_filter': 'unavailable'})),
+    );
+    await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+    final card = find.byKey(const ValueKey('p12-browsers-card'));
+    final en = lookupAppLocalizations(const Locale('en'));
+
+    expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing,
+        reason: 'no Screen Time access means blocked sites are not applied');
+    expect(find.descendant(of: card, matching: find.text(en.p12IphoneBlockedSitesOnly)), findsNothing);
+    expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text(en.p12NotBlockingYet)), findsOneWidget);
+    expect(find.byKey(const ValueKey('p12-iphone-not-available')), findsNothing,
+        reason: 'the phone is there; only the permission is missing');
+    expect(tester.widget<Icon>(find.descendant(of: card, matching: find.byIcon(Icons.public))).color,
+        tester.element(card).tokens.warn);
+
+    await _pumpScreen(
+      tester,
+      api: _makeApi(overview: _overview(platform: 'ios', features: const {})),
+    );
+    await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+    final unreported = find.byKey(const ValueKey('p12-browsers-card'));
+    expect(find.byKey(const ValueKey('p12-iphone-not-available')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing);
+    expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing);
+    expect(tester.widget<Icon>(find.descendant(of: unreported, matching: find.byIcon(Icons.public))).color,
+        tester.element(unreported).tokens.onSurfaceVariant);
+  });
+
+  testWidgets(
+      'the Android browsers card keeps #1264\'s warning globe until the phone reports ready, and the accent once it does '
+      '(mutant: warn globe for a ready Android phone, or accent globe for a pending one)',
+      (tester) async {
+    for (final (features, ready) in [
+      (const {'web_filter': 'ready'}, true),
+      (const <String, String>{}, false),
+    ]) {
+      await _pumpScreen(
+        tester,
+        api: _makeApi(overview: _overview(platform: 'android', features: features)),
+      );
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+      final card = find.byKey(const ValueKey('p12-browsers-card'));
+      final globe = tester.widget<Icon>(find.descendant(of: card, matching: find.byIcon(Icons.public)));
+      final ctx = tester.element(card);
+      expect(globe.color, ready ? ctx.tokens.primary : ctx.tokens.warn, reason: '$features');
+    }
+  });
+
+  testWidgets(
+      'Bureau compact row: the iPhone blocked-sites sentence stays inside the card at 320x568 @2.0 in EN and AR '
+      '(UI/UX 7224921514 and Arabic Bureau 7224950500 sign on this row)',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      await _pumpScreen(
+        tester,
+        api: _makeApi(overview: _overview(platform: 'ios', features: const {'web_filter': 'degraded'})),
+        locale: locale,
+        textScale: 2.0,
+      );
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-ios-reported')));
+      expect(tester.takeException(), isNull, reason: 'iPhone sentence overflowed ($locale)');
+      final line = tester.getRect(find.byKey(const ValueKey('p12-browsers-ios-reported')));
+      expect(line.left, greaterThanOrEqualTo(0.0), reason: '$locale');
+      expect(line.right, lessThanOrEqualTo(320.0), reason: '$locale');
+      expect(find.text(lookupAppLocalizations(locale).p12IphoneBlockedSitesOnly), findsOneWidget,
+          reason: '$locale');
+    }
+  });
+
+  testWidgets(
+      'two iPhones reporting different states: the card never claims enforcement, in either order '
+      '(mutant: first non-null report wins, so the message follows the device list order)',
+      (tester) async {
+    // Reported-not-enforcing beats the affirmative sentence: the card speaks for
+    // the whole child and one phone says it cannot enforce.
+    for (final reports in [
+      [const {'web_filter': 'degraded'}, const {'web_filter': 'unavailable'}],
+      [const {'web_filter': 'unavailable'}, const {'web_filter': 'degraded'}],
+    ]) {
+      await _pumpScreen(tester, api: _makeApi(overview: _overviewTwoIphones(reports)));
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+      expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsOneWidget,
+          reason: 'one phone cannot enforce, so the warn pill must show ($reports)');
+      expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing,
+          reason: 'must not claim blocked sites are blocked while one phone says otherwise ($reports)');
+      expect(find.byKey(const ValueKey('p12-iphone-not-available')), findsNothing,
+          reason: 'both phones reported, so "not yet available" would be false ($reports)');
+    }
+
+    // Every reporting phone enforces: the affirmative sentence, again in both orders.
+    for (final reports in [
+      [const {'web_filter': 'ready'}, const {'web_filter': 'degraded'}],
+      [const {'web_filter': 'degraded'}, const {'web_filter': 'ready'}],
+    ]) {
+      await _pumpScreen(tester, api: _makeApi(overview: _overviewTwoIphones(reports)));
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-ios-reported')));
+      expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsOneWidget,
+          reason: 'every reporting phone enforces ($reports)');
+      expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing, reason: '$reports');
+    }
+
+    // A silent phone does not confirm the claim: enforcing + never-reported must
+    // not read "sites you block are blocked" (Codex 7408694846), in either order.
+    for (final reports in [
+      [const {'web_filter': 'degraded'}, null],
+      [null, const {'web_filter': 'ready'}],
+    ]) {
+      await _pumpScreen(tester, api: _makeApi(overview: _overviewTwoIphones(reports)));
+      await _scrollTo(tester, find.byKey(const ValueKey('p12-browsers-card')));
+      expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsOneWidget,
+          reason: 'a silent phone leaves the child-wide claim unsupported ($reports)');
+      expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing,
+          reason: 'must not claim enforcement for a phone that never reported ($reports)');
+    }
+
+    // Two phones, neither has ever reported: nothing is claimed at all.
+    await _pumpScreen(tester,
+        api: _makeApi(overview: _overviewTwoIphones([null, null])));
+    await _scrollTo(tester, find.byKey(const ValueKey('p12-iphone-not-available')));
+    expect(find.byKey(const ValueKey('p12-iphone-not-available')), findsOneWidget,
+        reason: 'two silent phones read "not yet available", as one silent phone does');
+    expect(find.byKey(const ValueKey('p12-browsers-ios-reported')), findsNothing);
+    expect(find.byKey(const ValueKey('p12-iphone-not-blocking')), findsNothing);
   });
 }

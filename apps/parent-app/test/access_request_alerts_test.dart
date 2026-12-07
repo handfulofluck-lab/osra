@@ -61,6 +61,13 @@ Map<String, dynamic> _alertJson(Alert alert) => {
       'metadata': alert.metadata,
       'createdAt': alert.createdAt!.toIso8601String(),
       'acknowledged': alert.acknowledged,
+      if (alert.accessRequestResolution case final receipt?)
+        'accessRequestResolution': {
+          'action': receipt.action,
+          'actorName': receipt.actorName,
+          'actorParentId': receipt.actorParentId,
+          'resolvedAt': receipt.resolvedAt.toIso8601String(),
+        },
     };
 
 Map<String, FakeRoute> _routes(
@@ -328,18 +335,58 @@ void main() {
     expect(find.text('Keep blocked'), findsOneWidget);
   });
 
-  testWidgets('Keep blocked ACKs without any rules mutation', (tester) async {
+  testWidgets(
+      'Keep blocked saves an explicit block before ACK and preserves unrelated rules',
+      (tester) async {
+    // Mutant: restore ACK-only denial, or drop the unrelated rule during the upsert.
     final alert = _alert();
-    final api = FakeApiClient(_routes([alert]));
+    final routes = _routes([alert]);
+    routes['GET /v1/rules/child-1'] = (_) => {
+          ...ruleSetPayload('child-1'),
+          'appRules': [
+            {
+              'packageId': 'com.example.game',
+              'appName': 'Game',
+              'action': 'time_limit',
+              'dailyLimitMinutes': 60,
+            },
+            {
+              'packageId': 'com.example.security',
+              'appName': 'Old Security',
+              'action': 'allow',
+              'dailyLimitMinutes': 30,
+            },
+          ],
+        };
+    final api = FakeApiClient(routes);
     await _pumpDetail(tester, alert, api: api);
 
     await tester.tap(find.text('Keep blocked'));
     await _flush(tester);
 
-    expect(api.calls('POST', '/v1/alerts/request-1/ack'), hasLength(1));
-    expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
-    expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
-    expect(api.calls('GET', '/v1/rules/child-1'), isEmpty);
+    final reads = api.calls('GET', '/v1/rules/child-1');
+    final patches = api.calls('PATCH', '/v1/rules/child-1');
+    final acknowledgements = api.calls('POST', '/v1/alerts/request-1/ack');
+    expect(reads, hasLength(1));
+    expect(patches, hasLength(1));
+    expect(acknowledgements, hasLength(1));
+    expect(api.requests.indexOf(patches.single),
+        lessThan(api.requests.indexOf(acknowledgements.single)));
+    expect(patches.single.body.keys, ['appRules']);
+    final appRules =
+        (patches.single.body['appRules'] as List).cast<Map<String, dynamic>>();
+    expect(appRules, hasLength(2));
+    expect(appRules[0], {
+      'packageId': 'com.example.game',
+      'appName': 'Game',
+      'action': 'time_limit',
+      'dailyLimitMinutes': 60,
+    });
+    expect(appRules[1], {
+      'packageId': 'com.example.security',
+      'appName': 'Security',
+      'action': 'block',
+    });
     final resolved = tester.widget<Text>(
       find.descendant(
         of: find.byKey(const ValueKey('access-request-resolved')),
@@ -353,11 +400,35 @@ void main() {
     expect(find.text('Keep blocked'), findsNothing);
   });
 
-  testWidgets(
-      'failed Keep blocked ACK keeps actions and shows ACK error without rules mutation',
+  testWidgets('failed Keep blocked rule save never ACKs or resolves',
       (tester) async {
+    // Mutant: ACK before the PATCH, or show success when the rule write fails.
     final alert = _alert();
     final routes = _routes([alert]);
+    routes['GET /v1/rules/child-1'] = (_) => ruleSetPayload('child-1');
+    routes['PATCH /v1/rules/child-1'] = (_) => const FakeHttpError(500);
+    final api = FakeApiClient(routes);
+    await _pumpDetail(tester, alert, api: api);
+
+    await tester.tap(find.text('Keep blocked'));
+    await _flush(tester);
+
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+    expect(api.calls('POST', '/v1/alerts/request-1/ack'), isEmpty);
+    expect(
+        find.text("Couldn't block app. Check your connection and try again."),
+        findsOneWidget);
+    expect(find.text('Allow'), findsOneWidget);
+    expect(find.text('Keep blocked'), findsOneWidget);
+    expect(find.textContaining('You kept'), findsNothing);
+  });
+
+  testWidgets('failed Keep blocked ACK follows the block and stays retryable',
+      (tester) async {
+    // Mutant: omit the block write, or hide the actions after the failed ACK.
+    final alert = _alert();
+    final routes = _routes([alert]);
+    routes['GET /v1/rules/child-1'] = (_) => ruleSetPayload('child-1');
     routes['POST /v1/alerts/request-1/ack'] = (_) => const FakeHttpError(500);
     final api = FakeApiClient(routes);
     await _pumpDetail(tester, alert, api: api);
@@ -365,12 +436,9 @@ void main() {
     await tester.tap(find.text('Keep blocked'));
     await _flush(tester);
 
-    expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
-    expect(api.calls('PUT', '/v1/rules/child-1'), isEmpty);
-    expect(
-        find.text(
-            "Couldn't dismiss alert. Check your connection and try again."),
-        findsOneWidget);
+    expect(api.calls('GET', '/v1/rules/child-1'), hasLength(1));
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(1));
+    expect(api.calls('POST', '/v1/alerts/request-1/ack'), hasLength(1));
     expect(find.text('Allow'), findsOneWidget);
     expect(find.text('Keep blocked'), findsOneWidget);
     expect(find.textContaining('You kept'), findsNothing);
@@ -469,12 +537,14 @@ void main() {
       (tester) async {
     await _pumpDetail(tester, _alert(), locale: const Locale('ar'));
 
-    expect(find.text('طلب من \u{2068}Alex\u{2069} لاستخدام \u{2068}Security\u{2069}'), findsOneWidget);
+    expect(
+        find.text(
+            'طلب من \u{2068}Alex\u{2069} لاستخدام \u{2068}Security\u{2069}'),
+        findsOneWidget);
     final body = tester
         .widget<Text>(find.byKey(const ValueKey('alertDetailBody')))
         .data!;
-    expect(body,
-        'وصل طلب السماح من شاشة الحظر على هاتف \u{2068}Alex\u{2069}.');
+    expect(body, 'وصل طلب السماح من شاشة الحظر على هاتف \u{2068}Alex\u{2069}.');
     expect(find.text('السماح'), findsOneWidget);
     expect(find.text('إبقاء الحظر'), findsOneWidget);
     expect(
@@ -697,8 +767,9 @@ void main() {
       alert,
       api: FakeApiClient(_routes([alert], family: family)),
     );
+    // Mutant: leave Keep blocked enabled for alerts-only co-parents after it starts writing rules.
     expect(find.text('Allow'), findsNothing);
-    expect(find.text('Keep blocked'), findsOneWidget);
+    expect(find.text('Keep blocked'), findsNothing);
 
     family['parent'] = {
       ...(family['parent'] as Map<String, dynamic>),
@@ -711,6 +782,15 @@ void main() {
     expect(find.text('Keep blocked'), findsNothing);
     expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
     expect(api.calls('POST', '/v1/alerts/request-1/ack'), isEmpty);
+
+    family['parent'] = {
+      ...(family['parent'] as Map<String, dynamic>),
+      'permissions': ['rules', 'alerts'],
+    };
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpDetail(tester, alert, api: api);
+    expect(find.text('Allow'), findsOneWidget);
+    expect(find.text('Keep blocked'), findsOneWidget);
   });
 
   testWidgets('opened detail follows a refreshed alert instead of its snapshot',
@@ -758,6 +838,71 @@ void main() {
     expect(find.text('Allow'), findsNothing);
     expect(find.text('Keep blocked'), findsNothing);
     expect(find.textContaining('Mariam'), findsOneWidget);
+  });
+
+  testWidgets('server access-request receipt names the resolving caregiver',
+      (tester) async {
+    // Mutant: ignore accessRequestResolution and reduce a co-parent's decision to generic handled text.
+    var current = _alert();
+    final routes = _routes([current]);
+    routes['GET /v1/alerts'] = (req) => req.query['ack'] == 'false'
+        ? {
+            'items': <dynamic>[],
+            'meta': {'total': 0, 'page': 1, 'limit': 1},
+          }
+        : {
+            'items': [_alertJson(current)],
+            'total': 1,
+            'page': 1,
+            'limit': 20,
+          };
+    final api = FakeApiClient(routes);
+    final container = ProviderContainer(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: localizedTestApp(
+          AlertDetailScreen(alertId: current.id, initialAlert: current),
+        ),
+      ),
+    );
+    await _flush(tester);
+    expect(find.text('Keep blocked'), findsOneWidget);
+
+    current = Alert.fromJson({
+      ..._alertJson(_alert(acknowledged: true)),
+      'accessRequestResolution': {
+        'action': 'kept_blocked',
+        'actorName': 'Mariam',
+        'actorParentId': 'parent-2',
+        'resolvedAt': '2026-11-25T08:05:00.000Z',
+      },
+    });
+    expect(current.accessRequestResolution?.actorName, 'Mariam');
+    container.invalidate(alertsProvider(const AlertFilter()));
+    await _flush(tester);
+    final lookup = await container.read(alertByIdProvider(current.id).future);
+    expect(lookup.alert?.accessRequestResolution?.actorName, 'Mariam');
+    final renderedActions = tester.widget<AccessRequestActions>(
+      find.byType(AccessRequestActions),
+    );
+    expect(renderedActions.alert.acknowledged, isTrue);
+    expect(renderedActions.alert.accessRequestResolution?.actorName, 'Mariam');
+
+    final resolved = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('access-request-resolved')),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(resolved.data, contains('Mariam'));
+    expect(resolved.data, contains('kept'));
+    expect(resolved.data, contains('blocked'));
+    expect(find.text('Allow'), findsNothing);
+    expect(find.text('Keep blocked'), findsNothing);
   });
 
   testWidgets(

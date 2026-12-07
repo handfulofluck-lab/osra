@@ -110,6 +110,13 @@ data class ChildHomeCopy(
     val allDecisions: List<ChildDecisionItemUi>,
     val transparencyLines: List<String>,
     val openDeviceSetupLabel: String,
+    /**
+     * #1304: the parent's own row on the Today tab ("Parent settings", "Re-pair or remove protection (parent PIN)").
+     * It opens the same device-setup screen as [openDeviceSetupLabel]; every action there asks for the parent PIN.
+     * Empty hides the row.
+     */
+    val parentSettingsTitle: String = "",
+    val parentSettingsSubtitle: String = "",
     val activityItems: List<ChildActivityItemUi>,
     val activityEmptyLine: String,
     val dialogCloseLabel: String,
@@ -185,6 +192,7 @@ fun ChildHomeScreen(
                             onOpenTransparency = { showTransparencyDialog = true },
                             onOpenActivity = { showActivityDialog = true },
                             onSendSos = onSendSos,
+                            onOpenParentSettings = onOpenDeviceSetup,
                         )
                         ChildHomeTab.REQUESTS -> RequestsTabContent(
                             copy = copy,
@@ -368,6 +376,7 @@ private fun TodayTabContent(
     onOpenTransparency: () -> Unit,
     onOpenActivity: () -> Unit,
     onSendSos: () -> Unit,
+    onOpenParentSettings: () -> Unit = {},
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
@@ -645,6 +654,21 @@ private fun TodayTabContent(
                 actionLabel = copy.openLabel,
                 onClick = onOpenActivity,
             )
+            // #1304 (Ahmed, 28 Nov): the parent needs a place to find "Remove protection" in the final UX. This row
+            // opens device setup, where Re-pair and Remove protection each ask for the parent PIN first.
+            if (copy.parentSettingsTitle.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = spaces.lg),
+                    color = palette.line,
+                    thickness = 1.dp,
+                )
+                NavigationListRow(
+                    title = copy.parentSettingsTitle,
+                    subtitle = copy.parentSettingsSubtitle,
+                    actionLabel = copy.openLabel,
+                    onClick = onOpenParentSettings,
+                )
+            }
         }
     }
 
