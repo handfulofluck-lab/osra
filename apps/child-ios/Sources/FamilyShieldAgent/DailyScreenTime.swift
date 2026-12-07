@@ -42,6 +42,9 @@ struct DailyScreenTimeLimits: Codable, Equatable {
     }
 
     static let maximumMinutes = 24 * 60
+    /// #1577 contract: a day limit of 1440 means "No limit", and a bonus that lifts the day to
+    /// 1440 ("Rest of today") removes the cap for that day. Neither may schedule a threshold.
+    static let noLimitMinutes = maximumMinutes
 
     let weekdayMinutes: Int
     let weekendMinutes: Int
@@ -62,8 +65,8 @@ struct DailyScreenTimeLimits: Codable, Equatable {
     }
 
     private func baseline(_ name: String, minutes: Int) -> Threshold? {
-        guard minutes > 0 else { return nil }
-        let limit = min(minutes, Self.maximumMinutes)
+        guard minutes > 0, minutes < Self.noLimitMinutes else { return nil }
+        let limit = minutes
         return Threshold(name: "\(name).\(limit)", minutes: limit)
     }
 
@@ -74,6 +77,7 @@ struct DailyScreenTimeLimits: Codable, Equatable {
         let bonus = bonuses.minutes(at: date, calendar: calendar)
         guard bonus > 0 else { return base }
         let minutes = min(base.minutes + bonus, Self.maximumMinutes)
+        guard minutes < Self.noLimitMinutes else { return nil }
         guard minutes > base.minutes else { return base }
         let dayStart = Int(calendar.startOfDay(for: date).timeIntervalSince1970)
         return Threshold(name: "bonus.\(dayStart).\(minutes)", minutes: minutes)

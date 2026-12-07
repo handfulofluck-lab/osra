@@ -70,10 +70,47 @@ final class DailyScreenTimeTests: XCTestCase {
             at: friday, calendar: calendar
         ))
         let limits = DailyScreenTimeLimits(weekdayMinutes: 5, weekendMinutes: 30)
-        XCTAssertEqual(
-            limits.threshold(at: friday, calendar: calendar, bonuses: bonuses)?.minutes,
-            DailyScreenTimeLimits.maximumMinutes
-        )
+        // A bonus that reaches the whole day is "Rest of today": no cap, rather than a 1440 threshold.
+        XCTAssertNil(limits.threshold(at: friday, calendar: calendar, bonuses: bonuses))
+    }
+
+    func testNoLimitDaySchedulesNoThresholdWhileOtherDayKeepsItsCap() {
+        // #1577: finite school-day cap, unlimited weekend.
+        let limits = DailyScreenTimeLimits(weekdayMinutes: 120, weekendMinutes: DailyScreenTimeLimits.noLimitMinutes)
+        let none = DailyScreenTimeBonuses()
+        XCTAssertEqual(limits.threshold(at: date(27), calendar: calendar, bonuses: none)?.minutes, 120)
+        XCTAssertNil(limits.threshold(at: date(28), calendar: calendar, bonuses: none))
+        XCTAssertEqual(limits.events(at: date(28), calendar: calendar, bonuses: none).map(\.minutes), [120])
+        XCTAssertFalse(limits.events(at: date(27), calendar: calendar, bonuses: none).contains { $0.minutes >= 1440 })
+
+        // Unlimited school days with an inherited weekend (0) are unlimited every day.
+        let allDays = DailyScreenTimeLimits(weekdayMinutes: DailyScreenTimeLimits.noLimitMinutes, weekendMinutes: 0)
+        XCTAssertTrue(allDays.events(at: date(27), calendar: calendar, bonuses: none).isEmpty)
+        XCTAssertNil(allDays.threshold(at: date(28), calendar: calendar, bonuses: none))
+
+        // Unlimited school days with a finite weekend keep the weekend cap.
+        let weekendOnly = DailyScreenTimeLimits(weekdayMinutes: DailyScreenTimeLimits.noLimitMinutes, weekendMinutes: 90)
+        XCTAssertNil(weekendOnly.threshold(at: date(27), calendar: calendar, bonuses: none))
+        XCTAssertEqual(weekendOnly.threshold(at: date(28), calendar: calendar, bonuses: none)?.minutes, 90)
+    }
+
+    func testRestOfTodayLiftsTodayOnlyAndUnshields() {
+        // #1577: "Rest of today" is a 1440-minute bonus; tomorrow's finite cap stays.
+        let thursday = date(26)
+        var state = DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 60, weekendMinutes: 30))
+        XCTAssertTrue(state.reach("weekday.60", at: thursday, calendar: calendar))
+        XCTAssertTrue(state.isExhausted(at: thursday, calendar: calendar))
+        XCTAssertTrue(state.bonuses.record(
+            .init(id: "rest", minutes: DailyScreenTimeLimits.noLimitMinutes, issuedAt: thursday),
+            at: thursday, calendar: calendar
+        ))
+        XCTAssertNil(state.limits.threshold(at: thursday, calendar: calendar, bonuses: state.bonuses))
+        XCTAssertFalse(state.isExhausted(at: thursday, calendar: calendar))
+        XCTAssertFalse(state.reach("weekday.60", at: thursday, calendar: calendar))
+        XCTAssertFalse(state.limits.events(at: thursday, calendar: calendar, bonuses: state.bonuses)
+            .contains { $0.minutes >= 1440 })
+        XCTAssertEqual(state.limits.threshold(at: date(27), calendar: calendar, bonuses: state.bonuses)?.minutes, 60)
+        XCTAssertTrue(state.reach("weekday.60", at: date(27), calendar: calendar))
     }
 
     func testOldThresholdCannotReshieldAfterGrant() {
