@@ -29,12 +29,15 @@ class NotificationCapturePolicyTest {
         bigText: String? = null,
         messages: List<String?> = emptyList(),
         messageTimesMs: List<Long?> = emptyList(),
+        messageSenders: List<String?> = emptyList(),
+        conversationTitle: String? = null,
         removed: Boolean = false,
         postedAtMs: Long = 1000L,
     ) = NotificationCapturePolicy.Snapshot(
         packageId = pkg, key = key, isGroupSummary = summary, groupKey = "group-1",
         title = title, text = text, bigText = bigText, messages = messages,
-        messageTimesMs = messageTimesMs, isRemoved = removed, postedAtMs = postedAtMs,
+        messageTimesMs = messageTimesMs, messageSenders = messageSenders,
+        conversationTitle = conversationTitle, isRemoved = removed, postedAtMs = postedAtMs,
     )
 
     @Test
@@ -46,6 +49,46 @@ class NotificationCapturePolicyTest {
         assertEquals("where are you?", c.text)
         assertEquals("0|com.whatsapp|1|null|10123", c.key)
         assertEquals(1000L, c.postedAtMs)
+    }
+
+    @Test
+    fun `a whatsapp presence notice never becomes a message from online`() {
+        // Mutant: removing the presence guard produces Capture("online", "Sender name") and retains tracker state.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(title = "online", text = "Sender name"),
+            tracker,
+        ) { _, _ -> true }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
+    fun `a real chat message uses its conversation title instead of a presence-like notification title`() {
+        // Mutant: treating "online" as unconditional presence, or ignoring EXTRA_CONVERSATION_TITLE, fails this row.
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(title = "online", text = "Actual message", conversationTitle = "Actual chat"),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, _ -> true }
+        assertEquals(listOf("Actual chat"), captures.map { it.contact })
+        assertEquals(listOf("Actual message"), captures.map { it.text })
+    }
+
+    @Test
+    fun `messaging style senders outrank conversation and notification titles per line`() {
+        // Mutant: ignoring messageSenders falls back to "Actual chat" for both captures.
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Fallback title",
+                text = null,
+                messages = listOf("first", "second"),
+                messageTimesMs = listOf(1_000L, 2_000L),
+                messageSenders = listOf("Sender one", "Sender two"),
+                conversationTitle = "Actual chat",
+            ),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, _ -> true }
+        assertEquals(listOf("Sender one", "Sender two"), captures.map { it.contact })
     }
 
     @Test
