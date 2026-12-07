@@ -20,6 +20,25 @@ const _actionSize = ButtonStyle(
   minimumSize: WidgetStatePropertyAll(Size(48, 48)),
 );
 
+/// The one-line receipt for an answered daily-limit time request ("You gave 15 more minutes",
+/// "Sarah already gave 30 minutes today", ...). Shared by the receipt in the Alerts tab and the
+/// confirmation Home shows when it removes the answered card (Karim, 6 Dec 2026).
+String timeRequestReceiptText(
+  AppLocalizations l10n,
+  TimeRequestResolution? receipt,
+) {
+  final minutes = receipt?.grantedMinutes;
+  final actor = firstStrongIsolate(receipt?.actorName ?? '');
+  return switch ((receipt?.decidedByViewer, minutes)) {
+    (true, null) => l10n.timeRequestDeclinedByYou,
+    (true, final int granted) => l10n.timeRequestGrantedByYou(granted),
+    (_, _) when receipt == null || receipt.actorName.isEmpty =>
+      l10n.accessRequestHandled,
+    (_, null) => l10n.timeRequestDeclinedBy(actor),
+    (_, final int granted) => l10n.timeRequestGrantedBy(actor, granted),
+  };
+}
+
 class TimeRequestActions extends ConsumerStatefulWidget {
   final Alert alert;
   final ValueChanged<Alert>? onResolved;
@@ -117,16 +136,7 @@ class _TimeRequestActionsState extends ConsumerState<TimeRequestActions> {
     final alert = _completed ?? widget.alert;
     final receipt = alert.timeRequestResolution;
     if (alert.acknowledged || receipt != null) {
-      final minutes = receipt?.grantedMinutes;
-      final actor = firstStrongIsolate(receipt?.actorName ?? '');
-      final message = switch ((receipt?.decidedByViewer, minutes)) {
-        (true, null) => l10n.timeRequestDeclinedByYou,
-        (true, final int granted) => l10n.timeRequestGrantedByYou(granted),
-        (_, _) when receipt == null || receipt.actorName.isEmpty =>
-          l10n.accessRequestHandled,
-        (_, null) => l10n.timeRequestDeclinedBy(actor),
-        (_, final int granted) => l10n.timeRequestGrantedBy(actor, granted),
-      };
+      final message = timeRequestReceiptText(l10n, receipt);
       final localTime = receipt == null
           ? null
           : formatTimeRequestTimestamp(

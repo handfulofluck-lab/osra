@@ -339,7 +339,10 @@ class HomeP07Screen extends ConsumerStatefulWidget {
 class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
   int _tabIndex = 0;
   String? _selectedChildId;
-  final Map<String, Alert> _resolvedTimeRequests = <String, Alert>{};
+  /// Requests answered from this Home. Karim (6 Dec 2026): an answered extra-time request leaves Home
+  /// at once and lives on only in the Alerts tab (the log). Held here so the card does not flash back
+  /// while the unacknowledged list is still being refetched.
+  final Set<String> _answeredRequestIds = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -368,7 +371,6 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         currentIndex: _tabIndex,
         alertsBadgeCount: badgeCount,
         onTap: (index) => setState(() {
-          if (index != _tabIndex) _resolvedTimeRequests.clear();
           _tabIndex = index;
         }),
       ),
@@ -425,7 +427,6 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
         return RefreshIndicator(
           onRefresh: () async {
-            setState(_resolvedTimeRequests.clear);
             ref.invalidate(familyProvider);
             ref.invalidate(mfaResetPendingProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
@@ -460,10 +461,21 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
               _NeedsYouSection(
                 overview: overview,
                 selectedChildId: activeFilter,
-                resolvedTimeRequests: _resolvedTimeRequests,
+                answeredRequestIds: _answeredRequestIds,
                 onTimeRequestResolved: (updated) {
                   if (!mounted) return;
-                  setState(() => _resolvedTimeRequests[updated.id] = updated);
+                  setState(() => _answeredRequestIds.add(updated.id));
+                  // The card is gone, so the receipt it used to show becomes a short confirmation.
+                  // UI/UX Bureau (#1573 7477495511): this parent's own tap gets a plain past tense
+                  // ("Gave Alex 15 more minutes"); another caregiver's earlier answer (409) keeps
+                  // the existing "Sarah already gave..." receipt.
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+                    key: ValueKey('homeTimeRequestAnsweredSnack-${updated.id}'),
+                    content: Text(
+                      _homeTimeRequestSnackText(context.l10n, overview, updated),
+                      key: const ValueKey('time-request-receipt'),
+                    ),
+                  ));
                 },
               ),
               if (overview.children.isEmpty)
@@ -538,6 +550,28 @@ class _ChildFilterChipsRow extends StatelessWidget {
   }
 }
 
+String _homeTimeRequestSnackText(
+  AppLocalizations l10n,
+  FamilyOverview overview,
+  Alert answered,
+) {
+  final receipt = answered.timeRequestResolution;
+  if (receipt == null || receipt.decidedByViewer != true) {
+    return timeRequestReceiptText(l10n, receipt);
+  }
+  final name = overview.children
+          .where((c) => c.id == answered.childId)
+          .firstOrNull
+          ?.displayName
+          .trim() ??
+      '';
+  final child = firstStrongIsolate(name.isEmpty ? l10n.childFallback : name);
+  final minutes = receipt.grantedMinutes;
+  return minutes == null
+      ? l10n.homeTimeRequestDeclinedSnack(child)
+      : l10n.homeTimeRequestGrantedSnack(child, minutes);
+}
+
 bool _isRequestAlert(Alert a) =>
     a.category == 'install_request' || isParentDecisionAlert(a);
 
@@ -557,13 +591,13 @@ bool shouldShowAddPhoneNeedsYouCard({
 class _NeedsYouSection extends ConsumerWidget {
   final FamilyOverview overview;
   final String? selectedChildId;
-  final Map<String, Alert> resolvedTimeRequests;
+  final Set<String> answeredRequestIds;
   final ValueChanged<Alert> onTimeRequestResolved;
 
   const _NeedsYouSection({
     required this.overview,
     required this.selectedChildId,
-    required this.resolvedTimeRequests,
+    required this.answeredRequestIds,
     required this.onTimeRequestResolved,
   });
 
@@ -611,17 +645,17 @@ class _NeedsYouSection extends ConsumerWidget {
     // #1433: an answered access request is a decision already taken. The 10-minute summary used to
     // stamp such a row unacknowledged again; even for rows already in that state, Home must not offer
     // the card a second time (the Alerts tab and the detail screen already read the resolution).
+    // Karim (6 Dec 2026): the same holds for extra-time requests. Once granted or declined, by this
+    // parent or another caregiver, the card leaves Home and the answer stays only in the Alerts log;
+    // before this, every answered card stayed on Home with its receipt until the tab was left.
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
         if (_isRequestAlert(a) &&
             a.accessRequestResolution == null &&
+            a.timeRequestResolution == null &&
+            !answeredRequestIds.contains(a.id) &&
             seenRequestIds.add(a.id))
-          resolvedTimeRequests[a.id] ?? a,
-      for (final resolved in resolvedTimeRequests.values)
-        if ((selectedChildId == null || resolved.childId == selectedChildId) &&
-            resolved.accessRequestResolution == null &&
-            seenRequestIds.add(resolved.id))
-          resolved,
+          a,
     ];
     final safetyAlerts = [
       for (final a in filteredUnacked)

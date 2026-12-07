@@ -9,7 +9,7 @@ import { guardianPermissions, requireAuth, requireFamily, requireOwnDevice, requ
 import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent, assertProcessingAllowed } from "../lib/consent.js";
 import { digitsSchema, normalizeDigits } from "../lib/digits.js";
-import { ackDeviceCommand, claimPendingCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, listDeviceCommands } from "../lib/deviceCommands.js";
+import { ackDeviceCommand, claimDeviceCommand, claimPendingCommands, enqueueDeviceCommand, enqueueFailedDeviceCommand, listDeviceCommands, peekPendingCommands } from "../lib/deviceCommands.js";
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
@@ -856,6 +856,10 @@ export async function deviceRoutes(app: FastifyInstance) {
    *
    * Issue #353 (5.8): the `X-Poll-After` header tells the agent when to poll next — 600 s when this
    * server can wake the device by push, 60 s when it cannot — and a poll refreshes a stale `lastSeen`.
+   *
+   * #760 device row: `?peek=1` returns pending rows without claiming them, so the notification service
+   * extension can look for a `ring` before it commits AlarmKit. A peek still counts as a poll, so the
+   * cadence headers and last-seen refresh behave the same way.
    */
   app.get("/:id/commands", { preHandler: requireFamily({ model: "device" }) }, async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -871,8 +875,9 @@ export async function deviceRoutes(app: FastifyInstance) {
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup timeout evaluation failed (command poll)"));
     }
     const ackCapable = (req.query as { ack?: string })?.ack === "1";
-    const commands = await claimPendingCommands(id, { ackCapable });
-    if (commands.length > 0) {
+    const peek = (req.query as { peek?: string })?.peek === "1";
+    const commands = peek ? await peekPendingCommands(id) : await claimPendingCommands(id, { ackCapable });
+    if (!peek && commands.length > 0) {
       // #1305 item 27: status-only fetch logging (no payloads, reset codes, or PII) and
       // best-effort `command_delivered` family event so parent apps move off "Pending" right away.
       console.info(
@@ -906,6 +911,18 @@ export async function deviceRoutes(app: FastifyInstance) {
     }
     if (device) await touchLastSeen(device);
     return commands;
+  });
+
+  /** Agent claims a single pending command before acking it (Phase 2b, #760 device row). */
+  app.post("/:id/commands/:commandId/claim", { preHandler: requireFamily({ model: "device" }) }, async (req, reply) => {
+    const { id, commandId } = req.params as { id: string; commandId: string };
+    const user = req.user as { role?: string; deviceId?: string; sub?: string };
+    if (user.role !== "device" || (user.deviceId ?? user.sub) !== id) return reply.code(403).send({ error: "forbidden" });
+    const device = (req as unknown as { device: PolledDevice & { childId: string } }).device;
+    if (device?.childId && !(await assertProcessingAllowed(device.childId, reply))) return;
+    const command = await claimDeviceCommand(id, commandId);
+    if (!command) return reply.code(404).send({ error: "no_pending_command" });
+    return { command };
   });
 
   /** Agent reports the outcome of a delivered command (Phase 2b). */
