@@ -170,7 +170,7 @@ class BlockRecheckPolicyTest {
      * - Calling reportBlockedAttempt unconditionally before checking ALLOW -> [relaunch for an allowed app finishes silently without reporting] fails.
      * - Skipping paired/consent checks -> [launch while unpaired or consent paused finishes silently] fails.
      * - Reporting on filter recovery -> [filter recovery keeps screen without reporting app_blocked and finishes when recovered] fails.
-     * - Treating TIME_LIMIT_REACHED as non-blocking or blank package as FINISH -> [confirmed block and time limit keep screen and report; blank package stays without reporting] fails.
+     * - Treating TIME_LIMIT_REACHED as non-blocking or blank package as FINISH -> [confirmed block and time limit keep screen and report and blank package stays without reporting] fails.
      */
     @Test
     fun `relaunch for an allowed app finishes silently without reporting`() {
@@ -241,7 +241,7 @@ class BlockRecheckPolicyTest {
     }
 
     @Test
-    fun `confirmed block and time limit keep screen and report; blank package stays without reporting`() {
+    fun `confirmed block and time limit keep screen and report and blank package stays without reporting`() {
         assertEquals(
             BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT,
             BlockRecheckPolicy.onLaunch(
