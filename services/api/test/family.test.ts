@@ -248,6 +248,9 @@ describe("family routes", () => {
       reportedAt: null,
       stale: true,
       features: {},
+      // #1088: the device that never reported has no command words either; absent from the phone's
+      // view means "unknown", and the parent app keeps the control enabled.
+      commands: {},
       missing: [],
       profiles: null,
       groups: null,
