@@ -153,11 +153,15 @@ export class ApnsProvider implements PushProvider {
         alert: message.locKeys
           ? { "title-loc-key": message.locKeys.titleKey, "loc-key": message.locKeys.bodyKey }
           : { title: message.title, body: message.body },
-        // #760 redesign: a bundled sound file name from the message overrides the default.
-        sound: message.sound ?? (message.priority === "high" ? "default" : undefined),
+        sound:
+          message.interruptionLevel === "critical"
+            ? { critical: 1, name: "default", volume: 1.0 }
+            : message.interruptionLevel === "passive"
+              ? undefined
+              : message.sound ?? (message.priority === "high" ? "default" : undefined),
         ...(message.threadId ? { "thread-id": message.threadId } : {}),
         "mutable-content": 1,
-        // #750: the device ring is time-sensitive, so it breaks through Focus on a locked phone.
+        // #1512 and #750: carry the interruption level for quiet, critical and ring alerts.
         ...(message.interruptionLevel ? { "interruption-level": message.interruptionLevel } : {}),
         // #760 redesign: the ring alert also wakes the app in the background/locked state so the
         // full AlarmKit ring can start as soon as possible, without waiting for the user to open it.
@@ -187,12 +191,13 @@ export class ApnsProvider implements PushProvider {
         reason: `APNS_DEVICE_BUNDLE_ID unset: device ${message.dataOnly ? "wake" : "ring"} not sent`,
       };
     }
+    const collapse = message.apnsCollapseId ?? message.threadId;
     const headers = {
       authorization: `bearer ${this.providerToken()}`,
       "apns-topic": toDevice ? (this.cfg.deviceBundleId as string) : this.cfg.bundleId,
       "apns-push-type": message.dataOnly ? "background" : "alert",
       "apns-priority": message.dataOnly ? "5" : message.priority === "high" ? "10" : "5",
-      ...(message.threadId ? { "apns-collapse-id": message.threadId.slice(0, 64) } : {}),
+      ...(collapse ? { "apns-collapse-id": collapse.slice(0, 64) } : {}),
     };
     // #842: one bounded, capped backoff for the connection-level failures (#843 retried once); the
     // transport still disposes a dead HTTP/2 session on error, so the retry dials a fresh one.

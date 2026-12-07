@@ -18,7 +18,9 @@ export interface Child { id: UUID; familyId: UUID; displayName: string; birthYea
 export interface Device { id: UUID; childId: UUID; platform: Platform; model: string;
   osVersion: string; status: DeviceStatus; batteryPct: number; lastSeen: ISODate; pushToken?: string;
   /** Issue #867: the boot instant the agent last reported; present once a current agent has checked in. */
-  lastBootAt?: ISODate; }
+  lastBootAt?: ISODate;
+  /** ADR-0047: server-set when authenticated telemetry completes required Android setup grants. */
+  setupCompletedAt?: ISODate; }
 export interface RuleSet { id: UUID; childId: UUID; screenTime: ScreenTimeRule;
   webFilter: WebFilterRule; appRules: AppRule[]; routines: Routine[]; updatedAt: ISODate;
   /** ADR-0037 PR B3: iPhone app groups the parent blocks, by the id the phone reported. */
@@ -50,6 +52,12 @@ export const ALERT_BODY_KEYS = [
   "alertBodySearchFlagged",
   "alertBodySocialConcern",
   "alertBodyYouTubeFlagged",
+  "alertBodySetupCompleted",
+  "alertBodySetupIncomplete",
+  "alertBodyDataCleared",
+  "alertBodyAppUninstalled",
+  "alertBodyProtectionRemovedForUninstall",
+  "alertBodyChildDeleted",
   "alertBodyRingChildDismissed",
   "alertBodyRingPinStopped",
   "alertBodyRingParentStopped",
@@ -65,7 +73,7 @@ export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   title: string; body: string; metadata: Record<string, unknown>;
   createdAt: ISODate; acknowledged: boolean; }
 export interface ConsentRecord { id: UUID; childId: UUID; parentId: UUID;
-  method: "sms_plus"|"kba"|"face_match"|"credit_card"; jurisdiction: string;
+  method: "sms_plus"|"kba"|"face_match"|"credit_card"|"checkbox_attestation"; jurisdiction: string;
   grantedAt: ISODate; expiresAt?: ISODate; revokedAt?: ISODate; thirdPartySharing: boolean; }
 
 export * from "./world-class.js";

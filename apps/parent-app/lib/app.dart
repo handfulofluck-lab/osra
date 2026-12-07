@@ -1,17 +1,21 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'features/auth/verify_email_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/children/child_detail_screen.dart';
 import 'features/children/command_history_screen.dart';
 import 'features/children/consent_screen.dart';
+import 'features/children/remove_child_screen.dart';
 import 'api/models.dart';
 import 'features/alerts/alert_detail_screen.dart';
-import 'features/alerts/alerts_screen.dart';
+import 'features/alerts/alerts_p14_screen.dart';
 import 'features/auth/mfa_reset_approval_screen.dart';
 import 'features/family/family_screen.dart';
 import 'features/map/family_map_screen.dart';
+import 'features/auth/create_account_screen.dart';
 import 'features/onboarding/setup_child_screen.dart';
 import 'features/onboarding/setup_done_screen.dart';
 import 'features/onboarding/setup_monitoring_screen.dart';
@@ -22,28 +26,42 @@ import 'features/pairing/pair_qr_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
+import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
+import 'features/settings/about_screen.dart';
 import 'features/settings/appearance_screen.dart';
+import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
+import 'features/settings/notification_levels_screen.dart';
+import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
+import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
 import 'features/content/search_safety_screen.dart';
 import 'l10n/l10n.dart';
+import 'core/alerts_badge_refresh.dart';
 import 'providers/auth_provider.dart';
+import 'providers/family_provider.dart';
 import 'providers/locale_provider.dart';
 import 'providers/onboarding_provider.dart';
+import 'providers/social_provider.dart';
 import 'providers/theme_provider.dart';
+import 'push/foreground_push.dart';
+import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
 
-const _setupRoutes = {'/welcome', '/sign-in', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
 final List<RouteBase> appRoutes = [
   GoRoute(path: '/starting', builder: (_, __) => const StartupScreen()),
+  // #1305 item 12: a new parent confirms their email before anything else (ADR-0051).
+  GoRoute(path: '/verify-email', builder: (_, __) => const VerifyEmailScreen()),
   GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
   GoRoute(path: '/sign-in', builder: (_, __) => const LoginScreen(onboarding: true)),
+  GoRoute(path: '/create-account', builder: (_, __) => const CreateAccountScreen(onboarding: true)),
   GoRoute(path: '/setup/child', builder: (_, __) => const SetupChildScreen()),
   GoRoute(path: '/setup/pair', builder: (_, __) => const SetupPairScreen()),
   // Play decision 14 A: the parent picks the monitored apps here, between pairing and the hand-over, so the
@@ -60,7 +78,12 @@ final List<RouteBase> appRoutes = [
     routes: [
       GoRoute(
         path: 'alerts',
-        builder: (_, __) => const AlertsScreen(),
+        builder: (_, s) => AlertsRouteEntry(
+          initialChildId: s.uri.queryParameters['childId'],
+          initialSegment: s.uri.queryParameters['segment'] == 'requests'
+              ? P14Segment.requests
+              : P14Segment.alerts,
+        ),
         routes: [
           GoRoute(
             path: ':id',
@@ -90,6 +113,13 @@ final List<RouteBase> appRoutes = [
       childName: s.extra is String ? s.extra as String : null,
     ),
   ),
+  GoRoute(
+    path: '/child/:id/remove',
+    builder: (_, s) => RemoveChildScreen(
+      childId: s.pathParameters['id']!,
+      initialChildName: s.extra is String ? s.extra as String : null,
+    ),
+  ),
   GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
   GoRoute(
@@ -110,9 +140,24 @@ final List<RouteBase> appRoutes = [
     ),
   ),
   GoRoute(path: '/child/:id/searches', builder: (_, s) => SearchSafetyScreen(childId: s.pathParameters['id']!)),
+  // P-22 (#1179): the grouped Settings list, behind `OSRA_UX_P22`.
+  GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+  GoRoute(path: '/settings/about', builder: (_, __) => const AboutScreen()),
+
+  // #1229 P-12: one entry point for the web filter. The switch decides between the
+  // P-12 screen and the legacy web-filter tab, so a link never dead-ends.
+  GoRoute(
+    path: '/child/:id/web-filter',
+    builder: (_, s) => WebFilterP12Route(childId: s.pathParameters['id']!),
+  ),
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
+  GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
+  // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
+  GoRoute(path: '/settings/permissions', builder: (_, __) => const PermissionsScreen()),
+  // P-23: what is kept, where, and the privacy actions (UX final decisions, 25 Nov).
+  GoRoute(path: '/settings/privacy', builder: (_, __) => const PrivacyScreen()),
   // #442 PR 2: Play requires account deletion to be reachable in the app.
   GoRoute(path: '/settings/delete-account', builder: (_, __) => const DeleteAccountScreen()),
   // ADR-0031 step 3b: the co-parent's approval prompt. The dashboard and the
@@ -148,6 +193,13 @@ final router = GoRouter(
     // flashes the wrong step.
     if (!onboarding.loaded || auth.restoring) {
       return location == '/starting' ? null : '/starting';
+    }
+
+    // #1305 item 12 (ADR-0051): until the server says the address is confirmed, a new account sees only the
+    // confirm step. The server holds back child data and pairing anyway; this keeps the app from showing an
+    // empty family. An older server sends neither flag, so this never fires against it.
+    if (auth.isAuthenticated && (auth.parent?.needsEmailVerification ?? false)) {
+      return location == '/verify-email' ? null : '/verify-email';
     }
 
     if (onboarding.complete) {
@@ -189,7 +241,7 @@ final router = GoRouter(
       // Sign-in cannot be skipped: every unauthenticated location resolves to
       // either Welcome (fresh) or the account step (a resume that lost its
       // session).
-      if (location == '/sign-in') return null;
+      if (location == '/sign-in' || location == '/create-account') return null;
       return onboarding.step == OnboardingStep.none ? '/welcome' : '/sign-in';
     }
 
@@ -227,14 +279,114 @@ final router = GoRouter(
   routes: appRoutes,
 );
 
+/// Refresh cached concerns and the bell count after app-wide signals that may lack a child ID.
+///
+/// #1056: the count used to refresh only on a realtime `alert` frame, so a push that woke the app, or the app
+/// coming back to the foreground after a frame the socket missed, left the badge stale until the feed was
+/// opened. Both signals already reached this provider; they refreshed social events only.
+///
+/// The provider owns the refresh actions; [BadgePollLifecycle] owns *when* the fallback poll runs, because a
+/// timer tied to a provider outlives the widget tree — in a test that leaves a pending timer, and in production
+/// it would keep polling with nothing on screen.
+final appWideRefreshProvider = Provider<AlertsBadgeRefresh>((ref) {
+  void refreshSocial() => ref.invalidate(socialEventsProvider);
+  final badge = AlertsBadgeRefresh(
+    refresh: () {
+      // `alertsBadgeCountProvider` watches this one, so the dashboard's badge
+      // follows without watching the count itself.
+      ref.invalidate(unacknowledgedAlertsProvider);
+      ref.invalidate(unacknowledgedCountProvider);
+    },
+  );
+
+  void onWake() {
+    refreshSocial();
+    badge.onPush();
+  }
+
+  // Social concerns keep their own resume listener: the badge's poll is started by the widget below, and the
+  // two signals answer different caches. On iOS resume we also catch up on locations and reopen the realtime
+  // channel — main's `_appRefreshProvider` did that; #1056 replaced that provider with this one, so its
+  // behaviour lives here.
+  final lifecycle = AppLifecycleListener(
+    onResume: () {
+      refreshSocial();
+      if (defaultTargetPlatform == TargetPlatform.iOS &&
+          ref.read(authProvider).isAuthenticated) {
+        ref.invalidate(locationProvider);
+        ref.read(wsRetryCountProvider.notifier).state = 0;
+        ref.invalidate(wsProvider);
+      }
+    },
+  );
+  foregroundAlertWakes.addListener(onWake);
+  notificationTapController.addListener(refreshSocial);
+  ref.onDispose(() {
+    lifecycle.dispose();
+    badge.dispose();
+    foregroundAlertWakes.removeListener(onWake);
+    notificationTapController.removeListener(refreshSocial);
+  });
+  return badge;
+});
+
+/// Starts and stops the badge's fallback poll with the widget tree (#1056 review, Codex).
+///
+/// `AppLifecycleListener` only fires on a **transition**, so a page mounted while the app is already
+/// foregrounded — the ordinary cold start — used to start no poll at all: a quiet socket then meant one read
+/// forever. This widget starts the poll on mount when the app is already resumed (without an extra immediate
+/// read), reads on a resume transition, and stops on pause or when it leaves the tree.
+class BadgePollLifecycle extends StatefulWidget {
+  const BadgePollLifecycle({super.key, required this.badge, required this.child});
+
+  final AlertsBadgeRefresh badge;
+  final Widget child;
+
+  @override
+  State<BadgePollLifecycle> createState() => _BadgePollLifecycleState();
+}
+
+class _BadgePollLifecycleState extends State<BadgePollLifecycle> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) widget.badge.startPolling();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.badge.onResume();
+    } else if (state == AppLifecycleState.paused) {
+      widget.badge.onPause();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.badge.onPause();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class FamilyShieldApp extends ConsumerWidget {
   const FamilyShieldApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final badge = ref.watch(appWideRefreshProvider);
+    ref.watch(notificationLifecycleSyncProvider);
     final mode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
-    return MaterialApp.router(
+    return BadgePollLifecycle(
+      badge: badge,
+      child: MaterialApp.router(
       title: 'OSRA',
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
@@ -247,6 +399,7 @@ class FamilyShieldApp extends ConsumerWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
+      ),
     );
   }
 }

@@ -59,6 +59,16 @@ class RuleRepository @Inject constructor(
 
     @Volatile private var cached: RuleSetDto? = null
 
+    private val rulesAppliedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    fun addRulesAppliedListener(listener: () -> Unit) {
+        rulesAppliedListeners += listener
+    }
+
+    fun removeRulesAppliedListener(listener: () -> Unit) {
+        rulesAppliedListeners -= listener
+    }
+
     /** Issue #444 C4: told after each successful rule sync, so a newly blocked app that is playing is paused. */
     private val rulesChangedListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
@@ -109,15 +119,17 @@ class RuleRepository @Inject constructor(
             consentPaused = consent.isPaused(),
             essential = { EssentialPackages.isEssential(it, packageFacts) },
         ) { rules ->
+            val nowMs = System.currentTimeMillis()
             engine.evaluateWithReason(
                 rules,
                 packageId,
                 ZonedDateTime.now(),
-                counters.snapshot(System.currentTimeMillis()),
+                counters.snapshot(nowMs),
                 blocklist.apps(),
                 pausedInternet = pausedInternet,
                 bonusMinutes = bonusMinutes(),
                 declaresVpnService = { paired && packageFacts.declaresVpnService(packageId) },
+                totalMinutesUsedToday = counters.totalMinutes(nowMs),
             )
         }
     }
@@ -125,7 +137,7 @@ class RuleRepository @Inject constructor(
     /** Returns the decision for [packageId]; [verdict] is the same walk with the reason attached. */
     fun evaluate(packageId: String): Decision = verdict(packageId).decision
 
-    /** Enables or clears pause-the-internet (Feature #11); while paused every app except alwaysAllowedApps is blocked. */
+    /** Enables or clears network-only pause-the-internet (Feature #11, #1183); VPN sinkhole blocks traffic while offline apps stay open. */
     fun setPausedInternet(paused: Boolean) {
         pausedInternet = paused
     }
@@ -151,6 +163,9 @@ class RuleRepository @Inject constructor(
             resetBonusIfNewDayLocked(LocalDate.now())
             bonusMinutesToday += minutes
         }
+        // #1295: wake live observers (C-02 BlockActivity / C-03 AskParentActivity) immediately so a
+        // +15/+30 min grant clears "Waiting for a reply" and lifts an active daily-limit block live.
+        notifyRulesChanged()
     }
 
     /** Returns the bonus minutes granted today (0 after local midnight). */
@@ -158,6 +173,16 @@ class RuleRepository @Inject constructor(
         resetBonusIfNewDayLocked(LocalDate.now())
         bonusMinutesToday
     }
+
+    /** Public read-only snapshot of today's bonus minutes for UI surfaces (C-01 / C-02). */
+    fun bonusMinutesTodaySnapshot(): Int = bonusMinutes()
+
+    /** Public read-only snapshot of the merged category blocklist for C-02 block explanation. */
+    fun blocklistSnapshot(): Map<String, String> = blocklist.apps()
+
+    /** Public read-only VPN-app classification matching [verdict] for C-02 block explanation. */
+    fun declaresVpnServiceSnapshot(packageId: String): Boolean =
+        settings.isPairedSync() && packageFacts.declaresVpnService(packageId)
 
     private fun resetBonusIfNewDayLocked(today: LocalDate) {
         if (bonusDay != today) {
@@ -241,6 +266,9 @@ class RuleRepository @Inject constructor(
     /** Feature #29: today's per-app minute counters for the live-activity feed. */
     fun minutesSnapshot(): Map<String, Int> = counters.snapshot(System.currentTimeMillis())
 
+    /** #1442 (Codex #1467): combined whole screen-on minutes across all countable packages today. */
+    fun totalMinutesUsedToday(nowMs: Long = System.currentTimeMillis()): Int = counters.totalMinutes(nowMs)
+
     /**
      * Fetches the latest rule set from GET /v1/rules/<childId>, caches it, persists it as JSON in
      * DataStore and (re)subscribes to the FCM rules topic. Returns the cached set on failure.
@@ -258,22 +286,27 @@ class RuleRepository @Inject constructor(
                 return@withLock cached
             }
             consent.onPollStatus(200)
+            // Issue #475 & #1151 review: persist before advancing the in-memory cache or applied version.
+            // An unpersisted fetch is not a successful refresh and must not replace the last durable cache;
+            // the paired-empty case returns null so RulesSyncWorker retries.
+            val persisted = runCatching {
+                settings.saveRulesJson(moshi.adapter(RuleSetDto::class.java).toJson(updated))
+            }.isSuccess
+            if (!persisted) return@withLock cached
             cached = updated
+            // #1486 review (Ahmed): never copy ruleSet.bonusMinutesToday into today's local bonus. The server
+            // field is cumulative and never resets, so earlier days' grants would be re-applied every day.
+            // Today's bonus arrives only through bonus_time commands (addBonusMinutes).
+            rulesAppliedListeners.forEach { runCatching { it() } }
             // #864/#922 (Antigravity's review): the category pack is a store of its own, and it feeds BOTH
             // `blocklist.domains()` (the DNS sinkhole) and `blocklist.apps()` (`verdict`, RuleRepository.kt:116).
-            // Refreshing it here — under `refreshMutex`, after `cached = updated`, before the #444 C4 listeners
+            // Refreshing it here — under `refreshMutex`, after caching `updated`, before the #444 C4 listeners
             // run — makes a category change live on every path (command, worker, consent re-grant) whether or
             // not the VPN tunnel is up, serializes the fetch instead of duplicating it, and keeps the listeners
             // from observing a stale pack. `BlocklistStore.refresh` already rethrows CancellationException and
             // swallows ordinary failures itself, so it is called directly rather than inside `runCatching`.
             blocklist.refresh(updated.webFilter.blockedCategories)
-            // Issue #475: the applied version moves only when the rules were actually PERSISTED. A failed
-            // write with the version advanced would tell the parent the phone has rules it will lose on the
-            // next process start — the same class of lie the feature exists to prevent.
-            val persisted = runCatching {
-                settings.saveRulesJson(moshi.adapter(RuleSetDto::class.java).toJson(updated))
-            }.isSuccess
-            if (persisted) runCatching { settings.saveAppliedRulesVersion(updated.rulesVersion) }
+            runCatching { settings.saveAppliedRulesVersion(updated.rulesVersion) }
             runCatching { FirebaseMessaging.getInstance().subscribeToTopic("child:$childId:rules") }
             rulesChangedListeners.forEach { runCatching { it() } }
             updated
@@ -283,6 +316,12 @@ class RuleRepository @Inject constructor(
     /** Fire-and-forget refresh (used after consent is re-granted). */
     fun refreshAsync() {
         appScope.launch { refresh() }
+    }
+
+    private fun notifyRulesChanged() {
+        for (listener in rulesChangedListeners) {
+            runCatching { listener() }
+        }
     }
 
     /** The cached rule set without touching disk (null before the first load); for services on the hot path. */
@@ -321,11 +360,16 @@ class RuleRepository @Inject constructor(
         fun isEssentialApp(packageId: String): Boolean = EssentialPackages.isEssential(packageId)
 
         /**
-         * Issue #1035: a missing `socialMonitoring` key means the parent never turned that app off, so the
-         * default is ON and only an explicit `false` disables it. Pure, so the default is pinned by a test
-         * rather than by reading the elvis in the instance getter. Canonical `twitter` wins over legacy `x`.
+         * Issue #1035: for existing social apps, a missing `socialMonitoring` key means the parent never
+         * turned that app off (default ON, only an explicit `false` disables it; canonical `twitter` wins
+         * over legacy `x`).
+         *
+         * osra-security#113 (#1435): `sms` fails CLOSED on the child to match the server scan boundary —
+         * SMS scan capture is active ONLY when synced rules explicitly contain `"sms": true`. Missing key
+         * or unsynced rules (`flags == null`) returns `false`.
          */
         fun socialMonitoringEnabled(flags: Map<String, Boolean>?, appKey: String): Boolean {
+            if (appKey == "sms") return flags?.get("sms") == true
             flags ?: return true
             flags[appKey]?.let { return it }
             if (appKey == "twitter") flags["x"]?.let { return it }

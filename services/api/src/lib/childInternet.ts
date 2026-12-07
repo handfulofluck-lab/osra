@@ -16,7 +16,8 @@ function internetCommandType(paused: boolean): string {
  * Persist the child-wide request and its exact target commands together.
  * The existing child row also serializes requests when there is no prior operation.
  */
-export async function requestChildInternet(childId: string, paused: boolean): Promise<boolean> {
+/** `byName`: the acting adult's server-stamped display name for the child's C-04 feed (#1179), if any. */
+export async function requestChildInternet(childId: string, paused: boolean, byName?: string): Promise<boolean> {
   const type = internetCommandType(paused);
   const commands = await prisma.$transaction(async (tx) => {
     const [child] = await tx.$queryRaw<{ id: string }[]>`
@@ -34,6 +35,7 @@ export async function requestChildInternet(childId: string, paused: boolean): Pr
       data: devices.map(({ id: deviceId }) => ({
         deviceId,
         type,
+        payload: byName ? { byName } : {},
         requestedBy: "system",
         createdAt: requestedAt,
         expiresAt,
@@ -52,7 +54,9 @@ export async function requestChildInternet(childId: string, paused: boolean): Pr
       update: operation,
     });
     return rows;
-  });
+  // Prisma's default 2 s wait for a connection failed ~15% of pause/resume calls under load (29 Nov 2026
+  // load test); a parent's pause is worth waiting a little longer for. A miss still ends as a retryable 503.
+  }, { maxWait: 5000, timeout: 10000 });
   if (commands === null) return false;
   for (const row of commands) void wakeForDeviceCommand(toMessage(row)).catch(() => undefined);
   return true;

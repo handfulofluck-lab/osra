@@ -5,6 +5,14 @@ import { alertsRoutes } from "../src/routes/alerts.js";
 import { ringAlertFields } from "../src/lib/alerts.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
+/** #1562: the generic ack is an atomic transition then a re-read; requireFamily's lookup includes `child`. */
+function mockAckedRow(acked: unknown) {
+  const before = prismaMock.alert.findUnique.getMockImplementation();
+  prismaMock.alert.findUnique.mockImplementation((async (args: { include?: { child?: boolean } }) =>
+    args?.include?.child ? before?.(args as never) : acked) as never);
+}
+
+
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
   return { prisma: prismaMock };
@@ -35,7 +43,9 @@ describe("alerts routes", () => {
     const res = await app.inject({ method: "GET", url: "/v1/alerts?page=1&limit=2", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     expect(res.json().items[0].metadata.providerOutcomes).toEqual(providerOutcomes);
-    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { child: { familyId: "fam-1" } } }));
+    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { familyId: "fam-1", heldDuringSetup: false },
+    }));
     const body = res.json();
     expect(body.items).toHaveLength(2);
     expect(body.meta).toEqual({ total: 7, page: 1, limit: 2 });
@@ -62,7 +72,21 @@ describe("alerts routes", () => {
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     prismaMock.alert.create.mockResolvedValue({ id: "a-new", category: "grooming" });
 
-    const raw = JSON.stringify({ childId: CHILD.id, deviceId: "dev-1", severity: "critical", category: "grooming", title: "t", body: "b", metadata: { src: "ai" } });
+    const raw = JSON.stringify({
+      childId: CHILD.id,
+      deviceId: "dev-1",
+      severity: "critical",
+      category: "grooming",
+      title: "t",
+      body: "b",
+      metadata: {
+        src: "ai",
+        pushDeliveryId: "producer-fixture",
+        pushDeliverySeq: 1,
+        pushDeliveries: [],
+        summaryGroupedInto: "producer-fixture",
+      },
+    });
     const res = await app.inject({
       method: "POST",
       url: "/v1/alerts/internal",
@@ -75,7 +99,7 @@ describe("alerts routes", () => {
     expect(res.statusCode).toBe(201);
     expect(prismaMock.alert.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ childId: CHILD.id, category: "grooming" }),
+        data: expect.objectContaining({ childId: CHILD.id, category: "grooming", metadata: { src: "ai" } }),
       }),
     );
     // The alert must be published on the family's realtime channel.
@@ -111,8 +135,12 @@ describe("alerts routes", () => {
     });
     expect(res.statusCode).toBe(201);
     const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
-    expect(stored.metadata).toEqual({ reason: "blocked_domain", day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
-    expect(stored.dedupeKey).toBe(`web:${(stored.metadata as { day: string }).day}`);
+    // #1222: the run key replaces the per-day key; neither it nor the metadata names a site.
+    const meta = stored.metadata as Record<string, unknown>;
+    expect(meta).toMatchObject({ reason: "blocked_domain", day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    for (const k of ["domain", "host", "url", "site"]) expect(meta).not.toHaveProperty(k);
+    expect(stored.dedupeKey).toMatch(/^grp:web::\d{4}-\d{2}-\d{2}:\d+$/);
+    expect(JSON.stringify(stored)).not.toContain("tiktok");
     // No client text either: a title or body could carry the name.
     expect(stored.title).toBe("Blocked site opened");
     expect(stored.body).toBe("Your child tried to open a blocked site.");
@@ -144,7 +172,7 @@ describe("alerts routes", () => {
     expect(res.statusCode).toBe(201);
     const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: Record<string, unknown> }).data;
     expect(stored.metadata).toMatchObject({ domain: "tiktok.com", reason: "blocked_domain:tiktok.com" });
-    expect(stored.dedupeKey).toBe("domain:tiktok.com:2026-11-16");
+    expect(stored.dedupeKey).toMatch(/^grp:web:tiktok\.com:\d{4}-\d{2}-\d{2}:\d+$/);
     delete process.env.SITE_NAMES_ENABLED;
     await app.close();
   });
@@ -185,7 +213,8 @@ describe("alerts routes", () => {
   it("acknowledges an alert", async () => {
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     prismaMock.alert.findUnique.mockResolvedValue({ id: "a1", child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ id: "a1", acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ id: "a1", acknowledged: true });
 
     const res = await app.inject({
       method: "POST",
@@ -232,7 +261,8 @@ describe("alerts routes", () => {
     it("still accepts a valid JSON body", async () => {
       const app = await buildApp(alertsRoutes, "/v1/alerts");
       prismaMock.alert.findUnique.mockResolvedValue({ id: "a1", child: { familyId: "fam-1" } });
-      prismaMock.alert.update.mockResolvedValue({ id: "a1", acknowledged: true });
+      prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+      mockAckedRow({ id: "a1", acknowledged: true });
       const res = await app.inject({
         method: "POST",
         url: "/v1/alerts/a1/ack",
@@ -515,9 +545,66 @@ describe("alerts routes", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ skip: 40, take: 20, orderBy: { createdAt: "desc" } }),
+      expect.objectContaining({ skip: 40, take: 20, orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }] }),
     );
     expect(res.json().meta).toEqual({ total: 100, page: 3, limit: 20 });
+    await app.close();
+  });
+
+  // Mutant: reverting GET /v1/alerts to `orderBy: { createdAt: "desc" }` drops an older-created
+  // grouped alert with newer activity off page 1 behind 50 newer ordinary alerts (#1349).
+  it("orders alerts by lastActivityAt desc with id tie-breaker before pagination (#1349)", async () => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    const olderCreatedButNewestActivity = {
+      id: "alert-grouped",
+      createdAt: new Date("2026-12-02T08:00:00Z"),
+      lastActivityAt: new Date("2026-12-02T12:00:00Z"),
+      metadata: { latestAt: "2026-12-02T12:00:00Z", flaggedCount: 3 },
+    };
+    const ordinaryAlerts = Array.from({ length: 50 }, (_, idx) => {
+      const minute = String(idx).padStart(2, "0");
+      const ts = new Date(`2026-12-02T10:${minute}:00Z`);
+      return { id: `alert-ord-${minute}`, createdAt: ts, lastActivityAt: ts, metadata: {} };
+    });
+    const allRows = [olderCreatedButNewestActivity, ...ordinaryAlerts];
+
+    prismaMock.alert.count.mockResolvedValue(allRows.length);
+    prismaMock.alert.findMany.mockImplementation((async ({ orderBy, skip = 0, take = 20 }: {
+      orderBy?: Array<Record<string, "asc" | "desc">> | Record<string, "asc" | "desc">;
+      skip?: number;
+      take?: number;
+    }) => {
+      const specs = Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : [];
+      const sorted = [...allRows].sort((a, b) => {
+        for (const spec of specs) {
+          const [field, dir] = Object.entries(spec)[0]!;
+          const av = (a as Record<string, unknown>)[field];
+          const bv = (b as Record<string, unknown>)[field];
+          const cmp = av instanceof Date && bv instanceof Date
+            ? av.getTime() - bv.getTime()
+            : String(av).localeCompare(String(bv));
+          if (cmp !== 0) return dir === "desc" ? -cmp : cmp;
+        }
+        return 0;
+      });
+      return sorted.slice(skip, skip + take);
+    }) as never);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/alerts?page=1&limit=20",
+      headers: authHeader(app),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
+        skip: 0,
+        take: 20,
+      }),
+    );
+    expect(res.json().items[0].id).toBe("alert-grouped");
+    expect(res.json().items).toHaveLength(20);
     await app.close();
   });
 
@@ -554,7 +641,7 @@ describe("alerts routes", () => {
       headers: authHeader(app),
     });
     expect(res.statusCode).toBe(200);
-    const expectedWhere = { child: { familyId: "fam-1" }, childId: "child-1", severity: "critical", category: "sos" };
+    const expectedWhere = { familyId: "fam-1", childId: "child-1", heldDuringSetup: false, severity: "critical", category: "sos" };
     expect(prismaMock.alert.count).toHaveBeenCalledWith({ where: expectedWhere });
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expectedWhere }));
     await app.close();
@@ -1004,7 +1091,8 @@ describe("a guardian without `location` reads alerts without a place (issue #672
     // here — the list was stripped and this route was not (Claude's B1b, #743).
     prismaMock.parent.findUnique.mockResolvedValue({ id: "guardian-1", role: "guardian", permissions: ["alerts"], familyId: "fam-1", email: "g@example.com", displayName: "G", passwordHash: "x", mfaEnabled: false, mfaSecret: null });
     prismaMock.alert.findUnique.mockResolvedValue({ id: row.id, child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ ...row, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ ...row, acknowledged: true });
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const res = await app.inject({
       method: "POST",
@@ -1022,7 +1110,8 @@ describe("a guardian without `location` reads alerts without a place (issue #672
     // that hid the place from the parents who own the family would pass every other row (Claude's k2).
     prismaMock.parent.findUnique.mockResolvedValue({ id: "parent-1", role: "owner", permissions: null, familyId: "fam-1", email: "o@example.com", displayName: "O", passwordHash: "x", mfaEnabled: false, mfaSecret: null });
     prismaMock.alert.findUnique.mockResolvedValue({ id: row.id, child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ ...row, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ ...row, acknowledged: true });
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const res = await app.inject({
       method: "POST",
@@ -1038,7 +1127,8 @@ describe("a guardian without `location` reads alerts without a place (issue #672
   it("acknowledging an alert keeps the place for a guardian who holds `location`", async () => {
     prismaMock.parent.findUnique.mockResolvedValue({ id: "guardian-1", role: "guardian", permissions: ["alerts", "location"], familyId: "fam-1", email: "g@example.com", displayName: "G", passwordHash: "x", mfaEnabled: false, mfaSecret: null });
     prismaMock.alert.findUnique.mockResolvedValue({ id: row.id, child: { familyId: "fam-1" } });
-    prismaMock.alert.update.mockResolvedValue({ ...row, acknowledged: true });
+    prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
+    mockAckedRow({ ...row, acknowledged: true });
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     const res = await app.inject({
       method: "POST",
@@ -1125,7 +1215,13 @@ describe("SOS location on an internal alert (issue #672)", () => {
 
     expect(res.statusCode).toBe(201);
     const stored = prismaMock.alert.create.mock.calls[0][0].data.metadata as Record<string, unknown>;
-    expect(stored).toEqual({ deviceId: "dev-1" });
+    expect(stored).toEqual({
+      deviceId: "dev-1",
+      sosDeliveryId: expect.any(String),
+      sosDeliverySeq: 1,
+      sosLastRemindedAt: expect.any(String),
+      sosRemindedCount: 0,
+    });
     await app.close();
   });
 });

@@ -115,17 +115,21 @@ final class RingCommandTests: XCTestCase {
         XCTAssertEqual((try ack()["detail"] as? [String: String])?["reason"], "invalid_command")
     }
 
-    func testNumericPayloadOnAnotherCommandDoesNotBlockRing() async throws {
+    func testNumericPayloadOnPauseDoesNotBlockRing() async throws {
         pair()
         let handler = FakeRingCommands()
+        let shield = FakeShield(outcomes: [.applied])
         respond(to: [
             ["id": UUID().uuidString, "type": "pause", "payload": ["minutes": 5]],
             ["id": id.uuidString.lowercased(), "type": "ring"],
         ])
-        let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session), ring: handler)
-        XCTAssertEqual(result.handled, ["ring"])
-        XCTAssertEqual(result.refused, ["pause"])
+        let result = await CommandDrainer.drainNow(client: CommandClient(session: StubProtocol.session),
+                                                   ring: handler, shield: shield)
+        XCTAssertEqual(result.handled, ["pause", "ring"])
+        XCTAssertTrue(result.refused.isEmpty)
+        XCTAssertEqual(shield.calls, ["shield lock"])
         XCTAssertEqual(handler.startedIds, [id.uuidString.lowercased()])
+        XCTAssertEqual(try ack()["status"] as? String, "ok")
     }
 
     func testStopRingWithoutPayloadKeepsLegacyBehavior() async throws {

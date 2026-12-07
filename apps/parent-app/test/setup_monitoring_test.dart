@@ -106,7 +106,9 @@ void main() {
       'youtube',
       'telegram',
       'reddit',
-      'messenger'
+      'messenger',
+      'facebook',
+      'facebook_lite'
     ]);
   });
 
@@ -114,7 +116,7 @@ void main() {
       'a new child with no stored X choice preselects installed apps only',
       (tester) async {
     await pump(tester, installedKeys: {'whatsapp', 'youtube'});
-    await tester.tap(find.text('Not on Alex\'s phone (10)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     for (final app in kSocialApps
         .where((app) => !{'whatsapp', 'youtube'}.contains(app.appKey))) {
@@ -140,7 +142,7 @@ void main() {
       installedKeys: {'whatsapp', 'youtube'},
       socialMonitoring: {for (final app in kSocialApps) app.appKey: true},
     );
-    await tester.tap(find.text('Not on Alex\'s phone (10)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -156,6 +158,46 @@ void main() {
           .value,
       isTrue,
     );
+
+    // #1470: a map stored under the 13-key catalog (Facebook Lite absent) is still the uniform
+    // default, so the new app's absence must not become an explicit X choice.
+    await pump(
+      tester,
+      installedKeys: {'whatsapp', 'youtube'},
+      socialMonitoring: {
+        for (final app in kSocialApps)
+          if (app.appKey != 'facebook_lite') app.appKey: true,
+      },
+    );
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isFalse,
+      reason:
+          'the legacy 13-key all-ON default stays uniform after #1470 added the 14th app',
+    );
+
+    // #1470 / Kimi's verification: a sparse `{twitter: true}` is an explicit parental choice, not the
+    // uniform default. It must survive even though X is not installed.
+    await pump(
+      tester,
+      installedKeys: {'whatsapp', 'youtube'},
+      socialMonitoring: {'twitter': true},
+    );
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isTrue,
+      reason: 'a sparse all-true map is the parent\'s explicit X choice, not the server default',
+    );
   });
 
   for (final selectAll in [false, true]) {
@@ -168,7 +210,7 @@ void main() {
         installedKeys: {'whatsapp', 'youtube'},
         deferredRules: rules.future,
       );
-      await tester.tap(find.text('Not on Alex\'s phone (10)'));
+      await tester.tap(find.text('Not on Alex\'s phone (12)'));
       await tester.pumpAndSettle();
       if (selectAll) {
         await tester.tap(find.text('Select all'));
@@ -219,11 +261,11 @@ void main() {
         isTrue);
     expect(
         find.byKey(const ValueKey('setupMonitoring_instagram')), findsNothing);
-    expect(find.text('Not on Alex\'s phone (10)'), findsOneWidget);
+    expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
 
     await tester.tap(find.text('Select all'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Not on Alex\'s phone (10)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     for (final app in kSocialApps) {
       final tile = tester.widget<CheckboxListTile>(
@@ -392,7 +434,7 @@ void main() {
         expect(find.textContaining('غير مثبّتة على هاتف'), findsOneWidget);
         expect(find.text('التعليقات والمحادثات'), findsOneWidget);
       } else {
-        expect(find.text('Not on Alex\'s phone (10)'), findsOneWidget);
+        expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
         expect(find.text('Comments and chats'), findsOneWidget);
       }
       expect(tester.takeException(), isNull);

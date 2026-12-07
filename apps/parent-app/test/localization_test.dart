@@ -180,7 +180,7 @@ void main() {
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
       expect(find.text('وقت الشاشة'), findsWidgets);
-      expect(find.text('الحد اليومي: 120 دقيقة'), findsOneWidget);
+      expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -886,8 +886,11 @@ void main() {
       expect(ar.searchRiskCategory('substance_use'), 'تعاطي المواد');
       expect(ar.searchRiskCategory('self_harm'), 'إيذاء النفس');
       expect(ar.searchRiskCategory('grooming_risk'), 'استدراج');
+      expect(ar.searchRiskCategory('late_night'), 'في وقت متأخر ليلًا');
       expect(en.searchRiskCategory('substance_use'), 'Substance use');
-      expect(en.searchRiskCategory('late_night'), 'late_night');
+      expect(en.searchRiskCategory('late_night'), 'Late at night');
+      expect(en.searchRiskCategory('future_tag'), 'future_tag');
+      expect(ar.searchRiskCategory('future_tag'), 'future_tag');
     });
   });
 
