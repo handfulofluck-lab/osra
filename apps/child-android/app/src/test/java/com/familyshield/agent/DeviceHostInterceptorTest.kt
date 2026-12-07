@@ -50,6 +50,8 @@ class DeviceHostInterceptorTest {
         assertTrue(r("POST", "https://x/v1/devices/d1/telemetry"))
         assertTrue(r("POST", "https://x/v1/location/ping"))
         assertTrue(r("POST", "https://x/v1/social/scan"))
+        assertTrue(r("POST", "https://x/v1/content/search-event"))
+        assertTrue(r("POST", "https://x/v1/content/youtube-watch"))
         assertTrue(r("GET", "https://x/v1/rules/c1"))
         assertTrue(r("GET", "https://x/v1/blocklists"))
         assertFalse(r("POST", "https://x/v1/devices/d1/commands/k1/ack"))
@@ -120,5 +122,55 @@ class DeviceHostInterceptorTest {
         val apiNotFound = FakeChain(get("/v1/rules/c1"), { resp(it, 404) })
         assertEquals(404, i.intercept(apiNotFound).code)
         assertEquals(1, apiNotFound.seen.size)
+    }
+
+    @Test
+    fun `any non-404 response without the api marker falls back to main host on search-event and social-scan`() {
+        // Mutant: restrict fallback to `response.code == 404` -> 403/502/503/captive-portal 200 on devices.<host>
+        // never falls back to the main host and drops search-event / social-scan uploads.
+        var now = 0L
+        val routeEvents = mutableListOf<String>()
+        val i = DeviceHostInterceptor(clock = { now }, onRouteEvent = { routeEvents.add(it) })
+        val advertise = mapOf("X-OSRA-Update" to "none", "X-OSRA-Device-Host" to "devices.api.example.test")
+        i.intercept(FakeChain(get("/v1/blocklists"), { resp(it, headers = advertise) }))
+
+        fun post(path: String) = Request.Builder()
+            .url("https://api.example.test$path")
+            .post("{}".toResponseBody())
+            .build()
+
+        for ((path, edgeStatus) in listOf(
+            "/v1/content/search-event" to 403,
+            "/v1/content/search-event" to 502,
+            "/v1/social/scan" to 503,
+            "/v1/social/scan" to 200, // captive portal or edge response without X-OSRA-Update
+        )) {
+            val chain = FakeChain(post(path), { req ->
+                if (req.url.host.startsWith("devices.")) {
+                    resp(req, edgeStatus, headers = emptyMap())
+                } else {
+                    resp(req, 201)
+                }
+            })
+            val out = i.intercept(chain)
+            assertEquals("fallback for $path status=$edgeStatus must succeed on main host", 201, out.code)
+            assertEquals(
+                listOf("devices.api.example.test", "api.example.test"),
+                chain.seen.map { it.url.host },
+            )
+            // Backoff is active immediately after fallback.
+            val duringBackoff = FakeChain(post(path), { resp(it, 201) })
+            i.intercept(duringBackoff)
+            assertEquals(listOf("api.example.test"), duringBackoff.seen.map { it.url.host })
+            now += DeviceHostInterceptor.BACKOFF_MS
+        }
+        assertTrue(routeEvents.any { it.contains("device_host_fallback reason=missing_api_marker code=403 route=content/search-event") })
+        assertTrue(routeEvents.any { it.contains("device_host_fallback reason=missing_api_marker code=503 route=social/scan") })
+
+        // A genuine API error carrying X-OSRA-Update (e.g. 429 or 401) must NOT trigger host fallback.
+        val api429 = FakeChain(post("/v1/content/search-event"), { resp(it, 429) })
+        assertEquals(429, i.intercept(api429).code)
+        assertEquals(listOf("devices.api.example.test"), api429.seen.map { it.url.host })
+        assertTrue(routeEvents.any { it.contains("device_host_used code=429 route=content/search-event") })
     }
 }

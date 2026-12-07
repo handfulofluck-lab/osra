@@ -26,6 +26,7 @@ import okhttp3.Response
  */
 class SignatureInterceptor(
     private val signUpdateChannelPolls: Boolean = false,
+    private val onMissingSecret: (List<String>) -> Unit = {},
     private val secretProvider: () -> String?,
 ) : Interceptor {
     // Overridable for tests only; the single-parameter constructor keeps the trailing-lambda call
@@ -39,7 +40,11 @@ class SignatureInterceptor(
         val updateProof = signUpdateChannelPolls && request.method == "GET" &&
             segments.size == 4 && segments[0] == "v1" && segments[1] == "devices" && segments[3] == "commands"
         if (!updateProof && !shouldSign(segments)) return chain.proceed(request)
-        val secret = secretProvider() ?: return chain.proceed(request)
+        val secret = secretProvider()
+        if (secret == null) {
+            onMissingSecret(segments.filter { it.isNotEmpty() })
+            return chain.proceed(request)
+        }
         val signedContent = if (updateProof) {
             "commands-update-channel:${segments[2]}".toByteArray(StandardCharsets.UTF_8)
         } else {

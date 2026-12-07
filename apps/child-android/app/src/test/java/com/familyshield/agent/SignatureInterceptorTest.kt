@@ -128,6 +128,32 @@ class SignatureInterceptorTest {
         assertNull(runIntercept(interceptor, poll.replace("commands", "rules"), null).header(SignatureInterceptor.HEADER))
     }
 
+    @Test
+    fun `missing hmac secret notifies callback on signed endpoints only`() {
+        // Mutant: swallow null secret silently without calling onMissingSecret -> cold-start unsigned 401s stay invisible.
+        val missingPaths = mutableListOf<String>()
+        val interceptor = SignatureInterceptor(
+            onMissingSecret = { segments -> missingPaths.add(segments.takeLast(3).joinToString("/")) },
+        ) { null }
+
+        val searchReq = runIntercept(interceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
+        assertNull(searchReq.header(SignatureInterceptor.HEADER))
+        assertEquals(listOf("v1/content/search-event"), missingPaths)
+
+        // Unsigned telemetry route must not trigger onMissingSecret.
+        runIntercept(interceptor, "https://api.staging.osratech.com/v1/devices/dev-1/telemetry", "{}")
+        assertEquals(listOf("v1/content/search-event"), missingPaths)
+
+        // Signed route with a valid secret must not trigger onMissingSecret.
+        val presentMissing = mutableListOf<String>()
+        val signedInterceptor = SignatureInterceptor(
+            onMissingSecret = { segments -> presentMissing.add(segments.joinToString("/")) },
+        ) { "device-secret-1" }
+        val signedReq = runIntercept(signedInterceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
+        assertNotNull(signedReq.header(SignatureInterceptor.HEADER))
+        assertEquals(emptyList<String>(), presentMissing)
+    }
+
     private fun runIntercept(interceptor: SignatureInterceptor, url: String, json: String?): Request {
         var seen: Request? = null
         val req = Request.Builder()

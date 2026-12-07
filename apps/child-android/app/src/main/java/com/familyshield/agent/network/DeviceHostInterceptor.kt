@@ -13,15 +13,16 @@ import okhttp3.Response
  * move ([isRoutineCheckIn], kept in step with `infra/terraform/env/device_host.tf`); sign-in, pairing,
  * command acks and everything else stay on the main hostname.
  *
- * Fallback: if the device hostname fails (network error, or a 404 that came from the load balancer and not
- * the API, which is told apart by the API's `X-OSRA-Update` header), the same request is retried once on
- * the main hostname and the device hostname is skipped for [BACKOFF_MS]. Without the header the phone
- * behaves exactly as before.
+ * Fallback: if the device hostname fails (network error, or any response that lacks the API's
+ * `X-OSRA-Update` header — such as an ALB/edge 404, 403, 502, 503 or captive-portal response), the same
+ * request is retried once on the main hostname and the device hostname is skipped for [BACKOFF_MS].
+ * Without the advertised header the phone behaves exactly as before.
  *
  * Must run after [DynamicBaseUrlInterceptor], so the request already carries the main host.
  */
 class DeviceHostInterceptor(
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val onRouteEvent: (String) -> Unit = {},
 ) : Interceptor {
 
     @Volatile private var deviceHost: String? = null
@@ -42,19 +43,25 @@ class DeviceHostInterceptor(
             return learn(chain.proceed(request), mainHost)
         }
 
+        val routeTail = request.url.pathSegments.filter { it.isNotEmpty() }.takeLast(2).joinToString("/")
         val moved = request.newBuilder().url(request.url.newBuilder().host(target!!).build()).build()
         val response = try {
             chain.proceed(moved)
         } catch (e: IOException) {
             skipUntil = clock() + BACKOFF_MS
+            onRouteEvent("device_host_fallback reason=io_error route=$routeTail")
             return learn(chain.proceed(request), mainHost)
         }
-        if (response.code == 404 && response.header(API_MARKER_HEADER) == null) {
-            // The load balancer refused the route: our list and the server's disagree. Use the main host.
+        if (response.header(API_MARKER_HEADER) == null) {
+            // #1580: Any response without the API's marker header came from a load balancer, proxy, or edge
+            // rather than our API (not only 404). Close it, back off, and retry once on the main host.
+            val code = response.code
             response.close()
             skipUntil = clock() + BACKOFF_MS
+            onRouteEvent("device_host_fallback reason=missing_api_marker code=$code route=$routeTail")
             return learn(chain.proceed(request), mainHost)
         }
+        onRouteEvent("device_host_used code=${response.code} route=$routeTail")
         return response
     }
 
