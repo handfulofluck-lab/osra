@@ -777,6 +777,57 @@ void main() {
       expect(find.byKey(const ValueKey('homeRequestCard-open')), findsOneWidget);
     });
 
+    /// Kimi-Mac (#1573 review): "Not today" is an answer too. Mutant: hide only granted requests
+    /// (e.g. filter on `grantedMinutes != null`) and `homeRequestCard-declined` stays on Home.
+    testWidgets('a declined extra-time request leaves Home too', (tester) async {
+      final alertsList = <Map<String, dynamic>>[
+        {
+          'id': 'declined',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+        },
+      ];
+      final api = FakeApiClient({
+        ...p07Routes(alerts: alertsList),
+        'POST /v1/alerts/declined/time-decision': (_) => {
+              'resolution': {
+                'action': 'decline',
+                'minutes': null,
+                'actorName': 'Parent One',
+                'resolvedAt': weekdayNow.toIso8601String(),
+              },
+            },
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('homeRequestCard-declined'));
+      await tester.scrollUntilVisible(card, 120, scrollable: homeVerticalScrollable());
+      await tester.tap(find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('time-request-decline')),
+      ));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/v1/alerts/declined/time-decision').single.body,
+          {'action': 'decline'});
+      expect(find.byKey(const ValueKey('homeRequestCard-declined')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-declined')), findsOneWidget);
+    });
+
     /// Mutant: omit `FamilyScreen` or settings items on tabs 2 and 3 (A21, A22, A29)
     /// and invited members / MFA / digests become unreachable from P-07.
     testWidgets('4-tab bar switches cleanly between Home, Alerts, Family, and Settings', (tester) async {
