@@ -83,6 +83,9 @@ class SocialVoteState {
       ownVerdict: identical(ownVerdict, _unset)
           ? this.ownVerdict
           : ownVerdict as String?,
+      muteKind: identical(muteKind, _unset)
+          ? this.muteKind
+          : muteKind as String?,
       ownFirstVotedAt: identical(ownFirstVotedAt, _unset)
           ? this.ownFirstVotedAt
           : ownFirstVotedAt as DateTime?,
@@ -267,7 +270,6 @@ class SocialVoteController extends StateNotifier<SocialVoteState> {
       // #1531: the API reports what the vote wrote. A legacy response has no `mute`, and a
       // "Concerning" vote is the undo, so both leave the field null and the UI falls back to
       // the generic acknowledgment.
-      debugPrint('K31DBG keys=${body.keys.toList()} mute=${body['mute']}');
       final rawMute = body['mute'];
       final muteKind = verdict == null
           ? null
