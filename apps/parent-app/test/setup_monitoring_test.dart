@@ -661,4 +661,69 @@ void main() {
       reason: 'uninstalled apps must remain unticked when childId resolves from onboardingProvider',
     );
   });
+
+  testWidgets(
+      'empty inventory: unticking X before late stored rules arrive still preserves stored Instagram opt-out (#1591)',
+      (tester) async {
+    // Mutant: sharing _xChoiceInitialized across the no-inventory branch lets
+    // _setSelected('twitter', false) skip stored pre-inventory rules and turn Instagram back ON.
+    final deferredRules = Completer<Object?>();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => FakeDeferred(deferredRules.future),
+      'GET /v1/devices/dev-1/apps': (_) => {'apps': [], 'version': 1},
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: 'child-1'),
+      ),
+    ));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await tester.tap(find.byKey(const ValueKey('setupMonitoring_twitter')));
+    await tester.pumpAndSettle();
+
+    deferredRules.complete(ruleSetPayload('child-1', socialMonitoring: {
+      for (final a in kSocialApps) a.appKey: a.appKey != 'instagram',
+    }));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_instagram')))
+          .value,
+      isFalse,
+      reason: 'stored Instagram opt-out must apply even after X was toggled early',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+    await tester.pumpAndSettle();
+
+    final patches = api.calls('PATCH', '/v1/rules/child-1');
+    expect(patches, hasLength(1));
+    final sm = (patches.single.body as Map)['socialMonitoring'] as Map;
+    expect(sm['twitter'], isFalse);
+    expect(sm['instagram'], isFalse);
+    expect(sm['whatsapp'], isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

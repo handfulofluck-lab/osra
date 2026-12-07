@@ -38,6 +38,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   final Set<String> _userTouched = <String>{};
   String? _initializedForChildId;
   bool _selectionInitialized = false;
+  bool _preInventoryRulesApplied = false;
   bool _xChoiceInitialized = false;
   bool _saving = false;
 
@@ -66,6 +67,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     if (_selectionInitialized && _initializedForChildId == childId) return;
     _selectionInitialized = true;
     _initializedForChildId = childId;
+    _preInventoryRulesApplied = false;
     _xChoiceInitialized = false;
     if (_hasInventory(report)) {
       _selected.removeWhere((k) => !_userTouched.contains(k));
@@ -83,10 +85,10 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
   }
 
   void _applyRules(RuleSet ruleSet, InstalledAppsReport report) {
-    if (_xChoiceInitialized) return;
     if (!_hasInventory(report)) {
+      if (_preInventoryRulesApplied) return;
       if (ruleSet.socialMonitoring.isEmpty) return;
-      _xChoiceInitialized = true;
+      _preInventoryRulesApplied = true;
       for (final app in kSocialApps) {
         if (_userTouched.contains(app.appKey)) continue;
         if (socialMonitoringEnabled(ruleSet.socialMonitoring, app.appKey)) {
@@ -97,6 +99,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       }
       return;
     }
+    if (_xChoiceInitialized) return;
     if (!ruleSet.socialMonitoring.containsKey('twitter') &&
         !ruleSet.socialMonitoring.containsKey('x')) {
       return;
@@ -184,6 +187,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
             onPressed: _saving
                 ? null
                 : () => setState(() {
+                      _preInventoryRulesApplied = true;
                       _xChoiceInitialized = true;
                       for (final app in kSocialApps) {
                         _userTouched.add(app.appKey);
