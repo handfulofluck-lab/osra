@@ -799,21 +799,32 @@ export async function socialRoutes(app: FastifyInstance) {
     // #1531: the vote is also the mute control. "Not concerning" mutes per the ruling (business sender
     // until undone, a person's template for seven days); "Concerning" removes what it muted, which is the
     // undo path the parent reaches from the alert.
+    //
+    // The response reports what the vote actually applied, so the parent can be told the truth (#1531
+    // follow-up, Claude 6 Dec): a business sender is "sender_muted", a person's template is
+    // "template_suppressed", and a vote that wrote no mute is "no_mute". A "Concerning" vote is the undo,
+    // not a mute, so it returns null rather than inventing a fourth kind. The default is set by verdict
+    // before the sender guard: an event with no sender label still wrote nothing and must say so.
+    let mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null =
+      parsed.data.verdict === "not_concerning" ? { kind: "no_mute" } : null;
     if (childId && familyId && event.contact) {
       // The ingest key includes the uncertain flag; deriving it without it wrote a mute nothing ever
       // looked up (Ahmed S1 note 1), so the vote uses the event's own flag.
       const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
       if (parsed.data.verdict === "not_concerning") {
         if (mayMute(event.severity, event.concernTypes ?? [])) {
-          await applyVoteMute({
+          // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
+          const kind = muteKindForVote(event.app ?? "", event.contact);
+          const applied = await applyVoteMute({
             familyId,
             childId,
             senderKey,
-            // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
-            kind: muteKindForVote(event.app ?? "", event.contact),
+            kind,
             app: event.app ?? "",
             templateHash: event.templateHash ?? "",
           });
+          // A personal mute with no usable template applies nothing, so it must not claim to have muted.
+          if (applied) mute = { kind: kind === "business" ? "sender_muted" : "template_suppressed" };
         }
       } else {
         await undoVoteMutes({ childId, senderKey, app: event.app ?? "" });
@@ -840,7 +851,7 @@ export async function socialRoutes(app: FastifyInstance) {
         resetExportedBatch: !verdictUnchanged,
       });
     }
-    return { feedback: feedbackView(feedbackRow), latestFeedback: await latestFeedback(event.id) };
+    return { feedback: feedbackView(feedbackRow), latestFeedback: await latestFeedback(event.id), mute };
   });
 
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {
