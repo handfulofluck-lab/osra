@@ -472,4 +472,9 @@
         <item quantity="one">%1$s minit</item>
         <item quantity="other">%1$s minit</item>
     </plurals>
+    <string name="brand_slogan">Peranti selamat, rumah tenang.</string>
+    <string name="brand_domain">osratech.com</string>
+    <string name="lock_emergency_note">Panggilan kecemasan masih berfungsi.</string>
+    <string name="adults_join_two">%1$s dan %2$s</string>
+    <string name="adults_join_three">%1$s, %2$s dan %3$s</string>
 </resources>
