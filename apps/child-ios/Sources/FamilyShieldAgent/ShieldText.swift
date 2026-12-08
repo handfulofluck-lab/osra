@@ -10,7 +10,7 @@ public struct ShieldText: Equatable {
     public var title: String
     /// The window line, or nil when no window holds the app.
     public var subtitle: String?
-    /// "Request access": keeps the shield up and tells the parent.
+    /// The primary action is Request access or, on supported command shields, Open OSRA Kids.
     public var primaryButton: String
     /// "Close app" (U10, was "Exit to Home screen"): closes the blocked app.
     public var secondaryButton: String
@@ -99,6 +99,10 @@ public struct ShieldText: Equatable {
         }
         return ShieldText(title: table("block_title_blocked"), subtitle: subtitle,
                           primaryButton: table("block_request_access"), secondaryButton: table("block_exit_home"))
+    }
+
+    static func openOSRAButton(language: String) -> String {
+        strings(for: language)("block_open_osra")
     }
 
     /// U105: the shield's text for a [`Situation`], including the daily limit. The reset time is formatted as a

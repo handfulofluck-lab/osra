@@ -5,7 +5,11 @@ import Foundation
 /// working, not news. It is only counted, in the app group, for telemetry. Pure, so the tests need no
 /// ManagedSettings.
 public enum ShieldTapPolicy {
-    public enum Tap: Equatable { case requestAccess, exitHome, other }
+    public enum Tap: Equatable { case requestAccess, openOSRA, exitHome, other }
+
+    public static func primaryTap(commandLockActive: Bool, supportsOpeningOSRA: Bool) -> Tap {
+        commandLockActive && supportsOpeningOSRA ? .openOSRA : .requestAccess
+    }
 
     public struct Outcome: Equatable {
         /// Whether the parent gets an alert.
@@ -20,7 +24,7 @@ public enum ShieldTapPolicy {
         switch tap {
         case .requestAccess: return Outcome(alertsParent: true, closesApp: false, countsDismissal: false)
         case .exitHome: return Outcome(alertsParent: false, closesApp: true, countsDismissal: true)
-        case .other: return Outcome(alertsParent: false, closesApp: false, countsDismissal: false)
+        case .openOSRA, .other: return Outcome(alertsParent: false, closesApp: false, countsDismissal: false)
         }
     }
 

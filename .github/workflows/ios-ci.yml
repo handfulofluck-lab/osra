@@ -120,13 +120,16 @@ jobs:
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockKeepsOSRAAndPhoneOpenable",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockAndAPauseInternetAckTheStoresOutcome",
               "FamilyShieldAgentTests.DeviceCommandsTests/testALockWithoutThePhoneExemptionAcksOkWithANote",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testOpenOSRAIsAvailableOnlyForACommandLockOnSupportedSystems",
+              "FamilyShieldAgentTests.ShieldTapPolicyTests/testTheOpenOSRAActionUsesLocalizedButtonCopy",
           }
           missing = sorted(required - tests)
           if missing:
               print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
-          if len(tests) != 417:
-              print(f"macOS test count changed: expected 417, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 417:
+          expected_count = 419
+          if len(tests) != expected_count:
+              print(f"macOS test count changed: expected {expected_count}, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != expected_count:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

@@ -864,7 +864,8 @@ swift test
 The discovery step requires 360 macOS tests and names one case each from pairing, HMAC signing, rule
 interpretation and both localisation string suites. Five iOS-only authorization tests remain behind
 `#if os(iOS)` because `CLAuthorizationStatus.authorizedWhenInUse` is unavailable on macOS; the other location
-and client tests still run. Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
+and client tests still run. The iOS CI discovery check expects 419 macOS tests and names the two native shield action and copy tests from #1320. Removing either test fails discovery even if another test restores the total.
+Wrapping any additional portable source file in `#if os(iOS)` removes its tests and
 turns this step red; leaving an iOS-only framework user unguarded turns `swift build` red. The expected count
 changes only when the package deliberately adds or removes tests.
 
