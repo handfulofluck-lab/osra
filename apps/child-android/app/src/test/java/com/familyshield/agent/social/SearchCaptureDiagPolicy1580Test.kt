@@ -62,8 +62,13 @@ class SearchCaptureDiagPolicy1580Test {
         val captured = SearchCaptureDiagPolicy.formatCaptured(
             engine = "google",
             source = SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED,
+            rootTier = "event_window",
+            fgOverride = true,
         )
-        assertEquals("search_stage=captured engine=google source=browser_listed", captured)
+        assertEquals(
+            "search_stage=captured engine=google source=browser_listed tier=event_window fg_override=true",
+            captured,
+        )
 
         val uploaded = SearchCaptureDiagPolicy.formatUploaded(
             engine = "google",

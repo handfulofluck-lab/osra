@@ -42,6 +42,8 @@ class SignatureInterceptor(
     // sites (`SignatureInterceptor { settings.hmacSecretSync() }`) binding to `secretProvider`.
     internal var clock: () -> Long = { System.currentTimeMillis() / 1000 }
     internal var nonceProvider: () -> String = { newNonce() }
+    private val missingLogLock = Any()
+    private val lastMissingLogSecByRoute = HashMap<SignedRouteCode, Long>()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -56,7 +58,9 @@ class SignatureInterceptor(
         if (signedRoute == null) return chain.proceed(request)
         val secret = secretProvider()
         if (secret == null) {
-            onMissingSecret(signedRoute)
+            if (shouldEmitMissingLog(signedRoute, clock())) {
+                onMissingSecret(signedRoute)
+            }
             return chain.proceed(request)
         }
         val signedContent = if (updateProof) {
@@ -77,7 +81,17 @@ class SignatureInterceptor(
         )
     }
 
+    private fun shouldEmitMissingLog(route: SignedRouteCode, nowSec: Long): Boolean = synchronized(missingLogLock) {
+        val prev = lastMissingLogSecByRoute[route]
+        if (prev != null && nowSec >= prev && nowSec - prev < MISSING_SECRET_LOG_INTERVAL_SECONDS) {
+            return false
+        }
+        lastMissingLogSecByRoute[route] = nowSec
+        true
+    }
+
     companion object {
+        const val MISSING_SECRET_LOG_INTERVAL_SECONDS: Long = 60L
         const val HEADER: String = "X-FamilyShield-Signature"
         const val HEADER_TIMESTAMP: String = "X-FamilyShield-Timestamp"
         const val HEADER_NONCE: String = "X-FamilyShield-Nonce"

@@ -48,6 +48,8 @@ class DeviceHostInterceptor(
     @Volatile private var deviceHost: String? = null
     @Volatile private var mainHostForDevice: String? = null
     @Volatile private var skipUntil: Long = 0
+    private val usedLogLock = Any()
+    private val lastUsedLogByRoute = HashMap<RouteCode, Long>()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -85,8 +87,20 @@ class DeviceHostInterceptor(
             onRouteEvent("device_host_backoff reason=ambiguous_non_marker code=$code route=$routeWire")
             return response
         }
-        onRouteEvent("device_host_used code=${response.code} route=$routeWire")
+        val now = clock()
+        if (shouldEmitUsedLog(routeCode, now)) {
+            onRouteEvent("device_host_used code=${response.code} route=$routeWire")
+        }
         return response
+    }
+
+    private fun shouldEmitUsedLog(route: RouteCode, nowMs: Long): Boolean = synchronized(usedLogLock) {
+        val prev = lastUsedLogByRoute[route]
+        if (prev != null && nowMs >= prev && nowMs - prev < ROUTE_USED_LOG_INTERVAL_MS) {
+            return false
+        }
+        lastUsedLogByRoute[route] = nowMs
+        true
     }
 
     private fun learn(response: Response, mainHost: String): Response {
@@ -103,6 +117,7 @@ class DeviceHostInterceptor(
         const val HEADER: String = "X-OSRA-Device-Host"
         const val API_MARKER_HEADER: String = "X-OSRA-Update"
         const val BACKOFF_MS: Long = 10 * 60 * 1000L
+        const val ROUTE_USED_LOG_INTERVAL_MS: Long = 60 * 1000L
 
         /**
          * HTTP statuses that, when returned without [API_MARKER_HEADER], come from an edge/LB refusal before the

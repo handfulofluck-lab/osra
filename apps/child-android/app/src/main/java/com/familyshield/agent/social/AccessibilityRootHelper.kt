@@ -11,14 +11,22 @@ import android.view.accessibility.AccessibilityNodeInfo
  * Resolution order:
  *  1. Call [activeProvider]; accept only when `candidate.packageName == pkg` (foreign candidates are recycled).
  *  2. Fall back lazily to `event.source?.window?.root` (recycling `event.source` immediately and retaining the
- *     window only until [cleanup] runs), accepting only when the window root's package also equals [pkg].
+ *     window only until [cleanup] runs), accepting ONLY when the window root's package also equals [pkg]
+ *     (foreign window roots are recycled).
  */
 internal object AccessibilityRootHelper {
+
+    enum class RootTier(val wire: String) {
+        ACTIVE("active"),
+        EVENT_WINDOW("event_window"),
+        NONE("none"),
+    }
 
     fun rootProviderWithCleanup(
         event: AccessibilityEvent,
         pkg: String,
         activeProvider: () -> AccessibilityNodeInfo?,
+        onTier: (RootTier) -> Unit = {},
     ): Pair<() -> AccessibilityNodeInfo?, () -> Unit> {
         val lifecycleLock = Any()
         var window: android.view.accessibility.AccessibilityWindowInfo? = null
@@ -26,10 +34,11 @@ internal object AccessibilityRootHelper {
         val provider: () -> AccessibilityNodeInfo? = {
             val candidate = activeProvider()
             if (candidate?.packageName?.toString() == pkg) {
+                onTier(RootTier.ACTIVE)
                 candidate
             } else {
                 candidate?.recycle()
-                synchronized(lifecycleLock) {
+                val fallback = synchronized(lifecycleLock) {
                     if (closed) {
                         null
                     } else {
@@ -45,6 +54,14 @@ internal object AccessibilityRootHelper {
                         }
                         runCatching { window?.root }.getOrNull()
                     }
+                }
+                if (fallback != null && fallback.packageName?.toString() == pkg) {
+                    onTier(RootTier.EVENT_WINDOW)
+                    fallback
+                } else {
+                    runCatching { fallback?.recycle() }
+                    onTier(RootTier.NONE)
+                    null
                 }
             }
         }

@@ -226,6 +226,9 @@ class DeviceHostInterceptorTest {
         val synthChildId = "child-synth-8888"
 
         i.intercept(FakeChain(get("/v1/devices/$synthDeviceId/commands"), { resp(it, 200) }))
+        // Repeat within 60 s: device_host_used must be rate-limited (no log spam on routine polls).
+        now += 10_000L
+        i.intercept(FakeChain(get("/v1/devices/$synthDeviceId/commands"), { resp(it, 200) }))
         i.intercept(FakeChain(post("/v1/devices/$synthDeviceId/telemetry"), { resp(it, 200) }))
         i.intercept(FakeChain(get("/v1/rules/$synthChildId"), { req ->
             if (req.url.host.startsWith("devices.")) resp(req, 503, headers = emptyMap()) else resp(req, 200)
@@ -239,5 +242,10 @@ class DeviceHostInterceptorTest {
             assertFalse("route event leaked device id: $line", line.contains(synthDeviceId))
             assertFalse("route event leaked child id: $line", line.contains(synthChildId))
         }
+        // After 60 s window elapses, device_host_used emits again.
+        now += DeviceHostInterceptor.BACKOFF_MS + DeviceHostInterceptor.ROUTE_USED_LOG_INTERVAL_MS
+        i.intercept(FakeChain(get("/v1/devices/$synthDeviceId/commands"), { resp(it, 200) }))
+        assertEquals(4, routeEvents.size)
+        assertEquals("device_host_used code=200 route=devices_commands", routeEvents[3])
     }
 }

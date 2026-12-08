@@ -22,6 +22,8 @@ object SearchCaptureDiagPolicy {
         BAR_MISSING("no_bar"),
         BAR_FOCUSED("bar_focused"),
         NO_QUERY("no_query"),
+        NO_DRAFT("no_draft"),
+        NOT_CONFIRMED("not_confirmed"),
         SWITCH_OFF("switch_off"),
         DEDUPED("dedupe"),
         MISSING_IDS("ids_missing"),
@@ -64,8 +66,19 @@ object SearchCaptureDiagPolicy {
         return if (httpCode == 201) UploadDisposition.ALERT else UploadDisposition.OK
     }
 
-    fun formatCaptured(engine: String, source: CaptureSource): String =
-        "search_stage=captured engine=${sanitizeToken(engine)} source=${source.wire}"
+    fun formatCaptured(
+        engine: String,
+        source: CaptureSource,
+        rootTier: String? = null,
+        fgOverride: Boolean = false,
+    ): String {
+        val sb = StringBuilder()
+            .append("search_stage=captured engine=").append(sanitizeToken(engine))
+            .append(" source=").append(source.wire)
+        if (!rootTier.isNullOrBlank()) sb.append(" tier=").append(sanitizeToken(rootTier))
+        if (fgOverride) sb.append(" fg_override=true")
+        return sb.toString()
+    }
 
     fun formatUploaded(
         engine: String,
