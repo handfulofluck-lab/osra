@@ -1102,7 +1102,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             isTimeRequest
                 ? l10n.alertDetailSent(l10n.alertAtTime(
                     formatTimeRequestTimestamp(
-                      context, alert.createdAt!, now: nowProvider?.call(),
+                      context,
+                      alert.createdAt!,
+                      now: nowProvider?.call(),
+                      forceDate: alert.timeRequestExpired,
                     ),
                   ))
                 : formatAlertLocalTime(
@@ -1140,7 +1143,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.lg),
         ],
-        if (timeRequestActionsEnabled && isTimeRequest) ...[
+        if ((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+            isTimeRequest) ...[
           TimeRequestActions(key: ValueKey(alert.id), alert: alert),
           const SizedBox(height: AppSpace.lg),
         ],
@@ -1224,7 +1228,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           SocialVoteControls(eventId: voteEventId),
           const SizedBox(height: AppSpace.lg),
         ] else if (!isAccessRequestAlert(alert) &&
-            !(timeRequestActionsEnabled && isTimeRequest)) ...[
+            !((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+                isTimeRequest)) ...[
           AlertAcknowledgeButton(
             buttonKey: const ValueKey('alertDetailMarkReviewed'),
             alert: alert,

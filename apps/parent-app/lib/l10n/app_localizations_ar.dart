@@ -1928,6 +1928,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
 
   @override
+  String get socialMuteSenderMuted =>
+      'تم كتم تنبيهات الرسائل النصية المتكررة من هذا المرسل.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'تم كتم تنبيهات الرسائل المطابقة لهذه الرسالة من هذا المرسل لمدة 7 أيام.';
+
+  @override
+  String get socialMuteNone => 'شكرًا، سُجّلت إجابتك. لم يُكتم أي تنبيه.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
@@ -4358,6 +4369,36 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String timeRequestTitleOnDate(String child, int minutes, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة إضافية',
+      many: '$minutes دقيقة إضافية',
+      few: '$minutes دقائق إضافية',
+      two: 'دقيقتان إضافيتان',
+      one: 'دقيقة إضافية واحدة',
+    );
+    return 'طلب من $child: $_temp0 في $date';
+  }
+
+  @override
+  String extraScreenTimeForDate(String date) {
+    return 'وقت شاشة إضافي ليوم $date';
+  }
+
+  @override
+  String get extraScreenTimeExpired => 'طلب وقت شاشة إضافي من يوم سابق';
+
+  @override
+  String timeRequestExpiredOnDate(String date) {
+    return 'منتهي الصلاحية — كان هذا الطلب ليوم $date';
+  }
+
+  @override
+  String get timeRequestExpired => 'انتهت صلاحية هذا الطلب';
+
+  @override
   String timeRequestGrant(String minutes) {
     return '+$minutes دقيقة';
   }
@@ -4391,6 +4432,34 @@ class AppLocalizationsAr extends AppLocalizations {
       one: 'دقيقة واحدة',
     );
     return 'سبق منح وقت إضافي اليوم بقرارك: $_temp0';
+  }
+
+  @override
+  String timeRequestGrantedEarlierBy(String actor, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return 'تم منح وقت إضافي بقرار من $actor: $_temp0';
+  }
+
+  @override
+  String timeRequestGrantedEarlierByYou(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return 'تم منح وقت إضافي بقرارك: $_temp0';
   }
 
   @override
