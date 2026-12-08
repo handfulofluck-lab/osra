@@ -317,4 +317,82 @@ final class ShieldTextTests: XCTestCase {
                                            dailyLimitResetsAt: today, requestSentResetsAt: sent)
         XCTAssertEqual(situation, .dailyLimit(resetsAt: today))
     }
+
+    // MARK: - #1148: multi-locale shield coverage
+
+    /// #1148: every ShieldText key resolves in every shipped language with FSI/PDI isolation and Western digits
+    /// (including Urdu RTL, which must never leak Arabic-Indic or Extended Arabic-Indic digits).
+    /// Mutant: drop `block_window_line` or `daily_resets_at` from `ur.lproj` or `tr.lproj` -> this test fails.
+    func testEveryShieldKeyResolvesAcrossAllSupportedLanguagesWithIsolationAndWesternDigits() {
+        let resets = monday(0, 0, in: utc)
+        let enBedtime = ShieldText.make(window: .bedtime(endsAt: "07:00"), language: "en")
+        let enDaily = ShieldText.make(situation: .dailyLimit(resetsAt: resets), language: "en", timeZone: utc)
+
+        for lang in SharedLanguage.supportedLanguages {
+            let bedtime = ShieldText.make(window: .bedtime(endsAt: "07:00"), language: lang)
+            XCTAssertFalse(bedtime.title.isEmpty, "\(lang) empty title")
+            XCTAssertNotEqual(bedtime.title, "block_title_blocked", "\(lang) raw key title")
+            XCTAssertNotEqual(bedtime.primaryButton, "block_request_access", "\(lang) raw key primaryButton")
+            XCTAssertNotEqual(bedtime.secondaryButton, "block_exit_home", "\(lang) raw key secondaryButton")
+            let bedtimeSub = bedtime.subtitle ?? ""
+            XCTAssertTrue(bedtimeSub.contains("\(fsi)07:00\(pdi)"), "\(lang) bedtime subtitle missing isolated time: \(bedtimeSub)")
+
+            let routine = ShieldText.make(window: .routine(name: "Homework", endsAt: "19:00"), language: lang)
+            let routineSub = routine.subtitle ?? ""
+            XCTAssertTrue(routineSub.contains("\(fsi)Homework\(pdi)"), "\(lang) routine subtitle missing isolated name: \(routineSub)")
+            XCTAssertTrue(routineSub.contains("\(fsi)19:00\(pdi)"), "\(lang) routine subtitle missing isolated time: \(routineSub)")
+
+            let daily = ShieldText.make(situation: .dailyLimit(resetsAt: resets), language: lang, timeZone: utc)
+            let sent = ShieldText.make(situation: .dailyLimitRequestSent(resetsAt: resets), language: lang, timeZone: utc)
+            let dailySub = daily.subtitle ?? ""
+            let sentSub = sent.subtitle ?? ""
+            XCTAssertTrue(dailySub.contains("\(fsi)00:00\(pdi)"), "\(lang) daily subtitle missing isolated reset clock: \(dailySub)")
+            XCTAssertTrue(sentSub.contains("\(fsi)00:00\(pdi)"), "\(lang) sent subtitle missing isolated reset clock: \(sentSub)")
+            XCTAssertNotEqual(sentSub, dailySub, "\(lang) request-sent subtitle must include confirmation line")
+            for line in [bedtimeSub, routineSub, dailySub, sentSub] {
+                let nonWesternDigits = line.unicodeScalars.filter {
+                    (0x0660...0x0669).contains($0.value) || (0x06F0...0x06F9).contains($0.value)
+                }
+                XCTAssertTrue(nonWesternDigits.isEmpty, "\(lang) non-Western digits leaked into shield line: \(line)")
+            }
+
+            if lang != "en" {
+                XCTAssertNotEqual(bedtime.title, enBedtime.title, "\(lang) title fell back to English")
+                XCTAssertNotEqual(bedtime.primaryButton, enBedtime.primaryButton, "\(lang) primary button fell back to English")
+                XCTAssertNotEqual(bedtime.secondaryButton, enBedtime.secondaryButton, "\(lang) secondary button fell back to English")
+                XCTAssertNotEqual(daily.title, enDaily.title, "\(lang) daily-limit title fell back to English")
+            }
+        }
+    }
+
+    /// #1148: `SharedLanguage` and `ShieldText` accept every shipped language and fall back to English for unshipped ones.
+    /// Mutant: revert `SharedLanguage.supportedLanguages` to `["en", "ar"]` -> `tr`/`ur`/`id`/`ms` assertions fail.
+    func testSharedLanguageAndShieldResolveEverySupportedLocale() {
+        let cases: [(preference: String, expected: String)] = [
+            ("en-US", "en"),
+            ("ar-AE", "ar"),
+            ("tr-TR", "tr"),
+            ("ur-PK", "ur"),
+            ("id-ID", "id"),
+            ("ms-MY", "ms"),
+            ("de-DE", "en"),
+        ]
+        let suite = "ShieldTextTests.multi.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        for entry in cases {
+            XCTAssertEqual(SharedLanguage.language(for: [entry.preference]), entry.expected,
+                           "SharedLanguage.language mismatch for \(entry.preference)")
+            XCTAssertEqual(ShieldText.preferredLanguage(preferences: { [entry.preference] }), entry.expected,
+                           "ShieldText.preferredLanguage mismatch for \(entry.preference)")
+            SharedLanguage.record([entry.preference], defaults: defaults)
+            XCTAssertEqual(SharedLanguage.stored(defaults: defaults), entry.expected,
+                           "SharedLanguage.record mismatch for \(entry.preference)")
+            XCTAssertEqual(ShieldText.resolvedLanguage(stored: entry.expected, fallback: { "en" }), entry.expected,
+                           "ShieldText.resolvedLanguage mismatch for \(entry.expected)")
+        }
+        XCTAssertEqual(ShieldText.resolvedLanguage(stored: "de", fallback: { "tr" }), "tr",
+                       "unshipped stored value falls back to extension read")
+    }
 }
