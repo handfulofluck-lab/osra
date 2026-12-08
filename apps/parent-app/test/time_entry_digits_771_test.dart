@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/widgets/time_entry.dart';
 
 /// #1613: the entry a parent actually types with, in all three digit families and in both clocks.
@@ -119,6 +120,42 @@ void main() {
     );
     expect(result, isNull);
     expect(find.byType(TextField), findsNWidgets(2), reason: 'the dialog must still be open');
+  });
+
+  testWidgets('a 24-hour locale with the phone flag off opens 24-hour, like the tile (fr)', (tester) async {
+    // Codex's 21:19 finding: the tile obeys the locale's effective format, so `alwaysUse24HourFormat: false`
+    // in French/Turkish/Indonesian must not turn the entry into 12-hour. This is the regression row for it.
+    TimeOfDay? result;
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('fr'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () async {
+                result = await showOsraTimeEntry(context, initial: const TimeOfDay(hour: 21, minute: 30));
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ChoiceChip), findsNothing, reason: 'a 24-hour locale shows no AM/PM control');
+    final fields = find.byType(TextField);
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, '21');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(result, const TimeOfDay(hour: 21, minute: 30));
   });
 
   testWidgets('320 dp wide at 200% text still fits, and saves the shown time', (tester) async {

@@ -23,6 +23,19 @@ Future<TimeOfDay?> showOsraTimeEntry(
   );
 }
 
+/// One clock decision, shared by the tile and the entry (#1613, Codex 21:19).
+///
+/// The phone's flag alone is not the answer: French, Turkish and Indonesian are 24-hour *by locale* even
+/// when `alwaysUse24HourFormat` is false, because their `timeOfDayFormat` is `HH:mm`. The tile asks
+/// Material and obeys the locale, so the entry must ask the same question rather than read the flag —
+/// otherwise the tile shows `21:30` and the dialog opens at `09:30 PM`.
+bool usesMeridiem(BuildContext context) {
+  final format = MaterialLocalizations.of(context)
+      .timeOfDayFormat(alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+  return format == TimeOfDayFormat.h_colon_mm_space_a ||
+      format == TimeOfDayFormat.a_space_h_colon_mm;
+}
+
 class _TimeEntryDialog extends StatefulWidget {
   const _TimeEntryDialog({required this.initial});
 
@@ -47,7 +60,7 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
     super.didChangeDependencies();
     if (_seeded) return;
     _seeded = true;
-    _use24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    _use24 = !usesMeridiem(context);
     _pm = widget.initial.hour >= 12;
     _hour = TextEditingController(text: _pad(_displayHour(widget.initial.hour)));
     _minute = TextEditingController(text: _pad(widget.initial.minute));
