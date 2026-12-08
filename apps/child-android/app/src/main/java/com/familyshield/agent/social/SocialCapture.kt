@@ -100,50 +100,6 @@ class SocialCapture @Inject constructor(
         foregroundPackage: String? = null,
     ) = capture(event, rootProvider, nowMs, scheduleTrailing = true, foregroundPackage = foregroundPackage)
 
-    private fun rootProviderWithCleanup(
-        event: AccessibilityEvent,
-        pkg: String,
-        activeProvider: () -> AccessibilityNodeInfo?,
-    ): Pair<() -> AccessibilityNodeInfo?, () -> Unit> {
-        val lifecycleLock = Any()
-        var window: android.view.accessibility.AccessibilityWindowInfo? = null
-        var closed = false
-        val provider = {
-            val candidate = activeProvider()
-            if (candidate?.packageName?.toString() == pkg) {
-                candidate
-            } else {
-                candidate?.recycle()
-                synchronized(lifecycleLock) {
-                    if (closed) {
-                        null
-                    } else {
-                        if (window == null) {
-                            window = runCatching {
-                                val source = event.source
-                                try {
-                                    source?.window
-                                } finally {
-                                    source?.recycle()
-                                }
-                            }.getOrNull()
-                        }
-                        runCatching { window?.root }.getOrNull()
-                    }
-                }
-            }
-        }
-        val cleanup = {
-            synchronized(lifecycleLock) {
-                closed = true
-                runCatching { window?.recycle() }
-                window = null
-            }
-            Unit
-        }
-        return provider to cleanup
-    }
-
     private fun nonWhatsAppRootProvider(
         event: AccessibilityEvent,
         pkg: String,
@@ -176,7 +132,7 @@ class SocialCapture @Inject constructor(
         // absent/foreign AND event.packageName matches the resolved foreground package (never IME/SystemUI).
         // Every app accepts only a supplied root matching the resolved foreground package.
         val (provider, cleanup) = if (appKey == "whatsapp") {
-            rootProviderWithCleanup(event, pkg, rootProvider)
+            AccessibilityRootHelper.rootProviderWithCleanup(event, pkg, rootProvider)
         } else {
             nonWhatsAppRootProvider(event, pkg, rootProvider) to ({})
         }

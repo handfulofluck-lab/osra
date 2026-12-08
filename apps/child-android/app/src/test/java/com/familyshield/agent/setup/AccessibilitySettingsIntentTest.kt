@@ -131,4 +131,43 @@ class AccessibilitySettingsIntentTest {
         assertNull(AccessibilitySettingsIntent.fallbackAction(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         assertNull(AccessibilitySettingsIntent.fallbackAction(""))
     }
+
+    @Test
+    fun `Xiaomi Redmi and POCO on API 33+ bypass details screen and open general list (#1578)`() {
+        // #1578: MIUI/HyperOS resolves and accepts ACTION_ACCESSIBILITY_DETAILS_SETTINGS without
+        // throwing, then immediately exits without showing OSRA's toggle.
+        for (oem in listOf("Xiaomi", "xiaomi", "Redmi", "POCO", " POCO ")) {
+            val byMfg = AccessibilitySettingsIntent.chooseAction(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                resolvesDetails = true,
+                manufacturer = oem,
+                brand = "Android",
+            )
+            assertEquals("manufacturer=$oem", Settings.ACTION_ACCESSIBILITY_SETTINGS, byMfg.action)
+            assertFalse("manufacturer=$oem must not pass component extra", byMfg.withComponent)
+
+            val byBrand = AccessibilitySettingsIntent.chooseAction(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                resolvesDetails = true,
+                manufacturer = "Qualcomm",
+                brand = oem,
+            )
+            assertEquals("brand=$oem", Settings.ACTION_ACCESSIBILITY_SETTINGS, byBrand.action)
+            assertFalse("brand=$oem must not pass component extra", byBrand.withComponent)
+        }
+    }
+
+    @Test
+    fun `non-Xiaomi OEMs on API 33+ still choose the direct details screen when resolvable (#1578)`() {
+        for ((mfg, brand) in listOf("Google" to "google", "samsung" to "samsung", "motorola" to "motorola", null to null)) {
+            val choice = AccessibilitySettingsIntent.chooseAction(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                resolvesDetails = true,
+                manufacturer = mfg,
+                brand = brand,
+            )
+            assertEquals("mfg=$mfg brand=$brand", AccessibilitySettingsIntent.ACTION_DETAILS, choice.action)
+            assertTrue("mfg=$mfg brand=$brand", choice.withComponent)
+        }
+    }
 }
