@@ -1,17 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateKeyPairSync } from "node:crypto";
-import { prismaMock, resetPrismaMock } from "./helpers.js";
+import { MockRedis, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async () => undefined) }));
+vi.mock("ioredis", async () => {
+  const { MockRedis } = await import("./helpers.js");
+  return { Redis: MockRedis };
+});
 
 import { FcmProvider, buildAssertion } from "../src/lib/push/fcm.js";
+import { getRedis } from "../src/redis.js";
 import { ApnsProvider, buildProviderToken } from "../src/lib/push/apns.js";
 import { backoffDelay, isRetryableConnectionError, withBackoff } from "../src/lib/push/retry.js";
 import {
   buildParentAlertMessage,
+  buildDeviceRingMessage,
   buildDeviceWakeMessage,
   canWakeDevice,
+  classifyPushError,
   notifyDeviceWake,
   notifyParentsOfAlert,
   setDeviceWakeSender,
@@ -19,7 +26,7 @@ import {
   shouldPush,
 } from "../src/lib/push/notify.js";
 import { enqueueDeviceCommand } from "../src/lib/deviceCommands.js";
-import { raiseAlert } from "../src/lib/alerts.js";
+import { raiseAlert, raiseAlertOnce } from "../src/lib/alerts.js";
 import { publishFamilyEvent } from "../src/realtime/gateway.js";
 import type { PushMessage, PushProvider, PushResult } from "../src/lib/push/types.js";
 
@@ -594,6 +601,12 @@ describe("the child device wake (#319)", () => {
     expect(ApnsProvider.buildPayload(buildDeviceWakeMessage()).aps).toEqual({ "content-available": 1 });
   });
 
+  it("APNs: a parent alert is a visible alert only and omits content-available (#760 review)", () => {
+    const payload = ApnsProvider.buildPayload(buildParentAlertMessage("ios"));
+    expect(payload.aps.alert).toEqual({ "title-loc-key": "PUSH_ALERT_TITLE", "loc-key": "PUSH_ALERT_BODY" });
+    expect(payload.aps["content-available"]).toBeUndefined();
+  });
+
   it("wakes the device row's own token, and a dead token is cleared from the row", async () => {
     const provider = new FakeProvider((token) => (token === "dead" ? { ok: false, invalidToken: true, reason: "UNREGISTERED" } : { ok: true }));
     setPushProviders([provider]);
@@ -912,5 +925,572 @@ describe("the wake log (#673, Claude a4 / Fable B1-B2)", () => {
     expect(lines).toContain("failed");
     expect(lines).toContain("reason=UNREGISTERED");
     expect(lines).toContain("tokenCleared=true");
+  });
+});
+
+describe("parent alert push outcome logging (#1028)", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    setPushProviders(null);
+    delete process.env.PUSH_MIN_SEVERITY;
+  });
+
+  // Mutant: collapse THIRD_PARTY_AUTH_ERROR into generic provider_error -> the third_party_auth row fails.
+  it("classifies provider errors into operator-scannable classes including third_party_auth", () => {
+    expect(classifyPushError({ invalidToken: true, reason: "HTTP 404 UNREGISTERED" })).toBe("unregistered");
+    expect(classifyPushError({ invalidToken: true, reason: "HTTP 410 Unregistered" })).toBe("unregistered");
+    expect(classifyPushError({ invalidToken: true, reason: "HTTP 400 DeviceTokenNotForTopic" })).toBe("topic_mismatch");
+    expect(classifyPushError({ invalidToken: true, reason: "HTTP 400 INVALID_ARGUMENT" })).toBe("invalid_token");
+    expect(classifyPushError({ invalidToken: false, reason: "HTTP 401 THIRD_PARTY_AUTH_ERROR" })).toBe("third_party_auth");
+    expect(classifyPushError({ invalidToken: false, reason: "HTTP 403 SENDER_ID_MISMATCH" })).toBe("auth_error");
+    expect(classifyPushError({ invalidToken: false, reason: "FCM oauth token exchange failed: HTTP 401" })).toBe("auth_error");
+    expect(classifyPushError({ invalidToken: false, reason: "HTTP 429 QUOTA_EXCEEDED" })).toBe("rate_limited");
+    expect(classifyPushError({ invalidToken: false, reason: "HTTP 400 INVALID_ARGUMENT" })).toBe("invalid_request");
+    expect(classifyPushError({ invalidToken: false, reason: "HTTP 503 UNAVAILABLE" })).toBe("provider_unavailable");
+    expect(classifyPushError({ invalidToken: false, reason: "fetch failed (ECONNRESET)" })).toBe("network_error");
+    expect(classifyPushError({ invalidToken: false, reason: "unexpected" })).toBe("provider_error");
+  });
+
+  // Mutant: emit raw messageId, raw provider reason, or raw exception objects, or include any push token /
+  // family/parent/child/alert id -> the marker assertions below fail immediately.
+  it("logs closed classifications and counts only, never leaking provider messageIds, raw reasons, exceptions, tokens, or ids", async () => {
+    const provider: PushProvider = {
+      platform: "android",
+      async send(tok) {
+        if (tok === "tok-secret-android") return { ok: true, messageId: "SYNTH_MSG_ID_MARKER_101" };
+        if (tok === "tok-secret-ios") {
+          return { ok: false, invalidToken: false, reason: "HTTP 401 THIRD_PARTY_AUTH_ERROR SYNTH_REASON_MARKER_202" };
+        }
+        if (tok === "tok-secret-web") {
+          return { ok: false, invalidToken: true, reason: "HTTP 404 UNREGISTERED SYNTH_STALE_MARKER_303" };
+        }
+        throw new Error("ECONNRESET SYNTH_THROW_MARKER_404");
+      },
+    };
+    setPushProviders([provider]);
+    prismaMock.digestPrefs.findUnique.mockResolvedValue(null);
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "parent-secret-1" }, { id: "parent-secret-2" }]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "row-secret-1", parentId: "parent-secret-1", token: "tok-secret-android", platform: "android" },
+      { id: "row-secret-2", parentId: "parent-secret-1", token: "tok-secret-ios", platform: "ios" },
+      { id: "row-secret-3", parentId: "parent-secret-2", token: "tok-secret-web", platform: "web" },
+      { id: "row-secret-4", parentId: "parent-secret-2", token: "tok-secret-throw", platform: "ios" },
+    ]);
+    prismaMock.parentPushToken.deleteMany.mockResolvedValue({ count: 1 });
+
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const outcome = await notifyParentsOfAlert(
+      "fam-secret-9",
+      { id: "alert-secret-9", childId: "child-secret-9", severity: "critical", category: "sos", title: "SOSCanary", body: "BodyCanary" },
+      "AlexCanary",
+    );
+    const infoLines = info.mock.calls.map((c) => c.map(String).join(" "));
+    const warnLines = warn.mock.calls.map((c) => c.map(String).join(" "));
+    const errLines = err.mock.calls.map((c) => c.map(String).join(" "));
+    info.mockRestore();
+    warn.mockRestore();
+    err.mockRestore();
+
+    expect(outcome).toEqual({ recipients: 4, delivered: 1, pruned: 1, skipped: null });
+    expect(infoLines.some((l) => l === "[push] parent alert send outcome=sent platform=android provider=android")).toBe(true);
+    expect(infoLines.some((l) => l === "[push] parent alert send outcome=stale platform=web provider=android errorClass=unregistered")).toBe(true);
+    expect(warnLines.some((l) => l === "[push] delivery failed platform=ios provider=android errorClass=third_party_auth")).toBe(true);
+    expect(warnLines.some((l) => l === "[push] delivery failed platform=ios provider=android errorClass=network_error")).toBe(true);
+    expect(
+      infoLines.filter((l) => l.startsWith("[push] parent alert outcome ")),
+    ).toEqual([
+      "[push] parent alert outcome recipients=4 delivered=1 stale=1 pruned=1 failed=2 cleanup=ok skipped=none category=sos severity=critical platforms=android:1,ios:2,web:1",
+    ]);
+    expect(errLines).toEqual([]);
+
+    const allLogs = [...infoLines, ...warnLines, ...errLines].join("\n");
+    for (const canary of [
+      "SYNTH_MSG_ID_MARKER_101",
+      "SYNTH_REASON_MARKER_202",
+      "SYNTH_STALE_MARKER_303",
+      "SYNTH_THROW_MARKER_404",
+      "tok-secret-android",
+      "tok-secret-ios",
+      "tok-secret-web",
+      "tok-secret-throw",
+      "fam-secret-9",
+      "parent-secret-1",
+      "parent-secret-2",
+      "row-secret-1",
+      "alert-secret-9",
+      "child-secret-9",
+      "AlexCanary",
+      "SOSCanary",
+      "BodyCanary",
+    ]) {
+      expect(allLogs).not.toContain(canary);
+    }
+  });
+
+  // Mutant (Codex #1040 review 7118885073): setting outcome.pruned = dead.length instead of deleted.count
+  // reports pruned=1 when another worker already removed the stale row; skipping the aggregate on deleteMany
+  // rejection leaves zero summary lines for an alert that already delivered pushes.
+  it("reports affected-row pruned count on concurrent cleanup and still emits one summary on interrupted cleanup", async () => {
+    const provider = new FakeProvider((tok) =>
+      tok === "stale-tok" ? { ok: false, invalidToken: true, reason: "HTTP 404 UNREGISTERED" } : { ok: true },
+    );
+    setPushProviders([provider]);
+    prismaMock.digestPrefs.findUnique.mockResolvedValue(null);
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "parent-1" }]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "t1", parentId: "parent-1", token: "live-tok", platform: "android" },
+      { id: "t2", parentId: "parent-1", token: "stale-tok", platform: "ios" },
+    ]);
+
+    // Case 1: Concurrent worker already deleted t2 -> deleteMany returns { count: 0 }.
+    prismaMock.parentPushToken.deleteMany.mockResolvedValueOnce({ count: 0 });
+    const info1 = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const out1 = await notifyParentsOfAlert("fam-1", alert);
+    const summaries1 = info1.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[push] parent alert outcome "));
+    info1.mockRestore();
+
+    expect(out1).toEqual({ recipients: 2, delivered: 1, pruned: 0, skipped: null });
+    expect(summaries1).toEqual([
+      "[push] parent alert outcome recipients=2 delivered=1 stale=1 pruned=0 failed=0 cleanup=ok skipped=none category=sos severity=critical platforms=android:1,ios:1",
+    ]);
+
+    // Case 2: Interrupted cleanup -> deleteMany rejects with an error carrying a synthetic marker.
+    prismaMock.parentPushToken.deleteMany.mockRejectedValueOnce(new Error("DB_CLEANUP_MARKER_505"));
+    const info2 = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const err2 = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const out2 = await notifyParentsOfAlert("fam-1", alert);
+    const summaries2 = info2.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[push] parent alert outcome "));
+    const errLines2 = err2.mock.calls.map((c) => c.map(String).join(" "));
+    info2.mockRestore();
+    err2.mockRestore();
+
+    expect(out2).toEqual({ recipients: 2, delivered: 1, pruned: 0, skipped: null });
+    expect(summaries2).toEqual([
+      "[push] parent alert outcome recipients=2 delivered=1 stale=1 pruned=0 failed=0 cleanup=failed skipped=none category=sos severity=critical platforms=android:1,ios:1",
+    ]);
+    expect(errLines2).toEqual(["[push] parent alert cleanup failed errorClass=cleanup_failed"]);
+    expect([...summaries2, ...errLines2].join("\n")).not.toContain("DB_CLEANUP_MARKER_505");
+
+    // Case 3: Unexpected outer DB failure -> logs closed errorClass + one summary, never serializing the exception.
+    prismaMock.digestPrefs.findUnique.mockRejectedValueOnce(new Error("OUTER_DB_MARKER_606"));
+    const info3 = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const err3 = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const out3 = await notifyParentsOfAlert("fam-1", alert);
+    const summaries3 = info3.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[push] parent alert outcome "));
+    const errLines3 = err3.mock.calls.map((c) => c.map(String).join(" "));
+    info3.mockRestore();
+    err3.mockRestore();
+
+    expect(out3).toEqual({ recipients: 0, delivered: 0, pruned: 0, skipped: null });
+    expect(summaries3).toEqual([
+      "[push] parent alert outcome recipients=0 delivered=0 stale=0 pruned=0 failed=0 cleanup=none skipped=error category=sos severity=critical",
+    ]);
+    expect(errLines3).toEqual(["[push] notifyParentsOfAlert failed errorClass=provider_error"]);
+    expect([...summaries3, ...errLines3].join("\n")).not.toContain("OUTER_DB_MARKER_606");
+  });
+
+  // Mutant: omit logParentAlertOutcome on any skip branch or omit the no_provider branch -> fails below.
+  it("logs aggregate NotifyOutcome on every skip reason (severity, no_providers, prefs, no_tokens) and missing provider", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    await notifyParentsOfAlert("fam-1", { ...alert, severity: "info", category: "device_restarted" });
+    setPushProviders([]);
+    await notifyParentsOfAlert("fam-1", alert);
+    setPushProviders([new FakeProvider()]);
+    prismaMock.digestPrefs.findUnique.mockResolvedValue({ familyId: "fam-1", pushEnabled: false, dailyEmail: true, weeklyEmail: true, emails: [] });
+    await notifyParentsOfAlert("fam-1", alert);
+    prismaMock.digestPrefs.findUnique.mockResolvedValue(null);
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "parent-1" }]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([]);
+    await notifyParentsOfAlert("fam-1", alert);
+    const apnsOnly: PushProvider = { platform: "ios", async send() { return { ok: true }; } };
+    setPushProviders([apnsOnly]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([{ id: "t1", parentId: "parent-1", token: "fcm-ios-tok", platform: "ios" }]);
+    const noProvOut = await notifyParentsOfAlert("fam-1", alert);
+
+    const infoLines = info.mock.calls.map((c) => String(c[0]));
+    const warnLines = warn.mock.calls.map((c) => String(c[0]));
+    info.mockRestore();
+    warn.mockRestore();
+
+    expect(noProvOut).toEqual({ recipients: 1, delivered: 0, pruned: 0, skipped: null });
+    expect(infoLines.some((l) => l.includes("[push] parent alert outcome") && l.includes("skipped=severity"))).toBe(true);
+    expect(infoLines.some((l) => l.includes("[push] parent alert outcome") && l.includes("skipped=no_providers"))).toBe(true);
+    expect(infoLines.some((l) => l.includes("[push] parent alert outcome") && l.includes("skipped=prefs"))).toBe(true);
+    expect(infoLines.some((l) => l.includes("[push] parent alert outcome") && l.includes("skipped=no_tokens"))).toBe(true);
+    expect(warnLines.some((l) => l === "[push] parent alert send outcome=skipped platform=ios errorClass=no_provider")).toBe(true);
+    expect(
+      infoLines.some(
+        (l) => l.includes("recipients=1 delivered=0 stale=0 pruned=0 failed=1 cleanup=none skipped=none") && l.includes("platforms=ios:1"),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("the iOS ring alert (#750)", () => {
+  beforeEach(() => {
+    resetPrismaMock();
+    setPushProviders(null);
+    setDeviceWakeSender(null);
+  });
+
+  /**
+   * A physical-device row proved a priority-5 background push does not wake a locked/suspended/
+   * force-quit iPhone, so an iOS `ring` is the one device push that is a visible alert. It is built
+   * only from the child bundle's localization keys — nothing else may travel to Apple.
+   * Mutants that fail here: a `w` wake marker or any id in `data`, a literal title/body, priority
+   * "normal", the `osra-wake` collapse key, or a missing time-sensitive interruption level.
+   */
+  it("builds an alert from loc-keys with empty data, the osra-ring collapse, high priority, time-sensitive interruption and bundled sound — and nothing else", () => {
+    const message = buildDeviceRingMessage();
+    expect(message).toEqual({
+      data: {},
+      locKeys: { titleKey: "ring_notification_title", bodyKey: "ring_notification_body" },
+      priority: "high",
+      threadId: "osra-ring",
+      collapseKey: "osra-ring",
+      interruptionLevel: "time-sensitive",
+      deviceTarget: true,
+      sound: "ring.wav",
+    });
+    // The exact toEqual above is the assertion that no command id, child id, wake marker or OSRA
+    // text exists; these spell out why for the reader.
+    expect(message.title).toBeUndefined();
+    expect(message.body).toBeUndefined();
+    expect(message.dataOnly).toBeUndefined();
+    expect(message.data).not.toHaveProperty("w");
+  });
+
+  /**
+   * The wire shape Claude ruled for #750. Mutants: parent topic, push-type background, priority 5,
+   * collapse "wake"/"osra-wake", missing interruption-level, missing mutable-content, a literal
+   * alert, no bundled sound, or missing content-available (the locked-phone wake must not be silent
+   * or deferred).
+   */
+  it("sends the ring as an alert push at priority 10 to the child topic: time-sensitive, mutable, loc-key alert, bundled sound, content-available, collapse osra-ring", async () => {
+    const calls: Array<{ path: string; headers: Record<string, string>; body: string }> = [];
+    const transport = async (_host: string, path: string, headers: Record<string, string>, body: string) => {
+      calls.push({ path, headers, body });
+      return { status: 200, body: "" };
+    };
+    const provider = new ApnsProvider(
+      {
+        keyP8: ec.privateKey,
+        keyId: "K",
+        teamId: "T",
+        bundleId: "com.osra.parent",
+        deviceBundleId: "com.osratech.child",
+        host: "https://api.sandbox.push.apple.com",
+      },
+      transport,
+    );
+    expect(await provider.send("child-token", buildDeviceRingMessage())).toEqual({ ok: true });
+    expect(calls[0].path).toBe("/3/device/child-token");
+    expect(calls[0].headers["apns-topic"]).toBe("com.osratech.child");
+    expect(calls[0].headers["apns-push-type"]).toBe("alert");
+    expect(calls[0].headers["apns-priority"]).toBe("10");
+    expect(calls[0].headers["apns-collapse-id"]).toBe("osra-ring");
+    const payload = JSON.parse(calls[0].body);
+    // No literal text and no custom data keys: `aps` is the whole body.
+    expect(payload).toEqual({
+      aps: {
+        alert: { "title-loc-key": "ring_notification_title", "loc-key": "ring_notification_body" },
+        sound: "ring.wav",
+        "thread-id": "osra-ring",
+        "mutable-content": 1,
+        "interruption-level": "time-sensitive",
+        "content-available": 1,
+      },
+    });
+    // The wake path beside it is untouched: still background, priority 5, content-available only.
+    await provider.send("child-token", buildDeviceWakeMessage());
+    expect(calls[1].headers["apns-topic"]).toBe("com.osratech.child");
+    expect(calls[1].headers["apns-push-type"]).toBe("background");
+    expect(calls[1].headers["apns-priority"]).toBe("5");
+    expect(JSON.parse(calls[1].body).aps).toEqual({ "content-available": 1 });
+  });
+
+  it("refuses the ring alert without APNS_DEVICE_BUNDLE_ID, without calling the token dead", async () => {
+    const calls: unknown[] = [];
+    const transport = async () => {
+      calls.push(1);
+      return { status: 400, body: JSON.stringify({ reason: "DeviceTokenNotForTopic" }) };
+    };
+    const provider = new ApnsProvider(
+      { keyP8: ec.privateKey, keyId: "K", teamId: "T", bundleId: "com.osra.parent", host: "https://api.sandbox.push.apple.com" },
+      transport,
+    );
+    // Sent under the parent topic, Apple would answer DeviceTokenNotForTopic and the token would be
+    // cleared — the same reason the wake refuses to send without the child topic.
+    expect(await provider.send("child-token", buildDeviceRingMessage())).toMatchObject({ ok: false, invalidToken: false });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("sends the visible ring alert only to an iPhone, and only for a ring command", async () => {
+    const iosSent: Array<{ token: string; message: PushMessage }> = [];
+    const ios: PushProvider = {
+      platform: "ios",
+      canWakeDevices: true,
+      async send(token: string, message: PushMessage): Promise<PushResult> {
+        iosSent.push({ token, message });
+        return { ok: true };
+      },
+    };
+    setPushProviders([ios]);
+    prismaMock.device.findUnique.mockResolvedValue({ id: "ios-1", pushToken: "5a".repeat(32), platform: "ios" });
+    expect(await notifyDeviceWake("ios-1", "cmd-1", "ring")).toEqual({ delivered: 1, clearedToken: false, skipped: null });
+    expect(iosSent).toHaveLength(1);
+    expect(iosSent[0].message).toEqual(buildDeviceRingMessage());
+  });
+
+  /**
+   * Every non-ring command on an iPhone, and every command including `ring` on Android, stays the
+   * exact background wake from #319. Mutant: branch on command type alone (drop the platform half)
+   * and the Android ring here goes out as a visible alert.
+   */
+  it("keeps lock, unlock, stop_ring, rules_updated on an iPhone — and ring on Android — on the exact existing background wake", async () => {
+    const android = new FakeProvider();
+    const iosSent: Array<{ token: string; message: PushMessage }> = [];
+    const ios: PushProvider = {
+      platform: "ios",
+      canWakeDevices: true,
+      async send(token: string, message: PushMessage): Promise<PushResult> {
+        iosSent.push({ token, message });
+        return { ok: true };
+      },
+    };
+    setPushProviders([android, ios]);
+    for (const type of ["lock", "unlock", "stop_ring", "rules_updated"]) {
+      prismaMock.device.findUnique.mockResolvedValue({ id: "ios-1", pushToken: "5a".repeat(32), platform: "ios" });
+      expect(await notifyDeviceWake("ios-1", "cmd-1", type)).toEqual({ delivered: 1, clearedToken: false, skipped: null });
+    }
+    prismaMock.device.findUnique.mockResolvedValue({ id: "dev-1", pushToken: "android-token", platform: "android" });
+    expect(await notifyDeviceWake("dev-1", "cmd-1", "ring")).toEqual({ delivered: 1, clearedToken: false, skipped: null });
+
+    const all = [...iosSent, ...android.sent];
+    expect(all.map((s) => s.token)).toEqual(["5a".repeat(32), "5a".repeat(32), "5a".repeat(32), "5a".repeat(32), "android-token"]);
+    for (const { message } of all) expect(message).toEqual(buildDeviceWakeMessage());
+  });
+
+  it("enqueueDeviceCommand passes the command id and type through the wake seam", async () => {
+    const seen: Array<[string, string, string]> = [];
+    setDeviceWakeSender(async (id, commandId, commandType) => {
+      seen.push([id, commandId!, commandType!]);
+      return { delivered: 1, clearedToken: false, skipped: null };
+    });
+    prismaMock.deviceCommand.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: "cmd-1", createdAt: new Date(), status: "pending", attempts: 0, ...data,
+    }));
+
+    await enqueueDeviceCommand("dev-1", "ring", {}, { requestedBy: "parent-1" });
+    await enqueueDeviceCommand("dev-1", "lock", {}, { requestedBy: "parent-1" });
+    await enqueueDeviceCommand("dev-1", "rules_updated", { reason: "a" });
+    expect(seen).toEqual([
+      ["dev-1", "cmd-1", "ring"],
+      ["dev-1", "cmd-1", "lock"],
+      ["dev-1", "cmd-1", "rules_updated"],
+    ]);
+  });
+});
+
+
+describe("ring alert push policy", () => {
+  const ringId = "6F1C2B8E-3D4A-4E5F-9A0B-1C2D3E4F5A6B";
+  const start = Date.parse("2026-11-14T00:00:00Z");
+
+  it("suppresses only parent_stopped", () => {
+    expect(shouldPush({ category: "ring", severity: "info", metadata: { state: "parent_stopped" } }, "info")).toBe(false);
+    expect(shouldPush({ category: "ring", severity: "info", metadata: { state: "pin_stopped" } }, "info")).toBe(true);
+    expect(shouldPush({ category: "ring", severity: "info", metadata: { state: "timed_out" } }, "info")).toBe(true);
+    expect(shouldPush({ category: "ring", severity: "warning", metadata: { state: "child_dismissed" } }, "info")).toBe(true);
+  });
+});
+
+describe("ring dismissal push coalescing", () => {
+  const ringId = "6F1C2B8E-3D4A-4E5F-9A0B-1C2D3E4F5A6B";
+  const start = Date.parse("2026-11-14T00:00:00Z");
+  let provider: FakeProvider;
+  let pushTimes: number[];
+  let reservations: Map<string, { token: string; expiresAt: number }>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetPrismaMock();
+    pushTimes = [];
+    reservations = new Map();
+    provider = new FakeProvider(() => {
+      pushTimes.push((Date.now() - start) / 1000);
+      return { ok: true };
+    });
+    setPushProviders([provider]);
+    prismaMock.digestPrefs.findUnique.mockResolvedValue(null);
+    prismaMock.parent.findMany.mockResolvedValue([{ id: "parent-1" }]);
+    prismaMock.parentPushToken.findMany.mockResolvedValue([
+      { id: "token-1", parentId: "parent-1", token: "parent-token", platform: "android" },
+    ]);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: `ring-alert-${prismaMock.alert.create.mock.calls.length}`, createdAt: new Date(), ...data,
+    }));
+    const redis = getRedis() as unknown as MockRedis;
+    redis.set.mockImplementation(async (key: string, token: string, ...args: unknown[]) => {
+      const current = reservations.get(key);
+      if (current && current.expiresAt > Date.now()) return null;
+      const ttl = Number(args[args.indexOf("EX") + 1]);
+      reservations.set(key, { token, expiresAt: Date.now() + ttl * 1000 });
+      return "OK";
+    });
+    redis.eval.mockImplementation(async (_script: string, _count: number, key: string, token: string) => {
+      if (reservations.get(key)?.token !== token) return 0;
+      reservations.delete(key);
+      return 1;
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    setPushProviders(null);
+  });
+
+  async function dismissal(seconds: number, count: number, id = ringId, familyId = "fam-1") {
+    vi.setSystemTime(start + seconds * 1000);
+    const body = count === 1
+      ? "The ring alert was dismissed on the phone. It is ringing again."
+      : `The ring alert was dismissed on the phone ${count} times. It is still ringing.`;
+    return raiseAlertOnce({
+      childId: "child-1", familyId, severity: "warning", category: "ring",
+      title: "Phone ring", body,
+      bodyKey: "alertBodyRingChildDismissed", params: { ringId: id, dismissalCount: count },
+      metadata: { state: "child_dismissed", ringId: id },
+      dedupeKey: `ring:${id}:child_dismissed:${count}`,
+    });
+  }
+
+  it("three dismissals in ten seconds create three alerts and one push", async () => {
+    await dismissal(0, 1);
+    await dismissal(5, 2);
+    await dismissal(10, 3);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(3);
+    expect(provider.sent).toHaveLength(1);
+    expect(JSON.stringify(provider.sent[0].message)).not.toContain(ringId);
+    expect(provider.sent[0].message.data).toEqual({ w: "1" });
+  });
+
+  it("times pushes from the last push, not the last recorded dismissal", async () => {
+    await dismissal(0, 1);
+    expect((await dismissal(30, 2)).alert).toBeDefined();
+    await dismissal(60, 3);
+    await dismissal(90, 4);
+    await dismissal(120, 5);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(5);
+    expect(pushTimes).toEqual([0, 60, 120]);
+  });
+
+  it("returns coalesced inside the window without losing the event", async () => {
+    await dismissal(0, 1);
+    const second = await dismissal(30, 2);
+    expect(second.deduplicated).toBe(false);
+    const stored = prismaMock.alert.create.mock.calls[1][0] as {
+      data: Parameters<typeof notifyParentsOfAlert>[1];
+    };
+    const outcome = await notifyParentsOfAlert("fam-1", { ...stored.data, id: "second-dismissal" });
+    expect(outcome.skipped).toBe("coalesced");
+    expect(provider.sent).toHaveLength(1);
+    expect(reservations.size).toBe(1);
+  });
+
+  it("does not coalesce different rings", async () => {
+    await dismissal(0, 1);
+    await dismissal(0, 1, "0E9D8C7B-6A5F-4E3D-8C2D-1A0F9E8D7C6B");
+    expect(provider.sent).toHaveLength(2);
+  });
+
+  it("does not coalesce different families or non-dismissal states", async () => {
+    await dismissal(0, 1);
+    await dismissal(0, 1, ringId, "fam-2");
+    await raiseAlertOnce({
+      childId: "child-1", familyId: "fam-1", severity: "info", category: "ring",
+      title: "Phone ring", body: "The ring ended by itself after 5 minutes.",
+      bodyKey: "alertBodyRingTimedOut", params: { ringId },
+      metadata: { state: "timed_out", ringId }, dedupeKey: `ring:${ringId}:timed_out`,
+    });
+    expect(provider.sent).toHaveLength(3);
+    expect(pushTimes).toEqual([0, 0, 0]);
+    expect(reservations.size).toBe(2);
+  });
+
+  it("releases the reservation after provider failure so a later dismissal can wake", async () => {
+    provider = new FakeProvider(() => {
+      pushTimes.push((Date.now() - start) / 1000);
+      return provider.sent.length === 1
+        ? { ok: false, invalidToken: false, reason: "temporary" }
+        : { ok: true };
+    });
+    setPushProviders([provider]);
+    const redis = getRedis() as unknown as MockRedis;
+    redis.eval.mockClear();
+    await dismissal(0, 1);
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+    expect(reservations.size).toBe(0);
+    await dismissal(10, 2);
+    expect(provider.sent).toHaveLength(2);
+  });
+
+  it("sends rather than suppressing a parent wake when Redis is down", async () => {
+    const redis = getRedis() as unknown as MockRedis;
+    redis.set.mockRejectedValue(new Error("Redis unavailable"));
+    await dismissal(0, 1);
+    await dismissal(30, 2);
+    await dismissal(60, 3);
+    await dismissal(90, 4);
+    await dismissal(120, 5);
+    expect(prismaMock.alert.create).toHaveBeenCalledTimes(5);
+    expect(pushTimes).toEqual([0, 30, 60, 90, 120]);
+  });
+
+  it("releases the reservation when a provider throws", async () => {
+    provider = new FakeProvider(() => {
+      if (provider.sent.length === 1) throw new Error("provider failed");
+      return { ok: true };
+    });
+    setPushProviders([provider]);
+    await dismissal(0, 1);
+    expect(reservations.size).toBe(0);
+    await dismissal(10, 2);
+    expect(provider.sent).toHaveLength(2);
+  });
+
+  it("does not delete a newer request's reservation after a failed send", async () => {
+    let failFirst: (() => void) | undefined;
+    provider = new FakeProvider(() => new Promise<PushResult>((resolve) => {
+      if (provider.sent.length === 1) {
+        failFirst = () => resolve({ ok: false, invalidToken: false, reason: "temporary" });
+      } else {
+        resolve({ ok: true });
+      }
+    }));
+    setPushProviders([provider]);
+    const event = (seconds: number, count: number) => ({
+      id: `restart-race-${count}`, childId: "child-1", severity: "warning", category: "ring",
+      title: "Phone ring", body: "The ring alert was dismissed on the phone. It is ringing again.",
+      metadata: { state: "child_dismissed", ringId }, createdAt: new Date(start + seconds * 1000),
+    });
+    vi.setSystemTime(start);
+    const first = notifyParentsOfAlert("fam-1", event(0, 1));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider.sent).toHaveLength(1);
+    vi.setSystemTime(start + 60_000);
+    const second = await notifyParentsOfAlert("fam-1", event(60, 2));
+    expect(second).toMatchObject({ delivered: 1, skipped: null });
+    expect(provider.sent).toHaveLength(2);
+    expect(reservations.size).toBe(1);
+    if (failFirst) failFirst();
+    await first;
+    expect(reservations.size).toBe(1);
+    vi.setSystemTime(start + 70_000);
+    await notifyParentsOfAlert("fam-1", event(70, 3));
+    expect(provider.sent).toHaveLength(2);
   });
 });

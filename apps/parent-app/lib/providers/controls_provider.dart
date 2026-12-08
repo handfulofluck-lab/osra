@@ -70,11 +70,6 @@ final childInternetStatusProvider = FutureProvider.autoDispose.family<ChildInter
   }
 });
 
-/// The requested state determines which action the existing Overview button offers.
-final internetPausedProvider = FutureProvider.autoDispose.family<bool, String>((ref, childId) async {
-  return (await ref.watch(childInternetStatusProvider(childId).future)).paused;
-});
-
 /// Queues `pause_internet` for every device of [childId]; the pill flips
 /// optimistically and reverts when the POST fails.
 Future<void> pauseInternet(WidgetRef ref, String childId) => _setPaused(ref, childId, true);
@@ -83,7 +78,7 @@ Future<void> pauseInternet(WidgetRef ref, String childId) => _setPaused(ref, chi
 /// semantics as [pauseInternet].
 Future<void> resumeInternet(WidgetRef ref, String childId) => _setPaused(ref, childId, false);
 
-/// Posts the pause/resume endpoint, flipping [internetPausedProvider]
+/// Posts the pause/resume endpoint, flipping [childInternetStatusProvider]
 /// optimistically and reverting to the server value on failure.
 Future<void> _setPaused(WidgetRef ref, String childId, bool paused) async {
   final overrides = ref.read(_pauseOverridesProvider.notifier);

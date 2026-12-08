@@ -110,6 +110,9 @@ export const CapabilitiesSchema = z
     // parse error rather than a field the server quietly keeps.
     grants: z.record(z.enum(GRANT_KEYS), z.enum(GRANT_STATES)),
     features: z.record(z.enum(FEATURE_KEYS), z.enum(FEATURE_STATES)),
+    // Windows: the interactive tray supplied this report; it is not a service attestation.
+    source: z.literal("tray").optional(),
+    updateStatus: z.literal("update_stale").optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
     // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
@@ -117,8 +120,16 @@ export const CapabilitiesSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.source !== undefined && value.client.app !== "agent-desktop") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["source"], message: "tray provenance is a Windows desktop report" });
+    }
     if (value.groups !== undefined && value.client.app !== "child-ios") {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
+    }
+    if (value.client.app !== "child-android" || value.client.flavour !== "full") {
+      if (value.updateStatus !== undefined || value.grants.install_updates !== undefined) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
+      }
     }
     const bytes = Buffer.byteLength(JSON.stringify(withoutGroups(value)), "utf8");
     if (bytes > CAPABILITIES_MAX_BYTES) {
@@ -268,7 +279,7 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
   if (!parsed.success || at == null) {
     return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles, groups } = parsed.data;
+  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
@@ -283,6 +294,7 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
       .map(([key]) => key as DeviceSetup["missing"][number]),
     profiles: profiles ?? null,
     groups: groups ?? null,
+    ...(updateStatus === undefined ? {} : { updateStatus }),
   };
 }
 

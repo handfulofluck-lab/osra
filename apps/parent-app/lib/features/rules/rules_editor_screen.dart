@@ -5,21 +5,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/digits.dart';
+import '../../core/limit_duration.dart';
 import '../../api/models.dart';
 import '../../core/localized_list.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/clock_provider.dart';
+import 'screen_time_today.dart';
 
 import '../../api/permission_errors.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/world_class_provider.dart';
 import 'rules_behind_banner.dart';
 import 'app_display.dart';
 import 'app_picker.dart';
+import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabledProvider;
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/layout_helpers.dart';
 
-const _kCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
+const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
 
 /// Parses "HH:mm" into a [TimeOfDay]; falls back to [fallback].
 TimeOfDay parseTime(String value, TimeOfDay fallback) {
@@ -44,10 +49,17 @@ const List<String> walletSuggestions = <String>[
   'com.samsung.android.samsungpay.gear',
 ];
 
-/// #505: the screen-time sliders' range, in minutes. The API accepts more than the slider shows (up to
-/// a day), so a value stored by another client can sit outside it.
+/// #505/#1577: the screen-time sliders' range, in minutes, now to a whole day (Karim's 6 Dec decision).
+/// The API accepts 0-1440, so a stored value still clamps only the thumb: the title and draft keep it.
 const double kLimitSliderMin = 15;
-const double kLimitSliderMax = 600;
+const double kLimitSliderMax = 1440;
+
+/// #1577: a day is the ceiling, so 1440 is stored as "no limit" rather than a 24 h number.
+const int kNoLimitMinutes = 1440;
+
+/// The value the switch falls back to when "No limit" is turned off before any limited value was
+/// seen this session: two hours, the old default the slider opened at.
+const int kDefaultLimitedMinutes = 120;
 
 /// #505: where the slider's thumb sits for a stored limit. `Slider` throws for a value outside
 /// `[min, max]`, which took the whole editor down for a child with 1440 stored, so the thumb is clamped.
@@ -60,13 +72,25 @@ class RulesEditorScreen extends ConsumerStatefulWidget {
   final int initialTab;
   const RulesEditorScreen({super.key, required this.childId, this.initialTab = 0});
 
+  /// Tab index of the Web filter tab, where P-12 dispatches when its switch is on.
+  static const int webFilterTab = 1;
+
   @override
   ConsumerState<RulesEditorScreen> createState() => _RulesEditorScreenState();
 }
 
 class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
+  /// #1577: the last limited value per card, so the "No limit" switch round-trips (1440 ⇄ last).
+  final Map<ScreenTimeLimitKind, int> _lastLimited = <ScreenTimeLimitKind, int>{};
   RuleSet _draft = const RuleSet();
   RuleSet? _saved;
+  RuleSet? _lastLoadedRuleSet;
+  /// #1552: the limit the parent edited that is not the one in force today, so the note and the
+  /// one-tap action can appear under it and disappear when the limits match or the screen is left.
+  ScreenTimeLimitKind? _editedNonToday;
+  /// The snackbar this screen shows after the one-tap. It lives in the app-level ScaffoldMessenger, so
+  /// it outlives a route pop unless the editor closes it on dispose (Codex, #1558 review).
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _todaySnackbar;
   bool _saving = false;
   String? _error;
   final _allowedDomains = TextEditingController();
@@ -74,6 +98,13 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   @override
   void dispose() {
+    // `close()` is not idempotent: once the bar's action dismissed it, the messenger's queue is empty
+    // and closing again throws "Bad state: No element" (hosted test, #1558). A failed close here means
+    // it is already gone, which is the outcome we wanted.
+    try {
+      _todaySnackbar?.close();
+    } catch (_) {}
+    _todaySnackbar = null;
     _allowedDomains.dispose();
     _blockedDomains.dispose();
     super.dispose();
@@ -114,7 +145,23 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       appDisplayAvatar(apps, packageId);
 
   void _applyLoaded(RuleSet ruleSet) {
-    if (_saved != null) return;
+    final previous = _saved;
+    final lastLoaded = _lastLoadedRuleSet;
+    if (previous != null && lastLoaded != null) {
+      // #1532: refresh a mounted, clean RulesEditorScreen when rulesProvider reloads
+      // with a server-side change (for example after allowing an app from an alert),
+      // without clobbering unsaved edits or re-applying an unchanged stale snapshot.
+      final domainsDirty =
+          _allowedDomains.text != previous.webFilter.allowedDomains.join(', ') ||
+              _blockedDomains.text != previous.webFilter.blockedDomains.join(', ');
+      if (identical(lastLoaded, ruleSet) ||
+          ruleSet.changesFrom(lastLoaded).isEmpty ||
+          domainsDirty ||
+          _draft.changesFrom(previous).isNotEmpty) {
+        return;
+      }
+    }
+    _lastLoadedRuleSet = ruleSet;
     _saved = ruleSet;
     _draft = ruleSet;
     _allowedDomains.text = ruleSet.webFilter.allowedDomains.join(', ');
@@ -126,41 +173,47 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     if (saved == null || _saving) return;
     final submitted = _draft;
     final l10n = context.l10n;
+    // #1532: capture ProviderContainer and childId before awaiting PATCH so
+    // leaving RulesEditorScreen while Save is in flight still invalidates
+    // rulesProvider(childId) and related caches for other mounted views.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final childId = widget.childId;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      await ref.read(apiClientProvider).raw.patch(
-        '/v1/rules/${widget.childId}',
+      await container.read(apiClientProvider).raw.patch(
+        '/v1/rules/$childId',
         data: submitted.changesFrom(saved),
       );
-      if (!mounted) return;
-      _saved = submitted;
-      ref.invalidate(rulesProvider(widget.childId));
+      final savedDevices =
+          container.read(familyProvider).valueOrNull?.devicesFor(childId) ??
+              const <Device>[];
+      container.invalidate(rulesProvider(childId));
       // Issue #475: saving bumps `rulesVersion` on the server, and the banner compares that number with
       // what the phone applied. Without this the family snapshot still carries the pre-save version, so
       // right after Save `applied == rules` and the line the parent just earned never appears — which is
       // exactly the "I changed it, why is Meet still blocked?" moment it exists for.
-      ref.invalidate(familyProvider);
+      container.invalidate(familyProvider);
+      // Issue #1439: keep web-filter blocked-site lists and reports fresh after any rule change.
+      container.invalidate(reportSummaryProvider);
+      container.invalidate(childInsightsProvider);
+      container.invalidate(webHistoryProvider);
       // #876: the save queues a `rules_updated` command, so every delivery list on this child is stale from
       // this moment. The family snapshot already carries the devices, so refresh each one's history — the
       // list used to change only after leaving the screen and coming back.
-      final savedDevices = ref.read(familyProvider).valueOrNull?.devicesFor(widget.childId) ?? const <Device>[];
       for (final device in savedDevices) {
-        ref.invalidate(deviceCommandHistoryProvider(device.id));
+        container.invalidate(deviceCommandHistoryProvider(device.id));
       }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
-      }
+      if (!mounted) return;
+      _saved = submitted;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.rulesSaved)));
     } on DioException catch (e) {
       if (!mounted) return;
-      // Issue #437: a rule write can be refused for consent (`428`); anything else maps cleanly.
-      setState(() => _error = friendlyErrorText(
-            l10n,
-            e,
-            () => l10n.saveFailed,
-          ));
+      // Issue #437 & U43: consent refusals name consent, offline errors keep connection wording,
+      // and server refusals keep edits intact with saveFailedServer.
+      setState(() => _error = saveErrorText(l10n, e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -168,37 +221,27 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   Future<TimeOfDay?> _pickTime(TimeOfDay initial) => showTimePicker(context: context, initialTime: initial);
 
-  Size _measureSaveLabel(BuildContext context, AppLocalizations l10n) {
-    final painter = TextPainter(
-      text: TextSpan(text: l10n.save, style: Theme.of(context).textTheme.labelLarge),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    return painter.size;
-  }
-
-  bool _titleFitsInAppBar(
+  ({bool fits, double toolbarHeight}) _measureAppBarTitle(
     BuildContext context,
     AppLocalizations l10n,
-    double toolbarHeight,
-    double saveWidth,
   ) {
     final textScaler = MediaQuery.textScalerOf(context);
     final titleStyle = Theme.of(context).appBarTheme.titleTextStyle ??
         Theme.of(context).textTheme.titleLarge ??
         const TextStyle(fontSize: 22);
-    final saveAllowance = saveWidth + AppSpace.xl * 2 + AppSpace.sm + AppSpace.lg;
     const leadingAllowance = kToolbarHeight + AppSpace.lg;
-    final availableTitleWidth = math.max(0.0, MediaQuery.sizeOf(context).width - leadingAllowance - saveAllowance);
-    if (availableTitleWidth <= 0) return false;
+    final availableTitleWidth = math.max(0.0, MediaQuery.sizeOf(context).width - leadingAllowance - AppSpace.lg);
+    if (availableTitleWidth <= 0) return (fits: false, toolbarHeight: kToolbarHeight);
     final titlePainter = TextPainter(
       text: TextSpan(text: l10n.editRules, style: titleStyle),
       textDirection: Directionality.of(context),
       textScaler: textScaler,
       maxLines: 2,
     )..layout(maxWidth: availableTitleWidth);
-    return !titlePainter.didExceedMaxLines && titlePainter.height <= toolbarHeight - AppSpace.sm;
+    final neededHeight = (titlePainter.height + AppSpace.lg).ceilToDouble();
+    final maxToolbar = math.max(kToolbarHeight, textScaler.scale(kToolbarHeight + AppSpace.sm));
+    final fits = !titlePainter.didExceedMaxLines && neededHeight <= maxToolbar;
+    return (fits: fits, toolbarHeight: fits ? math.max(kToolbarHeight, neededHeight) : kToolbarHeight);
   }
 
   @override
@@ -206,22 +249,11 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final l10n = context.l10n;
     final rules = ref.watch(rulesProvider(widget.childId));
     ref.listen(rulesProvider(widget.childId), (_, next) => next.whenData(_applyLoaded));
-    final textScaler = MediaQuery.textScalerOf(context);
-    final saveSize = _measureSaveLabel(context, l10n);
-    final expandedToolbarHeight = math.max(kToolbarHeight, textScaler.scale(kToolbarHeight + AppSpace.sm));
-    final titleInAppBar = _titleFitsInAppBar(context, l10n, expandedToolbarHeight, saveSize.width);
-    final collapsedToolbarHeight = math.max(kToolbarHeight, saveSize.height + AppSpace.lg).ceilToDouble();
+    final appBarMetrics = _measureAppBarTitle(context, l10n);
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: titleInAppBar ? expandedToolbarHeight : collapsedToolbarHeight,
-        title: titleInAppBar ? Text(l10n.editRules, maxLines: 2, overflow: TextOverflow.ellipsis) : null,
-        actions: [
-          if (_saving)
-            const Padding(padding: EdgeInsets.all(AppSpace.lg), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-          else
-            FilledButton(onPressed: _saved != null ? _save : null, child: Text(l10n.save)),
-          const SizedBox(width: AppSpace.sm),
-        ],
+        toolbarHeight: appBarMetrics.toolbarHeight,
+        title: appBarMetrics.fits ? Text(l10n.editRules, maxLines: 2, overflow: TextOverflow.ellipsis) : null,
       ),
       body: rules.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -231,9 +263,10 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         ),
         data: (ruleSet) {
           _applyLoaded(ruleSet);
-          return _buildTabs(context, showHeading: !titleInAppBar);
+          return _buildTabs(context, showHeading: !appBarMetrics.fits);
         },
       ),
+      bottomNavigationBar: rules.valueOrNull != null ? _buildSaveFooter(context, l10n) : null,
     );
   }
 
@@ -250,18 +283,6 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
 
   Widget _buildTabs(BuildContext context, {required bool showHeading}) {
     final l10n = context.l10n;
-    if (_error != null) {
-      return Column(
-        children: [
-          if (showHeading) _pageHeading(context, l10n),
-          MaterialBanner(
-            content: Text(_error!),
-            actions: [TextButton(onPressed: () => setState(() => _error = null), child: Text(l10n.dismiss))],
-          ),
-          const Expanded(child: SizedBox()),
-        ],
-      );
-    }
     // Issue #475: the child's phones report the rules version they have SAVED AND APPLIED, and this is the
     // screen where a parent changes the rules — so it is where "the phone hasn't picked this up yet" has to
     // appear. The child comes from the overview the app already loads (#475 review: no extra request).
@@ -275,7 +296,70 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     );
   }
 
+  Widget _buildSaveFooter(BuildContext context, AppLocalizations l10n) {
+    final tokens = context.tokens;
+    final maxFooterHeight = MediaQuery.sizeOf(context).height * 0.56;
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxFooterHeight),
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: tokens.surface,
+            border: Border(top: BorderSide(color: tokens.border)),
+          ),
+          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ...[
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: _SaveErrorBanner(
+                      message: _error!,
+                      saving: _saving,
+                      onRetry: _save,
+                      onDismiss: () => setState(() => _error = null),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+              ],
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const ValueKey('rules-save-button'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 52),
+                  ),
+                  onPressed: (_saved != null && !_saving) ? _save : null,
+                  child: _saving
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: tokens.onPrimary,
+                          ),
+                        )
+                      : Text(l10n.save),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _editorBody(AppLocalizations l10n) {
+    // #1238 review (Codex, 11:25): the flag must follow the SELECTED tab, not the
+    // one the editor was constructed with. /child/:id/rules starts on Screen time,
+    // so gating on `initialTab` meant the Web filter tab never showed P-12 in real
+    // navigation — only in tests that passed `initialTab`.
+    final p12Enabled = ref.watch(p12WebFilterEnabledProvider);
     return DefaultTabController(
       length: 4,
       initialIndex: widget.initialTab.clamp(0, 3),
@@ -284,6 +368,9 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           FadingScrollableTabBar(
             tabBar: TabBar(
               isScrollable: true,
+              // U95 (#650): without this the strip centres itself when it fits and
+              // left-aligns when it overflows, so the first tab visibly shifts.
+              tabAlignment: TabAlignment.start,
               tabs: FadingScrollableTabBar.scaledTabs(context, [
                 l10n.tabScreenTime,
                 l10n.tabWebFilter,
@@ -294,7 +381,23 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           ),
           Expanded(
             child: TabBarView(
-              children: [_buildScreenTime(), _buildWebFilter(), _buildApps(), _buildRoutines()],
+              children: [
+                _buildScreenTime(),
+                // P-12 renders its controls over THIS screen's draft, so the footer
+                // Save below (the only Save on the screen) submits what the parent
+                // sees — #1238 review.
+                if (p12Enabled)
+                  WebFilterP12Screen(
+                    childId: widget.childId,
+                    webFilter: _draft.webFilter,
+                    onChanged: (webFilter) =>
+                        setState(() => _draft = _draft.copyWith(webFilter: webFilter)),
+                  )
+                else
+                  _buildWebFilter(),
+                _buildApps(),
+                _buildRoutines(),
+              ],
             ),
           ),
         ],
@@ -326,11 +429,263 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     return ListView(
       padding: const EdgeInsets.all(AppSpace.lg),
       children: [
-        Text(l10n.dailyLimit(st.dailyLimitMinutes), style: Theme.of(context).textTheme.titleMedium),
-        Slider(value: limitSliderPosition(st.dailyLimitMinutes), min: kLimitSliderMin, max: kLimitSliderMax, divisions: 39, label: l10n.minutesShort(st.dailyLimitMinutes), semanticFormatterCallback: (v) => l10n.minutesShort(v.round()), onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v.round(), weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        const SizedBox(height: AppSpace.sm),
-        Text(l10n.weekendLimit(st.weekendLimitMinutes), style: Theme.of(context).textTheme.titleMedium),
-        Slider(value: limitSliderPosition(st.weekendLimitMinutes), min: kLimitSliderMin, max: kLimitSliderMax, divisions: 39, label: l10n.minutesShort(st.weekendLimitMinutes), semanticFormatterCallback: (v) => l10n.minutesShort(v.round()), onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v.round(), bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        // #1552 (Karim, 5 Dec): both limits sit side by side at the top and neither is hidden, with
+        // the days each one covers written from the family's own school-day setting. The active one is
+        // emphasised; the "Today" wording waits for the Bureaus because it is user-facing copy.
+        Builder(builder: (context) {
+          // The family's clock, injectable so a test can stand on a weekday or a weekend day.
+          final now = ref.watch(clockProvider)();
+          final active = activeLimitKindFor(now, st.schoolDays);
+          final activeMinutes = active == ScreenTimeLimitKind.daily
+              ? st.dailyLimitMinutes
+              : st.weekendLimitMinutes;
+          final activeName = active == ScreenTimeLimitKind.daily
+              ? l10n.screenTimeLimitDaily
+              : l10n.screenTimeLimitWeekend;
+          final otherKind = active == ScreenTimeLimitKind.daily
+              ? ScreenTimeLimitKind.weekend
+              : ScreenTimeLimitKind.daily;
+          String dayName(int weekday) => switch (weekday) {
+                DateTime.monday => l10n.weekdayMon,
+                DateTime.tuesday => l10n.weekdayTue,
+                DateTime.wednesday => l10n.weekdayWed,
+                DateTime.thursday => l10n.weekdayThu,
+                DateTime.friday => l10n.weekdayFri,
+                DateTime.saturday => l10n.weekdaySat,
+                _ => l10n.weekdaySun,
+              };
+          String daysText(List<int> days) {
+            if (Localizations.localeOf(context).languageCode != 'ar') {
+              return dayRangeLabel(days, l10n.weekdayShort);
+            }
+            return arabicDayRangeLabel(
+              days,
+              (first, last) => l10n.screenTimeDaysRange(dayName(first), dayName(last)),
+              dayName,
+            );
+          }
+
+          // #1552: the one-tap applies the edited value to today's limit; Undo restores what today's
+          // limit was before the tap (the UI/UX Bureau's rule), so a mis-tap costs one action.
+          void applyToToday() {
+            final editedValue = otherKind == ScreenTimeLimitKind.daily
+                ? st.dailyLimitMinutes
+                : st.weekendLimitMinutes;
+            final previousToday = activeMinutes;
+            void writeToday(int value) {
+              // Undo can be tapped after the editor was popped; closing the snackbar on dispose is the
+              // main guard, and this one covers a tap already in flight.
+              if (!mounted) return;
+              setState(() => _draft = RuleSet(
+                    id: _draft.id,
+                    childId: _draft.childId,
+                    screenTime: active == ScreenTimeLimitKind.daily
+                        ? ScreenTimeRule(
+                            dailyLimitMinutes: value,
+                            weekendLimitMinutes: _draft.screenTime.weekendLimitMinutes,
+                            bedtimeStart: _draft.screenTime.bedtimeStart,
+                            bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            schoolStart: _draft.screenTime.schoolStart,
+                            schoolEnd: _draft.screenTime.schoolEnd,
+                            schoolDays: _draft.screenTime.schoolDays,
+                          )
+                        : ScreenTimeRule(
+                            dailyLimitMinutes: _draft.screenTime.dailyLimitMinutes,
+                            weekendLimitMinutes: value,
+                            bedtimeStart: _draft.screenTime.bedtimeStart,
+                            bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            schoolStart: _draft.screenTime.schoolStart,
+                            schoolEnd: _draft.screenTime.schoolEnd,
+                            schoolDays: _draft.screenTime.schoolDays,
+                          ),
+                    webFilter: _draft.webFilter,
+                    appRules: _draft.appRules,
+                    routines: _draft.routines,
+                    socialMonitoring: _draft.socialMonitoring,
+                    contactAllowlist: _draft.contactAllowlist,
+                    alwaysAllowedApps: _draft.alwaysAllowedApps,
+                    appGroupRules: _draft.appGroupRules,
+                    updatedAt: _draft.updatedAt,
+                  ));
+            }
+
+            writeToday(editedValue);
+            setState(() => _editedNonToday = null);
+            final messenger = ScaffoldMessenger.of(context);
+            messenger.hideCurrentSnackBar();
+            _todaySnackbar = messenger.showSnackBar(SnackBar(
+              content: Text(l10n.screenTimeTodayChanged(formatLimitDuration(l10n, editedValue))),
+              action: SnackBarAction(label: l10n.undo, onPressed: () => writeToday(previousToday)),
+            ));
+          }
+
+          Widget limitColumn({
+            required ScreenTimeLimitKind kind,
+            required int minutes,
+            required List<int> days,
+            required ValueChanged<int> onChanged,
+          }) {
+            final titles = Theme.of(context).textTheme;
+            final isActive = kind == active;
+            return
+              // Each limit keeps its own semantics node: the two sliders share a row when space allows,
+              // and without this the screen's container merges them so a screen reader announced only the first.
+              Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpace.sm),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: isActive ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor,
+                      width: isActive ? 2 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(AppSpace.sm),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        minutes >= kNoLimitMinutes
+                            ? l10n.appsNoLimit
+                            : kind == ScreenTimeLimitKind.daily
+                                ? l10n.dailyLimitDuration(formatLimitDuration(l10n, minutes))
+                                : l10n.weekendLimitDuration(formatLimitDuration(l10n, minutes)),
+                        style: titles.titleSmall,
+                      ),
+                      Text(daysText(days), style: titles.bodySmall),
+                      if (isActive)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.xxs),
+                          child: Container(
+                            key: const ValueKey('screenTimeTodayChip'),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.primary,
+                              borderRadius: BorderRadius.circular(AppSpace.sm),
+                            ),
+                            child: Text(
+                              l10n.screenTimeTodayChip,
+                              style: titles.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onPrimary),
+                            ),
+                          ),
+                        ),
+                      // #1577: a stored 1440 means "no limit"; the switch flips between that and the
+                      // last limited value, so turning it off does not drop the parent at zero.
+                      SwitchListTile.adaptive(
+                        key: ValueKey('screenTimeNoLimit-${kind.name}'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: minutes >= kNoLimitMinutes,
+                        title: Text(l10n.appsNoLimit, style: titles.bodySmall),
+                        onChanged: (on) {
+                          if (on) {
+                            if (minutes < kNoLimitMinutes) _lastLimited[kind] = minutes;
+                            onChanged(kNoLimitMinutes);
+                          } else {
+                            onChanged(_lastLimited[kind] ?? kDefaultLimitedMinutes);
+                          }
+                          if (!isActive) setState(() => _editedNonToday = kind);
+                        },
+                      ),
+                      Slider(
+                        value: limitSliderPosition(minutes),
+                        min: kLimitSliderMin,
+                        max: kLimitSliderMax,
+                        divisions: 95,
+                        // UI/UX (7 Dec): with No limit on, the slider greys out rather than disappearing.
+                        onChanged: minutes >= kNoLimitMinutes ? null : (v) {
+                          final next = v.round();
+                          if (next >= kNoLimitMinutes) _lastLimited[kind] = minutes;
+                          onChanged(next);
+                          if (!isActive) setState(() => _editedNonToday = kind);
+                        },
+                        // The value bubble would cover the day-range label; the card title already
+                        // carries the live value (#1558 Bureau polish). Semantics keep the full words.
+                        semanticFormatterCallback: (v) => formatLimitDuration(l10n, v.round()),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+          }
+
+          // The UI/UX Bureau's rule (#1558, from the 320/200 frames): one column when each card would be
+          // narrower than about 160 dp of inner width, or when the text is scaled >= 1.3 — otherwise the
+          // slider thumb is too small to drag and the Arabic Weekend title wraps one word per line. 390 dp
+          // leaves ~173 dp per card and stays a row; 320 dp leaves ~138 and stacks.
+          Widget cards() {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            return LayoutBuilder(builder: (context, constraints) {
+              final perCard = (constraints.maxWidth - AppSpace.sm) / 2;
+              final stack = perCard < 160 || scale >= 1.3;
+              final dailyCard = limitColumn(
+                kind: ScreenTimeLimitKind.daily,
+                minutes: st.dailyLimitMinutes,
+                days: st.schoolDays,
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              );
+              final weekendCard = limitColumn(
+                kind: ScreenTimeLimitKind.weekend,
+                minutes: st.weekendLimitMinutes,
+                days: otherLimitDays(st.schoolDays),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+              );
+              if (stack) {
+                return Column(
+                  key: const ValueKey('screenTimeLimitsStacked'),
+                  children: [
+                    dailyCard,
+                    const SizedBox(height: AppSpace.sm),
+                    weekendCard,
+                  ],
+                );
+              }
+              return Row(
+                key: const ValueKey('screenTimeLimitsRow'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: dailyCard),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(child: weekendCard),
+                ],
+              );
+            });
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.screenTimeTodayBadge(dayName(now.weekday), activeName, formatLimitDuration(l10n, activeMinutes)),
+                key: const ValueKey('screenTimeTodayBadgeText'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpace.sm),
+              cards(),
+              if (_editedNonToday != null && st.dailyLimitMinutes != st.weekendLimitMinutes) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  l10n.screenTimeNotTodayNote(
+                    daysText(otherKind == ScreenTimeLimitKind.daily ? st.schoolDays : otherLimitDays(st.schoolDays)),
+                    // "Today uses the … limit" names the limit in force today, not the one just edited.
+                    activeName,
+                  ),
+                  key: const ValueKey('screenTimeNotTodayNoteText'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const ValueKey('screenTimeAlsoChangeTodayButton'),
+                    onPressed: applyToToday,
+                    child: Text(l10n.screenTimeAlsoChangeToday),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }),
         const Divider(height: AppSpace.xxl),
         Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
         timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
@@ -402,7 +757,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
         setState(() => _draft = RuleSet(id: _draft.id, childId: _draft.childId, screenTime: _draft.screenTime, webFilter: f(wf), appRules: _draft.appRules, routines: _draft.routines, socialMonitoring: _draft.socialMonitoring, contactAllowlist: _draft.contactAllowlist, alwaysAllowedApps: _draft.alwaysAllowedApps, appGroupRules: _draft.appGroupRules, updatedAt: _draft.updatedAt));
 
     // Recommended categories first, then any legacy extras still editable.
-    final categories = [...kRecommendedCategories, for (final c in _kCategories) if (!kRecommendedCategories.contains(c)) c];
+    final categories = [...kRecommendedCategories, for (final c in kLegacyWebCategories) if (!kRecommendedCategories.contains(c)) c];
 
     return ListView(
       key: const ValueKey('webFilterList'),
@@ -626,7 +981,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           Padding(
             key: const ValueKey('iosAppsExplained'),
             padding: const EdgeInsets.only(bottom: AppSpace.sm),
-            child: Text(l10n.appGroupsBody, style: Theme.of(context).textTheme.bodyMedium),
+            child: Text(l10n.appGroupsEditorNote, style: Theme.of(context).textTheme.bodyMedium),
           ),
         // U33 (#868): the only way to add a rule is the picker — the package-id dialog is gone, because
         // an app the phone has not reported is not one a parent can meaningfully rule on yet.
@@ -643,7 +998,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 disabled: {
                   for (final rule in _draft.appRules)
                     rule.packageId: rule.action == 'time_limit'
-                        ? l10n.dailyLimit(rule.dailyLimitMinutes ?? 0)
+                        ? l10n.dailyLimitDuration(formatLimitDuration(l10n, rule.dailyLimitMinutes ?? 0))
                         : rule.action == 'block'
                             ? l10n.blocked
                             : l10n.alreadyRuled,
@@ -725,6 +1080,110 @@ class _AppRuleTile extends StatefulWidget {
   State<_AppRuleTile> createState() => _AppRuleTileState();
 }
 
+/// The allow / block / time-limit choice for one app rule.
+///
+/// The Arabic Language Bureau's #931 block: «السماح», «حظر» and «حد زمني» do not fit as three segments at
+/// 320 px with 200 % text, and a segmented label that does not fit breaks **mid-word** — a word split in
+/// Arabic cursive is not readable, so hiding it behind an ellipsis would be worse than the overflow. When
+/// the three labels cannot fit on one line each, this falls back to the stacked selector
+/// `appearance_screen.dart` already uses, in the same order the segments read, so the meaning does not
+/// shift between screen sizes. The wording is unchanged: the Bureau signs the text, this only decides how
+/// it is laid out.
+class AppActionSelector extends StatelessWidget {
+  final String packageId;
+  final String action;
+  final ValueChanged<String> onChanged;
+
+  const AppActionSelector({required this.packageId, required this.action, required this.onChanged});
+
+  /// Reading order in both directions: allow, block, time limit.
+  static const _values = ['allow', 'block', 'time_limit'];
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final labels = [l10n.appActionAllow, l10n.appActionBlock, l10n.appActionTimeLimit];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final labelStyle = Theme.of(context).textTheme.labelLarge;
+        final direction = Directionality.of(context);
+        final scaler = MediaQuery.textScalerOf(context);
+        double measure(String label) => (TextPainter(
+              text: TextSpan(text: label, style: labelStyle),
+              maxLines: 1,
+              textDirection: direction,
+              textScaler: scaler,
+            )..layout())
+                .width;
+        final widest = labels.map(measure).reduce((a, b) => a > b ? a : b);
+        final fits = constraints.maxWidth > 0 && widest * 3 + _chromeWidth <= constraints.maxWidth;
+        if (fits) {
+          return SegmentedButton<String>(
+            key: ValueKey('appActionSegments-$packageId'),
+            segments: [
+              for (final (i, value) in _values.indexed)
+                ButtonSegment(value: value, label: Text(labels[i])),
+            ],
+            selected: {action},
+            onSelectionChanged: (sel) => onChanged(sel.first),
+          );
+        }
+        final tokens = context.tokens;
+        return Column(
+          key: ValueKey('appActionStacked-$packageId'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, value) in _values.indexed)
+              Padding(
+                padding: EdgeInsetsDirectional.only(bottom: i == _values.length - 1 ? 0 : AppSpace.sm),
+                child: Semantics(
+                  inMutuallyExclusiveGroup: true,
+                  selected: action == value,
+                  button: true,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
+                      alignment: AlignmentDirectional.centerStart,
+                      backgroundColor: action == value ? tokens.primaryContainer : null,
+                      foregroundColor: action == value ? tokens.onPrimaryContainer : tokens.onSurface,
+                      side: BorderSide(color: action == value ? tokens.primary : tokens.border),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                    ),
+                    onPressed: () => onChanged(value),
+                    child: Row(
+                      children: [
+                        Icon(
+                          action == value ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                          color: action == value ? tokens.primary : tokens.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpace.md),
+                        Expanded(
+                          child: Text(
+                            labels[i],
+                            style: labelStyle?.copyWith(
+                              color: action == value ? tokens.onPrimaryContainer : tokens.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// What the segmented row draws around its labels: 12 px horizontal padding on each side of three
+  /// segments (72), two 1 px dividers (4), and the 18 px check icon plus its 8 px gap on the selected
+  /// segment (26). Measured from the real widget in `app_action_selector_test.dart`, which sweeps widths
+  /// and text scales and asserts a label never breaks across lines in either mode.
+  static const double _chromeWidth = 102;
+}
+
 /// Whether the child's inventory is **complete**: at least one device, every device has reported, and no
 /// report is truncated.
 ///
@@ -800,14 +1259,10 @@ class _AppRuleTileState extends State<_AppRuleTile> {
             ),
             // U33 (#868): the row names the app and shows its icon; the package id is not shown.
             const SizedBox(height: AppSpace.xs),
-            SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'allow', label: Text(l10n.appActionAllow)),
-                ButtonSegment(value: 'block', label: Text(l10n.appActionBlock)),
-                ButtonSegment(value: 'time_limit', label: Text(l10n.appActionTimeLimit)),
-              ],
-              selected: {r.action},
-              onSelectionChanged: (sel) => widget.onChanged(AppRule(packageId: r.packageId, appName: r.appName, action: sel.first, dailyLimitMinutes: r.dailyLimitMinutes)),
+            AppActionSelector(
+              packageId: r.packageId,
+              action: r.action,
+              onChanged: (action) => widget.onChanged(AppRule(packageId: r.packageId, appName: r.appName, action: action, dailyLimitMinutes: r.dailyLimitMinutes)),
             ),
             if (r.action == 'block' && widget.childHasIphone) ...[
               const SizedBox(height: AppSpace.xs),
@@ -1087,6 +1542,82 @@ class _FallbackChip extends StatelessWidget {
               tooltip: tooltip,
               onPressed: onDeleted,
               visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Inline save-error banner anchored directly above the rules Save button (`U43`, R-ID-1).
+/// Keeps edited rules intact on screen while giving the parent an immediate Retry path.
+class _SaveErrorBanner extends StatelessWidget {
+  final String message;
+  final bool saving;
+  final VoidCallback onRetry;
+  final VoidCallback onDismiss;
+
+  const _SaveErrorBanner({
+    required this.message,
+    required this.saving,
+    required this.onRetry,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        key: const ValueKey('rules-save-error-banner'),
+        decoration: BoxDecoration(
+          color: tokens.danger.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: tokens.danger),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, color: tokens.severityCriticalText, size: 20),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Text(
+                    message,
+                    softWrap: true,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.onSurface),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.xs),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                alignment: WrapAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: onDismiss,
+                    child: Text(l10n.dismiss),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('rules-save-retry'),
+                    onPressed: saving ? null : onRetry,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: Text(l10n.retry),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

@@ -12,6 +12,7 @@ import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
+import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -286,10 +287,9 @@ void main() {
       expect(find.text('Last seen: never'), findsNothing);
     });
 
-    /// Issue #601, the capability half: the API's stored report has to reach the screen. The fixture is
-    /// the `/v1/family/me` envelope — the read this page uses — carrying the `setup` projection exactly as
-    /// `services/api/src/routes/family.ts` now builds it.
-    testWidgets('a device with a stored report shows its features, not "has not reported"', (tester) async {
+    /// Issue #601, the capability half + M4 (#1305): the API's stored report reaches Settings > Permissions,
+    /// while Child Overview keeps the device card free of the inline permission list.
+    testWidgets('a device with a stored report shows its features in PermissionsScreen and omits them on Child Overview', (tester) async {
       final me = familyMeTwoChildren();
       (me['devices'] as List)[0]['setup'] = {
         'reportedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 3)).toIso8601String(),
@@ -301,18 +301,27 @@ void main() {
       };
       final api = FakeApiClient(standardRoutes(familyMe: me));
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
+      expect(find.text('Phone setup'), findsNothing);
 
-      expect(find.text('Phone setup'), findsOneWidget);
-      expect(find.text('Lock screen · Ready'), findsOneWidget);
-      expect(find.text('Web filter · Limited'), findsOneWidget);
-      expect(find.text('• Display over other apps'), findsOneWidget);
-      expect(find.text('This phone has not reported what it can do yet.'), findsNothing);
+      await pumpScreen(tester, const PermissionsScreen(), api);
+      final deviceId = (me['devices'] as List)[0]['id'] as String;
+      final deviceCard = find.byKey(ValueKey('permissionsDeviceCard-$deviceId'));
+      expect(deviceCard, findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Phone setup')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Lock screen · Ready')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('Web filter · Limited')), findsOneWidget);
+      expect(find.descendant(of: deviceCard, matching: find.text('• Display over other apps')), findsOneWidget);
+      expect(
+        find.descendant(of: deviceCard, matching: find.text('This phone has not reported what it can do yet.')),
+        findsNothing,
+      );
     });
 
     /// The other side of the same branch: a current server always sends the object and puts
     /// `reportedAt: null` inside it for a phone that never reported. Testing the object alone would show
     /// an empty "Phone setup" block to every parent of a phone that has not checked in yet.
-    testWidgets('a server-sent setup with no reportedAt still reads as "has not reported"', (tester) async {
+    testWidgets('a server-sent setup with no reportedAt still reads as "has not reported" in PermissionsScreen', (tester) async {
       final me = familyMeTwoChildren();
       (me['devices'] as List)[0]['setup'] = {
         'reportedAt': null,
@@ -324,9 +333,17 @@ void main() {
       };
       final api = FakeApiClient(standardRoutes(familyMe: me));
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
+      expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
-      expect(find.text('This phone has not reported what it can do yet.'), findsOneWidget);
-      expect(find.text('Phone setup'), findsNothing);
+      await pumpScreen(tester, const PermissionsScreen(), api);
+      final deviceId = (me['devices'] as List)[0]['id'] as String;
+      final deviceCard = find.byKey(ValueKey('permissionsDeviceCard-$deviceId'));
+      expect(deviceCard, findsOneWidget);
+      expect(
+        find.descendant(of: deviceCard, matching: find.text('This phone has not reported what it can do yet.')),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: deviceCard, matching: find.text('Phone setup')), findsNothing);
     });
 
     testWidgets('a stale-but-awake device keeps the server word; 0% battery chip is hidden', (tester) async {
@@ -344,6 +361,10 @@ void main() {
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
       for (final (label, command) in [('Ring', 'ring'), ('Lock', 'lock'), ('Unlock', 'unlock')]) {
+        // #969: the card grew two scope headings and a status line, so the controls sit lower than the 600 px
+        // test viewport. Scroll them into view instead of shrinking the card for the test's convenience.
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(label));
         await flushFakeHttp(tester);
         expect(find.textContaining('$label queued for Pixel 7a'), findsOneWidget);
@@ -374,6 +395,8 @@ void main() {
       });
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
+      await tester.ensureVisible(find.text('Lock'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Lock'));
       await flushFakeHttp(tester);
 
@@ -396,6 +419,8 @@ void main() {
       });
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
+      await tester.ensureVisible(find.text('Lock'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Lock'));
       await flushFakeHttp(tester);
 
@@ -437,6 +462,8 @@ void main() {
       });
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
+      await tester.ensureVisible(find.text('Lock'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Lock'));
       await flushFakeHttp(tester);
 
@@ -547,21 +574,6 @@ void main() {
       expect(find.text('Internet paused'), findsNothing);
     });
 
-    testWidgets('child detail Pause net button POSTs the pause endpoint', (tester) async {
-      final api = pausedApi(startPaused: false);
-      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
-
-      await tester.ensureVisible(find.text('Pause net'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Pause net'));
-      await flushFakeHttp(tester);
-
-      expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1));
-      expect(find.text('Resume net'), findsOneWidget);
-      // Run out the snackbar so no timer is left pending at test end.
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-    });
   });
 
   group('Pairing screen', () {
@@ -666,16 +678,18 @@ void main() {
       final api = FakeApiClient(standardRoutes());
       await pumpRules(tester, api);
 
-      expect(find.text('Daily limit: 120 min'), findsOneWidget);
-      await tester.drag(find.byType(Slider).first, const Offset(200, 0));
+      expect(find.text('Daily limit: 2 hours'), findsOneWidget);
+      // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
+      // a small drag keeps this test about the label following the thumb.
+      await tester.drag(find.byType(Slider).first, const Offset(40, 0));
       await tester.pumpAndSettle();
 
-      expect(find.text('Daily limit: 120 min'), findsNothing);
+      expect(find.text('Daily limit: 2 hours'), findsNothing);
       final label = tester.widgetList<Text>(find.byWidgetPredicate(
         (w) => w is Text && (w.data ?? '').startsWith('Daily limit:'),
       ));
       expect(label, hasLength(1));
-      expect(label.single.data, matches(RegExp(r'^Daily limit: \d+ min$')));
+      expect(label.single.data, matches(RegExp(r'^Daily limit: \d+ (minutes?|hours?)( and \d+ minutes?)?$')));
     });
 
     testWidgets('SafeSearch switch toggles the web-filter model', (tester) async {
@@ -737,7 +751,7 @@ void main() {
       final firstSave = api.calls('PATCH', '/v1/rules/child-1');
       expect(firstSave, hasLength(1));
       expect(firstSave.single.body, {'appRules': <Object>[]});
-      expect(find.byType(MaterialBanner), findsOneWidget);
+      expect(find.byKey(const ValueKey('rules-save-error-banner')), findsOneWidget);
       expect(find.text('Rules saved'), findsNothing);
 
       await tester.tap(find.text('Save'));
@@ -747,7 +761,7 @@ void main() {
       final saves = api.calls('PATCH', '/v1/rules/child-1');
       expect(saves, hasLength(2));
       expect(saves.last.body, {'appRules': <Object>[]});
-      expect(find.byType(MaterialBanner), findsNothing);
+      expect(find.byKey(const ValueKey('rules-save-error-banner')), findsNothing);
       expect(find.text('Rules saved'), findsOneWidget);
     });
   });

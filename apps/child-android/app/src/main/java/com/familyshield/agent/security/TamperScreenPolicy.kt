@@ -13,7 +13,11 @@ package com.familyshield.agent.security
  * verb in English or Arabic second. A Settings page that merely lists apps, or the admin list without
  * our row expanded, is not a tamper screen.
  */
-enum class TamperScreen { NONE, DEACTIVATE_ADMIN, UNINSTALL, APP_INFO, PROTECTION_SETTINGS, SPECIAL_ACCESS, PRIVATE_DNS, SPACE_SETUP, VPN_CONSENT }
+/**
+ * [LAUNCHER_UNINSTALL] (#1530) is classified by [LauncherUninstallPolicy], never by [TamperScreenPolicy.classify]: the
+ * home screen's own uninstall, on launchers that delete without opening the package installer (MIUI / HyperOS).
+ */
+enum class TamperScreen { NONE, DEACTIVATE_ADMIN, UNINSTALL, APP_INFO, PROTECTION_SETTINGS, SPECIAL_ACCESS, PRIVATE_DNS, SPACE_SETUP, VPN_CONSENT, LAUNCHER_UNINSTALL }
 
 object TamperScreenPolicy {
 
@@ -23,12 +27,14 @@ object TamperScreenPolicy {
     private val VPN_CONSENT_TITLES = setOf("connection request", "طلب الاتصال")
     private val VPN_DISCONNECT_ACTIONS = setOf("disconnect", "قطع الاتصال")
 
-    /** System packages that host the three screens (AOSP, Google and Samsung variants). */
-    private val SYSTEM_PACKAGES = setOf(
+    /** System packages that host the three screens (AOSP, Google, Samsung and Xiaomi/MIUI variants). */
+    internal val SYSTEM_PACKAGES = setOf(
         "com.android.settings",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
         "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller",
+        "com.miui.globalpackageinstaller",
         "com.miui.securitycenter",
         // osra-security#30: the Permission manager lives in its own package on Android 11 and later.
         "com.android.permissioncontroller",
@@ -72,10 +78,10 @@ object TamperScreenPolicy {
     // of the same activity all match. These do not depend on the phone's language.
     // The admin sheet serves activation AND deactivation under one class (AOSP `DeviceAdminAdd`, Samsung
     // `SecDeviceAdminAdd`, seen on the Flip4), so it counts only while our admin is active ([classify]).
-    private val ADMIN_CLASSES = setOf("DeviceAdminAdd", "SecDeviceAdminAdd")
+    internal val ADMIN_CLASSES = setOf("DeviceAdminAdd", "SecDeviceAdminAdd")
     // The admin LIST is never a protection screen; in Arabic its intro text carries «إلغاء تفعيل» and the list
     // names us, so the word path would misfire without this.
-    private val NEVER_CLASSES = setOf(
+    internal val NEVER_CLASSES = setOf(
         "DeviceAdminSettingsActivity",
         // Review of osra-security#29/#30: the list of every installed service and the runtime permission dialog.
         // Gating the list would block access to assistive tools (ADR-0021), and the runtime prompt is what a
@@ -84,8 +90,13 @@ object TamperScreenPolicy {
         "AccessibilitySettingsActivity",
         "GrantPermissionsActivity",
     )
-    private val UNINSTALL_CLASSES = setOf("UninstallerActivity")
-    private val APP_INFO_CLASSES = setOf("InstalledAppDetails", "InstalledAppDetailsTop", "AppInfoDashboardActivity")
+    internal val UNINSTALL_CLASSES = setOf("UninstallerActivity")
+    internal val APP_INFO_CLASSES = setOf(
+        "InstalledAppDetails",
+        "InstalledAppDetailsTop",
+        "AppInfoDashboardActivity",
+        "ApplicationsDetailsActivity",
+    )
 
     /**
      * osra-security#29, Part 2 (Antigravity's scope, agreed on #813): the *other* system surfaces that decide what
@@ -206,13 +217,13 @@ object TamperScreenPolicy {
      * both from the Flip4 capture (`topResumedActivity`, One UI, SDK 36). They never name the agent, so this
      * is the one place the class alone decides; the package pins it to the one system app that hosts it.
      */
-    private val SPACE_SETUP_SCREENS = setOf(
+    internal val SPACE_SETUP_SCREENS = setOf(
         "com.samsung.android.da.daagent" to "DualAppActivity",
         "com.samsung.knox.securefolder" to "WelcomeActivity",
     )
 
     /** The simple name of a window class (`com.android.settings.DeviceAdminAdd` → `DeviceAdminAdd`, `Settings$X` → `X`). */
-    private fun simpleName(windowClass: String?): String? =
+    internal fun simpleName(windowClass: String?): String? =
         windowClass?.substringAfterLast('.')?.substringAfterLast('$')?.takeIf { it.isNotEmpty() }
 
     /**
@@ -243,6 +254,49 @@ object TamperScreenPolicy {
      */
     fun mayHostProtectionScreen(packageName: String?): Boolean =
         packageName != null && (packageName in SYSTEM_PACKAGES || packageName == VPN_DIALOG_PACKAGE || SPACE_SETUP_SCREENS.any { it.first == packageName })
+
+    /** Issue #1539: whether [packageName] is an Android PermissionController package in [SYSTEM_PACKAGES]. */
+    internal fun isPermissionControllerPackage(packageName: String?): Boolean =
+        packageName != null && packageName in SYSTEM_PACKAGES && packageName.contains("permissioncontroller")
+
+    /**
+     * Issue #1539: resolves the window class to classify without letting a stale `lastClassByPkg` entry
+     * shadow the current `TYPE_WINDOW_STATE_CHANGED` event.
+     *
+     * On a state change for [foregroundPkg], the event's own non-blank class wins directly (so a runtime
+     * prompt `GrantPermissionsActivity` cannot inherit a stale `ManagePermissionsActivity` left behind by
+     * an earlier setup visit). On content changes or IME state changes (`eventPkg != foregroundPkg`),
+     * falls back to [cachedClassForForeground].
+     */
+    internal fun resolveWindowClass(
+        foregroundPkg: String?,
+        isWindowStateChanged: Boolean,
+        eventPkg: String?,
+        eventClass: String?,
+        cachedClassForForeground: String?,
+    ): String? {
+        if (foregroundPkg == null) return null
+        if (isWindowStateChanged && eventPkg == foregroundPkg && !eventClass.isNullOrBlank()) {
+            return eventClass
+        }
+        return cachedClassForForeground
+    }
+
+    /**
+     * Issue #1539: returning to OSRA or entering any non-PermissionController foreground app ends any
+     * earlier PermissionController visit, so a setup-time management class cannot linger in
+     * `lastClassByPkg` and poison a later `GrantPermissionsActivity` or `TYPE_WINDOWS_CHANGED` check.
+     */
+    internal fun shouldClearPermissionControllerClass(foregroundPkg: String?): Boolean =
+        foregroundPkg != null && !isPermissionControllerPackage(foregroundPkg)
+
+    /**
+     * Issue #1539: an active "OSRA asked" permission-prompt window survives only while the foreground is
+     * OSRA or PermissionController. Navigating away (Home, Recents, Settings, another app) ends it at
+     * once so a child who abandons the prompt and visits App permissions still hits the PIN gate.
+     */
+    internal fun shouldEndOwnPermissionPrompt(foregroundPkg: String?, ownPackage: String): Boolean =
+        foregroundPkg != null && foregroundPkg != ownPackage && !isPermissionControllerPackage(foregroundPkg)
 
     /**
      * Classifies a foreground window. [packageName] is the window's package; [texts] every visible
@@ -283,6 +337,7 @@ object TamperScreenPolicy {
         ourSpecialAccess: Set<SpecialAccess> = emptySet(),
         filterProtectionActive: Boolean = false,
         ownVpnConsentPending: Boolean = false,
+        ownPermissionPromptPending: Boolean = false,
     ): TamperScreen {
         if (packageName == VPN_DIALOG_PACKAGE) {
             if (!filterProtectionActive) return TamperScreen.NONE
@@ -319,6 +374,19 @@ object TamperScreenPolicy {
         // accessibility list, the settings hub and the runtime prompt cannot be caught by the description text or
         // by the permission-management branch further down.
         if (simpleName(windowClass) in NEVER_CLASSES) return TamperScreen.NONE
+
+        // Issue #1539: an OSRA-launched runtime permission prompt (comms, notifications, location, camera)
+        // never gates or alerts while its launcher result is pending. Scoped strictly to non-management
+        // PermissionController windows — PermissionController management pages (ManagePermissionsActivity,
+        // AppPermissionsActivity, PermissionDetailsActivity) keep their normal `ourLocationActive` gate
+        // below, and Settings, Uninstall, Device Admin, Special Access, VPN Consent, and Space Setup are
+        // never exempt.
+        if (ownPermissionPromptPending &&
+            isPermissionControllerPackage(packageName) &&
+            simpleName(windowClass) !in PERMISSION_MANAGEMENT_CLASSES
+        ) {
+            return TamperScreen.NONE
+        }
 
 
         // Fable's B2 on #813: our own accessibility description is proof that this is *our* service page, whatever

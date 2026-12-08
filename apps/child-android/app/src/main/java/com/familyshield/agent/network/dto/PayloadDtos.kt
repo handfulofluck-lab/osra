@@ -86,9 +86,21 @@ data class PushTokenDto(
 )
 
 /**
+ * #1419: device-authenticated notice for `POST /v1/devices/{id}/protection-removed` (server half #1422).
+ *
+ * Sent only after a parent-PIN-verified Device Admin removal when a parent PIN is configured
+ * (`reason = "parent_pin"`, `at` = ISO-8601 UTC instant). Never sent on unsanctioned removal or
+ * on the no-PIN path (Ahmed R3 condition, #1422 7351921666).
+ */
+data class ProtectionRemovedDto(
+    val reason: String,
+    val at: String,
+)
+
+/**
  * Roadmap 3.4: one installed-launchable app for POST /v1/devices/<id>/apps. The wire payload carries
- * no icon, usage or launch data — package, launcher label and the OS system flag are the whole
- * inventory. The server caps the same values (500 apps, 100-character labels).
+ * no usage or launch data — package, launcher label, the OS system flag and (Karim, 23 Nov) the app's
+ * launcher icon. The server caps the same values (500 apps, 100-character labels, about 9 KB per icon).
  */
 data class InstalledAppDto(
     val packageId: String,
@@ -101,6 +113,8 @@ data class InstalledAppDto(
      * the OS roles. The parent shows it; nothing enforces with it.
      */
     val essential: Boolean,
+    /** Base64 WebP or PNG launcher icon from [com.familyshield.agent.apps.AppIconEncoder]; omitted when null. */
+    val icon: String? = null,
 )
 
 /** Replace-wholesale inventory report for POST /v1/devices/<id>/apps (`version` is the contract). */

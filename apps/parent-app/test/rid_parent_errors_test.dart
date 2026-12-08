@@ -43,7 +43,7 @@ void main() {
       }
     });
 
-    test('friendlyErrorText maps permission, consent, network, and 5xx cleanly', () {
+    test('friendlyErrorText maps permission, consent, network, 429, and fallback cleanly', () {
       final opts = RequestOptions(path: '/v1/test');
       DioException http(int status, Map<String, dynamic> body) => DioException(
             requestOptions: opts,
@@ -66,6 +66,10 @@ void main() {
       expect(
         friendlyErrorText(en, http(500, {'error': 'boom'}), () => en.alertsLoadFailed),
         en.alertsLoadFailed,
+      );
+      expect(
+        friendlyErrorText(en, http(429, {'error': 'rate_limited'}), () => en.alertsLoadFailed),
+        en.mfaTooManyAttempts,
       );
       expect(friendlyErrorText(en, StateError('secret stack trace'), () => en.familyLoadFailed), en.familyLoadFailed);
     });
@@ -199,6 +203,12 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('digestTimezone')),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('الرياض (GMT+3)'), findsOneWidget);
       expect(find.text('Asia/Riyadh'), findsNothing);
       final chosenText = tester.widget<Text>(
@@ -207,8 +217,6 @@ void main() {
       expect(chosenText.maxLines, 2);
       expect(chosenText.overflow, isNull);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -350));
-      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const ValueKey('digestTimezone')));
       await tester.tap(find.byKey(const ValueKey('digestTimezone')));
       await tester.pumpAndSettle();

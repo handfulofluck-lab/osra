@@ -2,7 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../api/models.dart';
+import '../features/alerts/alert_detail_screen.dart' show formatAppUninstalledBody;
 import '../l10n/l10n.dart';
+import 'alert_notification.dart';
+import 'notification_tap.dart';
 import 'restart_alert_text.dart';
 import 'sos_fix_text.dart';
 
@@ -23,10 +26,29 @@ import 'sos_fix_text.dart';
 @immutable
 class VisibleAlert {
   final String alertId;
+  final String? deliveryId;
   final String title;
   final String body;
 
-  const VisibleAlert({required this.alertId, required this.title, required this.body});
+  /// Settings > Notifications "Silent": posted with no sound and no banner (Android low-importance
+  /// channel, iOS passive interruption level), so it waits in the notification list.
+  final bool quiet;
+
+  const VisibleAlert({
+    required this.alertId,
+    this.deliveryId,
+    required this.title,
+    required this.body,
+    this.quiet = false,
+  });
+
+  VisibleAlert withDeliveryId(String? id) => id == deliveryId
+      ? this
+      : VisibleAlert(alertId: alertId, deliveryId: id, title: title, body: body, quiet: quiet);
+
+  VisibleAlert withQuiet(bool value) => value == quiet
+      ? this
+      : VisibleAlert(alertId: alertId, deliveryId: deliveryId, title: title, body: body, quiet: value);
 
   /// The one shape every producer uses, from one [Alert].
   ///
@@ -51,12 +73,22 @@ class VisibleAlert {
             now: now,
           ) ??
           l10n.alertPushBodyGeneric;
+    } else if (alert.category == 'tamper' && alert.metadata['type'] == 'app_uninstalled') {
+      body = formatAppUninstalledBody(alert, l10n: l10n) ?? l10n.alertPushBodyGeneric;
+    } else if (alert.category == 'tamper' &&
+        alert.metadata['type'] == 'protection_removed_for_uninstall') {
+      body = l10n.alertBodyProtectionRemovedForUninstall;
     } else {
       body = l10n.alertPushBodyGeneric;
     }
     return VisibleAlert(
       alertId: alert.id,
-      title: l10n.alertTitleFor(alert.category, alert.title, isEnglish: isEnglish),
+      title: l10n.alertTitleFor(
+        alert.category,
+        alert.title,
+        isEnglish: isEnglish,
+        tamperType: alert.metadata['type']?.toString(),
+      ),
       body: body,
     );
   }
@@ -79,7 +111,7 @@ class UnavailableNotifier implements LocalNotifier {
 
 /// `flutter_local_notifications`, one channel for alerts.
 ///
-/// A stable notification id per alert ([_idFor]) matters: a redelivered wake
+/// A stable notification id per delivery ([_idFor]) matters: a redelivered wake
 /// replaces the existing notification instead of stacking a second copy, so the
 /// duplicate rule in `planNotifications` is not the only thing standing between
 /// the parent and a wall of identical rows.
@@ -89,6 +121,12 @@ class FlutterLocalNotifier implements LocalNotifier {
   static const channelId = 'osra_alerts';
   static const channelName = 'OSRA alerts';
   static const channelDescription = 'Lock screen, screen time and safety alerts from your family';
+
+  /// Settings > Notifications "Silent": a separate low-importance channel (no sound, no heads-up), because
+  /// Android fixes a channel's importance when it is created.
+  static const quietChannelId = 'osra_alerts_quiet';
+  static const quietChannelName = 'OSRA silent alerts';
+  static const quietChannelDescription = 'Alerts you chose to receive silently';
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
@@ -107,39 +145,99 @@ class FlutterLocalNotifier implements LocalNotifier {
           requestSoundPermission: false,
         ),
       ),
+      onDidReceiveNotificationResponse: (response) {
+        notificationTapController.recordTap(response.payload);
+      },
     );
     _ready = true;
+  }
+
+  /// #972: wires foreground/warm notification taps and captures a cold-start launch tap
+  /// so GoRouter opens `/alerts/:id` once authentication finishes.
+  static Future<void> registerTapHandlers({
+    FlutterLocalNotificationsPlugin? plugin,
+    NotificationTapController? controller,
+  }) async {
+    final p = plugin ?? FlutterLocalNotificationsPlugin();
+    final tapController = controller ?? notificationTapController;
+    try {
+      await p.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
+        ),
+        onDidReceiveNotificationResponse: (response) {
+          tapController.recordTap(response.payload);
+        },
+      );
+      final launch = await p.getNotificationAppLaunchDetails();
+      if (launch != null && launch.didNotificationLaunchApp) {
+        tapController.recordTap(launch.notificationResponse?.payload);
+      }
+    } catch (_) {
+      // Headless test environments or unsupported desktop platforms have no plugin channel.
+    }
   }
 
   @override
   Future<void> show(VisibleAlert alert) async {
     await _ensureInitialised();
     await _plugin.show(
-      id: _idFor(alert.alertId),
+      id: _idFor(pushNotificationKey(alert.alertId, alert.deliveryId)),
       title: alert.title,
       body: alert.body,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelId,
-          channelName,
-          channelDescription: channelDescription,
-          importance: Importance.high,
-          priority: Priority.high,
-          // No content on a locked screen: the alert title can name a category,
-          // and the OS draws that even when the device is locked (#395 review).
-          visibility: NotificationVisibility.private,
-        ),
-        iOS: DarwinNotificationDetails(),
-      ),
+      notificationDetails: alert.quiet ? _quietDetails : _alertDetails,
       payload: alert.alertId,
     );
   }
 
-  /// A stable 31-bit id from the alert id, so the same alert always lands on the
-  /// same notification slot.
-  static int _idFor(String alertId) {
+  static const _quietDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      quietChannelId,
+      quietChannelName,
+      channelDescription: quietChannelDescription,
+      importance: Importance.low,
+      priority: Priority.low,
+      playSound: false,
+      enableVibration: false,
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: DarwinNotificationDetails(
+      presentAlert: false,
+      presentBanner: false,
+      presentList: true,
+      presentSound: false,
+      interruptionLevel: InterruptionLevel.passive,
+    ),
+  );
+
+  static const _alertDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      channelId,
+      channelName,
+      channelDescription: channelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+      // No content on a locked screen: the alert title can name a category,
+      // and the OS draws that even when the device is locked (#395 review).
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: DarwinNotificationDetails(
+      presentAlert: true,
+      presentBanner: true,
+      presentList: true,
+      presentSound: true,
+    ),
+  );
+
+  /// A stable 31-bit platform id from the delivery key.
+  static int _idFor(String key) {
     var hash = 0;
-    for (final unit in alertId.codeUnits) {
+    for (final unit in key.codeUnits) {
       hash = (hash * 31 + unit) & 0x7fffffff;
     }
     return hash;
