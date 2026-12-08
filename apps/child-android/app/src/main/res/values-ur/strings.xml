@@ -521,4 +521,6 @@
     <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
     <string name="call_parent_no_number_title">ابھی والدین کا فون نمبر موجود نہیں ہے</string>
     <string name="call_parent_no_number_body">اپنے والدین سے OSRA والدین ایپ میں اپنا فون نمبر شامل کرنے کو کہیں تاکہ آپ یہاں سے انہیں کال کر سکیں۔ ہنگامی کالز ہمیشہ کام کرتی ہیں۔</string>
+    <string name="adults_join_two">%1$s اور %2$s</string>
+    <string name="adults_join_three">%1$s، %2$s اور %3$s</string>
 </resources>

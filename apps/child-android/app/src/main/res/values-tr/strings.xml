@@ -524,4 +524,6 @@
     <!-- Call a parent fallback -->
     <string name="call_parent_no_number_title">Henüz ebeveyn telefon numarası yok</string>
     <string name="call_parent_no_number_body">Buradan arayabilmen için bir ebeveyninden OSRA ebeveyn uygulamasına telefon numarasını eklemesini iste. Acil aramalar her zaman çalışır.</string>
+    <string name="adults_join_two">%1$s ve %2$s</string>
+    <string name="adults_join_three">%1$s, %2$s ve %3$s</string>
 </resources>
