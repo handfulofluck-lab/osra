@@ -31,12 +31,28 @@ object AccessibilitySettingsIntent {
     data class Choice(val action: String, val withComponent: Boolean)
 
     /**
-     * The details screen when the platform has it (API 33+) *and* something on this device resolves it; the
-     * general list otherwise. Resolvability does not prove that Android will permit the start, so [PairingActivity]
-     * also uses [launchWithFallback] to catch a refused details launch and open the general list immediately.
+     * The details screen when the platform has it (API 33+), something on this device resolves it, *and* the
+     * OEM is not Xiaomi/Redmi/POCO (MIUI/HyperOS).
+     *
+     * #1578: On MIUI/HyperOS Android 13+, Settings registers and accepts `ACTION_ACCESSIBILITY_DETAILS_SETTINGS`
+     * without throwing, then immediately finishes without showing OSRA's toggle, leaving the parent back on
+     * `PairingActivity` with nothing opened. Routing Xiaomi-family devices directly to the general Accessibility
+     * list avoids that silent no-op while preserving one-tap details navigation on stock/Samsung Android 13+.
+     *
+     * Resolvability still does not prove that non-MIUI OEMs will permit the start, so [PairingActivity] also
+     * wraps both the onboarding row and the status-screen button in [launchWithFallback].
      */
-    fun chooseAction(sdkInt: Int = Build.VERSION.SDK_INT, resolvesDetails: Boolean): Choice =
-        if (sdkInt >= Build.VERSION_CODES.TIRAMISU && resolvesDetails) {
+    fun chooseAction(
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        resolvesDetails: Boolean,
+        manufacturer: String? = Build.MANUFACTURER,
+        brand: String? = Build.BRAND,
+    ): Choice =
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU &&
+            resolvesDetails &&
+            !MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer) &&
+            !MiuiBackgroundPopupPolicy.isXiaomiFamily(brand)
+        ) {
             Choice(ACTION_DETAILS, withComponent = true)
         } else {
             Choice(Settings.ACTION_ACCESSIBILITY_SETTINGS, withComponent = false)

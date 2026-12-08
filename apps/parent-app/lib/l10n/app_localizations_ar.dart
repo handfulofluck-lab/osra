@@ -2301,7 +2301,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaNetworkError =>
-      'تعذّر الوصول إلى الخادم. تحقّق من اتصالك ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
 
   @override
   String get mfaRequestFailed => 'لم ينجح ذلك. حاول مجددًا.';
@@ -2412,7 +2412,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingNoNetwork =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
 
   @override
   String get onboardingChildTitle => 'أضف طفلك';
@@ -3679,6 +3679,54 @@ class AppLocalizationsAr extends AppLocalizations {
       'على هواتف آيفون، يُخفى هذا التطبيق بدلًا من عرض شاشة الحظر.';
 
   @override
+  String get alertTitleRing => 'رنين الهاتف';
+
+  @override
+  String alertBodyRingChildDismissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'أُغلق تنبيه الرنين على الهاتف $countString مرة. ما زال الهاتف يرنّ.',
+      many:
+          'أُغلق تنبيه الرنين على الهاتف $countString مرة. ما زال الهاتف يرنّ.',
+      few:
+          'أُغلق تنبيه الرنين على الهاتف $countString مرات. ما زال الهاتف يرنّ.',
+      two: 'أُغلق تنبيه الرنين على الهاتف مرتين. ما زال الهاتف يرنّ.',
+      one: 'أُغلق تنبيه الرنين على الهاتف. عاد الهاتف إلى الرنين.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertBodyRingPinStopped =>
+      'أُوقف الرنين على الهاتف برمز PIN للوالدين.';
+
+  @override
+  String get alertBodyRingParentStopped =>
+      'أوقف أحد الوالدين الرنين من تطبيق الوالدين.';
+
+  @override
+  String get alertBodyRingTimedOut => 'انتهى الرنين تلقائيًا بعد 5 دقائق.';
+
+  @override
+  String get alertBodyRingAfterRestart =>
+      'انتهى الرنين بعد إعادة تشغيل الهاتف.';
+
+  @override
+  String get commandRefusedRingUnsupportedOs =>
+      'لا يمكن أن يرنّ هذا الآيفون حاليًا. يحتاج إلى iOS 26 أو أحدث.';
+
+  @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return 'لم يرنّ $device: الرنين غير مفعّل على ذلك الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال وتفعيل الرنين من الإعدادات.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'أسماء المواقع والخدمات على الإنترنت التي وصل إليها هذا الهاتف، لا الصفحات التي فُتحت. تُحفظ لمدة 90 يومًا.';
 
@@ -3722,11 +3770,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorNoConnection =>
-      'لا يوجد اتصال بالإنترنت. تحقّق من الاتصال ثم حاول مرة أخرى.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
 
   @override
-  String get authSignInFailed =>
-      'تعذّر تسجيل الدخول الآن. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+  String get errorCheckServerAddress =>
+      'إذا كنت قد أدخلت عنوان خادم، فتحقّق منه أيضًا.';
+
+  @override
+  String get errorServerUnavailable =>
+      'خدمة أسرة لا تستجيب الآن. حاول مجددًا بعد بضع دقائق.';
+
+  @override
+  String get errorSomethingWentWrong => 'حدث خطأ. حاول مجددًا.';
+
+  @override
+  String get authSignInFailed => 'حدث خطأ. حاول مجددًا.';
 
   @override
   String get authMfaReenrollRequired =>
@@ -4357,6 +4415,25 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة إضافية',
+      many: '$minutes دقيقة إضافية',
+      few: '$minutes دقائق إضافية',
+      two: 'دقيقتين إضافيتين',
+      one: 'دقيقة إضافية واحدة',
+    );
+    return 'تم منح $child $_temp0';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'تم رفض طلب $child';
+  }
+
+  @override
   String get p15CanBeWrong => 'مصدر قلق محتمل — قد تخطئ الفحوصات التلقائية.';
 
   @override
@@ -4647,6 +4724,18 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get homeBonusPlus30 => '+30 دقيقة';
+
+  @override
+  String get homeBonusPlus1h => '+ساعة';
+
+  @override
+  String get homeBonusPlus2h => '+ساعتان';
+
+  @override
+  String get homeBonusRestOfToday => 'بقية اليوم';
+
+  @override
+  String get homeBonusRestOfTodayGranted => 'لا حد لوقت الشاشة بقية اليوم.';
 
   @override
   String get homePauseInternet => 'إيقاف الإنترنت مؤقتًا';

@@ -600,7 +600,7 @@ class LockEnforcementPolicyTest {
                 afterAlwaysAllowed.contains("R.string.lock_emergency_call") &&
                 afterAlwaysAllowed.contains("onClick = onCallParent") &&
                 afterAlwaysAllowed.contains("R.string.c02_call_parent") &&
-                afterAlwaysAllowed.contains("R.string.c02_emergency_note"),
+                afterAlwaysAllowed.contains("R.string.lock_emergency_note"),
         )
         assertTrue(
             "LockActivity must load real launcher icons via PackageManager.getApplicationIcon and render them in AllowedAppIconTile (#1305 item 1)",
@@ -617,7 +617,7 @@ class LockEnforcementPolicyTest {
             openAllowedFn.contains("allowedAppsState.value.none { it.packageId == packageId }") &&
                 openAllowedFn.contains("packageManager.getLaunchIntentForPackage(packageId)"),
         )
-        for (key in listOf("lock_emergency_call", "c02_call_parent", "c02_emergency_note")) {
+        for (key in listOf("lock_emergency_call", "c02_call_parent", "c02_emergency_note", "lock_emergency_note")) {
             assertTrue("EN strings missing $key", enStrings.contains("name=\"$key\""))
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
         }

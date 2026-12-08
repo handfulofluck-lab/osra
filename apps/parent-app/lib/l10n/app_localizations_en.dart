@@ -2111,7 +2111,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mfaNetworkError =>
-      'Could not reach the server. Check your connection and try again.';
+      'Can\'t reach OSRA. Check your internet connection and try again.';
 
   @override
   String get mfaRequestFailed => 'That did not work. Try again.';
@@ -2223,7 +2223,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingNoNetwork =>
-      'Couldn\'t connect to OSRA. Check your internet connection, then try again.';
+      'Can\'t reach OSRA. Check your internet connection and try again.';
 
   @override
   String get onboardingChildTitle => 'Add your child';
@@ -3478,6 +3478,50 @@ class AppLocalizationsEn extends AppLocalizations {
       'On the iPhone, this app is hidden instead of showing the OSRA screen.';
 
   @override
+  String get alertTitleRing => 'Phone ring';
+
+  @override
+  String alertBodyRingChildDismissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'The ring alert was dismissed on the phone $countString times. It is still ringing.',
+      one: 'The ring alert was dismissed on the phone. It is ringing again.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertBodyRingPinStopped =>
+      'The ring was stopped on the phone with the parent PIN.';
+
+  @override
+  String get alertBodyRingParentStopped =>
+      'A parent stopped the ring from the OSRA app.';
+
+  @override
+  String get alertBodyRingTimedOut =>
+      'The ring ended by itself after 5 minutes.';
+
+  @override
+  String get alertBodyRingAfterRestart =>
+      'The ring ended after the phone was restarted.';
+
+  @override
+  String get commandRefusedRingUnsupportedOs =>
+      'This iPhone cannot ring yet. It needs iOS 26 or later.';
+
+  @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return '$device didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'Names of sites and online services this phone connected to, not the pages opened. Kept for 90 days.';
 
@@ -3523,11 +3567,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorNoConnection =>
-      'No internet connection. Check your connection and try again.';
+      'Can\'t reach OSRA. Check your internet connection and try again.';
 
   @override
-  String get authSignInFailed =>
-      'Couldn\'t sign in right now. Check your connection and try again.';
+  String get errorCheckServerAddress =>
+      'If you set a server address, check it too.';
+
+  @override
+  String get errorServerUnavailable =>
+      'OSRA is not responding right now. Try again in a few minutes.';
+
+  @override
+  String get errorSomethingWentWrong => 'Something went wrong. Try again.';
+
+  @override
+  String get authSignInFailed => 'Something went wrong. Try again.';
 
   @override
   String get authMfaReenrollRequired =>
@@ -4092,6 +4146,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    return 'Gave $child $minutes more minutes';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'Declined $child\'s request';
+  }
+
+  @override
   String get p15CanBeWrong =>
       'Possible concern — automatic checks can be wrong.';
 
@@ -4371,6 +4435,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeBonusPlus30 => '+30 min';
+
+  @override
+  String get homeBonusPlus1h => '+1 h';
+
+  @override
+  String get homeBonusPlus2h => '+2 h';
+
+  @override
+  String get homeBonusRestOfToday => 'Rest of today';
+
+  @override
+  String get homeBonusRestOfTodayGranted => 'No limit for the rest of today.';
 
   @override
   String get homePauseInternet => 'Pause internet';

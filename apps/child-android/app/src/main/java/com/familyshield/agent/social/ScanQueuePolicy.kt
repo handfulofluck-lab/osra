@@ -48,6 +48,9 @@ object ScanQueuePolicy {
     /** The sender (or the group) a notification names, or null when it names none. */
     fun contactOf(title: CharSequence?): String? = title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
+    /** Whether the notification title is a presence label rather than a sender. */
+    fun isPresenceTitle(title: CharSequence?): Boolean = title?.toString()?.trim()?.lowercase() == "online"
+
     /** Splits one captured block into trimmed, non-empty lines in their original on-screen order. */
     fun textLines(raw: CharSequence?): List<String> =
         raw?.toString()?.split(LINE_BREAKS)?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
