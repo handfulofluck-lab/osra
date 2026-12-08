@@ -132,7 +132,7 @@ class DeviceHostInterceptorTest {
     }
 
     @Test
-    fun `post pre-forwarding refusals fall back once with single stored event and alert decision; ambiguous non-marker posts back off without duplicate write`() {
+    fun `post pre-forwarding refusals fall back once with single stored event and alert decision and ambiguous non-marker posts back off without duplicate write`() {
         // Mutant 1: restrict POST fallback to 404 only -> 403/503 edge refusals drop search-event / social-scan.
         // Mutant 2: replay ambiguous 502/504/200 non-marker POSTs -> double-writes SocialEvent and alert decision.
         var now = 0L
