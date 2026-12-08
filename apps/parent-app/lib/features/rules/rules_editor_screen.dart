@@ -27,8 +27,12 @@ import '../../widgets/layout_helpers.dart';
 const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
 
 /// Parses "HH:mm" into a [TimeOfDay]; falls back to [fallback].
+///
+/// #771: a time typed on an Arabic or Urdu keyboard arrives in Arabic-Indic or Extended Arabic-Indic
+/// digits, which `int.tryParse` does not read. Normalise first so ٢٢:٣٠ and ۲۲:۳۰ mean 22:30, exactly
+/// like 22:30; display stays Western.
 TimeOfDay parseTime(String value, TimeOfDay fallback) {
-  final parts = value.split(':');
+  final parts = normalizeDigits(value).split(':');
   if (parts.length != 2) return fallback;
   final h = int.tryParse(parts[0]);
   final m = int.tryParse(parts[1]);
