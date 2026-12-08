@@ -188,7 +188,7 @@ class ChildScreenStringsTest {
                 "Need help right now?",
                 "Stay calm — tap Cancel if this was accidental.",
                 "Alert sent — stay where you are",
-                "Your parent has been notified.",
+                "OSRA received the alert.",
                 "SOS cancelled.",
             ),
             references = listOf(
@@ -196,6 +196,10 @@ class ChildScreenStringsTest {
                 "R.string.sos_stay_calm",
                 "R.string.sos_sent_title",
                 "R.string.sos_sent_body",
+                "R.string.sos_sending_title",
+                "R.string.sos_queued_title",
+                "R.string.sos_failed_title",
+                "R.string.sos_retry",
                 "R.string.sos_cancelled",
                 "R.string.sos_cancel",
                 "R.string.sos_close",
@@ -234,8 +238,8 @@ class ChildScreenStringsTest {
             ),
         ),
         "src/main/java/com/familyshield/agent/commands/LockActivity.kt" to Screen(
-            literals = listOf("Device paused by your parent", "Internet paused by your parent", "This device is locked by your parent"),
-            references = listOf("R.string.lock_paused_title", "R.string.lock_paused_internet_title", "R.string.lock_locked_title"),
+            literals = listOf("Internet paused by your parent", "This device is locked by your parent"),
+            references = listOf("R.string.lock_paused_internet_title", "R.string.lock_locked_title"),
         ),
         "src/main/java/com/familyshield/agent/setup/PairingActivity.kt" to Screen(
             literals = listOf(

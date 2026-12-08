@@ -69,9 +69,9 @@ import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
 export function sanitizeDevice<T extends Record<string, any>>(
   device: T,
-): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint"> {
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel"> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, ...rest } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, ...rest } = device;
   if (typeof rest.status === "string") {
     return { ...rest, status: effectiveDeviceStatus(rest) } as any;
   }

@@ -29,12 +29,15 @@ class NotificationCapturePolicyTest {
         bigText: String? = null,
         messages: List<String?> = emptyList(),
         messageTimesMs: List<Long?> = emptyList(),
+        messageSenders: List<String?> = emptyList(),
+        conversationTitle: String? = null,
         removed: Boolean = false,
         postedAtMs: Long = 1000L,
     ) = NotificationCapturePolicy.Snapshot(
         packageId = pkg, key = key, isGroupSummary = summary, groupKey = "group-1",
         title = title, text = text, bigText = bigText, messages = messages,
-        messageTimesMs = messageTimesMs, isRemoved = removed, postedAtMs = postedAtMs,
+        messageTimesMs = messageTimesMs, messageSenders = messageSenders,
+        conversationTitle = conversationTitle, isRemoved = removed, postedAtMs = postedAtMs,
     )
 
     @Test
@@ -46,6 +49,186 @@ class NotificationCapturePolicyTest {
         assertEquals("where are you?", c.text)
         assertEquals("0|com.whatsapp|1|null|10123", c.key)
         assertEquals(1000L, c.postedAtMs)
+    }
+
+    @Test
+    fun `a whatsapp presence notice never becomes a message from online`() {
+        // Mutant: removing the presence guard produces Capture("online", "Sender name") and retains tracker state.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(title = "online", text = "Sender name"),
+            tracker,
+        ) { _, _ -> true }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
+    fun `a real chat message uses its conversation title instead of a presence-like notification title`() {
+        // Mutant: treating "online" as unconditional presence, or ignoring EXTRA_CONVERSATION_TITLE, fails this row.
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(title = "online", text = "Actual message", conversationTitle = "Actual chat"),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, _ -> true }
+        assertEquals(listOf("Actual chat"), captures.map { it.contact })
+        assertEquals(listOf("Actual message"), captures.map { it.text })
+    }
+
+    @Test
+    fun `messaging style senders outrank conversation and notification titles per line`() {
+        // Mutant: ignoring messageSenders falls back to "Actual chat" for both captures.
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Fallback title",
+                text = null,
+                messages = listOf("first", "second"),
+                messageTimesMs = listOf(1_000L, 2_000L),
+                messageSenders = listOf("Sender one", "Sender two"),
+                conversationTitle = "Actual chat",
+            ),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, _ -> true }
+        assertEquals(listOf("Sender one", "Sender two"), captures.map { it.contact })
+    }
+
+    @Test
+    fun `conversation scope authorizes every line while sender attribution is retained`() {
+        // Mutant: authorizing only the latest sender rejects the approved conversation and emits nothing.
+        val asked = mutableListOf<String?>()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Fallback title",
+                text = null,
+                messages = listOf("first", "second"),
+                messageTimesMs = listOf(1_000L, 2_000L),
+                messageSenders = listOf("Sender one", "Sender two"),
+                conversationTitle = "Approved chat",
+            ),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, contact ->
+            asked += contact
+            contact == "Approved chat"
+        }
+        assertEquals(listOf("Approved chat", "Approved chat"), asked)
+        assertEquals(listOf("first", "second"), captures.map { it.text })
+        assertEquals(listOf("Sender one", "Sender two"), captures.map { it.contact })
+    }
+
+    @Test
+    fun `conversation scope cannot be bypassed by approving only a sender`() {
+        // Mutant: accepting either the conversation or latest sender emits lines outside the approved scope.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                text = null,
+                messages = listOf("first", "second"),
+                messageTimesMs = listOf(1_000L, 2_000L),
+                messageSenders = listOf("Sender one", "Sender two"),
+                conversationTitle = "Family chat",
+            ),
+            tracker,
+        ) { _, contact -> contact == "Sender two" }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
+    fun `timestamped sender scope filters lines before tracking and redelivery stays deduped`() {
+        // Mutant: one notification-level admission emits both the approved and unapproved sender lines.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val snapshot = snap(
+            title = "Fallback title",
+            text = null,
+            messages = listOf("other line", "approved line"),
+            messageTimesMs = listOf(1_000L, 2_000L),
+            messageSenders = listOf("Other sender", "Approved sender"),
+        )
+        val captures = NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }
+        assertEquals(listOf("approved line"), captures.map { it.text })
+        assertEquals(listOf("Approved sender"), captures.map { it.contact })
+        assertEquals(1, tracker.trackedKeys)
+        assertTrue(NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }.isEmpty())
+    }
+
+    @Test
+    fun `fallback sender scope filters lines before tracking`() {
+        // Mutant: filtering only the emitted captures still lets the tracker retain the unapproved line.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val snapshot = snap(
+            title = "Fallback title",
+            text = null,
+            messages = listOf("other line", "approved line"),
+            messageSenders = listOf("Other sender", "Approved sender"),
+        )
+        val captures = NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }
+        assertEquals(listOf("approved line"), captures.map { it.text })
+        assertEquals(listOf("Approved sender"), captures.map { it.contact })
+        assertEquals(1, tracker.trackedKeys)
+        assertTrue(NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }.isEmpty())
+        val newlyApproved = NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Other sender"
+        }
+        assertEquals(listOf("other line"), newlyApproved.map { it.text })
+    }
+
+    @Test
+    fun `structured sender scope does not authorize the notification summary fallback`() {
+        // Mutant: carrying text/bigText through the authorized snapshot emits a summary outside the approved scope.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Other chat",
+                text = "summary text",
+                bigText = "summary line",
+                messages = listOf(" "),
+                messageSenders = listOf("Approved sender"),
+            ),
+            tracker,
+        ) { _, contact -> contact == "Approved sender" }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
+    fun `partially allowed matching entry does not authorize a mixed notification summary`() {
+        // Mutant: accepting any allowed entry with the title scope preserves an aggregate that also represents Other sender.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Approved chat",
+                text = "summary text",
+                bigText = "summary line",
+                messages = listOf(" ", "other structured line"),
+                messageSenders = listOf("Approved chat", "Other sender"),
+            ),
+            tracker,
+        ) { _, contact -> contact == "Approved chat" }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
+    fun `legacy title scope keeps its authorized notification summary fallback`() {
+        // Mutant: disabling every structured-message summary fallback drops this legacy title-scoped capture.
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Approved chat",
+                text = "summary text",
+                bigText = "summary line",
+                messages = listOf(" "),
+            ),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, contact -> contact == "Approved chat" }
+        assertEquals(listOf("summary line"), captures.map { it.text })
+        assertEquals(listOf("Approved chat"), captures.map { it.contact })
     }
 
     @Test
@@ -525,5 +708,20 @@ class NotificationCapturePolicyTest {
         dedupe.record("whatsapp", "Mum", "repeat", 1_000L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[1].occurrenceId)
         assertFalse(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_001L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[0].occurrenceId))
         assertFalse(dedupe.canEnqueue("whatsapp", "Mum", "repeat", 1_001L, ScanQueuePolicy.SOURCE_NOTIFICATION, first[1].occurrenceId))
+    }
+
+    @Test
+    fun `notification adapter feeds fresh redacted lines into context without inventing direction or verified identity`() {
+        // Mutant: omitting the common recorder, using event-time direction, or dropping the uncertainty flag
+        // leaves closed-chat context missing or presents its identity as verified.
+        val service = java.io.File("src/full/java/com/familyshield/agent/services/NotificationCaptureService.kt").readText()
+        val record = service.indexOf("queue.recordContextLine(")
+        val enqueue = service.indexOf("queue.enqueue(", record)
+
+        assertTrue("notification capture must call the common context recorder", record >= 0)
+        assertTrue("context recording must precede queueing", record < enqueue)
+        assertTrue(service.contains("direction = Direction.UNKNOWN"))
+        assertTrue(service.contains("sourceIdentity = \"notification:\${capture.key}\""))
+        assertTrue(service.contains("contactUncertain = true"))
     }
 }

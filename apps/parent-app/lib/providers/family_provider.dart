@@ -98,7 +98,20 @@ class AlertLookupResult {
 final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref, alertId) async {
   const pageLimit = 50;
   const maxPages = 20;
-  final firstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
+  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+
+  // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
+  // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
+  // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
+  // and paginate from that fresh page's total.
+  final api = ref.watch(apiClientProvider);
+  final freshRes = await api.raw.get(
+    '/v1/alerts',
+    queryParameters: {'page': 1, 'limit': pageLimit},
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data);
   final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
   if (firstHit != null) return AlertLookupResult.found(firstHit);
 
@@ -106,7 +119,6 @@ final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref,
   final total = firstPage.total;
   if (seen == 0 || seen >= total) return const AlertLookupResult.notFound();
 
-  final api = ref.watch(apiClientProvider);
   var exhausted = false;
   for (var page = 2; page <= maxPages && seen < total; page++) {
     final res = await api.raw.get(
@@ -540,6 +552,17 @@ final deviceCommandHistoryProvider = FutureProvider.family<List<DeviceCommand>, 
   ];
 });
 
+String? latestAppliedRingId(List<DeviceCommand> commands) =>
+    commands.where((command) => command.type == 'ring' && command.status == 'acked').firstOrNull?.id;
+
+Future<String?> ringStopTarget(WidgetRef ref, String deviceId) async {
+  try {
+    return latestAppliedRingId(await ref.read(deviceCommandHistoryProvider(deviceId).future));
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Geofences for one child (`GET /v1/location/geofences/:childId`).
 final geofencesProvider = FutureProvider.family<List<Geofence>, String>((ref, childId) async {
   final api = ref.watch(apiClientProvider);
@@ -579,6 +602,10 @@ abstract class RealtimeEffects {
   /// the list it belongs to is stale — refreshing it here is what turns "pending" into "delivered" without
   /// adding a poll loop of its own.
   void invalidateCommandHistory();
+
+  /// #1532: refreshes cached rules for [childId] when `rules_applied` reports that the child's phone
+  /// picked up a rule change (including one made on another parent device).
+  void invalidateRules(String childId);
   void updateLiveActivity(LiveActivity activity);
 }
 
@@ -601,7 +628,10 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
   }
 
   @override
-  void invalidateAlerts() => _ref.invalidate(alertsProvider);
+  void invalidateAlerts() {
+    _ref.invalidate(alertsProvider);
+    _ref.invalidate(alertByIdProvider);
+  }
 
   @override
   void invalidateUnacknowledgedCount() => _countRefetch.schedule();
@@ -623,6 +653,9 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
 
   @override
   void invalidateCommandHistory() => _ref.invalidate(deviceCommandHistoryProvider);
+
+  @override
+  void invalidateRules(String childId) => _ref.invalidate(rulesProvider(childId));
 
   @override
   void updateLiveActivity(LiveActivity activity) =>
@@ -647,6 +680,13 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       } when childId.isNotEmpty) {
         effects.invalidateSocialEvents(childId);
       }
+    case 'alert_acknowledged':
+    case 'sos_dismissed':
+      // #1515 / #1292: when another parent acknowledges a safety or SOS alert,
+      // refresh alerts, Home unacknowledged count, and family state live.
+      effects.invalidateAlerts();
+      effects.invalidateUnacknowledgedCount();
+      effects.invalidateFamily();
     case 'location':
       final payload = msg['payload'];
       if (payload is Map && payload['childId'] != null) {
@@ -671,7 +711,12 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
       // #865: the family's lowest applied rules version reached what the server issued, so the
       // "hasn't picked this change up yet" line (which reads that number) is stale from here on.
       // #876: the same frame says the rules command that carried the change has landed, so the delivery
-      // list is stale too. Two indicators, one frame, no extra polling.
+      // list is stale too. #1532: also refresh that child's rulesProvider so mounted Apps/Rules views
+      // stay current across devices.
+      final payload = msg['payload'];
+      if (payload case {'childId': final String childId} when childId.isNotEmpty) {
+        effects.invalidateRules(childId);
+      }
       effects.invalidateFamily();
       effects.invalidateCommandHistory();
     case 'command_delivered':

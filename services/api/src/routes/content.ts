@@ -2,12 +2,13 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { raiseAlert } from "../lib/alerts.js";
-import { getRedis } from "../redis.js";
+import { MAX_GROUPED_SEARCH_EVENT_IDS, recordFlaggedSearchAlert } from "../lib/searchAlertWindow.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
+import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
 
 const SearchEventSchema = z.object({
   childId: z.string().min(1),
@@ -29,15 +30,24 @@ const YouTubeWatchSchema = z.object({
 
 const SearchHistoryQuerySchema = z.object({
   childId: z.string().min(1),
+  eventId: z.string().min(1).optional(),
+  eventIds: z
+    .string()
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean))
+    .refine((ids) => ids.length >= 1 && ids.length <= MAX_GROUPED_SEARCH_EVENT_IDS, {
+      message: `eventIds must contain between 1 and ${MAX_GROUPED_SEARCH_EVENT_IDS} non-empty IDs`,
+    })
+    .transform((ids) => [...new Set(ids)])
+    .optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
 const AI_TIMEOUT_MS = 5000;
-const THROTTLE_SECONDS = 300;
 const PREVIEW_MAX_CHARS = 240;
 
 type Severity = "info" | "warning" | "critical";
 interface Verdict { flagged: boolean; severity: Severity; concernTypes: string[] }
+const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
 const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b((how (to|can I|do I)|ways to|want to)\s+(kill myself|commit suicide|end my life)|suicide methods|painless (ways to die|death|suicide)|ways to die|kill myself)\b/i, concern: "self_harm" },
@@ -46,13 +56,17 @@ const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b(how to hack|ddos tool|dox someone)\b/i, concern: "cyberbullying" },
 ];
 
-export function localSearchCheck(query: string): Verdict {
-  const concerns = [...new Set(
-    SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern),
-  )];
-  if (concerns.length === 0) return { flagged: false, severity: "info", concernTypes: [] };
-  const severity = concerns.includes("self_harm") ? "critical" : "warning";
-  return { flagged: true, severity, concernTypes: concerns };
+// An explicit first-person action in a search is higher signal than a general reference to self-harm.
+// Exclude the narrow exercise-injury phrasing after "hurt/harm myself" without excluding a separate intent match.
+const SELF_HARM_SEARCH_INTENT =
+  /\b(?:how (?:to|can i|do i)|(?:best|easiest|fastest) ways? to|ways? to|want to)\s+(?:(?:hurt|harm) myself\b(?!\s+less\s+(?:when|while)\s+(?:i\s+)?(?:exercis(?:e|ing)|work(?:ing)?\s+out|train(?:ing)?|stretch(?:ing)?|run(?:ning)?)\b)|end my life\b)/i;
+
+export function localSearchCheck(query: string, context: "search" | "web"): Verdict {
+  const concerns = new Set(SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern));
+  if (context === "search" && SELF_HARM_SEARCH_INTENT.test(query)) concerns.add("self_harm");
+  if (concerns.size === 0) return { flagged: false, severity: "info", concernTypes: [] };
+  const severity = concerns.has("self_harm") ? "critical" : "warning";
+  return { flagged: true, severity, concernTypes: [...concerns] };
 }
 
 function aiVerdictFrom(data: unknown): Verdict | null {
@@ -118,7 +132,9 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
-    const { childId, deviceId, engine, query, url } = parsed.data;
+    // osra-security#123: the engine is a known key, never free text; the full URL is not passed on to the alert.
+    const { childId, deviceId, query } = parsed.data;
+    const engine = safeSearchEngineKey(parsed.data.engine);
 
     if (auth.device) {
       if (auth.device.childId && auth.device.childId !== childId) {
@@ -158,7 +174,21 @@ export async function contentRoutes(app: FastifyInstance) {
       ? new Date().getFullYear() - child.birthYear
       : undefined;
 
-    const verdict = (await analyzeContentWithAi(query, "search", childAge)) ?? localSearchCheck(query);
+    const modelVerdict = await analyzeContentWithAi(query, "search", childAge);
+    const localVerdict = localSearchCheck(query, "search");
+    let verdict = localVerdict;
+    if (modelVerdict?.flagged) {
+      verdict = modelVerdict;
+      if (localVerdict.flagged) {
+        verdict = {
+          flagged: true,
+          severity: SEVERITY_RANK[localVerdict.severity] > SEVERITY_RANK[modelVerdict.severity]
+            ? localVerdict.severity
+            : modelVerdict.severity,
+          concernTypes: [...new Set([...modelVerdict.concernTypes, ...localVerdict.concernTypes])],
+        };
+      }
+    }
     const appKey = `search:${engine.toLowerCase()}`;
     const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     if (!verdict.flagged) {
@@ -174,7 +204,7 @@ export async function contentRoutes(app: FastifyInstance) {
     }
 
     // Encrypt flagged query in snippet vault
-    await prisma.socialEvent.create({
+    const socialEvent = await prisma.socialEvent.create({
       data: {
         childId,
         app: appKey,
@@ -185,35 +215,28 @@ export async function contentRoutes(app: FastifyInstance) {
       },
     });
 
-    // Alert rate-throttling per child and engine
-    const throttleKey = `content:search-alert:${childId}:${engine.toLowerCase()}`;
-    const throttled = (await getRedis().set(throttleKey, "1", "EX", THROTTLE_SECONDS, "NX")) !== "OK";
-    let alertId: string | undefined;
-
+    // #1517: link the search alert to its encrypted SocialEvent vault row(s), including any
+    // subsequent flagged searches throttled inside the 5-minute window, while keeping Alert
+    // text/metadata and lock-screen push completely free of search words.
     const effectiveDeviceId = deviceId ?? auth.device?.id;
-
-    if (!throttled) {
-      const alert = await raiseAlert({
-        childId,
-        familyId: child.familyId,
-        deviceId: effectiveDeviceId,
-        severity: verdict.severity,
-        category: verdict.concernTypes.includes("self_harm") ? "self_harm" : "ai_concern",
-        title: `Search query concern on ${engine}`,
-        body: `A concerning search was conducted on ${engine}`,
-        bodyKey: "alertBodySearchFlagged",
-        params: { engine },
-        metadata: { engine, concernTypes: verdict.concernTypes, url },
-        childName: child.displayName,
-      });
-      alertId = alert.id;
-    }
+    const alertOutcome = await recordFlaggedSearchAlert({
+      childId,
+      familyId: child.familyId,
+      deviceId: effectiveDeviceId,
+      engine,
+      severity: verdict.severity,
+      concernTypes: verdict.concernTypes,
+      childName: child.displayName,
+      sourceEventId: socialEvent?.id,
+    });
 
     return reply.code(201).send({
       flagged: true,
       severity: verdict.severity,
       concernTypes: verdict.concernTypes,
-      alertId,
+      alertId: alertOutcome.alertId,
+      ...(socialEvent?.id ? { socialEventId: socialEvent.id } : {}),
+      throttled: alertOutcome.throttled,
     });
   });
 
@@ -253,7 +276,7 @@ export async function contentRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
 
-    const verdict = (await analyzeContentWithAi(title, "web")) ?? localSearchCheck(title);
+    const verdict = (await analyzeContentWithAi(title, "web")) ?? localSearchCheck(title, "web");
     if (!verdict.flagged) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }
@@ -309,6 +332,7 @@ export async function contentRoutes(app: FastifyInstance) {
           app: { startsWith: "search:" },
           // #1305 item 4: unflagged YouTube searches are stored for the Social tab; this list stays the flagged one.
           severity: { not: "info" },
+          ...(q.eventId ? { id: q.eventId } : q.eventIds ? { id: { in: q.eventIds } } : {}),
         },
         orderBy: { createdAt: "desc" },
         take: q.limit,

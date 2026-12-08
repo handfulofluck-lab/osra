@@ -78,8 +78,16 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
       appBar: AppBar(
         title: Text(l10n.onboardingDoneStepTitle),
         leading: BackButton(onPressed: () {
-          ref.read(onboardingProvider.notifier).backToPairing();
-          context.go('/setup/pair');
+          if (onboarding.pairingPending) {
+            ref.read(onboardingProvider.notifier).backToPairing();
+            context.go('/setup/pair');
+          } else {
+            ref.read(onboardingProvider.notifier).backToMonitoring();
+            final cid = onboarding.childId;
+            context.go(cid != null && cid.isNotEmpty
+                ? '/setup/monitoring?childId=${Uri.encodeQueryComponent(cid)}'
+                : '/setup/monitoring');
+          }
         }),
       ),
       body: SafeArea(

@@ -7,7 +7,7 @@ internal data class FullUpdateConfig(
     val keys: Map<String, ByteArray>,
 ) {
     companion object {
-        fun forBuild(): FullUpdateConfig? = when (BuildConfig.FULL_UPDATE_CHANNEL) {
+        fun forBuild(useStagingTestChannel: Boolean = false): FullUpdateConfig? = when (BuildConfig.FULL_UPDATE_CHANNEL) {
             "production" -> {
                 val first = key(BuildConfig.FULL_UPDATE_M1)
                 val second = key(BuildConfig.FULL_UPDATE_M2)
@@ -20,7 +20,15 @@ internal data class FullUpdateConfig(
                 val releaseBase = BuildConfig.FULL_UPDATE_STAGING_RELEASE
                 val assetHost = BuildConfig.FULL_UPDATE_STAGING_ASSET_HOST
                 if (staging == null || keyId.isBlank() || releaseBase.isBlank() || assetHost.isBlank()) null
-                else FullUpdateConfig(FullUpdateEndpoints.staging(releaseBase, assetHost), mapOf(keyId to staging))
+                else {
+                    val testApk = BuildConfig.FULL_UPDATE_STAGING_TEST_APK
+                    val endpoints = if (useStagingTestChannel && testApk.isNotBlank()) {
+                        FullUpdateEndpoints.stagingAsset(testApk, assetHost)
+                    } else {
+                        FullUpdateEndpoints.staging(releaseBase, assetHost)
+                    }
+                    FullUpdateConfig(endpoints, mapOf(keyId to staging))
+                }
             }
             else -> null
         }

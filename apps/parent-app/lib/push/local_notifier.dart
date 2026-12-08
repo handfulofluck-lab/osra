@@ -30,16 +30,25 @@ class VisibleAlert {
   final String title;
   final String body;
 
+  /// Settings > Notifications "Silent": posted with no sound and no banner (Android low-importance
+  /// channel, iOS passive interruption level), so it waits in the notification list.
+  final bool quiet;
+
   const VisibleAlert({
     required this.alertId,
     this.deliveryId,
     required this.title,
     required this.body,
+    this.quiet = false,
   });
 
   VisibleAlert withDeliveryId(String? id) => id == deliveryId
       ? this
-      : VisibleAlert(alertId: alertId, deliveryId: id, title: title, body: body);
+      : VisibleAlert(alertId: alertId, deliveryId: id, title: title, body: body, quiet: quiet);
+
+  VisibleAlert withQuiet(bool value) => value == quiet
+      ? this
+      : VisibleAlert(alertId: alertId, deliveryId: deliveryId, title: title, body: body, quiet: value);
 
   /// The one shape every producer uses, from one [Alert].
   ///
@@ -113,6 +122,12 @@ class FlutterLocalNotifier implements LocalNotifier {
   static const channelName = 'OSRA alerts';
   static const channelDescription = 'Lock screen, screen time and safety alerts from your family';
 
+  /// Settings > Notifications "Silent": a separate low-importance channel (no sound, no heads-up), because
+  /// Android fixes a channel's importance when it is created.
+  static const quietChannelId = 'osra_alerts_quiet';
+  static const quietChannelName = 'OSRA silent alerts';
+  static const quietChannelDescription = 'Alerts you chose to receive silently';
+
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
 
@@ -175,27 +190,49 @@ class FlutterLocalNotifier implements LocalNotifier {
       id: _idFor(pushNotificationKey(alert.alertId, alert.deliveryId)),
       title: alert.title,
       body: alert.body,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          channelId,
-          channelName,
-          channelDescription: channelDescription,
-          importance: Importance.high,
-          priority: Priority.high,
-          // No content on a locked screen: the alert title can name a category,
-          // and the OS draws that even when the device is locked (#395 review).
-          visibility: NotificationVisibility.private,
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentBanner: true,
-          presentList: true,
-          presentSound: true,
-        ),
-      ),
+      notificationDetails: alert.quiet ? _quietDetails : _alertDetails,
       payload: alert.alertId,
     );
   }
+
+  static const _quietDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      quietChannelId,
+      quietChannelName,
+      channelDescription: quietChannelDescription,
+      importance: Importance.low,
+      priority: Priority.low,
+      playSound: false,
+      enableVibration: false,
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: DarwinNotificationDetails(
+      presentAlert: false,
+      presentBanner: false,
+      presentList: true,
+      presentSound: false,
+      interruptionLevel: InterruptionLevel.passive,
+    ),
+  );
+
+  static const _alertDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      channelId,
+      channelName,
+      channelDescription: channelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+      // No content on a locked screen: the alert title can name a category,
+      // and the OS draws that even when the device is locked (#395 review).
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: DarwinNotificationDetails(
+      presentAlert: true,
+      presentBanner: true,
+      presentList: true,
+      presentSound: true,
+    ),
+  );
 
   /// A stable 31-bit platform id from the delivery key.
   static int _idFor(String key) {

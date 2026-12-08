@@ -51,6 +51,45 @@ class ScreenOnDailyLimit1442Test {
     }
 
     @Test
+    fun `1499 fail 4 - every OSRA screen counts on an unlocked paired phone, whatever its window class (Ahmed 7410550983)`() {
+        // Mutant: re-adding a class check freezes Child Home whenever the class is stale or a dialog's.
+        assertTrue(ScreenOnUsagePolicy.shouldCountOwnScreen(paired = true, screenInteractive = true, keyguardLocked = false))
+        assertFalse(ScreenOnUsagePolicy.shouldCountOwnScreen(paired = false, screenInteractive = true, keyguardLocked = false))
+        assertFalse(ScreenOnUsagePolicy.shouldCountOwnScreen(paired = true, screenInteractive = false, keyguardLocked = false))
+        assertFalse(ScreenOnUsagePolicy.shouldCountOwnScreen(paired = true, screenInteractive = true, keyguardLocked = true))
+
+        // OSRA Home counts: 1 min of YouTube, then 3 min on Child Home (System UI ticks repeat the bucket
+        // and the interval keeps running instead of closing). Device total 4 min; YouTube's own allowance 1.
+        val day = LocalDate.of(2026, 12, 4)
+        val t0 = 1_700_000_000_000L
+        val counters = UsageCounters()
+        counters.onForegroundEvent("com.google.android.youtube", t0, day)
+        counters.onForegroundEvent(EssentialPackages.SCREEN_ON_HOME_BUCKET, t0 + 60_000L, day)
+        counters.onForegroundEvent(EssentialPackages.SCREEN_ON_HOME_BUCKET, t0 + 120_000L, day)
+        val snap = counters.snapshot(t0 + 4 * 60_000L, day)
+        assertEquals(1, snap["com.google.android.youtube"])
+        assertEquals(4, EssentialPackages.sumDailyBudgetMinutes(snap))
+    }
+
+    @Test
+    fun `1499 fail 4 - the System UI branch, the own-event branch and the Child Home tick all use recordOwnScreen`() {
+        val acc = sourceFile("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val pairing = sourceFile("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
+        val reporter = sourceFile("app/src/main/java/com/familyshield/agent/telemetry/UsageReporter.kt")
+        val ownBranch = acc.substringAfter("if (eventPkg == packageName) {").substringBefore("return\n")
+        assertTrue(ownBranch.contains("usage.recordOwnScreen("))
+        val sysUiBranch = acc.substringAfter("} else if (foreground == packageName) {").substringBefore("}")
+        assertTrue("a System UI tick over OSRA must not close the interval", sysUiBranch.contains("usage.recordOwnScreen("))
+        val tick = pairing.substringAfter("onRefresh = {").substringBefore("isResumed = {")
+        assertTrue("the 60 s Child Home tick keeps the interval open", tick.contains(".recordOwnScreen("))
+        val body = reporter.substringAfter("fun recordOwnScreen(").substringBefore("@Volatile private var lastOwnScreenCounted")
+        assertTrue(body.contains("ScreenOnUsagePolicy.shouldCountOwnScreen("))
+        assertTrue(body.contains("recordOwnWindow(ts)") && body.contains("recordOwnHome(ts)"))
+        assertTrue("decisions are logged for the next handset run", body.contains("Log.i(TAG, \"screen-time:"))
+        assertTrue(UsageReporter.OWN_SCREEN_REPEAT_MS < 4 * 60_000L)
+    }
+
+    @Test
     fun `recordForeground enforces screen-interactive and unlocked keyguard so lock-screen wakes never charge daily limit (Ahmed 7369995060)`() {
         // Mutant: skipping shouldCountScreenTime in recordForeground lets com.android.systemui
         // lock-screen events open an interval that screen-off credits to totalMinutes.
@@ -132,8 +171,9 @@ class ScreenOnDailyLimit1442Test {
         val pairing = sourceFile("app/src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
         val reporter = sourceFile("app/src/main/java/com/familyshield/agent/telemetry/UsageReporter.kt")
 
-        assertTrue(acc.contains("ScreenOnUsagePolicy.shouldCountOwnWindow("))
-        assertTrue(acc.contains("usage.recordOwnHome("))
+        // 1499 fail 4: the service no longer gates on the window class; every own screen goes through recordOwnScreen.
+        assertTrue(acc.contains("usage.recordOwnScreen("))
+        assertFalse("no own-screen path may close the interval without the screen-time rule", acc.contains("usage.recordOwnWindow("))
         assertTrue(pairing.contains(".usageReporter().recordOwnHome("))
         assertTrue(reporter.contains("fun recordOwnHome("))
         assertTrue(reporter.contains("isKeyguardLocked()"))

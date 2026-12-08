@@ -44,7 +44,6 @@ class PhoneSetupSection extends StatelessWidget {
   /// The order the ADR lists features in; anything else the phone reports is appended after them.
   static const featureOrder = [
     'lock_screen',
-    'pause_screen',
     'app_blocking',
     'screen_time',
     'web_filter',
@@ -54,6 +53,9 @@ class PhoneSetupSection extends StatelessWidget {
     'notification_scan',
     'call_sms_log',
   ];
+
+  /// #1454 item 5: retired feature keys hidden even when still reported by older child APKs.
+  static const _retiredFeatureKeys = {'pause_screen'};
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +78,9 @@ class PhoneSetupSection extends StatelessWidget {
     final age = formatLastSeen(context, setup.reportedAt);
     final features = [
       ...featureOrder.where(setup.features.containsKey),
-      ...setup.features.keys.where((k) => !featureOrder.contains(k)),
+      ...setup.features.keys.where(
+        (k) => !featureOrder.contains(k) && !_retiredFeatureKeys.contains(k),
+      ),
     ];
 
     return Padding(

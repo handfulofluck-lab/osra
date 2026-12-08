@@ -119,7 +119,6 @@ class OnboardingWelcomeAndStepsTest {
         assertEquals("أكمل حماية هذا الجهاز", ar["setup_checklist_first_title"])
 
         assertEquals("قفل أهلك هذا الجهاز", ar["lock_locked_title"])
-        assertEquals("أوقف أهلك هذا الجهاز مؤقتًا", ar["lock_paused_title"])
         assertEquals("أوقف أهلك الإنترنت مؤقتًا", ar["lock_paused_internet_title"])
         assertEquals("إعداد DNS الخاص", ar["c05_grant_private_dns_title"])
     }

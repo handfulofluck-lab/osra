@@ -3515,7 +3515,7 @@ abstract class AppLocalizations {
   /// No description provided for @mfaNetworkError.
   ///
   /// In en, this message translates to:
-  /// **'Could not reach the server. Check your connection and try again.'**
+  /// **'Can\'t reach OSRA. Check your internet connection and try again.'**
   String get mfaNetworkError;
 
   /// No description provided for @mfaRequestFailed.
@@ -3707,7 +3707,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingNoNetwork.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t connect to OSRA. Check your internet connection, then try again.'**
+  /// **'Can\'t reach OSRA. Check your internet connection and try again.'**
   String get onboardingNoNetwork;
 
   /// No description provided for @onboardingChildTitle.
@@ -5762,6 +5762,54 @@ abstract class AppLocalizations {
   /// **'On the iPhone, this app is hidden instead of showing the OSRA screen.'**
   String get appRuleHiddenOnIphone;
 
+  /// No description provided for @alertTitleRing.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone ring'**
+  String get alertTitleRing;
+
+  /// No description provided for @alertBodyRingChildDismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The ring alert was dismissed on the phone. It is ringing again.} other{The ring alert was dismissed on the phone {count} times. It is still ringing.}}'**
+  String alertBodyRingChildDismissed(int count);
+
+  /// No description provided for @alertBodyRingPinStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'The ring was stopped on the phone with the parent PIN.'**
+  String get alertBodyRingPinStopped;
+
+  /// No description provided for @alertBodyRingParentStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent stopped the ring from the OSRA app.'**
+  String get alertBodyRingParentStopped;
+
+  /// No description provided for @alertBodyRingTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'The ring ended by itself after 5 minutes.'**
+  String get alertBodyRingTimedOut;
+
+  /// No description provided for @alertBodyRingAfterRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'The ring ended after the phone was restarted.'**
+  String get alertBodyRingAfterRestart;
+
+  /// No description provided for @commandRefusedRingUnsupportedOs.
+  ///
+  /// In en, this message translates to:
+  /// **'This iPhone cannot ring yet. It needs iOS 26 or later.'**
+  String get commandRefusedRingUnsupportedOs;
+
+  /// No description provided for @commandRefusedRingAlarmPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.'**
+  String commandRefusedRingAlarmPermission(String device);
+
   /// No description provided for @webSiteNamesOnlyNote.
   ///
   /// In en, this message translates to:
@@ -5813,13 +5861,31 @@ abstract class AppLocalizations {
   /// No description provided for @errorNoConnection.
   ///
   /// In en, this message translates to:
-  /// **'No internet connection. Check your connection and try again.'**
+  /// **'Can\'t reach OSRA. Check your internet connection and try again.'**
   String get errorNoConnection;
+
+  /// No description provided for @errorCheckServerAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'If you set a server address, check it too.'**
+  String get errorCheckServerAddress;
+
+  /// No description provided for @errorServerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is not responding right now. Try again in a few minutes.'**
+  String get errorServerUnavailable;
+
+  /// No description provided for @errorSomethingWentWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Try again.'**
+  String get errorSomethingWentWrong;
 
   /// No description provided for @authSignInFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t sign in right now. Check your connection and try again.'**
+  /// **'Something went wrong. Try again.'**
   String get authSignInFailed;
 
   /// No description provided for @authMfaReenrollRequired.
@@ -6562,6 +6628,18 @@ abstract class AppLocalizations {
   /// **'Decided {time}'**
   String timeRequestDecidedAt(String time);
 
+  /// Home snackbar right after THIS parent grants an extra-time request (#1573). Not used for another caregiver's answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Gave {child} {minutes} more minutes'**
+  String homeTimeRequestGrantedSnack(String child, int minutes);
+
+  /// Home snackbar right after THIS parent declines (Not today) an extra-time request (#1573).
+  ///
+  /// In en, this message translates to:
+  /// **'Declined {child}\'s request'**
+  String homeTimeRequestDeclinedSnack(String child);
+
   /// No description provided for @p15CanBeWrong.
   ///
   /// In en, this message translates to:
@@ -6663,6 +6741,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not blocking yet'**
   String get p12NotBlockingYet;
+
+  /// P-12 browsers card for an iPhone child whose phone has reported the web filter (ready or degraded). Blocked sites apply through WebContentSettings (WebKit browsers only); categories and SafeSearch don't exist on iPhone yet. UI/UX Bureau 7224921514 on #1280.
+  ///
+  /// In en, this message translates to:
+  /// **'On iPhone, the sites you block are blocked in Safari and other browsers. Categories and SafeSearch aren\'t available on iPhone yet.'**
+  String get p12IphoneBlockedSitesOnly;
 
   /// P-12: button on one recently blocked site; opens the prefilled Allow a site dialog.
   ///
@@ -6999,6 +7083,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'+30 min'**
   String get homeBonusPlus30;
+
+  /// No description provided for @homeBonusPlus1h.
+  ///
+  /// In en, this message translates to:
+  /// **'+1 h'**
+  String get homeBonusPlus1h;
+
+  /// No description provided for @homeBonusPlus2h.
+  ///
+  /// In en, this message translates to:
+  /// **'+2 h'**
+  String get homeBonusPlus2h;
+
+  /// No description provided for @homeBonusRestOfToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest of today'**
+  String get homeBonusRestOfToday;
+
+  /// No description provided for @homeBonusRestOfTodayGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit for the rest of today.'**
+  String get homeBonusRestOfTodayGranted;
 
   /// No description provided for @homePauseInternet.
   ///
@@ -7917,6 +8025,270 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a verified phone number so your child can reach you when they tap Call a parent.'**
   String get homeAddPhoneBody;
+
+  /// No description provided for @alertMarkReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as reviewed'**
+  String get alertMarkReviewed;
+
+  /// No description provided for @alertMarkAllReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as reviewed'**
+  String get alertMarkAllReviewed;
+
+  /// No description provided for @alertReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get alertReviewed;
+
+  /// A time limit in full words, under one hour (#1557, Karim 5 Dec: "6 hours and 10 minutes").
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationMinutes(int minutes);
+
+  /// A time limit in whole hours, full words (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}}'**
+  String durationHours(int hours);
+
+  /// A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{1 hour} other{{hours} hours}} and {minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
+  String durationHoursMinutes(int hours, int minutes);
+
+  /// Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Daily limit: {duration}'**
+  String dailyLimitDuration(String duration);
+
+  /// Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend limit: {duration}'**
+  String weekendLimitDuration(String duration);
+
+  /// #1552: which screen-time limit applies today. day = full weekday in the family's zone; limitName = screenTimeLimitDaily/Weekend; duration = #1565 full-words format.
+  ///
+  /// In en, this message translates to:
+  /// **'Today ({day}): {limitName} limit, {duration}'**
+  String screenTimeTodayBadge(String day, String limitName, String duration);
+
+  /// #1552: a run of weekdays for a limit, e.g. Sun–Thu. En dash, not a hyphen.
+  ///
+  /// In en, this message translates to:
+  /// **'{firstDay}–{lastDay}'**
+  String screenTimeDaysRange(String firstDay, String lastDay);
+
+  /// #1552: shown inline after the parent edits the limit that is not in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'This limit applies {days}. Today uses the {otherLimit} limit.'**
+  String screenTimeNotTodayNote(String days, String otherLimit);
+
+  /// #1552: one-tap action next to the note above.
+  ///
+  /// In en, this message translates to:
+  /// **'Change today\'s limit too'**
+  String get screenTimeAlsoChangeToday;
+
+  /// #1552: snackbar after the one-tap action, with an Undo action.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s limit is now {duration}.'**
+  String screenTimeTodayChanged(String duration);
+
+  /// #1552: short chip on the card of the limit in force today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get screenTimeTodayChip;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get screenTimeLimitDaily;
+
+  /// #1552: the limit's name for the badge and note; carries no duration.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get screenTimeLimitWeekend;
+
+  /// No description provided for @alertBodySearchFlagged.
+  ///
+  /// In en, this message translates to:
+  /// **'A concerning search was made on {engine}.'**
+  String alertBodySearchFlagged(String engine);
+
+  /// No description provided for @searchAlertSearchedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Searched'**
+  String get searchAlertSearchedLabel;
+
+  /// No description provided for @searchAlertMoreSearches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more search in this window} other{{count} more searches in this window}}'**
+  String searchAlertMoreSearches(int count);
+
+  /// No description provided for @searchAlertWordsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The search words are no longer available in the vault.'**
+  String get searchAlertWordsUnavailable;
+
+  /// No description provided for @scheduleOverlapSchool.
+  ///
+  /// In en, this message translates to:
+  /// **'This overlaps with School hours on {days}. Change one of them.'**
+  String scheduleOverlapSchool(String days);
+
+  /// No description provided for @weekdayAllDays.
+  ///
+  /// In en, this message translates to:
+  /// **'all days'**
+  String get weekdayAllDays;
+
+  /// No description provided for @notifyLevelsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifyLevelsTitle;
+
+  /// No description provided for @notifyLevelsRowLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert notifications'**
+  String get notifyLevelsRowLabel;
+
+  /// No description provided for @notifyLevelsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.'**
+  String get notifyLevelsIntro;
+
+  /// No description provided for @notifyLevelsGroupSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety'**
+  String get notifyLevelsGroupSafety;
+
+  /// No description provided for @notifyLevelsGroupActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get notifyLevelsGroupActivity;
+
+  /// No description provided for @notifyLevelAlert.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound'**
+  String get notifyLevelAlert;
+
+  /// No description provided for @notifyLevelQuiet.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent'**
+  String get notifyLevelQuiet;
+
+  /// No description provided for @notifyLevelAlertHint.
+  ///
+  /// In en, this message translates to:
+  /// **'With sound, on the lock screen'**
+  String get notifyLevelAlertHint;
+
+  /// No description provided for @notifyLevelQuietHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No sound; still in your notifications'**
+  String get notifyLevelQuietHint;
+
+  /// No description provided for @notifyLevelAppOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No notification. Shown in Alerts only'**
+  String get notifyLevelAppOnlyHint;
+
+  /// No description provided for @notifyLevelLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Always on, for your child\'s safety'**
+  String get notifyLevelLocked;
+
+  /// No description provided for @notifyLevelsOffConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off notifications for {category}?'**
+  String notifyLevelsOffConfirmTitle(String category);
+
+  /// No description provided for @notifyLevelsOffConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You won\'t get a notification for these alerts. They will still appear in Alerts.'**
+  String get notifyLevelsOffConfirmBody;
+
+  /// No description provided for @notifyLevelsOffConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get notifyLevelsOffConfirm;
+
+  /// No description provided for @notifyLevelsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load notification settings. Check your connection and try again.'**
+  String get notifyLevelsLoadFailed;
+
+  /// No description provided for @notifyLevelsSummaryDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'All on'**
+  String get notifyLevelsSummaryDefault;
+
+  /// No description provided for @notifyLevelsSummaryCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get notifyLevelsSummaryCustom;
+
+  /// No description provided for @notifyLevelsQuietConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Make {category} silent?'**
+  String notifyLevelsQuietConfirmTitle(String category);
+
+  /// No description provided for @notifyLevelsQuietConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.'**
+  String get notifyLevelsQuietConfirmBody;
+
+  /// No description provided for @notifyLevelsQuietConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Make silent'**
+  String get notifyLevelsQuietConfirm;
+
+  /// No description provided for @notifyLevelsFamilyMuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.'**
+  String get notifyLevelsFamilyMuted;
+
+  /// No description provided for @notifyLevelsNoAlertAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.'**
+  String get notifyLevelsNoAlertAccess;
 }
 
 class _AppLocalizationsDelegate

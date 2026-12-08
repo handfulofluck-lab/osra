@@ -11,6 +11,7 @@ import com.familyshield.agent.network.dto.SearchEventDto
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,18 +31,27 @@ import kotlinx.coroutines.launch
  * and any draft is dropped; a send waiting on a retry re-checks both before every attempt, and the server
  * re-checks the switch at ingestion (osra-security#105). Text is redacted by [SearchQueryPolicy] before it leaves the phone.
  *
- * The decisions live in [SearchQueryPolicy] and [YouTubeSearchTracker] (JVM-tested); this class only reads nodes
- * and sends. Called from the accessibility thread for the window in front.
+ * The decisions live in [SearchQueryPolicy], [SearchCaptureDiagPolicy] and [YouTubeSearchTracker] (JVM-tested);
+ * this class only reads nodes and sends. Called from the accessibility thread for the window in front.
  */
 @Singleton
-class SearchCapture @Inject constructor(
+class SearchCapture internal constructor(
     private val api: ApiService,
     private val settings: AgentSettings,
     private val rules: RuleRepository,
     private val consent: ConsentState,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Inject constructor(
+        api: ApiService,
+        settings: AgentSettings,
+        rules: RuleRepository,
+        consent: ConsentState,
+    ) : this(api, settings, rules, consent, Dispatchers.IO)
+
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val tracker = YouTubeSearchTracker()
+    private val skipLogThrottle = SearchCaptureDiagPolicy.SkipLogThrottle()
     private var lastPackage: String? = null
     private var lastBrowserReadAt = 0L
 
@@ -53,11 +63,15 @@ class SearchCapture @Inject constructor(
         event: AccessibilityEvent,
         root: () -> AccessibilityNodeInfo?,
         nowMs: Long = System.currentTimeMillis(),
+        foregroundPackage: String? = null,
     ) {
-        val pkg = event.packageName?.toString() ?: return
+        val pkg = foregroundPackage ?: event.packageName?.toString() ?: return
         if (consent.isPaused()) {
             tracker.clear()
             lastPackage = pkg
+            if (SearchQueryPolicy.isBrowser(pkg) || SearchQueryPolicy.isYoutubeApp(pkg)) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED, nowMs)
+            }
             return
         }
         val youtubeOn = rules.socialMonitoringEnabled(YOUTUBE_APP_KEY)
@@ -67,37 +81,103 @@ class SearchCapture @Inject constructor(
             if (lastPackage?.let(SearchQueryPolicy::isYoutubeApp) == true) tracker.clear()
             lastPackage = pkg
         }
+        val isYoutube = SearchQueryPolicy.isYoutubeApp(pkg)
+        val isBrowser = !isYoutube && SearchQueryPolicy.isBrowser(pkg)
+        if (!isYoutube && !isBrowser) return
+        if (isYoutube && !youtubeOn) {
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
+            return
+        }
+        val fgOverride = foregroundPackage != null && foregroundPackage != event.packageName?.toString()
+        var rootTier = AccessibilityRootHelper.RootTier.NONE
+        val (resolvedRoot, cleanup) = AccessibilityRootHelper.rootProviderWithCleanup(
+            event = event,
+            pkg = pkg,
+            activeProvider = root,
+            onTier = { rootTier = it },
+        )
         try {
             when {
-                SearchQueryPolicy.isYoutubeApp(pkg) -> if (youtubeOn) onYoutube(event, root, nowMs)
-                SearchQueryPolicy.isBrowser(pkg) -> onBrowser(pkg, root, nowMs)
+                isYoutube -> onYoutube(event, pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
+                isBrowser -> onBrowser(pkg, resolvedRoot, { rootTier }, fgOverride, nowMs)
             }
         } catch (e: RuntimeException) {
-            // A node can go stale between the event and the read; a missed search is better than a crash here.
-            Log.w(TAG, "search read skipped", e)
+            // A node can go stale between the event and the read; rate-limit and log only fixed exception class name.
+            val errType = e.javaClass.simpleName
+            val decision = skipLogThrottle.evaluate("$pkg:read_error:$errType", nowMs)
+            if (decision.emit) {
+                Log.w(TAG, SearchCaptureDiagPolicy.formatReadError(errType))
+            }
+        } finally {
+            cleanup()
         }
     }
 
-    private fun onYoutube(event: AccessibilityEvent, root: () -> AccessibilityNodeInfo?, nowMs: Long) {
+    private fun onYoutube(
+        event: AccessibilityEvent,
+        pkg: String,
+        root: () -> AccessibilityNodeInfo?,
+        rootTier: () -> AccessibilityRootHelper.RootTier,
+        fgOverride: Boolean,
+        nowMs: Long,
+    ) {
         val source = event.source
-        if (source != null && source.viewIdResourceName == SearchQueryPolicy.YOUTUBE_SEARCH_FIELD_ID) {
-            if (source.isFocused || !tracker.hasDraft()) {
-                tracker.onFieldText(fieldQuery(source))
-                return
+        if (source != null) {
+            try {
+                if (source.viewIdResourceName == SearchQueryPolicy.YOUTUBE_SEARCH_FIELD_ID) {
+                    if (source.isFocused || !tracker.hasDraft()) {
+                        tracker.onFieldText(fieldQuery(source))
+                        return
+                    }
+                }
+            } finally {
+                runCatching { source.recycle() }
             }
         }
-        if (!tracker.hasDraft()) return
-        val r = root() ?: return
-        val field = r.findAccessibilityNodeInfosByViewId(SearchQueryPolicy.YOUTUBE_SEARCH_FIELD_ID)
-            .firstOrNull { it.isVisibleToUser && it.isFocused }
-        if (field != null) {
-            // Still typing: refresh the draft, which also catches a keystroke whose own event was coalesced.
-            tracker.onFieldText(fieldQuery(field))
+        val r = root() ?: run {
+            if (tracker.hasDraft()) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
+            } else {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.NO_DRAFT, nowMs)
+            }
             return
         }
-        val visible = ArrayList<String>()
-        collectSearchTexts(r, visible, depth = 0)
-        send(tracker.onFieldGone(nowMs, visible))
+        try {
+            if (!SearchCaptureDiagPolicy.isMatchingRootPackage(pkg, r.packageName?.toString())) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs, foreignPkg = r.packageName?.toString())
+                return
+            }
+            val field = r.findAccessibilityNodeInfosByViewId(SearchQueryPolicy.YOUTUBE_SEARCH_FIELD_ID)
+                .firstOrNull { it.isVisibleToUser && it.isFocused }
+            if (field != null) {
+                // Still typing (or seeding a draft when event.source was null after rebind — #1580).
+                tracker.onFieldText(fieldQuery(field))
+                return
+            }
+            if (!tracker.hasDraft()) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.NO_DRAFT, nowMs)
+                return
+            }
+            val visible = ArrayList<String>()
+            collectSearchTexts(r, visible, depth = 0)
+            val query = tracker.onFieldGone(nowMs, visible)
+            if (query == null) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.NOT_CONFIRMED, nowMs)
+                return
+            }
+            Log.i(
+                TAG,
+                SearchCaptureDiagPolicy.formatCaptured(
+                    engine = YOUTUBE_ENGINE,
+                    source = SearchCaptureDiagPolicy.CaptureSource.YOUTUBE_APP,
+                    rootTier = rootTier().wire,
+                    fgOverride = fgOverride,
+                ),
+            )
+            send(query, YOUTUBE_ENGINE)
+        } finally {
+            runCatching { r.recycle() }
+        }
     }
 
     private fun fieldQuery(node: AccessibilityNodeInfo): String? = SearchQueryPolicy.appQuery(
@@ -120,32 +200,70 @@ class SearchCapture @Inject constructor(
         }
     }
 
-    private fun onBrowser(pkg: String, root: () -> AccessibilityNodeInfo?, nowMs: Long) {
-        if (nowMs - lastBrowserReadAt < BROWSER_READ_INTERVAL_MS && nowMs >= lastBrowserReadAt) return
-        lastBrowserReadAt = nowMs
-        val r = root() ?: return
-        var sawListedBar = false
-        for (id in SearchQueryPolicy.BROWSER_ADDRESS_BAR_IDS[pkg].orEmpty()) {
-            for (node in r.findAccessibilityNodeInfosByViewId(id)) {
-                sawListedBar = true
-                // A focused address bar is being edited; its text is a draft, not the page the child is on.
-                if (node.isFocused) continue
-                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString())
-                    ?: continue
-                sendBrowserSearch(search, nowMs)
+    private fun onBrowser(
+        pkg: String,
+        root: () -> AccessibilityNodeInfo?,
+        rootTier: () -> AccessibilityRootHelper.RootTier,
+        fgOverride: Boolean,
+        nowMs: Long,
+    ) {
+        if (SearchCaptureDiagPolicy.shouldThrottleBrowserRead(lastBrowserReadAt, nowMs, BROWSER_READ_INTERVAL_MS)) {
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.THROTTLED, nowMs)
+            return
+        }
+        val r = root()
+        if (r == null) {
+            // #1580: do not burn the 750 ms throttle slot when no root is available yet.
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_NULL, nowMs)
+            return
+        }
+        try {
+            val rootPkg = r.packageName?.toString()
+            if (!SearchCaptureDiagPolicy.isMatchingRootPackage(pkg, rootPkg)) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.ROOT_FOREIGN, nowMs, foreignPkg = rootPkg)
                 return
             }
-        }
-        if (sawListedBar) return
-        // #1436: none of this browser's listed address-bar ids is on screen (a renamed id after a browser update, or
-        // a browser whose id we have not seen on a handset). Read a control whose id looks like an address bar.
-        val candidates = ArrayList<AccessibilityNodeInfo>()
-        collectAddressBarLike(r, candidates, depth = 0)
-        for (node in candidates) {
-            val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString(), allowLookalike = true)
-                ?: continue
-            sendBrowserSearch(search, nowMs)
-            return
+            lastBrowserReadAt = nowMs
+            var sawListedBar = false
+            var sawUnfocusedListedBar = false
+            for (id in SearchQueryPolicy.BROWSER_ADDRESS_BAR_IDS[pkg].orEmpty()) {
+                for (node in r.findAccessibilityNodeInfosByViewId(id)) {
+                    sawListedBar = true
+                    // A focused address bar is being edited; its text is a draft, not the page the child is on.
+                    if (node.isFocused) continue
+                    sawUnfocusedListedBar = true
+                    val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString())
+                        ?: continue
+                    sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED, rootTier().wire, fgOverride, nowMs)
+                    return
+                }
+            }
+            if (sawListedBar) {
+                val reason = if (sawUnfocusedListedBar) {
+                    SearchCaptureDiagPolicy.SkipReason.NO_QUERY
+                } else {
+                    SearchCaptureDiagPolicy.SkipReason.BAR_FOCUSED
+                }
+                logSkipped(pkg, reason, nowMs)
+                return
+            }
+            // #1436: none of this browser's listed address-bar ids is on screen (a renamed id after a browser update, or
+            // a browser whose id we have not seen on a handset). Read a control whose id looks like an address bar.
+            val candidates = ArrayList<AccessibilityNodeInfo>()
+            collectAddressBarLike(r, candidates, depth = 0)
+            if (candidates.isEmpty()) {
+                logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.BAR_MISSING, nowMs)
+                return
+            }
+            for (node in candidates) {
+                val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString(), allowLookalike = true)
+                    ?: continue
+                sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LOOKALIKE, rootTier().wire, fgOverride, nowMs)
+                return
+            }
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.NO_QUERY, nowMs)
+        } finally {
+            runCatching { r.recycle() }
         }
     }
 
@@ -166,40 +284,101 @@ class SearchCapture @Inject constructor(
      * A YouTube results page stays under the parent's YouTube switch; a web engine's results page goes under the
      * web-search switch (#1436, absent means on, like every social switch). Same dedupe for both.
      */
-    private fun sendBrowserSearch(search: SearchQueryPolicy.BrowserSearch, nowMs: Long) {
+    private fun sendBrowserSearch(
+        pkg: String,
+        search: SearchQueryPolicy.BrowserSearch,
+        source: SearchCaptureDiagPolicy.CaptureSource,
+        rootTier: String,
+        fgOverride: Boolean,
+        nowMs: Long,
+    ) {
         val key = switchKey(search.engine)
-        if (!rules.socialMonitoringEnabled(key)) return
+        if (!rules.socialMonitoringEnabled(key)) {
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF, nowMs)
+            return
+        }
         // YouTube keeps the bare query as its dedupe key, so the app field and a browser results page share it.
         val dedupeKey = if (search.engine == YOUTUBE_ENGINE) search.query else "${search.engine}:${search.query}"
-        if (tracker.accept(dedupeKey, nowMs)) send(search.query, search.engine)
+        if (tracker.accept(dedupeKey, nowMs)) {
+            Log.i(TAG, SearchCaptureDiagPolicy.formatCaptured(search.engine, source, rootTier, fgOverride))
+            send(search.query, search.engine)
+        } else {
+            logSkipped(pkg, SearchCaptureDiagPolicy.SkipReason.DEDUPED, nowMs)
+        }
     }
 
     private fun send(query: String?, engine: String = YOUTUBE_ENGINE) {
         query ?: return
         scope.launch {
-            val childId = settings.childId() ?: return@launch
-            val deviceId = settings.deviceId() ?: return@launch
+            val childId = settings.childId()
+            val deviceId = settings.deviceId()
+            if (childId == null || deviceId == null) {
+                Log.w(TAG, SearchCaptureDiagPolicy.formatSkipped("upload", SearchCaptureDiagPolicy.SkipReason.MISSING_IDS))
+                return@launch
+            }
             val dto = SearchEventDto(childId = childId, deviceId = deviceId, engine = engine, query = query)
             for ((attempt, wait) in RETRY_DELAYS_MS.withIndex()) {
                 if (wait > 0) delay(wait)
                 // osra-security#105: a retry can run minutes later. Consent paused or the parent's YouTube switch
                 // turned off in the meantime means the query is discarded, never sent.
-                if (!collectionAllowed(engine)) return@launch
-                try {
-                    api.postSearchEvent(dto).close()
+                if (!collectionAllowed(engine)) {
+                    val reason = if (consent.isPaused()) {
+                        SearchCaptureDiagPolicy.SkipReason.CONSENT_PAUSED
+                    } else {
+                        SearchCaptureDiagPolicy.SkipReason.SWITCH_OFF
+                    }
+                    logSkipped("upload", reason, System.currentTimeMillis())
                     return@launch
+                }
+                try {
+                    val response = api.postSearchEvent(dto)
+                    val code = response.code()
+                    if (response.isSuccessful) {
+                        val bodyText = runCatching { response.body()?.use { it.string() } }.getOrNull()
+                        val disposition = SearchCaptureDiagPolicy.classifyUploadDisposition(code, bodyText)
+                        Log.i(TAG, SearchCaptureDiagPolicy.formatUploaded(engine, attempt + 1, code, disposition))
+                        return@launch
+                    }
+                    runCatching { response.errorBody()?.close() }
+                    if (code in 400..499 && code != 429) {
+                        Log.w(TAG, SearchCaptureDiagPolicy.formatUploadRefused(engine, code))
+                        return@launch
+                    }
+                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, code))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: retrofit2.HttpException) {
                     if (e.code() in 400..499 && e.code() != 429) {
-                        Log.w(TAG, "search event refused (${e.code()})")
+                        Log.w(TAG, SearchCaptureDiagPolicy.formatUploadRefused(engine, e.code()))
                         return@launch
                     }
-                    Log.w(TAG, "search event attempt ${attempt + 1} failed (${e.code()})")
+                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, e.code()))
                 } catch (e: Exception) {
-                    Log.w(TAG, "search event attempt ${attempt + 1} failed", e)
+                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, errorType = e.javaClass.simpleName))
                 }
             }
+            Log.w(TAG, SearchCaptureDiagPolicy.formatUploadExhausted(engine, RETRY_DELAYS_MS.size))
+        }
+    }
+
+    private fun logSkipped(
+        pkg: String,
+        reason: SearchCaptureDiagPolicy.SkipReason,
+        nowMs: Long,
+        foreignPkg: String? = null,
+    ) {
+        val key = "$pkg:${reason.wire}"
+        val decision = skipLogThrottle.evaluate(key, nowMs)
+        if (decision.emit) {
+            Log.i(
+                TAG,
+                SearchCaptureDiagPolicy.formatSkipped(
+                    pkg = pkg,
+                    reason = reason,
+                    suppressed = decision.suppressedSinceLast,
+                    foreignPkg = foreignPkg,
+                ),
+            )
         }
     }
 

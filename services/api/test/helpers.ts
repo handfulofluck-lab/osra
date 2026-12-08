@@ -41,6 +41,8 @@ export const MOCKED_MODELS = [
   "activityEvent",
   "socialEvent",
   "socialEventFeedback",
+  // #1531: what a "Not concerning" vote mutes.
+  "socialSenderMute",
   "trainingFeedbackSample",
   "trainingBatchRun",
   "stagingScanOutcome",
@@ -85,6 +87,9 @@ function makePrismaMock() {
       ? (arg as (tx: unknown) => unknown)(mock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: scans now ask whether the sender is muted; the default answer is "no mute" so every
+  // existing social test keeps its behaviour without wiring this model itself.
+  mock.socialSenderMute.findMany.mockResolvedValue([]);
   return mock;
 }
 
@@ -281,6 +286,8 @@ export function resetPrismaMock(): void {
       ? (arg as (tx: unknown) => unknown)(prismaMock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: after a reset the scan asks "is this sender muted?"; "no mute" is the pre-#1531 behaviour.
+  prismaMock.socialSenderMute.findMany.mockResolvedValue([]);
   // Default caller for tests: `authHeader()` signs as parent-1 of fam-1, an owner (ADR-0014 role gates).
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",
@@ -337,6 +344,7 @@ export function resetPrismaMock(): void {
     result: null,
     ...data,
   }));
+  prismaMock.deviceCommand.updateMany.mockResolvedValue({ count: 0 });
   prismaMock.$queryRaw.mockResolvedValue([{}]);
   prismaMock.$executeRaw.mockResolvedValue(0);
   prismaMock.family.findUnique.mockResolvedValue({

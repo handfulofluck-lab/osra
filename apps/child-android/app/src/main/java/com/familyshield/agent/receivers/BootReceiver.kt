@@ -31,6 +31,9 @@ class BootReceiver : BroadcastReceiver() {
             WorkScheduler.scheduleAll(ctx)
             PendingPingWorker.schedule(ctx)
         }
+        // #1507 (S2, child 1499, 4 Dec): an SOS queued before the reboot whose WorkManager link was dropped
+        // is re-queued from our own record; `KEEP` makes it a no-op when the chain is intact.
+        guardStep("sos queue") { com.familyshield.agent.sos.SosPendingRequeue.schedule(ctx) }
         guardStep("updates") { ChildUpdateSchedule.schedule(ctx) }
         // Plan 1.4: the web filter comes back with the phone (consent survives reboots; the tunnel does not).
         guardStep("web filter") {

@@ -329,22 +329,43 @@ function workflowJob(workflow, name) {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
-test("rolling publication is a separate main-only job with write permission nowhere else", () => {
+test("empty manual versionCode runs the Android suite and skips staging promotion", () => {
+  // Mutant: require a version or skip the suite on every manual dispatch.
+  const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
+  assert.match(workflow, /^  workflow_dispatch:\n    inputs:\n      version_code:\n(?:        [^\n]+\n)*        required: false\n        default: ""\n/m);
+  const child = workflowJob(workflow, "child-android");
+  const promote = workflowJob(workflow, "promote-staging");
+  assert.match(child, /^    if: github\.event_name != 'workflow_dispatch' \|\| inputs\.version_code == ''$/m);
+  assert.match(promote, /^    if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != ''$/m);
+});
+
+test("rolling publication is a main push job and stable promotion is a main dispatch job", () => {
   // Mutant: inline publication or job-level write permission on child-android gives PRs release authority.
   const workflow = fs.readFileSync(".github/workflows/child-android.yml", "utf8");
   const child = workflowJob(workflow, "child-android");
   const publish = workflowJob(workflow, "publish-staging");
+  const promote = workflowJob(workflow, "promote-staging");
   assert.match(workflow, /^permissions:\s*\n  contents: read/m);
   assert.match(publish, /needs: child-android/);
-  assert.match(publish, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(publish, /if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'push'/);
   assert.match(publish, /environment: ci-test/);
   assert.match(publish, /permissions:\s*\n\s*contents: write/);
-  assert.doesNotMatch(child, /contents: write|name: Publish rolling staging update/);
-  assert.equal([...workflow.matchAll(/contents: write/g)].length, 1);
+  assert.doesNotMatch(child, /contents: write|name: Publish rolling staging test update/);
+  assert.equal([...workflow.matchAll(/contents: write/g)].length, 2);
+  // Mutants: drop the ref restriction, replace dispatch with push, or run Gradle on promotion.
+  assert.match(promote, /if: github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch' && inputs\.version_code != ''/);
+  assert.match(promote, /environment: ci-test/);
+  assert.match(promote, /permissions:\s*\n\s*contents: write/);
+  assert.doesNotMatch(promote, /(?:gradle|assembleFull|GH_TOKEN.+\n.+gh release upload)/i);
+  assert.match(promote, /gh release download staging-child-test/);
+  assert.match(promote, /staging-update-manifest\.mjs promote "\$VERSION_CODE"/);
   assert.match(publish, /OSRA_STAGING_MANIFEST_ED25519_PEM: \$\{\{ secrets\.OSRA_STAGING_MANIFEST_ED25519_PEM \}\}/);
   assert.match(publish, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
   assert.match(publish, /latest\.json\.sig/);
-  const publicationStep = publish.split("- name: Publish rolling staging update")[1];
+  const publicationStep = publish.split("- name: Publish rolling staging test update")[1];
+  // Mutant: give the automatic push path the stable asset URL.
+  assert.match(publicationStep, /--url "https:\/\/github\.com\/handfulofluck-lab\/osra\/releases\/download\/staging-child-test\/osra-child-full-staging-test\.apk"/);
+  assert.doesNotMatch(publicationStep, /staging-child-latest/);
   assert.match(publicationStep, /OSRA_FULL_UPDATE_STAGING_KEY: \$\{\{ vars\.OSRA_FULL_UPDATE_STAGING_KEY \}\}/);
   assert.doesNotMatch(publish, /github\.run_started_at/);
   assert.ok(publicationStep.includes("RELEASED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"));
@@ -357,7 +378,7 @@ test("publication builds with real Firebase config and publishes the signer-chec
   assert.doesNotMatch(publish, /env:\s*\n\s*STAGING_APK_OUT: \$\{\{ runner\.temp \}\}/);
   before(
     publish,
-    'echo "STAGING_APK_OUT=$RUNNER_TEMP/staging-child-latest/osra-child-full-staging.apk" >> "$GITHUB_ENV"',
+    'echo "STAGING_APK_OUT=$RUNNER_TEMP/staging-child-test/osra-child-full-staging-test.apk" >> "$GITHUB_ENV"',
     "- name: Materialise real staging Firebase config",
     "runner.temp is not available in job-level env; set the output path through GITHUB_ENV before the build",
   );
@@ -378,7 +399,7 @@ test("publication builds with real Firebase config and publishes the signer-chec
   before(
     publish,
     'ci-test-signing.sh --verify "$STAGING_APK_OUT"',
-    "- name: Publish rolling staging update",
+    "- name: Publish rolling staging test update",
     "the exact output APK is not signer-checked before publication",
   );
 });
@@ -390,7 +411,7 @@ test("synthetic staging proof cannot publish or re-sign from the ordinary child 
   const publish = workflowJob(workflow, "publish-staging");
   assert.match(child, /Prepare synthetic staging Firebase config/);
   assert.match(child, /CI_SYNTHETIC: "1"/);
-  assert.doesNotMatch(child, /STAGING_APK_OUT:|name: Publish rolling staging update/);
+  assert.doesNotMatch(child, /STAGING_APK_OUT:|name: Publish rolling staging test update/);
   assert.doesNotMatch(publish, /Prepare synthetic staging Firebase config|CI_SYNTHETIC|osra-synthetic-child/);
   assert.ok(workflow.includes(`      - "scripts/staging-update-manifest.mjs"`));
   assert.ok(workflow.includes(`      - "scripts/check-staging-update-manifest.mjs"`));
@@ -415,4 +436,40 @@ test("updater staging inputs are confined to the staging proof and real publish 
   }
   const production = child.split("- name: Unit tests & build")[1].split("- name: Debug APKs")[0];
   assert.doesNotMatch(production, /OSRA_FULL_UPDATE_(?:CHANNEL|STAGING)/);
+});
+
+test("signing helper avoids bash-4-only case expansions and stays portable to macOS bash 3.2 (#1500)", () => {
+  // Mutant: restore `${OSRA_CI_TEST_CERT_SHA256,,}` or `${actual,,}` in scripts/ci-test-signing.sh ->
+  // fails both this portability guard and `--verify` under macOS system bash 3.2.
+  const helper = fs.readFileSync(HELPER, "utf8");
+  assert.doesNotMatch(
+    helper,
+    /\$\{[A-Za-z_][A-Za-z0-9_]*(?:,,|\^\^|,|\^)\}/,
+    "scripts/ci-test-signing.sh must not use bash-4-only case-modification parameter expansion",
+  );
+  // Behavioral mixed-case parity: uppercase expected digest matches lowercase apksigner digest and vice versa,
+  // while a mismatched digest still fails closed.
+  const upperDigest = "A".repeat(64);
+  const lowerDigest = "a".repeat(64);
+  {
+    const temp = scratch();
+    const { signer, calls, apks } = signerFixture(temp, lowerDigest);
+    const env = { ...mainEnv(temp), APKSIGNER: signer, CALL_LOG: calls, OSRA_CI_TEST_CERT_SHA256: upperDigest };
+    const result = run([HELPER, "--verify", ...apks], env);
+    assert.equal(result.status, 0, output(result));
+  }
+  {
+    const temp = scratch();
+    const { signer, calls, apks } = signerFixture(temp, upperDigest);
+    const env = { ...mainEnv(temp), APKSIGNER: signer, CALL_LOG: calls, OSRA_CI_TEST_CERT_SHA256: lowerDigest };
+    const result = run([HELPER, "--verify", ...apks], env);
+    assert.equal(result.status, 0, output(result));
+  }
+  {
+    const temp = scratch();
+    const { signer, calls, apks } = signerFixture(temp, "B".repeat(64));
+    const env = { ...mainEnv(temp), APKSIGNER: signer, CALL_LOG: calls, OSRA_CI_TEST_CERT_SHA256: upperDigest };
+    const result = run([HELPER, "--verify", ...apks], env);
+    assert.notEqual(result.status, 0, "wrong uppercase digest must still fail closed");
+  }
 });
