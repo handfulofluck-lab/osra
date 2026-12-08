@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
+import { familyLocalDay } from "./blockedAttemptWindow.js";
 import { checkActiveConsent } from "./consent.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
@@ -24,6 +25,54 @@ export function timeRequestMinutes(alert: { category: string; metadata: unknown 
   return null;
 }
 
+export type TimeRequestDayState = {
+  /** Family-local calendar day (`yyyy-mm-dd`) the extra-time request applies to. */
+  timeRequestDay: string;
+  /** True once the request's family-local day is strictly before today's family-local day. */
+  timeRequestExpired: boolean;
+};
+
+/**
+ * Single server-owned expiry decision for daily-limit extra-time requests (#1602).
+ * Compares the request's `createdAt` against `now` in `Family.timezone` via `familyLocalDay`
+ * so clients perform no clock math and traveling parents follow the child's family day.
+ */
+export function timeRequestDayState(
+  alert: { category: string; metadata: unknown; createdAt?: Date | string | null },
+  timeZone: string | null | undefined,
+  now: Date = new Date(),
+): TimeRequestDayState | null {
+  if (timeRequestMinutes(alert) === null) return null;
+  const createdAt = alert.createdAt instanceof Date
+    ? alert.createdAt
+    : typeof alert.createdAt === "string"
+      ? new Date(alert.createdAt)
+      : null;
+  if (!createdAt || !Number.isFinite(createdAt.getTime())) return null;
+  const timeRequestDay = familyLocalDay(createdAt, timeZone);
+  const today = familyLocalDay(now, timeZone);
+  return { timeRequestDay, timeRequestExpired: timeRequestDay < today };
+}
+
+export function withTimeRequestDayState<T>(
+  alert: T,
+  timeZone: string | null | undefined,
+  now: Date = new Date(),
+): T {
+  const row = alert && typeof alert === "object" ? (alert as Record<string, unknown>) : null;
+  if (!row || typeof row.category !== "string") return alert;
+  const state = timeRequestDayState(
+    {
+      category: row.category,
+      metadata: row.metadata,
+      createdAt: row.createdAt as Date | string | null | undefined,
+    },
+    timeZone,
+    now,
+  );
+  return state ? ({ ...row, ...state } as T) : alert;
+}
+
 export async function resolveTimeRequest(
   alertId: string,
   parentId: string,
@@ -41,7 +90,7 @@ export async function resolveTimeRequest(
     const alert = await tx.alert.findUnique({
       where: { id: alertId },
       include: {
-        child: { select: { familyId: true, family: { select: { region: true } } } },
+        child: { select: { familyId: true, family: { select: { region: true, timezone: true } } } },
         timeRequestResolution: true,
       },
     });
@@ -64,6 +113,14 @@ export async function resolveTimeRequest(
     }
 
     const resolvedAt = new Date();
+    const dayState = timeRequestDayState(alert, alert.child.family.timezone, resolvedAt);
+    if (dayState?.timeRequestExpired) {
+      return {
+        status: "expired",
+        timeRequestDay: dayState.timeRequestDay,
+        timeRequestExpired: true as const,
+      } as const;
+    }
     const minutes = decision.action === "grant" ? decision.minutes : null;
     const ruleSet = minutes === null
       ? null
