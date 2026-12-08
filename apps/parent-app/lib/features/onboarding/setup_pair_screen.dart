@@ -91,8 +91,9 @@ class SetupPairScreen extends ConsumerWidget {
           childName: child.displayName,
           onBack: () => _backToChild(ref, context),
           onContinue: () {
-            ref.read(onboardingProvider.notifier).pairingFinished();
-            // Play decision 14 A: the parent picks the monitored apps before the hand-over.
+            ref.invalidate(familyProvider);
+            ref.read(onboardingProvider.notifier).pairingFinished(childId: child.id);
+            // Play decision 14 A (#1156): the parent picks the monitored apps before the hand-over.
             context.go('/setup/monitoring?childId=${Uri.encodeQueryComponent(child.id)}');
           },
           onSkip: () {

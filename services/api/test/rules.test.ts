@@ -768,7 +768,11 @@ describe("F7 adults' names in the child device config", () => {
     const app = await buildApp(rulesRoutes, "/v1/rules");
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
     prismaMock.ruleSet.findUnique.mockResolvedValue(null);
-    prismaMock.parent.findMany.mockRejectedValue(new Error("db down"));
+    // Only the F7 names lookup (select: displayName/role/createdAt) fails; the parentCall contacts read still answers.
+    prismaMock.parent.findMany.mockImplementation(async (args?: { select?: Record<string, boolean> }) => {
+      if (args?.select && !("phoneNumber" in args.select)) throw new Error("db down");
+      return [];
+    });
 
     const res = await app.inject({ method: "GET", url: `/v1/rules/${CHILD_ID}`, headers: deviceHeader(app) });
     expect(res.statusCode).toBe(200);
