@@ -101,25 +101,37 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // #1613 / UI/UX: at 320 dp and 200% text the fields plus the AM/PM control do not fit on one
+          // line, so they wrap as two groups — the digits always stay together, the period drops below.
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _field(
-                controller: _hour,
-                label: l10n.timePickerHourLabel,
-                autofocus: true,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(
+                    child: _field(
+                      controller: _hour,
+                      label: l10n.timePickerHourLabel,
+                      autofocus: true,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(':', style: theme.textTheme.headlineSmall),
+                  ),
+                  Flexible(
+                    child: _field(
+                      controller: _minute,
+                      label: l10n.timePickerMinuteLabel,
+                    ),
+                  ),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(':', style: theme.textTheme.headlineSmall),
-              ),
-              _field(
-                controller: _minute,
-                label: l10n.timePickerMinuteLabel,
-              ),
-              if (!_use24) ...[
-                const SizedBox(width: 12),
+              if (!_use24)
                 SegmentedButton<bool>(
                   showSelectedIcon: false,
                   segments: [
@@ -129,7 +141,6 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
                   selected: {_pm},
                   onSelectionChanged: (value) => setState(() => _pm = value.single),
                 ),
-              ],
             ],
           ),
           if (_error != null) ...[
@@ -162,8 +173,11 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
     required String label,
     bool autofocus = false,
   }) {
+    // The label sits inside the border and can be long ("Minute" at 200% text); the field widens with the
+    // text scale instead of clipping it, which is the failure a fixed 84 px produced in the frames review.
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return SizedBox(
-      width: 84,
+      width: 84 * scale,
       child: TextField(
         controller: controller,
         autofocus: autofocus,

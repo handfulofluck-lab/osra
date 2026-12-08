@@ -120,4 +120,43 @@ void main() {
     expect(result, isNull);
     expect(find.byType(TextField), findsNWidgets(2), reason: 'the dialog must still be open');
   });
+
+  testWidgets('320 dp wide at 200% text still fits, and saves the shown time', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    TimeOfDay? result;
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          alwaysUse24HourFormat: false,
+          textScaler: const TextScaler.linear(2),
+        ),
+        child: child!,
+      ),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () async {
+                result = await showOsraTimeEntry(context, initial: const TimeOfDay(hour: 21, minute: 0));
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    // A RenderFlex overflow is reported through FlutterError, which fails a widget test by itself: reaching
+    // the assertions below is the layout claim. Then the dialog still works at that size.
+    expect(find.byType(TextField), findsNWidgets(2));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(result, const TimeOfDay(hour: 21, minute: 0));
+  });
 }
