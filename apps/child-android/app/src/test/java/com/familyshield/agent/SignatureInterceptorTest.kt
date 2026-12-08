@@ -158,9 +158,12 @@ class SignatureInterceptorTest {
         runIntercept(interceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
         assertEquals(listOf("content_search_event", "devices_commands_update_proof", "content_search_event"), missingRoutes)
 
-        // Unsigned telemetry route must not trigger onMissingSecret.
+        // Unsigned telemetry route must not trigger onMissingSecret (keeps the exact 3 entries above).
         runIntercept(interceptor, "https://api.staging.osratech.com/v1/devices/$synthDeviceId/telemetry", "{}")
-        assertEquals(listOf("content_search_event", "devices_commands_update_proof"), missingRoutes)
+        assertEquals(
+            listOf("content_search_event", "devices_commands_update_proof", "content_search_event"),
+            missingRoutes,
+        )
 
         // Signed route with a valid secret must not trigger onMissingSecret.
         val presentMissing = mutableListOf<String>()
