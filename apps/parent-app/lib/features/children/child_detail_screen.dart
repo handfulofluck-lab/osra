@@ -397,8 +397,8 @@ class _OverviewTab extends ConsumerWidget {
                             _DeviceActionsSection(
                               childId: childId,
                               device: d,
-                              onSend: (command) =>
-                                  _sendCommand(context, ref, d, command),
+                              onSend: (command, {ringId}) => _sendCommand(
+                                  context, ref, d, command, ringId: ringId),
                               onOpenHistory: () =>
                                   context.push('/child/$childId/commands'),
                             ),
@@ -635,7 +635,7 @@ class _DeviceActionGrid extends StatelessWidget {
 class _DeviceActionsSection extends ConsumerWidget {
   final String childId;
   final Device device;
-  final void Function(String command) onSend;
+  final void Function(String command, {String? ringId}) onSend;
   final VoidCallback onOpenHistory;
   const _DeviceActionsSection({
     required this.childId,
@@ -669,7 +669,11 @@ class _DeviceActionsSection extends ConsumerWidget {
       ),
       _deviceTonalButton(
         key: ValueKey('deviceAction-stopRing-${device.id}'),
-        onPressed: () => onSend('stop_ring'),
+        onPressed: () async {
+          final ringId = await ringStopTarget(ref, device.id);
+          if (!context.mounted) return;
+          onSend('stop_ring', ringId: ringId);
+        },
         icon: Icons.notifications_off_outlined,
         label: l10n.commandStopRing,
       ),
@@ -955,25 +959,40 @@ class _WindDownCard extends ConsumerWidget {
 /// reason}` instead of queueing them — a `locate_now` the phone's last
 /// telemetry says it cannot answer. Reporting "queued" there would be the same
 /// silent failure the refusal exists to remove, so the reason is shown instead.
-Future<void> _sendCommand(BuildContext context, WidgetRef ref, Device device, String command) async {
+Future<void> _sendCommand(
+  BuildContext context,
+  WidgetRef ref,
+  Device device,
+  String command, {
+  String? ringId,
+}) async {
   // PA06 (#738): the same command tapped twice is one intent, so the second tap while the first POST is
   // still outstanding sends nothing. The guard is keyed by device and command, not device alone — a fast
   // lock then unlock is two intents and must reach the child as two.
   if (!beginCommandSend(device.id, command)) return;
   try {
-    await _postCommand(context, ref, device, command);
+    await _postCommand(context, ref, device, command, ringId: ringId);
   } finally {
     endCommandSend(device.id, command);
   }
 }
 
-Future<void> _postCommand(BuildContext context, WidgetRef ref, Device device, String command) async {
+Future<void> _postCommand(
+  BuildContext context,
+  WidgetRef ref,
+  Device device,
+  String command, {
+  String? ringId,
+}) async {
   final l10n = context.l10n;
   try {
     final response = await ref
         .read(apiClientProvider)
         .raw
-        .post('/v1/devices/${device.id}/command', data: {'command': command});
+        .post('/v1/devices/${device.id}/command', data: {
+          'command': command,
+          if (ringId != null) 'payload': {'ringId': ringId},
+        });
     ref.invalidate(deviceCommandHistoryProvider(device.id));
     if (!context.mounted) return;
     final body = response.data;
@@ -1675,7 +1694,10 @@ class AlertTile extends ConsumerWidget {
           ? ''
           : isTimeRequest
               ? formatTimeRequestTimestamp(
-                  context, alert.createdAt!, now: ref.watch(clockProvider)(),
+                  context,
+                  alert.createdAt!,
+                  now: ref.watch(clockProvider)(),
+                  forceDate: alert.timeRequestExpired,
                 )
               : firstStrongIsolate(
                   normalizeDigits(
@@ -1708,8 +1730,10 @@ class AlertTile extends ConsumerWidget {
       final category = isTimeRequest
           ? l10n.alertCategoryScreenTime
           : l10n.alertCategory(alert.category);
-      genericSubtitleText =
-          isTimeRequest && when.isEmpty ? category : '$category · $when';
+      final ringLine = alert.category == 'ring' ? alertBodyFor(alert, l10n) : '';
+      genericSubtitleText = ringLine.isEmpty
+          ? (isTimeRequest && when.isEmpty ? category : '$category · $when')
+          : (when.isEmpty ? ringLine : '$ringLine · $when');
     }
 
     final Widget? newBadge = newSinceCount > 0
@@ -1768,7 +1792,10 @@ class AlertTile extends ConsumerWidget {
         ],
       );
     } else {
-      subtitleContent = Text(genericSubtitleText!);
+      subtitleContent = Text(
+        genericSubtitleText!,
+        maxLines: alert.category == 'ring' ? 2 : null,
+      );
     }
 
     return Card(
@@ -1832,7 +1859,8 @@ class AlertTile extends ConsumerWidget {
                   onResolved: onRequestResolved,
                 ),
               ),
-            if (timeRequestActionsEnabled && isTimeRequest)
+            if ((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+                isTimeRequest)
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                   AppSpace.lg,

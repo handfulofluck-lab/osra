@@ -150,19 +150,16 @@ describe("decision 3 + A1 — when a command is refused instead of queued", () =
     expect(commandRefusal({ capabilities: r, capabilitiesReportedAt: new Date(NOW) }, "lock", NOW)).toBeNull();
   });
 
-  it("claim 13 — a ring to an iPhone is refused from the table, whatever the report's age", () => {
-    // A6: the table does not age. This is the case that matters most on iOS, where telemetry has no timer,
-    // so a report is often older than 20 minutes and the freshness rule would never fire.
+  it("claim 13 — an iPhone ring queues with a missing or stale capabilities timestamp", () => {
+    // Mutant: putting ring back in the static refusal table would block the ring on sleeping iPhones.
     const ios = report({
       client: { app: "child-ios", version: "0.1.0", build: 1, flavour: "testflight" },
       features: {},
     });
-    expect(commandRefusal({ capabilities: ios, capabilitiesReportedAt: null }, "ring", NOW)).toEqual({
-      reason: "not_supported",
-    });
+    expect(commandRefusal({ capabilities: ios, capabilitiesReportedAt: null }, "ring", NOW)).toBeNull();
     expect(
       commandRefusal({ capabilities: ios, capabilitiesReportedAt: new Date(NOW - 10 * CAPABILITIES_MAX_AGE_MS) }, "ring", NOW),
-    ).toEqual({ reason: "not_supported" });
+    ).toBeNull();
   });
 
   it("commands with no feature behind them are always queued", () => {
@@ -171,6 +168,26 @@ describe("decision 3 + A1 — when a command is refused instead of queued", () =
     expect(commandRefusal({ capabilities: r, capabilitiesReportedAt: new Date(NOW) }, "ring", NOW)).toBeNull();
     expect(commandRefusal({ capabilities: r, capabilitiesReportedAt: new Date(NOW) }, "unlock", NOW)).toBeNull();
     expect(commandRefusal({ capabilities: r, capabilitiesReportedAt: new Date(NOW) }, "screenshot", NOW)).toBeNull();
+  });
+
+  it("a ring to an iPhone is queued, not refused: the Alarms permission decides, not the build (#750)", () => {
+    // `main` refused `ring` for every child-ios flavour in NOT_SUPPORTED_COMMANDS. That was true before the
+    // ring existed; now the build can ring, and whether it does is a *grant* the child can change (the
+    // AlarmKit prompt), not a fact about the build. Refusing from the table would make the parent's Ring
+    // button dead on a phone where turning the permission on is exactly the fix.
+    for (const flavour of ["dev", "testflight", "appstore"]) {
+      const ios = report({
+        client: { app: "child-ios", version: "0.1.0", build: 1, flavour },
+        features: {},
+      });
+      expect(commandRefusal({ capabilities: ios, capabilitiesReportedAt: null }, "ring", NOW)).toBeNull();
+    }
+    // #1089 provides a ManagedSettings lock store, so unlock must still reach the iPhone.
+    const ios = report({
+      client: { app: "child-ios", version: "0.1.0", build: 1, flavour: "testflight" },
+      features: {},
+    });
+    expect(commandRefusal({ capabilities: ios, capabilitiesReportedAt: new Date(NOW) }, "unlock", NOW)).toBeNull();
   });
 
   it("a device that never reported is never refused", () => {

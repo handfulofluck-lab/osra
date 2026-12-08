@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.familyshield.agent.enforcement.AccessRequestUiState
+import com.familyshield.agent.ui.brand.OsraBrandTile
+import com.familyshield.agent.ui.brand.OsraSloganFooter
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
@@ -79,6 +81,8 @@ data class BlockedAppCopy(
     val rulesSheetLines: List<String>,
     val rulesSheetEmpty: String,
     val rulesSheetClose: String,
+    val slogan: String = "",
+    val domain: String = "",
 )
 
 /**
@@ -148,20 +152,26 @@ fun BlockedAppScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(spaces.lg),
                 ) {
-                    // Top bar: brand wordmark + exact reason pill (stacks gracefully on 320px/200%).
+                    // Top bar: brand icon tile + brand label + exact reason pill (stacks gracefully on 320px/200%).
                     if (compactLayout) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(spaces.sm),
                         ) {
-                            Text(
-                                text = copy.brandLabel,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    textDirection = TextDirection.Content,
-                                ),
-                                color = palette.primary,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                            ) {
+                                OsraBrandTile(size = 32.dp, cornerRadius = 9.dp)
+                                Text(
+                                    text = copy.brandLabel,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    color = palette.primary,
+                                )
+                            }
                             ReasonPill(text = copy.reasonPill)
                         }
                     } else {
@@ -170,14 +180,20 @@ fun BlockedAppScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = copy.brandLabel,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    textDirection = TextDirection.Content,
-                                ),
-                                color = palette.primary,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                            ) {
+                                OsraBrandTile(size = 32.dp, cornerRadius = 9.dp)
+                                Text(
+                                    text = copy.brandLabel,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    color = palette.primary,
+                                )
+                            }
                             ReasonPill(text = copy.reasonPill)
                         }
                     }
@@ -475,6 +491,13 @@ fun BlockedAppScreen(
                         color = palette.muted,
                         textAlign = TextAlign.Center,
                     )
+                    if (copy.slogan.isNotBlank() || copy.domain.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(spaces.sm))
+                        OsraSloganFooter(
+                            slogan = copy.slogan,
+                            domain = copy.domain,
+                        )
+                    }
                 }
             }
         }

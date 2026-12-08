@@ -84,6 +84,9 @@ String formatGeneralAlertBody(
   DateTime? now,
 }) {
   final isEnglish = localeName.startsWith('en');
+  if (alert.category == 'ring') {
+    return alertBodyFor(alert, l10n);
+  }
   if (alert.category == 'sos') {
     return '';
   }
@@ -583,7 +586,7 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
-    final coachCard = coachCardFor(alert.category, concernTypes);
+    final coachCard = alert.category == 'ring' ? null : coachCardFor(alert.category, concernTypes);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -736,7 +739,7 @@ class _SocialAlertDetailBodyState
         const SizedBox(height: AppSpace.lg),
         const Divider(),
         // 4. Conversation guide.
-        CoachCardSection(card: coachCard),
+        if (coachCard != null) CoachCardSection(card: coachCard),
         // 5. Keep /alerts reachable when launched cold from a notification tap.
         if (showAllAlertsButton) ...[
           const SizedBox(height: AppSpace.lg),
@@ -980,7 +983,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             if (device != null && device.effectiveName.trim().isNotEmpty)
               firstStrongIsolate(device.effectiveName.trim()),
           ];
-    final coachCard = coachCardFor(alert.category, const []);
+    final coachCard = alert.category == 'ring'
+        ? null
+        : coachCardFor(alert.category, const []);
     final body = isAppBlocked
         ? appAlertBody(
             alert: alert,
@@ -1052,7 +1057,10 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             isTimeRequest
                 ? l10n.alertDetailSent(l10n.alertAtTime(
                     formatTimeRequestTimestamp(
-                      context, alert.createdAt!, now: nowProvider?.call(),
+                      context,
+                      alert.createdAt!,
+                      now: nowProvider?.call(),
+                      forceDate: alert.timeRequestExpired,
                     ),
                   ))
                 : formatAlertLocalTime(
@@ -1090,7 +1098,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.lg),
         ],
-        if (timeRequestActionsEnabled && isTimeRequest) ...[
+        if ((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+            isTimeRequest) ...[
           TimeRequestActions(key: ValueKey(alert.id), alert: alert),
           const SizedBox(height: AppSpace.lg),
         ],
@@ -1174,7 +1183,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           SocialVoteControls(eventId: voteEventId),
           const SizedBox(height: AppSpace.lg),
         ] else if (!isAccessRequestAlert(alert) &&
-            !(timeRequestActionsEnabled && isTimeRequest)) ...[
+            !((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+                isTimeRequest)) ...[
           AlertAcknowledgeButton(
             buttonKey: const ValueKey('alertDetailMarkReviewed'),
             alert: alert,
@@ -1182,7 +1192,7 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.lg),
         ],
-        if (!isChildDeleted) ...[
+        if (!isChildDeleted && coachCard != null) ...[
           const Divider(),
           CoachCardSection(card: coachCard),
         ],

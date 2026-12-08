@@ -53,11 +53,12 @@ class AgentSettings @Inject constructor(
     @Volatile private var enrollmentKeyLoaded: Boolean = false
     @Volatile private var childIdCache: String? = null
     @Volatile private var tokenCache: String? = null
-    @Volatile private var hmacCache: String? = null
-    @Volatile private var hmacLoaded: Boolean = false
+    @Volatile private var tokenLoaded: Boolean = false
+    @Volatile private var tokenUnreadableAttemptMs: Long = Long.MIN_VALUE
+    // #1580: HMAC cache never permanently marks a null read as loaded.
+    private val hmacCache = ColdStartSecretCache(retryNullOnlyWhenUnreadable = false)
     @Volatile private var baseUrlCache: String? = null
     @Volatile private var baseUrlLoaded: Boolean = false
-    @Volatile private var tokenLoaded: Boolean = false
 
     // Issue #1162: the first `device_revoked` answer, so a process death between the two answers does not
     // restart the confirmation clock. Same cold-start pattern as the token cache above.
@@ -133,14 +134,19 @@ class AgentSettings @Inject constructor(
 
     /** Returns the device JWT used for device-authenticated calls, or null. */
     suspend fun deviceToken(): String? = readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN).also {
-        tokenCache = it
-        tokenLoaded = true
+        val clean = it?.takeIf { s -> s.isNotBlank() }
+        tokenCache = clean
+        tokenLoaded = ColdStartSecretCache.shouldMarkLoaded(
+            value = clean,
+            retryNullOnlyWhenUnreadable = true,
+            isStoreUnreadable = secure.unreadable,
+        )
+        if (tokenLoaded) tokenUnreadableAttemptMs = Long.MIN_VALUE
     }
 
     /** Returns the HMAC secret for internal calls, or null when not provisioned (fail-closed). */
     suspend fun hmacSecret(): String? = readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET).also {
-        hmacCache = it
-        hmacLoaded = true
+        hmacCache.setKnown(it, authoritativeNull = false)
     }
 
     /**
@@ -152,6 +158,7 @@ class AgentSettings @Inject constructor(
      * and the plaintext copy is **kept** — deleting it would destroy the only credential the phone holds.
      */
     private suspend fun readSecret(plainKey: Preferences.Key<String>, secureKey: String): String? {
+        if (secure.unreadable) secure.reopenIfUnreadable()
         secure.getString(secureKey)?.let { return it }
         val legacy = read(plainKey) ?: return null
         val migrated = secureWriter.migrate(secureKey, legacy) ?: return null
@@ -285,13 +292,27 @@ class AgentSettings @Inject constructor(
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
      * process (e.g. after reboot, before any suspend read) would send requests unsigned.
+     * // #1580: retries with cooldown when [secure.unreadable] is true so a transient cold-start
+     * Keystore hiccup never poisons the process cache.
      */
     fun deviceTokenSync(): String? {
         if (!tokenLoaded) {
             synchronized(this) {
                 if (!tokenLoaded) {
-                    tokenCache = runBlocking { readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN) }
-                    tokenLoaded = true
+                    val now = System.currentTimeMillis()
+                    if (ColdStartSecretCache.shouldSkipRetryInsideCooldown(tokenUnreadableAttemptMs, now)) {
+                        return tokenCache
+                    }
+                    val value = runBlocking { readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN) }
+                        ?.takeIf { it.isNotBlank() }
+                    val unreadableNow = secure.unreadable
+                    tokenCache = value
+                    tokenLoaded = ColdStartSecretCache.shouldMarkLoaded(
+                        value = value,
+                        retryNullOnlyWhenUnreadable = true,
+                        isStoreUnreadable = unreadableNow,
+                    )
+                    tokenUnreadableAttemptMs = if (value == null && unreadableNow) now else Long.MIN_VALUE
                 }
             }
         }
@@ -303,18 +324,14 @@ class AgentSettings @Inject constructor(
      * // NOTE: blocking read once per process — same cold-start guard as [deviceTokenSync];
      * without it, a fresh process would send internal requests unsigned (secret null until
      * the first suspend read loads it), and the server rejects them with 401 (fail-closed).
+     * // #1580: never caches a null read as loaded so a transient cold-start failure self-heals on
+     * the next signed request.
      */
-    fun hmacSecretSync(): String? {
-        if (!hmacLoaded) {
-            synchronized(this) {
-                if (!hmacLoaded) {
-                    hmacCache = runBlocking { readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET) }
-                    hmacLoaded = true
-                }
-            }
-        }
-        return hmacCache
-    }
+    fun hmacSecretSync(): String? = hmacCache.getOrLoad(
+        isStoreUnreadable = { secure.unreadable },
+        reopenIfUnreadable = { secure.reopenIfUnreadable() },
+        loader = { runBlocking { readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET) } },
+    )
 
     /** Returns the paired server base URL, or null when not yet provisioned. */
     suspend fun baseUrl(): String? = read(KEY_BASE_URL).also {
@@ -357,9 +374,10 @@ class AgentSettings @Inject constructor(
         enrollmentKeyCache = enrollmentKey
         enrollmentKeyLoaded = true
         childIdCache = childId
-        if (hmacSecret != null) hmacCache = hmacSecret
+        if (hmacSecret != null) hmacCache.setKnown(hmacSecret, authoritativeNull = false)
         baseUrlLoaded = true
         tokenLoaded = true
+        tokenUnreadableAttemptMs = Long.MIN_VALUE
         pairingGeneration.advance()
         return true
     }
@@ -414,6 +432,7 @@ class AgentSettings @Inject constructor(
         enrollmentKeyLoaded = true
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
+        tokenUnreadableAttemptMs = Long.MIN_VALUE
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)

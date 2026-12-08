@@ -1412,6 +1412,7 @@ class TimeRequestResolution {
     final grantedMinutes = switch (json['action']) {
       'grant' when minutes == 15 => 15,
       'grant' when minutes == 30 => 30,
+      'grant' when minutes == 60 => 60,
       'decline' when minutes == null => null,
       _ => -1,
     };
@@ -1476,6 +1477,10 @@ class Alert {
   final int attemptCount;
   final TimeRequestResolution? timeRequestResolution;
   final AccessRequestResolution? accessRequestResolution;
+  /// Server-computed family-local calendar day (`yyyy-mm-dd`) for daily-limit time requests (#1602).
+  final String? timeRequestDay;
+  /// Server-computed expiry flag (`true` once the request's family-local day has passed, #1602).
+  final bool timeRequestExpired;
 
   const Alert({
     required this.id,
@@ -1493,6 +1498,8 @@ class Alert {
     this.attemptCount = 1,
     this.timeRequestResolution,
     this.accessRequestResolution,
+    this.timeRequestDay,
+    this.timeRequestExpired = false,
   });
 
   factory Alert.fromJson(Map<String, dynamic> json) => Alert(
@@ -1515,6 +1522,8 @@ class Alert {
             TimeRequestResolution.fromJson(json['timeRequestResolution']),
         accessRequestResolution:
             AccessRequestResolution.fromJson(json['accessRequestResolution']),
+        timeRequestDay: _strOrNull(json['timeRequestDay']),
+        timeRequestExpired: _bool(json['timeRequestExpired']),
       );
 
   Alert copyWith({
@@ -1524,6 +1533,8 @@ class Alert {
     bool? acknowledged,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
+    String? timeRequestDay,
+    bool? timeRequestExpired,
   }) =>
       Alert(
         id: id,
@@ -1543,6 +1554,8 @@ class Alert {
             timeRequestResolution ?? this.timeRequestResolution,
         accessRequestResolution:
             accessRequestResolution ?? this.accessRequestResolution,
+        timeRequestDay: timeRequestDay ?? this.timeRequestDay,
+        timeRequestExpired: timeRequestExpired ?? this.timeRequestExpired,
       );
 
   int? get requestedScreenTimeMinutes {
@@ -1554,6 +1567,7 @@ class Alert {
     return switch (metadata['minutes']) {
       15 || '15' => 15,
       30 || '30' => 30,
+      60 || '60' => 60,
       _ => null,
     };
   }
