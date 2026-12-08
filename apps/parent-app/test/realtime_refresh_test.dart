@@ -14,9 +14,12 @@ class RecordingEffects implements RealtimeEffects {
   int unacknowledged = 0;
   int family = 0;
   final List<String> locations = [];
+  final List<String> socialChildren = [];
   final List<String> consents = [];
   /// #876: the delivery lists a `rules_applied` frame also refreshes.
   int commandHistory = 0;
+  /// #1532: child rule sets refreshed by `rules_applied`.
+  final List<String> rules = [];
   final List<LiveActivity> activities = [];
 
   @override
@@ -29,6 +32,9 @@ class RecordingEffects implements RealtimeEffects {
   void invalidateFamily() => family++;
 
   @override
+  void invalidateSocialEvents(String childId) => socialChildren.add(childId);
+
+  @override
   void invalidateLocation(String childId) => locations.add(childId);
 
   @override
@@ -36,6 +42,9 @@ class RecordingEffects implements RealtimeEffects {
 
   @override
   void invalidateCommandHistory() => commandHistory++;
+
+  @override
+  void invalidateRules(String childId) => rules.add(childId);
 
   @override
   void updateLiveActivity(LiveActivity activity) => activities.add(activity);
@@ -58,8 +67,25 @@ void main() {
       expect(effects.unacknowledged, 1);
       expect(effects.family, 1);
       expect(effects.locations, isEmpty);
+      expect(effects.socialChildren, isEmpty);
       expect(effects.consents, isEmpty);
       expect(effects.activities, isEmpty);
+    });
+
+    test('alert_acknowledged and sos_dismissed refresh alerts, badge, and family (#1515)', () {
+      for (final type in const ['alert_acknowledged', 'sos_dismissed']) {
+        final effects = RecordingEffects();
+        applyRealtimeMessage(effects, {
+          'type': type,
+          'payload': {'alertId': 'a1', 'childId': 'child-1'},
+        });
+        expect(effects.alerts, 1, reason: '$type must invalidate alerts');
+        expect(effects.unacknowledged, 1, reason: '$type must invalidate unacknowledged count');
+        expect(effects.family, 1, reason: '$type must invalidate family');
+        expect(effects.locations, isEmpty);
+        expect(effects.consents, isEmpty);
+        expect(effects.activities, isEmpty);
+      }
     });
 
     test('rules_applied refreshes only the family overview (#865)', () {
@@ -74,6 +100,8 @@ void main() {
       expect(effects.family, 1);
       // #876: the same frame means the rules command landed, so the delivery list is refreshed as well.
       expect(effects.commandHistory, 1);
+      // #1532: the child's cached rulesProvider refreshes too so mounted Apps/Rules views stay current.
+      expect(effects.rules, ['child-1']);
       // Mutant: widen this to alerts or a live activity and the counts below go red.
       expect(effects.alerts, 0);
       expect(effects.unacknowledged, 0);

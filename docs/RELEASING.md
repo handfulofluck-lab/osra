@@ -140,7 +140,7 @@ ANDROID_HOME=/c/KARIM/tools/android-sdk ./gradlew assemblePlayRelease assembleFu
 
 # Parent app (AAB)
 cd ../../apps/parent-app
-flutter clean && flutter pub get && flutter build appbundle --release
+flutter clean && flutter pub get && flutter build appbundle --release --dart-define=OSRA_UX_FINAL=true
 
 # Windows agent: keep the flags the previous bundle used. A switch between framework-dependent and
 # self-contained is user-visible (a tester without .NET 8 either can or cannot run it), so it is a
@@ -148,6 +148,10 @@ flutter clean && flutter pub get && flutter build appbundle --release
 cd ../agent-desktop
 dotnet publish -c Release -o <output-dir>
 ```
+
+Keep `OSRA_UX_FINAL=true` on the manual Parent build: it enables the same reviewed P-07/P-14/P-15/P-22
+surfaces that `.github/workflows/parent-app.yml` and `scripts/build-parent-staging-apk.sh` build. Omitting
+it produces an AAB that silently falls back to the older screens.
 
 The Gradle delete-and-rebuild is not superstition: this host has produced
 `Unable to delete directory …build…` and `AccessDenied` on intermediates, and the recovery is exactly that
