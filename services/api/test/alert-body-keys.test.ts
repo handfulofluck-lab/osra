@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { raiseAlert } from "../src/lib/alerts.js";
+import { raiseAlert, raiseAlertOnce } from "../src/lib/alerts.js";
 import { prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -46,7 +46,9 @@ describe("alert body keys (#711)", () => {
       };
       visit(source);
     }
-    expect(producers).toHaveLength(5);
+    // #1561: the flagged-search producer moved to storeAlertOnce (inside its grouping lock); its bodyKey is
+    // asserted in search-alert-words-1517.test.ts.
+    expect(producers).toHaveLength(4);
     expect(missing).toEqual([]);
   });
 
@@ -207,5 +209,87 @@ describe("alert body keys (#711)", () => {
       bodyKey: "alertBodySearchFlagged",
       bodyParams: { engine: "Google" },
     });
+  });
+
+  it("round-trips alertBodyDeviceRestarted via raiseAlertOnce including gapMinutes=0 and family zone (#889)", async () => {
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-3", ...data }));
+    const { alert } = await raiseAlertOnce({
+      childId: "child-1",
+      familyId: "fam-1",
+      deviceId: "dev-1",
+      severity: "info",
+      category: "device_restarted",
+      title: "Device restarted",
+      body: "Galaxy Z Flip4 restarted at 14:32 and was back in less than a minute.",
+      bodyKey: "alertBodyDeviceRestarted",
+      params: {
+        model: "Galaxy Z Flip4",
+        bootedAt: "2026-11-19T10:32:00.000Z",
+        gapMinutes: 0,
+        timeZone: "Asia/Dubai",
+        utcOffsetMinutes: 240,
+      },
+      metadata: { type: "device_restarted" },
+      dedupeKey: "boot|2026-11-19T10:32:00.000Z|5",
+    });
+
+    expect(alert.metadata).toEqual({
+      type: "device_restarted",
+      bodyKey: "alertBodyDeviceRestarted",
+      bodyParams: {
+        model: "Galaxy Z Flip4",
+        bootedAt: "2026-11-19T10:32:00.000Z",
+        gapMinutes: 0,
+        timeZone: "Asia/Dubai",
+        utcOffsetMinutes: 240,
+      },
+    });
+  });
+
+  it("strips alertBodyDeviceRestarted when model is empty so Arabic never interpolates 'A phone' (#889)", async () => {
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-4", ...data }));
+    const { alert } = await raiseAlertOnce({
+      childId: "child-1",
+      familyId: "fam-1",
+      deviceId: "dev-1",
+      severity: "warning",
+      category: "device_restarted",
+      title: "Device restarted",
+      body: "A phone restarted at 14:32 and was back after 40 minutes.",
+      bodyKey: "alertBodyDeviceRestarted",
+      params: {
+        model: "",
+        bootedAt: "2026-11-19T10:32:00.000Z",
+        gapMinutes: 40,
+        timeZone: "Asia/Dubai",
+        utcOffsetMinutes: 240,
+      },
+      metadata: { type: "device_restarted" },
+      dedupeKey: "boot|2026-11-19T10:32:00.000Z|6",
+    });
+
+    expect(alert.metadata).toEqual({ type: "device_restarted" });
+  });
+});
+
+
+describe("ring alert body keys", () => {
+  beforeEach(() => resetPrismaMock());
+
+  it("accepts valid dismissal params and keeps the English fallback without a count", async () => {
+    const input = {
+      childId: "child-1", familyId: "fam-1", severity: "warning" as const, category: "ring",
+      title: "Phone ring", body: "The ring alert was dismissed on the phone. It is ringing again.",
+      bodyKey: "alertBodyRingChildDismissed",
+    };
+    await raiseAlert({ ...input, params: { ringId: "ring-1", dismissalCount: 2 } });
+    const valid = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown> };
+    expect(valid.metadata?.bodyKey).toBe("alertBodyRingChildDismissed");
+    expect(valid.metadata?.bodyParams).toEqual({ ringId: "ring-1", dismissalCount: 2 });
+
+    await raiseAlert({ ...input, params: { ringId: "ring-1" } });
+    const missing = prismaMock.alert.create.mock.calls[1][0].data as { metadata?: Record<string, unknown>; body: string };
+    expect(missing.metadata?.bodyKey).toBeUndefined();
+    expect(missing.body).toBe("The ring alert was dismissed on the phone. It is ringing again.");
   });
 });

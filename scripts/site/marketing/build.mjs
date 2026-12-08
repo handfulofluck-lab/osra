@@ -56,7 +56,7 @@ function head(c, { title, description, path, alt }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#F1F5F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#F4F8F6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1417" media="(prefers-color-scheme: dark)">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">

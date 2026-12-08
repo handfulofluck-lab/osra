@@ -3,6 +3,7 @@ import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/rules/active_window.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,13 +62,16 @@ void main() {
       expect(w, const ActiveWindow(kind: WindowKind.bedtime, endsAt: '07:00'));
     });
 
-    test('an explicit allow is not overridden by school hours (RuleEngine.kt:66)', () {
-      final w = activeWindowFor(
-        packageId: 'com.example.meet',
-        rules: rules(appRules: const [AppRule(packageId: 'com.example.meet', appName: 'Meet')]),
-        now: monday(10, 0),
+    test('an explicit allow still obeys school hours and bedtime (#1444)', () {
+      final r = rules(appRules: const [AppRule(packageId: 'com.example.meet', appName: 'Meet')]);
+      expect(
+        activeWindowFor(packageId: 'com.example.meet', rules: r, now: monday(10, 0)),
+        const ActiveWindow(kind: WindowKind.school, endsAt: '15:00'),
       );
-      expect(w, isNull, reason: 'the agent returns ALLOW before the school-hours window is read');
+      expect(
+        activeWindowFor(packageId: 'com.example.meet', rules: r, now: monday(22, 0)),
+        const ActiveWindow(kind: WindowKind.bedtime, endsAt: '07:00'),
+      );
     });
 
     test('an explicit block is the rule itself, not a window', () {
@@ -310,9 +314,10 @@ void main() {
       expect(find.textContaining('Blocked now by'), findsNothing);
     });
 
-    testWidgets('an allowed app is not described as blocked by school hours', (tester) async {
+    testWidgets('an explicitly allowed app is described as blocked during school hours (#1444)', (tester) async {
       await pumpApps(tester, monday(10, 0));
-      expect(find.textContaining('Blocked now by'), findsNothing);
+      expect(find.byKey(const ValueKey('blocked-now-com.example.meet')), findsOneWidget);
+      expect(find.text('Blocked now by School hours (until 15:00)'), findsWidgets);
     });
   });
   /// #476: the child's phone enforces a routine in the family's zone, so the sentence is read there.
@@ -332,6 +337,13 @@ void main() {
 
     Map<String, dynamic> payload() => {
           ...ruleSetPayload('child-1'),
+          'screenTime': {
+            'dailyLimitMinutes': 120,
+            'weekendLimitMinutes': 240,
+            'bedtimeStart': '21:00',
+            'bedtimeEnd': '07:00',
+            'schoolHours': {'start': '08:00', 'end': '15:00', 'days': <int>[]},
+          },
           'appRules': [
             {'packageId': 'com.example.meet', 'appName': 'Meet', 'action': 'allow'},
           ],
@@ -373,7 +385,8 @@ void main() {
       final parent = monday(17, 30);
       await pumpApps(tester, parent, parent.timeZoneOffset.inMinutes - 240);
       // 13:30 on the family clock: Homework (17:00–19:00) has not started on the child's phone.
-      expect(find.textContaining('Blocked now by'), findsNothing);
+      expect(find.byKey(const ValueKey('blocked-now-com.example.meet')), findsNothing);
+      expect(find.textContaining('Homework'), findsNothing);
     });
 
     testWidgets('with the family an hour ahead, 16:30 parent time is 17:30 there and in the window', (tester) async {

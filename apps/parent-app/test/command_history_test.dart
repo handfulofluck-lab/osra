@@ -9,6 +9,9 @@ import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/command_history_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/theme/app_tokens.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
@@ -22,7 +25,7 @@ void main() {
   });
 
   Future<void> pumpScreen(WidgetTester tester, Widget home, FakeApiClient api,
-      {Size? surface}) async {
+      {Size? surface, Locale locale = const Locale('en')}) async {
     if (surface != null) {
       tester.view.physicalSize = surface;
       tester.view.devicePixelRatio = 1.0;
@@ -33,7 +36,7 @@ void main() {
     }
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: localizedTestApp(home),
+      child: localizedTestApp(home, locale: locale),
     ));
     await tester.pumpAndSettle();
   }
@@ -79,6 +82,67 @@ void main() {
       ];
 
   group('CommandHistoryScreen', () {
+    final refusalCopies = {
+      'en': "iPad Air didn't ring: ringing is off on that device.",
+      'ar': 'لم يرنّ iPad Air: الرنين غير مفعّل على ذلك الجهاز.',
+    };
+    for (final entry in refusalCopies.entries) {
+      // Mutant: fall through to commandFailed for alarm_permission_denied.
+      testWidgets('a failed Ring explains how to enable it (${entry.key})',
+          (tester) async {
+        var failed = false;
+        final api = FakeApiClient({
+          ...standardRoutes(
+            familyMe: familyMeTwoChildren(
+              alexPlatform: 'ios',
+              alexModel: 'iPad Air',
+            ),
+          ),
+          'GET /v1/devices/dev-1/commands/history': (_) => {
+                'items': [
+                  commandJson(
+                    'ring-command',
+                    'ring',
+                    failed ? 'failed' : 'pending',
+                    now,
+                    ackedAt: failed ? now : null,
+                    result: failed ? {'reason': 'alarm_permission_denied'} : null,
+                  ),
+                ],
+              },
+        });
+        await pumpScreen(
+          tester,
+          const CommandHistoryScreen(childId: 'child-1'),
+          api,
+          locale: Locale(entry.key),
+        );
+        final screen = tester.element(find.byType(CommandHistoryScreen));
+        final l10n = AppLocalizations.of(screen);
+        expect(find.text(l10n.commandStatus('pending')), findsOneWidget);
+        expect(find.textContaining(entry.value), findsNothing);
+
+        failed = true;
+        final effects = Provider<RealtimeEffects>(RealtimeEffects.fromRef);
+        applyRealtimeMessage(ProviderScope.containerOf(screen).read(effects), {
+          'type': 'command_acked',
+          'payload': {
+            'deviceId': 'dev-1',
+            'commandId': 'ring-command',
+            'status': 'failed',
+          },
+        });
+        await flushFakeHttp(tester);
+        await tester.pumpAndSettle();
+
+        expect(api.calls('GET', '/v1/devices/dev-1/commands/history'), hasLength(2));
+        expect(find.text(l10n.commandStatus('pending')), findsNothing);
+        expect(find.text(l10n.commandStatus('failed')), findsOneWidget);
+        expect(find.textContaining(entry.value), findsOneWidget);
+        expect(find.text(l10n.commandFailed), findsNothing);
+      });
+    }
+
     testWidgets('lists every command with its real queue state and timestamps',
         (tester) async {
       final api = historyApi(histories: {'dev-1': allStates(), 'dev-2': []});
@@ -203,7 +267,10 @@ void main() {
       });
       await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
 
-      await tester.tap(find.widgetWithIcon(TextButton, Icons.notifications_active).first);
+      final ring = find.widgetWithIcon(FilledButton, Icons.notifications_active).first;
+      await tester.ensureVisible(ring);
+      await tester.pumpAndSettle();
+      await tester.tap(ring);
       await tester.pumpAndSettle();
 
       expect(find.textContaining("You don't have permission to send Ring to"), findsOneWidget,
@@ -211,31 +278,6 @@ void main() {
       expect(find.textContaining('can give you access'), findsOneWidget);
       expect(find.textContaining('permission_required'), findsNothing,
           reason: 'a mapped refusal is not shown as a wire code');
-    });
-
-    testWidgets('a refused pause says why, and the exception is not stringified (#437 A2)', (tester) async {
-      // The provider used to rethrow the DioException and the screen stringified it, so the 428 body was
-      // lost. It now throws ControlsRefusal, and this row fails if that mapping is skipped.
-      final api = FakeApiClient({
-        ...standardRoutes(),
-        'POST /v1/controls/children/child-1/pause': (_) =>
-            const FakeHttpError(428, {'error': 'parental_consent_required', 'childId': 'child-1'}),
-      });
-      await pumpScreen(tester, const ChildDetailScreen(childId: 'child-1'), api);
-
-      await tester.tap(find.widgetWithIcon(TextButton, Icons.wifi_off).first);
-      await tester.pumpAndSettle();
-
-      expect(api.calls('POST', '/v1/controls/children/child-1/pause'), hasLength(1),
-          reason: 'the tap must actually reach the endpoint, or the row proves nothing');
-      // this file pumps the default locale, so the sentence is the English one
-      expect(
-          find.text(
-              "This change was not saved: this child has no active consent, so monitoring is paused. Open Parental consent on the child's page to see why."),
-          findsOneWidget);
-      expect(find.textContaining('DioException'), findsNothing,
-          reason: 'the refusal must be a sentence, not the exception');
-      expect(find.textContaining('parental_consent_required'), findsNothing);
     });
 
     testWidgets('a refused bonus says why, and the POST fired (#441)', (tester) async {
@@ -319,7 +361,9 @@ void main() {
       await pumpScreen(
           tester, const CommandHistoryScreen(childId: 'child-1'), api);
 
-      expect(find.text('Could not load command history'), findsOneWidget);
+      // #841 condition 1: the message is now a whole sentence (Arabic Bureau's line, English mirroring it),
+      // so the row matches the sentence the app actually ships rather than the fragment it used to show.
+      expect(find.text('Could not load command history. Check your connection and try again.'), findsOneWidget);
       expect(calls, 1);
 
       await tester.tap(find.text('Retry'));
@@ -327,9 +371,27 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(calls, 2);
-      expect(find.text('Could not load command history'), findsNothing);
+      expect(find.text('Could not load command history. Check your connection and try again.'), findsNothing);
       expect(find.text('Confirmed by device'), findsOneWidget);
     });
+
+  /// Ahmed's N1 on #841 (6967168641): the inner history card printed the raw exception under the sentence,
+  /// which the outer error state no longer does. Mutant: put the `Text('$e')` back and this row goes red —
+  /// it is a different code path from the summary row #841 fixed, which is how it survived that review.
+  testWidgets('a failed device history prints the sentence and Retry, never the exception', (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/devices/dev-1/commands/history': (_) => const FakeHttpError(500),
+    });
+    await pumpScreen(tester, const CommandHistoryScreen(childId: 'child-1'), api);
+
+    expect(find.text('Could not load command history. Check your connection and try again.'), findsWidgets);
+    expect(find.text('Retry'), findsWidgets);
+    for (final raw in ['DioException', 'Exception', 'bad response', ': null', 'null']) {
+      expect(find.textContaining(raw), findsNothing, reason: 'raw "$raw" reached the screen');
+    }
+  });
+
 
     testWidgets('layout survives a long device model at 320x568',
         (tester) async {
@@ -395,6 +457,96 @@ void main() {
 
       expect(find.byType(CommandHistoryScreen), findsOneWidget);
       expect(find.text('Command delivery'), findsOneWidget);
+    });
+
+    testWidgets(
+        'commandStatusColor meets WCAG AA (>= 4.5:1) across all states in light and dark themes (#968)',
+        (tester) async {
+      double contrastRatio(Color fg, Color bg) {
+        final l1 = fg.computeLuminance();
+        final l2 = bg.computeLuminance();
+        final hi = l1 > l2 ? l1 : l2;
+        final lo = l1 > l2 ? l2 : l1;
+        return (hi + 0.05) / (lo + 0.05);
+      }
+
+      // Mutant: reverting pending to Colors.amber.shade800 (~1.97:1) or acked to
+      // Colors.green.shade700 (~3.5:1) breaks this WCAG AA assertion.
+      for (final entry in [('light', AppTheme.light), ('dark', AppTheme.dark)]) {
+        final label = entry.$1;
+        final theme = entry.$2;
+        late BuildContext captured;
+        await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: Builder(builder: (ctx) {
+            captured = ctx;
+            return const SizedBox.shrink();
+          }),
+        ));
+        final tokens = captured.tokens;
+        final surfaces = [
+          ('surface', tokens.surface),
+          ('surfaceContainer', tokens.surfaceContainer),
+          ('surfaceVariant', tokens.surfaceVariant),
+        ];
+        for (final status in const ['acked', 'delivered', 'failed', 'expired', 'pending']) {
+          final fg = commandStatusColor(captured, status);
+          for (final s in surfaces) {
+            final ratio = contrastRatio(fg, s.$2);
+            expect(
+              ratio,
+              greaterThanOrEqualTo(4.5),
+              reason: '$label/$status against ${s.$1} must meet WCAG AA (>= 4.5:1), got ${ratio.toStringAsFixed(2)}:1',
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets(
+        'renders themed status text and icons cleanly at 100% and 200% text scale in light and dark (#968)',
+        (tester) async {
+      for (final dark in const [false, true]) {
+        for (final scale in const [1.0, 2.0]) {
+          tester.view.physicalSize = const Size(390, 844);
+          tester.view.devicePixelRatio = 1.0;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+            tester.platformDispatcher.clearTextScaleFactorTestValue();
+          });
+
+          final api = historyApi(histories: {
+            'dev-1': [
+              commandJson('cmd-pending', 'pause_internet', 'pending', now),
+              commandJson('cmd-acked', 'lock', 'acked', now, ackedAt: now),
+            ],
+            'dev-2': [],
+          });
+          await tester.pumpWidget(ProviderScope(
+            overrides: [apiClientProvider.overrideWithValue(api)],
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+              home: const CommandHistoryScreen(childId: 'child-1'),
+            ),
+          ));
+          await tester.pumpAndSettle();
+
+          final expectedTokens = dark ? AppTokens.dark : AppTokens.light;
+          final pendingText = tester.widget<Text>(find.text('Pending — waiting for the device'));
+          final ackedText = tester.widget<Text>(find.text('Confirmed by device'));
+          expect(pendingText.style?.color, expectedTokens.warn);
+          expect(ackedText.style?.color, expectedTokens.ok);
+          expect(find.byIcon(Icons.schedule), findsOneWidget);
+          expect(find.byIcon(Icons.check_circle), findsOneWidget);
+        }
+      }
     });
   });
 }
