@@ -3466,6 +3466,50 @@ class AppLocalizationsEn extends AppLocalizations {
       'On the iPhone, this app is hidden instead of showing the OSRA screen.';
 
   @override
+  String get alertTitleRing => 'Phone ring';
+
+  @override
+  String alertBodyRingChildDismissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'The ring alert was dismissed on the phone $countString times. It is still ringing.',
+      one: 'The ring alert was dismissed on the phone. It is ringing again.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertBodyRingPinStopped =>
+      'The ring was stopped on the phone with the parent PIN.';
+
+  @override
+  String get alertBodyRingParentStopped =>
+      'A parent stopped the ring from the OSRA app.';
+
+  @override
+  String get alertBodyRingTimedOut =>
+      'The ring ended by itself after 5 minutes.';
+
+  @override
+  String get alertBodyRingAfterRestart =>
+      'The ring ended after the phone was restarted.';
+
+  @override
+  String get commandRefusedRingUnsupportedOs =>
+      'This iPhone cannot ring yet. It needs iOS 26 or later.';
+
+  @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return '$device didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'Names of sites and online services this phone connected to, not the pages opened. Kept for 90 days.';
 
@@ -4077,6 +4121,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String timeRequestDecidedAt(String time) {
     return 'Decided $time';
+  }
+
+  @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    return 'Gave $child $minutes more minutes';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'Declined $child\'s request';
   }
 
   @override
@@ -5033,4 +5087,80 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get weekdayAllDays => 'all days';
+
+  @override
+  String get notifyLevelsTitle => 'Notifications';
+
+  @override
+  String get notifyLevelsRowLabel => 'Alert notifications';
+
+  @override
+  String get notifyLevelsIntro =>
+      'Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.';
+
+  @override
+  String get notifyLevelsGroupSafety => 'Safety';
+
+  @override
+  String get notifyLevelsGroupActivity => 'Activity';
+
+  @override
+  String get notifyLevelAlert => 'Sound';
+
+  @override
+  String get notifyLevelQuiet => 'Silent';
+
+  @override
+  String get notifyLevelAlertHint => 'With sound, on the lock screen';
+
+  @override
+  String get notifyLevelQuietHint => 'No sound; still in your notifications';
+
+  @override
+  String get notifyLevelAppOnlyHint => 'No notification. Shown in Alerts only';
+
+  @override
+  String get notifyLevelLocked => 'Always on, for your child\'s safety';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return 'Turn off notifications for $category?';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'You won\'t get a notification for these alerts. They will still appear in Alerts.';
+
+  @override
+  String get notifyLevelsOffConfirm => 'Turn off';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'Couldn\'t load notification settings. Check your connection and try again.';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'All on';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'Custom';
+
+  @override
+  String notifyLevelsQuietConfirmTitle(String category) {
+    return 'Make $category silent?';
+  }
+
+  @override
+  String get notifyLevelsQuietConfirmBody =>
+      'These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.';
+
+  @override
+  String get notifyLevelsQuietConfirm => 'Make silent';
+
+  @override
+  String get notifyLevelsFamilyMuted =>
+      'Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.';
+
+  @override
+  String get notifyLevelsNoAlertAccess =>
+      'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.';
 }

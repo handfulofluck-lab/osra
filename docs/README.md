@@ -14,6 +14,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | Needing the one physical test phone (Galaxy Z Flip4, `R5CW116Y6GF`) | [`../AGENTS.md`](../AGENTS.md) §9 — who may hold it, the lease and its expiry, release and takeover → [`TESTING.md`](TESTING.md) §5.0 — claim text, pre-flight checks and reset commands → [`QA/DEVICE-REGISTER.md`](QA/DEVICE-REGISTER.md) — the durable per-device register, run checklist and recovery order; local helper [`../scripts/hardware/phone-claim.ps1`](../scripts/hardware/phone-claim.ps1) |
 | Touching an agent (human or AI) | [`../AGENTS.md`](../AGENTS.md) — roles, definition of done, PR rules, hygiene |
 | Implementing a change | [`ROADMAP.md`](ROADMAP.md) for the item → [`../AGENTS.md`](../AGENTS.md) §3 (definition of done) → [`TESTING.md`](TESTING.md) for the gates that must be green before review |
+| Retesting a combined build on a handset | [`QA/retest-2026-12-06-android.md`](QA/retest-2026-12-06-android.md) — Android-only checklist for the 6 Dec combined build (Parent 1601 / Child 1601), including the build-kind rule that decides whether a gate row counts |
 | Verifying a change | [`TESTING.md`](TESTING.md) → [`QA/TESTING-STRATEGY.md`](QA/TESTING-STRATEGY.md) → the open rows in [`QA/TEST-REQUESTS.md`](QA/TEST-REQUESTS.md) |
 | Wondering **why** something is built this way | [`adr/`](adr/README.md) — decision records with the rejected alternatives |
 | Fixing a known defect | [`QA/ANTIGRAVITY-INBOX.md`](QA/ANTIGRAVITY-INBOX.md) — the prioritised queue with per-item acceptance criteria (the filename is historical; the queue is worked by the development lane) |
@@ -61,6 +62,7 @@ Start here. This page is the map: what each document is for, and which one to re
 | Document | Contents |
 |---|---|
 | [`QA/QA-REPORT-2026-10-11.md`](QA/QA-REPORT-2026-10-11.md) | Consolidated QA state: method, results, limits, priority order |
+| [`QA/own-model-ms-cleanup-v12-manifest.md`](QA/own-model-ms-cleanup-v12-manifest.md) | Own-AI-model Malay (`ms`) noisy-row clean-up audit and next-retrain (`v12`) ~20k checked-row manifest (#1206, offline draft) |
 | [`QA/TESTING-STRATEGY.md`](QA/TESTING-STRATEGY.md) | The agreed verification strategy: layers and ownership, the **environment matrix**, the rules each lane holds, cadence, and the anti-pattern checklist |
 | [`QA/SCENARIO-SUITE.md`](QA/SCENARIO-SUITE.md) | The real-device parent/child scenario suite: the test bed and device pairs, the scenario catalogue by phase (`SC-*`, roadmap rows S0–S5), the plan for making runs fast, who does what, and how a run is recorded (#665) |
 | [`QA/pre-test-checklist.md`](QA/pre-test-checklist.md) | Operational pre-flight, live-window, and post-test checklist (`PT-01`–`PT-21`) for live swap and staging full-function runs (#1024) |

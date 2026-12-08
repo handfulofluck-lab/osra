@@ -3668,6 +3668,54 @@ class AppLocalizationsAr extends AppLocalizations {
       'على هواتف آيفون، يُخفى هذا التطبيق بدلًا من عرض شاشة الحظر.';
 
   @override
+  String get alertTitleRing => 'رنين الهاتف';
+
+  @override
+  String alertBodyRingChildDismissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'أُغلق تنبيه الرنين على الهاتف $countString مرة. ما زال الهاتف يرنّ.',
+      many:
+          'أُغلق تنبيه الرنين على الهاتف $countString مرة. ما زال الهاتف يرنّ.',
+      few:
+          'أُغلق تنبيه الرنين على الهاتف $countString مرات. ما زال الهاتف يرنّ.',
+      two: 'أُغلق تنبيه الرنين على الهاتف مرتين. ما زال الهاتف يرنّ.',
+      one: 'أُغلق تنبيه الرنين على الهاتف. عاد الهاتف إلى الرنين.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertBodyRingPinStopped =>
+      'أُوقف الرنين على الهاتف برمز PIN للوالدين.';
+
+  @override
+  String get alertBodyRingParentStopped =>
+      'أوقف أحد الوالدين الرنين من تطبيق الوالدين.';
+
+  @override
+  String get alertBodyRingTimedOut => 'انتهى الرنين تلقائيًا بعد 5 دقائق.';
+
+  @override
+  String get alertBodyRingAfterRestart =>
+      'انتهى الرنين بعد إعادة تشغيل الهاتف.';
+
+  @override
+  String get commandRefusedRingUnsupportedOs =>
+      'لا يمكن أن يرنّ هذا الآيفون حاليًا. يحتاج إلى iOS 26 أو أحدث.';
+
+  @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return 'لم يرنّ $device: الرنين غير مفعّل على ذلك الجهاز. اطلب من طفلك فتح تطبيق أسرة للأطفال وتفعيل الرنين من الإعدادات.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'أسماء المواقع والخدمات على الإنترنت التي وصل إليها هذا الهاتف، لا الصفحات التي فُتحت. تُحفظ لمدة 90 يومًا.';
 
@@ -4343,6 +4391,25 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String timeRequestDecidedAt(String time) {
     return 'وقت القرار: $time';
+  }
+
+  @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة إضافية',
+      many: '$minutes دقيقة إضافية',
+      few: '$minutes دقائق إضافية',
+      two: 'دقيقتين إضافيتين',
+      one: 'دقيقة إضافية واحدة',
+    );
+    return 'تم منح $child $_temp0';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'تم رفض طلب $child';
   }
 
   @override
@@ -5342,4 +5409,80 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get weekdayAllDays => 'كل الأيام';
+
+  @override
+  String get notifyLevelsTitle => 'الإشعارات';
+
+  @override
+  String get notifyLevelsRowLabel => 'إشعارات التنبيهات';
+
+  @override
+  String get notifyLevelsIntro =>
+      'اختر كيف يُعلمك هذا الهاتف بكل نوع من التنبيهات. يبقى كل تنبيه محفوظًا في قسم التنبيهات مهما كان اختيارك.';
+
+  @override
+  String get notifyLevelsGroupSafety => 'السلامة';
+
+  @override
+  String get notifyLevelsGroupActivity => 'النشاط';
+
+  @override
+  String get notifyLevelAlert => 'بصوت';
+
+  @override
+  String get notifyLevelQuiet => 'صامت';
+
+  @override
+  String get notifyLevelAlertHint => 'مع صوت، على شاشة القفل';
+
+  @override
+  String get notifyLevelQuietHint => 'دون صوت، ويبقى في الإشعارات';
+
+  @override
+  String get notifyLevelAppOnlyHint => 'دون إشعار. يظهر في قسم التنبيهات فقط';
+
+  @override
+  String get notifyLevelLocked => 'مفعّل دائمًا لسلامة طفلك';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return 'إيقاف إشعارات «$category»؟';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'لن يصلك إشعار بهذه التنبيهات، لكنها ستظل تظهر في قسم التنبيهات.';
+
+  @override
+  String get notifyLevelsOffConfirm => 'إيقاف';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'تعذّر تحميل إعدادات الإشعارات. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'الكل مفعّل';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'مخصّص';
+
+  @override
+  String notifyLevelsQuietConfirmTitle(String category) {
+    return 'كتم صوت تنبيهات «$category»؟';
+  }
+
+  @override
+  String get notifyLevelsQuietConfirmBody =>
+      'ستصلك هذه التنبيهات دون صوت، وقد لا تُلاحَظ فورًا. وستظل تظهر في قسم التنبيهات.';
+
+  @override
+  String get notifyLevelsQuietConfirm => 'كتم الصوت';
+
+  @override
+  String get notifyLevelsFamilyMuted =>
+      'الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن تصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى يُعاد تفعيلها.';
+
+  @override
+  String get notifyLevelsNoAlertAccess =>
+      'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.';
 }

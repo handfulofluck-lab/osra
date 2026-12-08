@@ -353,7 +353,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       return;
     }
     // Feature #16: conversation-coach card for AI/social alert categories.
-    final coachCard = coachCardFor(alert.category, _concernTypesOf(alert));
+    // UI/UX Bureau (#760): an operational ring alert needs no coaching.
+    final coachCard = alert.category == 'ring'
+        ? null
+        : coachCardFor(alert.category, _concernTypesOf(alert));
     showDialog(
       context: context,
       builder: (dialogContext) {
@@ -471,8 +474,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       ),
                       key: const ValueKey('alert-detail-time'),
                     ),
-                  const Divider(),
-                  CoachCardSection(card: coachCard, compact: true),
+                  if (coachCard != null) ...[
+                    const Divider(),
+                    CoachCardSection(card: coachCard, compact: true),
+                  ],
                 ],
               );
             },

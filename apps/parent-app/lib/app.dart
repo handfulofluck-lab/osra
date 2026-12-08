@@ -31,6 +31,7 @@ import 'features/settings/about_screen.dart';
 import 'features/settings/appearance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
+import 'features/settings/notification_levels_screen.dart';
 import 'features/settings/privacy_screen.dart';
 import 'features/settings/delete_account_screen.dart';
 import 'features/settings/mfa_settings_screen.dart';
@@ -150,6 +151,7 @@ final List<RouteBase> appRoutes = [
     builder: (_, s) => WebFilterP12Route(childId: s.pathParameters['id']!),
   ),
   GoRoute(path: '/settings/digests', builder: (_, __) => const DigestPrefsScreen()),
+  GoRoute(path: '/settings/notifications', builder: (_, __) => const NotificationLevelsScreen()),
   GoRoute(path: '/settings/appearance', builder: (_, __) => const AppearanceScreen()),
   GoRoute(path: '/settings/mfa', builder: (_, __) => const MfaSettingsScreen()),
   // M4 (#1305): device permission/capability list moved off the device card to Settings > Permissions.
@@ -267,12 +269,17 @@ final router = GoRouter(
     final target = switch (onboarding.step) {
       OnboardingStep.welcome || OnboardingStep.signIn || OnboardingStep.addChild => '/setup/child',
       OnboardingStep.pair => '/setup/pair',
+      OnboardingStep.monitoring => '/setup/monitoring',
       OnboardingStep.done => '/setup/done',
       OnboardingStep.none => '/',
     };
     // While the flow is in progress, every route belongs to the wizard: a
     // half-set-up account must not be left on the dashboard.
-    return location == target ? null : target;
+    if (location == target) return null;
+    if (target == '/setup/monitoring' && onboarding.childId != null && onboarding.childId!.isNotEmpty) {
+      return '/setup/monitoring?childId=${Uri.encodeQueryComponent(onboarding.childId!)}';
+    }
+    return target;
   },
   routes: appRoutes,
 );

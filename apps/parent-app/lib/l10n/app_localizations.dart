@@ -5762,6 +5762,54 @@ abstract class AppLocalizations {
   /// **'On the iPhone, this app is hidden instead of showing the OSRA screen.'**
   String get appRuleHiddenOnIphone;
 
+  /// No description provided for @alertTitleRing.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone ring'**
+  String get alertTitleRing;
+
+  /// No description provided for @alertBodyRingChildDismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The ring alert was dismissed on the phone. It is ringing again.} other{The ring alert was dismissed on the phone {count} times. It is still ringing.}}'**
+  String alertBodyRingChildDismissed(int count);
+
+  /// No description provided for @alertBodyRingPinStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'The ring was stopped on the phone with the parent PIN.'**
+  String get alertBodyRingPinStopped;
+
+  /// No description provided for @alertBodyRingParentStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent stopped the ring from the OSRA app.'**
+  String get alertBodyRingParentStopped;
+
+  /// No description provided for @alertBodyRingTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'The ring ended by itself after 5 minutes.'**
+  String get alertBodyRingTimedOut;
+
+  /// No description provided for @alertBodyRingAfterRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'The ring ended after the phone was restarted.'**
+  String get alertBodyRingAfterRestart;
+
+  /// No description provided for @commandRefusedRingUnsupportedOs.
+  ///
+  /// In en, this message translates to:
+  /// **'This iPhone cannot ring yet. It needs iOS 26 or later.'**
+  String get commandRefusedRingUnsupportedOs;
+
+  /// No description provided for @commandRefusedRingAlarmPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.'**
+  String commandRefusedRingAlarmPermission(String device);
+
   /// No description provided for @webSiteNamesOnlyNote.
   ///
   /// In en, this message translates to:
@@ -6561,6 +6609,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Decided {time}'**
   String timeRequestDecidedAt(String time);
+
+  /// Home snackbar right after THIS parent grants an extra-time request (#1573). Not used for another caregiver's answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Gave {child} {minutes} more minutes'**
+  String homeTimeRequestGrantedSnack(String child, int minutes);
+
+  /// Home snackbar right after THIS parent declines (Not today) an extra-time request (#1573).
+  ///
+  /// In en, this message translates to:
+  /// **'Declined {child}\'s request'**
+  String homeTimeRequestDeclinedSnack(String child);
 
   /// No description provided for @p15CanBeWrong.
   ///
@@ -8055,6 +8115,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'all days'**
   String get weekdayAllDays;
+
+  /// No description provided for @notifyLevelsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifyLevelsTitle;
+
+  /// No description provided for @notifyLevelsRowLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert notifications'**
+  String get notifyLevelsRowLabel;
+
+  /// No description provided for @notifyLevelsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.'**
+  String get notifyLevelsIntro;
+
+  /// No description provided for @notifyLevelsGroupSafety.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety'**
+  String get notifyLevelsGroupSafety;
+
+  /// No description provided for @notifyLevelsGroupActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get notifyLevelsGroupActivity;
+
+  /// No description provided for @notifyLevelAlert.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound'**
+  String get notifyLevelAlert;
+
+  /// No description provided for @notifyLevelQuiet.
+  ///
+  /// In en, this message translates to:
+  /// **'Silent'**
+  String get notifyLevelQuiet;
+
+  /// No description provided for @notifyLevelAlertHint.
+  ///
+  /// In en, this message translates to:
+  /// **'With sound, on the lock screen'**
+  String get notifyLevelAlertHint;
+
+  /// No description provided for @notifyLevelQuietHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No sound; still in your notifications'**
+  String get notifyLevelQuietHint;
+
+  /// No description provided for @notifyLevelAppOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No notification. Shown in Alerts only'**
+  String get notifyLevelAppOnlyHint;
+
+  /// No description provided for @notifyLevelLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Always on, for your child\'s safety'**
+  String get notifyLevelLocked;
+
+  /// No description provided for @notifyLevelsOffConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off notifications for {category}?'**
+  String notifyLevelsOffConfirmTitle(String category);
+
+  /// No description provided for @notifyLevelsOffConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You won\'t get a notification for these alerts. They will still appear in Alerts.'**
+  String get notifyLevelsOffConfirmBody;
+
+  /// No description provided for @notifyLevelsOffConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get notifyLevelsOffConfirm;
+
+  /// No description provided for @notifyLevelsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load notification settings. Check your connection and try again.'**
+  String get notifyLevelsLoadFailed;
+
+  /// No description provided for @notifyLevelsSummaryDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'All on'**
+  String get notifyLevelsSummaryDefault;
+
+  /// No description provided for @notifyLevelsSummaryCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get notifyLevelsSummaryCustom;
+
+  /// No description provided for @notifyLevelsQuietConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Make {category} silent?'**
+  String notifyLevelsQuietConfirmTitle(String category);
+
+  /// No description provided for @notifyLevelsQuietConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.'**
+  String get notifyLevelsQuietConfirmBody;
+
+  /// No description provided for @notifyLevelsQuietConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Make silent'**
+  String get notifyLevelsQuietConfirm;
+
+  /// No description provided for @notifyLevelsFamilyMuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.'**
+  String get notifyLevelsFamilyMuted;
+
+  /// No description provided for @notifyLevelsNoAlertAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.'**
+  String get notifyLevelsNoAlertAccess;
 }
 
 class _AppLocalizationsDelegate

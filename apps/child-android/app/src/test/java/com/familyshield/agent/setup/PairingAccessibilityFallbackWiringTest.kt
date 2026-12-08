@@ -38,6 +38,26 @@ class PairingAccessibilityFallbackWiringTest {
         }
     }
 
+    @Test
+    fun `status screen Open accessibility settings button uses the shared fallback launcher (#1578)`() {
+        val statusButtonBlock = source
+            .substringAfter("R.string.status_open_accessibility")
+            .substringBefore("val rows = currentOnboardingRows()")
+        assertTrue(
+            "status screen button must delegate to launchAccessibilitySettings",
+            statusButtonBlock.contains("grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)"),
+        )
+        assertTrue(
+            "status screen button must not swallow failures with bare runCatching startActivity",
+            !statusButtonBlock.contains("runCatching { startActivity("),
+        )
+        assertTrue(
+            "GrantChecks must forward Build.MANUFACTURER and Build.BRAND to chooseAction",
+            locate("src/main/java/com/familyshield/agent/setup/GrantChecks.kt").readText()
+                .let { it.contains("manufacturer = Build.MANUFACTURER") && it.contains("brand = Build.BRAND") },
+        )
+    }
+
     private fun locate(relativeToModule: String): File {
         val working = File(System.getProperty("user.dir") ?: ".").absoluteFile
         return listOf(File(working, relativeToModule), File(working, "app/$relativeToModule"))
