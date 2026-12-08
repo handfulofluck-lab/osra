@@ -21,9 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -34,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -117,8 +122,11 @@ data class ScannedPairingReviewCopy(
 )
 
 /**
- * C-05 (#1208 B1): Words passed into [OnboardingPairingStepScreen] from Android resources.
- * Server URL and device name are preset and hidden in the C-05 flow.
+ * C-05 (#1208 B1, #1452): Words passed into [OnboardingPairingStepScreen] from Android resources.
+ * When a server URL is preset or scanned, [serverLabel] and [serverGuidance] stay null so the field
+ * remains hidden. On a debug build with no server preset/scanned, [serverLabel] + [serverHint]
+ * render an editable Server URL field; on a non-debug build with no server preset/scanned,
+ * [serverGuidance] directs the user to scan the parent's QR code.
  */
 data class PairingStepCopy(
     val brandLabel: String,
@@ -130,6 +138,9 @@ data class PairingStepCopy(
     val scanQrButton: String,
     val wipeNotice: String? = null,
     val scannedReview: ScannedPairingReviewCopy? = null,
+    val serverLabel: String? = null,
+    val serverHint: String? = null,
+    val serverGuidance: String? = null,
 )
 
 /**
@@ -146,6 +157,8 @@ data class FamilyAgreementCopy(
     val captureNotice: String? = null,
     val optionalCallSmsPrompt: String? = null,
     val optionalCallSmsButton: String? = null,
+    /** #1287 finding 5: the named done state ("✓ Calls and texts: on") once both grants are held. */
+    val optionalCallSmsDone: String? = null,
     val finishButton: String,
 )
 
@@ -174,6 +187,10 @@ data class PermissionStepCopy(
     val restrictedSettingsGuide: RestrictedSettingsGuideCopy? = null,
     val confirmHint: String? = null,
     val confirmButton: String? = null,
+    /** #1423: after returning from MIUI battery settings, promote confirm to primary and demote reopen. */
+    val confirmAsPrimary: Boolean = false,
+    /** #1287 finding 3: the OS still reads the MIUI switch as off after the parent turned it on. */
+    val stillOffWarning: String? = null,
     val skipLabel: String? = null,
     val checklistLabel: String? = null,
 )
@@ -337,6 +354,80 @@ fun OnboardingWelcomeScreen(
 }
 
 /**
+ * U90 (#650): at large text (>= 1.5x, e.g. 200% on 320 dp), pin only the primary grant button
+ * and scroll secondary actions (confirm hint/button, skip, checklist) with the step content
+ * so the step title and explanation stay visible above the fold.
+ */
+internal const val LARGE_TEXT_FONT_SCALE_THRESHOLD = 1.5f
+
+internal fun shouldScrollSecondaryActions(fontScale: Float): Boolean =
+    fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+
+internal enum class PermissionStepActionSlot {
+    PRIMARY_GRANT,
+    CONFIRM_HINT,
+    CONFIRM_BUTTON,
+    SKIP_BUTTON,
+    CHECKLIST_BUTTON,
+}
+
+internal data class PermissionStepActionPlacement(
+    val scrollable: List<PermissionStepActionSlot>,
+    val pinned: List<PermissionStepActionSlot>,
+)
+
+/**
+ * Single source of truth for which action slots scroll with the permission step card vs stay
+ * pinned at the bottom of [OnboardingPermissionStepScreen].
+ */
+internal fun permissionStepActionPlacement(
+    fontScale: Float,
+    hasConfirmHint: Boolean,
+    hasConfirmButton: Boolean,
+    hasSkipButton: Boolean,
+    hasChecklistButton: Boolean,
+    confirmAsPrimary: Boolean = false,
+): PermissionStepActionPlacement {
+    val promoteConfirm = confirmAsPrimary && hasConfirmButton
+    val secondary = buildList {
+        if (promoteConfirm) {
+            add(PermissionStepActionSlot.PRIMARY_GRANT)
+        } else if (hasConfirmButton) {
+            if (hasConfirmHint) add(PermissionStepActionSlot.CONFIRM_HINT)
+            add(PermissionStepActionSlot.CONFIRM_BUTTON)
+        }
+        if (hasSkipButton) add(PermissionStepActionSlot.SKIP_BUTTON)
+        if (hasChecklistButton) add(PermissionStepActionSlot.CHECKLIST_BUTTON)
+    }
+    // #1568 (UI/UX Bureau 7452154355): a promoted Confirm pins only its button. Its multi-line hint
+    // scrolls with the step body under the OEM chip, so at 320dp / 2.0x the pinned footer no longer
+    // eats most of the screen (same pattern as the overlay step).
+    val scrollLead = if (promoteConfirm && hasConfirmHint) {
+        listOf(PermissionStepActionSlot.CONFIRM_HINT)
+    } else {
+        emptyList()
+    }
+    val pinnedLead = buildList {
+        if (promoteConfirm) {
+            add(PermissionStepActionSlot.CONFIRM_BUTTON)
+        } else {
+            add(PermissionStepActionSlot.PRIMARY_GRANT)
+        }
+    }
+    return if (shouldScrollSecondaryActions(fontScale)) {
+        PermissionStepActionPlacement(
+            scrollable = scrollLead + secondary,
+            pinned = pinnedLead,
+        )
+    } else {
+        PermissionStepActionPlacement(
+            scrollable = scrollLead,
+            pinned = pinnedLead + secondary,
+        )
+    }
+}
+
+/**
  * U44 (#952): Single-permission setup step screen on [OsraTheme] tokens, presenting the OSRA mark,
  * permission title, one-sentence explanation, optional OEM guidance, and primary 52 dp action.
  */
@@ -353,6 +444,14 @@ fun OnboardingPermissionStepScreen(
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val scroll = rememberScrollState()
+    val placement = permissionStepActionPlacement(
+        fontScale = LocalDensity.current.fontScale,
+        hasConfirmHint = copy.confirmHint != null,
+        hasConfirmButton = onConfirm != null && copy.confirmButton != null,
+        hasSkipButton = onSkip != null && copy.skipLabel != null,
+        hasChecklistButton = onOpenChecklist != null && copy.checklistLabel != null,
+        confirmAsPrimary = copy.confirmAsPrimary,
+    )
 
     Column(
         modifier = modifier
@@ -503,48 +602,77 @@ fun OnboardingPermissionStepScreen(
                     }
                 }
             }
+
+            if (placement.scrollable.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
+                ) {
+                    placement.scrollable.forEach { slot ->
+                        RenderPermissionStepActionSlot(
+                            slot = slot,
+                            copy = copy,
+                            onGrant = onGrant,
+                            onConfirm = onConfirm,
+                            onSkip = onSkip,
+                            onOpenChecklist = onOpenChecklist,
+                        )
+                    }
+                }
+            }
         }
 
-        Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
+        Spacer(modifier = Modifier.height(if (placement.scrollable.isNotEmpty()) OsraTokens.spaces.sm else OsraTokens.spaces.md))
 
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xs),
         ) {
-            Button(
-                onClick = onGrant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-                shape = RoundedCornerShape(radii.control),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.primary,
-                    contentColor = palette.onPrimary,
-                ),
-            ) {
-                Text(
-                    text = copy.grantButton,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        textDirection = TextDirection.Content,
-                    ),
-                    textAlign = TextAlign.Center,
+            placement.pinned.forEach { slot ->
+                RenderPermissionStepActionSlot(
+                    slot = slot,
+                    copy = copy,
+                    onGrant = onGrant,
+                    onConfirm = onConfirm,
+                    onSkip = onSkip,
+                    onOpenChecklist = onOpenChecklist,
                 )
             }
+        }
 
-            if (onConfirm != null && copy.confirmButton != null) {
-                copy.confirmHint?.let { hint ->
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = TextDirection.Content,
-                        ),
-                        color = palette.muted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        // #1287 finding 3: the step stays open and says why, under the action the parent just took.
+        copy.stillOffWarning?.let { warning ->
+            Text(
+                text = warning,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.warn,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenderPermissionStepActionSlot(
+    slot: PermissionStepActionSlot,
+    copy: PermissionStepCopy,
+    onGrant: () -> Unit,
+    onConfirm: (() -> Unit)?,
+    onSkip: (() -> Unit)?,
+    onOpenChecklist: (() -> Unit)?,
+) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
+    val promoteConfirm = copy.confirmAsPrimary && onConfirm != null && copy.confirmButton != null
+    when (slot) {
+        PermissionStepActionSlot.PRIMARY_GRANT -> {
+            if (promoteConfirm) {
                 OutlinedButton(
-                    onClick = onConfirm,
+                    onClick = onGrant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
@@ -552,7 +680,27 @@ fun OnboardingPermissionStepScreen(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
                 ) {
                     Text(
-                        text = copy.confirmButton,
+                        text = copy.grantButton,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                Button(
+                    onClick = onGrant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                    shape = RoundedCornerShape(radii.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
+                ) {
+                    Text(
+                        text = copy.grantButton,
                         style = MaterialTheme.typography.labelLarge.copy(
                             textDirection = TextDirection.Content,
                         ),
@@ -560,7 +708,66 @@ fun OnboardingPermissionStepScreen(
                     )
                 }
             }
+        }
 
+        PermissionStepActionSlot.CONFIRM_HINT -> {
+            copy.confirmHint?.let { hint ->
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        textDirection = TextDirection.Content,
+                    ),
+                    color = palette.muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        PermissionStepActionSlot.CONFIRM_BUTTON -> {
+            if (onConfirm != null && copy.confirmButton != null) {
+                if (promoteConfirm) {
+                    Button(
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.primary,
+                            contentColor = palette.onPrimary,
+                        ),
+                    ) {
+                        Text(
+                            text = copy.confirmButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primary),
+                    ) {
+                        Text(
+                            text = copy.confirmButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
+        PermissionStepActionSlot.SKIP_BUTTON -> {
             if (onSkip != null && copy.skipLabel != null) {
                 OutlinedButton(
                     onClick = onSkip,
@@ -579,7 +786,9 @@ fun OnboardingPermissionStepScreen(
                     )
                 }
             }
+        }
 
+        PermissionStepActionSlot.CHECKLIST_BUTTON -> {
             if (onOpenChecklist != null && copy.checklistLabel != null) {
                 TextButton(
                     onClick = onOpenChecklist,
@@ -686,6 +895,43 @@ fun OnboardingLoadingScreen(
 }
 
 /**
+ * U101: Pure presentation decision for a single row in [OnboardingChecklistScreen].
+ * Granted rows render a compact Done pill in the badge slot and hide the reason/hint/button;
+ * ungranted rows render the optional badge (if any), reason, OEM hint (if any), and grant button.
+ */
+internal data class ChecklistRowPresentation(
+    val showDonePill: Boolean,
+    val donePillLabel: String?,
+    val optionalBadge: String?,
+    val showReason: Boolean,
+    val showOemHint: Boolean,
+    val showGrantButton: Boolean,
+)
+
+internal fun checklistRowPresentation(
+    row: ChecklistRowUi,
+    doneLabel: String,
+): ChecklistRowPresentation = if (row.granted) {
+    ChecklistRowPresentation(
+        showDonePill = true,
+        donePillLabel = doneLabel,
+        optionalBadge = null,
+        showReason = false,
+        showOemHint = false,
+        showGrantButton = false,
+    )
+} else {
+    ChecklistRowPresentation(
+        showDonePill = false,
+        donePillLabel = null,
+        optionalBadge = row.optionalBadge,
+        showReason = true,
+        showOemHint = row.oemHint != null,
+        showGrantButton = true,
+    )
+}
+
+/**
  * U44 (#952): Branded checklist overview built on [OsraTheme] tokens (`LocalOsraPalette`,
  * `LocalOsraRadii`, `primaryButtonHeight`) — replaces the legacy bare system-colored list.
  */
@@ -696,6 +942,7 @@ fun OnboardingChecklistScreen(
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
+    val doneLabel = stringResource(R.string.setup_done)
     val scroll = rememberScrollState()
 
     Column(
@@ -741,6 +988,7 @@ fun OnboardingChecklistScreen(
         }
 
         copy.rows.forEach { row ->
+            val presentation = checklistRowPresentation(row, doneLabel)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -773,29 +1021,58 @@ fun OnboardingChecklistScreen(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        row.optionalBadge?.takeIf { !row.granted }?.let { badge ->
-                            Box(
+                        if (presentation.showDonePill && presentation.donePillLabel != null) {
+                            Row(
                                 modifier = Modifier
                                     .padding(start = OsraTokens.spaces.sm)
                                     .clip(RoundedCornerShape(radii.bar))
                                     .background(palette.tint)
-                                    .padding(horizontal = OsraTokens.spaces.sm, vertical = OsraTokens.spaces.xxs),
+                                    .padding(
+                                        horizontal = OsraTokens.spaces.sm,
+                                        vertical = OsraTokens.spaces.xxs,
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(OsraTokens.spaces.xxs),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = badge,
-                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
-                                    color = palette.primary,
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = palette.ok,
+                                    modifier = Modifier.size(14.dp),
                                 )
+                                Text(
+                                    text = presentation.donePillLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                    color = palette.ok,
+                                )
+                            }
+                        } else {
+                            presentation.optionalBadge?.let { badge ->
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = OsraTokens.spaces.sm)
+                                        .clip(RoundedCornerShape(radii.bar))
+                                        .background(palette.tint)
+                                        .padding(horizontal = OsraTokens.spaces.sm, vertical = OsraTokens.spaces.xxs),
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                        color = palette.primary,
+                                    )
+                                }
                             }
                         }
                     }
 
-                    if (!row.granted) {
+                    if (presentation.showReason) {
                         Text(
                             text = row.whyOneSentence,
                             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                             color = palette.muted,
                         )
+                    }
+                    if (presentation.showOemHint) {
                         row.oemHint?.let { hint ->
                             Box(
                                 modifier = Modifier
@@ -812,6 +1089,8 @@ fun OnboardingChecklistScreen(
                                 )
                             }
                         }
+                    }
+                    if (presentation.showGrantButton) {
                         Button(
                             onClick = row.onGrant,
                             modifier = Modifier
@@ -932,10 +1211,12 @@ private fun OsraTransparencyCard(
 }
 
 /**
- * C-05 (#1208 B1): Step 2 of 3 pairing hand-off screen on [OsraTheme] tokens, matching the
+ * C-05 (#1208 B1, #1452): Step 2 of 3 pairing hand-off screen on [OsraTheme] tokens, matching the
  * welcome, permission, and agreement step chrome in light and dark mode, RTL, and 320/200%.
- * Server URL and device name are preset and hidden; the existing QR scanner stays reachable via
- * [onScanQr].
+ * When a server is preset or scanned, the server field stays hidden; on debug builds without a
+ * preset/scanned server ([PairingStepCopy.serverLabel] + [onServerChange]), an editable Server URL
+ * field is shown; on non-debug builds without a preset/scanned server ([PairingStepCopy.serverGuidance]),
+ * the screen guides the user to scan the parent's QR code instead of asking for a missing field.
  */
 @Composable
 fun OnboardingPairingStepScreen(
@@ -948,6 +1229,8 @@ fun OnboardingPairingStepScreen(
     isConnecting: Boolean = false,
     waitingMessage: String? = null,
     errorMessage: String? = null,
+    serverUrl: String = "",
+    onServerChange: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -1064,7 +1347,74 @@ fun OnboardingPairingStepScreen(
                             ),
                             color = palette.muted,
                         )
+                    } else if (copy.serverGuidance != null) {
+                        Text(
+                            text = copy.serverGuidance,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            color = palette.ink,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     } else {
+                        val serverLabel = copy.serverLabel
+                        if (serverLabel != null && onServerChange != null) {
+                            Text(
+                                text = serverLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    textDirection = TextDirection.Content,
+                                ),
+                                color = palette.ink,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            BasicTextField(
+                                value = serverUrl,
+                                onValueChange = onServerChange,
+                                singleLine = true,
+                                enabled = !isConnecting,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = palette.ink,
+                                    textDirection = TextDirection.Ltr,
+                                ),
+                                cursorBrush = SolidColor(palette.primary),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight)
+                                    .clip(RoundedCornerShape(radii.control))
+                                    .background(palette.page)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (errorMessage != null && serverUrl.isBlank()) palette.danger else palette.border,
+                                        shape = RoundedCornerShape(radii.control),
+                                    )
+                                    .padding(
+                                        horizontal = OsraTokens.spaces.md,
+                                        vertical = OsraTokens.spaces.sm,
+                                    ),
+                                decorationBox = { innerTextField ->
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        if (serverUrl.isEmpty() && copy.serverHint != null) {
+                                            Text(
+                                                text = copy.serverHint,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    textDirection = TextDirection.Content,
+                                                ),
+                                                color = palette.muted,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                            )
+                        }
                         Text(
                             text = copy.codeLabel,
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -1170,56 +1520,18 @@ fun OnboardingPairingStepScreen(
             verticalArrangement = Arrangement.spacedBy(OsraTokens.spaces.sm),
         ) {
             val review = copy.scannedReview
-            Button(
-                onClick = onConnect,
-                enabled = !isConnecting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-                shape = RoundedCornerShape(radii.control),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.primary,
-                    contentColor = palette.onPrimary,
-                ),
-            ) {
-                Text(
-                    text = review?.confirmButton ?: copy.connectButton,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        textDirection = TextDirection.Content,
-                    ),
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                )
-            }
-
-            if (review != null && onCancelScan != null) {
-                OutlinedButton(
-                    onClick = onCancelScan,
-                    enabled = !isConnecting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-                    shape = RoundedCornerShape(radii.control),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
-                ) {
-                    Text(
-                        text = review.cancelButton,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            textDirection = TextDirection.Content,
-                        ),
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                OutlinedButton(
+            if (review == null && copy.serverGuidance != null) {
+                Button(
                     onClick = onScanQr,
                     enabled = !isConnecting,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
                     shape = RoundedCornerShape(radii.control),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
                 ) {
                     Text(
                         text = copy.scanQrButton,
@@ -1229,6 +1541,68 @@ fun OnboardingPairingStepScreen(
                         maxLines = 2,
                         textAlign = TextAlign.Center,
                     )
+                }
+            } else {
+                Button(
+                    onClick = onConnect,
+                    enabled = !isConnecting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                    shape = RoundedCornerShape(radii.control),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
+                ) {
+                    Text(
+                        text = review?.confirmButton ?: copy.connectButton,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                if (review != null && onCancelScan != null) {
+                    OutlinedButton(
+                        onClick = onCancelScan,
+                        enabled = !isConnecting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                    ) {
+                        Text(
+                            text = review.cancelButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onScanQr,
+                        enabled = !isConnecting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+                        shape = RoundedCornerShape(radii.control),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.ink),
+                    ) {
+                        Text(
+                            text = copy.scanQrButton,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                textDirection = TextDirection.Content,
+                            ),
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
@@ -1286,6 +1660,14 @@ private fun OsraFamilyRulesCard(
 }
 
 /**
+ * #1340 UI/UX Bureau ruling (b): at large text sizes (`fontScale >= 1.5f`), the C-05 agreement screen
+ * drops its pinned footer and scrolls as a single vertical column so no line clips against a split
+ * scroll viewport edge and Finish sits cleanly at the bottom of the scroll.
+ */
+internal fun agreementUsesSingleScroll(fontScale: Float): Boolean =
+    fontScale >= LARGE_TEXT_FONT_SCALE_THRESHOLD
+
+/**
  * C-05 (#1179, Pick 0 — agreement last): Final family rules agreement screen shown after pairing
  * and required grants are complete, right before opening the child home screen.
  */
@@ -1299,6 +1681,40 @@ fun OnboardingFamilyAgreementScreen(
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val scroll = rememberScrollState()
+    val singleScroll = agreementUsesSingleScroll(LocalDensity.current.fontScale)
+    val doneLine: @Composable () -> Unit = {
+        copy.optionalCallSmsDone?.let { done ->
+            Text(
+                text = done,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.ink,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    val finishButton: @Composable () -> Unit = {
+        Button(
+            onClick = onFinish,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
+            shape = RoundedCornerShape(radii.control),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.primary,
+                contentColor = palette.onPrimary,
+            ),
+        ) {
+            Text(
+                text = copy.finishButton,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 
     Column(
         modifier = modifier
@@ -1416,28 +1832,16 @@ fun OnboardingFamilyAgreementScreen(
                     }
                 }
             }
+            if (singleScroll) {
+                doneLine()
+                finishButton()
+            }
         }
 
-        Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
-
-        Button(
-            onClick = onFinish,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = OsraTokens.sizes.primaryButtonHeight),
-            shape = RoundedCornerShape(radii.control),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = palette.primary,
-                contentColor = palette.onPrimary,
-            ),
-        ) {
-            Text(
-                text = copy.finishButton,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    textDirection = TextDirection.Content,
-                ),
-                textAlign = TextAlign.Center,
-            )
+        if (!singleScroll) {
+            doneLine()
+            Spacer(modifier = Modifier.height(OsraTokens.spaces.md))
+            finishButton()
         }
     }
 }

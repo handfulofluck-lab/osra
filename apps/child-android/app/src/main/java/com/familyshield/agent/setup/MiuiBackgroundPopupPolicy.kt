@@ -18,6 +18,20 @@ enum class MiuiPopupState {
 }
 
 /**
+ * #1540: Two-part overlay grant progression on OEMs that require a second background pop-up screen
+ * after AOSP `Settings.canDrawOverlays` (Xiaomi/MIUI/HyperOS today; extensible via
+ * [MiuiBackgroundPopupPolicy.requiresSecondOverlayPage]).
+ */
+enum class OverlayStepPhase {
+    /** Part 1: AOSP "Display over other apps" (`Settings.canDrawOverlays`) is not yet granted. */
+    PRIMARY_OVERLAY,
+    /** Part 2 of 2: AOSP overlay is granted, and the OEM background pop-up setting is still missing. */
+    OEM_BACKGROUND_POPUP_PART2,
+    /** Both parts (or the sole part on non-OEM devices) are satisfied. */
+    COMPLETE,
+}
+
+/**
  * osra-security#78, #1174, & #1235: Xiaomi/Redmi/POCO (MIUI / HyperOS) enforces a separate
  * background pop-up permission (`MIUIOP 10021`, "Display pop-up windows while running in the
  * background") and lock-screen pop-up (`MIUIOP 10020`) in addition to AOSP
@@ -51,6 +65,33 @@ object MiuiBackgroundPopupPolicy {
         val m = manufacturer?.trim()?.lowercase() ?: return false
         return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")
     }
+
+    /**
+     * #1540: Single OEM seam for devices that require a second overlay/background-popup settings
+     * screen after AOSP `Settings.canDrawOverlays`. Extending this predicate automatically enables
+     * the "Part 2 of 2" step copy and part-2 animated guide routing on additional OEMs.
+     */
+    fun requiresSecondOverlayPage(manufacturer: String?): Boolean = isXiaomiFamily(manufacturer)
+
+    /** Pure phase classifier (JVM-tested): distinguishes part 1 (AOSP overlay) from part 2 (OEM background pop-ups). */
+    fun overlayPhase(
+        manufacturer: String?,
+        canDrawOverlays: Boolean,
+        secondPageGranted: Boolean,
+    ): OverlayStepPhase = when {
+        !canDrawOverlays -> OverlayStepPhase.PRIMARY_OVERLAY
+        requiresSecondOverlayPage(manufacturer) && !secondPageGranted -> OverlayStepPhase.OEM_BACKGROUND_POPUP_PART2
+        else -> OverlayStepPhase.COMPLETE
+    }
+
+    fun overlayPhaseForDevice(context: Context): OverlayStepPhase = overlayPhase(
+        manufacturer = Build.MANUFACTURER,
+        canDrawOverlays = Settings.canDrawOverlays(context),
+        secondPageGranted = isGranted(context),
+    )
+
+    fun isPart2BackgroundPopup(context: Context): Boolean =
+        overlayPhaseForDevice(context) == OverlayStepPhase.OEM_BACKGROUND_POPUP_PART2
 
     /** Pure state classifier (JVM-tested): every readable denial takes precedence over unreadable. */
     fun classifyState(
@@ -97,8 +138,25 @@ object MiuiBackgroundPopupPolicy {
     fun isParentConfirmed(context: Context): Boolean =
         prefs(context).getBoolean(KEY_PARENT_CONFIRMED, false)
 
+    /**
+     * Pure (#1287 finding 3): whether a tap on "I turned on background pop-ups" may be stored. Only the
+     * unreadable state keeps the parent's word — a readable allow or a readable denial is the OS's answer.
+     */
+    fun storesConfirmation(state: MiuiPopupState): Boolean = state == MiuiPopupState.UNREADABLE
+
     fun confirmByParent(context: Context) {
-        prefs(context).edit().putBoolean(KEY_PARENT_CONFIRMED, true).apply()
+        // #1287 finding 3: read before trusting. If `10021` has become readable, its value decides — a readable
+        // denial must not be papered over by the tap, and a readable allow makes the stored confirmation
+        // unnecessary. Only the still-unreadable case keeps the parent's word, which is the case the step exists
+        // for; naming the right switch in that step is UI/UX copy and lands with the Bureau.
+        val op10021 = checkOpMode(context, OP_BACKGROUND_START_ACTIVITY)
+        val op10020 = checkOpMode(context, OP_SHOW_WHEN_LOCKED)
+        val store = storesConfirmation(classifyState(Build.MANUFACTURER, op10021, op10020))
+        if (store) {
+            prefs(context).edit().putBoolean(KEY_PARENT_CONFIRMED, true).apply()
+        } else {
+            clearParentConfirmation(context)
+        }
     }
 
     fun clearParentConfirmation(context: Context) {
@@ -131,6 +189,17 @@ object MiuiBackgroundPopupPolicy {
             parentConfirmed = isParentConfirmed(context),
         )
     }
+
+    /**
+     * #1287 finding 3: the OS's current verdict, read fresh and never from the stored confirmation.
+     * A [MiuiPopupState.DENIED] here is the state the OVERLAY step names instead of leaving the parent
+     * with a step that silently stays open after they turned the switch on.
+     */
+    fun currentState(context: Context): MiuiPopupState = classifyState(
+        Build.MANUFACTURER,
+        checkOpMode(context, OP_BACKGROUND_START_ACTIVITY),
+        checkOpMode(context, OP_SHOW_WHEN_LOCKED),
+    )
 
     /**
      * Issue #1235: true when the onboarding OVERLAY step should offer the parent-confirmation

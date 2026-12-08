@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -151,7 +152,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get appTagline => 'أسرة — parental control for your family';
+  String get appTagline => 'OSRA — parental control for your family';
 
   @override
   String get serverLabel => 'Server';
@@ -250,6 +251,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get digestPreferencesMenu => 'Digest preferences';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsGroupLanguage => 'Language and appearance';
+
+  @override
+  String get settingsGroupSecurity => 'Security';
+
+  @override
+  String get settingsGroupAccount => 'Account';
+
+  @override
+  String get settingsSignOut => 'Sign out';
+
+  @override
+  String get settingsSignOutAll => 'Sign out of all devices';
+
+  @override
+  String get settingsValueOn => 'On';
+
+  @override
+  String get settingsValueOff => 'Off';
+
+  @override
+  String get settingsSignOutAllTitle => 'Sign out of all devices?';
+
+  @override
+  String get settingsSignOutAllBody =>
+      'You will have to sign in again on every device that uses your account, including this one.';
+
+  @override
+  String get settingsSignOutAllConfirm => 'Sign out everywhere';
+
+  @override
+  String get settingsSecurityCardTitle => 'Finish securing your account';
+
+  @override
+  String get settingsSecurityCardLine => 'Two-step verification is off';
+
+  @override
+  String get settingsSecurityCardButton => 'Turn on';
+
+  @override
+  String get settingsTimeZone => 'Time zone';
 
   @override
   String get signOutTooltip => 'Sign out';
@@ -415,6 +462,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noDevicesRegistered => 'No devices registered';
+
+  @override
+  String get removeDevice => 'Remove device';
+
+  @override
+  String removeDeviceConfirmTitle(String device) {
+    return 'Remove $device?';
+  }
+
+  @override
+  String get removeDeviceConfirmBody =>
+      'This phone will stop being protected. To use it again, you must pair it again.';
+
+  @override
+  String removeDeviceSuccess(String device) {
+    return '$device was removed.';
+  }
+
+  @override
+  String get removeDeviceFailed =>
+      'Couldn\'t remove the device. Check your connection and try again.';
 
   @override
   String lastSeenLabel(String time) {
@@ -645,6 +713,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String addChildConsentRegion(String region) {
     return 'The consent region must match your family\'s region ($region). Choose $region and try again.';
   }
+
+  @override
+  String get p04WhatWeCollect => 'What we collect';
+
+  @override
+  String get p04GuardianConfirm =>
+      'I\'m this child\'s parent or legal guardian.';
+
+  @override
+  String get p04GuardianRequired =>
+      'Tick the box to confirm you\'re this child\'s parent or guardian.';
+
+  @override
+  String get p04AgeLabel => 'Age';
+
+  @override
+  String p04AgeRange(String min, String max) {
+    return 'Enter an age from $min to $max.';
+  }
+
+  @override
+  String get p04AddTitle => 'Add a child';
 
   @override
   String get familyDone => 'Done';
@@ -919,6 +1009,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noAlertsYet => 'No alerts yet';
 
   @override
+  String get alertsMarkAllRead => 'Mark all as read';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return 'Mark all as read for $name';
+  }
+
+  @override
+  String get alertsDismissAll => 'Dismiss all';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return 'Dismiss all for $name';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts marked as read',
+      one: '1 alert marked as read',
+      zero: 'No alerts marked as read',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alerts dismissed',
+      one: '1 alert dismissed',
+      zero: 'No alerts dismissed',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get loadMore => 'Load more';
 
   @override
@@ -1134,7 +1264,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get youtubeRestrictedDesc =>
-      'Filters out potentially mature content on YouTube across child devices.';
+      'Hides most mature videos. YouTube\'s own filter misses some, so to be sure, block YouTube or set a time limit in Apps.';
 
   @override
   String get strict => 'Strict';
@@ -1865,6 +1995,45 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your session ended when two-step verification was turned on. Sign in again with your new authenticator.';
 
   @override
+  String get forgotPasswordLink => 'Forgot password?';
+
+  @override
+  String get forgotPasswordTitle => 'Reset your password';
+
+  @override
+  String get forgotPasswordIntro =>
+      'Enter the email for your account. We\'ll send you a link to choose a new password. The link works for 15 minutes.';
+
+  @override
+  String get forgotPasswordSubmit => 'Send link';
+
+  @override
+  String get forgotPasswordSent =>
+      'If an account uses this email, a link to choose a new password is on its way. Check your inbox and spam folder.';
+
+  @override
+  String get forgotPasswordBackToSignIn => 'Back to sign in';
+
+  @override
+  String get forgotPasswordEmailRequired => 'Enter your email.';
+
+  @override
+  String get forgotPasswordInvalidEmail =>
+      'Check the email address and try again.';
+
+  @override
+  String get forgotPasswordUnavailable =>
+      'We couldn\'t send the link right now. Try again in a minute.';
+
+  @override
+  String get forgotPasswordNetwork =>
+      'Couldn\'t reach OSRA. Check your connection and try again.';
+
+  @override
+  String get mfaEnabledOtherDevicesSignedOut =>
+      'Two-step verification is on. Your other devices were signed out.';
+
+  @override
   String get mfaReauthTitle => 'Confirm it is you';
 
   @override
@@ -1931,7 +2100,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mfaNetworkError =>
-      'Could not reach the server. Check your connection and try again.';
+      'Can\'t reach OSRA. Check your internet connection and try again.';
 
   @override
   String get mfaRequestFailed => 'That did not work. Try again.';
@@ -2043,7 +2212,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingNoNetwork =>
-      'Couldn\'t connect to OSRA. Check your internet connection, then try again.';
+      'Can\'t reach OSRA. Check your internet connection and try again.';
 
   @override
   String get onboardingChildTitle => 'Add your child';
@@ -2153,6 +2322,47 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingGoToDashboard => 'Go to dashboard';
+
+  @override
+  String p06ProgressTitle(String childName) {
+    return 'Finish setting up $childName\'s device';
+  }
+
+  @override
+  String p06ProgressCount(String confirmed, String total) {
+    return '$confirmed of $total confirmed';
+  }
+
+  @override
+  String get p06ConfirmedOnPhone => 'Confirmed';
+
+  @override
+  String get p06WaitingForPhone => 'Waiting';
+
+  @override
+  String get p06ShowMeHow => 'Show me how';
+
+  @override
+  String p06GuideTitle(String childName) {
+    return 'Finish these steps on $childName\'s device';
+  }
+
+  @override
+  String p06GuideBody(String childName) {
+    return 'Open OSRA on $childName\'s device and allow each item there. This screen updates by itself as each one is confirmed.';
+  }
+
+  @override
+  String get p06BatteryWarning =>
+      'This phone may stop OSRA to save battery. Allow OSRA to run in the background.';
+
+  @override
+  String p06AdminWarning(String childName) {
+    return '$childName\'s account on this computer is an administrator, so it can turn OSRA off. Use a standard account for full protection.';
+  }
+
+  @override
+  String get p06NotYetIphone => 'Not yet available on iPhone';
 
   @override
   String get onboardingFinishSetupTitle => 'Finish setting up';
@@ -2960,6 +3170,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleDataCleared => 'OSRA\'s data was cleared on a phone';
 
   @override
+  String get alertTitleAppUninstalled => 'OSRA was uninstalled';
+
+  @override
+  String get alertTitleProtectionRemovedForUninstall =>
+      'OSRA protection turned off';
+
+  @override
   String get alertTitleVpnDetected => 'VPN detected';
 
   @override
@@ -3140,6 +3357,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get phoneSetupFeatureCallSmsLog => 'Calls and texts';
 
   @override
+  String get phoneSetupFeatureChildAccountAdmin => 'Standard account';
+
+  @override
   String get phoneSetupStateReady => 'Ready';
 
   @override
@@ -3164,7 +3384,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get grantDeviceAdmin => 'Device admin';
 
   @override
-  String get grantWebFilter => 'Web filter (VPN consent)';
+  String get grantWebFilter => 'Web filter';
 
   @override
   String get grantLocation => 'Location (allow all the time)';
@@ -3177,6 +3397,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get grantUsbDebugging => 'USB debugging off';
+
+  @override
+  String get grantInstallUpdates => 'Allow OSRA to install its updates';
+
+  @override
+  String get phoneSetupUpdateStale =>
+      'This phone could not check for the latest OSRA update.';
 
   @override
   String get grantNotificationListener => 'Notification access';
@@ -3243,6 +3470,50 @@ class AppLocalizationsEn extends AppLocalizations {
       'On the iPhone, this app is hidden instead of showing the OSRA screen.';
 
   @override
+  String get alertTitleRing => 'Phone ring';
+
+  @override
+  String alertBodyRingChildDismissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'The ring alert was dismissed on the phone $countString times. It is still ringing.',
+      one: 'The ring alert was dismissed on the phone. It is ringing again.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertBodyRingPinStopped =>
+      'The ring was stopped on the phone with the parent PIN.';
+
+  @override
+  String get alertBodyRingParentStopped =>
+      'A parent stopped the ring from the OSRA app.';
+
+  @override
+  String get alertBodyRingTimedOut =>
+      'The ring ended by itself after 5 minutes.';
+
+  @override
+  String get alertBodyRingAfterRestart =>
+      'The ring ended after the phone was restarted.';
+
+  @override
+  String get commandRefusedRingUnsupportedOs =>
+      'This iPhone cannot ring yet. It needs iOS 26 or later.';
+
+  @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return '$device didn\'t ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'Names of sites and online services this phone connected to, not the pages opened. Kept for 90 days.';
 
@@ -3288,11 +3559,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorNoConnection =>
-      'No internet connection. Check your connection and try again.';
+      'Can\'t reach OSRA. Check your internet connection and try again.';
 
   @override
-  String get authSignInFailed =>
-      'Couldn\'t sign in right now. Check your connection and try again.';
+  String get errorCheckServerAddress =>
+      'If you set a server address, check it too.';
+
+  @override
+  String get errorServerUnavailable =>
+      'OSRA is not responding right now. Try again in a few minutes.';
+
+  @override
+  String get errorSomethingWentWrong => 'Something went wrong. Try again.';
+
+  @override
+  String get authSignInFailed => 'Something went wrong. Try again.';
 
   @override
   String get authMfaReenrollRequired =>
@@ -3340,7 +3621,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -3508,6 +3792,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appsNoMatch => 'No apps match';
 
   @override
+  String get appsSentToPhone => 'Sent to phone';
+
+  @override
+  String get appsNotYetOnIphone => 'Not yet available on iPhone';
+
+  @override
   String get appAboutThisApp => 'About this app';
 
   @override
@@ -3531,6 +3821,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get socialCommentsAndChats => 'Comments and chats';
+
+  @override
+  String socialSearchedRow(String query) {
+    return 'Searched: “$query”';
+  }
 
   @override
   String get socialNewAppsBanner =>
@@ -3639,4 +3934,1297 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyDataCleared(String model) {
     return 'OSRA was reinstalled on $model. Its protection was off until it was paired again.';
   }
+
+  @override
+  String alertBodyAppUninstalled(String childName, String model) {
+    return 'OSRA was uninstalled from $childName\'s $model.';
+  }
+
+  @override
+  String get alertBodyProtectionRemovedForUninstall =>
+      'The parent PIN was used to turn off OSRA\'s protection on your child\'s device, so the app can now be uninstalled. If you or another parent didn\'t do this, check the device.';
+
+  @override
+  String accessRequestTitle(String child, String app) {
+    return '$child asks to use $app';
+  }
+
+  @override
+  String accessRequestBlockedTitle(String app, String child) {
+    return '$app was blocked on $child\'s phone';
+  }
+
+  @override
+  String accessRequestBody(String child) {
+    return '$child tapped \"Request access\" on the block screen.';
+  }
+
+  @override
+  String accessRequestBlockedBody(String child) {
+    return '$child tried to open it. Nothing for you to do.';
+  }
+
+  @override
+  String get accessRequestAllow => 'Allow';
+
+  @override
+  String get accessRequestAllowing => 'Allowing…';
+
+  @override
+  String get accessRequestKeepBlocked => 'Keep blocked';
+
+  @override
+  String accessRequestDisclosure(String app) {
+    return '$app will be allowed from now on. Bedtime, school time and Pause still apply.';
+  }
+
+  @override
+  String accessRequestAllowFailed(String app) {
+    return 'Couldn\'t allow $app. Check your connection and try again.';
+  }
+
+  @override
+  String accessRequestReadOnly(String owner) {
+    return 'Only $owner can answer this request. Ask them to open OSRA.';
+  }
+
+  @override
+  String accessRequestAllowedBy(String actor, String app, String timeSuffix) {
+    return '$actor allowed $app$timeSuffix';
+  }
+
+  @override
+  String accessRequestKeptBlockedBy(
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
+    return '$actor kept $app blocked$timeSuffix';
+  }
+
+  @override
+  String accessRequestAllowedByYou(String app, String timeSuffix) {
+    return 'You allowed $app$timeSuffix';
+  }
+
+  @override
+  String accessRequestKeptBlockedByYou(String app, String timeSuffix) {
+    return 'You kept $app blocked$timeSuffix';
+  }
+
+  @override
+  String get accessRequestHandled => 'This request was handled';
+
+  @override
+  String accessRequestAllowedSnack(String app) {
+    return 'You allowed $app';
+  }
+
+  @override
+  String accessRequestKeptBlockedSnack(String app) {
+    return 'You kept $app blocked';
+  }
+
+  @override
+  String accessRequestAllowLabel(String app) {
+    return 'Allow $app';
+  }
+
+  @override
+  String accessRequestKeepBlockedLabel(String app) {
+    return 'Keep $app blocked';
+  }
+
+  @override
+  String get alertsOffBannerBody =>
+      'Alerts are off. You won\'t hear about urgent messages.';
+
+  @override
+  String get alertsOffTurnOnAction => 'Turn on alerts';
+
+  @override
+  String pairP05Title(String child) {
+    return 'Connect $child\'s phone';
+  }
+
+  @override
+  String get pairP05TitleGeneric => 'Connect your child\'s phone';
+
+  @override
+  String pairP05Subtitle(String child) {
+    return 'On $child\'s phone, install OSRA Kids, then scan this.';
+  }
+
+  @override
+  String get pairP05SubtitleGeneric =>
+      'Install OSRA Kids on the child\'s phone, then scan this.';
+
+  @override
+  String get pairP05OrTypeCode => 'Or type this code';
+
+  @override
+  String pairP05ValidFor(String time) {
+    return 'Valid for $time';
+  }
+
+  @override
+  String get pairP05CodeExpired => 'Code expired';
+
+  @override
+  String get pairP05NewCode => 'New code';
+
+  @override
+  String pairP05WaitingFor(String child) {
+    return 'Waiting for $child\'s phone…';
+  }
+
+  @override
+  String get pairP05WaitingGeneric => 'Waiting for the child\'s phone…';
+
+  @override
+  String get pairP05ConfirmDeviceTitle => 'Confirm this device?';
+
+  @override
+  String pairP05ConfirmDeviceBody(String model) {
+    return '$model wants to connect. Confirm to link it.';
+  }
+
+  @override
+  String get pairP05ConfirmLink => 'Confirm and link';
+
+  @override
+  String get pairP05Decline => 'Decline';
+
+  @override
+  String get pairP05Connected => 'Phone connected.';
+
+  @override
+  String get pairP05SendInstallLink => 'Send install link';
+
+  @override
+  String get pairP05InstallLinkCopied => 'Install link copied to share.';
+
+  @override
+  String get pairP05SkipForNow => 'Skip for now';
+
+  @override
+  String timeRequestTitle(String child, int minutes) {
+    return '$child asked for $minutes more minutes today';
+  }
+
+  @override
+  String timeRequestTitleOnDate(String child, int minutes, String date) {
+    return '$child asked for $minutes more minutes on $date';
+  }
+
+  @override
+  String extraScreenTimeForDate(String date) {
+    return 'Extra screen time for $date';
+  }
+
+  @override
+  String get extraScreenTimeExpired =>
+      'Extra screen time request from an earlier day';
+
+  @override
+  String timeRequestExpiredOnDate(String date) {
+    return 'Expired — this request was for $date';
+  }
+
+  @override
+  String get timeRequestExpired => 'This request has expired';
+
+  @override
+  String timeRequestGrant(String minutes) {
+    return '+$minutes min';
+  }
+
+  @override
+  String get timeRequestDecline => 'Not today';
+
+  @override
+  String timeRequestGrantedBy(String actor, int minutes) {
+    return '$actor already gave $minutes minutes today';
+  }
+
+  @override
+  String timeRequestGrantedByYou(int minutes) {
+    return 'You already gave $minutes minutes today';
+  }
+
+  @override
+  String timeRequestGrantedEarlierBy(String actor, int minutes) {
+    return '$actor gave $minutes minutes';
+  }
+
+  @override
+  String timeRequestGrantedEarlierByYou(int minutes) {
+    return 'You gave $minutes minutes';
+  }
+
+  @override
+  String timeRequestDeclinedBy(String actor) {
+    return '$actor already declined this request';
+  }
+
+  @override
+  String get timeRequestDeclinedByYou => 'You already declined this request';
+
+  @override
+  String timeRequestDecidedAt(String time) {
+    return 'Decided $time';
+  }
+
+  @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    return 'Gave $child $minutes more minutes';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return 'Declined $child\'s request';
+  }
+
+  @override
+  String get p15CanBeWrong =>
+      'Possible concern — automatic checks can be wrong.';
+
+  @override
+  String get p15PreviewLoadFailed =>
+      'Couldn\'t load the preview. Check your connection and try again.';
+
+  @override
+  String get p15ActionsHeader => 'What you can do';
+
+  @override
+  String p15TalkWithChild(String child) {
+    return 'Talk with $child';
+  }
+
+  @override
+  String p15HelpChildBlockContact(String child, String contact) {
+    return 'Help $child block $contact';
+  }
+
+  @override
+  String p15HelpBlockGuideBody(String child, String app, String contact) {
+    return 'Sit with $child and open $app together to block $contact and mute their messages.';
+  }
+
+  @override
+  String get p15AdjustLimits => 'Adjust screen time & bedtime';
+
+  @override
+  String get p15ReviewAppRules => 'Review app rules';
+
+  @override
+  String get p15IphoneNotYet => 'Not yet available on iPhone';
+
+  @override
+  String get p14SegmentRequests => 'Requests';
+
+  @override
+  String get p14LevelUrgent => 'Urgent';
+
+  @override
+  String get p14LevelCheckSoon => 'Check soon';
+
+  @override
+  String get p14LevelInfo => 'Info';
+
+  @override
+  String get p14FilterAll => 'All';
+
+  @override
+  String get p14NoRequestsYet => 'No requests yet';
+
+  @override
+  String p14GroupedCount(int count, String time) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times · last $time',
+      one: '1 time · last $time',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get p12NotBlockingYet => 'Not blocking yet';
+
+  @override
+  String get p12IphoneBlockedSitesOnly =>
+      'On iPhone, the sites you block are blocked in Safari and other browsers. Categories and SafeSearch aren\'t available on iPhone yet.';
+
+  @override
+  String get p12AllowSite => 'Allow site';
+
+  @override
+  String get p12RecentlyBlocked => 'Recently blocked';
+
+  @override
+  String get p12BlockSiteTitle => 'Block a site';
+
+  @override
+  String get p12AllowSiteTitle => 'Allow a site';
+
+  @override
+  String get privacyMenu => 'Privacy and data';
+
+  @override
+  String get privacyTitle => 'Privacy and data';
+
+  @override
+  String get privacyKeptHeader => 'Kept, then deleted automatically';
+
+  @override
+  String get privacyFullDetails => 'Full details';
+
+  @override
+  String get privacyRowExcerpts => 'Flagged message parts';
+
+  @override
+  String get privacyRowAlerts => 'Alerts';
+
+  @override
+  String get privacyRowLocation => 'Location history';
+
+  @override
+  String get privacyRowStoredIn => 'Stored in';
+
+  @override
+  String get privacyStorageFrankfurt => 'European Union (Frankfurt, Germany)';
+
+  @override
+  String get privacyStorageStockholm => 'European Union (Stockholm, Sweden)';
+
+  @override
+  String get privacyStorageIreland => 'European Union (Ireland)';
+
+  @override
+  String privacyDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String privacyMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count months',
+      one: '1 month',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get privacyWhoCanSee => 'Who can see data';
+
+  @override
+  String get privacyWhoCanSeeDesc =>
+      'Adults in the family and what each can see';
+
+  @override
+  String get privacyManage => 'Manage';
+
+  @override
+  String get privacyCopyTitle => 'Get a copy of your family data';
+
+  @override
+  String get privacyCopyDesc =>
+      'Email us from the address you sign in with. We answer within one month.';
+
+  @override
+  String get privacyCopyAction => 'Email';
+
+  @override
+  String get privacyConsentTitle => 'Consent for each child';
+
+  @override
+  String get privacyConsentDesc => 'Review or withdraw, child by child';
+
+  @override
+  String get privacyOpen => 'Open';
+
+  @override
+  String get privacyChooseChild => 'Choose a child';
+
+  @override
+  String get privacyNoChildren => 'No children added yet.';
+
+  @override
+  String get privacyDeleteFamilyTitle => 'Delete family account';
+
+  @override
+  String get privacyDeleteFamilyDesc =>
+      'Deletes the whole family, including the data of every child, at once. Asks for your password.';
+
+  @override
+  String get privacyDeleteSelfTitle => 'Delete my account';
+
+  @override
+  String get privacyDeleteSelfDesc =>
+      'Deletes only your own account. The family carries on.';
+
+  @override
+  String get privacyDeleteAction => 'Delete…';
+
+  @override
+  String get privacyLoadFailed =>
+      'Could not load what is kept. Check your connection and try again.';
+
+  @override
+  String get privacyLoadFailedServer =>
+      'Couldn\'t load this right now. Try again in a moment.';
+
+  @override
+  String get privacyRetry => 'Try again';
+
+  @override
+  String get homeTabHome => 'Home';
+
+  @override
+  String get homeTabFamily => 'Parents';
+
+  @override
+  String get homeTabSettings => 'Settings';
+
+  @override
+  String get homeFilterAll => 'All';
+
+  @override
+  String get homeNeedsYou => 'Needs you';
+
+  @override
+  String homeSafetyAlertsToReview(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count safety alerts to review',
+      one: '1 safety alert to review',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeDurationHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String homeTimeLeft(String duration) {
+    return '$duration left';
+  }
+
+  @override
+  String homeOfLimit(String limit) {
+    return 'of $limit';
+  }
+
+  @override
+  String get homeSeenJustNow => 'Seen just now';
+
+  @override
+  String homeSeenAgo(String duration) {
+    return 'Seen $duration ago';
+  }
+
+  @override
+  String homeOfflineFor(String duration) {
+    return 'Offline for $duration';
+  }
+
+  @override
+  String get homeStateAtSchool => 'At school';
+
+  @override
+  String get homeStateBedtime => 'Bedtime';
+
+  @override
+  String get homeStateFreeTime => 'Free time';
+
+  @override
+  String get homeStateHomework => 'Homework';
+
+  @override
+  String get homeStatePaused => 'Paused';
+
+  @override
+  String homeBatteryPct(String pct) {
+    return 'Battery $pct';
+  }
+
+  @override
+  String get homeBonusPlus15 => '+15 min';
+
+  @override
+  String get homeBonusPlus30 => '+30 min';
+
+  @override
+  String get homeBonusPlus1h => '+1 h';
+
+  @override
+  String get homeBonusPlus2h => '+2 h';
+
+  @override
+  String get homeBonusRestOfToday => 'Rest of today';
+
+  @override
+  String get homeBonusRestOfTodayGranted => 'No limit for the rest of today.';
+
+  @override
+  String get homePauseInternet => 'Pause internet';
+
+  @override
+  String get homeResumeInternet => 'Resume internet';
+
+  @override
+  String get homeLockAllDevices => 'Lock';
+
+  @override
+  String get homeUnlockAllDevices => 'Unlock';
+
+  @override
+  String get homeNotYetAvailable => 'Not yet available';
+
+  @override
+  String get homeNotYetOnIphone => 'Not yet available on iPhone';
+
+  @override
+  String get homeIosExtraTimeNotYet =>
+      'Extra time isn\'t available on iPhone yet.';
+
+  @override
+  String get homeIosAutoLiftNote =>
+      'On iPhone, Lock and Pause end by themselves after 24 hours. Lock again if you need longer.';
+
+  @override
+  String get homeKeepBlocked => 'Keep blocked';
+
+  @override
+  String get homeNotToday => 'Not today';
+
+  @override
+  String homeTimeRequestTitle(String child, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$child asked for $minutes more minutes of screen time',
+      one: '$child asked for 1 more minute of screen time',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeAccessRequestTitle(String child, String app) {
+    return '$child asked to open $app';
+  }
+
+  @override
+  String get homeSentToPhone => 'Sent to phone';
+
+  @override
+  String homeSendingBonusSnack(String duration) {
+    return 'Adding $duration for today';
+  }
+
+  @override
+  String get homeExampleBadge => 'Example';
+
+  @override
+  String get p01WelcomeSubtitle =>
+      'A clearer view of your family\'s digital day.';
+
+  @override
+  String get p01ExampleBadge => 'Example';
+
+  @override
+  String get p01NoAdsLine => 'No ads. Your family\'s data is never sold.';
+
+  @override
+  String get p01PreviewScreenTimeValue => '1 h 20 min left';
+
+  @override
+  String get p01PreviewBedtimeValue => '21:30 → 07:00';
+
+  @override
+  String get p01PreviewAppsValue => '2 blocked';
+
+  @override
+  String get p01PreviewLocationValue => 'At school';
+
+  @override
+  String appsFilterAllowed(Object count) {
+    return 'Allowed ($count)';
+  }
+
+  @override
+  String appsLimitSheetTitle(Object app) {
+    return 'Daily limit for $app';
+  }
+
+  @override
+  String get appsNoLimit => 'No limit';
+
+  @override
+  String get appsIphoneNoAppList =>
+      'The iPhone doesn\'t send its app list yet.';
+
+  @override
+  String get p14DayToday => 'Today';
+
+  @override
+  String get p14DayYesterday => 'Yesterday';
+
+  @override
+  String get locationP13AllChildren => 'All';
+
+  @override
+  String get locationP13Refresh => 'Refresh';
+
+  @override
+  String get locationP13Refreshing => 'Checking…';
+
+  @override
+  String get locationP13Directions => 'Directions';
+
+  @override
+  String get locationP13EarlierToday => 'Earlier today';
+
+  @override
+  String get locationP13EarlierTodayEmpty =>
+      'No earlier places recorded today.';
+
+  @override
+  String get locationP13SavedPlacesTitle => 'Saved places';
+
+  @override
+  String get locationP13AddPlace => 'Add place';
+
+  @override
+  String get locationP13AlertsEnterLeave => 'Arrive & leave alerts';
+
+  @override
+  String get locationP13AlertsEnterOnly => 'Arrive alert';
+
+  @override
+  String get locationP13AlertsLeaveOnly => 'Leave alert';
+
+  @override
+  String get locationP13AlertsOff => 'Alerts off';
+
+  @override
+  String get locationP13NoLocationYet => 'No location reported yet.';
+
+  @override
+  String get locationP13RingNotYetOnIphone => 'Not yet available on iPhone';
+
+  @override
+  String locationP13RadiusMeters(String meters) {
+    return '$meters m radius';
+  }
+
+  @override
+  String hoursMinutesShort(int hours, int minutes) {
+    return '$hours h $minutes min';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'Today\'s limits';
+
+  @override
+  String get insightsDailyBudgetLabel => 'Daily budget';
+
+  @override
+  String get insightsNoDailyLimit => 'No daily limit';
+
+  @override
+  String insightsBonusIncluded(String minutes) {
+    return '+$minutes bonus';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$used of $limit';
+  }
+
+  @override
+  String insightsRingOverLimit(String minutes) {
+    return 'Over by $minutes';
+  }
+
+  @override
+  String insightsRingLeft(String minutes) {
+    return '$minutes left';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'Time by category';
+
+  @override
+  String get insightsAllCategories => 'All';
+
+  @override
+  String get insightsCategorySocial => 'Social';
+
+  @override
+  String get insightsCategoryVideo => 'Video & audio';
+
+  @override
+  String get insightsCategoryGames => 'Games';
+
+  @override
+  String get insightsCategoryBrowsing => 'Browsing';
+
+  @override
+  String get insightsCategoryLearning => 'Learning';
+
+  @override
+  String get insightsCategoryCommunication => 'Messaging';
+
+  @override
+  String get insightsCategoryOther => 'Other';
+
+  @override
+  String get insightsAppsTitle => 'Apps';
+
+  @override
+  String get insightsSortTime => 'By time';
+
+  @override
+  String get insightsSortCategory => 'By category';
+
+  @override
+  String get insightsTrendTitle => 'Daily trend';
+
+  @override
+  String get insightsTrendLimitLine => 'Daily limit';
+
+  @override
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'Highest $peak · Average $avg a day';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'Activity timeline';
+
+  @override
+  String get insightsTimelineEmpty => 'No recent activity in this period';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'Show less';
+
+  @override
+  String get insightsTimelineBlockedSite => 'Blocked site';
+
+  @override
+  String get insightsTimelineVisitedSite => 'Visited site';
+
+  @override
+  String get insightsTimelineSocialConcern => 'Message to check';
+
+  @override
+  String get insightsTimelineCall => 'Phone call';
+
+  @override
+  String get insightsTimelineSms => 'Text message';
+
+  @override
+  String get insightsTimelineLocked => 'Device locked';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
+  }
+
+  @override
+  String get registerCheckInbox => 'Check your email inbox to continue.';
+
+  @override
+  String get verifyEmailTitle => 'Confirm your email';
+
+  @override
+  String verifyEmailBody(String email) {
+    return 'We sent a link to $email. Open it to finish setting up OSRA. You can open it on any device.';
+  }
+
+  @override
+  String get verifyEmailCheckButton => 'I\'ve confirmed it';
+
+  @override
+  String get verifyEmailNotYet =>
+      'Not confirmed yet. Open the link in the email first, then try again.';
+
+  @override
+  String get verifyEmailCheckFailed =>
+      'Couldn\'t check your email confirmation. Try again.';
+
+  @override
+  String get verifyEmailResend => 'Send a new link';
+
+  @override
+  String get verifyEmailResent =>
+      'If the email didn\'t arrive, a new link is on its way. Check your spam folder too.';
+
+  @override
+  String get verifyEmailResendFailed =>
+      'Couldn\'t send that. Check your connection and try again.';
+
+  @override
+  String get phoneSectionTitle => 'Text-message codes';
+
+  @override
+  String get phoneSectionBody =>
+      'Get a 6-digit sign-in code by text message. If you also set up an authenticator app, OSRA asks for its code instead.';
+
+  @override
+  String get phoneStatusNone => 'No phone number added';
+
+  @override
+  String phoneStatusVerified(String masked) {
+    return 'Phone number ending in $masked';
+  }
+
+  @override
+  String get smsStatusOn => 'Text-message codes are on';
+
+  @override
+  String get smsStatusOff => 'Text-message codes are off';
+
+  @override
+  String get phoneAddButton => 'Add phone number';
+
+  @override
+  String get phoneChangeButton => 'Change phone number';
+
+  @override
+  String get smsTurnOnButton => 'Turn on text-message codes';
+
+  @override
+  String get smsTurnOffButton => 'Turn off text-message codes';
+
+  @override
+  String get smsSignOutNote =>
+      'Turning codes on or off, or changing your number, signs you out on every device, including this one.';
+
+  @override
+  String get phoneStatusLoadFailed =>
+      'Couldn\'t load your phone settings. Try again.';
+
+  @override
+  String get phoneVerifyTitle => 'Verify your phone number';
+
+  @override
+  String get phoneChangeTitle => 'Change your phone number';
+
+  @override
+  String phoneNumberHelper(String example) {
+    return 'Include the country code, for example $example.';
+  }
+
+  @override
+  String get phoneSendCode => 'Send code';
+
+  @override
+  String phoneCodeSent(String masked) {
+    return 'We sent a 6-digit code to the number ending in $masked.';
+  }
+
+  @override
+  String get phoneCodeLabel => 'Code';
+
+  @override
+  String get phoneConfirmButton => 'Confirm';
+
+  @override
+  String get phoneResend => 'Send a new code';
+
+  @override
+  String phoneVerifiedDone(String masked) {
+    return 'The number ending in $masked is verified.';
+  }
+
+  @override
+  String get smsLoginTitle => 'Enter the code from your text message';
+
+  @override
+  String smsLoginBody(String masked) {
+    return 'We sent a 6-digit code to the phone ending in $masked. It expires in 5 minutes.';
+  }
+
+  @override
+  String get smsLoginVerify => 'Verify and sign in';
+
+  @override
+  String get smsLoginCantGetCode => 'Can\'t get the code? Use a recovery code';
+
+  @override
+  String get smsLoginStartOver => 'Start again';
+
+  @override
+  String get securitySignedOutNotice =>
+      'Your sign-in settings changed, so you were signed out on every device. Sign in again.';
+
+  @override
+  String phoneErrInvalidNumber(String example) {
+    return 'Enter the full number with the country code, for example $example.';
+  }
+
+  @override
+  String get phoneErrCountry =>
+      'Text-message codes aren\'t available for numbers in that country yet.';
+
+  @override
+  String get phoneErrAuthenticatorNeeded =>
+      'Enter the current code from your authenticator app to confirm it\'s you.';
+
+  @override
+  String get phoneErrCooldown =>
+      'We just sent a code. Wait a minute before asking for another.';
+
+  @override
+  String get phoneErrDailyLimit =>
+      'You\'ve asked for too many codes today. Try again tomorrow, or use a recovery code.';
+
+  @override
+  String get phoneErrSmsUnavailable =>
+      'We can\'t send text messages right now. Try again in a few minutes.';
+
+  @override
+  String get phoneErrSmsDisabled =>
+      'Text-message codes are switched off for now.';
+
+  @override
+  String get phoneErrDeliveryFailed =>
+      'We couldn\'t send a text to that number. Check it and try again.';
+
+  @override
+  String get phoneErrWrongCode =>
+      'That code isn\'t right. Check the text message and try again.';
+
+  @override
+  String get phoneErrExpired => 'That code has expired. Ask for a new one.';
+
+  @override
+  String get phoneErrTooManyWrong =>
+      'Too many wrong codes. Ask for a new code, or use a recovery code.';
+
+  @override
+  String get phoneErrNotVerified => 'Add and confirm a phone number first.';
+
+  @override
+  String get smsErrUnavailableAtLogin =>
+      'We couldn\'t send a code to your phone. Use a recovery code, or reset two-step verification.';
+
+  @override
+  String get smsErrUseAuthenticator =>
+      'Use the code from your authenticator app to sign in.';
+
+  @override
+  String get socialContextBeforeLabel => 'Earlier messages';
+
+  @override
+  String get socialContextFlaggedLabel => 'Flagged message';
+
+  @override
+  String get socialContextAfterLabel => 'Later messages';
+
+  @override
+  String get socialContextDirectionInbound => 'Received';
+
+  @override
+  String get socialContextDirectionOutbound => 'Sent';
+
+  @override
+  String get chatNameUncertainTitle => 'Chat name not certain';
+
+  @override
+  String get chatNameUncertainBody =>
+      'We couldn\'t tell for sure which chat this message came from. If the message worries you, talk with your child and look at their phone together.';
+
+  @override
+  String get chatNameUncertainButton => 'Got it';
+
+  @override
+  String deleteChildButton(String child) {
+    return 'Remove $child from OSRA';
+  }
+
+  @override
+  String deleteChildTitle(String child) {
+    return 'Remove $child?';
+  }
+
+  @override
+  String deleteChildBody(String child) {
+    return 'This permanently deletes $child\'s rules, alerts, activity and location history, and unpairs their phones. Those phones will no longer be protected. This can\'t be undone.';
+  }
+
+  @override
+  String get deleteChildConfirm => 'Remove permanently';
+
+  @override
+  String get deleteChildWrongProof =>
+      'That password or code is not right. Nothing was removed.';
+
+  @override
+  String get deleteChildRateLimited =>
+      'Too many attempts. Wait a few minutes and try again. Nothing was removed.';
+
+  @override
+  String deleteChildFailed(String child) {
+    return 'We couldn\'t confirm whether $child was removed. Check your family list before trying again.';
+  }
+
+  @override
+  String deleteChildDone(String child) {
+    return '$child was removed. Their phones are no longer protected.';
+  }
+
+  @override
+  String get alertCategoryChildDeleted => 'Child removed';
+
+  @override
+  String alertTitleChildDeleted(String child) {
+    return '$child was removed';
+  }
+
+  @override
+  String alertBodyChildDeleted(String who, String child) {
+    return '$who removed $child from your family on OSRA. $child\'s data was deleted and their phones are no longer protected. If this was a mistake, $who can add $child again and pair their phones.';
+  }
+
+  @override
+  String get alertTitleLocationDisabled => 'Location turned off';
+
+  @override
+  String get alertBodyLocationDisabled =>
+      'Location services were turned off on this device. Other apps are blocked until location is turned back on.';
+
+  @override
+  String get alertTitleLocationRestored => 'Location turned back on';
+
+  @override
+  String get alertBodyLocationRestored =>
+      'Location is back on for this device. Normal use has resumed.';
+
+  @override
+  String commandRefusedLocationServicesDisabled(String command, String device) {
+    return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
+  }
+
+  @override
+  String get homeAddPhoneTitle => 'Add your phone number';
+
+  @override
+  String get homeAddPhoneBody =>
+      'Add a verified phone number so your child can reach you when they tap Call a parent.';
+
+  @override
+  String get alertMarkReviewed => 'Mark as reviewed';
+
+  @override
+  String get alertMarkAllReviewed => 'Mark all as reviewed';
+
+  @override
+  String get alertReviewed => 'Reviewed';
+
+  @override
+  String durationMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursMinutes(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return '$_temp0 and $_temp1';
+  }
+
+  @override
+  String dailyLimitDuration(String duration) {
+    return 'Daily limit: $duration';
+  }
+
+  @override
+  String weekendLimitDuration(String duration) {
+    return 'Weekend limit: $duration';
+  }
+
+  @override
+  String screenTimeTodayBadge(String day, String limitName, String duration) {
+    return 'Today ($day): $limitName limit, $duration';
+  }
+
+  @override
+  String screenTimeDaysRange(String firstDay, String lastDay) {
+    return '$firstDay–$lastDay';
+  }
+
+  @override
+  String screenTimeNotTodayNote(String days, String otherLimit) {
+    return 'This limit applies $days. Today uses the $otherLimit limit.';
+  }
+
+  @override
+  String get screenTimeAlsoChangeToday => 'Change today\'s limit too';
+
+  @override
+  String screenTimeTodayChanged(String duration) {
+    return 'Today\'s limit is now $duration.';
+  }
+
+  @override
+  String get screenTimeTodayChip => 'Today';
+
+  @override
+  String get screenTimeLimitDaily => 'Daily';
+
+  @override
+  String get screenTimeLimitWeekend => 'Weekend';
+
+  @override
+  String alertBodySearchFlagged(String engine) {
+    return 'A concerning search was made on $engine.';
+  }
+
+  @override
+  String get searchAlertSearchedLabel => 'Searched';
+
+  @override
+  String searchAlertMoreSearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more searches in this window',
+      one: '1 more search in this window',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchAlertWordsUnavailable =>
+      'The search words are no longer available in the vault.';
+
+  @override
+  String scheduleOverlapSchool(String days) {
+    return 'This overlaps with School hours on $days. Change one of them.';
+  }
+
+  @override
+  String get weekdayAllDays => 'all days';
+
+  @override
+  String get notifyLevelsTitle => 'Notifications';
+
+  @override
+  String get notifyLevelsRowLabel => 'Alert notifications';
+
+  @override
+  String get notifyLevelsIntro =>
+      'Choose how this phone tells you about each kind of alert. Every alert is still saved in Alerts, whatever you choose.';
+
+  @override
+  String get notifyLevelsGroupSafety => 'Safety';
+
+  @override
+  String get notifyLevelsGroupActivity => 'Activity';
+
+  @override
+  String get notifyLevelAlert => 'Sound';
+
+  @override
+  String get notifyLevelQuiet => 'Silent';
+
+  @override
+  String get notifyLevelAlertHint => 'With sound, on the lock screen';
+
+  @override
+  String get notifyLevelQuietHint => 'No sound; still in your notifications';
+
+  @override
+  String get notifyLevelAppOnlyHint => 'No notification. Shown in Alerts only';
+
+  @override
+  String get notifyLevelLocked => 'Always on, for your child\'s safety';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return 'Turn off notifications for $category?';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'You won\'t get a notification for these alerts. They will still appear in Alerts.';
+
+  @override
+  String get notifyLevelsOffConfirm => 'Turn off';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'Couldn\'t load notification settings. Check your connection and try again.';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'All on';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'Custom';
+
+  @override
+  String notifyLevelsQuietConfirmTitle(String category) {
+    return 'Make $category silent?';
+  }
+
+  @override
+  String get notifyLevelsQuietConfirmBody =>
+      'These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.';
+
+  @override
+  String get notifyLevelsQuietConfirm => 'Make silent';
+
+  @override
+  String get notifyLevelsFamilyMuted =>
+      'Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.';
+
+  @override
+  String get notifyLevelsNoAlertAccess =>
+      'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.';
 }
