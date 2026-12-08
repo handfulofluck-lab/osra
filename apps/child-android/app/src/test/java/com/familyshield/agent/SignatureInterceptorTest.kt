@@ -129,25 +129,33 @@ class SignatureInterceptorTest {
     }
 
     @Test
-    fun `missing hmac secret notifies callback on signed endpoints only`() {
-        // Mutant: swallow null secret silently without calling onMissingSecret -> cold-start unsigned 401s stay invisible.
-        val missingPaths = mutableListOf<String>()
+    fun `missing hmac secret notifies callback with fixed route code only and never leaks device identifiers`() {
+        // Mutant 1: swallow null secret silently without calling onMissingSecret -> cold-start unsigned 401s stay invisible.
+        // Mutant 2: pass raw URL segments into callback -> leaks deviceId on staging command polls (osra-security#128).
+        val synthDeviceId = "dev-synth-9999"
+        val missingRoutes = mutableListOf<String>()
         val interceptor = SignatureInterceptor(
-            onMissingSecret = { segments -> missingPaths.add(segments.takeLast(3).joinToString("/")) },
+            signUpdateChannelPolls = true,
+            onMissingSecret = { route -> missingRoutes.add(route.wire) },
         ) { null }
 
         val searchReq = runIntercept(interceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
         assertNull(searchReq.header(SignatureInterceptor.HEADER))
-        assertEquals(listOf("v1/content/search-event"), missingPaths)
+        val pollReq = runIntercept(interceptor, "https://api.staging.osratech.com/v1/devices/$synthDeviceId/commands?ack=1", null)
+        assertNull(pollReq.header(SignatureInterceptor.HEADER))
+        assertEquals(listOf("content_search_event", "devices_commands_update_proof"), missingRoutes)
+        for (route in missingRoutes) {
+            assertFalse("missing-secret route leaked device id: $route", route.contains(synthDeviceId))
+        }
 
         // Unsigned telemetry route must not trigger onMissingSecret.
-        runIntercept(interceptor, "https://api.staging.osratech.com/v1/devices/dev-1/telemetry", "{}")
-        assertEquals(listOf("v1/content/search-event"), missingPaths)
+        runIntercept(interceptor, "https://api.staging.osratech.com/v1/devices/$synthDeviceId/telemetry", "{}")
+        assertEquals(listOf("content_search_event", "devices_commands_update_proof"), missingRoutes)
 
         // Signed route with a valid secret must not trigger onMissingSecret.
         val presentMissing = mutableListOf<String>()
         val signedInterceptor = SignatureInterceptor(
-            onMissingSecret = { segments -> presentMissing.add(segments.joinToString("/")) },
+            onMissingSecret = { route -> presentMissing.add(route.wire) },
         ) { "device-secret-1" }
         val signedReq = runIntercept(signedInterceptor, "https://api.staging.osratech.com/v1/content/search-event", "{}")
         assertNotNull(signedReq.header(SignatureInterceptor.HEADER))

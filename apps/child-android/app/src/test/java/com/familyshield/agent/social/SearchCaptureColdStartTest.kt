@@ -33,22 +33,29 @@ class SearchCaptureColdStartTest {
         posted: CopyOnWriteArrayList<SearchEventDto>,
         latch: CountDownLatch,
     ): SearchCapture {
-        val api = Mockito.mock(ApiService::class.java)
+        val api = java.lang.reflect.Proxy.newProxyInstance(
+            ApiService::class.java.classLoader,
+            arrayOf(ApiService::class.java),
+        ) { _, method, args ->
+            if (method.name == "postSearchEvent") {
+                val dto = args[0] as SearchEventDto
+                posted.add(dto)
+                latch.countDown()
+                retrofit2.Response.success(201, "{\"flagged\":true}".toResponseBody())
+            } else {
+                throw UnsupportedOperationException("Unexpected ApiService call: ${method.name}")
+            }
+        } as ApiService
         val settings = Mockito.mock(AgentSettings::class.java)
         val rules = Mockito.mock(RuleRepository::class.java)
         val consent = Mockito.mock(ConsentState::class.java)
 
         Mockito.`when`(consent.isPaused()).thenReturn(false)
-        Mockito.`when`(rules.socialMonitoringEnabled(Mockito.anyString())).thenReturn(true)
+        Mockito.`when`(rules.socialMonitoringEnabled("youtube")).thenReturn(true)
+        Mockito.`when`(rules.socialMonitoringEnabled("web_search")).thenReturn(true)
         kotlinx.coroutines.runBlocking {
             Mockito.`when`(settings.childId()).thenReturn("child-1")
             Mockito.`when`(settings.deviceId()).thenReturn("device-1")
-            Mockito.`when`(api.postSearchEvent(Mockito.any())).thenAnswer { inv ->
-                val dto = inv.arguments[0] as SearchEventDto
-                posted.add(dto)
-                latch.countDown()
-                retrofit2.Response.success(201, "{\"flagged\":true}".toResponseBody())
-            }
         }
         return SearchCapture(api, settings, rules, consent, Dispatchers.Unconfined)
     }
@@ -71,7 +78,8 @@ class SearchCaptureColdStartTest {
     private fun foreignRoot(pkg: String): AccessibilityNodeInfo =
         Mockito.mock(AccessibilityNodeInfo::class.java).apply {
             Mockito.`when`(packageName).thenReturn(pkg)
-            Mockito.`when`(findAccessibilityNodeInfosByViewId(Mockito.anyString())).thenReturn(emptyList())
+            Mockito.`when`(findAccessibilityNodeInfosByViewId("com.android.chrome:id/url_bar")).thenReturn(emptyList())
+            Mockito.`when`(findAccessibilityNodeInfosByViewId(SearchQueryPolicy.YOUTUBE_SEARCH_FIELD_ID)).thenReturn(emptyList())
         }
 
     private fun eventWithWindowRoot(

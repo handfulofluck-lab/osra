@@ -91,8 +91,8 @@ class SearchCapture internal constructor(
                 isBrowser -> onBrowser(pkg, resolvedRoot, nowMs)
             }
         } catch (e: RuntimeException) {
-            // A node can go stale between the event and the read; a missed search is better than a crash here.
-            Log.w(TAG, "search read skipped", e)
+            // A node can go stale between the event and the read; log only the fixed exception class name.
+            Log.w(TAG, SearchCaptureDiagPolicy.formatReadError(e.javaClass.simpleName))
         } finally {
             cleanup()
         }
@@ -310,7 +310,7 @@ class SearchCapture internal constructor(
                     }
                     Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, e.code()))
                 } catch (e: Exception) {
-                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1), e)
+                    Log.w(TAG, SearchCaptureDiagPolicy.formatUploadFailed(engine, attempt + 1, errorType = e.javaClass.simpleName))
                 }
             }
             Log.w(TAG, SearchCaptureDiagPolicy.formatUploadExhausted(engine, RETRY_DELAYS_MS.size))

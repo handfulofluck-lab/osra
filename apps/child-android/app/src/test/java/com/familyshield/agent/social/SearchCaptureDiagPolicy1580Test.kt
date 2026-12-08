@@ -79,8 +79,17 @@ class SearchCaptureDiagPolicy1580Test {
         val failed = SearchCaptureDiagPolicy.formatUploadFailed(engine = "youtube", attempt = 2, httpCode = 503)
         assertEquals("search_stage=upload_failed engine=youtube attempt=2 code=503", failed)
 
-        val failedIo = SearchCaptureDiagPolicy.formatUploadFailed(engine = "youtube", attempt = 1, httpCode = null)
-        assertEquals("search_stage=upload_failed engine=youtube attempt=1", failedIo)
+        val failedIo = SearchCaptureDiagPolicy.formatUploadFailed(
+            engine = "youtube",
+            attempt = 1,
+            httpCode = null,
+            errorType = "SocketTimeoutException",
+        )
+        assertEquals("search_stage=upload_failed engine=youtube attempt=1 error=SocketTimeoutException", failedIo)
+
+        val readErr = SearchCaptureDiagPolicy.formatReadError("IllegalStateException: child-synth-8888")
+        assertFalse(readErr.contains("child-synth-8888"))
+        assertEquals("search_stage=read_error error=IllegalStateException", readErr)
 
         val exhausted = SearchCaptureDiagPolicy.formatUploadExhausted(engine = "google", attempts = 4)
         assertEquals("search_stage=upload_exhausted engine=google attempts=4", exhausted)

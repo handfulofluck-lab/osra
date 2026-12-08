@@ -452,8 +452,10 @@ class AccessibilityMonitorService : AccessibilityService() {
         // is the authoritative "accessibility is running" for EnforceabilityPolicy — not the
         // ENABLED_ACCESSIBILITY_SERVICES setting, which stays true while the service is not alive.
         isRunning = true
-        // #1580: release-safe bind diagnostics (flags + rebind + process uptime, no IDs or content).
+        // #1580: release-safe bind diagnostics (flags + rebind + elapsed uptime, no IDs or content; lazy clock init).
         val bindNum = bindCount.incrementAndGet()
+        val nowElapsed = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        val firstElapsed = firstBindElapsedMs ?: nowElapsed.also { firstBindElapsedMs = it }
         val flags = runCatching { serviceInfo?.flags ?: 0 }.getOrDefault(0)
         val hasRetrieveWindows = (flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS) != 0
         val hasReportViewIds = (flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS) != 0
@@ -461,7 +463,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             TAG,
             "service_connected rebind=${bindNum > 1} bind_count=$bindNum " +
                 "retrieveInteractiveWindows=$hasRetrieveWindows reportViewIds=$hasReportViewIds " +
-                "proc_uptime_ms=${android.os.SystemClock.elapsedRealtime() - PROCESS_START_ELAPSED_MS}",
+                "since_first_bind_ms=${(nowElapsed - firstElapsed).coerceAtLeast(0L)}",
         )
         // Back on: the shared moment is cleared, the next switch-off starts a new alert.
         TamperState.setAccessibilityDisabledAt(this, 0L)
@@ -1838,7 +1840,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             }
 
         private val bindCount = java.util.concurrent.atomic.AtomicInteger(0)
-        private val PROCESS_START_ELAPSED_MS: Long = android.os.SystemClock.elapsedRealtime()
+        @Volatile private var firstBindElapsedMs: Long? = null
 
         /**
          * Issue #132: [ensureLocationServiceRunning]'s decision, pure so the JVM suite holds it in

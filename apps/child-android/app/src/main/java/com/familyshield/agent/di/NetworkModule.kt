@@ -67,9 +67,8 @@ object NetworkModule {
         .addInterceptor(
             SignatureInterceptor(
                 signUpdateChannelPolls = BuildConfig.STAGING_UPDATE_ROUTING,
-                onMissingSecret = { segments ->
-                    val tail = segments.takeLast(3).joinToString("/")
-                    Log.w("SignatureInterceptor", "missing_hmac_secret endpoint=$tail")
+                onMissingSecret = { route ->
+                    Log.w("SignatureInterceptor", "missing_hmac_secret route=${route.wire}")
                 },
             ) { settings.hmacSecretSync() },
         )

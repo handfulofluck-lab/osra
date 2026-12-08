@@ -78,9 +78,21 @@ object SearchCaptureDiagPolicy {
     fun formatUploadRefused(engine: String, httpCode: Int): String =
         "search_stage=upload_refused engine=${sanitizeToken(engine)} code=$httpCode"
 
-    fun formatUploadFailed(engine: String, attempt: Int, httpCode: Int? = null): String {
-        val base = "search_stage=upload_failed engine=${sanitizeToken(engine)} attempt=$attempt"
-        return if (httpCode != null) "$base code=$httpCode" else base
+    fun formatReadError(errorType: String): String =
+        "search_stage=read_error error=${sanitizeToken(errorType)}"
+
+    fun formatUploadFailed(
+        engine: String,
+        attempt: Int,
+        httpCode: Int? = null,
+        errorType: String? = null,
+    ): String {
+        val sb = StringBuilder()
+            .append("search_stage=upload_failed engine=").append(sanitizeToken(engine))
+            .append(" attempt=").append(attempt)
+        if (httpCode != null) sb.append(" code=").append(httpCode)
+        if (!errorType.isNullOrBlank()) sb.append(" error=").append(sanitizeToken(errorType))
+        return sb.toString()
     }
 
     fun formatUploadExhausted(engine: String, attempts: Int): String =
@@ -109,7 +121,7 @@ object SearchCaptureDiagPolicy {
      * can never inject query terms or URLs into release logcat.
      */
     internal fun sanitizeToken(raw: String): String {
-        val prefix = raw.takeWhile { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' || it == ':' }
+        val prefix = raw.takeWhile { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
             .take(MAX_TOKEN_CHARS)
         return prefix.ifEmpty { "unknown" }
     }
