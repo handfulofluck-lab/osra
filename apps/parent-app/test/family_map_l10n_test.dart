@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' as fm;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -9,6 +13,7 @@ import 'package:familyshield_parent/features/children/command_messages.dart';
 import 'package:familyshield_parent/api/permission_errors.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 
 import 'fake_api_client.dart';
 import 'test_app.dart';
@@ -41,6 +46,51 @@ void main() {
     await tester.pumpAndSettle();
     return api;
   }
+
+  testWidgets('the focused iPhone fallback map keeps the named pin visible at 200%', (tester) async {
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(pathProvider, (_) async => Directory.systemTemp.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(pathProvider, null));
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    const ping = LocationPing(deviceId: 'dev-1', lat: 25.1121357, lng: 55.1921357, accuracyM: 14);
+    final latestPing = StateProvider<LocationPing>((_) => ping);
+    final api = FakeApiClient(standardRoutes());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        locationProvider('child-1').overrideWith((ref) => ref.watch(latestPing)),
+        geofencesProvider('child-1').overrideWith((_) => []),
+        geofencesProvider('child-2').overrideWith((_) => []),
+      ],
+      child: localizedTestApp(
+        FamilyMapScreen(focus: MapFocus.fromPing(ping, childId: 'child-1', label: 'Gate 3')),
+        locale: const Locale('ar'),
+        theme: ThemeData(platform: TargetPlatform.iOS),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('osmPin-child-1')), findsOneWidget);
+    // A fixed-height 72 dp marker overflows when the name and pin are stacked at 200%.
+    expect(tester.takeException(), isNull);
+    final layer = find.byType(fm.MarkerLayer);
+    List<fm.Marker> pins() => tester.widget<fm.MarkerLayer>(layer).markers;
+    // The current marker stands in for the focus only while both fixes match.
+    expect(pins(), hasLength(1));
+    final container = ProviderScope.containerOf(tester.element(layer), listen: false);
+    container.read(latestPing.notifier).state =
+        const LocationPing(deviceId: 'dev-1', lat: 25.114, lng: 55.193, accuracyM: 14);
+    await tester.pumpAndSettle();
+    expect(pins(), hasLength(2));
+    expect(pins().where((marker) => marker.point.latitude == ping.lat &&
+        marker.point.longitude == ping.lng), hasLength(1));
+  });
 
   testWidgets('the marker sheet reads in Arabic, its date included', (tester) async {
     final ping = LocationPing(deviceId: 'dev-1', lat: 25.3, lng: 51.5, timestamp: DateTime.utc(2026, 10, 27, 9, 30));

@@ -130,7 +130,7 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FamilyMapScreen(
-            focus: MapFocus.fromPing(location, label: childName)),
+            focus: MapFocus.fromPing(location, childId: widget.child.id, label: childName)),
       ),
     );
   }

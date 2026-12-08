@@ -70,16 +70,17 @@ class MapFocus {
   final double? accuracyM;
 
   final bool isAlert;
+  final String? childId;
 
-  const MapFocus({required this.position, this.label = '', this.accuracyM, this.isAlert = true});
+  const MapFocus({required this.position, this.label = '', this.accuracyM, this.isAlert = true, this.childId});
 
   /// From the fix an alert carried. The one conversion the alerts screen needs, so it never imports
   /// `google_maps_flutter` to open the map.
   factory MapFocus.fromFix(AlertFix fix, {String label = '', double? accuracyM}) =>
       MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: accuracyM ?? fix.accuracyM);
 
-  factory MapFocus.fromPing(LocationPing fix, {required String label}) =>
-      MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: fix.accuracyM, isAlert: false);
+  factory MapFocus.fromPing(LocationPing fix, {required String childId, required String label}) =>
+      MapFocus(position: LatLng(fix.lat, fix.lng), label: label, accuracyM: fix.accuracyM, isAlert: false, childId: childId);
 }
 
 /// Where a map visit starts, and how close: the alert's fix when the map was opened for one, else the first
@@ -352,25 +353,31 @@ class _MapBodyState extends ConsumerState<_MapBody> {
     // #672: the alert's fix is drawn whatever the children's pings say — the whole point of the visit is a
     // point in the past, and a child whose last ping is elsewhere must not hide it.
     final focus = widget.focus;
+    final focusColor = focus?.isAlert == false ? context.tokens.primary : context.tokens.danger;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final useExistingPin = focus != null && markers.any(
+      (marker) => marker.markerId.value == focus.childId && marker.position == focus.position,
+    );
     if (focus != null) {
       final focusId = focus.isAlert ? 'alert-fix' : 'child-card-fix';
-      markers.add(Marker(
-        markerId: MarkerId(focusId),
-        position: focus.position,
-        icon: BitmapDescriptor.defaultMarkerWithHue(focus.isAlert ? BitmapDescriptor.hueRed : BitmapDescriptor.hueAzure),
-        infoWindow: InfoWindow(title: focus.label),
-      ));
+      if (!useExistingPin) {
+        markers.add(Marker(
+          markerId: MarkerId(focusId),
+          position: focus.position,
+          icon: BitmapDescriptor.defaultMarkerWithHue(focus.isAlert ? BitmapDescriptor.hueRed : BitmapDescriptor.hueAzure),
+          infoWindow: InfoWindow(title: focus.label),
+        ));
+      }
       // The accuracy circle the child pins already draw: a parent deciding whether the point is a house or
       // a street needs to know how sure the fix is (#672 UI/UX review).
       final accuracy = focus.accuracyM;
       if (accuracy != null && accuracy > 0) {
-        final color = focus.isAlert ? context.tokens.danger : context.tokens.primary;
         circles.add(Circle(
           circleId: CircleId('$focusId-accuracy'),
           center: focus.position,
           radius: accuracy,
-          fillColor: color.withValues(alpha: 0.12),
-          strokeColor: color,
+          fillColor: focusColor.withValues(alpha: 0.12),
+          strokeColor: focusColor,
           strokeWidth: 1,
         ));
       }
@@ -443,8 +450,8 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     radius: focus.accuracyM!,
                     useRadiusInMeter: true,
-                    color: context.tokens.danger.withValues(alpha: 0.12),
-                    borderColor: context.tokens.danger,
+                    color: focusColor.withValues(alpha: 0.12),
+                    borderColor: focusColor,
                     borderStrokeWidth: 1,
                   ),
               ]),
@@ -452,8 +459,8 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                 for (final pin in osmPins)
                   fm.Marker(
                     point: ll.LatLng(pin.ping.lat, pin.ping.lng),
-                    width: 140,
-                    height: 72,
+                    width: (140 * textScale).clamp(140.0, 220.0),
+                    height: (72 * textScale).clamp(72.0, 144.0),
                     alignment: Alignment.topCenter,
                     child: GestureDetector(
                       key: ValueKey('osmPin-${pin.child.id}'),
@@ -474,13 +481,13 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       ),
                     ),
                   ),
-                if (focus != null)
+                if (focus != null && !useExistingPin)
                   fm.Marker(
                     point: ll.LatLng(focus.position.latitude, focus.position.longitude),
                     width: 40,
                     height: 40,
                     alignment: Alignment.topCenter,
-                    child: OutlinedPin(color: context.tokens.danger),
+                    child: OutlinedPin(color: focusColor),
                   ),
               ]),
               const OsmAttribution(),
