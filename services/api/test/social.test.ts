@@ -1720,11 +1720,14 @@ describe("sender mute from a vote (#1531, osra-security#121)", () => {
     resetPrismaMock();
     prismaMock.socialEventFeedback.findUnique.mockResolvedValue(null);
     prismaMock.socialSenderMute.upsert.mockResolvedValue({ id: "mute-1" });
-    prismaMock.$queryRaw.mockImplementation(async () => [{
-      id: "f-1", socialEventId: "se", parentId: "parent-1", verdict: "not_concerning", parentName: "Parent One",
+    const feedbackRow = {
+      id: "f-1", socialEventId: "se", parentId: "parent-1", verdict: "not_concerning", parent: { displayName: "Parent One" },
       firstVotedAt: new Date(), lastChangedAt: new Date(), changeCount: 0,
       modelVersion: "v9b", lang: "en", topCategory: "cyberbullying", topScore: 0.4, cutoff: null, path: "own", severity: "warning",
-    }]);
+    };
+    prismaMock.$queryRaw.mockImplementation(async () => [feedbackRow]);
+    prismaMock.socialEventFeedback.findUniqueOrThrow.mockResolvedValue(feedbackRow);
+    prismaMock.socialEventFeedback.findFirst.mockResolvedValue(feedbackRow);
   });
 
   async function vote(event: Record<string, unknown>, verdict: "not_concerning" | "concerning") {
