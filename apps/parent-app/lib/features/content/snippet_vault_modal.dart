@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../coach/coach_card_section.dart';
 import '../coach/coach_content.dart';
+import '../social/social_context_thread.dart';
 import '../social/social_vote_controls.dart';
 
 /// Severity indicator colour for the vault modal: the pinned dot role for the
@@ -26,6 +28,9 @@ class SnippetVaultModal extends StatelessWidget {
   final String? sourceLabel;
   final DateTime? timestamp;
   final String? eventId;
+  final String? flaggedDirection;
+  final List<SocialContextLine> contextBefore;
+  final List<SocialContextLine> contextAfter;
 
   const SnippetVaultModal({
     super.key,
@@ -36,6 +41,9 @@ class SnippetVaultModal extends StatelessWidget {
     this.sourceLabel,
     this.timestamp,
     this.eventId,
+    this.flaggedDirection,
+    this.contextBefore = const [],
+    this.contextAfter = const [],
   });
 
   /// Opens the modal as a responsive bottom sheet.
@@ -48,6 +56,9 @@ class SnippetVaultModal extends StatelessWidget {
     String? sourceLabel,
     DateTime? timestamp,
     String? eventId,
+    String? flaggedDirection,
+    List<SocialContextLine> contextBefore = const [],
+    List<SocialContextLine> contextAfter = const [],
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -61,6 +72,9 @@ class SnippetVaultModal extends StatelessWidget {
         sourceLabel: sourceLabel,
         timestamp: timestamp,
         eventId: eventId,
+        flaggedDirection: flaggedDirection,
+        contextBefore: contextBefore,
+        contextAfter: contextAfter,
       ),
     );
   }
@@ -202,11 +216,22 @@ class SnippetVaultModal extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                SelectableText(
-                  snippet.isEmpty ? l10n.noPreviewContent : snippet,
-                  style: theme.textTheme.bodyLarge
-                      ?.copyWith(fontWeight: FontWeight.w500),
-                ),
+                if (contextBefore.isNotEmpty || contextAfter.isNotEmpty)
+                  SocialContextThread(
+                    flaggedText:
+                        snippet.isEmpty ? l10n.noPreviewContent : snippet,
+                    severity: severity,
+                    flaggedDirection: flaggedDirection,
+                    before: contextBefore,
+                    after: contextAfter,
+                    selectable: true,
+                  )
+                else
+                  SelectableText(
+                    snippet.isEmpty ? l10n.noPreviewContent : snippet,
+                    style: theme.textTheme.bodyLarge
+                        ?.copyWith(fontWeight: FontWeight.w500),
+                  ),
               ],
             ),
           ),

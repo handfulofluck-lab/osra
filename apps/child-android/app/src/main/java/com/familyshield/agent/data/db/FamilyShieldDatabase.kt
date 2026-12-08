@@ -7,8 +7,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Room database for unsent location pings, usage events, comms events, pending scans and agent watermarks. */
 @Database(
-    entities = [PendingPingEntity::class, UsageEventEntity::class, AgentStateEntity::class, CommsEventEntity::class, PendingScanEntity::class],
-    version = 4,
+    entities = [
+        PendingPingEntity::class,
+        UsageEventEntity::class,
+        AgentStateEntity::class,
+        CommsEventEntity::class,
+        PendingScanEntity::class,
+        SmsHarvestOccurrenceEntity::class,
+    ],
+    version = 6,
     exportSchema = false,
 )
 abstract class FamilyShieldDatabase : RoomDatabase() {
@@ -67,6 +74,23 @@ abstract class FamilyShieldDatabase : RoomDatabase() {
                 )
                 db.execSQL("DROP TABLE `comms_events`")
                 db.execSQL("ALTER TABLE `comms_events_new` RENAME TO `comms_events`")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pending_scans` ADD COLUMN `contactUncertain` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** #1435: adds `sms_harvest_occurrences` for atomic crash-consistent SMS harvest idempotency. */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sms_harvest_occurrences` (" +
+                        "`stage` TEXT NOT NULL, `occurrenceId` TEXT NOT NULL, `committedAtMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`stage`, `occurrenceId`))",
+                )
             }
         }
     }

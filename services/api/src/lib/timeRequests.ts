@@ -4,21 +4,23 @@ import { publishJson } from "../redis.js";
 import { checkActiveConsent } from "./consent.js";
 import { defaultRuleSetRow } from "./defaultRules.js";
 import { toMessage, ttlFor, wakeForDeviceCommand } from "./deviceCommands.js";
-import { filterAgentRules, toApiRuleSet } from "./ruleSync.js";
+import { filterAgentRules, notifyDevicesForRequestDecision, toApiRuleSet } from "./ruleSync.js";
 
+/** #1577 (Karim 6 Dec): child time requests accept 15, 30, or 60 minutes (1 h); 45 and others stay rejected. */
 export const timeDecisionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("grant"), minutes: z.union([z.literal(15), z.literal(30)]) }).strict(),
+  z.object({ action: z.literal("grant"), minutes: z.union([z.literal(15), z.literal(30), z.literal(60)]) }).strict(),
   z.object({ action: z.literal("decline") }).strict(),
 ]);
 
 type TimeDecision = z.infer<typeof timeDecisionSchema>;
 
-export function timeRequestMinutes(alert: { category: string; metadata: unknown }): 15 | 30 | null {
+export function timeRequestMinutes(alert: { category: string; metadata: unknown }): 15 | 30 | 60 | null {
   if (alert.category !== "app_blocked" || typeof alert.metadata !== "object" || alert.metadata === null) return null;
   const metadata = alert.metadata as Record<string, unknown>;
   if (metadata.requestType !== "time" || metadata.reason !== "daily_limit") return null;
   if (metadata.minutes === 15 || metadata.minutes === "15") return 15;
   if (metadata.minutes === 30 || metadata.minutes === "30") return 30;
+  if (metadata.minutes === 60 || metadata.minutes === "60") return 60;
   return null;
 }
 
@@ -43,7 +45,7 @@ export async function resolveTimeRequest(
         timeRequestResolution: true,
       },
     });
-    if (!alert || alert.heldDuringSetup || timeRequestMinutes(alert) === null) {
+    if (!alert || !alert.childId || !alert.child || alert.heldDuringSetup || timeRequestMinutes(alert) === null) {
       return { status: "not_found" } as const;
     }
     const parent = await tx.parent.findUnique({
@@ -100,6 +102,10 @@ export async function resolveTimeRequest(
     void filterAgentRules(result.childId, rules)
       .then((filtered) => publishJson(`child:${result.childId}:rules`, filtered))
       .catch(() => undefined);
+  } else {
+    // #1295: wake paired devices on explicit decline ("Not today") so an open C-03 screen clears
+    // "Waiting for a reply" without waiting for the 2-hour pending window.
+    void notifyDevicesForRequestDecision(result.childId, "time_request_declined").catch(() => undefined);
   }
   return { status: result.status, resolution: result.resolution } as const;
 }

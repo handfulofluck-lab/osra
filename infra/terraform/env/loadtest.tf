@@ -34,6 +34,18 @@ variable "loadtest_stub_image" {
   default     = "public.ecr.aws/docker/library/node:20-alpine"
 }
 
+variable "loadtest_k6_cpu" {
+  description = "CPU units per k6 generator. 2048 lets 12 generators and 30 API tasks fit the 60-vCPU Fargate quota."
+  type        = number
+  default     = 4096
+}
+
+variable "loadtest_k6_memory" {
+  description = "Memory (MiB) per k6 generator. k6 ran out of memory at 10k families on 2 generators (29 Nov): keep 8 GB."
+  type        = number
+  default     = 8192
+}
+
 variable "loadtest_k6_image" {
   description = "k6 image for the load generators. Pin a version; never :latest."
   type        = string
@@ -105,8 +117,8 @@ resource "aws_ecs_task_definition" "loadtest_k6" {
   family                   = "${local.name_prefix}-k6"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
-  cpu                      = "4096"
-  memory                   = "8192"
+  cpu                      = tostring(var.loadtest_k6_cpu)
+  memory                   = tostring(var.loadtest_k6_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
 
   runtime_platform {

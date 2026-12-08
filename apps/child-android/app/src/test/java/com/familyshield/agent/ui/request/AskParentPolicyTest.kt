@@ -2,6 +2,7 @@ package com.familyshield.agent.ui.request
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -16,12 +17,19 @@ import org.junit.Test
 class AskParentPolicyTest {
 
     @Test
-    fun `only 15 and 30 minutes are allowed and 60 defaults safely to 15`() {
-        assertEquals(listOf(15, 30), AskParentPolicy.ALLOWED_MINUTES)
+    fun `15, 30, and 60 minutes are allowed and unsupported durations default safely to 15 (#1577)`() {
+        // Mutant: removing 60 from ALLOWED_MINUTES makes normalizeMinutes(60) return 15;
+        // allowing 45 makes normalizeMinutes(45) return 45 instead of 15.
+        assertEquals(listOf(15, 30, 60), AskParentPolicy.ALLOWED_MINUTES)
         assertEquals(15, AskParentPolicy.normalizeMinutes(15))
         assertEquals(30, AskParentPolicy.normalizeMinutes(30))
-        assertEquals(15, AskParentPolicy.normalizeMinutes(60))
+        assertEquals(60, AskParentPolicy.normalizeMinutes(60))
+        assertEquals(15, AskParentPolicy.normalizeMinutes(45))
         assertEquals(15, AskParentPolicy.normalizeMinutes(-5))
+        val payload60 = AskParentPolicy.buildTimeRequest(requestedMinutes = 60, idempotencyToken = "tok-60")
+        assertEquals("60", payload60.metadata["minutes"])
+        assertEquals("time", payload60.metadata["requestType"])
+        assertEquals("daily_limit", payload60.metadata["reason"])
     }
 
     @Test
@@ -33,6 +41,49 @@ class AskParentPolicyTest {
         assertNull("No child note metadata allowed (#1185)", payload.metadata["note"])
         assertNull("No per-app scope in this cut (G3)", payload.metadata["scope"])
         assertEquals("child_time_request:abc-123", payload.dedupeKey)
+    }
+
+    @Test
+    fun `a retry of the same send keeps one identity and a new request rotates it (#1486)`() {
+        var n = 0
+        val ids = { "id-${++n}" }
+        val first = AskParentPolicy.attemptForSend(current = null, requestedMinutes = 15, seenDecisionKeys = setOf("old"), newId = ids)
+        val retry = AskParentPolicy.attemptForSend(current = first, requestedMinutes = 15, seenDecisionKeys = setOf("old", "late"), newId = ids)
+        assertEquals(first, retry)
+        val firstPayload = AskParentPolicy.buildTimeRequest(15, first.idempotencyToken, first.requestId)
+        val retryPayload = AskParentPolicy.buildTimeRequest(15, retry.idempotencyToken, retry.requestId)
+        assertEquals(firstPayload.dedupeKey, retryPayload.dedupeKey)
+        assertEquals(firstPayload.metadata["requestId"], retryPayload.metadata["requestId"])
+
+        val next = AskParentPolicy.attemptForSend(current = null, requestedMinutes = 30, seenDecisionKeys = setOf("old", "late"), newId = ids)
+        assertNotEquals(first.requestId, next.requestId)
+        assertNotEquals(first.idempotencyToken, next.idempotencyToken)
+        assertEquals(setOf("old", "late"), next.seenDecisionKeys)
+        assertEquals(30, next.minutes)
+    }
+
+    @Test
+    fun `a +15 send whose response is lost cannot be retried as +30 (#1486)`() {
+        var n = 0
+        val ids = { "id-${++n}" }
+        val first = AskParentPolicy.attemptForSend(current = null, requestedMinutes = 15, seenDecisionKeys = emptySet(), newId = ids)
+        // POST stored on the server, response lost -> FAILED; the child then taps +30 and Send.
+        val retry = AskParentPolicy.attemptForSend(current = first, requestedMinutes = 30, seenDecisionKeys = emptySet(), newId = ids)
+        assertEquals(15, retry.minutes)
+        assertEquals(first.requestId, retry.requestId)
+        val firstPayload = AskParentPolicy.buildTimeRequest(first.minutes, first.idempotencyToken, first.requestId)
+        val retryPayload = AskParentPolicy.buildTimeRequest(retry.minutes, retry.idempotencyToken, retry.requestId)
+        assertEquals(firstPayload, retryPayload)
+        assertEquals("15", retryPayload.metadata["minutes"])
+    }
+
+    @Test
+    fun `buildTimeRequest carries the per-send requestId so C-03 matches only its own reply (#1486)`() {
+        val withId = AskParentPolicy.buildTimeRequest(requestedMinutes = 15, idempotencyToken = "abc-123", requestId = "req-1")
+        assertEquals("req-1", withId.metadata["requestId"])
+        assertEquals("time", withId.metadata["requestType"])
+        val withoutId = AskParentPolicy.buildTimeRequest(requestedMinutes = 15, idempotencyToken = "abc-123")
+        assertNull(withoutId.metadata["requestId"])
     }
 
     @Test
@@ -121,7 +172,10 @@ class AskParentPolicyTest {
             "c03_question_label",
             "c03_option_15_amount",
             "c03_option_30_amount",
+            "c03_option_60_amount",
             "c03_preview_sentence",
+            "c03_preview_sentence_1h",
+            "c03_pending_title_1h",
             "c03_goes_to",
             "c03_send_request",
             "c03_send_failed",

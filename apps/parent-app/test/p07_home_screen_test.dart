@@ -22,6 +22,7 @@ import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/settings/settings_screen.dart'
     show p22SettingsEnabledProvider;
 import 'package:familyshield_parent/l10n/app_localizations.dart';
+import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -327,6 +328,53 @@ void main() {
     });
   });
 
+  group('No-limit delivery and Arabic extra-time layout', () {
+    for (final reason in ['rule', 'grant']) {
+      testWidgets('1584 leaves out the countdown for a 1440-minute $reason', (tester) async {
+        final rules = ruleSetPayload('child-1');
+        if (reason == 'rule') {
+          (rules['screenTime'] as Map<String, dynamic>)['dailyLimitMinutes'] = 1440;
+        }
+        final grant = commandJson(
+          'rest-of-today', 'bonus_time', 'acked', weekdayNow,
+          ackedAt: weekdayNow,
+        )..['payload'] = {'minutes': 1440};
+        final api = FakeApiClient({
+          ...p07Routes(),
+          'GET /v1/rules/child-1': (_) => rules,
+          'GET /v1/devices/dev-1/commands/history': (_) => {
+            'items': [if (reason == 'grant') grant],
+          },
+        });
+        await tester.pumpWidget(buildP07App(api: api));
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('homeTimeProgress-child-1')), findsNothing);
+        expect(find.byKey(const ValueKey('homeTimeLeft-child-1')), findsNothing);
+      });
+    }
+
+    testWidgets('1584 keeps the Arabic two-hour label on one line at 390px', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(buildP07App(api: FakeApiClient(p07Routes()), locale: const Locale('ar')));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final action = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(action, 120, scrollable: homeVerticalScrollable());
+      final label = find.descendant(of: action, matching: find.text('+ساعتان'));
+      expect(label, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      final boxes = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 7),
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      expect(boxes.map((box) => box.top.round()).toSet(), hasLength(1));
+    });
+  });
+
   group('Feature switch & excluded anti-patterns', () {
     /// Mutant: drop the `p07HomeEnabledProvider` check in `DashboardScreen.build`
     /// and the fallback renders `HomeP07Screen` even when the switch is false.
@@ -504,6 +552,76 @@ void main() {
       expect(api.calls('POST', '/v1/alerts/urgent-1/ack'), isEmpty);
     });
 
+    // Mutant: Home only looks at server acknowledgement, so all 13 alerts
+    // still appear to need review after a local mark-read.
+    testWidgets('local read marks clear the Home safety count without acknowledging alerts',
+        (tester) async {
+      final alerts = List.generate(13, (i) => <String, dynamic>{
+            'id': 'safety-$i',
+            'childId': 'child-1',
+            'severity': 'warning',
+            'category': 'tamper',
+            'title': 'Safety alert',
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            'attemptCount': 1,
+          });
+      final api = FakeApiClient(p07Routes(alerts: alerts));
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const ValueKey('homeSafetyAlertsCard'));
+      await tester.scrollUntilVisible(card, 120, scrollable: homeVerticalScrollable());
+      expect(find.text('13 safety alerts to review'), findsOneWidget);
+      final container = ProviderScope.containerOf(tester.element(card));
+      final marks = container.read(alertsBulkProvider.notifier);
+      await marks.markRead(alerts.map(Alert.fromJson));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(api.calls('POST', '/v1/alerts/safety-0/ack'), isEmpty);
+    });
+
+    // #1433 mutant: drop the `accessRequestResolution == null` check from the Home request-card
+    // predicate and the answered request reappears as a card a parent can answer again.
+    testWidgets('#1433 an answered access request is not a Home request card', (tester) async {
+      Map<String, dynamic> request(String id, {Map<String, dynamic>? resolution}) => {
+            'id': id,
+            'childId': 'child-1',
+            'deviceId': 'dev-1',
+            'severity': 'warning',
+            'category': 'app_blocked',
+            'title': 'Access requested',
+            'body': 'Child requested access to com.example.security',
+            'metadata': {
+              'packageId': 'com.example.security',
+              'appName': 'Metadata Security',
+              'requestType': 'access',
+            },
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            if (resolution != null) 'accessRequestResolution': resolution,
+          };
+
+      final api = FakeApiClient(p07Routes(alerts: [
+        request('answered', resolution: {
+          'action': 'kept_blocked',
+          'actorName': 'Parent One',
+          'actorParentId': 'parent-1',
+          'resolvedAt': weekdayNow.toIso8601String(),
+        }),
+        request('open'),
+      ]));
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final openCard = find.byKey(const ValueKey('homeRequestCard-open'));
+      await tester.scrollUntilVisible(openCard, 120, scrollable: homeVerticalScrollable());
+      expect(openCard, findsOneWidget);
+      expect(find.byKey(const ValueKey('homeRequestCard-answered')), findsNothing);
+    });
+
     /// Mutant: read `GET /v1/devices/pair/:code/claim` only once on mount without
     /// scheduling a waiting poll, and `homePairingClaimBanner` remains absent
     /// after the child claims the code while Home is already open.
@@ -619,6 +737,184 @@ void main() {
       expect(find.textContaining('Sarah'), findsOneWidget);
       expect(find.textContaining('already gave 30 minutes today'), findsOneWidget);
       expect(find.byKey(const ValueKey('time-request-grant-15')), findsNothing);
+      // Karim 6 Dec: the answered card leaves Home; the receipt is the confirmation snackbar.
+      expect(find.byKey(const ValueKey('homeRequestCard-req-decide-1')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-req-decide-1')),
+          findsOneWidget);
+    });
+
+    /// Karim 6 Dec 2026: "it should disappear from home once approved and it stays in the logs".
+    /// Mutant: keep answered time requests on Home (the old `_resolvedTimeRequests` map, or drop the
+    /// `timeRequestResolution == null` filter) and `homeRequestCard-answered-time` / `-tapped` show.
+    testWidgets('answered extra-time requests leave Home; the open one stays', (tester) async {
+      Map<String, dynamic> timeRequest(String id, {Map<String, dynamic>? resolution}) => {
+            'id': id,
+            'childId': 'child-1',
+            'deviceId': 'dev-1',
+            'severity': 'info',
+            'category': 'app_blocked',
+            'title': 'Time request',
+            'body': 'Body',
+            'metadata': {
+              'requestType': 'time',
+              'reason': 'daily_limit',
+              'minutes': '15',
+            },
+            'createdAt': weekdayNow.toIso8601String(),
+            'acknowledged': false,
+            if (resolution != null) 'timeRequestResolution': resolution,
+          };
+
+      var tappedResolved = false;
+      final alertsList = <Map<String, dynamic>>[
+        // Answered elsewhere but still in an unacknowledged list (stale or re-stamped row).
+        timeRequest('answered-time', resolution: {
+          'action': 'grant',
+          'minutes': 15,
+          'actorName': 'Sarah',
+          'resolvedAt': weekdayNow.toIso8601String(),
+        }),
+        timeRequest('tapped'),
+        timeRequest('open'),
+      ];
+      final api = FakeApiClient({
+        ...p07Routes(alerts: alertsList),
+        'GET /v1/alerts': (req) {
+          // The server is slow to drop the answered row: Home must hide it anyway.
+          final visible = alertsList;
+          return {
+            'items': visible,
+            'total': visible.length,
+            'page': 1,
+            'limit': 50,
+            'meta': {'total': visible.length, 'page': 1, 'limit': 50},
+          };
+        },
+        'POST /v1/alerts/tapped/time-decision': (_) {
+          tappedResolved = true;
+          return {
+            'resolution': {
+              'action': 'grant',
+              'minutes': 15,
+              'actorName': 'Parent One',
+              'resolvedAt': weekdayNow.toIso8601String(),
+            },
+          };
+        },
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeRequestCard-answered-time')), findsNothing);
+      final tappedCard = find.byKey(const ValueKey('homeRequestCard-tapped'));
+      await tester.scrollUntilVisible(tappedCard, 120, scrollable: homeVerticalScrollable());
+      expect(tappedCard, findsOneWidget);
+
+      await tester.tap(find.descendant(
+        of: tappedCard,
+        matching: find.byKey(const ValueKey('time-request-grant-15')),
+      ));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(tappedResolved, isTrue);
+      expect(find.byKey(const ValueKey('homeRequestCard-tapped')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-tapped')), findsOneWidget);
+      // UI/UX Bureau (#1573): own tap reads as plain past tense, not "You already gave".
+      final tappedSnack =
+          find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-tapped'));
+      expect(find.descendant(of: tappedSnack, matching: find.textContaining('Gave ')),
+          findsOneWidget);
+      expect(
+          find.descendant(of: tappedSnack, matching: find.textContaining('15 more minutes')),
+          findsOneWidget);
+      expect(find.textContaining('already'), findsNothing);
+      expect(find.byKey(const ValueKey('homeRequestCard-open')), findsOneWidget);
+    });
+
+    /// Kimi-Mac (#1573 review): "Not today" is an answer too, whoever gave it.
+    /// Mutants: hide only granted requests (filter on `grantedMinutes != null`) and
+    /// `homeRequestCard-declined-elsewhere` (declined by another caregiver, no tap here) stays on Home;
+    /// drop `answeredRequestIds` and `homeRequestCard-declined` (tapped here, list not yet refetched) stays.
+    testWidgets('a declined extra-time request leaves Home too', (tester) async {
+      final alertsList = <Map<String, dynamic>>[
+        {
+          'id': 'declined-elsewhere',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestResolution': {
+            'action': 'decline',
+            'minutes': null,
+            'actorName': 'Sarah',
+            'resolvedAt': weekdayNow.toIso8601String(),
+          },
+        },
+        {
+          'id': 'declined',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+        },
+      ];
+      final api = FakeApiClient({
+        ...p07Routes(alerts: alertsList),
+        'POST /v1/alerts/declined/time-decision': (_) => {
+              'resolution': {
+                'action': 'decline',
+                'minutes': null,
+                'actorName': 'Parent One',
+                'resolvedAt': weekdayNow.toIso8601String(),
+              },
+            },
+      });
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeRequestCard-declined-elsewhere')), findsNothing);
+      final card = find.byKey(const ValueKey('homeRequestCard-declined'));
+      await tester.scrollUntilVisible(card, 120, scrollable: homeVerticalScrollable());
+      await tester.tap(find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('time-request-decline')),
+      ));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/v1/alerts/declined/time-decision').single.body,
+          {'action': 'decline'});
+      expect(find.byKey(const ValueKey('homeRequestCard-declined')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-declined')), findsOneWidget);
+      final declinedSnack =
+          find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-declined'));
+      expect(
+          find.descendant(of: declinedSnack, matching: find.textContaining("Declined ")),
+          findsOneWidget);
+      expect(
+          find.descendant(of: declinedSnack, matching: find.textContaining("'s request")),
+          findsOneWidget);
     });
 
     /// Mutant: omit `FamilyScreen` or settings items on tabs 2 and 3 (A21, A22, A29)
@@ -648,11 +944,11 @@ void main() {
       expect(find.byKey(const ValueKey('homeSettingsPrivacy')), findsOneWidget);
     });
 
-    // P-22 (`#1179`): the P-07 home replaces the dashboard, so the dashboard's Settings menu entry does not
-    // exist here. With both switches on, the tab must offer the grouped Settings screen, or P-22 is a screen
-    // nothing routes to. Mutant: drop the `p22` branch in `_HomeSettingsTab` and the four old rows come back
-    // while no row reaches `/settings`; both assertions fail.
-    testWidgets('with P-22 on too, the settings tab offers one Settings row', (tester) async {
+    // U103 (#650, UI/UX 7219547601): with P-22 on, the P-07 Settings tab renders P-22's grouped list
+    // directly instead of a "Settings -> Settings" hop, while keeping Privacy and data and Sign out reachable.
+    // Mutant: reverting `_HomeSettingsTab` to the single `homeSettingsP22` row or omitting
+    // `includePrivacyRow: true` fails `settingsList` / `homeSettingsP22` / `homeSettingsPrivacy` assertions.
+    testWidgets('U103: with P-22 on, the settings tab renders P-22 grouped list inline with Privacy and Sign out', (tester) async {
       final api = FakeApiClient({
         ...p07Routes(),
         'GET /v1/family/invites': (_) => {'items': <dynamic>[]},
@@ -664,12 +960,39 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('p07Tab-settings')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('homeSettingsP22')), findsOneWidget);
+      expect(find.byKey(const ValueKey('homeSettingsP22')), findsNothing,
+          reason: 'no Settings -> Settings extra tap');
+      expect(find.byKey(const ValueKey('homeSettingsP22Body')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settingsList')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settingsRow-language')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settingsRow-appearance')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settingsRow-twoStep')), findsOneWidget);
       expect(find.byKey(const ValueKey('homeSettingsAppearance')), findsNothing);
-      expect(find.byKey(const ValueKey('homeSettingsSignOut')), findsOneWidget,
-          reason: 'signing out is not a Settings row and stays');
+
+      final settingsScrollable = find.descendant(
+        of: find.byKey(const ValueKey('settingsList')),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('settingsRow-signOut')),
+        120,
+        scrollable: settingsScrollable,
+      );
+      expect(find.byKey(const ValueKey('settingsRow-signOut')), findsOneWidget,
+          reason: 'Sign out remains reachable in Account group');
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('homeSettingsPrivacy')),
+        120,
+        scrollable: settingsScrollable,
+      );
       expect(find.byKey(const ValueKey('homeSettingsPrivacy')), findsOneWidget,
-          reason: 'Privacy and data has no P-22 row, so it survives the swap');
+          reason: 'Privacy and data survives inline P-22 embedding');
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('settingsRow-deleteAccount')),
+        120,
+        scrollable: settingsScrollable,
+      );
+      expect(find.byKey(const ValueKey('settingsRow-deleteAccount')), findsOneWidget);
     });
   });
 
@@ -708,6 +1031,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls('POST', '/v1/controls/children/child-1/bonus'), hasLength(1));
       expect(find.byKey(const ValueKey('homeSentToPhone-child-1')), findsOneWidget);
+    });
+
+    /// #1577: the bigger extras. Mutant: wiring +1 h to 15 min (the labels are built from the
+    /// duration formatter, so a wrong constant would still look plausible on screen).
+    testWidgets('G4b: +1 h and +2 h grant 60 and 120 minutes', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'POST /v1/controls/children/child-1/bonus': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: Duration.zero));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final plus60 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
+      await tester.scrollUntilVisible(plus60, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus60);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').single.body,
+          {'minutes': 60});
+
+      final plus120 = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(plus120, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus120);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').last.body,
+          {'minutes': 120});
     });
 
     /// Mutant: wire child-card Lock to pause or omit Undo unlock, and device
@@ -1111,14 +1462,21 @@ void main() {
             if (size.width == 320 && scale == 2.0) {
               final b1 = find.byKey(const ValueKey('homeActionPlus15-child-1'));
               final b2 = find.byKey(const ValueKey('homeActionPlus30-child-1'));
+              final b3 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
               await tester.scrollUntilVisible(
-                b2,
+                b3,
                 120,
                 scrollable: homeVerticalScrollable(),
               );
               await tester.pumpAndSettle();
+              // #1577 (UI/UX 7 Dec): in single-column mode the four time extras wrap 2x2, so
+              // +15 and +30 share a row and +1 h starts the next one.
               expect(
-                tester.getRect(b2).top,
+                (tester.getRect(b2).top - tester.getRect(b1).top).abs(),
+                lessThan(1),
+              );
+              expect(
+                tester.getRect(b3).top,
                 greaterThanOrEqualTo(tester.getRect(b1).bottom - 0.5),
               );
               expect(drainExceptions(tester), isEmpty);
@@ -1138,6 +1496,26 @@ void main() {
               expect(
                 tester.getRect(find.byKey(const ValueKey('p07BottomNav'))).height,
                 lessThanOrEqualTo(80.0),
+              );
+              // #1363 Row 1: the Family tab is "Parents" (en) / the Bureau's Arabic label. The
+              // Arabic label is longer than the old one, so at 320 px it must still sit inside its
+              // tab rather than being clipped or pushed under a neighbour.
+              final familyTabFinder = find.byKey(const ValueKey('p07Tab-family'));
+              final familyLabelFinder = find.descendant(
+                of: familyTabFinder,
+                matching:
+                    find.text(lookupAppLocalizations(locale).homeTabFamily),
+              );
+              expect(familyLabelFinder, findsOneWidget);
+              final familyLabelRect = tester.getRect(familyLabelFinder);
+              final familyTabRect = tester.getRect(familyTabFinder);
+              expect(
+                familyLabelRect.left,
+                greaterThanOrEqualTo(familyTabRect.left - 0.5),
+              );
+              expect(
+                familyLabelRect.right,
+                lessThanOrEqualTo(familyTabRect.right + 0.5),
               );
               // U86 (#650, UI/UX 7214846306): Alerts badge text scale is clamped
               // to <= 1.3x so the badge does not hide the bell icon at 200% text.

@@ -40,15 +40,38 @@ object ServiceRecovery {
      * Reads the device, decides, acts, and returns the gaps it saw. Safe to call on any worker tick: when
      * everything is already up the plan is empty and this costs a handful of in-process reads.
      */
-    fun run(context: Context): ServiceRecoveryPolicy.Plan {
-        val state = readState(context)
+    fun run(context: Context, reportUnboundAccessibility: Boolean = true): ServiceRecoveryPolicy.Plan =
+        runWith(
+            readState = { readState(context) },
+            restartFilter = { step("web filter") { FilterVpnService.start(context) } },
+            restartLocation = { step("location service") { startLocation(context) } },
+            showLock = { step("lock screen") { showLock(context, LockState.mode(context)) } },
+            onAccessibilityUnbound = if (reportUnboundAccessibility) {
+                { step("accessibility unbound alert") { enqueueUnboundAccessibilityAlert(context) } }
+            } else {
+                null
+            },
+        )
+
+    internal fun runWith(
+        readState: () -> ServiceRecoveryPolicy.State,
+        restartFilter: () -> Unit,
+        restartLocation: () -> Unit,
+        showLock: () -> Unit,
+        onAccessibilityUnbound: (() -> Unit)? = null,
+        logInfo: (String) -> Unit = { runCatching { Log.i(TAG, it) } },
+    ): ServiceRecoveryPolicy.Plan {
+        val state = readState()
         val plan = ServiceRecoveryPolicy.plan(state)
         if (plan.isEmpty) return plan
 
-        Log.i(TAG, "recovering after a restart: gaps=${plan.gaps}")
-        if (plan.restartFilter) step("web filter") { FilterVpnService.start(context) }
-        if (plan.restartLocation) step("location service") { startLocation(context) }
-        if (plan.showLock) step("lock screen") { showLock(context, LockState.mode(context)) }
+        logInfo("recovering after a restart: gaps=${plan.gaps}")
+        if (plan.restartFilter) restartFilter()
+        if (plan.restartLocation) restartLocation()
+        if (plan.showLock) showLock()
+        if (ServiceRecoveryPolicy.Gap.ACCESSIBILITY_UNBOUND in plan.gaps) {
+            onAccessibilityUnbound?.invoke()
+        }
         return plan
     }
 
@@ -56,9 +79,11 @@ object ServiceRecovery {
     internal fun readState(context: Context): ServiceRecoveryPolicy.State {
         val settings = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java).agentSettings()
         val isPaired = settings.isPairedSync()
+        val unlinkPending = settings.unlinkPendingSync()
         return ServiceRecoveryPolicy.State(
             isPaired = isPaired,
             consentPaused = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java).consentState().isPaused(),
+            unlinkPending = unlinkPending,
             filterWanted = VpnState.isEnabled(context),
             // Hydrogen's #1098 review: `VpnState.isEstablished` is a persisted flag cleared only in
             // `onDestroy`, so after a kill it reads `true` for a tunnel that no longer exists and the filter
@@ -76,8 +101,42 @@ object ServiceRecovery {
             locationRunning = LocationService.isServiceRunning,
             lockActive = LockEnforcementPolicy.isLockingMode(LockState.mode(context)),
             accessibilityEnabled = accessibilityEnabled(context),
-            // The in-process flag, which is false in a fresh process even while Settings still lists us.
-            accessibilityBound = AccessibilityMonitorService.isRunning,
+            // #1359: both in-process running state AND AccessibilityManager.getEnabledAccessibilityServiceList().
+            accessibilityBound = AccessibilityMonitorService.isRunning &&
+                com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.isListedInEnabledServiceList(context),
+        )
+    }
+
+    /**
+     * #1359: when a background worker detects `ACCESSIBILITY_UNBOUND` (MIUI killed the service and
+     * refused RestartService even when `LocationService` was also killed), enqueue the existing
+     * `TYPE_ACCESSIBILITY_OFF` tamper alert sharing the exact dedupe key and grace-window guards.
+     */
+    private fun enqueueUnboundAccessibilityAlert(context: Context) {
+        val entry = EntryPointAccessors.fromApplication(context, WorkerEntryPoint::class.java)
+        val settings = entry.agentSettings()
+        if (!settings.isPairedSync()) return
+        val deviceId = settings.deviceIdSync()
+        com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(context, deviceId)
+        if (!com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(context, deviceId)) return
+        val nowMs = System.currentTimeMillis()
+        val stampedAt = com.familyshield.agent.security.TamperState.accessibilityDisabledAtMs(context)
+        val eventAtMs = AccessibilityOffPolicy.eventTimeMs(stampedAt, nowMs)
+        if (!AccessibilityOffPolicy.shouldTellParent(true, com.familyshield.agent.security.TamperState.graceUntil(context), eventAtMs)) {
+            return
+        }
+        if (stampedAt <= 0L) {
+            com.familyshield.agent.security.TamperState.setAccessibilityDisabledAt(context, eventAtMs)
+        }
+        val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
+        if (bindingState != com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) return
+        com.familyshield.agent.security.TamperAlertWorker.enqueue(
+            context = context,
+            type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+            detail = "The OSRA accessibility service was turned off on this device",
+            eventAtMs = eventAtMs,
+            accessibilityState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
+            recoveryRoute = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState),
         )
     }
 

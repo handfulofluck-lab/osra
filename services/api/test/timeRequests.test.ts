@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { timeRequestMinutes } from "../src/lib/timeRequests.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
 import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
@@ -28,13 +29,13 @@ type Resolution = {
   resolvedAt: Date;
 };
 
-function wireTimeRequest() {
+  function wireTimeRequest(requestedMinutes: number | string = "15") {
   const child = { id: CHILD_ID, familyId: FAMILY.id, family: FAMILY };
   const alert = {
     id: ALERT_ID,
     childId: CHILD_ID,
     category: "app_blocked",
-    metadata: { requestType: "time", reason: "daily_limit", minutes: "15" },
+    metadata: { requestType: "time", reason: "daily_limit", minutes: requestedMinutes },
     heldDuringSetup: false,
     child,
   };
@@ -164,8 +165,24 @@ describe("request-keyed screen time decisions", () => {
     expect(request.state).toMatchObject({ acknowledged: true, bonus: 0, commands: 0 });
   });
 
-  it("rejects unsupported durations before writing or acknowledging", async () => {
+  // Mutant: reverting `z.literal(60)` from `timeDecisionSchema` or `60`/`"60"` from `timeRequestMinutes`
+  // breaks the 60-minute grant and metadata parsing assertions; widening the union to accept 45 breaks
+  // the 400 refusal assertion.
+  it("accepts a 60-minute child ask (numeric or string) and grants 60 minutes (#1577)", async () => {
+    expect(timeRequestMinutes({ category: "app_blocked", metadata: { requestType: "time", reason: "daily_limit", minutes: 60 } })).toBe(60);
+    expect(timeRequestMinutes({ category: "app_blocked", metadata: { requestType: "time", reason: "daily_limit", minutes: "60" } })).toBe(60);
+    expect(timeRequestMinutes({ category: "app_blocked", metadata: { requestType: "time", reason: "daily_limit", minutes: 45 } })).toBeNull();
+    expect(timeRequestMinutes({ category: "app_blocked", metadata: { requestType: "time", reason: "daily_limit", minutes: "45" } })).toBeNull();
+
+    request = wireTimeRequest("60");
     const res = await resolve({ action: "grant", minutes: 60 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().resolution).toMatchObject({ actorName: "Sarah", action: "grant", minutes: 60 });
+    expect(request.state).toMatchObject({ acknowledged: true, bonus: 60, commands: 1 });
+  });
+
+  it("rejects unsupported durations (45 min) before writing or acknowledging (#1577)", async () => {
+    const res = await resolve({ action: "grant", minutes: 45 });
     expect(res.statusCode).toBe(400);
     expect(request.state).toEqual({ acknowledged: false, bonus: 0, commands: 0, resolution: null });
   });
