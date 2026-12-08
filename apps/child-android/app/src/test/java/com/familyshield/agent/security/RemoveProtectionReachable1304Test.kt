@@ -3,6 +3,7 @@ package com.familyshield.agent.security
 import com.familyshield.agent.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -44,7 +45,20 @@ class RemoveProtectionReachable1304Test {
     @Test
     fun `device setup still PIN-gates Remove protection and Re-pair`() {
         val activity = source("src/main/java/com/familyshield/agent/setup/PairingActivity.kt")
-        assertTrue(activity.contains("requirePin(TamperGuardActivity.REASON_REMOVE)"))
+        // #1419 (Batch B) routes Remove protection through requirePinWithStatus: the guard result (true only
+        // after TamperGuardActivity returns RESULT_OK) is the proof passed to removeAdmin. A direct call or a
+        // hard-coded `pinVerified = true` must fail this pin (Codex review on #1499).
+        val removeBlock = activity.substringAfter("requirePinWithStatus(TamperGuardActivity.REASON_REMOVE) { pinVerified ->", "")
+            .substringBefore("lifecycleScope.launch", "")
+        assertTrue("Remove protection must enter requirePinWithStatus", removeBlock.isNotEmpty())
+        assertTrue(removeBlock.contains("deviceAdmin.removeAdmin(pinVerified = pinVerified)"))
+        assertEquals(1, Regex("""removeAdmin\(""").findAll(activity).count())
+        assertFalse(activity.contains("removeAdmin(pinVerified = true)"))
+        assertFalse(activity.contains("requirePin(TamperGuardActivity.REASON_REMOVE)"))
+        // The guard passes `true` only on the PIN-verified path; the no-PIN path passes `false`.
+        assertTrue(activity.contains("if (!pinStore.isConfigured()) { action(false); return }"))
+        assertTrue(activity.contains("pendingGuardedAction = { action(true) }"))
+        assertTrue(activity.contains("guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))"))
         assertTrue(activity.contains("requirePin(TamperGuardActivity.REASON_REPAIR)"))
     }
 

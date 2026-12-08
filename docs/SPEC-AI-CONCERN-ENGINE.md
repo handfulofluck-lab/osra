@@ -61,6 +61,7 @@ OSRA agents continuously track the active foreground package and inspect user-vi
    - Discord (`com.discord`)
    - Facebook Messenger (`com.facebook.orca`)
    - Line (`jp.naver.line.android`)
+   - SMS (`sms` — Android full flavor only per ADR-0021; sent and received SMS harvested by `CommsLogger`, redacted on-device, and scanned through `/v1/social/scan` with `source="sms"` and per-row dedupe; #1435)
 2. **Social Media & Feed Platforms**:
    - Instagram (`com.instagram.android`)
    - Snapchat (`com.snapchat.android`)

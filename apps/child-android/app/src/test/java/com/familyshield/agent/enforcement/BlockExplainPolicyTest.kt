@@ -126,7 +126,7 @@ class BlockExplainPolicyTest {
     }
 
     @Test
-    fun `explicitly allowed app held by a routine returns at routine end even with the daily limit used up`() {
+    fun `explicitly allowed app held by a routine and used-up daily limit returns tomorrow after bedtime (#1444)`() {
         val rules = RuleSetDto(
             screenTime = ScreenTimeRuleDto(
                 dailyLimitMinutes = 60,
@@ -158,8 +158,8 @@ class BlockExplainPolicyTest {
         )
 
         assertEquals(BlockCause.ROUTINE, exp.cause)
-        assertEquals("RuleEngine exempts an explicit allow from the daily limit", "12:30", exp.backAtTime)
-        assertFalse(exp.backAtTomorrow)
+        assertEquals("RuleEngine enforces daily limit on per-app allow (#1444), so app does not reopen at 12:30", "07:00", exp.backAtTime)
+        assertTrue(exp.backAtTomorrow)
         assertFalse(exp.canAskForMoreTime)
     }
 
@@ -348,11 +348,53 @@ class BlockExplainPolicyTest {
     }
 
     @Test
-    fun `time request only emits 15 or 30 minutes and rejects 60 for this cut`() {
+    fun `time request emits 15, 30, or 60 minutes and rejects unsupported durations like 45 (#1577)`() {
+        // Mutant: removing 60 from ALLOWED_TIME_REQUEST_MINUTES turns 60 into "15";
+        // allowing 45 emits "45" instead of falling back to "15".
+        assertEquals(setOf(15, 30, 60), BlockExplainPolicy.ALLOWED_TIME_REQUEST_MINUTES)
         val exp = BlockExplanation(cause = BlockCause.DAILY_LIMIT, canAskForMoreTime = true)
         assertEquals("15", BlockExplainPolicy.buildRequestPayload(minecraft, exp, "time_limit", 15).metadata["minutes"])
         assertEquals("30", BlockExplainPolicy.buildRequestPayload(minecraft, exp, "time_limit", 30).metadata["minutes"])
-        assertEquals("15", BlockExplainPolicy.buildRequestPayload(minecraft, exp, "time_limit", 60).metadata["minutes"])
+        assertEquals("60", BlockExplainPolicy.buildRequestPayload(minecraft, exp, "time_limit", 60).metadata["minutes"])
+        assertEquals("15", BlockExplainPolicy.buildRequestPayload(minecraft, exp, "time_limit", 45).metadata["minutes"])
+    }
+
+    @Test
+    fun `rulesSummary and explain treat limits at or above 1440 as no daily limit while keeping weekday independence and bedtime (#1577)`() {
+        // Mutant: treating 1440 as a numeric daily cap instead of No limit returns dailyLimitMinutes = 1440
+        // (causing the block sheet to show "24 h" instead of "No limit") and triggers DAILY_LIMIT at 1440 used.
+        val satAfternoon = ZonedDateTime.of(2026, 11, 28, 15, 0, 0, 0, ZoneOffset.UTC)
+        val satNight = ZonedDateTime.of(2026, 11, 28, 22, 0, 0, 0, ZoneOffset.UTC)
+        val rules = RuleSetDto(
+            screenTime = ScreenTimeRuleDto(
+                dailyLimitMinutes = 120,
+                weekendLimitMinutes = 1440,
+                bedtimeStart = "21:00",
+                bedtimeEnd = "07:00",
+            ),
+        )
+        val satSummary = BlockExplainPolicy.rulesSummary(rules, satAfternoon, mapOf(minecraft to 1440), bonusMinutes = 0)
+        assertNull("Weekend 1440 must map to null (No limit), never 1440 / 24 h", satSummary.dailyLimitMinutes)
+
+        val wedSummary = BlockExplainPolicy.rulesSummary(rules, wedNight, mapOf(minecraft to 60), bonusMinutes = 0)
+        assertEquals("Finite weekday limit must stay intact when weekend is 1440", 120, wedSummary.dailyLimitMinutes)
+
+        val restOfTodaySummary = BlockExplainPolicy.rulesSummary(rules, wedNight, mapOf(minecraft to 60), bonusMinutes = 1440)
+        assertNull("Rest-of-today 1440 bonus must map to null (No limit)", restOfTodaySummary.dailyLimitMinutes)
+
+        val satBedtimeExp = BlockExplainPolicy.explain(
+            ruleSet = rules,
+            packageId = minecraft,
+            now = satNight,
+            minutesUsedToday = mapOf(minecraft to 1440),
+            blocklist = emptyMap(),
+            pausedInternet = false,
+            bonusMinutes = 0,
+            fallbackReason = BlockActivity.REASON_TIME_LIMIT,
+            fallbackWindow = null,
+        )
+        assertEquals("Bedtime must still explain the block when weekend daily limit is 1440", BlockCause.BEDTIME, satBedtimeExp.cause)
+        assertFalse(satBedtimeExp.canAskForMoreTime)
     }
 
     @Test
@@ -363,25 +405,25 @@ class BlockExplainPolicyTest {
     }
 
     @Test
-    fun `rulesSummary and liveActivityPayload exclude launcher, SystemUI and Settings (#1283)`() {
-        // Mutant: reverting BlockExplainPolicy.rulesSummary:295/:316 or LiveActivity.kt:12 to
-        // `values.sum()` raises dailyUsedMinutes / payload["minutes"] from 40 to 994.
+    fun `rulesSummary and liveActivityPayload count all screen-on time including OSRA Home, launcher, SystemUI and Settings (#1442)`() {
+        // Mutant (#1442, supersedes #1283): filtering out OSRA Home / launcher / Settings drops used minutes from 95 to 40.
         val usage = mapOf(
-            "com.sec.android.app.launcher" to 600,
-            "com.android.systemui" to 240,
-            "com.android.settings" to 114,
+            EssentialPackages.SCREEN_ON_HOME_BUCKET to 15,
+            "com.sec.android.app.launcher" to 20,
+            "com.android.systemui" to 10,
+            "com.android.settings" to 10,
             minecraft to 40,
         )
         val rules = RuleSetDto(screenTime = ScreenTimeRuleDto(dailyLimitMinutes = 120))
         val withRules = BlockExplainPolicy.rulesSummary(rules, wedNight, usage, bonusMinutes = 0)
-        assertEquals(40, withRules.dailyUsedMinutes)
+        assertEquals(95, withRules.dailyUsedMinutes)
         assertEquals(120, withRules.dailyLimitMinutes)
 
         val withoutRules = BlockExplainPolicy.rulesSummary(null, wedNight, usage, bonusMinutes = 0)
-        assertEquals(40, withoutRules.dailyUsedMinutes)
+        assertEquals(95, withoutRules.dailyUsedMinutes)
 
         val live = com.familyshield.agent.telemetry.liveActivityPayload(usage, minecraft)
-        assertEquals(40, live.payload["minutes"])
+        assertEquals(95, live.payload["minutes"])
     }
 
     @Test

@@ -9,6 +9,7 @@ import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/children/command_history_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:familyshield_parent/theme/app_tokens.dart';
 
@@ -24,7 +25,7 @@ void main() {
   });
 
   Future<void> pumpScreen(WidgetTester tester, Widget home, FakeApiClient api,
-      {Size? surface}) async {
+      {Size? surface, Locale locale = const Locale('en')}) async {
     if (surface != null) {
       tester.view.physicalSize = surface;
       tester.view.devicePixelRatio = 1.0;
@@ -35,7 +36,7 @@ void main() {
     }
     await tester.pumpWidget(ProviderScope(
       overrides: [apiClientProvider.overrideWithValue(api)],
-      child: localizedTestApp(home),
+      child: localizedTestApp(home, locale: locale),
     ));
     await tester.pumpAndSettle();
   }
@@ -81,6 +82,67 @@ void main() {
       ];
 
   group('CommandHistoryScreen', () {
+    final refusalCopies = {
+      'en': "iPad Air didn't ring: ringing is off on that device.",
+      'ar': 'لم يرنّ iPad Air: الرنين غير مفعّل على ذلك الجهاز.',
+    };
+    for (final entry in refusalCopies.entries) {
+      // Mutant: fall through to commandFailed for alarm_permission_denied.
+      testWidgets('a failed Ring explains how to enable it (${entry.key})',
+          (tester) async {
+        var failed = false;
+        final api = FakeApiClient({
+          ...standardRoutes(
+            familyMe: familyMeTwoChildren(
+              alexPlatform: 'ios',
+              alexModel: 'iPad Air',
+            ),
+          ),
+          'GET /v1/devices/dev-1/commands/history': (_) => {
+                'items': [
+                  commandJson(
+                    'ring-command',
+                    'ring',
+                    failed ? 'failed' : 'pending',
+                    now,
+                    ackedAt: failed ? now : null,
+                    result: failed ? {'reason': 'alarm_permission_denied'} : null,
+                  ),
+                ],
+              },
+        });
+        await pumpScreen(
+          tester,
+          const CommandHistoryScreen(childId: 'child-1'),
+          api,
+          locale: Locale(entry.key),
+        );
+        final screen = tester.element(find.byType(CommandHistoryScreen));
+        final l10n = AppLocalizations.of(screen);
+        expect(find.text(l10n.commandStatus('pending')), findsOneWidget);
+        expect(find.textContaining(entry.value), findsNothing);
+
+        failed = true;
+        final effects = Provider<RealtimeEffects>(RealtimeEffects.fromRef);
+        applyRealtimeMessage(ProviderScope.containerOf(screen).read(effects), {
+          'type': 'command_acked',
+          'payload': {
+            'deviceId': 'dev-1',
+            'commandId': 'ring-command',
+            'status': 'failed',
+          },
+        });
+        await flushFakeHttp(tester);
+        await tester.pumpAndSettle();
+
+        expect(api.calls('GET', '/v1/devices/dev-1/commands/history'), hasLength(2));
+        expect(find.text(l10n.commandStatus('pending')), findsNothing);
+        expect(find.text(l10n.commandStatus('failed')), findsOneWidget);
+        expect(find.textContaining(entry.value), findsOneWidget);
+        expect(find.text(l10n.commandFailed), findsNothing);
+      });
+    }
+
     testWidgets('lists every command with its real queue state and timestamps',
         (tester) async {
       final api = historyApi(histories: {'dev-1': allStates(), 'dev-2': []});

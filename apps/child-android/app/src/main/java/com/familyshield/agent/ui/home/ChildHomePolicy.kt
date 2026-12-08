@@ -1,6 +1,8 @@
 package com.familyshield.agent.ui.home
 
+import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.ui.request.AskParentPolicy
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDateTime
@@ -86,10 +88,15 @@ object ChildHomePolicy {
         now: ZonedDateTime,
         minutesUsedToday: Map<String, Int>,
         localBonusMinutes: Int,
+        totalMinutesOverride: Int? = null,
     ): ChildTimeBudget {
-        val used = com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
+        val used = totalMinutesOverride
+            ?: com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
         val st = ruleSet?.screenTime
-        if (st == null || st.dailyLimitMinutes <= 0) {
+        val effective = st?.let {
+            RuleEngine.effectiveDailyLimitMinutes(it, now.toLocalDateTime(), localBonusMinutes)
+        }
+        if (effective == null) {
             return ChildTimeBudget(
                 effectiveLimitMinutes = null,
                 usedMinutes = used,
@@ -97,14 +104,11 @@ object ChildHomePolicy {
                 remainingFraction = 1f,
             )
         }
-        val local = now.toLocalDateTime()
-        val isWeekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
-        val base = if (isWeekend && st.weekendLimitMinutes > 0) st.weekendLimitMinutes else st.dailyLimitMinutes
-        val effective = (base + localBonusMinutes.coerceAtLeast(0)).coerceAtLeast(1)
-        val remaining = (effective - used).coerceAtLeast(0)
-        val fraction = (remaining.toFloat() / effective.toFloat()).coerceIn(0f, 1f)
+        val safeEffective = effective.coerceAtLeast(1)
+        val remaining = (safeEffective - used).coerceAtLeast(0)
+        val fraction = (remaining.toFloat() / safeEffective.toFloat()).coerceIn(0f, 1f)
         return ChildTimeBudget(
-            effectiveLimitMinutes = effective,
+            effectiveLimitMinutes = safeEffective,
             usedMinutes = used,
             remainingMinutes = remaining,
             remainingFraction = fraction,
@@ -187,7 +191,7 @@ object ChildHomePolicy {
         postRequest: suspend (Int) -> Result<Unit>,
         persistPending: (PendingChildRequest) -> Unit,
     ): Boolean {
-        val allowed = if (minutes == 30) 30 else 15
+        val allowed = AskParentPolicy.normalizeMinutes(minutes)
         val result = postRequest(allowed)
         if (result.isSuccess) {
             persistPending(

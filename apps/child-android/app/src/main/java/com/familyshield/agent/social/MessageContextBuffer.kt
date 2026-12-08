@@ -1,14 +1,14 @@
 package com.familyshield.agent.social
 
 /**
- * #1305 item 7 (ADR-0051, Codex #1305 7254047937): bounded, strictly in-memory conversation
+ * #1305 item 7 (ADR-0053, Codex #1305 7254047937): bounded, strictly in-memory conversation
  * context buffer implementing Codex's [StagedChatLineSink] contract.
  *
  * Contract invariants:
  * - Zero context leaves the device before the server issues an opaque, device-bound concerning
  *   `contextReceipt` for a previously observed [StagedChatLine.occurrenceId].
- * - [ConversationScope] keys (`pairingGeneration`, `appPackage`, `verifiedChatKey`) stay strictly
- *   on-device and are never serialized or sent to the server.
+ * - [ConversationScope] keys (`pairingGeneration`, `appPackage`, verified chat key or source pseudonym)
+ *   stay strictly on-device and are never serialized or sent to the server.
  * - Keeps at most [MAX_BEFORE] (3) previous and [MAX_AFTER] (3) subsequent redacted lines from that
  *   **exact** [ConversationScope]; closes after the 3rd later line or [POST_WINDOW_MS] (10 minutes,
  *   measured on monotonic [StagedChatLine.observedAtElapsedMs]), whichever comes first.
@@ -56,6 +56,8 @@ internal class MessageContextBuffer(
         val before: List<ContextLine>,
     )
 
+    private data class OccurrenceKey(val scope: ConversationScope, val occurrenceId: String)
+
     private data class PendingPostWindow(
         val receipt: String,
         val scope: ConversationScope,
@@ -66,7 +68,7 @@ internal class MessageContextBuffer(
     )
 
     private val histories = LinkedHashMap<ConversationScope, ScopeHistory>()
-    private val occurrences = LinkedHashMap<String, OccurrenceRecord>()
+    private val occurrences = LinkedHashMap<OccurrenceKey, OccurrenceRecord>()
     private val pendingWindows = LinkedHashMap<String, PendingPostWindow>()
 
     val trackedScopeCount: Int get() = histories.size
@@ -92,10 +94,10 @@ internal class MessageContextBuffer(
         val existingHistory = histories[scope]
         val beforeSnapshot = existingHistory?.entries?.map { it.line }?.takeLast(maxBefore) ?: emptyList()
 
-        // Record occurrence snapshot so an arriving concerning receipt can recover exact before-lines
-        // from this scope without ever sending context prior to the receipt.
-        occurrences.remove(line.occurrenceId)
-        occurrences[line.occurrenceId] = OccurrenceRecord(
+        // Composite storage prevents one scope replacing another's same-named occurrence.
+        val occurrenceKey = OccurrenceKey(scope, line.occurrenceId)
+        occurrences.remove(occurrenceKey)
+        occurrences[occurrenceKey] = OccurrenceRecord(
             scope = scope,
             occurrenceId = line.occurrenceId,
             observedAtElapsedMs = now,
@@ -171,10 +173,13 @@ internal class MessageContextBuffer(
     ): ContextUpload? {
         if (occurrenceId.isNullOrBlank() || receipt.isNullOrBlank()) return null
         pruneStale(nowElapsedMs)
-        val record = occurrences[occurrenceId] ?: return null
+        val matches = occurrences.entries.filter { it.key.occurrenceId == occurrenceId }
+        if (matches.size != 1) return null
+        val entry = matches.single()
+        val record = entry.value
         val expiresAt = record.observedAtElapsedMs + postWindowMs
         if (nowElapsedMs >= expiresAt) {
-            occurrences.remove(occurrenceId)
+            occurrences.remove(entry.key)
             return null
         }
 
@@ -296,7 +301,7 @@ internal class MessageContextBuffer(
         const val POST_WINDOW_MS: Long = 10 * 60 * 1000L
         const val MAX_SCOPES: Int = 32
         const val MAX_TRACKED_OCCURRENCES: Int = 128
-        const val MAX_HISTORY_PER_SCOPE: Int = 8
+        const val MAX_HISTORY_PER_SCOPE: Int = MAX_TRACKED_OCCURRENCES + MAX_AFTER
         const val SCOPE_TTL_MS: Long = 30 * 60 * 1000L
         const val LINE_MAX_CHARS: Int = 240
     }

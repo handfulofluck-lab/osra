@@ -961,8 +961,8 @@ class AppGroupReport {
   }
 }
 
-/// #1305 item 7 (ADR-0051): one surrounding redacted message line in a flagged concern's
-/// 3-before / 3-after conversation context (`direction`: `inbound` | `outbound`).
+/// #1305 item 7 (ADR-0053): one surrounding redacted message line in a flagged concern's
+/// 3-before / 3-after conversation context (`direction`: `inbound` | `outbound` | `unknown`).
 @immutable
 class SocialContextLine {
   final String text;
@@ -983,7 +983,9 @@ class SocialContextLine {
       final text = _str(entry['text']).trim();
       final direction = _str(entry['direction']).trim().toLowerCase();
       if (text.isEmpty) continue;
-      if (direction != 'inbound' && direction != 'outbound') continue;
+      if (direction != 'inbound' &&
+          direction != 'outbound' &&
+          direction != 'unknown') continue;
       out.add(SocialContextLine(text: text, direction: direction));
     }
     return out;
@@ -1601,6 +1603,26 @@ class Alert {
     addId(metadata['primarySocialEventId']);
     addId(metadata['latestSourceEventId']);
     return ordered;
+  }
+
+  /// #1430: newest SocialEvent ID linked to this alert (prefers `latestSourceEventId`,
+  /// falling back to the last valid ID in stored `metadata['sourceEventIds']`, then
+  /// `primarySocialEventId`). Reads stored `sourceEventIds` directly instead of
+  /// `socialSourceEventIds` (which appends `primarySocialEventId`) so an older primary
+  /// outside the retained list never wins over newer retained IDs.
+  String? get newestSocialEventId {
+    final latest = metadata['latestSourceEventId'];
+    if (latest is String && latest.trim().isNotEmpty) return latest.trim();
+    final rawList = metadata['sourceEventIds'];
+    if (rawList is List) {
+      for (var i = rawList.length - 1; i >= 0; i--) {
+        final item = rawList[i];
+        if (item is String && item.trim().isNotEmpty) return item.trim();
+      }
+    }
+    final primary = metadata['primarySocialEventId'];
+    if (primary is String && primary.trim().isNotEmpty) return primary.trim();
+    return null;
   }
 
   /// #1029: true when this social alert carries running-count aggregate metadata (or attemptCount > 1)
@@ -2437,7 +2459,8 @@ class RecoveryCodeBatch {
   /// so turning two-step verification on signed out only the other devices.
   final bool sessionKept;
 
-  const RecoveryCodeBatch({this.codes = const [], this.issuedAt, this.sessionKept = false});
+  const RecoveryCodeBatch(
+      {this.codes = const [], this.issuedAt, this.sessionKept = false});
 
   factory RecoveryCodeBatch.fromJson(Map<String, dynamic> json) =>
       RecoveryCodeBatch(

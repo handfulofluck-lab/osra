@@ -157,7 +157,7 @@ describe("initial-setup alert holding (#1127)", () => {
     prismaMock.alert.findMany.mockResolvedValue([]);
     const response = await app.inject({ method: "GET", url: "/v1/alerts", headers: authHeader(app) });
     expect(response.statusCode).toBe(200);
-    const where = { OR: [{ child: { familyId: "fam-1" } }, { familyId: "fam-1" }], heldDuringSetup: false };
+    const where = { familyId: "fam-1", heldDuringSetup: false };
     expect(prismaMock.alert.count).toHaveBeenCalledWith({ where });
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
     await app.close();

@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
+import '../../core/limit_duration.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_freshness.dart';
@@ -43,9 +45,8 @@ class ChildAppsList extends ConsumerStatefulWidget {
 
 enum AppsFilter { all, blocked, limited }
 
-/// "30 min", or "1 h" / "2 h" for whole hours.
-String formatAppLimit(AppLocalizations l10n, int minutes) =>
-    minutes >= 60 && minutes % 60 == 0 ? l10n.hoursShort(minutes ~/ 60) : l10n.minutesShort(minutes);
+/// An app's daily limit in full words: "30 minutes", "1 hour", "1 hour and 30 minutes" (#1557).
+String formatAppLimit(AppLocalizations l10n, int minutes) => formatLimitDuration(l10n, minutes);
 
 /// Daily limits offered in an app's sheet, in minutes.
 const kAppLimitChoices = [15, 30, 60, 120];
@@ -68,6 +69,10 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
   /// Rules the parent just changed, shown at once while the save is in flight (and kept if it fails
   /// until the snackbar says so). Cleared when the saved rules come back.
   List<AppRule>? _optimistic;
+  /// #1532: snapshot of `widget.ruleSet` when `_optimistic` was installed so a
+  /// rule refresh that lands while `_saving == true` still clears `_optimistic`
+  /// once the save completes instead of leaving stale optimistic state pinned.
+  RuleSet? _optimisticBase;
   bool _saving = false;
 
   /// P-09: the app whose change the server has just taken ("Sent to phone"). It stays until the child's phone
@@ -77,7 +82,10 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
   @override
   void didUpdateWidget(ChildAppsList old) {
     super.didUpdateWidget(old);
-    if (!identical(old.ruleSet, widget.ruleSet) && !_saving) _optimistic = null;
+    if (!identical(old.ruleSet, widget.ruleSet) && !_saving) {
+      _optimistic = null;
+      _optimisticBase = null;
+    }
   }
 
   @override
@@ -115,21 +123,29 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
         if (r.packageId != app.packageId) r,
       if (rule != null) rule,
     ];
+    final container = ProviderScope.containerOf(context, listen: false);
+    final childId = widget.childId;
     setState(() {
       _optimistic = next;
+      _optimisticBase = widget.ruleSet;
       _saving = true;
     });
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(apiClientProvider).raw.patch(
-        '/v1/rules/${widget.childId}',
+      await container.read(apiClientProvider).raw.patch(
+        '/v1/rules/$childId',
         data: {
           'appRules': [for (final r in next) r.toJson()]
         },
       );
-      ref.invalidate(rulesProvider(widget.childId));
+      container.invalidate(rulesProvider(childId));
       // Issue #475: the family snapshot carries the rules version the "applied on the phone" line compares.
-      ref.invalidate(familyProvider);
+      container.invalidate(familyProvider);
+      // Issue #1439: unblocking an app clears its auto-blocked websites server-side; refresh cached
+      // report/web-filter providers so blocked-site lists drop the unblocked app's domains immediately.
+      container.invalidate(reportSummaryProvider);
+      container.invalidate(childInsightsProvider);
+      container.invalidate(webHistoryProvider);
       if (!mounted) return;
       setState(() => _sentTo = app.packageId);
       final text = switch (rule?.action) {
@@ -157,6 +173,7 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
       if (!mounted) return;
       setState(() {
         _optimistic = before;
+        _optimisticBase = null;
         _sentTo = null;
       });
       messenger.showSnackBar(SnackBar(
@@ -164,7 +181,15 @@ class _ChildAppsListState extends ConsumerState<ChildAppsList> {
         duration: const Duration(seconds: 4),
       ));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          if (_optimisticBase != null && !identical(_optimisticBase, widget.ruleSet)) {
+            _optimistic = null;
+            _optimisticBase = null;
+          }
+        });
+      }
     }
   }
 

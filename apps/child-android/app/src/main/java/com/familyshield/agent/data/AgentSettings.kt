@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.familyshield.agent.receivers.AlertThrottlePolicy
 import com.familyshield.agent.receivers.InstallAlertPolicy
 import com.familyshield.agent.security.TamperState
+import com.familyshield.agent.security.SecureStore.Companion.KEY_UPDATE_TEST_DEVICE
 import com.familyshield.agent.telemetry.AppliedRulesReportPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -48,13 +49,16 @@ class AgentSettings @Inject constructor(
     private val pairingGeneration = PairingGeneration()
     @Volatile private var deviceIdCache: String? = null
     @Volatile private var deviceIdLoaded: Boolean = false
+    @Volatile private var enrollmentKeyCache: String? = null
+    @Volatile private var enrollmentKeyLoaded: Boolean = false
     @Volatile private var childIdCache: String? = null
     @Volatile private var tokenCache: String? = null
-    @Volatile private var hmacCache: String? = null
-    @Volatile private var hmacLoaded: Boolean = false
+    @Volatile private var tokenLoaded: Boolean = false
+    @Volatile private var tokenUnreadableAttemptMs: Long = Long.MIN_VALUE
+    // #1580: HMAC cache never permanently marks a null read as loaded.
+    private val hmacCache = ColdStartSecretCache(retryNullOnlyWhenUnreadable = false)
     @Volatile private var baseUrlCache: String? = null
     @Volatile private var baseUrlLoaded: Boolean = false
-    @Volatile private var tokenLoaded: Boolean = false
 
     // Issue #1162: the first `device_revoked` answer, so a process death between the two answers does not
     // restart the confirmation clock. Same cold-start pattern as the token cache above.
@@ -82,19 +86,67 @@ class AgentSettings @Inject constructor(
         return deviceIdCache
     }
 
+    fun usesStagingTestUpdateChannel(): Boolean =
+        deviceIdSync()?.let { it == secure.getString(KEY_UPDATE_TEST_DEVICE) } == true
+
+    /** Apply the completed authenticated command poll to the pairing that made the request. */
+    internal fun recordUpdateChannel(deviceId: String, useTest: Boolean): Boolean {
+        if (deviceIdSync() != deviceId) return false
+        val previous = secure.getString(KEY_UPDATE_TEST_DEVICE)
+        val selected = if (useTest) deviceId else null
+        if (previous == selected) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, selected)
+        return secure.getString(KEY_UPDATE_TEST_DEVICE) == selected
+    }
+
+    /**
+     * Durable per-enrolment key persisted in DataStore on every [savePairing] and removed on
+     * [clearPairing]. Survives process death so queued offline work can verify it still belongs to
+     * the same enrolment. Falls back to [deviceId] only for already-paired upgrades before their
+     * next [savePairing], and returns null when unpaired.
+     */
+    suspend fun enrollmentKey(): String? {
+        if (!isPaired()) return null
+        val key = read(KEY_ENROLLMENT_KEY)?.takeIf { it.isNotBlank() }
+            ?: deviceId()?.takeIf { it.isNotBlank() }
+        enrollmentKeyCache = key
+        enrollmentKeyLoaded = true
+        return key
+    }
+
+    /** Synchronous snapshot of [enrollmentKey] for broadcast receivers. */
+    fun enrollmentKeySync(): String? {
+        if (!isPairedSync()) return null
+        if (!enrollmentKeyLoaded) {
+            synchronized(this) {
+                if (!enrollmentKeyLoaded) {
+                    enrollmentKeyCache = runBlocking { read(KEY_ENROLLMENT_KEY)?.takeIf { it.isNotBlank() } }
+                        ?: deviceIdSync()?.takeIf { it.isNotBlank() }
+                    enrollmentKeyLoaded = true
+                }
+            }
+        }
+        return enrollmentKeyCache ?: deviceIdSync()?.takeIf { it.isNotBlank() }
+    }
+
     /** Returns the enrolled child id, or null when not yet provisioned. */
     suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
     /** Returns the device JWT used for device-authenticated calls, or null. */
     suspend fun deviceToken(): String? = readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN).also {
-        tokenCache = it
-        tokenLoaded = true
+        val clean = it?.takeIf { s -> s.isNotBlank() }
+        tokenCache = clean
+        tokenLoaded = ColdStartSecretCache.shouldMarkLoaded(
+            value = clean,
+            retryNullOnlyWhenUnreadable = true,
+            isStoreUnreadable = secure.unreadable,
+        )
+        if (tokenLoaded) tokenUnreadableAttemptMs = Long.MIN_VALUE
     }
 
     /** Returns the HMAC secret for internal calls, or null when not provisioned (fail-closed). */
     suspend fun hmacSecret(): String? = readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET).also {
-        hmacCache = it
-        hmacLoaded = true
+        hmacCache.setKnown(it, authoritativeNull = false)
     }
 
     /**
@@ -106,6 +158,7 @@ class AgentSettings @Inject constructor(
      * and the plaintext copy is **kept** — deleting it would destroy the only credential the phone holds.
      */
     private suspend fun readSecret(plainKey: Preferences.Key<String>, secureKey: String): String? {
+        if (secure.unreadable) secure.reopenIfUnreadable()
         secure.getString(secureKey)?.let { return it }
         val legacy = read(plainKey) ?: return null
         val migrated = secureWriter.migrate(secureKey, legacy) ?: return null
@@ -239,13 +292,27 @@ class AgentSettings @Inject constructor(
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
      * process (e.g. after reboot, before any suspend read) would send requests unsigned.
+     * // #1580: retries with cooldown when [secure.unreadable] is true so a transient cold-start
+     * Keystore hiccup never poisons the process cache.
      */
     fun deviceTokenSync(): String? {
         if (!tokenLoaded) {
             synchronized(this) {
                 if (!tokenLoaded) {
-                    tokenCache = runBlocking { readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN) }
-                    tokenLoaded = true
+                    val now = System.currentTimeMillis()
+                    if (ColdStartSecretCache.shouldSkipRetryInsideCooldown(tokenUnreadableAttemptMs, now)) {
+                        return tokenCache
+                    }
+                    val value = runBlocking { readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN) }
+                        ?.takeIf { it.isNotBlank() }
+                    val unreadableNow = secure.unreadable
+                    tokenCache = value
+                    tokenLoaded = ColdStartSecretCache.shouldMarkLoaded(
+                        value = value,
+                        retryNullOnlyWhenUnreadable = true,
+                        isStoreUnreadable = unreadableNow,
+                    )
+                    tokenUnreadableAttemptMs = if (value == null && unreadableNow) now else Long.MIN_VALUE
                 }
             }
         }
@@ -257,18 +324,14 @@ class AgentSettings @Inject constructor(
      * // NOTE: blocking read once per process — same cold-start guard as [deviceTokenSync];
      * without it, a fresh process would send internal requests unsigned (secret null until
      * the first suspend read loads it), and the server rejects them with 401 (fail-closed).
+     * // #1580: never caches a null read as loaded so a transient cold-start failure self-heals on
+     * the next signed request.
      */
-    fun hmacSecretSync(): String? {
-        if (!hmacLoaded) {
-            synchronized(this) {
-                if (!hmacLoaded) {
-                    hmacCache = runBlocking { readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET) }
-                    hmacLoaded = true
-                }
-            }
-        }
-        return hmacCache
-    }
+    fun hmacSecretSync(): String? = hmacCache.getOrLoad(
+        isStoreUnreadable = { secure.unreadable },
+        reopenIfUnreadable = { secure.reopenIfUnreadable() },
+        loader = { runBlocking { readSecret(KEY_HMAC_SECRET, SECURE_HMAC_SECRET) } },
+    )
 
     /** Returns the paired server base URL, or null when not yet provisioned. */
     suspend fun baseUrl(): String? = read(KEY_BASE_URL).also {
@@ -290,23 +353,31 @@ class AgentSettings @Inject constructor(
     suspend fun savePairing(baseUrl: String, deviceJwt: String, deviceId: String, childId: String, hmacSecret: String? = null): Boolean {
         secure.reopenIfUnreadable()
         if (!secureWriter.writePairing(SECURE_DEVICE_TOKEN, deviceJwt, SECURE_HMAC_SECRET, hmacSecret)) return false
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         // osra-security#80: a fresh pairing saved on this build is never an upgrade from an earlier build.
         com.familyshield.agent.setup.SetupCompletionStore.markUpgradeMigrated(context)
+        val enrollmentKey = java.util.UUID.randomUUID().toString()
         store.edit {
             it[KEY_BASE_URL] = baseUrl
             it.remove(KEY_DEVICE_TOKEN)
             it[KEY_DEVICE_ID] = deviceId
+            it[KEY_ENROLLMENT_KEY] = enrollmentKey
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
         }
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
         baseUrlCache = baseUrl
         tokenCache = deviceJwt
         deviceIdCache = deviceId
         deviceIdLoaded = true
+        enrollmentKeyCache = enrollmentKey
+        enrollmentKeyLoaded = true
         childIdCache = childId
-        if (hmacSecret != null) hmacCache = hmacSecret
+        if (hmacSecret != null) hmacCache.setKnown(hmacSecret, authoritativeNull = false)
         baseUrlLoaded = true
         tokenLoaded = true
+        tokenUnreadableAttemptMs = Long.MIN_VALUE
         pairingGeneration.advance()
         return true
     }
@@ -314,10 +385,12 @@ class AgentSettings @Inject constructor(
     /** Clears pairing state (re-pair); rules/HMAC stay. */
     suspend fun clearPairing() {
         secure.putString(SECURE_DEVICE_TOKEN, null)
+        secure.putString(KEY_UPDATE_TEST_DEVICE, null)
         store.edit {
             it.remove(KEY_BASE_URL)
             it.remove(KEY_DEVICE_TOKEN)
             it.remove(KEY_DEVICE_ID)
+            it.remove(KEY_ENROLLMENT_KEY)
             it.remove(KEY_CHILD_ID)
             // Issue #221: a re-pair is a new device identity, so the next grant report is a first
             // report rather than a change the expedited upload should skip.
@@ -336,6 +409,10 @@ class AgentSettings @Inject constructor(
         }
         // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
         TamperState.clearGuardAttemptWindow(context)
+        // #1419 / osra-security#112: pending protection-removed notices belong strictly to the
+        // enrolment that authorized them; clear persisted queue and cancel queued work on unpair/re-pair.
+        TamperState.clearProtectionRemovedForRepair(context)
+        runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
 // S2 (osra-security#39): the open lock period and the day's blocked-attempt counts belong to the
         // enrolment. Left behind, the next child's first lock reports the previous child's period and the
         // next blocked app reports their count — across enrolments, possibly across families.
@@ -351,8 +428,11 @@ class AgentSettings @Inject constructor(
         tokenCache = null
         deviceIdCache = null
         deviceIdLoaded = true
+        enrollmentKeyCache = null
+        enrollmentKeyLoaded = true
         childIdCache = null
         tokenLoaded = true // loaded, and known to be null
+        tokenUnreadableAttemptMs = Long.MIN_VALUE
         com.familyshield.agent.setup.SetupCompletionStore.clear(context)
         com.familyshield.agent.ui.request.AskParentActivity.clearPendingRequest(context)
         com.familyshield.agent.vpn.VpnState.clearFilterLoss(context)
@@ -657,6 +737,7 @@ class AgentSettings @Inject constructor(
         const val USAGE_UNIT_MS: String = "ms"
 
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
         private val KEY_HMAC_SECRET = stringPreferencesKey("hmac_secret")

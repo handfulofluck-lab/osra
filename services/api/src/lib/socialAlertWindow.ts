@@ -172,7 +172,7 @@ export function normalizeSocialSeverity(value: unknown): SocialSeverity {
  * Derive a domain-separated HMAC key from the API's existing classified secrets (`VAULT_KEY` or
  * `INTERNAL_HMAC_SECRET`), avoiding an extra unclassified env var in `check-production-taskdef.mjs`.
  */
-function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
+export function getContactKeySalt(env: NodeJS.ProcessEnv = process.env): Buffer {
   const baseSecret = env.VAULT_KEY || env.INTERNAL_HMAC_SECRET;
   if (baseSecret) {
     return createHmac("sha256", baseSecret).update("osra:social-alert-contact-key:v1").digest();
@@ -579,9 +579,12 @@ async function applyObservationsToAlert(
         ? highestIncomingSeverity
         : normalizeSocialSeverity(current.severity);
     const pushEvery = ctx.pushEveryMessage === true;
-    // #1139: a step-up or a critical message always pushes; otherwise only a message that took a slot of
-    // the (child, app) first-N budget does. Everything else waits for the window summary.
-    pushNow = bypass || pushEvery || ctx.budgetAllowed === true || highestIncomingSeverity === "critical";
+    // #1430 (Karim 2 Dec 21:06 UAE): repeat lines from the SAME contact inside an already-open
+    // grouped window update the alert silently (count, lastActivityAt, latestSourceEventId,
+    // sourceEventIds, realtime event) instead of buzzing the locked phone again. Only a strict
+    // severity escalation (`bypass`, e.g. warning -> critical) or explicit staging switch
+    // `SOCIAL_ALERT_PUSH_EVERY_MESSAGE=true` pushes mid-window.
+    pushNow = bypass || pushEvery;
     const nextPushedCount = pushNow ? nextCount : prevPushedCount;
     nextPushedSeverity = pushNow
       ? (SOCIAL_SEVERITY_RANK[highestIncomingSeverity] > SOCIAL_SEVERITY_RANK[prevPushedSeverity] ? highestIncomingSeverity : prevPushedSeverity)
@@ -789,8 +792,6 @@ export async function recordFlaggedSocialAlert(
     const nowIso = now.toISOString();
     const windowEndsAtIso = new Date(nowMs + socialAlertWindowMs()).toISOString();
     const redis = getRedis();
-    // #1139: a critical message (or the #1061 staging switch) always pushes and takes no budget slot.
-    const budgetAllowed = severity === "critical" || pushEvery ? true : await takeSocialPushBudget(redis, childId, appName);
     const observation: DeferredSocialObservation = {
       id: randomUUID(),
       severity,
@@ -811,7 +812,7 @@ export async function recordFlaggedSocialAlert(
       windowEndsAtIso,
       redis,
       pushEveryMessage: pushEvery,
-      budgetAllowed,
+      budgetAllowed: false,
     };
 
     for (let claimPass = 0; claimPass < 2; claimPass += 1) {
@@ -819,6 +820,11 @@ export async function recordFlaggedSocialAlert(
       const pendingToken = `${PENDING_PREFIX}${claimId}`;
       const claimed = (await redis.set(throttleKey, pendingToken, "EX", socialAlertWindowSeconds(), "NX")) === "OK";
       if (claimed) {
+        // #1139 + #1430: only opening a NEW contact window consumes a (child, app) first-N push
+        // budget slot (a critical first line or explicit pushEvery switch always pushes without
+        // taking a slot). Same-contact repeats stay silent and never starve other contacts.
+        const budgetAllowed =
+          severity === "critical" || pushEvery ? true : await takeSocialPushBudget(redis, childId, appName);
         const ownDeferredKey = socialAlertDeferredKey(throttleKey, claimId);
         let alert: Alert | undefined;
         try {

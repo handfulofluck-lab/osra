@@ -310,6 +310,7 @@ open class TamperGuardActivity : ComponentActivity() {
     }
 
     private fun goHome() {
+        if (guardGate) GuardGateState.lastDismissedHomeMs = System.currentTimeMillis()
         setResult(RESULT_CANCELED)
         startActivity(
             android.content.Intent(android.content.Intent.ACTION_MAIN)

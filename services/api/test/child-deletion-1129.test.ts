@@ -340,6 +340,7 @@ describe("DELETE /v1/devices/:id wake after revocation (#1129 / #539)", () => {
       method: "DELETE",
       url: "/v1/devices/dev-1",
       headers: authHeader(app, { sub: OWNER.id, familyId: OWNER.familyId }),
+      payload: { password: "CorrectHorseBatteryStaple!" },
     });
 
     expect(res.statusCode).toBe(200);
@@ -390,10 +391,10 @@ describe("GET /v1/alerts family-level alerts (#1129)", () => {
     expect(res.json().items).toHaveLength(1);
     expect(prismaMock.alert.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          OR: [{ child: { familyId: "fam-1" } }, { familyId: "fam-1" }],
+        where: {
+          familyId: "fam-1",
           heldDuringSetup: false,
-        }),
+        },
       }),
     );
     await app.close();

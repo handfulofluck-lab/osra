@@ -56,6 +56,7 @@ void main() {
       'settingsRow-twoStep',
       'settingsRow-signOut',
       'settingsRow-signOutAll',
+      'settingsRow-notifications',
       'settingsRow-digest',
       'settingsRow-deleteAccount',
     ]) {

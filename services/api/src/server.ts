@@ -20,6 +20,7 @@ import { insightsRoutes } from "./routes/insights.js";
 import { meRoutes } from "./routes/me.js";
 import { stagingRoutes } from "./routes/staging.js";
 import { stagingEmailVerificationFixtureEnabled } from "./lib/stagingEmailVerification.js";
+import { stagingUpdateChannelEnabled } from "./lib/stagingUpdateChannel.js";
 import { accountRoutes } from "./routes/account.js";
 import { billingRoutes } from "./routes/billing.js";
 import { startDigestScheduler } from "./jobs/digestScheduler.js";
@@ -28,6 +29,7 @@ import { startUsageRollupScheduler } from "./jobs/usageRollup.js";
 import { startDeviceSilenceScheduler } from "./jobs/deviceSilence.js";
 import { startMfaResetExpiryScheduler } from "./jobs/mfaResetExpiry.js";
 import { startRevokedTokenPruneScheduler } from "./jobs/revokedTokenPrune.js";
+import { startRingRepushScheduler } from "./jobs/ringRepush.js";
 import { startPendingDeviceScheduler } from "./jobs/pendingDevices.js";
 import { startSocialAlertSummaryScheduler } from "./jobs/socialAlertSummary.js";
 import { startBlockedAttemptSummaryScheduler } from "./jobs/blockedAttemptSummary.js";
@@ -180,6 +182,8 @@ await app.register(meRoutes, { prefix: "/v1/me" });
 // #1319 Task 6: staging QA fixtures, mounted only when the fail-closed switch holds (FORBIDDEN in production).
 if (stagingEmailVerificationFixtureEnabled()) {
   app.log.warn("staging email verification fixture is ON (staging QA only)");
+}
+if (stagingEmailVerificationFixtureEnabled() || stagingUpdateChannelEnabled()) {
   await app.register(stagingRoutes, { prefix: "/v1/staging" });
 }
 // #442 PR 3: the public account-deletion pages (Play's web link). No session; the two POSTs carry
@@ -206,6 +210,9 @@ startDeviceSilenceScheduler();
 startMfaResetExpiryScheduler();
 // ADR-0032: single-logout records are pruned once the token they revoked could no longer be shown.
 startRevokedTokenPruneScheduler();
+// #760 redesign: re-push an un-acked ring command every 30 s so a locked/suspended iPhone keeps
+// receiving time-sensitive alerts until the app wakes or the command expires.
+startRingRepushScheduler();
 // Issue #790: a pairing claim's device row is deleted if the phone never made an accepted request.
 startPendingDeviceScheduler();
 // Issue #1029: window-close summary push when throttled per-contact social alerts accumulate.

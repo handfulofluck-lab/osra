@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import { blockedHistoryDomainFilter, isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { getRedis, publishJson } from "../redis.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 import { wakeRevokedDeviceDetached } from "./push/notify.js";
@@ -281,17 +282,56 @@ export async function usageSeries(childId: string, days: number, at: Date = new 
 /** Browsing history, newest first. */
 export async function webHistory(childId: string, days: number, limit: number, opts: { blockedOnly?: boolean; domain?: string } = {}, at: Date = new Date()) {
   const since = new Date(at.getTime() - days * MS_PER_DAY);
+  if (!opts.blockedOnly) {
+    return prisma.webVisit.findMany({
+      where: {
+        childId,
+        ts: { gte: since },
+        ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
+      },
+      orderBy: [{ ts: "desc" }, { id: "desc" }],
+      take: limit,
+    });
+  }
+  const ruleSet = await prisma.ruleSet.findUnique({
+    where: { childId },
+    select: { appRules: true, blockedDomains: true, blockedCategories: true },
+  });
+  const { hiddenAppDomains, manualExceptions } = blockedHistoryDomainFilter(ruleSet);
+  const domainMatchesAny = (domains: string[]): Prisma.WebVisitWhereInput[] =>
+    domains.flatMap((d) => [
+      { domain: { equals: d, mode: "insensitive" as const } },
+      { domain: { endsWith: `.${d}`, mode: "insensitive" as const } },
+    ]);
+  // #1439 (Codex 7365273013): express both the hidden app-domain exclusion AND any manual subdomain
+  // exception directly in the DB predicate: visible <=> (NOT under hiddenAppDomains) OR (matches manualExceptions).
+  // That way any number of hidden rows (even 501+ ahead of an older manual block or manual subdomain)
+  // are filtered in PostgreSQL before `take: limit` is applied.
+  const visibilityPredicate: Prisma.WebVisitWhereInput =
+    hiddenAppDomains.length === 0
+      ? {}
+      : manualExceptions.length === 0
+        ? { NOT: { OR: domainMatchesAny(hiddenAppDomains) } }
+        : {
+            OR: [
+              { NOT: { OR: domainMatchesAny(hiddenAppDomains) } },
+              ...domainMatchesAny(manualExceptions),
+            ],
+          };
+  const where: Prisma.WebVisitWhereInput = {
+    childId,
+    ts: { gte: since },
+    blocked: true,
+    ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
+    ...visibilityPredicate,
+  };
   const rows = await prisma.webVisit.findMany({
-    where: {
-      childId,
-      ts: { gte: since },
-      ...(opts.blockedOnly ? { blocked: true } : {}),
-      ...(opts.domain ? { domain: opts.domain.toLowerCase() } : {}),
-    },
-    orderBy: { ts: "desc" },
+    where,
+    orderBy: [{ ts: "desc" }, { id: "desc" }],
     take: limit,
   });
-  return rows;
+  if (!ruleSet) return rows;
+  return rows.filter((row) => !isAutoBlockedAppDomainHidden(row.domain, ruleSet));
 }
 
 /**
@@ -416,6 +456,8 @@ export const CHILD_SCOPED_DELETE_ORDER = [
   "activityEvent",
   "stagingScanOutcome",
   "trainingFeedbackSample",
+  // #1531: a mute is derived from this child's events and must not survive the child.
+  "socialSenderMute",
   "socialEvent",
   "installRequest",
   "webVisit",
@@ -458,6 +500,8 @@ export async function eraseChildData(childId: string, deviceTokenTtlSeconds: num
     prisma.activityEvent.deleteMany({ where: { childId } }),
     prisma.stagingScanOutcome.deleteMany({ where: { childId } }),
     prisma.trainingFeedbackSample.deleteMany({ where: { childId } }),
+    // #1531: mutes are derived from this child's events; they go before the events they were learned from.
+    prisma.socialSenderMute.deleteMany({ where: { childId } }),
     prisma.socialEvent.deleteMany({ where: { childId } }),
     prisma.installRequest.deleteMany({ where: { childId } }),
     prisma.webVisit.deleteMany({ where: { childId } }),

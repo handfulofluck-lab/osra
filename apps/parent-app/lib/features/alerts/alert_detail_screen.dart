@@ -27,8 +27,10 @@ import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
 import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'alert_acknowledge_button.dart';
 import 'alert_detail_p15.dart';
 import 'app_alert_presentation.dart';
+import 'search_alert_words_section.dart';
 import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
 
@@ -82,6 +84,9 @@ String formatGeneralAlertBody(
   DateTime? now,
 }) {
   final isEnglish = localeName.startsWith('en');
+  if (alert.category == 'ring') {
+    return alertBodyFor(alert, l10n);
+  }
   if (alert.category == 'sos') {
     return '';
   }
@@ -181,6 +186,13 @@ String formatGeneralAlertBody(
         return l10n.alertBodyChildDeleted(
           firstStrongIsolate(who),
           firstStrongIsolate(child),
+        );
+      }
+    case 'alertBodySearchFlagged':
+      final engine = stringParam('engine');
+      if (engine.isNotEmpty) {
+        return l10n.alertBodySearchFlagged(
+          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
         );
       }
   }
@@ -307,8 +319,12 @@ class AlertDetailScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final canPop = Navigator.of(context).canPop();
     final remoteAlert = ref.watch(alertByIdProvider(alertId));
+    // #1564: a flagged-search alert prefers the freshly loaded alert, so a newer grouped search
+    // (a new revision) reaches the search-words section; the passed-in alert stays the
+    // loading/error/not-found fallback.
     final alertAsync = initialAlert != null &&
-            initialAlert!.category != 'app_blocked'
+            initialAlert!.category != 'app_blocked' &&
+            !isFlaggedSearchAlert(initialAlert!)
         ? AsyncValue<AlertLookupResult>.data(
             AlertLookupResult.found(initialAlert!))
         : remoteAlert.when(
@@ -555,8 +571,8 @@ class _SocialAlertDetailBodyState
       if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
     ];
 
-    final primary = alert.metadata['primarySocialEventId'];
-    final concernId = primary is String && primary.isNotEmpty ? primary : null;
+    // #1430: open on the newest grouped concern when available, falling back to primarySocialEventId.
+    final concernId = alert.newestSocialEventId;
     final eventsProvider = concernId == null
         ? socialEventsProvider(alert.childId)
         : socialConcernProvider((childId: alert.childId, eventId: concernId));
@@ -564,7 +580,7 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
-    final coachCard = coachCardFor(alert.category, concernTypes);
+    final coachCard = alert.category == 'ring' ? null : coachCardFor(alert.category, concernTypes);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -717,7 +733,7 @@ class _SocialAlertDetailBodyState
         const SizedBox(height: AppSpace.lg),
         const Divider(),
         // 4. Conversation guide.
-        CoachCardSection(card: coachCard),
+        if (coachCard != null) CoachCardSection(card: coachCard),
         // 5. Keep /alerts reachable when launched cold from a notification tap.
         if (showAllAlertsButton) ...[
           const SizedBox(height: AppSpace.lg),
@@ -959,7 +975,9 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             if (device != null && device.model.isNotEmpty)
               ltrIsolate(device.model),
           ];
-    final coachCard = coachCardFor(alert.category, const []);
+    final coachCard = alert.category == 'ring'
+        ? null
+        : coachCardFor(alert.category, const []);
     final body = isAppBlocked
         ? appAlertBody(
             alert: alert,
@@ -1054,6 +1072,13 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.md),
         ],
+        if (isFlaggedSearchAlert(alert)) ...[
+          SearchAlertWordsSection(
+            alert: alert,
+            nowProvider: nowProvider,
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
         if (isAccessRequestAlert(alert)) ...[
           AccessRequestActions(
             alert: alert,
@@ -1145,8 +1170,16 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             voteAvailability != SocialPreviewAvailability.expired) ...[
           SocialVoteControls(eventId: voteEventId),
           const SizedBox(height: AppSpace.lg),
+        ] else if (!isAccessRequestAlert(alert) &&
+            !(timeRequestActionsEnabled && isTimeRequest)) ...[
+          AlertAcknowledgeButton(
+            buttonKey: const ValueKey('alertDetailMarkReviewed'),
+            alert: alert,
+            fullWidth: true,
+          ),
+          const SizedBox(height: AppSpace.lg),
         ],
-        if (!isChildDeleted) ...[
+        if (!isChildDeleted && coachCard != null) ...[
           const Divider(),
           CoachCardSection(card: coachCard),
         ],

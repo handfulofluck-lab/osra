@@ -1,0 +1,2 @@
+### Fixed
+- Child Android: screen time now keeps counting on every OSRA screen (Child Home, SOS, block, lock, PIN) while the screen is on and unlocked, as Ahmed and Karim decided (#1442). On build 1499, System UI ticks over OSRA and stale window classes closed the interval, so Child Home froze at 3 minutes. A blocked app's own allowance is still never charged while OSRA's screen covers it (#284). Screen-time decisions are now logged (`UsageReporter: screen-time:`).

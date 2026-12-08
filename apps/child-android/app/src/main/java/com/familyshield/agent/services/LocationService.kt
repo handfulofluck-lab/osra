@@ -294,6 +294,11 @@ class LocationService : Service() {
      * service is not an effect the parent can see, so the dispatcher defers this ack to here.
      */
     private suspend fun locateNowOnce(commandId: String?) {
+        if (!isSystemLocationEnabled(this)) {
+            Log.w(TAG, "locate_now: system location services are disabled; acking failed immediately")
+            dispatcher.ackLocateNow(commandId, null, uploaded = false, locationServicesEnabled = false)
+            return
+        }
         val fresh: Location? = try {
             kotlinx.coroutines.withTimeoutOrNull(com.familyshield.agent.commands.LocatePolicy.FRESH_FIX_TIMEOUT_MS) {
                 kotlinx.coroutines.suspendCancellableCoroutine { cont ->
@@ -488,25 +493,36 @@ class LocationService : Service() {
             .setContentText(getString(R.string.notification_location_active))
             .setContentIntent(pendingIntent)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
 
     private fun createNotificationChannel() {
+        val nm = getSystemService(NotificationManager::class.java)
+        // #1454 item 3: Android locks channel importance on first creation, so retire the
+        // noisy high-importance legacy "location" channel and use a silent ongoing channel.
+        runCatching { nm.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel_location),
-            NotificationManager.IMPORTANCE_HIGH,
-        )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            CHANNEL_IMPORTANCE,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(channel)
     }
 
     /** Drain pending device commands and dispatch them; non-cancellation errors are logged, never thrown. */
     private suspend fun pollCommandsOnce() {
         val deviceId = settings.deviceId() ?: return
         try {
-            val response = api.getCommandsWithCadence(deviceId)
+            val response = commandPoller.fetchCommands(deviceId)
             // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
             // reach the shared path or the unlink never fires.
             if (commandPoller.onPollAnswer(response)) return
@@ -526,7 +542,7 @@ class LocationService : Service() {
                 dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatchAndAck(command.type, data, command.id)
+                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts)
                 },
                 onFailure = { command, error ->
                     Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
@@ -770,7 +786,15 @@ class LocationService : Service() {
          */
         internal val FLUSH_MUTEX: Mutex = Mutex()
 
-        private const val CHANNEL_ID = "location"
+        /** #1454 item 2: checks whether the system Location switch is turned on. */
+        internal fun isSystemLocationEnabled(context: android.content.Context): Boolean {
+            val lm = context.getSystemService(android.location.LocationManager::class.java) ?: return true
+            return runCatching { androidx.core.location.LocationManagerCompat.isLocationEnabled(lm) }.getOrDefault(true)
+        }
+
+        internal const val CHANNEL_ID = "location_ongoing"
+        internal const val LEGACY_CHANNEL_ID = "location"
+        internal const val CHANNEL_IMPORTANCE = NotificationManager.IMPORTANCE_LOW
         private const val TAG = "LocationService"
         private const val NOTIFICATION_ID = 1001
         private const val STATIONARY_INTERVAL_MS = 5L * 60L * 1000L

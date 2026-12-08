@@ -21,7 +21,9 @@ import com.familyshield.agent.social.MonitoredApps
 import com.familyshield.agent.social.NotificationCapturePolicy
 import com.familyshield.agent.social.ScanQueuePolicy
 import com.familyshield.agent.social.SocialScanQueue
+import com.familyshield.agent.social.Direction
 import com.familyshield.agent.social.TestChatCaptureGate
+import com.familyshield.agent.social.TextRedaction
 import com.familyshield.agent.social.WhatsAppCallPolicy
 import com.familyshield.agent.social.WhatsAppCallTracker
 import dagger.hilt.android.AndroidEntryPoint
@@ -147,13 +149,24 @@ class NotificationCaptureService : NotificationListenerService() {
             TestChatCaptureGate.allows(this, appKey, contact)
         }
         captures.forEach { capture ->
+            queue.recordContextLine(
+                appKey = capture.appKey,
+                appPackage = sbn.packageName.orEmpty(),
+                sourceIdentity = "notification:${capture.key}",
+                verifiedChatKey = null,
+                direction = Direction.UNKNOWN,
+                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                redactedText = TextRedaction.redact(capture.text),
+                consentPaused = consentState.isPaused(),
+            )
             queue.enqueue(
                 app = capture.appKey,
                 contact = capture.contact,
                 text = capture.text,
                 nowMs = if (capture.postedAtMs > 0L) capture.postedAtMs else System.currentTimeMillis(),
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
-                occurrenceId = "${capture.key}:${capture.postedAtMs}",
+                occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
+                contactUncertain = true,
             )
         }
     }
@@ -237,7 +250,7 @@ class NotificationCaptureService : NotificationListenerService() {
             val n: Notification? = sbn.notification
             val extras: Bundle? = n?.extras
             val isSummary = n != null && (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-            // Issue #1027: the burst decodes once, here, so the lines and their times cannot drift apart.
+            // Issue #1027: the burst decodes once, here, so the lines, times and senders cannot drift apart.
             val entries = NotificationCapturePolicy.entriesOf(extras?.get(Notification.EXTRA_MESSAGES))
             return NotificationCapturePolicy.Snapshot(
                 packageId = sbn.packageName.orEmpty(),
@@ -249,6 +262,8 @@ class NotificationCaptureService : NotificationListenerService() {
                 bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 messages = entries.map { it.text?.toString() },
                 messageTimesMs = entries.map { it.atMs },
+                messageSenders = entries.map { it.sender?.toString() },
+                conversationTitle = extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
                 isRemoved = removed,
                 postedAtMs = sbn.postTime,
             )

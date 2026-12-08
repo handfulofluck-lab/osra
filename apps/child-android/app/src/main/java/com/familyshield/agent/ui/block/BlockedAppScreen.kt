@@ -43,6 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.familyshield.agent.enforcement.AccessRequestUiState
+import com.familyshield.agent.ui.brand.OsraBrandTile
+import com.familyshield.agent.ui.brand.OsraSloganFooter
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
@@ -67,6 +70,8 @@ data class BlockedAppCopy(
     val primaryRequestLabel: String,
     val requestSentTitle: String,
     val requestWaitingLine: String,
+    val requestDeniedTitle: String = "",
+    val requestDeniedLine: String = "",
     val callParentLabel: String,
     val seeMyRulesLabel: String,
     val sendSosLabel: String,
@@ -76,6 +81,8 @@ data class BlockedAppCopy(
     val rulesSheetLines: List<String>,
     val rulesSheetEmpty: String,
     val rulesSheetClose: String,
+    val slogan: String = "",
+    val domain: String = "",
 )
 
 /**
@@ -101,13 +108,16 @@ fun BlockedAppScreen(
     onSendSos: () -> Unit,
     onExitHome: () -> Unit,
     opensExternalAskScreen: Boolean = false,
+    requestState: AccessRequestUiState? = null,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val radii = OsraTheme.LocalOsraRadii.current
     val spaces = OsraTokens.spaces
     val fontScale = LocalDensity.current.fontScale
 
-    var requestSent by remember { mutableStateOf(false) }
+    var localRequestSent by remember { mutableStateOf(false) }
+    val effectiveRequestState = requestState
+        ?: if (localRequestSent) AccessRequestUiState.WAITING else AccessRequestUiState.IDLE
     var showRulesDialog by remember { mutableStateOf(false) }
 
     Surface(
@@ -142,20 +152,26 @@ fun BlockedAppScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(spaces.lg),
                 ) {
-                    // Top bar: brand wordmark + exact reason pill (stacks gracefully on 320px/200%).
+                    // Top bar: brand icon tile + brand label + exact reason pill (stacks gracefully on 320px/200%).
                     if (compactLayout) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(spaces.sm),
                         ) {
-                            Text(
-                                text = copy.brandLabel,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    textDirection = TextDirection.Content,
-                                ),
-                                color = palette.primary,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                            ) {
+                                OsraBrandTile(size = 32.dp, cornerRadius = 9.dp)
+                                Text(
+                                    text = copy.brandLabel,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    color = palette.primary,
+                                )
+                            }
                             ReasonPill(text = copy.reasonPill)
                         }
                     } else {
@@ -164,14 +180,20 @@ fun BlockedAppScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = copy.brandLabel,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    textDirection = TextDirection.Content,
-                                ),
-                                color = palette.primary,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                            ) {
+                                OsraBrandTile(size = 32.dp, cornerRadius = 9.dp)
+                                Text(
+                                    text = copy.brandLabel,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    color = palette.primary,
+                                )
+                            }
                             ReasonPill(text = copy.reasonPill)
                         }
                     }
@@ -293,62 +315,96 @@ fun BlockedAppScreen(
                     verticalArrangement = Arrangement.spacedBy(spaces.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (requestSent) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = controlShape,
-                            color = palette.tint,
-                            border = BorderStroke(1.dp, palette.ok),
-                        ) {
-                            Column(
+                    when (effectiveRequestState) {
+                        AccessRequestUiState.WAITING -> {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = controlShape,
+                                color = palette.tint,
+                                border = BorderStroke(1.dp, palette.ok),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = spaces.lg, vertical = spaces.md),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(spaces.xxs),
+                                ) {
+                                    Text(
+                                        text = copy.requestSentTitle,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            textDirection = TextDirection.Content,
+                                        ),
+                                        color = palette.ok,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        text = copy.requestWaitingLine,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            textDirection = TextDirection.Content,
+                                        ),
+                                        color = palette.muted,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                        AccessRequestUiState.DENIED -> {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = controlShape,
+                                color = palette.warnContainer,
+                                contentColor = palette.onWarnContainer,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = spaces.lg, vertical = spaces.md),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(spaces.xxs),
+                                ) {
+                                    Text(
+                                        text = copy.requestDeniedTitle,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            textDirection = TextDirection.Content,
+                                        ),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        text = copy.requestDeniedLine,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            textDirection = TextDirection.Content,
+                                        ),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                        AccessRequestUiState.IDLE -> {
+                            Button(
+                                onClick = {
+                                    onPrimaryRequest()
+                                    if (!opensExternalAskScreen && requestState == null) {
+                                        localRequestSent = true
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = spaces.lg, vertical = spaces.md),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(spaces.xxs),
+                                    .heightIn(min = OsraTokens.sizes.primaryButtonHeight),
+                                shape = controlShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.primary,
+                                    contentColor = palette.onPrimary,
+                                ),
                             ) {
                                 Text(
-                                    text = copy.requestSentTitle,
+                                    text = copy.primaryRequestLabel,
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         textDirection = TextDirection.Content,
                                     ),
-                                    color = palette.ok,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Text(
-                                    text = copy.requestWaitingLine,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Content,
-                                    ),
-                                    color = palette.muted,
                                     textAlign = TextAlign.Center,
                                 )
                             }
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                onPrimaryRequest()
-                                if (!opensExternalAskScreen) {
-                                    requestSent = true
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = OsraTokens.sizes.primaryButtonHeight),
-                            shape = controlShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.primary,
-                                contentColor = palette.onPrimary,
-                            ),
-                        ) {
-                            Text(
-                                text = copy.primaryRequestLabel,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    textDirection = TextDirection.Content,
-                                ),
-                                textAlign = TextAlign.Center,
-                            )
                         }
                     }
 
@@ -435,6 +491,13 @@ fun BlockedAppScreen(
                         color = palette.muted,
                         textAlign = TextAlign.Center,
                     )
+                    if (copy.slogan.isNotBlank() || copy.domain.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(spaces.sm))
+                        OsraSloganFooter(
+                            slogan = copy.slogan,
+                            domain = copy.domain,
+                        )
+                    }
                 }
             }
         }

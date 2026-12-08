@@ -10,6 +10,7 @@ import '../../api/permission_errors.dart';
 import '../../api/phone_mfa_api.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../alerts/alert_acknowledge_button.dart' show kAckUndoWindow;
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
@@ -19,6 +20,7 @@ import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../providers/phone_mfa_provider.dart';
+import '../../providers/world_class_provider.dart';
 import '../../push/notification_permission_service.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/alerts_off_banner.dart';
@@ -35,6 +37,7 @@ import '../family/family_screen.dart';
 import '../map/child_location_view.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
+import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import 'dashboard_screen.dart' show openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -336,7 +339,10 @@ class HomeP07Screen extends ConsumerStatefulWidget {
 class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
   int _tabIndex = 0;
   String? _selectedChildId;
-  final Map<String, Alert> _resolvedTimeRequests = <String, Alert>{};
+  /// Requests answered from this Home. Karim (6 Dec 2026): an answered extra-time request leaves Home
+  /// at once and lives on only in the Alerts tab (the log). Held here so the card does not flash back
+  /// while the unacknowledged list is still being refetched.
+  final Set<String> _answeredRequestIds = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -365,7 +371,6 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
         currentIndex: _tabIndex,
         alertsBadgeCount: badgeCount,
         onTap: (index) => setState(() {
-          if (index != _tabIndex) _resolvedTimeRequests.clear();
           _tabIndex = index;
         }),
       ),
@@ -422,7 +427,6 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
 
         return RefreshIndicator(
           onRefresh: () async {
-            setState(_resolvedTimeRequests.clear);
             ref.invalidate(familyProvider);
             ref.invalidate(mfaResetPendingProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
@@ -457,10 +461,21 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
               _NeedsYouSection(
                 overview: overview,
                 selectedChildId: activeFilter,
-                resolvedTimeRequests: _resolvedTimeRequests,
+                answeredRequestIds: _answeredRequestIds,
                 onTimeRequestResolved: (updated) {
                   if (!mounted) return;
-                  setState(() => _resolvedTimeRequests[updated.id] = updated);
+                  setState(() => _answeredRequestIds.add(updated.id));
+                  // The card is gone, so the receipt it used to show becomes a short confirmation.
+                  // UI/UX Bureau (#1573 7477495511): this parent's own tap gets a plain past tense
+                  // ("Gave Alex 15 more minutes"); another caregiver's earlier answer (409) keeps
+                  // the existing "Sarah already gave..." receipt.
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+                    key: ValueKey('homeTimeRequestAnsweredSnack-${updated.id}'),
+                    content: Text(
+                      _homeTimeRequestSnackText(context.l10n, overview, updated),
+                      key: const ValueKey('time-request-receipt'),
+                    ),
+                  ));
                 },
               ),
               if (overview.children.isEmpty)
@@ -535,6 +550,28 @@ class _ChildFilterChipsRow extends StatelessWidget {
   }
 }
 
+String _homeTimeRequestSnackText(
+  AppLocalizations l10n,
+  FamilyOverview overview,
+  Alert answered,
+) {
+  final receipt = answered.timeRequestResolution;
+  if (receipt == null || receipt.decidedByViewer != true) {
+    return timeRequestReceiptText(l10n, receipt);
+  }
+  final name = overview.children
+          .where((c) => c.id == answered.childId)
+          .firstOrNull
+          ?.displayName
+          .trim() ??
+      '';
+  final child = firstStrongIsolate(name.isEmpty ? l10n.childFallback : name);
+  final minutes = receipt.grantedMinutes;
+  return minutes == null
+      ? l10n.homeTimeRequestDeclinedSnack(child)
+      : l10n.homeTimeRequestGrantedSnack(child, minutes);
+}
+
 bool _isRequestAlert(Alert a) =>
     a.category == 'install_request' || isParentDecisionAlert(a);
 
@@ -554,13 +591,13 @@ bool shouldShowAddPhoneNeedsYouCard({
 class _NeedsYouSection extends ConsumerWidget {
   final FamilyOverview overview;
   final String? selectedChildId;
-  final Map<String, Alert> resolvedTimeRequests;
+  final Set<String> answeredRequestIds;
   final ValueChanged<Alert> onTimeRequestResolved;
 
   const _NeedsYouSection({
     required this.overview,
     required this.selectedChildId,
-    required this.resolvedTimeRequests,
+    required this.answeredRequestIds,
     required this.onTimeRequestResolved,
   });
 
@@ -608,17 +645,17 @@ class _NeedsYouSection extends ConsumerWidget {
     // #1433: an answered access request is a decision already taken. The 10-minute summary used to
     // stamp such a row unacknowledged again; even for rows already in that state, Home must not offer
     // the card a second time (the Alerts tab and the detail screen already read the resolution).
+    // Karim (6 Dec 2026): the same holds for extra-time requests. Once granted or declined, by this
+    // parent or another caregiver, the card leaves Home and the answer stays only in the Alerts log;
+    // before this, every answered card stayed on Home with its receipt until the tab was left.
     final requestAlerts = <Alert>[
       for (final a in filteredUnacked)
         if (_isRequestAlert(a) &&
             a.accessRequestResolution == null &&
+            a.timeRequestResolution == null &&
+            !answeredRequestIds.contains(a.id) &&
             seenRequestIds.add(a.id))
-          resolvedTimeRequests[a.id] ?? a,
-      for (final resolved in resolvedTimeRequests.values)
-        if ((selectedChildId == null || resolved.childId == selectedChildId) &&
-            resolved.accessRequestResolution == null &&
-            seenRequestIds.add(resolved.id))
-          resolved,
+          a,
     ];
     final safetyAlerts = [
       for (final a in filteredUnacked)
@@ -1024,16 +1061,18 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
 
   Future<void> _ackOnly() async {
     if (_busy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final alertId = widget.alert.id;
     setState(() => _busy = true);
     try {
-      await ref
+      await container
           .read(apiClientProvider)
           .raw
-          .post('/v1/alerts/${widget.alert.id}/ack');
-      ref.read(alertsSeenProvider.notifier).markAcknowledged(widget.alert.id);
-      ref.invalidate(unacknowledgedAlertsProvider);
-      ref.invalidate(unacknowledgedCountProvider);
-      ref.invalidate(alertsProvider);
+          .post('/v1/alerts/$alertId/ack');
+      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container.invalidate(unacknowledgedAlertsProvider);
+      container.invalidate(unacknowledgedCountProvider);
+      container.invalidate(alertsProvider);
     } catch (e) {
       if (mounted) {
         showErrorSnackBar(
@@ -1054,19 +1093,28 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
       await _ackOnly();
       return;
     }
+    // #1532: PATCH /v1/rules reconciles pending access requests and emits a WS
+    // alert frame before returning, which can unmount this Home card mid-await.
+    // Capture ProviderContainer and IDs before awaiting so rulesProvider(childId)
+    // and related providers still invalidate even if this card is disposed.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final childId = widget.alert.childId;
+    final alertId = widget.alert.id;
+    final packageId = _packageId;
+    final appLabel = _appLabel;
     setState(() => _busy = true);
     try {
-      final api = ref.read(apiClientProvider).raw;
-      final res = await api.get('/v1/rules/${widget.alert.childId}');
+      final api = container.read(apiClientProvider).raw;
+      final res = await api.get('/v1/rules/$childId');
       final saved = RuleSet.fromJson(Map<String, dynamic>.from(res.data as Map));
       final updatedRules = [...saved.appRules];
       final nextRule = AppRule(
-        packageId: _packageId,
-        appName: _appLabel,
+        packageId: packageId,
+        appName: appLabel,
         action: 'allow',
       );
       final existingIdx =
-          updatedRules.indexWhere((r) => r.packageId == _packageId);
+          updatedRules.indexWhere((r) => r.packageId == packageId);
       if (existingIdx == -1) {
         updatedRules.add(nextRule);
       } else {
@@ -1074,19 +1122,30 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
       }
       final submitted = saved.copyWith(appRules: updatedRules);
       await api.patch(
-        '/v1/rules/${widget.alert.childId}',
+        '/v1/rules/$childId',
         data: submitted.changesFrom(saved),
       );
-      await api.post('/v1/alerts/${widget.alert.id}/ack');
-      ref.read(alertsSeenProvider.notifier).markAcknowledged(widget.alert.id);
-      ref.invalidate(rulesProvider(widget.alert.childId));
-      ref.invalidate(familyProvider);
-      ref.invalidate(unacknowledgedAlertsProvider);
-      ref.invalidate(unacknowledgedCountProvider);
-      ref.invalidate(alertsProvider);
+      final devices = container
+              .read(familyProvider)
+              .valueOrNull
+              ?.devicesFor(childId) ??
+          const <Device>[];
+      container.invalidate(rulesProvider(childId));
+      container.invalidate(familyProvider);
+      container.invalidate(reportSummaryProvider);
+      container.invalidate(childInsightsProvider);
+      container.invalidate(webHistoryProvider);
+      for (final device in devices) {
+        container.invalidate(deviceCommandHistoryProvider(device.id));
+      }
+      await api.post('/v1/alerts/$alertId/ack');
+      container.read(alertsSeenProvider.notifier).markAcknowledged(alertId);
+      container.invalidate(unacknowledgedAlertsProvider);
+      container.invalidate(unacknowledgedCountProvider);
+      container.invalidate(alertsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.appAllowedSnack(ltrIsolate(_appLabel)))),
+          SnackBar(content: Text(l10n.appAllowedSnack(ltrIsolate(appLabel)))),
         );
       }
     } catch (e) {
@@ -1173,7 +1232,7 @@ class _HomeChildRequestCardState extends ConsumerState<_HomeChildRequestCard> {
   }
 }
 
-class _HomeSafetyAlertsCard extends StatelessWidget {
+class _HomeSafetyAlertsCard extends ConsumerStatefulWidget {
   final List<Alert> alerts;
   final FamilyOverview overview;
   final DateTime now;
@@ -1183,6 +1242,111 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
     required this.overview,
     required this.now,
   });
+
+  @override
+  ConsumerState<_HomeSafetyAlertsCard> createState() =>
+      _HomeSafetyAlertsCardState();
+}
+
+class _HomeSafetyAlertsCardState extends ConsumerState<_HomeSafetyAlertsCard> {
+  bool _acknowledging = false;
+  final Set<String> _acknowledgedIds = <String>{};
+
+  bool get _allCurrentAcknowledged =>
+      widget.alerts.isNotEmpty &&
+      widget.alerts.every(
+        (a) => a.acknowledged || _acknowledgedIds.contains(a.id),
+      );
+
+  @override
+  void didUpdateWidget(_HomeSafetyAlertsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final currentIds = {for (final a in widget.alerts) a.id};
+    _acknowledgedIds.retainWhere(currentIds.contains);
+  }
+
+  /// #1562 (UI/UX Bureau 7447294404): Mark (all) as reviewed hides the alerts here at once and offers
+  /// Undo for [kAckUndoWindow]; the acks go to the server only when the snackbar closes without Undo,
+  /// because the server clears them from every parent's Home and there is no un-ack.
+  Future<void> _markReviewed() async {
+    if (_acknowledging || _allCurrentAcknowledged) return;
+    final l10n = context.l10n;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final targets = [
+      for (final alert in widget.alerts)
+        if (!alert.acknowledged && !_acknowledgedIds.contains(alert.id)) alert,
+    ];
+    if (targets.isEmpty) return;
+    setState(() {
+      _acknowledging = true;
+      for (final alert in targets) {
+        _acknowledgedIds.add(alert.id);
+      }
+    });
+
+    if (messenger != null) {
+      final reason = await messenger
+          .showSnackBar(SnackBar(
+            key: const ValueKey('homeAckUndoSnack'),
+            content: Text(l10n.alertReviewed),
+            duration: kAckUndoWindow,
+            // A SnackBar with an action persists by default (Flutter 3.47); this one must time out.
+            persist: false,
+            action: SnackBarAction(label: l10n.undo, onPressed: () {}),
+          ))
+          .closed;
+      if (reason == SnackBarClosedReason.action) {
+        if (mounted) {
+          setState(() {
+            for (final alert in targets) {
+              _acknowledgedIds.remove(alert.id);
+            }
+            _acknowledging = false;
+          });
+        }
+        return;
+      }
+    }
+
+    Object? firstError;
+    final newlyAcknowledged = <String>[];
+    final failed = <String>[];
+    try {
+      for (final alert in targets) {
+        try {
+          await container
+              .read(apiClientProvider)
+              .raw
+              .post('/v1/alerts/${alert.id}/ack');
+          container
+              .read(alertsSeenProvider.notifier)
+              .markAcknowledged(alert.id);
+          container.invalidate(alertByIdProvider(alert.id));
+          newlyAcknowledged.add(alert.id);
+        } catch (e) {
+          firstError ??= e;
+          failed.add(alert.id);
+        }
+      }
+      if (failed.isNotEmpty && mounted) {
+        setState(() => _acknowledgedIds.removeAll(failed));
+      }
+      if (newlyAcknowledged.isNotEmpty) {
+        container.invalidate(unacknowledgedAlertsProvider);
+        container.invalidate(unacknowledgedCountProvider);
+        container.invalidate(alertsProvider);
+        container.invalidate(familyProvider);
+      }
+      if (firstError != null) {
+        messenger?.showSnackBar(SnackBar(
+          content: Text(friendlyErrorText(l10n, firstError, () => l10n.acknowledgeFailed)),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _acknowledging = false);
+    }
+  }
 
   String _categoryLabel(AppLocalizations l10n, String category) =>
       switch (category) {
@@ -1202,6 +1366,13 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // #1562 (UI/UX Bureau 7447294404, Codex #1562 review): an alert marked reviewed leaves the card at once,
+    // during the Undo window too; Undo brings it back. Only the rest of the list stays on the card.
+    final alerts =
+        widget.alerts.where((a) => !_acknowledgedIds.contains(a.id)).toList();
+    if (alerts.isEmpty) return const SizedBox.shrink();
+    final overview = widget.overview;
+    final now = widget.now;
     final l10n = context.l10n;
     final tokens = context.tokens;
     final newest = alerts.first;
@@ -1227,6 +1398,12 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
       _categoryLabel(l10n, newest.category),
       if (ageStr != null) ageStr,
     ];
+    final acknowledged = _allCurrentAcknowledged;
+    final ackLabel = acknowledged
+        ? l10n.alertReviewed
+        : (alerts.length == 1
+            ? l10n.alertMarkReviewed
+            : l10n.alertMarkAllReviewed);
 
     return Card(
       key: const ValueKey('homeSafetyAlertsCard'),
@@ -1271,22 +1448,47 @@ class _HomeSafetyAlertsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.sm),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FilledButton.tonal(
-                key: const ValueKey('homeSafetyAlertsReviewButton'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(kMinInteractiveDimension, 48),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('homeSafetyAlertsMarkReviewedButton'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, 48),
+                  ),
+                  onPressed:
+                      (_acknowledging || acknowledged) ? null : _markReviewed,
+                  icon: _acknowledging
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          acknowledged
+                              ? Icons.check_circle_outline
+                              : Icons.check,
+                          size: 18,
+                        ),
+                  label: Text(ackLabel, softWrap: true),
                 ),
-                onPressed: () {
-                  if (alerts.length == 1) {
-                    context.push('/alerts/${newest.id}', extra: newest);
-                  } else {
-                    context.push('/alerts');
-                  }
-                },
-                child: Text(l10n.mfaResetPendingReview),
-              ),
+                FilledButton.tonal(
+                  key: const ValueKey('homeSafetyAlertsReviewButton'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(kMinInteractiveDimension, 48),
+                  ),
+                  onPressed: () {
+                    if (alerts.length == 1) {
+                      context.push('/alerts/${newest.id}', extra: newest);
+                    } else {
+                      context.push('/alerts');
+                    }
+                  },
+                  child: Text(l10n.mfaResetPendingReview),
+                ),
+              ],
             ),
           ],
         ),
@@ -1776,6 +1978,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               isLocked: isLocked,
               onPlus15: () => _scheduleBonusGrant(15),
               onPlus30: () => _scheduleBonusGrant(30),
+              onPlus60: () => _scheduleBonusGrant(60),
+              onPlus120: () => _scheduleBonusGrant(120),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
               onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
               onIosNotYetTap: () {
@@ -1888,6 +2092,13 @@ class _HomeTimeLeftBlock extends StatelessWidget {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
 
+    if (summary.effectiveLimitMinutes >= kNoLimitMinutes) {
+      return Text(
+        l10n.appsNoLimit,
+        key: ValueKey('homeTimeNoLimit-$childId'),
+        style: text.bodyMedium,
+      );
+    }
     if (summary.effectiveLimitMinutes <= 0) {
       return Text(
         formatHomeDuration(l10n, summary.usedMinutes),
@@ -1981,6 +2192,8 @@ class _ChildActionGroup extends StatelessWidget {
   final bool isLocked;
   final VoidCallback onPlus15;
   final VoidCallback onPlus30;
+  final VoidCallback onPlus60;
+  final VoidCallback onPlus120;
   final VoidCallback onToggleInternet;
   final VoidCallback onToggleLock;
   final VoidCallback onIosNotYetTap;
@@ -1998,6 +2211,8 @@ class _ChildActionGroup extends StatelessWidget {
     required this.isLocked,
     required this.onPlus15,
     required this.onPlus30,
+    required this.onPlus60,
+    required this.onPlus120,
     required this.onToggleInternet,
     required this.onToggleLock,
     required this.onIosNotYetTap,
@@ -2072,24 +2287,71 @@ class _ChildActionGroup extends StatelessWidget {
     );
   }
 
+  Widget _extraButton(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    if (iosOnly) {
+      return _actionButton(
+        context,
+        key: key,
+        icon: Icons.more_time,
+        label: label,
+        onPressed: onPressed,
+      );
+    }
+    return FilledButton.tonal(
+        key: key,
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(kMinInteractiveDimension, 48),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpace.xs,
+            vertical: AppSpace.xs,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.more_time, size: 18),
+            Text(label, textAlign: TextAlign.center),
+          ],
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final buttons = <Widget>[
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus15-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus15,
         onPressed: bonusBusy ? null : onPlus15,
       ),
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus30-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus30,
         onPressed: bonusBusy ? null : onPlus30,
+      ),
+      // #1577 (Karim 6 Dec): bigger extras. The label reuses the approved duration words, so the
+      // button needs no new string; "+" is the same prefix the 15/30 buttons already carry.
+      _extraButton(
+        context,
+        key: ValueKey('homeActionPlus60-$childId'),
+        label: l10n.homeBonusPlus1h,
+        onPressed: bonusBusy ? null : onPlus60,
+      ),
+      _extraButton(
+        context,
+        key: ValueKey('homeActionPlus120-$childId'),
+        label: l10n.homeBonusPlus2h,
+        onPressed: bonusBusy ? null : onPlus120,
       ),
       _actionButton(
         context,
@@ -2119,40 +2381,40 @@ class _ChildActionGroup extends StatelessWidget {
       key: ValueKey('homeActionGroup-$childId'),
       builder: (context, constraints) {
         final singleColumn = constraints.maxWidth < 290 || scale > 1.35;
-        if (singleColumn) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < buttons.length; i++) ...[
-                if (i > 0) const SizedBox(height: AppSpace.xs),
-                buttons[i],
-              ],
-            ],
-          );
-        }
+        // UI/UX (7 Dec): the four time extras share one row, then the remaining actions pair up.
+        // A single column would orphan the fifth tile, so the extras go 2x2 first in that mode.
+        Widget pairRow(List<Widget> rowButtons) => IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var j = 0; j < rowButtons.length; j++) ...[
+                    if (j > 0) const SizedBox(width: AppSpace.xs),
+                    Expanded(child: rowButtons[j]),
+                  ],
+                ],
+              ),
+            );
+
+        final extras = buttons.take(4).toList();
+        final rest = buttons.skip(4).toList();
         return Column(
           children: [
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: buttons[0]),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(child: buttons[1]),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpace.xs),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: buttons[2]),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(child: buttons[3]),
-                ],
-              ),
-            ),
+            if (singleColumn) ...[
+              pairRow(extras.sublist(0, 2)),
+              const SizedBox(height: AppSpace.xs),
+              pairRow(extras.sublist(2, 4)),
+            ] else
+              pairRow(extras),
+            if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),
+            if (singleColumn)
+              for (var i = 0; i < rest.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppSpace.xs),
+                rest[i],
+              ]
+            else if (rest.length >= 2)
+              pairRow(rest)
+            else if (rest.isNotEmpty)
+              rest.first,
           ],
         );
       },

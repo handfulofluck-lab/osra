@@ -45,19 +45,21 @@ object SocialHeuristics {
      * not a message.
      */
     fun extractCandidates(texts: List<String>, draftTexts: Collection<String> = emptyList()): Pair<String?, List<String>> {
-        val cleaned = texts.map { it.trim() }.filter { it.isNotEmpty() }
+        val drafts = draftTexts.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        // osra-security#116: exclude editable/focused compose drafts before choosing contact,
+        // longest, or newest candidates so an unsent draft never reaches the scan queue via any branch.
+        val cleaned = texts.map { it.trim() }.filter { it.isNotEmpty() && it !in drafts }
         if (cleaned.isEmpty()) return null to emptyList()
-        val drafts = draftTexts.map { it.trim() }.toSet()
         val (contact, longest) = extractContactAndMessage(cleaned)
         val result = ArrayList<String>(2)
         if (!longest.isNullOrBlank() && !isUiNoise(longest)) result.add(longest)
         val newest = cleaned.lastOrNull {
-            it != contact && it != longest && it !in drafts &&
+            it != contact && it != longest &&
                 it.length >= MIN_NEWEST_CANDIDATE_CHARS && !isUiNoise(it)
         }
         if (newest != null) result.add(newest)
-        if (result.isEmpty() && !longest.isNullOrBlank()) result.add(longest)
-        return contact to result
+        if (result.isEmpty() && !longest.isNullOrBlank() && !isUiNoise(longest)) result.add(longest)
+        return contact to result.flatMap(ScanQueuePolicy::textLines)
     }
 
     /** True when [node] looks like UI chrome or a timestamp rather than message content. */
