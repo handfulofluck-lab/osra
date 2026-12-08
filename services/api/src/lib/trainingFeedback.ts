@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "../db.js";
 import { checkActiveConsent } from "./consent.js";
 import { currentConsents } from "./parentConsent.js";
@@ -115,6 +115,14 @@ type TrainingDbClient = Pick<
   PrismaClient,
   "parentConsentEvent" | "consentRecord" | "child" | "family" | "trainingFeedbackSample"
 >;
+type TrainingTransactionClient = TrainingDbClient & Pick<Prisma.TransactionClient, "$queryRaw">;
+
+export async function lockTrainingParent(parentId: string, client: TrainingTransactionClient): Promise<boolean> {
+  const rows = await client.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM "Parent" WHERE id = ${parentId} FOR UPDATE
+  `;
+  return rows.length > 0;
+}
 
 /**
  * Sync a parent's current vote with `TrainingFeedbackSample`.
@@ -174,6 +182,7 @@ export async function syncTrainingFeedbackSample(
     return { stored: false, reason: decision.reason };
   }
 
+  let consentTextVersion = decision.consentTextVersion;
   const messageCipher = encryptSnippet(decision.text);
   const id = randomUUID();
   const sampleWhere = {
@@ -188,7 +197,7 @@ export async function syncTrainingFeedbackSample(
       existingSample != null &&
       (existingSample.verdict !== input.verdict ||
         (existingSample.consentTextVersion !== undefined &&
-          existingSample.consentTextVersion !== decision.consentTextVersion));
+          existingSample.consentTextVersion !== consentTextVersion));
     const shouldResetExport = input.resetExportedBatch !== false || sampleOutOfSync;
 
     const updateData: {
@@ -200,7 +209,7 @@ export async function syncTrainingFeedbackSample(
     } = {
       verdict: input.verdict,
       messageCipher,
-      consentTextVersion: decision.consentTextVersion,
+      consentTextVersion,
       updatedAt: now,
     };
     if (shouldResetExport) {
@@ -226,7 +235,7 @@ export async function syncTrainingFeedbackSample(
         cutoff: input.cutoff,
         path: input.path,
         severity: input.severity,
-        consentTextVersion: decision.consentTextVersion,
+        consentTextVersion,
         createdAt: now,
         updatedAt: now,
         exportedBatchId: null,
@@ -234,14 +243,42 @@ export async function syncTrainingFeedbackSample(
       update: updateData,
     });
   };
-  const txCapable = client as TrainingDbClient & {
-    $transaction?: <T>(fn: (tx: Pick<PrismaClient, "trainingFeedbackSample">) => Promise<T>) => Promise<T>;
+  const persistWithConsentGuard = async (tx: TrainingTransactionClient): Promise<SyncTrainingFeedbackOutcome> => {
+    if (!(await lockTrainingParent(input.parentId, tx))) {
+      return { stored: false, reason: "ai_consent_not_granted" };
+    }
+    const current = await readCurrentConsents(input.parentId, tx);
+    const latestAi = current[TRAINING_CONSENT_PURPOSE];
+    if (!latestAi?.granted) {
+      await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, tx);
+      return { stored: false, reason: "ai_consent_not_granted" };
+    }
+    if (latestAi.textVersion !== consentTextVersion) {
+      const currentDecision = evaluateTrainingEligibility({
+        aiConsentGranted: true,
+        aiConsentTextVersion: latestAi.textVersion,
+        childConsentActive: activeConsent.active,
+        childJurisdiction: activeConsent.jurisdiction ?? activeConsent.consent?.jurisdiction ?? null,
+        familyRegion: familyRegion ?? null,
+        childBirthYear: childBirthYear ?? null,
+        messageText: plainText,
+        now,
+      });
+      if (!currentDecision.eligible) {
+        await deleteTrainingFeedbackForVote(input.socialEventId, input.parentId, tx);
+        return { stored: false, reason: currentDecision.reason };
+      }
+      consentTextVersion = currentDecision.consentTextVersion;
+    }
+    const row = await persistSample(tx);
+    return { stored: true, id: row?.id ?? id };
   };
-  const row =
-    typeof txCapable.$transaction === "function"
-      ? await txCapable.$transaction((tx) => persistSample(tx))
-      : await persistSample(client);
-  return { stored: true, id: row?.id ?? id };
+  const txCapable = client as TrainingDbClient & {
+    $transaction?: <T>(fn: (tx: TrainingTransactionClient) => Promise<T>) => Promise<T>;
+  };
+  return typeof txCapable.$transaction === "function"
+    ? await txCapable.$transaction((tx) => persistWithConsentGuard(tx))
+    : await persistWithConsentGuard(client as TrainingTransactionClient);
 }
 
 /** Remove the real-user training sample when a parent withdraws their vote. */

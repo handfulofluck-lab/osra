@@ -27,11 +27,13 @@ export const MOCKED_MODELS = [
   "revokedToken",
   "parentMfaRecoveryCode",
   "mfaResetRequest",
+  "phoneVerificationChallenge",
   "child",
   "device",
   "ruleSet",
   "geofence",
   "alert",
+  "accessRequestResolution",
   "consentRecord",
   // ADR-0043 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
@@ -39,6 +41,8 @@ export const MOCKED_MODELS = [
   "activityEvent",
   "socialEvent",
   "socialEventFeedback",
+  // #1531: what a "Not concerning" vote mutes.
+  "socialSenderMute",
   "trainingFeedbackSample",
   "trainingBatchRun",
   "stagingScanOutcome",
@@ -56,6 +60,7 @@ export const MOCKED_MODELS = [
   "appUsageDaily",
   "webVisit",
   "accountDeletionToken",
+  "emailVerificationToken",
   // Issue #890: per-family, per-day scan counters.
   "aiScanUsage",
 ] as const;
@@ -82,6 +87,9 @@ function makePrismaMock() {
       ? (arg as (tx: unknown) => unknown)(mock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: scans now ask whether the sender is muted; the default answer is "no mute" so every
+  // existing social test keeps its behaviour without wiring this model itself.
+  mock.socialSenderMute.findMany.mockResolvedValue([]);
   return mock;
 }
 
@@ -278,10 +286,14 @@ export function resetPrismaMock(): void {
       ? (arg as (tx: unknown) => unknown)(prismaMock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: after a reset the scan asks "is this sender muted?"; "no mute" is the pre-#1531 behaviour.
+  prismaMock.socialSenderMute.findMany.mockResolvedValue([]);
   // Default caller for tests: `authHeader()` signs as parent-1 of fam-1, an owner (ADR-0014 role gates).
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",
     role: "owner", permissions: [], passwordHash: "argon2$stub", mfaEnabled: false, mfaSecret: null,
+    // ADR-0051: the default caller has confirmed its address, so verified-mail gates pass unless a test says otherwise.
+    emailVerifiedAt: new Date(0), emailVerificationRequiredAt: null,
   });
   // Default active consent for tests: non-revoked, non-expired, US jurisdiction.
   prismaMock.consentRecord.findFirst.mockResolvedValue({
@@ -307,6 +319,7 @@ export function resetPrismaMock(): void {
     thirdPartySharing: false,
   }]);
   prismaMock.consentRecord.updateMany.mockResolvedValue({ count: 1 });
+  prismaMock.alert.findMany.mockResolvedValue([]);
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
   prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
@@ -331,6 +344,7 @@ export function resetPrismaMock(): void {
     result: null,
     ...data,
   }));
+  prismaMock.deviceCommand.updateMany.mockResolvedValue({ count: 0 });
   prismaMock.$queryRaw.mockResolvedValue([{}]);
   prismaMock.$executeRaw.mockResolvedValue(0);
   prismaMock.family.findUnique.mockResolvedValue({

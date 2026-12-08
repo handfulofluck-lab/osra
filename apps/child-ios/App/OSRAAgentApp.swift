@@ -29,6 +29,8 @@ struct OSRAAgentApp: App {
     var body: some Scene {
         WindowGroup {
             AgentRootView()
+                // Brand teal for buttons, links and toggles (Karim, 28 Nov 2026).
+                .tint(BrandColors.primary)
         }
     }
 }
@@ -54,6 +56,13 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         LocationController.capabilityReport = { CapabilityReport.live(location: $0) }
         LocationController.shared.startIfAllowed()
         Task { await LocationController.shared.reportGrant() }
+        Task {
+            if AgentIdentityStore.load() != nil {
+                await RingController.shared.resume()
+            } else {
+                await RingController.shared.stopForUnpair()
+            }
+        }
         return true
     }
 

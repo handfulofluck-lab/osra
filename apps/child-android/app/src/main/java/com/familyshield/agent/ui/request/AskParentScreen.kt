@@ -44,10 +44,11 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.familyshield.agent.R
+import com.familyshield.agent.enforcement.TimeRequestReplyKind
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
-/** One selectable duration tile on C-03 (+15 min or +30 min). */
+/** One selectable duration tile on C-03 (+15 min, +30 min, or +1 h; #1577). */
 data class AskDurationOptionUi(
     val minutes: Int,
     val amountLabel: String,
@@ -87,6 +88,9 @@ data class AskParentCopy(
     val footerHonestNote: String,
     val hasDailyLimit: Boolean,
     val alreadyPending: Boolean,
+    val replyKind: TimeRequestReplyKind? = null,
+    val replyTitle: String? = null,
+    val replyLine: String? = null,
 )
 
 /**
@@ -94,7 +98,7 @@ data class AskParentCopy(
  *
  * Calm, two-tap screen for a child using OSRA design tokens exclusively (`LocalOsraPalette`,
  * `LocalOsraRadii`, `OsraTokens.spaces`, light + dark, RTL mirror, 320 px / 200% responsive):
- * - Big duration tiles (+15 min, +30 min — whole-day screen time only per G3; no +1 h per Codex 7193611894).
+ * - Big duration tiles (+15 min, +30 min, +1 h — whole-day screen time only per G3 & #1577).
  * - Live preview card showing the exact sentence parents will see + named recipients ("Goes to {adults}").
  * - No free-text note field (#1185), no "online" presence claim, no voice-note button.
  * - One request at a time: if a request is already pending (or just sent), shows the calm waiting
@@ -104,6 +108,8 @@ data class AskParentCopy(
 fun AskParentScreen(
     copy: AskParentCopy,
     sendState: AskSendState = AskSendState.IDLE,
+    /** #1486 review (Codex): while a send is unresolved (e.g. retry after FAILED) the duration is fixed. */
+    lockedMinutes: Int? = null,
     onSend: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -115,8 +121,10 @@ fun AskParentScreen(
     val defaultMinutes = copy.options.firstOrNull()?.minutes ?: 15
     var selectedMinutes by remember { mutableIntStateOf(defaultMinutes) }
 
-    val activeOption = copy.options.firstOrNull { it.minutes == selectedMinutes } ?: copy.options.first()
-    val hasPending = copy.alreadyPending || sendState == AskSendState.SENT
+    val effectiveMinutes = lockedMinutes ?: selectedMinutes
+    val activeOption = copy.options.firstOrNull { it.minutes == effectiveMinutes } ?: copy.options.first()
+    val hasResolvedReply = copy.replyKind == TimeRequestReplyKind.GRANTED || copy.replyKind == TimeRequestReplyKind.DECLINED
+    val hasPending = !hasResolvedReply && (copy.alreadyPending || sendState == AskSendState.SENT)
     val isSending = sendState == AskSendState.SENDING
     val canSend = AskParentPolicy.canSend(
         hasDailyLimit = copy.hasDailyLimit,
@@ -187,7 +195,40 @@ fun AskParentScreen(
                         }
                     }
 
-                    if (hasPending) {
+                    if (hasResolvedReply && !copy.replyTitle.isNullOrBlank()) {
+                        val isGranted = copy.replyKind == TimeRequestReplyKind.GRANTED
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = cardShape,
+                            color = if (isGranted) palette.tint else palette.warnContainer,
+                            contentColor = if (isGranted) palette.ok else palette.onWarnContainer,
+                            border = if (isGranted) BorderStroke(1.dp, palette.ok) else null,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(spaces.lg),
+                                verticalArrangement = Arrangement.spacedBy(spaces.sm),
+                            ) {
+                                Text(
+                                    text = copy.replyTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    color = if (isGranted) palette.ok else palette.onWarnContainer,
+                                )
+                                copy.replyLine?.let { line ->
+                                    Text(
+                                        text = line,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDirection = TextDirection.Content,
+                                        ),
+                                        color = if (isGranted) palette.ink else palette.onWarnContainer,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (hasPending) {
                         // One request at a time: show the calm waiting card when already pending or sent.
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -256,7 +297,7 @@ fun AskParentScreen(
                             color = palette.muted,
                         )
 
-                        // Big selectable tiles (+15 min, +30 min; stacks cleanly at 320px/200%).
+                        // Big selectable tiles (+15 min, +30 min, +1 h; stacks cleanly at 320px/200%).
                         if (compact) {
                             Column(
                                 modifier = Modifier
@@ -267,10 +308,10 @@ fun AskParentScreen(
                                 copy.options.forEach { option ->
                                     DurationTile(
                                         option = option,
-                                        selected = option.minutes == selectedMinutes,
+                                        selected = option.minutes == effectiveMinutes,
                                         shape = cardShape,
                                         modifier = Modifier.fillMaxWidth(),
-                                        onClick = { selectedMinutes = option.minutes },
+                                        onClick = { if (lockedMinutes == null) selectedMinutes = option.minutes },
                                     )
                                 }
                             }
@@ -279,15 +320,15 @@ fun AskParentScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(spaces.md),
+                                horizontalArrangement = Arrangement.spacedBy(spaces.sm),
                             ) {
                                 copy.options.forEach { option ->
                                     DurationTile(
                                         option = option,
-                                        selected = option.minutes == selectedMinutes,
+                                        selected = option.minutes == effectiveMinutes,
                                         shape = cardShape,
                                         modifier = Modifier.weight(1f),
-                                        onClick = { selectedMinutes = option.minutes },
+                                        onClick = { if (lockedMinutes == null) selectedMinutes = option.minutes },
                                     )
                                 }
                             }
@@ -346,7 +387,7 @@ fun AskParentScreen(
                     verticalArrangement = Arrangement.spacedBy(spaces.sm),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (!hasPending && copy.hasDailyLimit) {
+                    if (!hasResolvedReply && !hasPending && copy.hasDailyLimit) {
                         if (sendState == AskSendState.FAILED) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -436,8 +477,8 @@ private fun DurationTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(spaces.lg),
-            horizontalArrangement = Arrangement.spacedBy(spaces.sm, Alignment.CenterHorizontally),
+                .padding(horizontal = spaces.md, vertical = spaces.lg),
+            horizontalArrangement = Arrangement.spacedBy(spaces.xs, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (presentation.showCheckIcon) {

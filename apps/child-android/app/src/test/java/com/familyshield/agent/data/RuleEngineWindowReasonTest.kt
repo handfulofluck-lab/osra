@@ -112,9 +112,16 @@ class RuleEngineWindowReasonTest {
     }
 
     @Test
-    fun `an allowed app is not held by a window at all`() {
+    fun `always-allowed app is not held by a window, while per-app allow still obeys school hours and bedtime (#1444)`() {
         val allowed = AppRuleDto(packageId = meet, appName = "Meet", action = "allow")
-        assertNull(reasonOf(rules(appRules = listOf(allowed)), meet, monday(10)))
+        assertEquals(
+            WindowReason(WindowKind.SCHOOL, null, "15:00"),
+            reasonOf(rules(appRules = listOf(allowed)), meet, monday(10)),
+        )
+        assertEquals(
+            WindowReason(WindowKind.BEDTIME, null, "07:00"),
+            reasonOf(rules(appRules = listOf(allowed)), meet, monday(22)),
+        )
         assertNull(reasonOf(rules(alwaysAllowed = listOf(meet)), meet, monday(22)))
     }
 

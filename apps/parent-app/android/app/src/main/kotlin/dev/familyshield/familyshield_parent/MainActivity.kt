@@ -52,7 +52,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (pendingPermissionResult != null) {
-            result.success(false)
+            result.success(null)
             return
         }
         pendingPermissionResult = result
@@ -72,10 +72,30 @@ class MainActivity : FlutterActivity() {
         if (requestCode != REQ_POST_NOTIFICATIONS) return
         val callback = pendingPermissionResult ?: return
         pendingPermissionResult = null
-        val granted = grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+        if (grantResults.isEmpty()) {
+            // Android passes an empty array when the permission dialog is interrupted
+            // before the parent answers; report null so Dart does not burn the one-time flag (#1173).
+            callback.success(null)
+            return
+        }
+        val granted = grantResults[0] == PackageManager.PERMISSION_GRANTED &&
             NotificationManagerCompat.from(this).areNotificationsEnabled()
         callback.success(granted)
+    }
+
+    override fun onDestroy() {
+        val callback = pendingPermissionResult
+        pendingPermissionResult = null
+        if (callback != null) {
+            try {
+                // Unblock any serialized Dart permission wait if the FlutterEngine
+                // outlives this Activity instance (#1173).
+                callback.success(null)
+            } catch (_: Exception) {
+                // Ignore if the FlutterEngine binary messenger is already torn down.
+            }
+        }
+        super.onDestroy()
     }
 
     private fun openNotificationSettings(result: MethodChannel.Result) {

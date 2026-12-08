@@ -1,0 +1,5 @@
+### Parent app — flagged-search alerts open straight to the decrypted search words (#1517)
+- Opening a flagged-search alert (`bodyKey: alertBodySearchFlagged`) in the parent app now loads `GET /v1/alerts/:id/searches` and displays the vault-decrypted search words directly inside Alert detail (in both English and Arabic, with localized `alertBodySearchFlagged`).
+- Later searches throttled inside the same 5-minute window appear in the same alert detail under a count heading, while alerts-only guardians without `social` permission receive the calm permission notice instead of decrypted words.
+- #1564 review (Codex 7445990849): the search-words section now refetches when the same alert gains a newer grouped search (provider keyed by alert ID + grouped-search revision); mounted regression test added.
+- #1564 review 2 (Codex): a detail opened from the feed with an older search-alert snapshot now prefers the freshly loaded alert, so the newer grouped revision reaches the search-words section; the passed-in alert stays the loading/error fallback. Regression drives AlertDetailScreen.

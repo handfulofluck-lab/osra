@@ -12,12 +12,14 @@ import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import 'alert_detail_screen.dart';
+import 'alerts_overflow_menu.dart';
 import 'alerts_screen.dart' show AlertsScreen, mergeAlertsInPlace;
 import 'app_alert_presentation.dart';
 
@@ -63,6 +65,7 @@ int computeP14BadgeCount(Iterable<Alert> alerts) {
   for (final a in alerts) {
     if (a.acknowledged) continue;
     if (isP14RequestAlert(a)) {
+      if (a.timeRequestExpired) continue;
       count++;
       continue;
     }
@@ -74,19 +77,20 @@ int computeP14BadgeCount(Iterable<Alert> alerts) {
   return count;
 }
 
-/// Sorts alerts descending by [Alert.effectiveTimestamp] (`latestAt` ->
-/// `lastAt` -> `updatedAt` -> `createdAt`) so grouped rows updated in place
-/// move to the top (#1139 / #1222).
+/// Sorts alerts descending by [Alert.effectiveTimestamp] (`lastActivityAt` ->
+/// `latestAt` -> `lastAt` -> `updatedAt` -> `createdAt`) with `id` descending
+/// tie-breaker so grouped rows updated in place stay in exact server order (#1139 / #1222 / #1349).
 @visibleForTesting
 List<Alert> sortP14Alerts(Iterable<Alert> alerts) {
   final sorted = alerts.toList();
   sorted.sort((a, b) {
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
-    if (ta == null && tb == null) return 0;
+    if (ta == null && tb == null) return b.id.compareTo(a.id);
     if (ta == null) return 1;
     if (tb == null) return -1;
-    return tb.compareTo(ta);
+    final byTime = tb.compareTo(ta);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
   });
   return sorted;
 }
@@ -158,7 +162,9 @@ class AlertsRouteEntry extends ConsumerWidget {
 /// - Grouped rows show count + latest time and sort by `latestAt` (#1139/#1222).
 /// - Pull-to-refresh (#1214) and live refresh on `/v1/ws` updates.
 /// - Opening an alert opens P-15 (`AlertDetailScreen`) without marking it
-///   reviewed; no swipe-to-dismiss and no mark-all-read.
+///   reviewed; no swipe-to-dismiss.
+/// - The Alerts menu offers **Mark all as read** for the current child scope.
+///   Undo restores the local marks without sending an acknowledgement.
 class AlertsP14Screen extends ConsumerStatefulWidget {
   const AlertsP14Screen({
     super.key,
@@ -341,6 +347,20 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     });
   }
 
+  /// "Mark all as read" (epic #1305): [targets] stop counting on the bell and lose the unreviewed
+  /// marker; every row stays in the feed. The mark lives on this device — see
+  /// `alerts_bulk_provider.dart` for why it is not `POST /v1/alerts/:id/ack`.
+  void _markAllRead(List<Alert> targets) {
+    final notifier = ref.read(alertsBulkProvider.notifier);
+    notifier.markRead(targets);
+    final ids = [for (final alert in targets) alert.id];
+    showAlertsMenuSnackBar(
+      context,
+      message: context.l10n.alertsMarkedRead(targets.length),
+      onUndo: () => notifier.restoreRead(ids),
+    );
+  }
+
   String _dayLabel(BuildContext context, String key) {
     if (key == 'Unknown') return context.l10n.unknown;
     final d = DateTime.tryParse(key);
@@ -379,6 +399,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final seen = ref.watch(alertsSeenProvider);
+    final bulk = ref.watch(alertsBulkProvider);
     final family = ref.watch(familyProvider).valueOrNull;
     final children = family?.children ?? const [];
     final childNames = <String, String>{
@@ -397,27 +418,46 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
       });
     });
 
-    final childFiltered = _selectedChildId == null
-        ? _items
-        : _items.where((a) => a.childId == _selectedChildId).toList();
+    final childFiltered = bulk.visibleAlerts(
+      _selectedChildId == null
+          ? _items
+          : _items.where((a) => a.childId == _selectedChildId),
+    );
 
     final alertItems =
         sortP14Alerts(childFiltered.where((a) => !isP14RequestAlert(a)));
     final requestItems =
         sortP14Alerts(childFiltered.where(isP14RequestAlert));
 
-    final alertsBadge = computeP14BadgeCount(alertItems);
+    final alertsBadge =
+        computeP14BadgeCount(alertItems.where((alert) => !bulk.isCleared(alert)));
     final requestsBadge = computeP14BadgeCount(requestItems);
 
     final activeItems =
         _segment == P14Segment.alerts ? alertItems : requestItems;
+
+    // The read action follows the current child filter in the Alerts tab.
+    final markReadTargets = [
+      for (final alert in alertItems)
+        if (!alert.acknowledged && !bulk.isRead(alert)) alert,
+    ];
+    final selectedChildName = _selectedChildId == null
+        ? null
+        : children
+            .where((child) => child.id == _selectedChildId)
+            .firstOrNull
+            ?.displayName
+            .trim();
+    final scopedChildName = selectedChildName == null || selectedChildName.isEmpty
+        ? null
+        : firstStrongIsolate(selectedChildName);
 
     // Group active items by local day using effectiveTimestamp (latestAt).
     final groups = <String, List<Alert>>{};
     final dayOrder = <String>[];
     for (final a in activeItems) {
       final ts = a.effectiveTimestamp;
-      final day = ts == null ? 'Unknown' : dayKey(ts.toLocal());
+      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
       if (!groups.containsKey(day)) {
         groups[day] = [];
         dayOrder.add(day);
@@ -432,7 +472,19 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     });
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.alertsTitle)),
+      appBar: AppBar(
+        title: Text(l10n.alertsTitle),
+        actions: [
+          if (_segment == P14Segment.alerts)
+            AlertsOverflowMenu(
+              markAllReadLabel: scopedChildName == null
+                  ? l10n.alertsMarkAllRead
+                  : l10n.alertsMarkAllReadFor(scopedChildName),
+              canMarkAllRead: markReadTargets.isNotEmpty,
+              onMarkAllRead: () => _markAllRead(markReadTargets),
+            ),
+        ],
+      ),
       body: _refused != null && _items.isEmpty
           ? Center(
               child: Padding(
@@ -600,6 +652,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
                                               newSinceCount:
                                                   computeSocialNewSinceCount(
                                                       alert, seen),
+                                              read: bulk.isRead(alert),
                                               now: widget.nowProvider?.call(),
                                               onTap: () => _openDetail(alert),
                                             ),
@@ -774,6 +827,7 @@ class _P14AlertRowCard extends ConsumerWidget {
     required this.childName,
     required this.latestClock,
     required this.newSinceCount,
+    required this.read,
     required this.now,
     required this.onTap,
   });
@@ -784,6 +838,9 @@ class _P14AlertRowCard extends ConsumerWidget {
   final String? childName;
   final String? latestClock;
   final int newSinceCount;
+
+  /// Marked read from the Alerts ⋮ menu (epic #1305). Still shown, but no longer "unreviewed".
+  final bool read;
   final DateTime? now;
   final VoidCallback onTap;
 
@@ -792,6 +849,7 @@ class _P14AlertRowCard extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final isAppBlocked = alert.category == 'app_blocked';
+    final isChildDeleted = alert.category == 'child_deleted';
 
     String title;
     if (isAppBlocked) {
@@ -809,6 +867,12 @@ class _P14AlertRowCard extends ConsumerWidget {
         l10n: l10n,
         childName: childName,
         identity: identity,
+      );
+    } else if (isChildDeleted) {
+      title = formatChildDeletedAlertTitle(
+        alert,
+        l10n,
+        isEnglish: context.localeName.startsWith('en'),
       );
     } else if (alert.hasSocialCountSummary) {
       final appName = alert.metadata['app']?.toString().trim() ?? '';
@@ -847,6 +911,7 @@ class _P14AlertRowCard extends ConsumerWidget {
 
     final level = p14LevelForSeverity(alert.severity);
     final unreviewed = !alert.acknowledged &&
+        !read &&
         (level == P14AlertLevel.urgent || level == P14AlertLevel.checkSoon);
 
     return Card(
@@ -873,7 +938,11 @@ class _P14AlertRowCard extends ConsumerWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: levelColor.withValues(alpha: 0.14),
+                      color: switch (level) {
+                        P14AlertLevel.urgent => context.tokens.urgentTint,
+                        P14AlertLevel.checkSoon => context.tokens.waitingTint,
+                        P14AlertLevel.info => levelColor.withValues(alpha: 0.14),
+                      },
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(
@@ -881,6 +950,7 @@ class _P14AlertRowCard extends ConsumerWidget {
                       children: [
                         if (unreviewed) ...[
                           Container(
+                            key: ValueKey('p14-unread-dot-${alert.id}'),
                             width: 7,
                             height: 7,
                             decoration: BoxDecoration(
@@ -900,7 +970,14 @@ class _P14AlertRowCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (childName != null && childName!.trim().isNotEmpty)
+                  if (isChildDeleted)
+                    Icon(
+                      Icons.person_remove,
+                      key: ValueKey('p14-child-deleted-icon-${alert.id}'),
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    )
+                  else if (childName != null && childName!.trim().isNotEmpty)
                     Text(
                       firstStrongIsolate(childName!.trim()),
                       style: theme.textTheme.labelMedium?.copyWith(
