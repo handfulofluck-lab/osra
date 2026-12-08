@@ -28,6 +28,7 @@ type Row = {
   attemptCount: number; metadata: Record<string, unknown>; createdAt: Date; acknowledged: boolean;
   heldDuringSetup: boolean; severity: string; title: string; body: string;
   child?: { familyId: string; displayName: string };
+  accessRequestResolution?: { alertId: string } | null;
 };
 
 let clock = Date.parse("2026-11-26T18:00:00.000Z");
@@ -54,6 +55,12 @@ function installRedis(now: () => number) {
     return "OK";
   });
   redis.del = vi.fn(async (...keys: string[]) => keys.reduce((n, k) => n + (kv.delete(k) ? 1 : 0), 0));
+  // Compare-and-delete (SOCIAL_PENDING_RELEASE_SCRIPT): delete KEYS[1] only while it still holds ARGV[1].
+  redis.eval = vi.fn(async (_script: string, _n: number, key: string, token: string) => {
+    if (live(key)?.v !== token) return 0;
+    kv.delete(key);
+    return 1;
+  });
 }
 
 let nowMs = clock;
@@ -62,6 +69,7 @@ function installPrisma() {
   a.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
     const dk = where.dedupeKey as string | { startsWith: string };
     const match = rows.filter((r) => r.childId === (where.childId ?? r.childId) && r.category === where.category &&
+      (where.acknowledged === undefined || r.acknowledged === where.acknowledged) &&
       (typeof dk === "string" ? r.dedupeKey === dk : r.dedupeKey?.startsWith(dk.startsWith)));
     return match.sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())[0] ?? null;
   });
@@ -77,8 +85,15 @@ function installPrisma() {
     return { count: 1 };
   });
   a.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => rows.find((r) => r.id === where.id) ?? null);
-  a.findMany.mockImplementation(async () =>
-    rows.map((r) => ({ ...r, child: { familyId: "fam-1", displayName: "Kid" } })).sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
+  a.findMany.mockImplementation(async ({ where }: { where?: Record<string, any> } = {}) =>
+    rows
+      .filter((r) => !(where?.accessRequestResolution?.is === null && r.accessRequestResolution))
+      .map((r) => ({
+        ...r,
+        child: { familyId: "fam-1", displayName: "Kid" },
+        accessRequestResolution: r.accessRequestResolution ?? null,
+      }))
+      .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()));
 }
 
 function attempt(category: "web_threat" | "app_blocked", minutes: number, extra: Partial<Parameters<typeof recordBlockedAttempt>[0]> = {}) {
@@ -119,6 +134,29 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(pushes).toHaveLength(4);
     expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 5, summaryPending: false });
     expect(rows[0].metadata.pushDeliverySeq).toBe(4);
+  });
+
+  it("#1433 an answered access request is never summarised and stays acknowledged", async () => {
+    // Fail-first: the sweep used to write acknowledged:false on every due row, so a request the parent
+    // had already answered came back as a Home card. Mutants: drop the where filter and the loop guard,
+    // or keep the summary's un-acknowledge.
+    for (const m of [0, 1, 2, 3, 4]) await attempt("app_blocked", m);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true, summaryDueAt: at(12).toISOString() });
+    // The parent answered the request this alert carried: the resolution is what makes it answered.
+    rows[0].accessRequestResolution = { alertId: rows[0].id };
+    rows[0].acknowledged = true;
+    const pushesBefore = pushes.length;
+
+    nowMs = at(12).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(12), env);
+
+    expect(run.pushed).toHaveLength(0);
+    expect(pushes).toHaveLength(pushesBefore);
+    expect(rows[0].acknowledged).toBe(true);
+    // Untouched: no pushedCount, no push delivery fields, the summary stays pending for a row that is not answered.
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
+    expect(rows[0].accessRequestResolution).toEqual({ alertId: rows[0].id });
   });
 
   it("Ahmed's row: two blocked-site attempts 10 minutes apart are two alerts, the second one pushed", async () => {
@@ -287,5 +325,260 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     expect(() => blockedProducerFingerprint("dev-1", "web_threat", "x", { NODE_ENV: "production" } as NodeJS.ProcessEnv)).toThrow(
       /VAULT_KEY or INTERNAL_HMAC_SECRET/,
     );
+  });
+
+  it("#1432 an access request pushes after the blocked-attempt budget is spent, once", async () => {
+    // Fail-first: before the fix, the request spent or was refused by the #1222 budget, so the parent who
+    // had already seen "tried to open TikTok" was never told the child was asking. Mutants: push through
+    // takeSocialPushBudget, or drop the per-request slot so a lost-response retry pushes twice.
+    for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m);
+    expect(pushes).toHaveLength(3); // the budget is spent: the 4th attempt is silent
+
+    const requestId = "9f4c2f0e-6d3a-4b7e-9a51-2c8e7d1f4b60";
+    const request = {
+      title: "Access requested",
+      body: "Child requested access to com.zhiliaoapp.musically",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId },
+    };
+    await attempt("app_blocked", 4, request);
+    expect(pushes).toHaveLength(4);
+    const requestRow = rows.find((r) => r.title === "Access requested")!;
+    expect(pushes[3].id).toBe(requestRow.id);
+    expect(requestRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+    expect(requestRow.metadata.requestId).toBe(requestId);
+
+    // The same request delivered again must not push again or schedule a summary.
+    await attempt("app_blocked", 5, request);
+    expect(pushes).toHaveLength(4);
+    expect(requestRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+  });
+
+  const timeRequest = {
+    title: "Screen time requested",
+    body: "Child asked for 15 more minutes of screen time",
+    metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "time", reason: "daily_limit", minutes: "15" },
+  };
+  const accessRequest = (requestId: string) => ({
+    title: "Access requested",
+    body: "Child requested access to com.zhiliaoapp.musically",
+    metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId },
+  });
+
+  it("#1432 a more-time request pushes after the blocked-attempt budget is spent, in its own row, with a cooldown", async () => {
+    // Fail-first (Ahmed, review 7378405280): a time request has no requestId, so it went through the #1222
+    // budget, stayed silent once spent and folded into the plain-attempts row. Mutants: key the request slot
+    // on requestId only, drop the cooldown, or route time requests through takeSocialPushBudget.
+    for (const m of [0, 1, 2, 3]) await attempt("app_blocked", m);
+    expect(pushes).toHaveLength(3);
+
+    const first = await attempt("app_blocked", 4, timeRequest);
+    expect(first.pushed).toBe(true);
+    expect(pushes).toHaveLength(4);
+    expect(rows).toHaveLength(2);
+    const plainRow = rows.find((r) => r.title === "Blocked")!;
+    const timeRow = rows.find((r) => r.title === "Screen time requested")!;
+    expect(plainRow.attemptCount).toBe(4); // the request did not count as a plain attempt
+    expect(pushes[3].id).toBe(timeRow.id);
+    expect(timeRow.metadata).toMatchObject({ requestType: "time", reason: "daily_limit", minutes: "15" });
+    expect(timeRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+
+    // A second tap inside the cooldown folds into the same row without a second push.
+    const again = await attempt("app_blocked", 4.5, timeRequest);
+    expect(again.pushed).toBe(false);
+    expect(pushes).toHaveLength(4);
+    expect(timeRow.attemptCount).toBe(2);
+    expect(timeRow.metadata.blockGroup).toMatchObject({ summaryPending: false });
+
+    // After the cooldown the still-waiting child can remind the parent once more.
+    const later = await attempt("app_blocked", 6, timeRequest);
+    expect(later.pushed).toBe(true);
+    expect(pushes).toHaveLength(5);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("#1432 requests do not spend the plain-attempt budget", async () => {
+    // Mutant: take the social budget as well as the request slot.
+    await attempt("app_blocked", 0);
+    await attempt("app_blocked", 1);
+    await attempt("app_blocked", 2, timeRequest);
+    await attempt("app_blocked", 3, accessRequest("0b7e2d4c-3f1a-4c8e-9d2b-6a5f4e3c2b1a"));
+    expect(pushes).toHaveLength(4);
+
+    // The third plain attempt still has its budget slot; the fourth is the first silent one.
+    expect((await attempt("app_blocked", 4)).pushed).toBe(true);
+    expect((await attempt("app_blocked", 5)).pushed).toBe(false);
+    expect(pushes).toHaveLength(5);
+  });
+
+  it("#1432 a request retried after a failed write still pushes", async () => {
+    // Mutant: keep the per-request push slot when the row write throws (the retry would then be silent for 24h).
+    const request = accessRequest("5d1c9e7a-2b4f-4a6d-8c3e-1f0a9b8c7d6e");
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    a.create.mockRejectedValueOnce(new Error("database unavailable"));
+    await expect(attempt("app_blocked", 0, request)).rejects.toThrow("database unavailable");
+    expect(pushes).toHaveLength(0);
+    expect(rows).toHaveLength(0);
+
+    const retry = await attempt("app_blocked", 0.1, request);
+    expect(retry.pushed).toBe(true);
+    expect(pushes).toHaveLength(1);
+    expect(rows).toHaveLength(1);
+
+    // The same for a time request inside its cooldown.
+    a.create.mockRejectedValueOnce(new Error("database unavailable"));
+    await expect(attempt("app_blocked", 1, timeRequest)).rejects.toThrow("database unavailable");
+    expect((await attempt("app_blocked", 1.1, timeRequest)).pushed).toBe(true);
+    expect(pushes).toHaveLength(2);
+  });
+
+  it("#1488 a write that outlasts its reservation cannot release a later request's replacement slot", async () => {
+    // Codex #1488: request A takes the time-request slot, its write stalls past the cooldown, request B takes
+    // the replacement slot and pushes, then A's write fails. Mutant: release with a plain DEL (deletes B's slot,
+    // so request C inside B's cooldown pushes a duplicate).
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    let failA: (err: Error) => void = () => undefined;
+    a.create.mockImplementationOnce(() => new Promise((_resolve, reject) => { failA = reject; }));
+    const first = attempt("app_blocked", 0, timeRequest);
+    await new Promise((r) => setTimeout(r, 0));
+
+    const b = await attempt("app_blocked", 2, timeRequest); // > 60 s cooldown later: A's slot has expired
+    expect(b.pushed).toBe(true);
+    const pushesAfterB = pushes.length;
+
+    failA(new Error("database write timed out"));
+    await expect(first).rejects.toThrow("database write timed out");
+
+    const c = await attempt("app_blocked", 2.5, timeRequest); // inside B's cooldown
+    expect(c.pushed).toBe(false);
+    expect(pushes).toHaveLength(pushesAfterB);
+  });
+
+  it("#1432 a request still pushes when Redis is down", async () => {
+    // Mutant: treat a Redis error on the request slot as "already pushed".
+    const redis = getRedis() as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    redis.set.mockRejectedValue(new Error("redis down"));
+    expect((await attempt("app_blocked", 0, timeRequest)).pushed).toBe(true);
+    expect((await attempt("app_blocked", 1, accessRequest("7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d"))).pushed).toBe(true);
+    expect(pushes).toHaveLength(2);
+  });
+
+  it("#1299 keeps an ordinary attempt out of a resolved UUID request and leaves that request resolved", async () => {
+    // Mutant: select only by child/subject/day, or set acknowledged=false on the resolved request.
+    const requestId = "4b59672f-c84f-4a4f-b84e-c9ad264e9521";
+    await attempt("app_blocked", 0, {
+      title: "Access requested",
+      body: "Child requested access to com.zhiliaoapp.musically",
+      metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId },
+    });
+    rows[0].acknowledged = true;
+
+    await attempt("app_blocked", 1);
+    await attempt("app_blocked", 2);
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ acknowledged: true, attemptCount: 1, title: "Access requested" });
+    expect(rows[0].metadata).toMatchObject({ requestType: "access", requestId });
+    expect(rows[1]).toMatchObject({ acknowledged: false, attemptCount: 2, title: "Blocked", body: "Blocked" });
+    expect(rows[1].metadata).not.toHaveProperty("requestType");
+    expect(rows[1].metadata).not.toHaveProperty("requestId");
+  });
+
+  it("#1299 strips an inherited access identity and actionable title when an ordinary attempt updates a legacy group", async () => {
+    // Mutant: keep spreading prevMeta without deleting access fields, or leave title='Access requested'
+    // (the parent's legacy title fallback would still render request actions).
+    const requestId = "e6a19029-e016-475f-b275-e85f026a5f6d";
+    rows.push({
+      id: "legacy-request", childId: "child-1", deviceId: "dev-1", category: "app_blocked",
+      dedupeKey: "grp:app:com.zhiliaoapp.musically:2026-11-26:legacy", attemptCount: 1,
+      metadata: {
+        packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "access", requestId,
+        latestAt: at(0).toISOString(),
+        blockGroup: {
+          kind: "app", day: "2026-11-26", firstAt: at(0).toISOString(), latestAt: at(0).toISOString(),
+          pushedCount: 1, summaryPending: false, attempts: [{ at: at(0).toISOString(), app: "TikTok" }],
+        },
+      },
+      createdAt: at(0), acknowledged: false, heldDuringSetup: false, severity: "info",
+      title: "Access requested", body: "Child requested access to com.zhiliaoapp.musically",
+    });
+
+    const result = await attempt("app_blocked", 1);
+
+    expect(result.created).toBe(false);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ attemptCount: 2, title: "Blocked", body: "Blocked" });
+    expect(rows[0].metadata).not.toHaveProperty("requestType");
+    expect(rows[0].metadata).not.toHaveProperty("requestId");
+    expect(rows[0].metadata).toMatchObject({ packageId: "com.zhiliaoapp.musically", appName: "TikTok" });
+  });
+
+  it("#1299 does not reopen a resolved request on retry and gives a new UUID a distinct row", async () => {
+    // Mutant: omit the acknowledged=false open-row predicate, or omit requestId from the row identity.
+    const firstId = "650c1c1c-8b28-4ff0-9739-0f79f268a194";
+    const secondId = "db873ca2-75ca-43a7-8559-70e04297c1c8";
+    const first = await attempt("app_blocked", 0, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+    rows[0].acknowledged = true;
+
+    const retry = await attempt("app_blocked", 1, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+    expect(retry.alert.id).toBe(first.alert.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ acknowledged: true, attemptCount: 1 });
+
+    const second = await attempt("app_blocked", 2, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: secondId },
+    });
+    expect(second.created).toBe(true);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.metadata.requestId)).toEqual([firstId, secondId]);
+    expect(rows.map((row) => row.attemptCount)).toEqual([1, 1]);
+    expect(rows[0].acknowledged).toBe(true);
+    expect(rows[1].acknowledged).toBe(false);
+  });
+
+  it("#1299 folds an interleaved retry into its own open UUID row", async () => {
+    // Mutant: use the newest subject/day row regardless of requestId; the retry then increments request B.
+    const firstId = "bd3a5e20-0ec2-4f4a-9209-2a54f2f40853";
+    const secondId = "0e47f263-e2ad-4ad3-9152-cecf7a7d6667";
+    await attempt("app_blocked", 0, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+    await attempt("app_blocked", 1, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: secondId },
+    });
+    const retry = await attempt("app_blocked", 2, {
+      title: "Access requested", metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access", requestId: firstId },
+    });
+
+    expect(retry.created).toBe(false);
+    expect(rows).toHaveLength(2);
+    const first = rows.find((row) => row.metadata.requestId === firstId)!;
+    const second = rows.find((row) => row.metadata.requestId === secondId)!;
+    expect(retry.alert.id).toBe(first.id);
+    expect(first.attemptCount).toBe(2);
+    expect(second.attemptCount).toBe(1);
+    expect(first.metadata.latestAt).toBe(at(2).toISOString());
+    expect(second.metadata.latestAt).toBe(at(1).toISOString());
+  });
+
+  it("#1299 leaves time-request grouping and metadata unchanged", async () => {
+    // Control: applying UUID identity to requestType=time would split this pair or add an access identity.
+    for (const minute of [0, 1]) {
+      await attempt("app_blocked", minute, {
+        title: "Screen time requested",
+        body: "Child asked for 15 more minutes of screen time",
+        metadata: {
+          packageId: "com.zhiliaoapp.musically", requestType: "time", reason: "daily_limit", minutes: "15",
+        },
+      });
+    }
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].attemptCount).toBe(2);
+    expect(rows[0].metadata).toMatchObject({ requestType: "time", reason: "daily_limit", minutes: "15" });
+    expect(rows[0].metadata).not.toHaveProperty("requestId");
   });
 });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -287,18 +289,25 @@ void main() {
   });
 
   testWidgets(
-      'compact unset icons are 48dp with a11y labels and selected pill reopens choices',
+      'compact unset buttons show visible labels with 48dp targets and selected pill reopens choices',
       (tester) async {
+    // Mutant: reverting _compactChoice to icon-only IconButton drops the visible
+    // 'Concerning' / 'Not concerning' text labels and breaks the OutlinedButton checks.
     await pumpControls(tester, compact: true);
 
+    expect(find.widgetWithText(OutlinedButton, 'Concerning'), findsOneWidget);
+    expect(
+        find.widgetWithText(OutlinedButton, 'Not concerning'), findsOneWidget);
     for (final label in ['Mark as concerning', 'Mark as not concerning']) {
       final button = find.byTooltip(label);
       expect(button, findsOneWidget);
       expect(find.bySemanticsLabel(label), findsOneWidget);
-      expect(tester.getSize(button), const Size(48, 48));
+      final size = tester.getSize(button);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
     }
 
-    await tester.tap(find.byTooltip('Mark as concerning'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Concerning'));
     await tester.pumpAndSettle();
     final pill = find.widgetWithText(FilledButton, 'Concerning');
     expect(pill, findsOneWidget);
@@ -309,13 +318,47 @@ void main() {
     expect(find.byTooltip('Mark as concerning'), findsOneWidget);
     expect(
         tester
-            .widget<IconButton>(find.ancestor(
-              of: find.byTooltip('Mark as concerning'),
-              matching: find.byType(IconButton),
-            ))
+            .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Concerning'))
             .onPressed,
         isNull);
     expect(find.byTooltip('Mark as not concerning'), findsOneWidget);
+    expect(
+        find.widgetWithText(OutlinedButton, 'Not concerning'), findsOneWidget);
+  });
+
+  testWidgets(
+      'U100: compact cast vote can be changed by tapping the chosen chip then the other button',
+      (tester) async {
+    // Mutant: disabling _selectedPill.onPressed or failing to reset _editing on
+    // _cast breaks reopening both choices or switching to Not concerning.
+    final api = await pumpControls(tester, compact: true);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Concerning'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/v1/social/events/event-1/feedback'),
+        hasLength(1));
+    expect(api.calls('POST', '/v1/social/events/event-1/feedback').last.body,
+        {'verdict': 'concerning'});
+    final chosenChip = find.widgetWithText(FilledButton, 'Concerning');
+    expect(chosenChip, findsOneWidget);
+
+    await tester.tap(chosenChip);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Concerning'), findsOneWidget);
+    final notConcerningBtn =
+        find.widgetWithText(OutlinedButton, 'Not concerning');
+    expect(notConcerningBtn, findsOneWidget);
+
+    await tester.tap(notConcerningBtn);
+    await tester.pumpAndSettle();
+    final posts = api.calls('POST', '/v1/social/events/event-1/feedback');
+    expect(posts, hasLength(2));
+    expect(posts.last.body, {'verdict': 'not_concerning'});
+    expect(find.widgetWithText(FilledButton, 'Not concerning'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Concerning'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets(
@@ -344,6 +387,9 @@ void main() {
     final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(snackBar.duration, const Duration(seconds: 4));
 
+    // The confirmation now waits for the response, so let its entrance animation finish
+    // before the Undo tap; a mid-slide snackbar sits below the viewport.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/v1/social/events/event-1/feedback'),
@@ -362,6 +408,117 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('Thanks, noted'), findsNothing);
+  });
+
+  testWidgets(
+      'a not-concerning vote names the sender mute the response reports',
+      (tester) async {
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'sender_muted'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Repeat text message alerts from this sender are muted.'),
+        findsOneWidget);
+    expect(find.text('Thanks, noted'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets(
+      'a not-concerning vote names the seven-day template mute it created',
+      (tester) async {
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'template_suppressed'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            'Alerts for messages matching this one from this sender are muted for 7 days.'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('no_mute says nothing was muted, never the generic thanks',
+      (tester) async {
+    // Mutant: mapping no_mute to flagVoteThanks hides the server's default case (Kimi-Mac's 17:28 read).
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'no_mute'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks, your answer was saved. No alerts were muted.'),
+        findsOneWidget);
+    expect(find.text('Thanks, noted'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets(
+      'a superseded vote never shows its confirmation while a newer one is pending',
+      (tester) async {
+    // Codex review, 19:32: two POSTs overlap, the first resolves after the second started. Mutant:
+    // showing each response as it lands puts the older vote's line on screen for the newer vote.
+    final first = Completer<Object?>();
+    var posts = 0;
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) {
+        posts++;
+        if (posts == 1) return FakeDeferred(first.future);
+        return {'feedback': feedback(request.body['verdict'] as String)};
+      },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pump();
+    await tester.tap(find.text('Concerning'));
+    await tester.pump();
+
+    first.complete({
+      'feedback': feedback('not_concerning'),
+      'mute': {'kind': 'sender_muted'},
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Repeat text message alerts from this sender are muted.'),
+        findsNothing,
+        reason: 'the superseded vote must not claim a mute under the newer vote');
+    expect(find.text('Thanks, noted'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a failed save shows no confirmation at all', (tester) async {
+    // Mutant: keeping the immediate "thanks" would claim a mute after a POST that never landed.
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (_) =>
+          const FakeHttpError(500, {'error': 'boom'}),
+    });
+
+    await tester.tap(find.text('Concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks, noted'), findsNothing);
+    expect(find.text('Saving…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('failed optimistic vote keeps its pill, shows Saving and retries',
@@ -439,17 +596,21 @@ void main() {
   testWidgets(
       'Arabic compact controls expose the approved labels, thanks and Undo',
       (tester) async {
+    // Mutant: omitting visible Arabic labels on compact buttons fails the
+    // OutlinedButton 'مقلقة' / 'غير مقلقة' assertions before voting.
     await pumpControls(tester,
         compact: true, locale: const Locale('ar'), width: 320, textScale: 2);
 
+    expect(find.widgetWithText(OutlinedButton, 'مقلقة'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'غير مقلقة'), findsOneWidget);
     expect(find.bySemanticsLabel('اعتبار الرسالة مقلقة'), findsOneWidget);
     expect(find.bySemanticsLabel('اعتبار الرسالة غير مقلقة'), findsOneWidget);
-    await tester.tap(find.byTooltip('اعتبار الرسالة مقلقة'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'مقلقة'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('شكرًا، سُجّلت إجابتك'), findsOneWidget);
     expect(find.text('تراجع'), findsOneWidget);
-    expect(find.text('مقلقة'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'مقلقة'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

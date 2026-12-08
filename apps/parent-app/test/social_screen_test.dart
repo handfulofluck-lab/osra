@@ -8,11 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
+import 'package:familyshield_parent/features/social/social_vote_controls.dart';
+import 'package:familyshield_parent/l10n/app_localizations.dart';
 
 import 'fake_api_client.dart';
 import 'frame_capture.dart';
@@ -41,14 +44,19 @@ void main() {
       {bool tall = false,
       Locale locale = const Locale('en'),
       bool frameBoundary = false,
-      bool dark = false}) async {
+      bool dark = false,
+      bool uxP17 = true}) async {
     if (tall) {
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
     }
     await tester.pumpWidget(ProviderScope(
-      overrides: [apiClientProvider.overrideWithValue(api)],
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        // P-17 (#1179) ships behind `OSRA_UX_P17`; these rows test the new shape.
+        p17SocialEnabledProvider.overrideWithValue(uxP17),
+      ],
       child: localizedTestApp(
         frameBoundary
             ? RepaintBoundary(key: const ValueKey('frameRoot'), child: home)
@@ -69,6 +77,21 @@ void main() {
 
   Finder fieldByLabel(String label) =>
       find.ancestor(of: find.text(label), matching: find.byType(TextField));
+
+  /// P-17: the row states the app's state in words, and `Off` is the only one that means the parent turned it
+  /// off. There is no switch to read any more.
+  bool socialAppOn(WidgetTester tester, String appKey) =>
+      tester.widget<Text>(find.byKey(ValueKey('socialAppState-$appKey'))).data != 'Off';
+
+  Finder socialAppRow(String appKey) => find.byKey(ValueKey('socialAppRow-$appKey'));
+
+  /// Taps the row and chooses on/off in the sheet the row opens.
+  Future<void> chooseSocialApp(WidgetTester tester, String appKey, {required bool on}) async {
+    await tester.tap(socialAppRow(appKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('${on ? 'socialAppOn' : 'socialAppOff'}-$appKey')));
+    await tester.pumpAndSettle();
+  }
 
   /// The vertical Scrollable of the shared social sections list.
   Finder socialScrollable() => find.descendant(
@@ -94,9 +117,10 @@ void main() {
     Map<String, bool>? socialMonitoring,
     List<String>? contactAllowlist,
     List<Map<String, dynamic>>? installedApps,
+    Map<String, dynamic>? familyMe,
   }) =>
       {
-        ...standardRoutes(),
+        ...standardRoutes(familyMe: familyMe),
         'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1',
             socialMonitoring: socialMonitoring,
             contactAllowlist: contactAllowlist),
@@ -192,7 +216,7 @@ void main() {
 
   group('Monitoring toggles', () {
     testWidgets(
-        'the shared catalog covers all 12 monitored apps and keys X as twitter',
+        'the shared catalog covers all 14 monitored apps and keys X as twitter',
         (tester) async {
       expect(
         kSocialApps.map((a) => a.appKey).toList(),
@@ -208,11 +232,17 @@ void main() {
           'youtube',
           'telegram',
           'reddit',
-          'messenger'
+          'messenger',
+          'facebook',
+          'facebook_lite'
         ],
       );
       expect(socialAppIcon('twitter'), Icons.alternate_email);
       expect(socialAppIcon('x'), Icons.alternate_email);
+      // #1470: the Lite row needs its own icon assertion — without this the "icon removed" mutant is
+      // blind, and the Facebook control proves the two rows share the glyph deliberately.
+      expect(socialAppIcon('facebook'), Icons.facebook);
+      expect(socialAppIcon('facebook_lite'), Icons.facebook);
     });
 
     testWidgets(
@@ -224,34 +254,19 @@ void main() {
       await flushFakeHttp(tester);
 
       expect(
-          tester
-              .widget<SwitchListTile>(
-                  find.widgetWithText(SwitchListTile, 'WhatsApp'))
-              .value,
+          socialAppOn(tester, 'whatsapp'),
           isFalse);
       expect(
-          tester
-              .widget<SwitchListTile>(
-                  find.widgetWithText(SwitchListTile, 'TikTok'))
-              .value,
+          socialAppOn(tester, 'tiktok'),
           isFalse);
       expect(
-          tester
-              .widget<SwitchListTile>(
-                  find.widgetWithText(SwitchListTile, 'Instagram'))
-              .value,
+          socialAppOn(tester, 'instagram'),
           isTrue);
       expect(
-          tester
-              .widget<SwitchListTile>(
-                  find.widgetWithText(SwitchListTile, 'Discord'))
-              .value,
+          socialAppOn(tester, 'discord'),
           isTrue);
       expect(
-          tester
-              .widget<SwitchListTile>(
-                  find.widgetWithText(SwitchListTile, 'LINE'))
-              .value,
+          socialAppOn(tester, 'line'),
           isTrue);
     });
 
@@ -270,9 +285,7 @@ void main() {
             tall: true);
         await flushFakeHttp(tester);
         expect(
-          tester
-              .widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'X'))
-              .value,
+          socialAppOn(tester, 'twitter'),
           entry.expected,
           reason: 'rule map ${entry.monitoring} must control X',
         );
@@ -290,10 +303,7 @@ void main() {
 
       for (final a in kSocialApps) {
         expect(
-            tester
-                .widget<SwitchListTile>(
-                    find.widgetWithText(SwitchListTile, a.label))
-                .value,
+            socialAppOn(tester, a.appKey),
             isTrue,
             reason: '${a.label} should default ON');
       }
@@ -315,42 +325,135 @@ void main() {
           find.text(
               'OSRA only flags concerning messages. It never shows you every chat.'),
           findsOneWidget);
-      expect(find.text('Not on Alex\'s phone (9)'), findsOneWidget);
-      expect(find.widgetWithText(SwitchListTile, 'Instagram'), findsNothing);
-      expect(
-          find.descendant(
-              of: find.widgetWithText(SwitchListTile, 'WhatsApp'),
-              matching: find.text('Off')),
-          findsOneWidget);
+      expect(find.text('Not on Alex\'s phone (11)'), findsOneWidget);
+      expect(socialAppRow('instagram'), findsNothing);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data, 'Off');
       expect(tester.widget<Text>(find.text('WhatsApp')).maxLines, 1);
       expect(tester.widget<Text>(find.text('WhatsApp')).overflow,
           TextOverflow.ellipsis);
       expect(
           find.descendant(
-              of: find.widgetWithText(SwitchListTile, 'YouTube'),
-              matching: find.text('Comments and chats')),
+              of: socialAppRow('youtube'), matching: find.text('Comments and chats')),
           findsOneWidget);
 
       final telegramTop =
-          tester.getTopLeft(find.widgetWithText(SwitchListTile, 'Telegram')).dy;
+          tester.getTopLeft(socialAppRow('telegram')).dy;
       final whatsappTop =
-          tester.getTopLeft(find.widgetWithText(SwitchListTile, 'WhatsApp')).dy;
+          tester.getTopLeft(socialAppRow('whatsapp')).dy;
       final youtubeTop =
-          tester.getTopLeft(find.widgetWithText(SwitchListTile, 'YouTube')).dy;
+          tester.getTopLeft(socialAppRow('youtube')).dy;
       expect(telegramTop, lessThan(whatsappTop));
       expect(whatsappTop, lessThan(youtubeTop));
 
-      await tester.tap(find.text('Not on Alex\'s phone (9)'));
+      await tester.tap(find.text('Not on Alex\'s phone (11)'));
       await tester.pumpAndSettle();
-      final reddit = find.widgetWithText(SwitchListTile, 'Reddit');
-      expect(reddit, findsOneWidget);
-      await tester.tap(reddit);
-      await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(reddit).value, isFalse);
+      expect(socialAppRow('reddit'), findsOneWidget);
+      await chooseSocialApp(tester, 'reddit', on: false);
+      expect(socialAppOn(tester, 'reddit'), isFalse);
     });
 
-    testWidgets('the four-app banner dismisses once and stays dismissed',
-        (tester) async {
+    // P-17 (`#1179`): the row states what the phone reports, never the promise a switch used to imply.
+    testWidgets('the row states the phone\'s own word for the check', (tester) async {
+      Map<String, dynamic> familyWithStates(List<String> states) => {
+            ...familyMeTwoChildren(),
+            'devices': [
+              for (var i = 0; i < states.length; i++)
+                {
+                  'id': 'dev-${i + 1}',
+                  'childId': 'child-1',
+                  'platform': 'android',
+                  'model': 'Galaxy S23',
+                  'osVersion': '14',
+                  'status': 'online',
+                  'batteryPct': 55,
+                  'setup': {
+                    'reportedAt': '2026-11-26T05:00:00.000Z',
+                    'features': {'notification_scan': states[i]},
+                    'missing': <String>[],
+                  },
+                },
+            ],
+          };
+      Map<String, dynamic> familyWith(String state) => familyWithStates([state]);
+
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+          FakeApiClient(socialRoutes(familyMe: familyWith('degraded'))), tall: true);
+      await flushFakeHttp(tester);
+      expect(
+          tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data,
+          'Limited');
+
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+          FakeApiClient(socialRoutes(familyMe: familyWith('not_supported'))), tall: true);
+      await flushFakeHttp(tester);
+      expect(
+          tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data,
+          'Not in this version');
+
+      // Ahmed's point 1 (14:16): a phone that reports `ready` said so; "Checking" is for a phone that has
+      // not reported at all. Mutant: drop the `'ready'` case and this row reads "Checking".
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+          FakeApiClient(socialRoutes(familyMe: familyWith('ready'))), tall: true);
+      await flushFakeHttp(tester);
+      expect(
+          tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data,
+          'Ready');
+
+      // Ahmed's point 2: two phones, one ready and one degraded. The row shows the weakest, never "Ready"
+      // while another of the child's phones cannot scan. Mutant: take the first report and this reads
+      // "Ready".
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+          FakeApiClient(socialRoutes(
+              familyMe: familyWithStates(['ready', 'degraded']))),
+          tall: true);
+      await flushFakeHttp(tester);
+      expect(
+          tester.widget<Text>(find.byKey(const ValueKey('socialAppState-whatsapp'))).data,
+          'Limited',
+          reason: 'the weakest reported phone decides the row');
+    });
+
+    // P-17 / Fix 8: an iPhone child's messages are not scanned, and the section says so instead of listing rows.
+    testWidgets('an iPhone-only child sees the not-yet line and no app rows', (tester) async {
+      final family = {
+        ...familyMeTwoChildren(),
+        'devices': [
+          {
+            'id': 'dev-ios',
+            'childId': 'child-1',
+            'platform': 'ios',
+            'model': 'iPhone 13',
+            'osVersion': '18',
+            'status': 'online',
+            'batteryPct': 70,
+            'setup': {
+              'reportedAt': '2026-11-26T05:00:00.000Z',
+              'features': <String, String>{},
+              'missing': <String>[],
+            },
+          },
+        ],
+      };
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+          FakeApiClient(socialRoutes(familyMe: family)), tall: true);
+      await flushFakeHttp(tester);
+
+      expect(find.byKey(const ValueKey('socialIphoneNotYet')), findsOneWidget);
+      expect(find.text('Not yet available on iPhone'), findsOneWidget);
+      expect(socialAppRow('whatsapp'), findsNothing);
+    });
+
+    // P-17's switch: off restores the rows this screen shipped with, so the morning of a test can turn the new
+    // shape off without a revert.
+    testWidgets('with the switch off the section keeps its per-app switches', (tester) async {
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'),
+          FakeApiClient(socialRoutes()), tall: true, uxP17: false);
+      await flushFakeHttp(tester);
+      expect(find.byType(SwitchListTile), findsWidgets);
+      expect(find.byKey(const ValueKey('socialAppState-whatsapp')), findsNothing);
+    });
+
+    testWidgets('the four-app banner dismisses once and stays dismissed',        (tester) async {
       final api = FakeApiClient(socialRoutes());
       const banner =
           'You can now choose YouTube, Telegram, Reddit and Messenger too.';
@@ -406,7 +509,7 @@ void main() {
               findsOneWidget);
         } else {
           expect(find.text('Check messages in'), findsOneWidget);
-          expect(find.text('Not on Alex\'s phone (10)'), findsOneWidget);
+          expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
           expect(find.text('Comments and chats'), findsOneWidget);
           expect(
               find.text(
@@ -419,6 +522,20 @@ void main() {
       });
     }
 
+    testWidgets('empty socialMonitoring map ({}) parses empty in RuleSet and renders all apps ON (#1024)', (tester) async {
+      expect(RuleSet.fromJson(const {'socialMonitoring': {}}).socialMonitoring, isEmpty);
+      expect(RuleSet.fromJson(const {}).socialMonitoring, isEmpty);
+
+      final api = FakeApiClient(socialRoutes(socialMonitoring: const {}));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+      await flushFakeHttp(tester);
+
+      for (final a in kSocialApps) {
+        await reveal(tester, socialAppRow(a.appKey));
+        expect(socialAppOn(tester, a.appKey), isTrue, reason: '${a.label} should render ON for {}');
+      }
+    });
+
     testWidgets('flip + save PUTs the merged socialMonitoring map',
         (tester) async {
       final api =
@@ -427,8 +544,7 @@ void main() {
           tall: true);
       await flushFakeHttp(tester);
 
-      await tester.tap(find.widgetWithText(SwitchListTile, 'WhatsApp'));
-      await tester.pumpAndSettle();
+      await chooseSocialApp(tester, 'whatsapp', on: false);
       await tester.tap(find.text('Save monitoring'));
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
@@ -459,8 +575,7 @@ void main() {
       await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api,
           tall: true);
       await flushFakeHttp(tester);
-      await tester.tap(find.widgetWithText(SwitchListTile, 'X'));
-      await tester.pumpAndSettle();
+      await chooseSocialApp(tester, 'twitter', on: false);
       await tester.tap(find.text('Save monitoring'));
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
@@ -555,6 +670,107 @@ void main() {
     });
 
     testWidgets(
+        '#1305 item 4: an unflagged search is a plain "YouTube" row; a flagged one stays a concern card',
+        (tester) async {
+      // Mutants: dropping the search branch shows "youtube" as a sender; dropping the plain group puts
+      // "minecraft tips" back in a tinted card with vote buttons (UI/UX 7259025381).
+      Map<String, dynamic> search(String id, String query, String severity, List<String> types, int minutesAgo) => {
+            ...concernJson(
+                id: id,
+                app: 'search:youtube',
+                contact: 'youtube',
+                severity: severity,
+                concernTypes: types,
+                at: testNow.subtract(Duration(minutes: minutesAgo))),
+            'preview': query,
+          };
+      final api = FakeApiClient(socialRoutes(concerns: [
+        search('se-flag', 'how to buy a vape', 'warning', const ['substance_use'], 1),
+        for (var i = 0; i < 7; i++) search('se-p$i', 'query $i', 'info', const [], 2 + i),
+      ]));
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await flushFakeHttp(tester);
+
+      const plain = 'Searched: “\u2068query 0\u2069”';
+      await reveal(tester, find.text(plain));
+      expect(find.text(plain), findsOneWidget);
+      expect(find.text('youtube'), findsNothing);
+      final group = find.byKey(const ValueKey('searchActivityGroup'));
+      expect(find.descendant(of: group, matching: find.text('YouTube')), findsOneWidget);
+      // Newest five only, no card, no votes.
+      expect(find.descendant(of: group, matching: find.byType(ListTile)), findsNWidgets(5));
+      expect(find.text('Searched: “\u2068query 5\u2069”'), findsNothing);
+      expect(find.ancestor(of: find.text(plain), matching: find.byType(Card)), findsNothing);
+      expect(find.descendant(of: group, matching: find.byType(SocialVoteControls)), findsNothing);
+
+      const flagged = 'Searched: “\u2068how to buy a vape\u2069”';
+      await reveal(tester, find.text(flagged));
+      final card = find.ancestor(of: find.text(flagged), matching: find.byType(Card));
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byIcon(Icons.search)), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byType(SocialVoteControls)), findsOneWidget);
+    });
+
+    test('searchRowText breaks after the label, never inside the quote marks', () {
+      final ar = lookupAppLocalizations(const Locale('ar'));
+      final en = lookupAppLocalizations(const Locale('en'));
+      expect(searchRowText(ar, 'minecraft tips', breakLine: true), 'بحث عن:\n«\u2068minecraft tips\u2069»');
+      expect(searchRowText(en, 'minecraft tips', breakLine: true), 'Searched:\n“\u2068minecraft tips\u2069”');
+      expect(searchRowText(en, 'minecraft tips', breakLine: false), 'Searched: “\u2068minecraft tips\u2069”');
+    });
+
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      for (final dark in const [false, true]) {
+        for (final narrow in const [false, true]) {
+          final name =
+              'social-search-${locale.languageCode}-${dark ? 'dark' : 'light'}-${narrow ? '320-200' : '390'}';
+          testWidgets('#1305 item 4 frame: $name', (tester) async {
+            tester.view.physicalSize = Size(narrow ? 320 : 390, 1400);
+            tester.view.devicePixelRatio = 1.0;
+            tester.platformDispatcher.textScaleFactorTestValue = narrow ? 2 : 1;
+            addTearDown(() {
+              tester.view.resetPhysicalSize();
+              tester.view.resetDevicePixelRatio();
+              tester.platformDispatcher.clearTextScaleFactorTestValue();
+            });
+            Map<String, dynamic> search(String id, String query, String severity,
+                    List<String> types, int minutesAgo) =>
+                {
+                  ...concernJson(
+                      id: id,
+                      app: 'search:youtube',
+                      contact: 'youtube',
+                      severity: severity,
+                      concernTypes: types,
+                      at: testNow.subtract(Duration(minutes: minutesAgo))),
+                  'preview': query,
+                };
+            final api = FakeApiClient(socialRoutes(concerns: [
+              search('se-s3', 'how to buy a vape without id', 'warning',
+                  const ['substance_use'], 2),
+              search('se-s2', 'minecraft tips', 'info', const [], 5),
+              search('se-s1', 'football skills', 'info', const [], 8),
+            ]));
+            await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api,
+                locale: locale, frameBoundary: true, dark: dark);
+            await flushFakeHttp(tester);
+            final row = find.byKey(const ValueKey('searchRow-se-s1'));
+            await reveal(tester, row);
+            expect(row, findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await maybeCaptureFrame(tester, '$name.png');
+          });
+        }
+      }
+    }
+
+    test('socialSearchEngine reads only search rows', () {
+      expect(socialSearchEngine('search:youtube'), 'youtube');
+      expect(socialSearchEngine('youtube'), isNull);
+      expect(socialSearchEngine('search:'), isNull);
+    });
+
+    testWidgets(
         'list vote POSTs once and the vault reuses the selected event vote',
         (tester) async {
       // Mutant: omitting eventId from the vault or posting to the alert id leaves
@@ -576,8 +792,12 @@ void main() {
       await flushFakeHttp(tester);
 
       await reveal(tester, find.byTooltip('Mark as concerning'));
-      expect(tester.getSize(find.byTooltip('Mark as concerning')),
-          const Size(48, 48));
+      final voteButtonSize = tester.getSize(find.byTooltip('Mark as concerning'));
+      expect(voteButtonSize.width, greaterThanOrEqualTo(48));
+      expect(voteButtonSize.height, greaterThanOrEqualTo(48));
+      expect(find.widgetWithText(OutlinedButton, 'Concerning'), findsOneWidget);
+      expect(
+          find.widgetWithText(OutlinedButton, 'Not concerning'), findsOneWidget);
       await tester.tap(find.byTooltip('Mark as concerning'));
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
@@ -594,6 +814,63 @@ void main() {
       expect(find.text('Was OSRA right to flag this?'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Concerning'), findsNWidgets(2));
       expect(find.text('Thanks, noted'), findsNothing);
+    });
+
+    testWidgets(
+        'U100: tapping the cast vote chip on a 390px concern card reopens both choices without overflow and switches vote',
+        (tester) async {
+      // Mutant: keeping _editing only inside SocialVoteControls without lifting
+      // it into _ConcernCard either overflows the 390px Row or drops _editing
+      // when moving from title to subtitle, preventing the Not concerning tap.
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final api = FakeApiClient({
+        ...socialRoutes(concerns: [concernJson()]),
+        'POST /v1/social/events/se-1/feedback': (request) => {
+              'feedback': {
+                'verdict': request.body['verdict'],
+                'parentDisplayName': 'QA Parent',
+                'firstVotedAt': '2026-11-24T10:01:00.000Z',
+                'lastChangedAt': '2026-11-24T10:02:00.000Z',
+              },
+            },
+      });
+      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api,
+          tall: true);
+      await flushFakeHttp(tester);
+
+      await reveal(tester, find.widgetWithText(OutlinedButton, 'Concerning'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Concerning'));
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/social/events/se-1/feedback').single.body,
+          {'verdict': 'concerning'});
+      final chip = find.widgetWithText(FilledButton, 'Concerning');
+      expect(chip, findsOneWidget);
+
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final notConcerning =
+          find.widgetWithText(OutlinedButton, 'Not concerning');
+      expect(notConcerning, findsOneWidget);
+
+      await tester.tap(notConcerning);
+      await flushFakeHttp(tester);
+      await tester.pumpAndSettle();
+      final posts = api.calls('POST', '/v1/social/events/se-1/feedback');
+      expect(posts, hasLength(2));
+      expect(posts.last.body, {'verdict': 'not_concerning'});
+      expect(
+          find.widgetWithText(FilledButton, 'Not concerning'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Concerning'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets(
@@ -758,6 +1035,10 @@ void main() {
   });
 
   group('Phone calls & texts timeline (#6)', () {
+    const timeline = Scaffold(
+      body: SingleChildScrollView(child: CallsSmsSection(childId: 'child-1')),
+    );
+
     /// Seeds the timeline on [base]'s local calendar day: the recent call and
     /// the SMS sit on that day, the older call on the previous one, whatever
     /// [base]'s time of day. Built from calendar fields — never `base ±
@@ -787,7 +1068,6 @@ void main() {
 
     Future<void> expectDayGroupedTimeline(
         WidgetTester tester, DateTime base) async {
-      await reveal(tester, find.byIcon(Icons.call_made));
       expect(find.byIcon(Icons.call_made), findsOneWidget);
       expect(find.byIcon(Icons.call_received), findsOneWidget);
       expect(find.byIcon(Icons.sms_outlined), findsOneWidget);
@@ -802,7 +1082,6 @@ void main() {
       final yesterday = DateFormat.yMMMMEEEEd()
           .format(DateTime(base.year, base.month, base.day - 1));
       expect(find.text(today), findsOneWidget);
-      await reveal(tester, find.text(yesterday));
       expect(find.text(yesterday), findsOneWidget);
     }
 
@@ -810,7 +1089,7 @@ void main() {
         'renders call rows (direction icon, mm:ss) and sms rows (120-char preview), day-grouped',
         (tester) async {
       final api = FakeApiClient(timelineRoutes(testNow));
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
       await expectDayGroupedTimeline(tester, testNow);
@@ -825,7 +1104,7 @@ void main() {
           'groups today and yesterday with the fixture base pinned at $label local',
           (tester) async {
         final api = FakeApiClient(timelineRoutes(boundary));
-        await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+        await pumpScreen(tester, timeline, api);
         await flushFakeHttp(tester);
 
         await expectDayGroupedTimeline(tester, boundary);
@@ -834,10 +1113,9 @@ void main() {
 
     testWidgets('shows the empty state and the iOS NOTE', (tester) async {
       final api = FakeApiClient(socialRoutes());
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
-      await reveal(tester, find.text('No phone calls or texts yet'));
       expect(find.text('No phone calls or texts yet'), findsOneWidget);
       expect(find.text('iOS does not support phone-call or text monitoring.'),
           findsOneWidget);
@@ -849,7 +1127,7 @@ void main() {
         calls: [callJson(at: testNow.subtract(const Duration(minutes: 5)))],
         sms: [smsJson(at: testNow.subtract(const Duration(minutes: 1)))],
       ));
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
       final gets = api.calls('GET', '/v1/reports/activity');
@@ -859,7 +1137,7 @@ void main() {
       expect(find.text('Device locked'), findsNothing);
 
       // Newest (sms, 1 min ago) renders above the older call.
-      await reveal(tester, find.text('running late, see you at 5'));
+      expect(find.text('running late, see you at 5'), findsOneWidget);
       final smsTop = tester.getTopLeft(find.byIcon(Icons.sms_outlined));
       final callTop = tester.getTopLeft(find.byIcon(Icons.call_made));
       expect(smsTop.dy, lessThan(callTop.dy));
@@ -880,10 +1158,9 @@ void main() {
           'ts': testNow.subtract(const Duration(minutes: 2)).toIso8601String(),
         },
       ]));
-      await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api);
+      await pumpScreen(tester, timeline, api);
       await flushFakeHttp(tester);
 
-      await reveal(tester, find.text('Device locked'));
       expect(find.text('Device locked'), findsOneWidget);
       expect(find.text('The lock screen came up 5 times'), findsOneWidget);
     });
@@ -908,14 +1185,12 @@ void main() {
       expect(find.text('Check messages in'), findsOneWidget);
       await reveal(tester, find.text('Concerns'));
       expect(find.text('Concerns'), findsOneWidget);
-      await reveal(tester, find.text('Phone calls & texts'));
-      expect(find.text('Phone calls & texts'), findsOneWidget);
       await reveal(tester, find.text('Trusted contacts'));
       expect(find.text('Trusted contacts'), findsOneWidget);
       await reveal(tester, find.text('No concerns detected'));
       expect(find.text('No concerns detected'), findsOneWidget);
-      await reveal(tester, find.text('No phone calls or texts yet'));
-      expect(find.text('No phone calls or texts yet'), findsOneWidget);
+      expect(find.text('Phone calls & texts'), findsNothing);
+      expect(api.calls('GET', '/v1/reports/activity'), isEmpty);
     });
   });
 
@@ -1214,13 +1489,15 @@ void main() {
           socialRoutes(calls: [callJson(at: DateTime.utc(2026, 11, 14, 12))]));
       await tester.pumpWidget(ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(api)],
-        child: localizedTestApp(const SocialScreen(childId: 'child-1'),
+        child: localizedTestApp(const Scaffold(
+          body: SingleChildScrollView(child: CallsSmsSection(childId: 'child-1')),
+        ),
             locale: const Locale('ar')),
       ));
       await tester.pumpAndSettle();
       await flushFakeHttp(tester);
 
-      await reveal(tester, find.text('السبت، 14 نوفمبر 2026'));
+      expect(find.text('السبت، 14 نوفمبر 2026'), findsOneWidget);
     });
   });
 }
