@@ -1811,6 +1811,18 @@ class AppLocalizationsFr extends AppLocalizations {
   String get flagVoteThanks => 'Merci, noté';
 
   @override
+  String get socialMuteSenderMuted =>
+      'Les alertes répétées pour les messages écrits de cet expéditeur sont mises en sourdine.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'Les alertes pour les messages similaires de cet expéditeur sont mises en sourdine pendant 7 jours.';
+
+  @override
+  String get socialMuteNone =>
+      'Merci, votre réponse a été enregistrée. Aucune alerte n’a été mise en sourdine.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
