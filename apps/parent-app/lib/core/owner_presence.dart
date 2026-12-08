@@ -61,6 +61,8 @@ class OwnerPresenceGate {
       return false;
     } on PlatformException {
       return false;
+    } on MissingPluginException {
+      return false;
     }
   }
 
@@ -86,6 +88,10 @@ class OwnerPresenceGate {
       return OwnerPresence.unavailable;
     } on PlatformException {
       return OwnerPresence.unavailable;
+    } on MissingPluginException {
+      // No plugin on this build (a unit test, or a platform that skipped registration): there is nothing
+      // to ask, so this is the refuse case — never a quiet allow.
+      return OwnerPresence.unavailable;
     }
     if (!supported) return OwnerPresence.unavailable;
     try {
@@ -104,6 +110,8 @@ class OwnerPresenceGate {
       };
     } on PlatformException {
       // An older platform channel surfaces a PlatformException; without the richer codes it is a failed attempt.
+      return OwnerPresence.cancelled;
+    } on MissingPluginException {
       return OwnerPresence.cancelled;
     }
   }
