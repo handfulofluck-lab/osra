@@ -1364,5 +1364,61 @@
   "notifyLevelsQuietConfirmBody": "Bu uyarılar sessiz gelir, bu yüzden hemen fark etmeyebilirsiniz. Uyarılar bölümünde görünmeye devam ederler.",
   "notifyLevelsQuietConfirm": "Sessize al",
   "notifyLevelsFamilyMuted": "Özet tercihlerinde tüm aile için anlık bildirimler kapalı. Yeniden açılana kadar bu telefona yalnızca SOS ve koruma uyarıları ulaşır.",
-  "notifyLevelsNoAlertAccess": "Bu ailedeki rolünüz uyarıları kapsamadığı için bu telefona uyarı bildirimi gelmez. Aile sahibi bunu değiştirebilir."
+  "notifyLevelsNoAlertAccess": "Bu ailedeki rolünüz uyarıları kapsamadığı için bu telefona uyarı bildirimi gelmez. Aile sahibi bunu değiştirebilir.",
+  "extraScreenTimeExpired": "Önceki bir günden ek ekran süresi isteği",
+  "extraScreenTimeForDate": "{date} için ek ekran süresi",
+  "@extraScreenTimeForDate": {
+    "description": "Body subtitle for a prior-day extra-time request using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestExpired": "Bu isteğin süresi doldu",
+  "timeRequestExpiredOnDate": "Süresi doldu — bu istek {date} içindi",
+  "@timeRequestExpiredOnDate": {
+    "description": "Shown in place of Grant/Decline when an unresolved extra-time request's family day has passed (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierBy": "{actor} {minutes} dakika verdi",
+  "@timeRequestGrantedEarlierBy": {
+    "description": "Receipt text for an answered extra-time request from an earlier family day (#1602).",
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierByYou": "{minutes} dakika verdiniz",
+  "@timeRequestGrantedEarlierByYou": {
+    "description": "Receipt text for an answered extra-time request decided by this parent on an earlier family day (#1602).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestTitleOnDate": "{child}, {date} tarihinde {minutes} dakika daha istedi",
+  "@timeRequestTitleOnDate": {
+    "description": "Historical extra-time request title in Alerts using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

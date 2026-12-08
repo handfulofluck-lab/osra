@@ -1364,5 +1364,61 @@
   "notifyLevelsQuietConfirmBody": "یہ الرٹس بغیر آواز کے آئیں گے، اس لیے ممکن ہے آپ فوری طور پر نہ دیکھ سکیں۔ یہ پھر بھی الرٹس میں نظر آتے رہیں گے۔",
   "notifyLevelsQuietConfirm": "خاموش کریں",
   "notifyLevelsFamilyMuted": "خلاصہ کی ترجیحات میں پورے خاندان کے لیے پُش اطلاعات بند ہیں۔ دوبارہ آن کرنے تک اس فون پر صرف SOS اور تحفظ کے الرٹس موصول ہوں گے۔",
-  "notifyLevelsNoAlertAccess": "اس خاندان میں آپ کے کردار میں الرٹس شامل نہیں ہیں، اس لیے اس فون پر الرٹ کی اطلاعات نہیں آتیں۔ خاندان کا مالک اسے تبدیل کر سکتا ہے۔"
+  "notifyLevelsNoAlertAccess": "اس خاندان میں آپ کے کردار میں الرٹس شامل نہیں ہیں، اس لیے اس فون پر الرٹ کی اطلاعات نہیں آتیں۔ خاندان کا مالک اسے تبدیل کر سکتا ہے۔",
+  "extraScreenTimeExpired": "پچھلے دن کی اضافی اسکرین ٹائم درخواست",
+  "extraScreenTimeForDate": "{date} کے لیے اضافی اسکرین ٹائم",
+  "@extraScreenTimeForDate": {
+    "description": "Body subtitle for a prior-day extra-time request using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestExpired": "اس درخواست کی مدت ختم ہو گئی ہے",
+  "timeRequestExpiredOnDate": "مدت ختم — یہ درخواست {date} کے لیے تھی",
+  "@timeRequestExpiredOnDate": {
+    "description": "Shown in place of Grant/Decline when an unresolved extra-time request's family day has passed (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierBy": "{actor} نے {minutes} منٹ دیے",
+  "@timeRequestGrantedEarlierBy": {
+    "description": "Receipt text for an answered extra-time request from an earlier family day (#1602).",
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierByYou": "آپ نے {minutes} منٹ دیے",
+  "@timeRequestGrantedEarlierByYou": {
+    "description": "Receipt text for an answered extra-time request decided by this parent on an earlier family day (#1602).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestTitleOnDate": "{child} نے {date} کو {minutes} مزید منٹ مانگے",
+  "@timeRequestTitleOnDate": {
+    "description": "Historical extra-time request title in Alerts using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }
