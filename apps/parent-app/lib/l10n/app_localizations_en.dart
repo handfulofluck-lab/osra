@@ -1788,6 +1788,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flagVoteThanks => 'Thanks, noted';
 
   @override
+  String get socialMuteSenderMuted =>
+      'Repeat text message alerts from this sender are muted.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'Alerts for messages matching this one from this sender are muted for 7 days.';
+
+  @override
+  String get socialMuteNone =>
+      'Thanks, your answer was saved. No alerts were muted.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
