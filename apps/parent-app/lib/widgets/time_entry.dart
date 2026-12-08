@@ -132,14 +132,23 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
                 ],
               ),
               if (!_use24)
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(value: false, label: Text(l10n.anteMeridiemAbbreviation)),
-                    ButtonSegment(value: true, label: Text(l10n.postMeridiemAbbreviation)),
+                // Two chips rather than a `SegmentedButton`: the segmented button's dry-layout path needs
+                // constraints its child does not have yet when `Wrap` measures it, and throws during
+                // layout (hosted run 48156165673). A chip is a plain box and measures safely.
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: Text(l10n.anteMeridiemAbbreviation),
+                      selected: !_pm,
+                      onSelected: (_) => setState(() => _pm = false),
+                    ),
+                    ChoiceChip(
+                      label: Text(l10n.postMeridiemAbbreviation),
+                      selected: _pm,
+                      onSelected: (_) => setState(() => _pm = true),
+                    ),
                   ],
-                  selected: {_pm},
-                  onSelectionChanged: (value) => setState(() => _pm = value.single),
                 ),
             ],
           ),
