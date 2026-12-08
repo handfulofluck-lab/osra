@@ -1925,9 +1925,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'إجابتك تساعد تطبيق أسرة للأطفال على فحص الرسائل بدقة أكبر.';
 
   @override
-  String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
-
-  @override
   String get ownerPresenceBody =>
       'افتح قفل الهاتف لحفظ التغييرات في إعدادات عائلتك.';
 
@@ -1940,6 +1937,9 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get ownerPresenceNoLockBody =>
       'لحماية إعدادات عائلتك، لا يحفظ تطبيق أسرة أي تغيير إلا بعد فتح قفل هذا الهاتف. أضف رمز PIN أو نقشًا أو بصمة إصبع أو فتح القفل بالوجه من الإعدادات، ثم عُد إلى هنا.';
+
+  @override
+  String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
 
   @override
   String flagVoteBy(String name, String vote) {
