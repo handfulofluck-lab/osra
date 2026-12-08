@@ -24,11 +24,21 @@ export const prisma = new PrismaClient({ log: logConfig } as Prisma.PrismaClient
  * of errors resets once, not thousands of times.
  */
 let lastReset = 0;
-export function resetPrismaPool(now = Date.now(), minIntervalMs = 15_000): boolean {
-  if (now - lastReset < minIntervalMs) return false;
-  lastReset = now;
-  void prisma.$disconnect().catch(() => undefined);
-  return true;
+/**
+ * #1509 (Codex review): what one reset attempt did. `reset` = the pool was dropped, `throttled` = another reset ran
+ * inside `minIntervalMs`, `failed` = `$disconnect()` rejected. The promise never rejects, so a caller can always
+ * log the outcome; the error handler does that off the response path, so the 503 is never delayed.
+ */
+export type PoolResetResult = "reset" | "throttled" | "failed";
+export async function resetPrismaPool(now = Date.now(), minIntervalMs = 15_000): Promise<PoolResetResult> {
+  if (now - lastReset < minIntervalMs) return "throttled";
+  lastReset = now; // set before awaiting, so concurrent errors in the same burst are throttled
+  try {
+    await prisma.$disconnect();
+    return "reset";
+  } catch {
+    return "failed";
+  }
 }
 /** Tests only. */
 export function _resetPoolThrottleForTests(): void {

@@ -28,6 +28,20 @@ export function isTransientDbError(error: unknown): boolean {
  */
 const BROKEN_CONNECTION_CODES = new Set(["P1001", "P1002", "P1017"]);
 
+/**
+ * #1509 (Codex review): only a pool wait (P2024) or a transaction-start wait (P2028) counts toward the stuck-pool
+ * detector. P1008 (an operation timed out) is a slow query, not a pool holding dead sockets, so it stays
+ * 503-and-retry without counting.
+ */
+const POOL_TIMEOUT_CODES = new Set(["P2024", "P2028"]);
+
+export function isPoolTimeoutError(error: unknown): boolean {
+  const e = error as { code?: unknown; errorCode?: unknown } | null;
+  if (!e) return false;
+  for (const c of [e.code, e.errorCode]) if (typeof c === "string" && POOL_TIMEOUT_CODES.has(c)) return true;
+  return false;
+}
+
 export function isBrokenConnectionError(error: unknown): boolean {
   const e = error as { code?: unknown; errorCode?: unknown; name?: unknown } | null;
   if (!e) return false;
@@ -56,15 +70,20 @@ export function registerErrorHandler(app: FastifyInstance): void {
       // when the connection is known broken (see BROKEN_CONNECTION_CODES).
       // Imported lazily: test helpers import this file while mocking db.js, and a static import would cycle.
       const broken = isBrokenConnectionError(error);
-      const stuck = !broken && recordPoolTimeout();
-      if (broken || stuck) void import("../db.js")
-        .then((db) => {
-          if (typeof db.resetPrismaPool === "function" && db.resetPrismaPool()) {
-            req.log.warn({ reason: broken ? "broken_connection" : "stuck_pool" }, "transient database error: Prisma connection pool reset");
-          }
-        })
-        // #1503: the 3 Dec run showed 0 reset log lines; never swallow a failed reset silently again.
-        .catch((resetError) => req.log.error({ err: resetError }, "Prisma connection pool reset failed"));
+      const stuck = !broken && isPoolTimeoutError(error) && recordPoolTimeout();
+      if (broken || stuck) {
+        const reason = broken ? "broken_connection" : "stuck_pool";
+        // Not awaited: the 503 goes out at once; the reset and its log line follow.
+        void import("../db.js")
+          .then((db) => (typeof db.resetPrismaPool === "function" ? db.resetPrismaPool() : undefined))
+          .then((result) => {
+            // #1503: the 3 Dec run showed 0 reset log lines; #1509 review: a rejected disconnect must log as a
+            // failure, never as a reset.
+            if (result === "reset") req.log.warn({ reason }, "transient database error: Prisma connection pool reset");
+            else if (result === "failed") req.log.error({ reason }, "Prisma connection pool reset failed");
+          })
+          .catch((resetError) => req.log.error({ err: resetError, reason }, "Prisma connection pool reset failed"));
+      }
       return reply.code(503).send({ error: "temporarily_unavailable" });
     }
     const errStr = String(error?.message ?? "") + String(error?.stack ?? "");
