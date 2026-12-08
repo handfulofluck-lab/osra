@@ -119,6 +119,8 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
   String _languageValue(AppLocalizations l10n, Locale? locale) => switch (locale?.languageCode) {
         'ar' => l10n.arabic,
         'en' => l10n.english,
+        final String code when kSupportedLanguageCodes.contains(code) =>
+          languageAutonym(code),
         _ => l10n.system,
       };
 

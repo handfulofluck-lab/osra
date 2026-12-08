@@ -1,0 +1,2 @@
+/* Ebeveyn uygulaması Info.plist metinleri (tr). Anahtar adlarını Runner/Info.plist ile birebir aynı tutun. */
+"NSLocationWhenInUseUsageDescription" = "OSRA sizin konumunuzu kullanmaz. Aile haritası yalnızca çocuğunuzun telefonunun nerede olduğunu gösterir.";
