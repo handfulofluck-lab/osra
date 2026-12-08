@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent } from "../middleware/requireFamily.js";
 import { computeWellbeingScore, currentIsoWeek, summarizeChildActivity } from "../lib/activitySummary.js";
+import { buildChildInsights } from "../lib/insightsV2.js";
 import { usageSeries, webHistory } from "../lib/usageModel.js";
 import { siteNamesEnabled } from "../lib/siteNames.js";
 
@@ -72,6 +73,21 @@ export async function reportsRoutes(app: FastifyInstance) {
     const body: Record<string, unknown> = { ...summary };
     if (perms !== null && !perms.includes("social")) delete body.topBlockedDomains;
     return { childId: parsed.data.childId, days: parsed.data.days, ...body };
+  });
+
+  /**
+   * Insights v2 (#1305 item 14): per-category rollups, per-app usage, daily trend line,
+   * daily + per-app limit rings, and chronological timeline for a child.
+   */
+  app.get("/insights", { preHandler: [requireParent, requireFamily({ param: "childId", model: "child", source: "query" })] }, async (req, reply) => {
+    const parsed = SummaryQuerySchema.safeParse(req.query ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const perms = await guardianPermissions(req);
+    const includeSocial = perms === null || perms.includes("social");
+    return buildChildInsights(parsed.data.childId, parsed.data.days, {
+      siteNames: siteNamesEnabled(),
+      includeSocial,
+    });
   });
 
   /**

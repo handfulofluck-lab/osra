@@ -10,6 +10,9 @@ import {
   replayDeferredSocialObservations,
   socialAlertDeferredKey,
   socialAlertThrottleKey,
+  socialAlertFirstPushes,
+  socialAlertSummaryMinutes,
+  socialAlertWindowMs,
   socialContactKey,
 } from "../src/lib/socialAlertWindow.js";
 import { SOCIAL_WINDOW_ROLLOVER_SCRIPT, runSocialAlertSummarySweep } from "../src/jobs/socialAlertSummary.js";
@@ -49,6 +52,7 @@ interface StoredAlert {
   attemptCount: number;
   acknowledged: boolean;
   createdAt: Date;
+  lastActivityAt: Date;
 }
 
 /**
@@ -100,6 +104,7 @@ describe("social alert per-contact window (#1029)", () => {
       const expiresAt = ttlSeconds !== null && Number.isFinite(ttlSeconds) ? Date.now() + ttlSeconds * 1000 : null;
       const nx = rest.includes("NX");
       if (nx && isLive(redisStore.get(key))) return null;
+      if (rest.includes("XX") && !isLive(redisStore.get(key))) return null;
       redisStore.set(key, { value, expiresAt });
       return "OK";
     });
@@ -221,6 +226,7 @@ describe("social alert per-contact window (#1029)", () => {
         attemptCount: Number(args.data.attemptCount ?? 1),
         acknowledged: false,
         createdAt: new Date(),
+        lastActivityAt: args.data.lastActivityAt instanceof Date ? args.data.lastActivityAt : new Date(),
       };
       alerts.set(row.id, row);
       return structuredClone(row);
@@ -249,6 +255,9 @@ describe("social alert per-contact window (#1029)", () => {
         ...(args.data.metadata !== undefined
           ? { metadata: structuredClone(args.data.metadata as Record<string, unknown>) }
           : {}),
+        ...(args.data.lastActivityAt instanceof Date
+          ? { lastActivityAt: args.data.lastActivityAt }
+          : {}),
       };
       alerts.set(next.id, next);
       return { count: 1 };
@@ -264,6 +273,9 @@ describe("social alert per-contact window (#1029)", () => {
         ...(args.data.acknowledged !== undefined ? { acknowledged: Boolean(args.data.acknowledged) } : {}),
         ...(args.data.metadata !== undefined
           ? { metadata: structuredClone(args.data.metadata as Record<string, unknown>) }
+          : {}),
+        ...(args.data.lastActivityAt instanceof Date
+          ? { lastActivityAt: args.data.lastActivityAt }
           : {}),
       };
       alerts.set(next.id, next);
@@ -314,6 +326,9 @@ describe("social alert per-contact window (#1029)", () => {
     process.env.INTERNAL_HMAC_SECRET = SECRET;
     process.env.VAULT_KEY = VAULT_KEY;
     process.env.AI_ENGINE_URL = "http://ai-engine:8000";
+    // #1139: this suite pins the per-contact window mechanics with a first-push budget of 1; the
+    // default budget of 3 and grouped summaries are covered in the #1139 suite below.
+    vi.stubEnv("SOCIAL_ALERT_FIRST_PUSHES", "1");
     installInMemoryStores();
   });
 
@@ -324,7 +339,8 @@ describe("social alert per-contact window (#1029)", () => {
     vi.unstubAllEnvs();
   });
 
-  it("11 flagged messages from 3 contacts in one window give 3 pushes, then summary pushes only for contacts with >1", async () => {
+  it("11 flagged messages from 3 contacts in one window give 3 first pushes (#1139 budget), then ONE grouped summary", async () => {
+    vi.stubEnv("SOCIAL_ALERT_FIRST_PUSHES", "3");
     const app = await buildApp(socialRoutes, "/v1/social");
     vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
 
@@ -348,27 +364,32 @@ describe("social alert per-contact window (#1029)", () => {
       }
     }
 
-    // All 11 stored in vault; 3 per-contact alert rows created; 3 immediate pushes (1 per contact).
+    // All 11 stored in vault; 3 per-contact alert rows; 3 immediate pushes (1 per contact — Alice's
+    // repeats stay quiet and do not starve Bob/Charlie, #1430).
     expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(11);
     expect(alerts.size).toBe(3);
     expect(pushRounds()).toBe(3);
 
     const byContact = new Map([...alerts.values()].map((a) => [String(a.metadata.contact), a]));
     expect(byContact.get("Alice")?.metadata.flaggedCount).toBe(5);
+    expect(byContact.get("Alice")?.metadata.pushedCount).toBe(1);
     expect(byContact.get("Alice")?.attemptCount).toBe(5);
     expect(byContact.get("Bob")?.metadata.flaggedCount).toBe(5);
+    expect(byContact.get("Bob")?.metadata.pushedCount).toBe(1);
     expect(byContact.get("Charlie")?.metadata.flaggedCount).toBe(1);
+    expect(byContact.get("Charlie")?.metadata.pushedCount).toBe(1);
 
     // Advance past 10-minute window close and run summary sweep.
     vi.setSystemTime(Date.now() + SOCIAL_ALERT_WINDOW_MS + 10_000);
     const sweep = await runSocialAlertSummarySweep(new Date());
 
-    // Only Alice (+4) and Bob (+4) get summary pushes; Charlie had no extra messages after push 1.
-    expect(sweep.pushed).toHaveLength(2);
-    expect(sweep.pushed.map((p) => p.delta).sort()).toEqual([4, 4]);
-    expect(pushRounds()).toBe(5); // 3 initial + 2 summaries
+    // #1139 + #1430: one summary push for the whole (child, app): Alice +4, Bob +4, Charlie +0.
+    expect(sweep.pushed).toHaveLength(1);
+    expect(sweep.pushed[0]!.delta).toBe(8);
+    expect(pushRounds()).toBe(4); // 3 first pushes + 1 grouped summary
     expect(byContact.get("Alice") && alerts.get(byContact.get("Alice")!.id)?.metadata.summaryDelta).toBe(4);
-    expect(byContact.get("Charlie") && alerts.get(byContact.get("Charlie")!.id)?.metadata.summaryPushed).toBe(false);
+    expect(byContact.get("Bob") && alerts.get(byContact.get("Bob")!.id)?.metadata.summaryDelta).toBe(4);
+    expect([...alerts.values()].every((a) => a.metadata.summaryPending === false)).toBe(true);
 
     await app.close();
   });
@@ -397,9 +418,13 @@ describe("social alert per-contact window (#1029)", () => {
     expect(row.metadata.flaggedCount).toBe(4);
     expect(row.metadata.pushedCount).toBe(1);
     expect(row.metadata.latestAt).toBe(timestamps[3]);
+    const primaryEvent = await prismaMock.socialEvent.create.mock.results[0].value as { id: string };
     const latestEvent = await prismaMock.socialEvent.create.mock.results[3].value as { id: string };
+    expect(row.metadata.primarySocialEventId).toBe(primaryEvent.id);
     expect(row.metadata.latestSourceEventId).toBe(latestEvent.id);
     expect(row.metadata.summaryPending).toBe(true);
+
+    await prismaMock.alert.update({ where: { id: row.id }, data: { acknowledged: true } });
 
     // Window closes -> 1 summary push for "3 more", and opens a fresh 10-min window.
     vi.setSystemTime(Date.now() + SOCIAL_ALERT_WINDOW_MS + 1_000);
@@ -407,6 +432,8 @@ describe("social alert per-contact window (#1029)", () => {
     expect(sweep1.pushed).toHaveLength(1);
     expect(sweep1.pushed[0]!.delta).toBe(3);
     expect(pushRounds()).toBe(2);
+    // Regression: making the summary write acknowledged=false reopens content already reviewed.
+    expect(alerts.get(row.id)?.acknowledged).toBe(true);
 
     // 5th same-severity message 1 minute after the summary push stays inside the new 10-min window (no push yet).
     vi.setSystemTime(Date.now() + 60_000);
@@ -419,6 +446,8 @@ describe("social alert per-contact window (#1029)", () => {
     expect(fifth.statusCode).toBe(200);
     expect(alerts.size).toBe(1);
     expect(alerts.get(row.id)?.metadata.flaggedCount).toBe(5);
+    expect(alerts.get(row.id)?.acknowledged).toBe(false);
+    expect(alerts.get(row.id)?.metadata.primarySocialEventId).toBe(primaryEvent.id);
     expect(pushRounds()).toBe(2); // still 2 — no >1 push per 10 min
 
     // Second window closes -> 1 summary push for "1 more".
@@ -564,6 +593,15 @@ describe("social alert per-contact window (#1029)", () => {
     expect((row.metadata.bodyParams as Record<string, unknown>)).toEqual({ app: "WhatsApp" });
 
     await app.close();
+  });
+
+  it("keeps uncertain contacts out of the certain same-contact window without changing legacy keys", () => {
+    const certain = socialAlertThrottleKey("child-1", "WhatsApp", "Same Contact");
+
+    expect(socialAlertThrottleKey("child-1", "WhatsApp", "Same Contact", process.env, false)).toBe(certain);
+    expect(socialAlertThrottleKey("child-1", "WhatsApp", "Same Contact", process.env, true)).not.toBe(certain);
+    expect(socialContactKey("child-1", "Same Contact", process.env, true))
+      .not.toBe(socialContactKey("child-1", "Same Contact", process.env, false));
   });
 
   it("never leaks raw contact names or message text into Redis keys or push payloads", async () => {
@@ -1100,5 +1138,287 @@ describe("social alert per-contact window (#1029)", () => {
       expect(alerts.get(curRow.id)?.metadata.flaggedCount).toBe(2);
       expect(redisLists.get(curDeferKey)).toBeUndefined();
     }
+  });
+  // ── #1139 / #1430 alert grouping (Karim 2 Dec 21:06 UAE):
+  // - First line from a contact pushes (within the per-(child, app) first-N budget, or always for critical).
+  // - Repeat lines from the SAME contact inside an already-open window update the alert SILENTLY
+  //   (count, lastActivityAt, latestSourceEventId, sourceEventIds, live realtime event) without raising a
+  //   new push notification while the phone is locked, and without consuming budget slots meant for other
+  //   contacts. Only a strict severity escalation (e.g. warning -> critical) or explicit
+  //   SOCIAL_ALERT_PUSH_EVERY_MESSAGE=1 pushes mid-window; window-close summary covers unsent repeats.
+  describe("#1139 / #1430 first-push budget, quiet same-contact repeats, and grouped summaries", () => {
+    beforeEach(() => {
+      vi.stubEnv("SOCIAL_ALERT_FIRST_PUSHES", "");
+    });
+
+    it("5 flagged messages from one contact give 1 immediate push (quiet repeats) + 1 window-close summary (#1430)", async () => {
+      // Mutant: pushing on budgetAllowed inside applyObservationsToAlert gives 3 pushes instead of 1.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      for (let i = 1; i <= 5; i += 1) {
+        vi.setSystemTime(Date.now() + 20_000);
+        const res = await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text: `line ${i}` });
+        expect(res.statusCode).toBe(200);
+      }
+      expect(alerts.size).toBe(1);
+      expect(pushRounds()).toBe(1);
+      const row = [...alerts.values()][0]!;
+      expect(row.metadata.flaggedCount).toBe(5);
+      expect(row.metadata.pushedCount).toBe(1);
+      expect(row.metadata.summaryPending).toBe(true);
+      expect(row.metadata.pushDeliverySeq).toBe(1);
+      const idAfterFirst = row.metadata.pushDeliveryId;
+      expect(typeof idAfterFirst).toBe("string");
+      const historyAfterFirst = row.metadata.pushDeliveries as Array<{ id: string; seq: number; createdAt: string }>;
+      expect(historyAfterFirst).toHaveLength(1);
+      expect(historyAfterFirst[0]!.id).toBe(idAfterFirst);
+
+      vi.setSystemTime(Date.now() + socialAlertWindowMs() + 1_000);
+      const sweep = await runSocialAlertSummarySweep(new Date());
+      expect(sweep.pushed).toHaveLength(1);
+      expect(sweep.pushed[0]!.delta).toBe(4);
+      expect(pushRounds()).toBe(2);
+      const after = alerts.get(row.id)!;
+      expect(after.metadata.pushDeliverySeq).toBe(2);
+      expect(after.metadata.pushDeliveryId).not.toBe(idAfterFirst);
+      expect(after.metadata.pushDeliveries).toEqual([
+        ...historyAfterFirst,
+        { id: after.metadata.pushDeliveryId, seq: 2, createdAt: new Date().toISOString() },
+      ]);
+
+      // A repeated tick sends nothing more.
+      const again = await runSocialAlertSummarySweep(new Date());
+      expect(again.pushed).toHaveLength(0);
+      expect(pushRounds()).toBe(2);
+      await app.close();
+    });
+
+    it("back-to-back critical repeats from the same contact push once and stay quiet while locked (#1430)", async () => {
+      // Mutant: pushing on highestIncomingSeverity === 'critical' inside applyObservationsToAlert gives 3 pushes.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("critical", "self_harm"));
+      for (let i = 1; i <= 3; i += 1) {
+        vi.setSystemTime(Date.now() + 15_000);
+        const res = await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text: `urgent ${i}` });
+        expect(res.statusCode).toBe(200);
+      }
+      expect(alerts.size).toBe(1);
+      expect(pushRounds()).toBe(1);
+      const row = [...alerts.values()][0]!;
+      expect(row.metadata.flaggedCount).toBe(3);
+      expect(row.metadata.pushedCount).toBe(1);
+      expect(row.metadata.pushDeliverySeq).toBe(1);
+      await app.close();
+    });
+
+    it("retains the newest ten delivery entries in issue order on one alert card", async () => {
+      // Mutant: retaining only latest or failing to cap the list loses the expected ten entries.
+      vi.stubEnv("SOCIAL_ALERT_PUSH_EVERY_MESSAGE", "true");
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      try {
+        const issued: Array<{ id: unknown; seq: number; createdAt: string }> = [];
+        for (let seq = 1; seq <= 12; seq += 1) {
+          vi.setSystemTime(Date.now() + 10_000);
+          const res = await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text: `line ${seq}` });
+          expect(res.statusCode).toBe(200);
+          const row = [...alerts.values()][0]!;
+          expect(row.metadata.pushDeliverySeq).toBe(seq);
+          issued.push({ id: row.metadata.pushDeliveryId, seq, createdAt: new Date().toISOString() });
+        }
+        expect(alerts.size).toBe(1);
+        expect(pushRounds()).toBe(12);
+        expect(new Set(issued.map((entry) => entry.id)).size).toBe(12);
+        expect([...alerts.values()][0]!.metadata.pushDeliveries).toEqual(issued.slice(-10));
+      } finally {
+        await app.close();
+      }
+    });
+
+    it("a silent in-place update keeps the delivery fields unchanged", async () => {
+      // Mutant: setting pushDeliveryId on every update makes the parent re-notify for a silent count bump.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      vi.setSystemTime(Date.now() + 20_000);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text: "line 1" });
+      const row = [...alerts.values()][0]!;
+      const before = { id: row.metadata.pushDeliveryId, seq: row.metadata.pushDeliverySeq };
+      for (let i = 2; i <= 4; i += 1) {
+        vi.setSystemTime(Date.now() + 20_000);
+        await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text: `line ${i}` });
+      }
+      const after = alerts.get(row.id)!;
+      expect(after.metadata.flaggedCount).toBe(4);
+      expect(after.metadata.pushDeliveryId).toBe(before.id);
+      expect(after.metadata.pushDeliverySeq).toBe(before.seq);
+      expect(pushRounds()).toBe(1);
+      await app.close();
+    });
+
+    it("the budget spans contacts of one app, and a card created over budget carries sequence zero", async () => {
+      // Mutant: leaving all fields absent makes the Parent planner treat this as a legacy push.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      for (const contact of ["A", "B", "C", "D"]) {
+        vi.setSystemTime(Date.now() + 10_000);
+        await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact, text: `hello from ${contact}` });
+      }
+      expect(alerts.size).toBe(4);
+      expect(pushRounds()).toBe(3);
+      const byContact = new Map([...alerts.values()].map((a) => [String(a.metadata.contact), a]));
+      const d = byContact.get("D")!;
+      expect(d.metadata.pushedCount).toBe(0);
+      expect(d.metadata.summaryPending).toBe(true);
+      expect(d.metadata.pushDeliveryId).toBeUndefined();
+      expect(d.metadata.pushDeliverySeq).toBe(0);
+      expect(d.metadata.pushDeliveries).toBeUndefined();
+      expect(byContact.get("A")!.metadata.pushDeliverySeq).toBe(1);
+      await app.close();
+    });
+
+    it("two concurrent sweeps issue one child/app summary and keep folded silent cards silent", async () => {
+      // Mutant: claiming only individual contact rows lets each sweep issue a separate delivery.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      try {
+        // Contacts A, B, C take the 3 first-line slots; A repeats once silently; D and E open over budget.
+        for (const contact of ["A", "B", "C", "A", "D", "E"]) {
+          vi.setSystemTime(Date.now() + 10_000);
+          const res = await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact, text: `msg from ${contact}` });
+          expect(res.statusCode).toBe(200);
+        }
+        expect(pushRounds()).toBe(3);
+        vi.setSystemTime(Date.now() + socialAlertWindowMs() + 1_000);
+        const sweeps = await Promise.all([runSocialAlertSummarySweep(new Date()), runSocialAlertSummarySweep(new Date())]);
+        const deliveries = sweeps.flatMap((sweep) => sweep.pushed);
+        expect(deliveries).toHaveLength(1);
+        expect(deliveries[0]!.delta).toBe(3);
+        expect(pushRounds()).toBe(4);
+        const foldedSilent = [...alerts.values()].find((row) => row.metadata.contact === "D")!;
+        expect(foldedSilent.metadata.summaryPending).toBe(false);
+        expect(foldedSilent.metadata.summaryGroupedInto).toBe(deliveries[0]!.alertId);
+        expect(foldedSilent.metadata.pushDeliverySeq).toBe(0);
+        expect(foldedSilent.metadata.pushDeliveryId).toBeUndefined();
+        expect(foldedSilent.metadata.pushDeliveries).toBeUndefined();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it("several closed windows of one child and app give ONE grouped summary push", async () => {
+      // Mutant: pushing per row reads 2 summary pushes here.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      // A, B, C take the 3 budget slots; A has 1 silent repeat; D opens over budget with 2 lines.
+      for (const contact of ["A", "B", "C", "A", "D", "D"]) {
+        vi.setSystemTime(Date.now() + 10_000);
+        await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact, text: `msg from ${contact}` });
+      }
+      expect(pushRounds()).toBe(3);
+      vi.setSystemTime(Date.now() + socialAlertWindowMs() + 1_000);
+      const sweep = await runSocialAlertSummarySweep(new Date());
+      expect(sweep.pushed).toHaveLength(1);
+      expect(sweep.pushed[0]!.delta).toBe(3); // A +1, D +2
+      expect(sweep.pushed[0]!.groupedAlertIds).toHaveLength(1);
+      expect(pushRounds()).toBe(4);
+      const rows = [...alerts.values()].filter((r) => r.metadata.contact === "A" || r.metadata.contact === "D");
+      expect(rows.every((r) => r.metadata.summaryPending === false)).toBe(true);
+      const delivered = rows.filter((r) => r.id === sweep.pushed[0]!.alertId);
+      const folded = rows.filter((r) => r.id !== sweep.pushed[0]!.alertId);
+      expect(delivered[0]!.metadata.summaryGroupedInto).toBeUndefined();
+      expect(folded[0]!.metadata.summaryGroupedInto).toBe(sweep.pushed[0]!.alertId);
+      await app.close();
+    });
+
+    it("another app has its own budget, and same-contact repeats do not starve other contacts", async () => {
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      for (let i = 1; i <= 4; i += 1) {
+        vi.setSystemTime(Date.now() + 10_000);
+        await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text: `wa ${i}` });
+      }
+      vi.setSystemTime(Date.now() + 10_000);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Mia", text: "wa mia 1" });
+      vi.setSystemTime(Date.now() + 10_000);
+      await postScan(app, { childId: CHILD.id, app: "Instagram", contact: "Sam", text: "ig 1" });
+      // Sam (WA) = 1 push (repeats 2..4 quiet), Mia (WA) = 1 push (budget slot 2/3), Sam (IG) = 1 push.
+      expect(pushRounds()).toBe(3);
+      await app.close();
+    });
+
+    it("a critical message pushes at once even when the budget is used up", async () => {
+      // Mutant: dropping the critical bypass on a new card leaves this at 3.
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      for (const contact of ["A", "B", "C"]) {
+        vi.setSystemTime(Date.now() + 10_000);
+        await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact, text: `warn ${contact}` });
+      }
+      expect(pushRounds()).toBe(3);
+      vi.setSystemTime(Date.now() + 10_000);
+      vi.stubGlobal("fetch", aiFlagged("critical", "self_harm"));
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "D", text: "critical line" });
+      expect(pushRounds()).toBe(4);
+      const d = [...alerts.values()].find((a) => a.metadata.contact === "D")!;
+      expect(d.metadata.pushedCount).toBe(1);
+      expect(d.metadata.pushDeliverySeq).toBe(1);
+      await app.close();
+    });
+
+    it("SOCIAL_ALERT_FIRST_PUSHES and SOCIAL_ALERT_SUMMARY_MINUTES are read and clamped", async () => {
+      expect(socialAlertFirstPushes({})).toBe(3);
+      expect(socialAlertFirstPushes({ SOCIAL_ALERT_FIRST_PUSHES: "0" })).toBe(1);
+      expect(socialAlertFirstPushes({ SOCIAL_ALERT_FIRST_PUSHES: "99" })).toBe(20);
+      expect(socialAlertFirstPushes({ SOCIAL_ALERT_FIRST_PUSHES: "abc" })).toBe(3);
+      expect(socialAlertSummaryMinutes({})).toBe(10);
+      expect(socialAlertSummaryMinutes({ SOCIAL_ALERT_SUMMARY_MINUTES: "0" })).toBe(1);
+      expect(socialAlertSummaryMinutes({ SOCIAL_ALERT_SUMMARY_MINUTES: "120" })).toBe(60);
+      expect(socialAlertWindowMs({ SOCIAL_ALERT_SUMMARY_MINUTES: "2" })).toBe(120_000);
+
+      // A 2-minute cadence: the summary is due after 2 minutes, not 10.
+      vi.stubEnv("SOCIAL_ALERT_SUMMARY_MINUTES", "2");
+      vi.stubEnv("SOCIAL_ALERT_FIRST_PUSHES", "1");
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      for (let i = 1; i <= 2; i += 1) {
+        vi.setSystemTime(Date.now() + 5_000);
+        await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Sam", text: `c ${i}` });
+      }
+      expect(pushRounds()).toBe(1);
+      vi.setSystemTime(Date.now() + 2 * 60_000 + 1_000);
+      const sweep = await runSocialAlertSummarySweep(new Date());
+      expect(sweep.pushed).toHaveLength(1);
+      expect(pushRounds()).toBe(2);
+      await app.close();
+    });
+
+    // Mutant: omitting `sourceEventIds` or `lastActivityAt` updates in `socialAlertWindow.ts`
+    // fails the authoritative grouped-event ID list or leaves `lastActivityAt` stuck at `createdAt` (#1349).
+    it("accumulates authoritative sourceEventIds and advances lastActivityAt on grouped updates (#1349)", async () => {
+      const app = await buildApp(socialRoutes, "/v1/social");
+      vi.stubGlobal("fetch", aiFlagged("warning", "cyberbullying"));
+      let seq = 0;
+      prismaMock.socialEvent.create.mockImplementation((async (args: { data: Record<string, unknown> }) => {
+        seq += 1;
+        return { id: `se-group-${seq}`, ...args.data };
+      }) as never);
+
+      const t0 = new Date("2026-12-02T10:00:00Z").getTime();
+      vi.setSystemTime(t0);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Alex2", text: "msg 1" });
+      vi.setSystemTime(t0 + 60_000);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Alex2", text: "msg 2" });
+      vi.setSystemTime(t0 + 120_000);
+      await postScan(app, { childId: CHILD.id, app: "WhatsApp", contact: "Alex2", text: "msg 3" });
+
+      expect(alerts.size).toBe(1);
+      const alert = [...alerts.values()][0]!;
+      expect(alert.metadata.primarySocialEventId).toBe("se-group-1");
+      expect(alert.metadata.latestSourceEventId).toBe("se-group-3");
+      expect(alert.metadata.sourceEventIds).toEqual(["se-group-1", "se-group-2", "se-group-3"]);
+      expect(alert.lastActivityAt.toISOString()).toBe("2026-12-02T10:02:00.000Z");
+      expect(alert.lastActivityAt.getTime()).toBeGreaterThan(alert.createdAt.getTime());
+      await app.close();
+    });
   });
 });

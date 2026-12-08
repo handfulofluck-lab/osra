@@ -1,4 +1,4 @@
-# ADR-0047: Consent at feedback export time and one parent-name source
+# ADR-0059: Consent at feedback export time and one parent-name source
 
 Status: accepted (Claude and Ahmed approved the minimal design on #1113, 2026-11-25)
 
@@ -10,7 +10,7 @@ ADR-0044/0045 introduced per-parent votes on flagged messages and counts-only, s
 
 1. Aggregation first selects distinct candidate child IDs and family regions without deciding consent. It calls `checkActiveConsent(childId, familyRegion)` for each candidate **at export time** and passes only active child IDs to `socialEventFeedback.groupBy`. No candidate means no aggregate query and no bucket.
 2. Parent-facing feedback reads include the existing `parent` relation and render `Parent.displayName`; they do not read a copied name. The vote write no longer accepts or updates a parent name.
-3. Migration `0044_drop_social_feedback_parent_name` drops the copied column. The documented rollback can recreate a nullable column but cannot recover its old values.
+3. Migration `0062_drop_social_feedback_parent_name` drops the copied column. The documented rollback can recreate a nullable column but cannot recover its old values.
 4. Vote-write behavior, the five-vote minimum bucket, and the rule that no message text or vote IDs enter the aggregate remain unchanged.
 
 ## Reasoning
@@ -26,7 +26,7 @@ Consent is a current processing decision, not a property of the vote's creation 
 ## Consequences
 
 - Export performs one shared consent check per distinct candidate child. This is acceptable for the offline counts-only aggregation; a future high-volume job should batch that check without changing its semantics.
-- Existing copied names are permanently discarded by the migration. Current names remain available through `Parent`, and no vote verdict or message content is deleted by 0044.
+- Existing copied names are permanently discarded by the migration. Current names remain available through `Parent`, and no vote verdict or message content is deleted by 0062.
 - Rollback restores only the column, not its historical values. Any rollback requiring the old NOT NULL shape also needs an explicit backfill decision.
 - The aggregation remains stateless: each run reads current votes and current consent, with no ID carry-over or training-pool state introduced here.
 

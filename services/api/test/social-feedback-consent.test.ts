@@ -72,7 +72,7 @@ describe("parent-name copy removal (#1113)", () => {
     const feedbackModel = schema.match(/model SocialEventFeedback \{([\s\S]*?)\n\}/)?.[1] ?? "";
     expect(feedbackModel).not.toMatch(/\bparentName\b/);
 
-    const path = fileURLToPath(new URL("../prisma/migrations/0044_drop_social_feedback_parent_name/migration.sql", import.meta.url));
+    const path = fileURLToPath(new URL("../prisma/migrations/0062_drop_social_feedback_parent_name/migration.sql", import.meta.url));
     expect(existsSync(path)).toBe(true);
     const migration = existsSync(path) ? readFileSync(path, "utf8") : "";
     expect(migration).toContain('ALTER TABLE "SocialEventFeedback" DROP COLUMN "parentName"');

@@ -3,6 +3,11 @@ output "alb_dns_name" {
   value       = aws_lb.main.dns_name
 }
 
+output "device_api_url" {
+  description = "Base URL for routine child-device check-ins (#1398); empty when device_hostname_enabled is off, and apps then use api_url."
+  value       = local.device_host_enabled ? "https://${local.device_domain_name}" : ""
+}
+
 output "api_url" {
   description = "Base URL to reach the API: the release-mode hostname once a DNS record points at the ALB, otherwise the ALB's own DNS name."
   value       = local.https_enabled && local.dns_record_enabled ? "https://${local.domain_name}" : "http://${aws_lb.main.dns_name}"

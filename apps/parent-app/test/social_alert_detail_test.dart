@@ -10,6 +10,9 @@ import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/core/date_formatting.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
+import 'package:familyshield_parent/features/children/child_detail_screen.dart'
+    show AlertTile;
+import 'package:familyshield_parent/features/social/social_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -40,8 +43,10 @@ void main() {
     String id = 'alert-social-1',
     String category = 'social_concern',
     String app = 'whatsapp',
+    String contact = 'Test Group',
     List<String> concernTypes = const ['cyberbullying'],
     String? sourceEventId,
+    String? primaryEventId,
   }) =>
       Alert(
         id: id,
@@ -53,9 +58,10 @@ void main() {
         body: 'Flagged message (${concernTypes.join(', ')})',
         metadata: {
           'app': app,
-          'contact': 'Test Group',
+          'contact': contact,
           'concernTypes': concernTypes,
           if (sourceEventId != null) 'latestSourceEventId': sourceEventId,
+          if (primaryEventId != null) 'primarySocialEventId': primaryEventId,
         },
         createdAt: alertTime,
       );
@@ -119,6 +125,7 @@ void main() {
     double width = 390,
     bool frameBoundary = false,
     List<String>? navigatedTo,
+    bool renderSocial = false,
   }) async {
     tester.view.physicalSize = Size(width, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -151,7 +158,13 @@ void main() {
           path: '/child/:id/social',
           builder: (_, s) {
             final path = '/child/${s.pathParameters['id']}/social';
-            navigatedTo?.add(path);
+            navigatedTo?.add(renderSocial ? s.uri.toString() : path);
+            if (renderSocial) {
+              return SocialScreen(
+                childId: s.pathParameters['id']!,
+                concernId: s.uri.queryParameters['concernId'],
+              );
+            }
             return Scaffold(
                 body: Text('SOCIAL_SCREEN:${s.pathParameters['id']}'));
           },
@@ -179,6 +192,62 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  group('Social sender labels (#1135)', () {
+    for (final language in ['en', 'ar']) {
+      testWidgets(
+          'legacy alert detail labels the missing sender at 200% in $language',
+          (tester) async {
+        final l10n = lookupAppLocalizations(Locale(language));
+        await pumpDetail(
+          tester,
+          api: apiWith(),
+          initialAlert: sampleSocialAlert(contact: '  '),
+          lang: language,
+          width: 320,
+          textScale: 2.0,
+        );
+        final sender = find.byKey(const ValueKey('alertDetailCountSub'));
+        await tester.scrollUntilVisible(sender, 120,
+            scrollable: find.byType(Scrollable).first);
+        expect(
+            find.text(l10n
+                .socialAlertFromContactOnly(l10n.socialAlertUnknownContact)),
+            findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets(
+        'shared alert card masks a numeric sender and labels an absent sender',
+        (tester) async {
+      final missing = sampleSocialAlert(id: 'no-sender', contact: '');
+      final numeric =
+          sampleSocialAlert(id: 'numeric-sender', contact: '+1 202 555 0124');
+      final profile =
+          sampleSocialAlert(id: 'profile-sender', contact: '~Sample profile');
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ListView(children: [
+            AlertTile(alert: missing),
+            AlertTile(alert: numeric),
+            AlertTile(alert: profile),
+          ]),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      expect(
+          find.text(
+              l10n.socialAlertFromContactOnly(l10n.socialAlertUnknownContact)),
+          findsOneWidget);
+      expect(find.textContaining('•••• 0124'), findsOneWidget);
+      expect(find.textContaining('202 555'), findsNothing);
+      expect(find.textContaining('~Sample profile'), findsOneWidget);
+    });
+  });
 
   group('AlertDetailScreen (#972)', () {
     test(
@@ -243,11 +312,168 @@ void main() {
       // Conversation guide is present.
       expect(find.text('How to talk about this'), findsOneWidget);
 
-      // Tapping Open Social activity reaches the existing authorized Social surface.
+      expect(find.text('Preview no longer available'), findsOneWidget);
+
+      // A legacy alert opens the general Social surface with no selected event.
       await tester.tap(find.byKey(const ValueKey('alertDetailOpenSocial')));
       await tester.pumpAndSettle();
       expect(visited, contains('/child/child-1/social'));
       expect(find.text('SOCIAL_SCREEN:child-1'), findsOneWidget);
+    });
+
+    testWidgets(
+        'opens the newest grouped concern when latestSourceEventId advances past primarySocialEventId (#1430)',
+        (tester) async {
+      // Mutant: opening `primarySocialEventId` instead of `newestSocialEventId` lands on `evt-original` instead of `evt-newer`.
+      Map<String, dynamic> concern(String id, String contact, String preview) =>
+          {
+            'id': id,
+            'app': 'whatsapp',
+            'contact': contact,
+            'severity': 'warning',
+            'concernTypes': ['cyberbullying'],
+            'preview': preview,
+          };
+      final original =
+          concern('evt-original', 'Original sender', 'Original excerpt');
+      final newer = concern('evt-newer', 'Newer sender', 'Newer excerpt');
+      final exactRequests = <String>[];
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (request) {
+          final eventId = request.query['eventId'];
+          if (eventId == null)
+            return {
+              'items': [newer, original]
+            };
+          exactRequests.add(eventId.toString());
+          return {
+            'items': [original, newer]
+                .where((event) => event['id'] == eventId)
+                .toList()
+          };
+        },
+      });
+      final visited = <String>[];
+      await pumpDetail(
+        tester,
+        api: api,
+        initialAlert: sampleSocialAlert(
+          primaryEventId: 'evt-original',
+          sourceEventId: 'evt-newer',
+        ),
+        navigatedTo: visited,
+        renderSocial: true,
+      );
+      expect(find.text('Newer excerpt'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('alertDetailOpenSocial')));
+      await tester.pumpAndSettle();
+
+      expect(visited, contains('/child/child-1/social?concernId=evt-newer'));
+      expect(exactRequests, isNotEmpty);
+      expect(exactRequests, everyElement('evt-newer'));
+      expect(find.text('Newer excerpt'), findsOneWidget);
+      expect(find.text('Original sender'), findsOneWidget);
+      expect(find.text('Original excerpt'), findsNothing);
+    });
+
+    testWidgets(
+        'falls back to last stored sourceEventIds entry when latestSourceEventId is absent and primary is outside the list (#1430)',
+        (tester) async {
+      // Codex #1459 compatibility fixture for legacy detail screen via Alert.newestSocialEventId.
+      final oldPrimary = {
+        'id': 'evt-old-primary',
+        'app': 'whatsapp',
+        'contact': 'Jay',
+        'severity': 'warning',
+        'concernTypes': ['cyberbullying'],
+        'preview': 'Old primary excerpt',
+      };
+      final newest = {
+        'id': 'evt-newest',
+        'app': 'whatsapp',
+        'contact': 'Jay',
+        'severity': 'warning',
+        'concernTypes': ['cyberbullying'],
+        'preview': 'Newest retained excerpt',
+      };
+      final exactRequests = <String>[];
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (request) {
+          final eventId = request.query['eventId'];
+          if (eventId == null) {
+            return {
+              'items': [newest, oldPrimary]
+            };
+          }
+          exactRequests.add(eventId.toString());
+          return {
+            'items': [oldPrimary, newest]
+                .where((event) => event['id'] == eventId)
+                .toList()
+          };
+        },
+      });
+      final alert = Alert(
+        id: 'alert-compat-1',
+        childId: 'child-1',
+        severity: 'warning',
+        category: 'social_concern',
+        title: 'Grouped alert',
+        body: 'Grouped alert',
+        createdAt: DateTime.utc(2026, 12, 2, 10, 0),
+        acknowledged: false,
+        metadata: const {
+          'app': 'whatsapp',
+          'contact': 'Jay',
+          'primarySocialEventId': 'evt-old-primary',
+          'sourceEventIds': ['evt-mid', 'evt-newest'],
+        },
+      );
+      expect(alert.newestSocialEventId, 'evt-newest');
+
+      final visited = <String>[];
+      await pumpDetail(
+        tester,
+        api: api,
+        initialAlert: alert,
+        navigatedTo: visited,
+        renderSocial: true,
+      );
+      await tester.tap(find.byKey(const ValueKey('alertDetailOpenSocial')));
+      await tester.pumpAndSettle();
+
+      expect(visited, contains('/child/child-1/social?concernId=evt-newest'));
+      expect(exactRequests, isNotEmpty);
+      expect(exactRequests, everyElement('evt-newest'));
+      expect(find.text('Newest retained excerpt'), findsOneWidget);
+      expect(find.text('Old primary excerpt'), findsNothing);
+    });
+
+    testWidgets(
+        'a missing exact preview never substitutes another WhatsApp event',
+        (tester) async {
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/social/events': (request) => {
+              'items': [
+                {
+                  'id': 'evt-other',
+                  'app': 'whatsapp',
+                  'preview': 'Unrelated excerpt',
+                },
+              ],
+            },
+      });
+      await pumpDetail(
+        tester,
+        api: api,
+        initialAlert: sampleSocialAlert(primaryEventId: 'evt-missing'),
+      );
+      expect(find.text('Preview no longer available'), findsOneWidget);
+      expect(find.byKey(const ValueKey('alertDetailOpenSocial')), findsNothing);
+      expect(find.text('Unrelated excerpt'), findsNothing);
     });
 
     testWidgets(
@@ -536,7 +762,12 @@ void main() {
       expect(find.byKey(const ValueKey('alertDetailGeneralScroll')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('alertDetailBody')), findsOneWidget);
-      expect(find.text('TikTok was blocked by your schedule.'), findsOneWidget);
+      expect(find.text('TikTok was blocked by your schedule.'), findsNothing);
+      expect(
+        find.text(
+            '\u{2068}Alex\u{2069} tried to open it. Nothing for you to do.'),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('alertDetailOpenSocial')), findsNothing);
       expect(find.byKey(const ValueKey('alertDetailFraming')), findsNothing);
       expect(socialEventsCalls, 0);
@@ -682,12 +913,59 @@ void main() {
       });
 
       await pumpDetail(tester, api: api, alertId: 'alert-older-62');
-      expect(requestedPages, [1, 2]);
+      // #1298: a miss in the cached page 1 asks for page 1 again before paginating.
+      expect(requestedPages, [1, 1, 2]);
       expect(
           find.byKey(const ValueKey('alertDetailUnavailable')), findsNothing);
       expect(find.byKey(const ValueKey('alertDetailScroll')), findsOneWidget);
       expect(
           find.byKey(const ValueKey('alertDetailOpenSocial')), findsOneWidget);
+    });
+
+    testWidgets(
+        '#1298 / 1499 fail 5: a push for a brand-new alert tapped while page 1 is cached re-fetches page 1 and renders it',
+        (tester) async {
+      // Mutant: deciding from the cached page 1 (and its stale total) renders alertDetailUnavailable.
+      var calls = 0;
+      final oldItem = {
+        'id': 'alert-old',
+        'childId': 'child-1',
+        'deviceId': 'dev-1',
+        'category': 'app_blocked',
+        'severity': 'info',
+        'title': 'Old alert',
+        'body': 'Old body',
+        'metadata': const <String, dynamic>{},
+        'createdAt': alertTime.toUtc().toIso8601String(),
+      };
+      final newItem = {
+        'id': 'alert-new-tamper',
+        'childId': 'child-1',
+        'deviceId': 'dev-1',
+        'category': 'tamper',
+        'severity': 'critical',
+        'title': 'Device admin was removed',
+        'body': 'Uninstall is no longer blocked.',
+        'metadata': const {'type': 'device_admin_removed'},
+        'createdAt': alertTime.toUtc().toIso8601String(),
+      };
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'GET /v1/alerts': (opts) {
+          calls++;
+          // The first read is the page the app already held before the push; it predates the alert.
+          final items = calls == 1 ? [oldItem] : [newItem, oldItem];
+          return {
+            'items': items,
+            'meta': {'total': items.length, 'page': 1, 'limit': 50},
+          };
+        },
+      });
+
+      await pumpDetail(tester, api: api, alertId: 'alert-new-tamper');
+      expect(calls, 2);
+      expect(
+          find.byKey(const ValueKey('alertDetailUnavailable')), findsNothing);
     });
 
     testWidgets(
@@ -819,7 +1097,8 @@ void main() {
       });
 
       await pumpDetail(tester, api: api, alertId: 'alert-very-old-1499');
-      expect(pagesRequested, 20);
+      // #1298: cached page 1, a fresh page 1, then pages 2..20.
+      expect(pagesRequested, 21);
       expect(find.byKey(const ValueKey('alertDetailLookupIncomplete')),
           findsOneWidget);
       expect(

@@ -1,0 +1,421 @@
+package com.familyshield.agent.social
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConversationCapturePolicyTest {
+    private val banner = "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to or share them."
+
+    private fun node(
+        text: String?,
+        id: String,
+        className: String = "android.widget.TextView",
+        editable: Boolean = false,
+        focused: Boolean = false,
+        parentViewIdResourceName: String = "",
+    ) = ConversationCapturePolicy.VisibleNode(text, id, className, editable, focused, parentViewIdResourceName)
+
+    private fun resource(base: String, packageId: String): String = when (packageId) {
+        "com.whatsapp" -> "com.whatsapp:id/$base"
+        "com.whatsapp.w4b" -> "com.whatsapp.w4b:id/$base"
+        else -> "unsupported.example:id/$base"
+    }
+
+    private fun header(name: String? = "Alex Rivera", packageId: String = "com.whatsapp") =
+        node(name, resource("conversation_contact_name", packageId))
+    private fun row(packageId: String = "com.whatsapp") =
+        node(null, resource("conversation_text_row", packageId), "android.widget.FrameLayout")
+    private fun bubble(text: String, packageId: String = "com.whatsapp") = node(
+        text,
+        resource("message_text", packageId),
+        parentViewIdResourceName = resource("conversation_text_row", packageId),
+    )
+
+    private fun conversation(
+        contact: String?,
+        messages: List<String>,
+        packageId: String = "com.whatsapp",
+    ): List<ConversationCapturePolicy.VisibleNode> = buildList {
+        add(header(contact, packageId))
+        add(row(packageId))
+        messages.forEach { add(bubble(it, packageId)) }
+        if (packageId != "com.whatsapp") {
+            add(node("com.whatsapp.w4b", "android.app.Activity", "com.whatsapp.w4b.Conversation"))
+        }
+    }
+
+    @Test
+    fun `short message beside encryption banner is captured without the banner or header`() {
+        val conversation = ConversationCapturePolicy.parse(
+            listOf(header(), row(), bubble(banner), bubble("Today"), bubble("help"), bubble("18:42")),
+        )
+
+        assertEquals("Alex Rivera", conversation?.contact)
+        assertEquals(listOf("help"), conversation?.messages)
+    }
+
+    @Test
+    fun `same visible screen produces no new captures`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val texts = conversation("Alex Rivera", listOf("hello", "see you at 6"))
+
+        assertEquals(2, tracker.newCaptures("whatsapp", texts).size)
+        repeat(4) {
+            assertEquals(0, tracker.newCaptures("whatsapp", texts).size)
+        }
+    }
+
+    @Test
+    fun `reopening old history in the same conversation adds no scans`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val oldHistory = conversation("Alex Rivera", listOf("old incoming", "old sent"))
+        tracker.newCaptures("whatsapp", oldHistory)
+        tracker.newCaptures("whatsapp", conversation("Other contact", listOf("other chat")))
+
+        assertEquals(0, tracker.newCaptures("whatsapp", oldHistory).size)
+    }
+
+    @Test
+    fun `revisiting an earlier viewport does not requeue an already seen occurrence`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", conversation("Alex", listOf("one", "two", "three", "four")))
+        assertEquals(listOf("five"), tracker.newCaptures("whatsapp", conversation("Alex", listOf("two", "three", "four", "five"))).map { it.text })
+
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", listOf("three", "four"))).size)
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", listOf("two", "three"))).size)
+    }
+
+    @Test
+    fun `two genuinely separate messages with identical text both capture`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val first = tracker.newCaptures("whatsapp", conversation("Alex", listOf("ok", "later", "ok")))
+
+        val second = tracker.newCaptures("whatsapp", conversation("Alex", listOf("ok", "later", "ok", "ok")))
+
+        assertEquals(3, first.size)
+        assertEquals(listOf("ok"), second.map { it.text })
+        assertNotEquals(first.last().occurrenceId, second.single().occurrenceId)
+        assertTrue(!first.last().occurrenceId.contains("Alex"))
+    }
+
+    @Test
+    fun `three or more consecutive identical bubbles in an open chat each capture as a new occurrence (#1453)`() {
+        // Mutant: relying solely on (prev, curr) signature pairs swallows the 3rd+ identical bubble.
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val c1 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics")))
+        assertEquals(listOf("send pics"), c1.map { it.text })
+
+        // Static redraw emits nothing.
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics"))).size)
+
+        val c2 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics")))
+        assertEquals(listOf("send pics"), c2.map { it.text })
+
+        val c3 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics", "send pics")))
+        assertEquals(listOf("send pics"), c3.map { it.text })
+
+        val c4 = tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics", "send pics", "send pics")))
+        assertEquals(listOf("send pics"), c4.map { it.text })
+
+        // Static redraw of all 4 identical bubbles emits nothing.
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", listOf("send pics", "send pics", "send pics", "send pics"))).size)
+
+        val ids = listOf(c1.single().occurrenceId, c2.single().occurrenceId, c3.single().occurrenceId, c4.single().occurrenceId)
+        assertEquals(4, ids.toSet().size)
+    }
+
+    @Test
+    fun `alternating repeat bubbles in an open chat capture newly appended pairs while suppressing redraws and scroll-back (#1453)`() {
+        // Codex #1453 finding: appending "Yes", "No" after "Ready", "Yes", "No", "Yes", "No" must capture both new lines.
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val initial = listOf("Ready", "Yes", "No", "Yes", "No")
+        val c1 = tracker.newCaptures("whatsapp", conversation("Alex", initial))
+        assertEquals(initial, c1.map { it.text })
+
+        // Static redraw of the exact same screen emits nothing.
+        assertEquals(0, tracker.newCaptures("whatsapp", conversation("Alex", initial)).size)
+
+        // Appending "Yes", "No" while top stays visible captures both new occurrences.
+        val appended = listOf("Ready", "Yes", "No", "Yes", "No", "Yes", "No")
+        val c2 = tracker.newCaptures("whatsapp", conversation("Alex", appended))
+        assertEquals(listOf("Yes", "No"), c2.map { it.text })
+        assertEquals(2, c2.map { it.occurrenceId }.toSet().size)
+        assertTrue((c2.map { it.occurrenceId } intersect c1.map { it.occurrenceId }.toSet()).isEmpty())
+
+        // Fixed-size viewport scrolling off the top while appending "Yes", "No" also captures both.
+        val trackerScrolled = ConversationCapturePolicy.SeenTracker()
+        trackerScrolled.newCaptures("whatsapp", conversation("Alex", initial))
+        val scrolledAppended = listOf("No", "Yes", "No", "Yes", "No")
+        val cScrolled = trackerScrolled.newCaptures("whatsapp", conversation("Alex", scrolledAppended))
+        assertEquals(listOf("Yes", "No"), cScrolled.map { it.text })
+
+        // Scrolling up into earlier history and then back down to the tail emits nothing.
+        val scrollTracker = ConversationCapturePolicy.SeenTracker()
+        scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("one", "two", "three", "four")))
+        assertEquals(
+            listOf("five"),
+            scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("two", "three", "four", "five"))).map { it.text },
+        )
+        assertEquals(0, scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("one", "two", "three"))).size)
+        assertEquals(0, scrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("two", "three", "four", "five"))).size)
+
+        // Ahmed & Codex #1453 scroll-back overlap edge case:
+        // older viewport begins with "Okay", later live viewport ends with "Okay";
+        // returning to the older viewport MUST emit 0 (not re-alert on the already-read next line),
+        // while subsequent genuinely new lines after "Okay" still capture!
+        val overlapScrollTracker = ConversationCapturePolicy.SeenTracker()
+        val olderView = listOf("Okay", "already read next line", "older closing")
+        val laterView = listOf("later start", "middle note", "Okay")
+        assertEquals(olderView, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", olderView)).map { it.text })
+        assertEquals(laterView, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", laterView)).map { it.text })
+        assertEquals(0, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", olderView)).size)
+        assertEquals(0, overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("Okay", "already read next line"))).size)
+        assertEquals(
+            listOf("brand new reply"),
+            overlapScrollTracker.newCaptures("whatsapp", conversation("Alex", listOf("middle note", "Okay", "brand new reply"))).map { it.text },
+        )
+    }
+
+    @Test
+    fun `same text in two conversations is tracked independently`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+
+        val first = tracker.newCaptures("whatsapp", conversation("Alex", listOf("same text")))
+        val second = tracker.newCaptures("whatsapp", conversation("Sam", listOf("same text")))
+
+        assertEquals(1, first.size)
+        assertEquals(1, second.size)
+        assertNotEquals(first.single().occurrenceId, second.single().occurrenceId)
+    }
+
+    @Test
+    fun `whatsapp and whatsapp business do not share conversation state`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val personal = conversation("Alex", listOf("same text"))
+        val business = conversation("Alex", listOf("same text"), packageId = "com.whatsapp.w4b")
+
+        assertEquals(1, tracker.newCaptures("whatsapp", personal).size)
+        assertEquals(1, tracker.newCaptures("whatsapp", business, packageId = "com.whatsapp.w4b").size)
+    }
+
+    @Test
+    fun `compose draft is never captured even beside a real bubble`() {
+        val nodes = listOf(
+            header(), row(), bubble("already sent"),
+            node("unsent harmful draft", "com.whatsapp:id/entry", "android.widget.EditText", editable = true, focused = true),
+        )
+
+        val conversation = ConversationCapturePolicy.parse(nodes)
+
+        assertEquals(listOf("already sent"), conversation?.messages)
+    }
+
+    @Test
+    fun `unknown layout and partial message row fail closed`() {
+        assertNull(ConversationCapturePolicy.parse(listOf(header(), bubble("not a recognised row").copy(parentViewIdResourceName = "com.whatsapp:id/other"))))
+        assertNull(ConversationCapturePolicy.parse(listOf(node("navigation label", "com.whatsapp:id/menu"))))
+    }
+
+    @Test
+    fun `capture count is capped to the newest bubbles per event`() {
+        val messages = List(30) { "message $it" }
+        val conversation = ConversationCapturePolicy.parse(conversation("Alex", messages))
+
+        assertEquals(ConversationCapturePolicy.MAX_MESSAGES_PER_EVENT, conversation?.messages?.size)
+        assertEquals("message 29", conversation?.messages?.last())
+    }
+
+    @Test
+    fun `seen state is bounded per conversation and expires`() {
+        var now = 1_000L
+        val tracker = ConversationCapturePolicy.SeenTracker(maxConversations = 2, ttlMs = 10_000L, clock = { now })
+        repeat(3) { index ->
+            tracker.newCaptures("whatsapp", conversation("Contact $index", listOf("message $index")))
+        }
+        assertEquals(2, tracker.trackedConversations)
+
+        now += 10_001L
+        tracker.newCaptures("whatsapp", conversation("Contact 2", listOf("message 2")))
+        assertEquals(1, tracker.trackedConversations)
+    }
+
+    @Test
+    fun `opting out releases all conversations for that app`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", conversation("Alex", listOf("one")))
+        tracker.newCaptures("discord", conversation("Sam", listOf("two")))
+
+        tracker.forgetApp("whatsapp")
+
+        assertEquals(1, tracker.trackedConversations)
+        assertEquals(1, tracker.newCaptures("whatsapp", conversation("Alex", listOf("one"))).size)
+    }
+
+    @Test
+    fun `occurrence signatures are opaque and deterministic`() {
+        val first = ConversationCapturePolicy.occurrenceSignature("sensitive message text")
+        val second = ConversationCapturePolicy.occurrenceSignature("sensitive message text")
+
+        assertEquals(first, second)
+        assertEquals(64, first.length)
+        assertTrue(!first.contains("sensitive message text"))
+    }
+
+    @Test
+    fun `conversation lines preserve document order`() {
+        val conversation = ConversationCapturePolicy.parse(conversation("Alex", listOf("first", "second", "third")))
+
+        assertEquals(listOf("first", "second", "third"), conversation?.messages)
+        assertTrue(conversation?.messages?.isNotEmpty() == true)
+    }
+
+    private fun measuredBubble(text: String, rowKey: String, outgoing: Boolean): List<ConversationCapturePolicy.VisibleNode> = buildList {
+        add(bubble(text).copy(conversationRowKey = rowKey))
+        add(node("18:42", "com.whatsapp:id/date").copy(conversationRowKey = rowKey))
+        if (outgoing) {
+            add(node(null, "com.whatsapp:id/status", "android.widget.ImageView").copy(conversationRowKey = rowKey))
+        }
+    }
+
+    @Test
+    fun `measured status and date ancestry assigns both directions without geometry`() {
+        val nodes = listOf(header(), row()) +
+            measuredBubble("received", "row-in", outgoing = false) +
+            measuredBubble("sent", "row-out", outgoing = true)
+
+        val parsed = ConversationCapturePolicy.parse(nodes)
+
+        assertEquals(listOf("received", "sent"), parsed?.messages)
+        assertEquals(listOf(Direction.INBOUND, Direction.OUTBOUND), parsed?.directions)
+    }
+
+    @Test
+    fun `partial rows keep scoring but have no staged direction`() {
+        val nodes = listOf(header(), row()) + bubble("unverified").let { listOf(it) }
+
+        val parsed = ConversationCapturePolicy.parse(nodes)
+
+        assertEquals(listOf("unverified"), parsed?.messages)
+        assertEquals(listOf(null), parsed?.directions)
+    }
+
+    @Test
+    fun `seen tracker preserves measured direction and suppresses redraw`() {
+        val nodes = listOf(header(), row()) + measuredBubble("sent once", "row-out", outgoing = true)
+        val tracker = ConversationCapturePolicy.SeenTracker()
+
+        val first = tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!)
+
+        assertEquals(listOf(Direction.OUTBOUND), first.map { it.direction })
+        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
+    }
+
+    @Test
+    fun `multi-line bubbles preserve screen order and row direction per line`() {
+        // Mutant: keep each multiline bubble whole and the expected four lines and four directions collapse to two.
+        val nodes = listOf(header(), row()) +
+            measuredBubble("received safe\nreceived harmful", "row-in", outgoing = false) +
+            measuredBubble("sent safe\r\nsent harmful", "row-out", outgoing = true)
+        val parsed = ConversationCapturePolicy.parse(nodes)!!
+
+        assertEquals(
+            listOf("received safe", "received harmful", "sent safe", "sent harmful"),
+            parsed.messages,
+        )
+        assertEquals(
+            listOf(Direction.INBOUND, Direction.INBOUND, Direction.OUTBOUND, Direction.OUTBOUND),
+            parsed.directions,
+        )
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        val first = tracker.newCaptures("whatsapp", parsed)
+        assertEquals(4, first.size)
+        assertEquals(parsed.directions, first.map { it.direction })
+        assertEquals(0, tracker.newCaptures("whatsapp", ConversationCapturePolicy.parse(nodes)!!).size)
+    }
+
+    @Test
+    fun `capture cap keeps newest lines after splitting a long bubble`() {
+        // Mutant: cap before splitting or take the first 20 lines and the fresh bottom line is lost.
+        val longBlock = (1..25).joinToString("\n") { "line $it" }
+
+        val parsed = ConversationCapturePolicy.parse(conversation("Alex", listOf(longBlock)))
+
+        assertEquals(ConversationCapturePolicy.MAX_MESSAGES_PER_EVENT, parsed?.messages?.size)
+        assertEquals((6..25).map { "line $it" }, parsed?.messages)
+    }
+
+    // #1476 (Kimi Code): viewport-transition evidence. `count` is the list's adapter item count and
+    // `positions` the adapter position of each visible message row, as the accessibility tree exposes them.
+    private fun live(messages: List<String>, positions: List<Int?>, count: Int?) = ConversationCapturePolicy.Conversation(
+        contact = "Alex",
+        messages = messages,
+        directions = messages.map { Direction.OUTBOUND },
+        listItemCount = count,
+        itemIndexes = positions,
+    )
+
+    @Test
+    fun `a reduced live viewport that repeats a seen line still captures the child's new message (#1476 Kimi)`() {
+        // Fail-first: before #1476 the #1453 history check returned emptyList() here (no scan).
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        assertEquals(listOf("old", "ok"), tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(0, 1), 2)).map { it.text })
+        assertEquals(listOf("new"), tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3)).map { it.text })
+        // The child sends another "ok"; the reduced live viewport is just ["ok"] at the new last position.
+        val third = tracker.newCaptures("whatsapp", live(listOf("ok"), listOf(3), 4))
+        assertEquals(listOf("ok"), third.map { it.text })
+        assertEquals(listOf(Direction.OUTBOUND), third.map { it.direction })
+        // The same reduced viewport redrawn is not new again.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok"), listOf(3), 4)).size)
+    }
+
+    @Test
+    fun `repeated multi-line reduced live viewports capture every appended row (#1476 Kimi)`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(0, 1), 2))
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3))
+        val repeated = tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(3, 4), 5))
+        assertEquals(listOf("ok", "new"), repeated.map { it.text })
+        assertEquals(2, repeated.map { it.occurrenceId }.toSet().size)
+        // A date divider appended with the message grows the count by two but captures only the message row.
+        val afterDivider = tracker.newCaptures("whatsapp", live(listOf("new"), listOf(6), 7))
+        assertEquals(listOf("new"), afterDivider.map { it.text })
+    }
+
+    @Test
+    fun `static redraws, keyboard resizes and scroll-back with an unchanged list capture nothing (#1476 control)`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(0, 1), 2))
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3))
+        // Static redraw of the full viewport.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3)).size)
+        // Keyboard opens: the viewport shrinks to the last rows, the list does not grow.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(1, 2), 3)).size)
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("new"), listOf(2), 3)).size)
+        // Scroll back up to an earlier row, then down to the tail.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old"), listOf(0), 3)).size)
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(1, 2), 3)).size)
+    }
+
+    @Test
+    fun `older pages loaded while scrolled up never count as new rows at the tail (#1476 control)`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(0, 1, 2), 3))
+        // Scrolled to the top: WhatsApp prepends 20 older items, every position shifts by 20.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old"), listOf(20), 23)).size)
+        // Back at the tail: the count grew by 20 but nothing was appended, so nothing is captured.
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("ok", "new"), listOf(21, 22), 23)).size)
+        // The next real message at the tail is still captured, even though it repeats "ok".
+        assertEquals(listOf("ok"), tracker.newCaptures("whatsapp", live(listOf("ok"), listOf(23), 24)).map { it.text })
+    }
+
+    @Test
+    fun `without list positions the tracker keeps the #1453 text-only behaviour`() {
+        val tracker = ConversationCapturePolicy.SeenTracker()
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok"), listOf(null, null), null))
+        tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null))
+        assertEquals(0, tracker.newCaptures("whatsapp", live(listOf("old", "ok", "new"), listOf(null, null, null), null)).size)
+    }
+}
