@@ -198,6 +198,24 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
+    fun `partially allowed matching entry does not authorize a mixed notification summary`() {
+        // Mutant: accepting any allowed entry with the title scope preserves an aggregate that also represents Other sender.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Approved chat",
+                text = "summary text",
+                bigText = "summary line",
+                messages = listOf(" ", "other structured line"),
+                messageSenders = listOf("Approved chat", "Other sender"),
+            ),
+            tracker,
+        ) { _, contact -> contact == "Approved chat" }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
     fun `legacy title scope keeps its authorized notification summary fallback`() {
         // Mutant: disabling every structured-message summary fallback drops this legacy title-scoped capture.
         val captures = NotificationCapturePolicy.capturesFor(

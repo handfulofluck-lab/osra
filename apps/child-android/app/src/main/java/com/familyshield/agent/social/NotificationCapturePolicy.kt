@@ -182,7 +182,8 @@ object NotificationCapturePolicy {
         }
         if (allowedIndices.isEmpty()) return null
         val notificationScope = authorizationContactFor(snapshot, null)
-        val summaryAuthorized = allowedIndices.any { authorizationScopes[it] == notificationScope }
+        val summaryAuthorized = allowedIndices.size == authorizationScopes.size &&
+            authorizationScopes.all { it == notificationScope }
         val authorized = if (allowedIndices.size == snapshot.messages.size) {
             snapshot
         } else {
