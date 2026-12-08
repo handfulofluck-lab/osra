@@ -38,10 +38,48 @@ final class PairingTests: XCTestCase {
         XCTAssertNil(PairingClient.normalizeServerURL("not a url at all"))
     }
 
+    // MARK: - claimPayload (#775)
+
+    // Mutant: sending the Mac's platform, or any capabilities, from the default claim. The iPhone's body must stay
+    // exactly the four fields it has sent since 5.5.
+    func testTheDefaultClaimIsTheIPhonesUnchanged() {
+        let payload = PairingClient.claimPayload(code: "123456", deviceName: "  Sara's iPhone ", device: .thisPhone())
+        XCTAssertEqual(payload["platform"] as? String, "ios")
+        XCTAssertEqual(payload["code"] as? String, "123456")
+        XCTAssertEqual(payload["deviceName"] as? String, "Sara's iPhone")
+        XCTAssertEqual(Set(payload.keys), ["code", "platform", "model", "osVersion", "deviceName"])
+        XCTAssertNil(PairingClient.ClaimDevice.thisPhone().clientHeader)
+    }
+
+    // Mutant: dropping `device.platform` (hard-coding "ios") or the capability report from the body.
+    func testAClaimCarriesTheDeviceItIsGiven() {
+        let mac = PairingClient.ClaimDevice(platform: "macos", model: "Mac14,2", osVersion: "27.2.0",
+                                            capabilities: ["client": ["app": "agent-macos"]],
+                                            clientHeader: "agent-macos/0.1.0+1 (dev)")
+        let payload = PairingClient.claimPayload(code: "654321", deviceName: "   ", device: mac)
+        XCTAssertEqual(payload["platform"] as? String, "macos")
+        XCTAssertEqual(payload["model"] as? String, "Mac14,2")
+        XCTAssertEqual(payload["osVersion"] as? String, "27.2.0")
+        XCTAssertNil(payload["deviceName"], "a blank name is left out")
+        XCTAssertEqual((payload["capabilities"] as? [String: [String: String]])?["client"]?["app"], "agent-macos")
+    }
+
     // MARK: - parseClaimResponse
 
     private func json(_ obj: [String: Any]) -> Data {
         try! JSONSerialization.data(withJSONObject: obj)
+    }
+
+    // #602: the server's childName, trimmed; missing or blank is no name.
+    func testParsesTheChildsName() {
+        let base = ["device": ["id": "dev-1"], "token": "jwt", "childId": "child-1"] as [String: Any]
+        var withName = base; withName["childName"] = "  Alex "
+        XCTAssertEqual(PairingClient.parseClaimResponse(json(withName), baseURL: self.base)?.childName, "Alex")
+        XCTAssertNil(PairingClient.parseClaimResponse(json(base), baseURL: self.base)?.childName, "a server before #602")
+        var blank = base; blank["childName"] = "   "
+        XCTAssertNil(PairingClient.parseClaimResponse(json(blank), baseURL: self.base)?.childName)
+        var null = base; null["childName"] = NSNull()
+        XCTAssertNil(PairingClient.parseClaimResponse(json(null), baseURL: self.base)?.childName)
     }
 
     func testParsesObjectDeviceWithHmacSecret() {
@@ -80,6 +118,18 @@ final class PairingTests: XCTestCase {
         XCTAssertNil(PairingClient.parseClaimResponse(json(["token": "jwt"]), baseURL: base))          // no childId
         XCTAssertNil(PairingClient.parseClaimResponse(json(["childId": "c", "token": ""]), baseURL: base)) // empty token
         XCTAssertNil(PairingClient.parseClaimResponse(Data("not json".utf8), baseURL: base))            // garbage
+    }
+
+    /// #760: notification authorization must be requested at pairing, not only when the app goes to the
+    /// background during a ring. Otherwise iOS drops the first background ring push before the child has
+    /// ever seen a ring screen.
+    func testPairingRequestsNotificationPermission() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/PairingView.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        // The call must sit in the onPaired closure, after the identity is saved and before the first sync.
+        XCTAssertTrue(text.contains("await RingNotifier.requestPermission()"),
+                      "pairing requests notification authorization so background pushes are not dropped")
     }
 
     // MARK: - the parent approves each new device (plan 2.7)

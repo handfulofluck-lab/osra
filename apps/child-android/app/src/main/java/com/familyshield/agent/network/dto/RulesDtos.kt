@@ -30,7 +30,38 @@ data class RuleSetDto(
      * unknown-contact alerting is disabled (no alerts raised).
      */
     val contactAllowlist: List<String> = emptyList(),
+    /**
+     * #830 gating: site names may leave the phone only when this is true. It comes from the server flag,
+     * which stays off until the privacy notice and the Play data-safety form are live. An older server
+     * does not send the field, and the default is off on purpose.
+     */
+    val siteNames: Boolean = false,
+    /** F7 (#1179 / #1192): parents'/guardians' display names for child-facing copy (fallback when empty). */
+    val adultNames: List<String> = emptyList(),
+    val parentCall: ParentCallDto = ParentCallDto(),
+    /** Feature #10 / #1295: server-stored bonus minutes granted today so C-02/C-03 stay synced across restarts. */
+    val bonusMinutesToday: Int = 0,
+    /** #1295: explicit recent parent replies (kept_blocked / grant / decline) for live C-02/C-03 updates. */
+    val recentRequestDecisions: List<RequestDecisionDto> = emptyList(),
     val updatedAt: String = "",
+)
+
+data class RequestDecisionDto(
+    val requestType: String = "",
+    val decision: String = "",
+    val packageId: String? = null,
+    val requestId: String? = null,
+    val minutes: Int? = null,
+    val resolvedAt: String = "",
+)
+
+data class ParentCallDto(
+    val contacts: List<ParentCallContactDto> = emptyList(),
+)
+
+data class ParentCallContactDto(
+    val displayName: String = "",
+    val phoneE164: String = "",
 )
 
 /** Screen-time limits; window strings are "HH:mm" local time and may wrap midnight. */

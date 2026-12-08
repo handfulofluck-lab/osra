@@ -95,4 +95,5 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 coverage/
+/loadtest-results/
 scripts/site/full-install-art/.tmp/
