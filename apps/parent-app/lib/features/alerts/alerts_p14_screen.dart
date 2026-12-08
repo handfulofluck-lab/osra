@@ -65,6 +65,7 @@ int computeP14BadgeCount(Iterable<Alert> alerts) {
   for (final a in alerts) {
     if (a.acknowledged) continue;
     if (isP14RequestAlert(a)) {
+      if (a.timeRequestExpired) continue;
       count++;
       continue;
     }
@@ -456,7 +457,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     final dayOrder = <String>[];
     for (final a in activeItems) {
       final ts = a.effectiveTimestamp;
-      final day = ts == null ? 'Unknown' : dayKey(ts.toLocal());
+      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
       if (!groups.containsKey(day)) {
         groups[day] = [];
         dayOrder.add(day);
