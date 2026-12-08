@@ -221,6 +221,13 @@ public enum RuleStore {
 
     /// Removes every synced rule: on unpairing, and when the server answers 428 (consent withdrawn).
     public static func clear() {
+        #if os(iOS)
+        if #available(iOS 17.4, *) { DailyScreenTimeMonitor.clear() }
+        #endif
+        // #1279 case 4: a confirmation and a drawn shield belong to the pairing that made them. Unpairing (and a
+        // withdrawn consent) must not leave either behind for the next pairing to inherit.
+        DailyLimitRequestStore.clear()
+        ShieldCauseStore.clear()
         guard let defaults else { return }
         for key in [Keys.blockedApps, Keys.allowedApps, Keys.alwaysAllowedApps, Keys.bedtimeStart, Keys.bedtimeEnd,
                     Keys.blockedDomains, Keys.blockedCategories, Keys.routineSchedules, Keys.unscheduled, Keys.syncedAt,
@@ -263,6 +270,14 @@ public enum ShieldPolicy: Equatable {
         guard routine.swiftWeekdays.contains(weekday) else { return .none }
         if !routine.allowedApps.isEmpty { return .allExcept(unique(everywhere + routine.allowedApps)) }
         return routine.blockedApps.isEmpty ? .none : .only(routine.blockedApps)
+    }
+
+    /// Whether every website is shielded too. "Everything except the allowed apps" has to include the web: the
+    /// app-category shield does not cover the built-in browser, so without this a child reached any site at
+    /// bedtime (child-escape run, iPhone 13, 13 Nov). The allowed apps stay usable; their web pages do not.
+    public var shieldsAllWeb: Bool {
+        if case .allExcept = self { return true }
+        return false
     }
 
     /// `decide` with the rules stored by the last sync.
@@ -314,9 +329,11 @@ public enum RuleSyncer {
     public typealias ReportApplied = (AgentIdentity, Int) async -> Int
 
     /// The real apply: Screen Time, where the frameworks exist; nil (nothing applied) elsewhere.
-    public static var defaultApply: Apply? {
-        #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
-        return { try ScreenTimeController().applyRules($0) }
+    public static var defaultApply: Apply? { defaultApply(forDeviceID: nil) }
+
+    private static func defaultApply(forDeviceID deviceID: String?) -> Apply? {
+        #if os(iOS)
+        return { try ScreenTimeController().applyRules($0, forDeviceID: deviceID) }
         #else
         return nil
         #endif
@@ -335,8 +352,9 @@ public enum RuleSyncer {
         guard let identity = AgentIdentityStore.load() else { return .notPaired }
         do {
             let rules = try await client.fetch(for: identity)
+            guard AgentIdentityStore.load() == identity else { return .notPaired }
             RuleStore.save(rules)
-            if let applying = apply ?? (enforce ? defaultApply : nil) {
+            if let applying = apply ?? (enforce ? defaultApply(forDeviceID: identity.deviceId) : nil) {
                 do {
                     try applying(rules)
                     RuleStore.setAppliedRulesVersion(rules.effectiveRulesVersion)
@@ -347,12 +365,15 @@ public enum RuleSyncer {
             }
             return .synced(rules)
         } catch RuleSyncClient.SyncError.httpError(status: 428) {
+            guard AgentIdentityStore.load() == identity else { return .notPaired }
             RuleStore.clear()
-            #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+            DeviceRevocation.stopRing()
+            #if os(iOS)
             if enforce { ScreenTimeController().clearRules() }
             #endif
             return .consentWithdrawn
         } catch RuleSyncClient.SyncError.deviceRevoked {
+            guard AgentIdentityStore.load() == identity else { return .notPaired }
             // #690: the parent removed this phone. Nothing stays paired or enforced; the app shows pairing.
             DeviceRevocation.unpair()
             return .notPaired

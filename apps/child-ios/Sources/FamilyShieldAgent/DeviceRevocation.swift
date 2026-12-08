@@ -16,18 +16,24 @@ public enum DeviceRevocation {
     /// Lifts the shields the removed family's rules applied. The app's default reaches ManagedSettings; the
     /// package tests replace it.
     public static var clearShields: () -> Void = {
-        #if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+        #if os(iOS)
         ScreenTimeController().clearRules()
         #endif
+    }
+
+    public static var stopRing: () -> Void = {
+        Task { await RingController.shared.stopForUnpair() }
     }
 
     /// Leaves the paired state. The orphan sweep runs after the clear, so the parent PIN goes too and the next
     /// pairing sets a new one.
     public static func unpair() {
+        stopRing()
         AgentIdentityStore.clear()
         LocationBuffer.clear()
         AgentIdentityStore.clearOrphanedSecrets()
         clearShields()
+        ShieldSet.clearAllStores()
     }
 
     /// Unpairs when the answer is `device_revoked`, and says whether it did.

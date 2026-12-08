@@ -7,6 +7,7 @@ import XCTest
 final class DeviceRevocationTests: XCTestCase {
     private let store = InMemorySecretStore()
     private var shieldsCleared = 0
+    private var platformClearShields: (() -> Void)!
     private let identity = AgentIdentity(
         apiBaseURL: URL(string: "https://api.example.invalid")!,
         deviceToken: "device-jwt",
@@ -18,6 +19,8 @@ final class DeviceRevocationTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        platformClearShields = DeviceRevocation.clearShields
+        platformStopRing = DeviceRevocation.stopRing
         AgentIdentityStore.secrets = store
         AgentIdentityStore.clear()
         LocationBuffer.clear()
@@ -26,7 +29,11 @@ final class DeviceRevocationTests: XCTestCase {
         DeviceRevocation.clearShields = { [weak self] in self?.shieldsCleared += 1 }
     }
 
+    private var platformStopRing: (() -> Void)!
+
     override func tearDown() {
+        DeviceRevocation.stopRing = platformStopRing
+        DeviceRevocation.clearShields = platformClearShields
         AgentIdentityStore.clear()
         LocationBuffer.clear()
         StubProtocol.reset()
@@ -59,6 +66,19 @@ final class DeviceRevocationTests: XCTestCase {
         XCTAssertEqual(shieldsCleared, 0, file: file, line: line)
     }
 
+    func testUnpairAndANewPairingClearBothCommandStores() {
+        // osra-security#93: a Lock or Pause from the old relationship must not survive it.
+        let platformClearAll = ShieldSet.clearAllStores
+        defer { ShieldSet.clearAllStores = platformClearAll }
+        var cleared = 0
+        ShieldSet.clearAllStores = { cleared += 1 }
+        pairWithRules()
+        DeviceRevocation.unpair()
+        XCTAssertEqual(cleared, 1, "revocation clears the Lock and Pause stores")
+        XCTAssertTrue(AgentIdentityStore.saveNewPairing(identity))
+        XCTAssertEqual(cleared, 2, "a new pairing clears them too")
+    }
+
     func testOnlyTheServersDeviceRevokedAnswerCounts() {
         XCTAssertTrue(DeviceRevocation.isRevoked(status: 401, body: json(["error": "device_revoked"])))
         XCTAssertFalse(DeviceRevocation.isRevoked(status: 401, body: json(["error": "session_revoked"])))
@@ -68,6 +88,15 @@ final class DeviceRevocationTests: XCTestCase {
         XCTAssertFalse(DeviceRevocation.isRevoked(status: 401, body: Data("device_revoked".utf8)))
         XCTAssertFalse(DeviceRevocation.isRevoked(status: 403, body: json(["error": "device_revoked"])))
     }
+
+    #if os(iOS)
+    func testDefaultShieldClearRemovesUnscheduledActivitiesOnIOS() {
+        RuleStore.recordUnscheduled(["bedtime.test"])
+        defer { RuleStore.recordUnscheduled([]) }
+        platformClearShields()
+        XCTAssertEqual(RuleStore.unscheduled(), [], "the real iOS clear must run, not a platform-empty closure")
+    }
+    #endif
 
     func testARuleSyncAnsweringDeviceRevokedUnpairs() async {
         pairWithRules()
@@ -136,5 +165,29 @@ final class DeviceRevocationTests: XCTestCase {
             XCTAssertTrue(text.contains("DeviceRevocation."), "\(file) sends the device token but never handles device_revoked")
         }
         XCTAssertGreaterThanOrEqual(callers.count, 4, "rules, commands, location and push: \(callers)")
+    }
+
+    @MainActor
+    func testRevocationRehydratesPersistedRingBeforeClearing() async {
+        let id = UUID()
+        let backend = FakeRingBackend()
+        let controller = RingController(backend: backend, store: UserDefaultsRingStore(),
+                                       history: InMemoryRingHistory(), reporter: RecordingRingReporter(),
+                                       audioPlayer: FakeRingAudioPlayer(),
+                                       now: { Date() }, monotonic: { 0 }, bootSession: { 1 })
+        await controller.stopForUnpair()
+        let state = RingState(commandId: id, startedAt: Date(), endAt: Date().addingTimeInterval(300),
+                              monotonicStart: 0, bootSession: 1)
+        backend.scheduled = [id]
+        UserDefaultsRingStore().save(state)
+        await controller.resume()
+        XCTAssertNotNil(controller.state)
+        DeviceRevocation.stopRing = {
+            Task { await controller.stopForUnpair() }
+        }
+        DeviceRevocation.unpair()
+        for _ in 0..<8 { await Task.yield() }
+        XCTAssertNil(controller.state)
+        XCTAssertNil(UserDefaultsRingStore().load())
     }
 }

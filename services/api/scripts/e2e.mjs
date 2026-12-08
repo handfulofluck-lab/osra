@@ -180,6 +180,11 @@ const nextMessage = (channel) =>
 const login = await call("POST", "/v1/auth/login", { body: { email: "demo@osratech.com", password: "CorrectHorseBatteryStaple!" } });
 check("seeded parent login", login.status === 200 && !!login.data?.token);
 const token = login.data?.token;
+// ADR-0051 Task 4: creating a co-parent invite (section 11) needs a verified inviter. The seeded demo owner is
+// synthetic and has no inbox, so the run verifies it through the staging fixture. Fixture off (404): the
+// invite row below then answers 403, which is the guard working, not a bug.
+const demoVerify = await call("POST", "/v1/staging/email-verification/verify", { token, body: {} });
+check("seeded parent staging verify -> 200, or 404 where the fixture is off", [200, 404].includes(demoVerify.status), `got ${demoVerify.status}`);
 
 const me = await call("GET", "/v1/family/me", { token });
 check("GET /me returns family envelope", me.status === 200 && !!me.data?.family?.id && Array.isArray(me.data?.children) && Array.isArray(me.data?.devices));
@@ -359,10 +364,16 @@ check("GET device merges telemetry", devGet.status === 200 && devGet.data?.telem
 
 // --- 10. Cross-family isolation ---
 // Fixed email + login fallback: re-runs must not mint a new family every time.
-let reg2 = await call("POST", "/v1/auth/register", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!", displayName: "Eve", familyName: "Other Family", region: "EU" } });
-if (reg2.status === 409) reg2 = await call("POST", "/v1/auth/login", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!" } });
-check("second family register/login -> token", (reg2.status === 201 || reg2.status === 200) && !!reg2.data?.token, `got ${reg2.status}`);
+// #1305 item 12 / ADR-0051: register answers 202 with no token for a new and an existing address alike, so
+// the run always signs in next. Where the staging fixture is on, it also marks the address verified; a
+// cross-family read must be refused either way, so a 404 (fixture off) does not stop the run.
+const reg2Register = await call("POST", "/v1/auth/register", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!", displayName: "Eve", familyName: "Other Family", region: "EU", consents: { termsPrivacy: true, textVersion: "signup-v1", locale: "en" } } });
+check("second family register -> 202 accepted, no token", reg2Register.status === 202 && reg2Register.data?.accepted === true && !reg2Register.data?.token, `got ${reg2Register.status}`);
+const reg2 = await call("POST", "/v1/auth/login", { body: { email: "e2e-crossfamily@example.com", password: "AnotherCorrectHorse!" } });
+check("second family register/login -> token", reg2.status === 200 && !!reg2.data?.token, `got ${reg2.status}`);
 const token2 = reg2.data.token;
+const reg2Verify = await call("POST", "/v1/staging/email-verification/verify", { token: token2, body: {} });
+check("second family staging verify -> 200, or 404 where the fixture is off", [200, 404].includes(reg2Verify.status), `got ${reg2Verify.status}`);
 const crossChild = await call("GET", `/v1/family/children/${sam.id}`, { token: token2 });
 check("cross-family child access -> 403", crossChild.status === 403, `got ${crossChild.status}`);
 const crossRules = await call("GET", `/v1/rules/${sam.id}`, { token: token2 });
@@ -460,7 +471,7 @@ const globalSign = createHmac("sha256", HMAC_SECRET).update(bodyWithDev).digest(
 check("same alert with the bare GLOBAL secret (v1, no caller) -> 401 (J5/J6 closed)", (await fetch(`${API}/v1/alerts/internal`, { method: "POST", headers: { "content-type": "application/json", "x-familyshield-signature": globalSign }, body: bodyWithDev })).status === 401);
 const staleHeaders = signV2(devSecret, bodyWithDev, { ts: Math.floor(Date.now() / 1000) - 600 });
 check("a signature with a 10-minute-old timestamp -> 401 stale_timestamp", (await fetch(`${API}/v1/alerts/internal`, { method: "POST", headers: { "content-type": "application/json", ...staleHeaders }, body: bodyWithDev })).status === 401);
-const delDev2 = await call("DELETE", `/v1/devices/${dev2}`, { token });
+const delDev2 = await call("DELETE", `/v1/devices/${dev2}`, { token, body: { password: "CorrectHorseBatteryStaple!" } });
 check("unpair device -> success", delDev2.status === 200);
 const revokedUse = await call("GET", `/v1/devices/${dev2}`, { token: CLAIM2.data.token });
 check("unpaired device's JWT is revoked (401)", revokedUse.status === 401);
@@ -468,7 +479,7 @@ check("unpaired device's JWT is revoked (401)", revokedUse.status === 401);
 // --- 12. GDPR export + erasure ---
 const exp = await call("GET", "/v1/family/export", { token });
 check("GDPR export downloads JSON", exp.status === 200 && !!exp.data?.family?.children);
-const erased = await call("DELETE", `/v1/family/children/${sam.id}`, { token });
+const erased = await call("DELETE", `/v1/family/children/${sam.id}`, { token, body: { password: "CorrectHorseBatteryStaple!" } });
 check("GDPR erasure cascade", erased.status === 200 && erased.data?.erased === true);
 check("erasure reports the deleted devices and per-table row counts (ADR-0013)", Array.isArray(erased.data?.deletedDevices) && erased.data.deletedDevices.includes(agentId) && erased.data?.rows?.activityEvent >= 4 && erased.data?.rows?.webVisit >= 2 && erased.data?.rows?.appUsageDaily >= 3 && erased.data?.rows?.socialEvent >= 1, JSON.stringify(erased.data?.rows ?? null));
 // The erased child's agent token is revoked like an unpair (#56): its 10-year JWT must now 401.
@@ -482,6 +493,7 @@ if (process.env.DATABASE_URL) {
     const where = { where: { childId: sam.id } };
     const counts = {
       activityEvent: await db.activityEvent.count(where), socialEvent: await db.socialEvent.count(where),
+      stagingScanOutcome: await db.stagingScanOutcome.count(where),
       installRequest: await db.installRequest.count(where), webVisit: await db.webVisit.count(where),
       appUsageDaily: await db.appUsageDaily.count(where), locationPing: await db.locationPing.count(where),
       deviceApp: await db.deviceApp.count({ where: { deviceId: { in: erased.data?.deletedDevices ?? [] } } }),

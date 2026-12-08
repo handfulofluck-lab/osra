@@ -15,9 +15,15 @@ import {
   silentMinutesForPlatform,
   startDeviceSilenceScheduler,
   stopDeviceSilenceScheduler,
+  hasUninstallPrecursor,
+  precursorDeviceIds,
+  UNINSTALL_PROBE_PRECURSOR_MINUTES,
+  uninstallProbeStep,
 } from "../src/jobs/deviceSilence.js";
 import { deviceRoutes } from "../src/routes/devices.js";
+import { RESTART_WARNING_GAP_MINUTES } from "../src/lib/bootReport.js";
 import { MockRedis, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
+import { expectKeyedAlertBody } from "./alertBody.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -34,6 +40,13 @@ const NOW = new Date("2026-10-17T12:00:00.000Z");
 
 describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, the server must)", () => {
   beforeEach(() => resetPrismaMock());
+
+  // #867: two numbers that must move together. At this gap the parent would also have received
+  // `device_silent`; if they drift, a restart either claims an alarm that never came or stays quiet on
+  // one that did. The restart alert's own rows live in test/boot-report.test.ts.
+  it("the restart alert's warning floor is the silence watch's own window (#867)", () => {
+    expect(RESTART_WARNING_GAP_MINUTES).toBe(SILENT_MIN_SAFE_MINUTES);
+  });
 
   it("pure rule: online + unseen for longer than the window", () => {
     expect(isSilent("online", new Date(NOW.getTime() - 31 * 60_000), NOW, 30)).toBe(true);
@@ -67,6 +80,11 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
         data: expect.objectContaining({ category: "tamper", severity: "critical", deviceId: "dev-1", metadata: expect.objectContaining({ type: "device_silent" }) }),
       }),
     );
+    expectKeyedAlertBody(
+      prismaMock.alert.create.mock.calls[0][0].data,
+      "alertBodyDeviceSilent",
+      { model: "SM-F721B", minutes: 45 },
+    );
     expect(redis.set).toHaveBeenCalledWith(`jobs:device-silent:dev-1:${lastSeen.toISOString()}`, expect.any(String), "EX", 7 * 24 * 3600, "NX");
 
     // a second instance (or the next tick) sees the claim taken: no duplicate
@@ -85,11 +103,20 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       id: "dev-1", childId: "child-1", parentId: undefined, status: "offline",
       child: { id: "child-1", familyId: "fam-1" },
     });
-    const updates: Array<Record<string, unknown>> = [];
+    const written: Record<string, unknown> = { status: "offline" };
     prismaMock.device.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
-      updates.push(data);
-      return { id: "dev-1", ...data };
+      Object.assign(written, data);
+      return { id: "dev-1", ...written };
     });
+    prismaMock.device.updateMany.mockImplementation(
+      async ({ where, data }: { where?: { protectionRemovedAt?: null }; data: Record<string, unknown> }) => {
+        if (where?.protectionRemovedAt === null) {
+          Object.assign(written, data);
+          return { count: 1 };
+        }
+        return { count: 0 };
+      },
+    );
 
     const posted = await app.inject({
       method: "POST",
@@ -98,14 +125,14 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       payload: { batteryPct: 42 },
     });
     expect(posted.statusCode).toBe(202);
-    const written = updates[0];
-    expect(written.status).toBe("online");
+    const writtenStatus = String(written.status);
+    expect(writtenStatus).toBe("online");
 
     // Read back the row the route wrote, honouring the job's `where` exactly as Postgres would: a
     // device is in the result only when its stored status matches the queried status.
     const firstSilence = new Date(NOW.getTime() - 45 * 60_000);
     const row = {
-      id: "dev-1", status: written.status as string, lastSeen: firstSilence,
+      id: "dev-1", status: writtenStatus, lastSeen: firstSilence,
       childId: "child-1", model: "Pixel 7a", child: { familyId: "fam-1", displayName: "Alex" },
     };
     prismaMock.device.findMany.mockImplementation(async ({ where }: { where: { status: string; lastSeen: { lt: Date } } }) =>
@@ -124,7 +151,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
 
     const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
     expect(prismaMock.device.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { status: written.status, lastSeen: { lt: expect.any(Date) } } }),
+      expect.objectContaining({ where: { status: writtenStatus, lastSeen: { lt: expect.any(Date) } } }),
     );
     expect(run).toEqual({ checked: 1, alerted: ["dev-1"] });
     expect(prismaMock.alert.create).toHaveBeenCalledWith(
@@ -152,7 +179,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       payload: { batteryPct: 41 },
     });
     expect(again.statusCode).toBe(202);
-    expect(updates.at(-1)?.status).toBe("online");
+    expect(written.status).toBe("online");
     const secondSilence = new Date(NOW.getTime() - 40 * 60_000);
     row.lastSeen = secondSilence;
     row.status = "online";
@@ -332,5 +359,49 @@ describe("silence window vs the agent's reporting cadence (issue #166)", () => {
       warn.mockRestore();
       log.mockRestore();
     }
+  });
+});
+
+/** #1487: the fast uninstall path only exists for a phone that reported losing protection. */
+describe("uninstall probe fast path (#1487)", () => {
+  beforeEach(() => resetPrismaMock());
+
+  const fakeClient = (rows: Array<{ deviceId: string; metadata: unknown }>) =>
+    ({ alert: { findMany: vi.fn(async () => rows) } }) as never;
+
+  it("a qualifying precursor takes the device to the one-minute path even when a routine tamper event came later", async () => {
+    // Codex's finding: the first version read only the newest tamper event, so this ordering fell back to
+    // five minutes. The filter is by type now, not by recency.
+    const rows = [
+      { deviceId: "dev-1", metadata: { type: "uninstall_suspected" } },
+      { deviceId: "dev-1", metadata: { type: "device_admin_removed" } },
+    ];
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(rows))).toBe(true);
+    expect(uninstallProbeStep(90_000, UNINSTALL_PROBE_PRECURSOR_MINUTES)).toBe(0);
+  });
+
+  it("a device whose only tamper events are routine keeps the five-minute window", async () => {
+    const rows = [{ deviceId: "dev-1", metadata: { type: "uninstall_suspected" } }];
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(rows))).toBe(false);
+    expect(uninstallProbeStep(90_000, 5)).toBe(-1);
+  });
+
+  it("the tick looks the precursors up in one batched query", async () => {
+    const rows = [
+      { deviceId: "dev-1", metadata: { type: "protection_removed_for_uninstall" } },
+      { deviceId: "dev-2", metadata: { type: "uninstall_suspected" } },
+    ];
+    const client = fakeClient(rows);
+    const fast = await precursorDeviceIds(["dev-1", "dev-2", "dev-3"], NOW, client);
+    expect([...fast]).toEqual(["dev-1"]);
+    const calls = (client as unknown as { alert: { findMany: ReturnType<typeof vi.fn> } }).alert.findMany.mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0].where.deviceId).toEqual({ in: ["dev-1", "dev-2", "dev-3"] });
+    expect(calls[0][0].orderBy).toBeUndefined();
+  });
+
+  it("a failed lookup fails open to the ordinary window", async () => {
+    const broken = { alert: { findMany: vi.fn(async () => { throw new Error("db down"); }) } } as never;
+    expect(await hasUninstallPrecursor("dev-1", NOW, broken)).toBe(false);
   });
 });

@@ -1,10 +1,15 @@
 /* #511: the iPhone block screen, the same wording as the Android agent (values/strings.xml). */
 "block_title_blocked" = "This app is blocked by your parent";
 "block_request_access" = "Request access";
-"block_exit_home" = "Exit to Home screen";
+"block_exit_home" = "Close app";
 /* %1$@ is the window (Bedtime, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "Blocked by %1$@ until %2$@";
 "block_window_bedtime" = "Bedtime";
+/* U105: the daily-limit shield (UI/UX Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
+"daily_title_time_up" = "Daily time is up";
+"daily_resets_at" = "Your time resets at %@";
+"daily_ask_more_time" = "Ask for more time";
+"daily_request_sent" = "Asked your parent. You'll get more time if they say yes.";
 
 /* The app's own screens (5.5, Arabic Language Bureau sheet, approved by Karim 2026-11-12 11:20Z). Plurals are in Localizable.stringsdict. */
 "pair_section_title" = "OSRA Kids";
@@ -49,7 +54,7 @@
 "location_open_settings" = "Open Settings";
 "location_footer" = "Your parents see this device on their map when it moves a noticeable distance, and get alerts for the places they set. Choose \"Allow While Using App\", then \"Change to Always Allow\".";
 "groups" = "App groups";
-"groups_status_footer" = "Parents only: choose apps to block here. Blocked apps show the OSRA screen with \"Ask parent\".";
+"groups_status_footer" = "Parents only: choose apps to block here. Blocked apps show the OSRA screen with \"Request access\".";
 "repair_button" = "Re-pair this device";
 "repair_title" = "Re-pair";
 "pin_set_title" = "Set a parent PIN";
@@ -57,6 +62,7 @@
 "pin_new_field" = "New PIN (4-8 digits)";
 "pin_repeat_field" = "Repeat the PIN";
 "pin_save" = "Save PIN";
+"pin_set_reason" = "Set a parent PIN so only a parent can change OSRA Kids or pair this phone again.";
 "pin_set_footer" = "Parents only. The PIN protects the app groups and re-pairing on this phone. It stays on this phone and is never sent anywhere.";
 "pin_mismatch" = "The two PINs are different.";
 "pin_save_failed" = "The PIN could not be saved. Try again.";
@@ -80,7 +86,7 @@
 "groups_name_field" = "Group name, e.g. Games";
 "groups_choose" = "Choose apps";
 "groups_add" = "Add group";
-"groups_new_footer" = "Up to 40 characters. Blocked apps show the OSRA screen with \"Ask parent\".";
+"groups_new_footer" = "Up to 40 characters. Blocked apps show the OSRA screen with \"Request access\".";
 "groups_error_choose" = "Choose at least one app, category or website.";
 "groups_error_name" = "Give the group a name.";
 "groups_error_max" = "There can be at most 20 groups.";
@@ -94,3 +100,19 @@
 "status_syncing" = "Syncing…";
 "status_sync_failed" = "Could not reach the server. Try again in a moment.";
 "status_sync_note" = "While OSRA Kids is closed, a change from your parent can take a few minutes to arrive. Opening the app or tapping \"Sync now\" gets it at once.";
+
+
+"ring_alarm_title" = "Your parent is ringing this phone";
+"ring_dismiss" = "Open OSRA Kids";
+"ring_alert_ok" = "OK";
+"ring_title" = "Your parent is ringing this phone";
+"ring_explanation" = "Your parent is trying to find this phone or reach you. The ring stops when your parent stops it from their app or enters the parent PIN here. It stops by itself after 5 minutes.";
+/* #880: the ringing permission. Asked at setup, and again from the row if it was refused. Arabic is the Arabic
+   Language Bureau's (604 `7122208660`), including the button label the Bureau wrote because the spec had none. */
+"alarm_setup_body" = "So your parent can ring this phone loudly if it's lost.";
+"alarm_setup_button" = "Allow ringing";
+"alarm_denied_row" = "Ringing is off on this device.";
+"alarm_denied_button" = "Turn on in Settings";
+"ring_pin_title" = "Parent PIN";
+"ring_notification_title" = "Your parent is ringing this phone";
+"ring_notification_body" = "Open OSRA Kids so your parent can enter the parent PIN.";

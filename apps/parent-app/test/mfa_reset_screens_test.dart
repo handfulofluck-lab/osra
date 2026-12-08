@@ -300,7 +300,7 @@ void main() {
       await flush(tester);
       await tester.pumpAndSettle();
 
-      expect(find.text('Could not reach the server. Check your connection and try again.'), findsOneWidget);
+      expect(find.text("Can't reach OSRA. Check your internet connection and try again."), findsOneWidget);
     });
   });
 
@@ -334,6 +334,20 @@ void main() {
       expect(find.text('The 72-hour wait has started'), findsOneWidget);
       expect(find.textContaining('The wait ends at'), findsOneWidget);
       expect(api.calls('POST', '/v1/auth/mfa/reset/witness').single.body['requestId'], 'req-1');
+    });
+
+    testWidgets('an Arabic-digit witness code is sent as Western digits (#771)', (tester) async {
+      final api = FakeApiClient(resetRoutes());
+      await pumpScreen(tester, MfaResetWaitingScreen(progress: mailboxStage()), api);
+
+      await tester.tap(find.byKey(const ValueKey('mfaResetHaveCode')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('mfaResetWitnessCode')), '١٢٣٤٥٦٧٨');
+      await tester.tap(find.byKey(const ValueKey('mfaResetWitnessSubmit')));
+      await flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(api.calls('POST', '/v1/auth/mfa/reset/witness').single.body['code'], '12345678');
     });
 
     // The parent on this screen is the one being reset and has no session, so
@@ -541,7 +555,7 @@ void main() {
       await submitPassword(tester);
 
       expect(find.byKey(const ValueKey('mfaResetResumeError')), findsOneWidget);
-      expect(find.text('Could not reach the server. Check your connection and try again.'), findsOneWidget);
+      expect(find.text("Can't reach OSRA. Check your internet connection and try again."), findsOneWidget);
       // Cleared on the failing path too: the throw must not keep it in the field.
       expect(tester.widget<TextField>(find.byKey(const ValueKey('mfaResetResumePassword'))).controller!.text, isEmpty);
       expect(await const FlutterSecureStorage().read(key: MfaResetStore.requestIdKey), 'req-1');

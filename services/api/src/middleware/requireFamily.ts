@@ -2,13 +2,15 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
 
 /** Models that can be family-scoped via requireFamily, with their familyId resolution. */
-type FamilyScopedModel = "child" | "device" | "geofence" | "alert";
+type FamilyScopedModel = "child" | "device" | "geofence" | "alert" | "socialEvent";
 
 type FamilyScopedResource = {
   id?: string;
-  childId?: string;
-  familyId?: string;
+  childId?: string | null;
+  familyId?: string | null;
   child?: { familyId: string } | null;
+  /** Device rows only: null while the device is pending (#790). */
+  pairedAt?: Date | null;
 };
 
 interface RequireFamilyOptions {
@@ -25,6 +27,17 @@ interface RequireFamilyOptions {
    * child (ADR-0002, ADR-0003). Parent tokens stay family-scoped.
    */
   deviceAccess?: "family" | "own-child";
+  /**
+   * `model: "device"` only. Issue #790: a **pending** device (`pairedAt` null — it has never made a
+   * request this API accepted) answers 404 to a **parent** token, as if the row did not exist. The
+   * family's device list and count already exclude it, so a parent has no id to follow; this keeps the
+   * row out of reach for one that is guessed or held from before a re-pair.
+   *
+   * A device token is untouched: the pending phone must still reach its own routes, because that
+   * request is how it stops being pending (`middleware/pairedAt.ts`). Do not add this to the
+   * agent-write routes (`telemetry`, `commands`, `apps`, `push-token`) for that reason.
+   */
+  hidePending?: boolean;
 }
 
 const loaders: Record<
@@ -34,7 +47,11 @@ const loaders: Record<
   child: async (id) => prisma.child.findUnique({ where: { id } }),
   device: async (id) => prisma.device.findUnique({ where: { id }, include: { child: true } }),
   geofence: async (id) => prisma.geofence.findUnique({ where: { id }, include: { child: true } }),
-  alert: async (id) => prisma.alert.findUnique({ where: { id }, include: { child: true } }),
+  alert: async (id) => prisma.alert.findUnique({
+    where: { id },
+    include: { child: true, timeRequestResolution: true, accessRequestResolution: true },
+  }),
+  socialEvent: async (id) => prisma.socialEvent.findUnique({ where: { id }, include: { child: true } }),
 };
 
 function resourceFamilyId(resource: FamilyScopedResource): string | undefined {
@@ -43,15 +60,21 @@ function resourceFamilyId(resource: FamilyScopedResource): string | undefined {
 
 /** The child a resource belongs to; for a child row that is the row itself. */
 function resourceChildId(resource: FamilyScopedResource, model: FamilyScopedModel, id: string): string | undefined {
-  return model === "child" ? resource.id ?? id : resource.childId;
+  return model === "child" ? resource.id ?? id : resource.childId ?? undefined;
 }
 
 import { getRedis } from "../redis.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
+import { effectiveDeviceStatus } from "../lib/deviceStatus.js";
 
-export function sanitizeDevice<T extends Record<string, any>>(device: T): Omit<T, "internalSecret" | "pushToken"> {
+export function sanitizeDevice<T extends Record<string, any>>(
+  device: T,
+): Omit<T, "internalSecret" | "pushToken" | "deviceFingerprint" | "updateChannel"> {
   if (!device) return device;
-  const { internalSecret: _s, pushToken: _t, ...rest } = device;
+  const { internalSecret: _s, pushToken: _t, deviceFingerprint: _fp, updateChannel: _updateChannel, ...rest } = device;
+  if (typeof rest.status === "string") {
+    return { ...rest, status: effectiveDeviceStatus(rest) } as any;
+  }
   return rest as any;
 }
 
@@ -224,7 +247,7 @@ export async function guardianPermissions(req: FastifyRequest): Promise<string[]
  * For parent tokens the family is read from the current Parent row (and the session epoch is
  * checked), so a token minted for a family the parent has since left cannot be reused.
  */
-export function requireFamily({ param = "id", source = "params", model, deviceAccess = "family" }: RequireFamilyOptions) {
+export function requireFamily({ param = "id", source = "params", model, deviceAccess = "family", hidePending = false }: RequireFamilyOptions) {
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     let user = req.user as { sub?: string; jti?: string; iat?: number; familyId?: string; role?: string; purpose?: string; childId?: string } | undefined;
     if (!user?.familyId) {
@@ -292,6 +315,18 @@ export function requireFamily({ param = "id", source = "params", model, deviceAc
         await reply.code(403).send({ error: "cross_child_forbidden" });
         return;
       }
+    }
+    // #790: the row is in the caller's family, but a parent has never seen it — a pending device is
+    // invisible until it proves itself, so for a parent token it answers as one that does not exist.
+    // After the family check on purpose: a row outside the family is 403 whatever its state, so this
+    // option cannot turn a cross-family probe into a 404 oracle.
+    //
+    // `=== null`, not `== null`: only a row the server wrote as pending is hidden. The loader selects
+    // the whole row, so the column is always there in production; a caller that projected it away would
+    // get `undefined`, and reading that as pending would hide a real device from its parent.
+    if (hidePending && model === "device" && user.role !== "device" && resource.pairedAt === null) {
+      await reply.code(404).send({ error: "not_found" });
+      return;
     }
     (req as unknown as Record<string, unknown>)[model] = resource;
   };

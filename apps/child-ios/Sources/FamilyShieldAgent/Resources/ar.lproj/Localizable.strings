@@ -1,10 +1,15 @@
 /* #511: Karim's approved wording (Q10 and Q12), the same as the Android agent's values-ar/strings.xml. */
 "block_title_blocked" = "حجب والدك أو والدتك هذا التطبيق";
 "block_request_access" = "اطلب السماح";
-"block_exit_home" = "الخروج إلى الشاشة الرئيسية";
+"block_exit_home" = "إغلاق التطبيق";
 /* %1$@ is the window (وقت النوم, or the routine's name), %2$@ its end time (HH:MM). */
 "block_window_line" = "محجوب بواسطة %1$@ حتى %2$@";
 "block_window_bedtime" = "وقت النوم";
+/* U105: the daily-limit shield (Arabic Language Bureau, 27 Nov). %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
+"daily_title_time_up" = "انتهى الوقت المحدد لليوم";
+"daily_resets_at" = "يتجدّد وقتك الساعة %@";
+"daily_ask_more_time" = "اطلب وقتًا إضافيًا";
+"daily_request_sent" = "أُرسل طلبك إلى أهلك. ستحصل على وقت إضافي إذا وافقوا.";
 
 /* The app's own screens (5.5, Arabic Language Bureau sheet, approved by Karim 2026-11-12 11:20Z). Plurals are in Localizable.stringsdict. */
 "pair_section_title" = "أسرة للأطفال";
@@ -57,6 +62,7 @@
 "pin_new_field" = "رمز PIN جديد (من 4 إلى 8 أرقام)";
 "pin_repeat_field" = "أعد إدخال الرمز";
 "pin_save" = "احفظ الرمز";
+"pin_set_reason" = "عيّن رمز PIN للوالدين حتى لا يستطيع غيرهما تغيير إعدادات تطبيق أسرة للأطفال أو إعادة إقران هذا الهاتف.";
 "pin_set_footer" = "للوالدين فقط. يحمي رمز PIN مجموعات التطبيقات وإعادة الإقران على هذا الهاتف. يبقى الرمز على هذا الهاتف ولا يُرسَل إلى أي مكان.";
 "pin_mismatch" = "الرمزان غير متطابقين.";
 "pin_save_failed" = "تعذّر حفظ الرمز. حاول مرة أخرى.";
@@ -94,3 +100,19 @@
 "status_syncing" = "جارٍ التحديث…";
 "status_sync_failed" = "تعذّر الاتصال بالخادم. حاول مرة أخرى بعد قليل.";
 "status_sync_note" = "عندما يكون تطبيق أسرة للأطفال مغلقًا، قد يستغرق وصول أي تغيير من والدك أو والدتك بضع دقائق. افتح التطبيق أو اضغط «تحديث الآن» ليصل التغيير فورًا.";
+
+
+"ring_title" = "هذا الهاتف يرنّ بطلب من والدك أو والدتك";
+"ring_alarm_title" = "هذا الهاتف يرنّ بطلب من والدك أو والدتك";
+"ring_notification_title" = "هذا الهاتف يرنّ بطلب من والدك أو والدتك";
+"ring_explanation" = "يحاول والدك أو والدتك العثور على هذا الهاتف أو التواصل معك. يتوقف الرنين عند إيقافه من تطبيق الوالدين، أو عند إدخال رمز PIN للوالدين هنا. ويتوقف تلقائيًا بعد 5 دقائق.";
+/* #880: Arabic Language Bureau (604 7122208660), copied verbatim. «غير مفعّل» because "off" is a state, and
+   «المنبّهات» quotes Apple's own Settings label (rule R8). */
+"alarm_setup_body" = "ليتمكّن والدك أو والدتك من جعل هذا الهاتف يرنّ بصوت عالٍ إذا ضاع.";
+"alarm_setup_button" = "السماح بالرنين";
+"alarm_denied_row" = "الرنين غير مفعّل على هذا الجهاز.";
+"alarm_denied_button" = "التفعيل من الإعدادات";
+"ring_pin_title" = "رمز PIN للوالدين";
+"ring_notification_body" = "افتح تطبيق أسرة للأطفال ليُدخل والدك أو والدتك رمز PIN للوالدين.";
+"ring_dismiss" = "فتح تطبيق أسرة للأطفال";
+"ring_alert_ok" = "حسنًا";

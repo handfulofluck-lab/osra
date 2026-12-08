@@ -39,3 +39,29 @@ def test_analyze_passes_innocent_text(client):
     body = response.json()
     assert body["flagged"] is False
     assert body["severity"] == "info"
+    assert body["language"] == "en"
+    assert body["cutoff"] == 0.6
+    assert body["path"] == "rules"
+    assert body["model_version"] is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_lang"),
+    [
+        ("math homework", "en"),
+        ("benign teasing", "en"),
+        ("ok haha 123", "en"),
+        ("saya mau pergi", "en"),
+        ("hello there", "en"),
+        ("kamu tidak bisa datang banget", "id"),
+        ("awak tak boleh nak balik", "ms"),
+    ],
+)
+def test_analyze_handles_undetermined_and_id_ms_languages(client, text, expected_lang):
+    # Mutant: remove `or "en"` on model.py:analyze_text -> ResponseValidationError (HTTP 500)
+    # whenever detect_language(text) returns None (e.g. "math homework", "ok haha 123", "saya mau pergi").
+    response = client.post("/analyze", json={"text": text})
+    assert response.status_code == 200
+    body = response.json()
+    assert isinstance(body["language"], str)
+    assert body["language"] == expected_lang

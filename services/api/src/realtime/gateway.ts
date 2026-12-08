@@ -4,6 +4,8 @@ import { Redis } from "ioredis";
 import { getRedis } from "../redis.js";
 import { prisma } from "../db.js";
 import { isBearerSession, isParentSessionLive } from "../lib/sessions.js";
+import { withoutAlertLocation } from "../lib/alertLocation.js";
+import { scrubRealtimeEvent } from "../lib/searchAlertPublic.js";
 
 // The gateway needs a DEDICATED subscriber connection (psubscribe switches a connection
 // into subscriber mode); publishing reuses the shared lazy publisher via getRedis().
@@ -12,10 +14,17 @@ const socketsByFamily = new Map<string, Set<any>>();
 
 /**
  * The permission each family event type needs from a **guardian** (ADR-0014 amendment, decision 3).
- * Owners and co-parents are unaffected, so only these two are listed; an event type absent here is
- * never withheld.
+ * Owners and co-parents are unaffected, so only these are listed; an event type absent here is
+ * never withheld. `alert_acknowledged`, `sos_reminder`, and `sos_dismissed` are alert-family
+ * lifecycle events and require `alerts` (osra-security#99, #1515).
  */
-const EVENT_PERMISSION: Record<string, "alerts" | "location"> = { alert: "alerts", location: "location" };
+const EVENT_PERMISSION: Record<string, "alerts" | "location"> = {
+  alert: "alerts",
+  alert_acknowledged: "alerts",
+  sos_reminder: "alerts",
+  sos_dismissed: "alerts",
+  location: "location",
+};
 
 /**
  * Who one socket belongs to, settled at connect. `open` means an owner or co-parent: their reads are
@@ -321,6 +330,13 @@ export function registerRealtime(app: FastifyInstance) {
     // `type` is already parsed above for the log line; an unknown type is never withheld, so a new event
     // is open by default rather than silently dropped.
     const needed = EVENT_PERMISSION[type];
+    // Issue #672 review (Fable B1): an `alert` frame needs `alerts` to read and `location` to keep the
+    // child's place in it. A guardian with `alerts` and not `location` receives the same event with the
+    // five keys removed — withholding the whole frame would hide an SOS from the person given the alerts.
+    // Built once per frame, and only when the payload actually carries a location. Defense-in-depth:
+    // `sos_reminder` publishes a minimal identifier-only payload, and is also stripped here if any
+    // caller ever includes location metadata (osra-security#99).
+    const withoutLocation = type === "alert" || type === "sos_reminder" ? strippedAlertFrame(message) : null;
     let checked = 0;
     for (const ws of set) {
       if (ws.readyState !== 1) continue;
@@ -333,8 +349,16 @@ export function registerRealtime(app: FastifyInstance) {
       }
       if (needed && !reader?.open) {
         checked += 1;
-        void mayRead(ws, reader, needed).then((ok) => {
-          if (ok && ws.readyState === 1) ws.send(message);
+        // An `alert` frame is gated twice: `alerts` decides whether the frame is sent at all, `location`
+        // whether the place travels with it (#672 Fable B1). The second check runs only for an alert that
+        // has a place to remove, so every other frame and every placeless alert costs one lookup.
+        const frame = withoutLocation
+          ? mayRead(ws, reader, needed).then((ok) =>
+              ok ? mayRead(ws, reader, "location").then((may) => (may ? message : withoutLocation)) : null,
+            )
+          : mayRead(ws, reader, needed).then((ok) => (ok ? message : null));
+        void frame.then((text) => {
+          if (text && ws.readyState === 1) ws.send(text);
         });
         continue;
       }
@@ -347,12 +371,29 @@ export function registerRealtime(app: FastifyInstance) {
   });
 }
 
+/**
+ * Issue #672 (Fable B1): the same alert frame with the location keys removed, or `null` when the payload
+ * carries no location — then the original message is sent to every reader and no second lookup runs.
+ */
+function strippedAlertFrame(message: string): string | null {
+  try {
+    const parsed = JSON.parse(message) as { payload?: { metadata?: unknown } };
+    if (!parsed?.payload) return null;
+    const stripped = withoutAlertLocation(parsed.payload);
+    if (stripped === parsed.payload) return null;
+    return JSON.stringify({ ...parsed, payload: stripped });
+  } catch {
+    return null;
+  }
+}
+
 export async function publishFamilyEvent(familyId: string, event: unknown) {
   // Review API-4: reuse the shared lazy publisher instead of opening a connection per event.
   // #350: `publish` resolves to the number of Redis clients that received the message, and that number is
   // the whole point of this line — `receivers: 0` says the event went nowhere while the route still
   // answered 201, which is the state the 2026-10-23 investigation could not read off the log.
-  const receivers = await getRedis().publish(`family:${familyId}:events`, JSON.stringify(event));
+  // osra-security#123: no realtime alert frame carries a search alert's full URL (old rows included).
+  const receivers = await getRedis().publish(`family:${familyId}:events`, JSON.stringify(scrubRealtimeEvent(event)));
   gatewayLog?.info({ familyId, type: eventType(event), receivers }, "realtime publish");
   return receivers;
 }
