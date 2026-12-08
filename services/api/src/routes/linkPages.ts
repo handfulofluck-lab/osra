@@ -57,9 +57,11 @@ const COMMON = {
     en: "Something went wrong on our side. Nothing was changed. Try again in a minute.",
     ar: "حدث خطأ من جهتنا. لم يتغيّر شيء. حاول مرة أخرى بعد دقيقة.",
   },
+  // Arabic Language Bureau: word for word the parent app's `mfaTooManyAttempts` (app_ar.arb), so the same
+  // message reads the same on the web page and in the app. link-pages.test.ts L13 holds the two together.
   too_many: {
     en: "Too many attempts. Wait a minute and try again.",
-    ar: "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.",
+    ar: "محاولات كثيرة جدًا. انتظر دقيقة ثم حاول مجددًا.",
   },
 } satisfies Record<string, Copy>;
 
