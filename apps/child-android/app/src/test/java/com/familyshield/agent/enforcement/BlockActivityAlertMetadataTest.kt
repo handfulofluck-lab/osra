@@ -91,6 +91,26 @@ class BlockActivityAlertMetadataTest {
         }
     }
 
+    @Test
+    fun `onCreate and onNewIntent recheck launch action before reporting a blocked attempt`() {
+        // Mutant: invoking reportBlockedAttempt directly before evaluateLaunchAction() or omitting
+        // FINISH_SILENTLY -> finish() causes a self-finishing relaunch to emit false app_blocked alerts.
+        val onCreateBody = activity.substringAfter("override fun onCreate(")
+            .substringBefore("setContent {")
+        val onNewIntentBody = activity.substringAfter("override fun onNewIntent(")
+            .substringBefore("private fun applyIntent(")
+
+        listOf("onCreate" to onCreateBody, "onNewIntent" to onNewIntentBody).forEach { (name, body) ->
+            val recheck = body.indexOf("when (evaluateLaunchAction())")
+            val report = body.indexOf("reportBlockedAttempt(")
+            assertTrue("$name must evaluateLaunchAction before reportBlockedAttempt", recheck >= 0 && report > recheck)
+            assertTrue("$name must finish silently on FINISH_SILENTLY",
+                body.contains("BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY"))
+            assertTrue("$name must gate reportBlockedAttempt on KEEP_AND_REPORT",
+                body.contains("BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT"))
+        }
+    }
+
     private fun String.metadata(): String = substringAfter("metadata = mapOf(").substringBefore(")")
 
     private fun sourceFile(relative: String): String {

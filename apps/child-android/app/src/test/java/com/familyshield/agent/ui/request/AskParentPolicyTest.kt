@@ -17,12 +17,19 @@ import org.junit.Test
 class AskParentPolicyTest {
 
     @Test
-    fun `only 15 and 30 minutes are allowed and 60 defaults safely to 15`() {
-        assertEquals(listOf(15, 30), AskParentPolicy.ALLOWED_MINUTES)
+    fun `15, 30, and 60 minutes are allowed and unsupported durations default safely to 15 (#1577)`() {
+        // Mutant: removing 60 from ALLOWED_MINUTES makes normalizeMinutes(60) return 15;
+        // allowing 45 makes normalizeMinutes(45) return 45 instead of 15.
+        assertEquals(listOf(15, 30, 60), AskParentPolicy.ALLOWED_MINUTES)
         assertEquals(15, AskParentPolicy.normalizeMinutes(15))
         assertEquals(30, AskParentPolicy.normalizeMinutes(30))
-        assertEquals(15, AskParentPolicy.normalizeMinutes(60))
+        assertEquals(60, AskParentPolicy.normalizeMinutes(60))
+        assertEquals(15, AskParentPolicy.normalizeMinutes(45))
         assertEquals(15, AskParentPolicy.normalizeMinutes(-5))
+        val payload60 = AskParentPolicy.buildTimeRequest(requestedMinutes = 60, idempotencyToken = "tok-60")
+        assertEquals("60", payload60.metadata["minutes"])
+        assertEquals("time", payload60.metadata["requestType"])
+        assertEquals("daily_limit", payload60.metadata["reason"])
     }
 
     @Test
@@ -165,7 +172,10 @@ class AskParentPolicyTest {
             "c03_question_label",
             "c03_option_15_amount",
             "c03_option_30_amount",
+            "c03_option_60_amount",
             "c03_preview_sentence",
+            "c03_preview_sentence_1h",
+            "c03_pending_title_1h",
             "c03_goes_to",
             "c03_send_request",
             "c03_send_failed",
