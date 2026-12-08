@@ -262,4 +262,35 @@ extension L10nTests {
         }
         XCTAssertTrue(violations.isEmpty, "hardcoded user-visible SwiftUI literals found: \(violations)")
     }
+
+    /// #1148 (Kimi-Mac 7522673258): every Urdu (RTL) string that mixes a Latin token with a digit or `%d`-style
+    /// specifier, or carries multiple `%d` counts separated by middots, must isolate those runs with FSI/PDI
+    /// (`U+2068`..`U+2069`) so bidi reordering cannot flip `(HTTP 500)` or `4-8` or `groups_counts`.
+    /// Mutant: strip FSI/PDI from `pair_error_http` or `groups_counts` in `ur.lproj/Localizable.strings` -> fails.
+    func testUrduMixedLatinAndNumericStringsUseBidiIsolation() throws {
+        let ur = try table("ur")
+        let fsi = "\u{2068}"
+        let pdi = "\u{2069}"
+        let latin = try NSRegularExpression(pattern: #"[A-Za-z]{2,}"#)
+        let numOrIntSpec = try NSRegularExpression(pattern: #"[0-9]|%(\d+\$)?d"#)
+        let intSpec = try NSRegularExpression(pattern: #"%(\d+\$)?d"#)
+
+        var checked = 0
+        var violations: [String] = []
+        for (key, value) in ur.sorted(by: { $0.key < $1.key }) {
+            let range = NSRange(value.startIndex..., in: value)
+            let hasLatin = latin.firstMatch(in: value, range: range) != nil
+            let hasNum = numOrIntSpec.firstMatch(in: value, range: range) != nil
+            let multiInt = intSpec.matches(in: value, range: range).count >= 2
+            guard (hasLatin && hasNum) || multiInt else { continue }
+            checked += 1
+            let fsiCount = value.filter { String($0) == fsi }.count
+            let pdiCount = value.filter { String($0) == pdi }.count
+            if fsiCount == 0 || fsiCount != pdiCount {
+                violations.append("\(key) (fsi=\(fsiCount), pdi=\(pdiCount))")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(checked, 7, "expected at least the 7 mixed Latin/numeric Urdu strings")
+        XCTAssertTrue(violations.isEmpty, "Urdu RTL strings missing balanced FSI/PDI isolation: \(violations)")
+    }
 }
