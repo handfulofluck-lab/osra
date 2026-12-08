@@ -74,8 +74,8 @@ object BlockExplainPolicy {
     private const val PDI: Char = '\u2069'
     private const val MAX_STILL_OPEN_APPS = 3
 
-    /** G2/G3 (Claude 17:28 + Codex 17:37): only 15 or 30 minutes are emitted for daily-limit time requests. */
-    val ALLOWED_TIME_REQUEST_MINUTES: Set<Int> = setOf(15, 30)
+    /** #1577 (Karim 6 Dec): 15, 30, or 60 minutes (+1 h) are emitted for daily-limit time requests. */
+    val ALLOWED_TIME_REQUEST_MINUTES: Set<Int> = setOf(15, 30, 60)
 
     private val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
@@ -363,16 +363,8 @@ object BlockExplainPolicy {
         )
     }
 
-    private fun effectiveDailyLimit(ruleSet: RuleSetDto, local: LocalDateTime, bonusMinutes: Int): Int {
-        val st = ruleSet.screenTime
-        if (st.dailyLimitMinutes <= 0) return 0
-        val base = if (isWeekend(local) && st.weekendLimitMinutes > 0) {
-            st.weekendLimitMinutes
-        } else {
-            st.dailyLimitMinutes
-        }
-        return base + bonusMinutes.coerceAtLeast(0)
-    }
+    private fun effectiveDailyLimit(ruleSet: RuleSetDto, local: LocalDateTime, bonusMinutes: Int): Int =
+        RuleEngine.effectiveDailyLimitMinutes(ruleSet.screenTime, local, bonusMinutes) ?: 0
 
     private fun effectiveAppLimit(
         appRule: com.familyshield.agent.network.dto.AppRuleDto,

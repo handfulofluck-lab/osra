@@ -2335,6 +2335,7 @@ class PairingActivity : ComponentActivity() {
         val pendingState = com.familyshield.agent.ui.home.ChildHomePolicy.pendingStatus(pending, nowMs)
         val pendingTitle = when {
             pending == null || pendingState == com.familyshield.agent.ui.home.PendingRequestStatus.NONE -> null
+            pending.requestType == "time" && pending.minutes == 60 -> getString(R.string.c01_pending_time_title_1h)
             pending.requestType == "time" -> getString(
                 R.string.c01_pending_time_title,
                 com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(pending.minutes ?: 15),
@@ -2472,6 +2473,7 @@ class PairingActivity : ComponentActivity() {
             requestsGoesToLine = getString(R.string.c01_goes_to, adultsAddressing),
             request15Label = getString(R.string.c01_request_15_min),
             request30Label = getString(R.string.c01_request_30_min),
+            request60Label = getString(R.string.c01_request_60_min),
             requestsDisabledLine = getString(R.string.c01_requests_no_limit),
             requestFailedLine = getString(R.string.c01_request_failed),
             messagesHeaderTitle = getString(R.string.c01_messages_title),

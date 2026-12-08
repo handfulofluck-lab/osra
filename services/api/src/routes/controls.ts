@@ -10,8 +10,11 @@ import { defaultRuleSetRow } from "../lib/defaultRules.js";
 import { filterAgentRules, toApiRuleSet } from "../lib/ruleSync.js";
 import { actingAdultName, withByName } from "../lib/actingAdult.js";
 
+/** #1577: one full day (1440 min) is the upper bound per grant and implements "Rest of today". */
+export const MAX_BONUS_MINUTES = 1440;
+
 const BonusSchema = z.object({
-  minutes: z.number().int().min(1),
+  minutes: z.number().int().min(1).max(MAX_BONUS_MINUTES),
 });
 
 const WindDownSchema = z.object({
