@@ -1335,10 +1335,10 @@ const waitForNextTotpWindow = async () => {
 
 const RECOVERY_CODE_FORMAT = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/;
 const recEmail = `qa-recovery-${stamp}@example.com`;
-const recReg = await call("POST", "/v1/auth/register", {
-  body: { email: recEmail, password: PASSWORD, displayName: "QA Recovery", familyName: "QA Recovery Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let recToken = recReg.data?.token;
+const recReg = await registerSignInVerify(
+  { email: recEmail, password: PASSWORD, displayName: "QA Recovery", familyName: "QA Recovery Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let recToken = recReg.token;
 const recEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: recToken, body: {} });
 const recSecret = recEnroll.data?.secret ?? "";
 const recVerify = await call("POST", "/v1/auth/mfa/verify", {
@@ -1348,7 +1348,7 @@ const recVerify = await call("POST", "/v1/auth/mfa/verify", {
   body: { code: recSecret ? totpCode(recSecret, Date.now() - 30_000) : "000000" },
 });
 let recCodes = Array.isArray(recVerify.data?.recoveryCodes) ? recVerify.data.recoveryCodes : [];
-check("O1 MFA verification returns ten distinct one-time codes in XXXX-XXXX-XXXX-XXXX form", recReg.status === 201 && recEnroll.status === 200 && recVerify.status === 200 && recVerify.data?.mfaEnabled === true && recCodes.length === 10 && new Set(recCodes).size === 10 && recCodes.every((c) => RECOVERY_CODE_FORMAT.test(c)), `register=${recReg.status} enroll=${recEnroll.status} verify=${recVerify.status} codes=${recCodes.length} distinct=${new Set(recCodes).size}`);
+check("O1 MFA verification returns ten distinct one-time codes in XXXX-XXXX-XXXX-XXXX form", recReg.accepted && recReg.reg.status === 202 && !!recToken && recEnroll.status === 200 && recVerify.status === 200 && recVerify.data?.mfaEnabled === true && recCodes.length === 10 && new Set(recCodes).size === 10 && recCodes.every((c) => RECOVERY_CODE_FORMAT.test(c)), `register=${recReg.reg.status} emailVerify=${recReg.verify.status} enroll=${recEnroll.status} verify=${recVerify.status} codes=${recCodes.length} distinct=${new Set(recCodes).size}`);
 
 // Enrolment verification revoked every session, so a fresh login needs the next TOTP window.
 const recLogin = await call("POST", "/v1/auth/login", {
@@ -1456,22 +1456,22 @@ const mrEmail = `qa-mfa-reset-${stamp}@example.com`;
 const mrGuardianEmail = `qa-mfa-guardian-${stamp}@example.com`;
 const mrOtherEmail = `qa-mfa-other-${stamp}@example.com`;
 const mrCoParentEmail = `qa-mfa-coparent-${stamp}@example.com`;
-const mrReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrEmail, password: PASSWORD, displayName: "QA Reset Parent", familyName: "QA Reset Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let mrToken = mrReg.data?.token;
+const mrReg = await registerSignInVerify(
+  { email: mrEmail, password: PASSWORD, displayName: "QA Reset Parent", familyName: "QA Reset Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let mrToken = mrReg.token;
 // The guardian: invited into the reset parent's family and moved there, so it is a real same-family
 // parent whose role is deliberately partial (ADR-0031 claim 4).
-const mrGuardianReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrGuardianEmail, password: PASSWORD, displayName: "QA Reset Guardian", familyName: "QA Guardian Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let mrGuardianToken = mrGuardianReg.data?.token;
+const mrGuardianReg = await registerSignInVerify(
+  { email: mrGuardianEmail, password: PASSWORD, displayName: "QA Reset Guardian", familyName: "QA Guardian Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let mrGuardianToken = mrGuardianReg.token;
 // A live owner of a *different* family: section N turns parent B into a co-parent of family A, so B's
 // registration token is no longer a cross-family credential by the time this block runs.
-const mrOtherReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrOtherEmail, password: PASSWORD, displayName: "QA Other Owner", familyName: "QA Other Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-const mrOtherToken = mrOtherReg.data?.token;
+const mrOtherReg = await registerSignInVerify(
+  { email: mrOtherEmail, password: PASSWORD, displayName: "QA Other Owner", familyName: "QA Other Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+const mrOtherToken = mrOtherReg.token;
 // The co-parent: a real `co-parent` of the reset family, the caller `pending` lists the requester's
 // request for (amendment 2026-10-23, claim 4) and the caller whose correct credentials must not read it
 // through `status` (claim 3). No second factor and no request of their own: the owner's open request
@@ -1479,10 +1479,10 @@ const mrOtherToken = mrOtherReg.data?.token;
 // `/login`, which this probe cannot afford — it already makes 20, and `/login` allows 20 a minute per
 // address (#313 review). Registration and the invite happen before the requester's MFA verification,
 // which revokes the owner's session the invite needs.
-const mrCoParentReg = await call("POST", "/v1/auth/register", {
-  body: { email: mrCoParentEmail, password: PASSWORD, displayName: "QA Reset Co-Parent", familyName: "QA Co-Parent Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-let mrCoParentToken = mrCoParentReg.data?.token;
+const mrCoParentReg = await registerSignInVerify(
+  { email: mrCoParentEmail, password: PASSWORD, displayName: "QA Reset Co-Parent", familyName: "QA Co-Parent Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+let mrCoParentToken = mrCoParentReg.token;
 
 const mrChild = await call("POST", "/v1/family/children", {
   token: mrToken,
@@ -1527,7 +1527,7 @@ const mrVerify = await call("POST", "/v1/auth/mfa/verify", { token: mrToken, bod
 // kills it (claim 2). Every session-bearing read below therefore happens before the witness passes.
 const mrLogin = await call("POST", "/v1/auth/login", { body: { email: mrEmail, password: PASSWORD, code: mrSecret ? totpCode(mrSecret) : "000000" } });
 const mrSession = mrLogin.data?.token;
-check("setup: the MFA-reset family has MFA on, one paired device and a guardian (so the flow can be walked)", mrReg.status === 201 && mrVerify.status === 200 && mrLogin.status === 200 && !!mrKid && !!mrDeviceId && !!mrDeviceToken && mrGuardianAccept.status === 200, `register=${mrReg.status} enroll=${mrEnroll.status} verify=${mrVerify.status} login=${mrLogin.status} child=${!!mrKid} device=${!!mrDeviceId} guardian=${mrGuardianAccept.status}`);
+check("setup: the MFA-reset family has MFA on, one paired device and a guardian (so the flow can be walked)", mrReg.accepted && mrReg.reg.status === 202 && !!mrToken && mrVerify.status === 200 && mrLogin.status === 200 && !!mrKid && !!mrDeviceId && !!mrDeviceToken && mrGuardianAccept.status === 200, `register=${mrReg.reg.status} emailVerify=${mrReg.verify.status} enroll=${mrEnroll.status} verify=${mrVerify.status} login=${mrLogin.status} child=${!!mrKid} device=${!!mrDeviceId} guardian=${mrGuardianAccept.status}`);
 
 // ADR-0031 claim 1a / decision 2.1: the request route must not become a password oracle distinct from
 // `/login`. Both sides are compared — a shared wrong answer would otherwise also pass.
@@ -1678,12 +1678,12 @@ if (typeof mrConfirmToken !== "string") {
 // Decision 6 / claim 7: no witness, no reset — and the refusal must store nothing. A stored `requested`
 // row would be superseded by the second request and answer 200, so the second refusal is the proof.
 const nwEmail = `qa-mfa-nowitness-${stamp}@example.com`;
-const nwReg = await call("POST", "/v1/auth/register", {
-  body: { email: nwEmail, password: PASSWORD, displayName: "QA No Witness", familyName: "QA No Witness Family", region: "US", consents: SIGNUP_CONSENTS },
-});
-const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.data?.token, body: {} });
+const nwReg = await registerSignInVerify(
+  { email: nwEmail, password: PASSWORD, displayName: "QA No Witness", familyName: "QA No Witness Family", region: "US", consents: SIGNUP_CONSENTS },
+);
+const nwEnroll = await call("POST", "/v1/auth/mfa/enroll", { token: nwReg.token, body: {} });
 const nwSecret = nwEnroll.data?.secret ?? "";
-const nwVerify = await call("POST", "/v1/auth/mfa/verify", { token: nwReg.data?.token, body: { code: nwSecret ? totpCode(nwSecret) : "000000" } });
+const nwVerify = await call("POST", "/v1/auth/mfa/verify", { token: nwReg.token, body: { code: nwSecret ? totpCode(nwSecret) : "000000" } });
 // A second refusal alone proves nothing: `no_witness` is answered before any row is read, so it would
 // come back the same even if the first refusal had stored one. Instead: three refusals, then give the
 // family a witness and ask once more. A stored row per refusal would now hit decision 7's three per
@@ -2321,7 +2321,7 @@ check("H2 /health/deep reports db+redis", healthDeep.status === 200 && healthDee
   const mu = median(unknown);
   check(
     "AD1 /v1/account/deletion-request answers a known and an unknown address alike: 202 and one identical body",
-    adRegs.every((s) => s === 201) && all.every((r) => r.status === 202) && bodies.size === 1,
+    adRegs.every((s) => s === 202) && all.every((r) => r.status === 202) && bodies.size === 1,
     `register=${adRegs.join(",")} statuses=${all.map((r) => r.status).join(",")} bodies=${[...bodies].join(" | ")}`,
   );
   // 25 ms is far above local jitter for one small JSON answer and below a mail provider's round trip,

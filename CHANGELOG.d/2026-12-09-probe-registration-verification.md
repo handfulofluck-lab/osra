@@ -1,0 +1,1 @@
+- QA probe: updated MFA recovery/reset, no-witness, cross-family and account-deletion fixtures for the current 202 registration + login + staging email-verification contract. All security assertions remain in place; this repairs the live harness without changing product behavior or skipping its checks.
