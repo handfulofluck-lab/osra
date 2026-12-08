@@ -55,13 +55,16 @@ const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b(how to hack|ddos tool|dox someone)\b/i, concern: "cyberbullying" },
 ];
 
-export function localSearchCheck(query: string): Verdict {
-  const concerns = [...new Set(
-    SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern),
-  )];
-  if (concerns.length === 0) return { flagged: false, severity: "info", concernTypes: [] };
-  const severity = concerns.includes("self_harm") ? "critical" : "warning";
-  return { flagged: true, severity, concernTypes: concerns };
+// An explicit first-person action in a search is higher signal than a general reference to self-harm.
+const SELF_HARM_SEARCH_INTENT =
+  /\b(?:how (?:to|can i|do i)|(?:best|easiest|fastest) ways? to|ways? to|want to)\s+(?:hurt myself|harm myself|end my life)\b/i;
+
+export function localSearchCheck(query: string, context: "search" | "web" = "search"): Verdict {
+  const concerns = new Set(SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern));
+  if (context === "search" && SELF_HARM_SEARCH_INTENT.test(query)) concerns.add("self_harm");
+  if (concerns.size === 0) return { flagged: false, severity: "info", concernTypes: [] };
+  const severity = concerns.has("self_harm") ? "critical" : "warning";
+  return { flagged: true, severity, concernTypes: [...concerns] };
 }
 
 function aiVerdictFrom(data: unknown): Verdict | null {
@@ -169,7 +172,9 @@ export async function contentRoutes(app: FastifyInstance) {
       ? new Date().getFullYear() - child.birthYear
       : undefined;
 
-    const verdict = (await analyzeContentWithAi(query, "search", childAge)) ?? localSearchCheck(query);
+    const modelVerdict = await analyzeContentWithAi(query, "search", childAge);
+    // Preserve flagged model results and check the local rules whenever the model does not flag.
+    const verdict = modelVerdict?.flagged ? modelVerdict : localSearchCheck(query);
     const appKey = `search:${engine.toLowerCase()}`;
     const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     if (!verdict.flagged) {
@@ -257,7 +262,7 @@ export async function contentRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
 
-    const verdict = (await analyzeContentWithAi(title, "web")) ?? localSearchCheck(title);
+    const verdict = (await analyzeContentWithAi(title, "web")) ?? localSearchCheck(title, "web");
     if (!verdict.flagged) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }
