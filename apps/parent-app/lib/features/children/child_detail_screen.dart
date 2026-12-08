@@ -1642,7 +1642,10 @@ class AlertTile extends ConsumerWidget {
           ? ''
           : isTimeRequest
               ? formatTimeRequestTimestamp(
-                  context, alert.createdAt!, now: ref.watch(clockProvider)(),
+                  context,
+                  alert.createdAt!,
+                  now: ref.watch(clockProvider)(),
+                  forceDate: alert.timeRequestExpired,
                 )
               : firstStrongIsolate(
                   normalizeDigits(
@@ -1804,7 +1807,8 @@ class AlertTile extends ConsumerWidget {
                   onResolved: onRequestResolved,
                 ),
               ),
-            if (timeRequestActionsEnabled && isTimeRequest)
+            if ((timeRequestActionsEnabled || alert.timeRequestExpired) &&
+                isTimeRequest)
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(
                   AppSpace.lg,
