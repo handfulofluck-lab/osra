@@ -23,6 +23,7 @@ const RUN_MARKER = process.env.OSRA_TEST_RUN_MARKER ?? "";
 const LIVE_RULES = {
   screenTime: {
     dailyLimitMinutes: 120, weekendLimitMinutes: 240, bedtimeEnabled: true, bedtimeStart: "21:30", bedtimeEnd: "06:45",
+    schoolHoursEnabled: true,
     schoolHours: { start: "08:00", end: "15:00", days: [1, 2, 3, 4, 5] },
   },
   webFilter: { blockedCategories: ["gambling"], allowedDomains: [], blockedDomains: ["blocked.example"], safeSearchEnforced: true },

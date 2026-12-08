@@ -31,6 +31,8 @@ export interface ScreenTimeRule { dailyLimitMinutes: number; weekendLimitMinutes
   bedtimeStart: string; bedtimeEnd: string;
   /** #1172: Bedtime applies only when true. Missing means on (rules saved before the switch existed). */
   bedtimeEnabled?: boolean;
+  /** #1172: School-hours blocking applies only when true; the days still split the daily limits. Missing means on. */
+  schoolHoursEnabled?: boolean;
   schoolHours: { start: string; end: string; days: number[] }; }
 export interface WebFilterRule { blockedCategories: string[]; allowedDomains: string[];
   blockedDomains: string[]; safeSearchEnforced: boolean; }

@@ -30,6 +30,8 @@ const ScreenTimeSchema = z.object({
   bedtimeEnd: z.string().regex(HHMM),
   // #1172: optional so an older parent app that sends a full ruleset without it leaves the stored value alone.
   bedtimeEnabled: z.boolean().optional(),
+  // #1172: same for School hours. Off means no school-hours blocking; the days stay for the limits editor.
+  schoolHoursEnabled: z.boolean().optional(),
   schoolHours: z.object({
     start: z.string().regex(HHMM),
     end: z.string().regex(HHMM),
@@ -152,6 +154,7 @@ function toRow(data: z.infer<typeof RuleSetInputSchema>, childId: string) {
     bedtimeStart: data.screenTime.bedtimeStart,
     bedtimeEnd: data.screenTime.bedtimeEnd,
     ...(data.screenTime.bedtimeEnabled === undefined ? {} : { bedtimeEnabled: data.screenTime.bedtimeEnabled }),
+    ...(data.screenTime.schoolHoursEnabled === undefined ? {} : { schoolHoursEnabled: data.screenTime.schoolHoursEnabled }),
     schoolHoursStart: data.screenTime.schoolHours.start,
     schoolHoursEnd: data.screenTime.schoolHours.end,
     schoolDays: data.screenTime.schoolHours.days,
@@ -185,6 +188,8 @@ function overlapError(data: z.infer<typeof RuleSetInputSchema>): ScheduleOverlap
   if (schoolHours.days.length === 0) return null;
   // #1172: a Bedtime that is switched off cannot collide with anything.
   if (data.screenTime.bedtimeEnabled === false) return null;
+  // #1172: nor can School hours that are switched off, whatever days they keep.
+  if (data.screenTime.schoolHoursEnabled === false) return null;
   if (!windowsOverlap(bedtimeStart, bedtimeEnd, schoolHours.start, schoolHours.end)) return null;
   return {
     error: "schedule_overlap",
@@ -276,7 +281,7 @@ export async function rulesRoutes(app: FastifyInstance) {
       const sp = parsed.data.screenTime;
       const windowsTouched =
         sp?.bedtimeStart !== undefined || sp?.bedtimeEnd !== undefined || sp?.schoolHours !== undefined ||
-        sp?.bedtimeEnabled !== undefined;
+        sp?.bedtimeEnabled !== undefined || sp?.schoolHoursEnabled !== undefined;
       if (windowsTouched) {
         const overlap = overlapError(validated.data);
         if (overlap) return { ok: false as const, status: 400 as const, body: overlap };

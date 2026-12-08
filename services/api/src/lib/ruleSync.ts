@@ -93,9 +93,24 @@ export function agentBedtime<T extends Record<string, unknown>>(ruleSet: T): T {
   return { ...ruleSet, screenTime: { ...st, bedtimeStart: "", bedtimeEnd: "" } };
 }
 
+/**
+ * #1172: what an agent receives for School hours the parent switched off: no school days. Every agent build
+ * already reads an empty day list as "no school window" (Android `RuleEngine` tests the day first; iOS and
+ * Windows do not schedule School hours at all), so an older build that has never heard of
+ * `schoolHoursEnabled` stops blocking too. The agents' daily limits do not read the school days (they split
+ * on Saturday/Sunday), so nothing else changes on the child's device. The parent keeps the stored days, which
+ * the limits editor reads.
+ */
+export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T): T {
+  const st = ruleSet.screenTime as Record<string, unknown> | undefined;
+  if (!st || st.schoolHoursEnabled !== false) return ruleSet;
+  const school = (st.schoolHours as Record<string, unknown> | undefined) ?? {};
+  return { ...ruleSet, screenTime: { ...st, schoolHours: { ...school, days: [] } } };
+}
+
 /** Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered. */
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
-  const ruleSet = agentBedtime(input);
+  const ruleSet = agentSchoolHours(agentBedtime(input));
   const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
@@ -146,6 +161,7 @@ export function toApiRuleSet(row: Record<string, unknown>) {
       bedtimeEnd: row.bedtimeEnd,
       // #1172: rows from before the column read true, the migration's default.
       bedtimeEnabled: (row.bedtimeEnabled as boolean | undefined) ?? true,
+      schoolHoursEnabled: (row.schoolHoursEnabled as boolean | undefined) ?? true,
       schoolHours: {
         start: row.schoolHoursStart,
         end: row.schoolHoursEnd,
