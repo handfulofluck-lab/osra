@@ -10,6 +10,10 @@ import 'package:familyshield_parent/core/owner_presence.dart';
 /// Mutants: adding a path allowlist that misses an exact match, or gating every mutation again, fails a
 /// row below in one direction or the other.
 void main() {
+  // A plain `test` still needs the binding before it may touch a method channel; with it, the absent
+  // local_auth plugin answers exactly as it would on a platform that skipped registration.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('OwnerPresencePolicy — exactly the irreversible actions', () {
     test('unpairing a device needs the owner', () {
       expect(OwnerPresencePolicy.requiresPresence('DELETE', '/v1/devices/dev-1'), isTrue);
