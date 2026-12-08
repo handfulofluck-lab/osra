@@ -66,3 +66,24 @@ NODE_PATH=$(npm root -g) node scripts/brand/render.mjs
 | osratech.com | `mark.svg` as the favicon and beside the name | with 3.19 |
 | OSRA Kids, iPhone | `kids` | needs an asset catalog in `apps/child-ios` (Ahmed) |
 | Windows and Mac child agents | `kids` | when each gets its window and installer |
+
+## 7. Slogan
+
+Approved by the UI/UX Bureau (row U30, #829) and the Arabic Language Bureau (`#650` comment `6899192481`):
+
+- **English:** `Safe devices, peaceful homes.` (comma instead of `&`, one full stop)
+- **Arabic:** `أجهزة آمنة، وبيوت مطمئنة.` (Arabic comma `U+060C`, full stop at the left end, no diacritics)
+
+### Where it may appear
+
+- The child lock and block screen family (`LockActivity` locked, bedtime, and internet-paused states; `BlockActivity` C-02 and legacy block screens), paired with plain non-clickable `osratech.com` underneath a 40 dp `border` hairline.
+- The `osratech.com` website.
+- App store listing copy.
+
+### Where it must not appear
+
+- The parent PIN gate (`TamperGuardActivity`) — a parent typing a PIN needs no advertising.
+- The ring screen (`RingActivity`) — a child hearing a find-phone alarm needs clear controls, not branding copy.
+- The SOS screen (`SosActivity`) — an emergency alert flow carries zero marketing copy.
+
+On child lock and block screens, `osratech.com` is always plain text and never a clickable link: a link on a lock screen is an escape door.
