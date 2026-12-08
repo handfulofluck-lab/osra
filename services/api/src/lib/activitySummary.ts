@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
 import { hostOf, isExcludedSiteHost } from "./siteNames.js";
 import { usageSeries, type UsageDay } from "./usageModel.js";
 
@@ -123,14 +124,18 @@ export async function summarizeChildActivity(
   const now = new Date();
   const since = new Date(now.getTime() - days * MS_PER_DAY);
   const siteNames = options.siteNames === true;
-  const [rawEvents, series, deviceApps, webRows, rawSocialConcerns] = await Promise.all([
+  const [rawEvents, series, deviceApps, webRows, rawSocialConcerns, ruleSet] = await Promise.all([
     prisma.activityEvent.findMany({ where: { childId, ts: { gte: since } } }),
     usageSeries(childId, days, now),
     prisma.deviceApp.findMany({ where: { device: { childId } }, select: { packageId: true, label: true } }),
     siteNames
       ? prisma.webVisit.findMany({ where: { childId, ts: { gte: since } }, select: { domain: true, blocked: true } })
       : Promise.resolve([]),
-    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since } } }),
+    // #1305 item 4: unflagged YouTube searches are stored at `info`; they are not concerns.
+    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since }, severity: { not: "info" } } }),
+    siteNames
+      ? prisma.ruleSet.findUnique({ where: { childId }, select: { appRules: true, blockedDomains: true, blockedCategories: true } })
+      : Promise.resolve(null),
   ]);
   const events = rawEvents ?? [];
   const socialConcerns = rawSocialConcerns ?? 0;
@@ -184,12 +189,15 @@ export async function summarizeChildActivity(
   }
 
   const byValueDesc = (a: [string, number], b: [string, number]) => b[1] - a[1];
+  const visibleBlockedDomains = [...blockedDomains.entries()].filter(
+    ([domain]) => !isAutoBlockedAppDomainHidden(domain, ruleSet),
+  );
   return {
     totalAppMinutes,
     topApps: [...mergedApps.entries()].sort(byValueDesc).slice(0, TOP_LIMIT).map(([name, minutes]) => ({ name, minutes })),
     urlVisits: siteNames ? visitedHosts.size : 0,
     topBlockedDomains: siteNames
-      ? [...blockedDomains.entries()].sort(byValueDesc).slice(0, TOP_LIMIT).map(([domain, count]) => ({ domain, count }))
+      ? visibleBlockedDomains.sort(byValueDesc).slice(0, TOP_LIMIT).map(([domain, count]) => ({ domain, count }))
       : [],
     socialConcerns,
     calls: aggregate.calls,
@@ -219,7 +227,8 @@ export async function computeWellbeingScore(childId: string, week: string, days 
     prisma.child.findUnique({ where: { id: childId }, include: { ruleSet: true } }),
     prisma.activityEvent.findMany({ where: { childId, ts: { gte: since } } }),
     usageSeries(childId, days, now),
-    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since } } }),
+    // #1305 item 4: unflagged YouTube searches are stored at `info`; they are not concerns.
+    prisma.socialEvent.count({ where: { childId, createdAt: { gte: since }, severity: { not: "info" } } }),
   ]);
   const dailyLimit = child?.ruleSet?.dailyLimitMinutes ?? DEFAULT_DAILY_LIMIT_MINUTES;
   const aggregate = aggregateActivityEvents(rawEvents ?? []);

@@ -93,10 +93,10 @@ public sealed class ScreenTimeEnforcer : BackgroundService
         }
 
         var limit = EffectiveLimit(rules, now.DayOfWeek);
-        if (limit <= 0)
+        if (limit <= 0 || limit >= RuleSetSnapshot.NoDailyLimitMinutes)
         {
             HideOverlay();
-            return; // NOTE: limit <= 0 means "no daily cap configured".
+            return; // NOTE: <= 0 or >= 1440 (#1577) means no daily cap for today (bedtime above still applies).
         }
 
         var used = _store.MinutesUsedToday();
