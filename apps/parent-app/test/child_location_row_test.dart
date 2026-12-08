@@ -1,4 +1,5 @@
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/ltr_isolate.dart';
 import 'package:familyshield_parent/features/dashboard/child_location_row.dart';
 import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_api_client.dart';
+import 'frame_capture.dart';
 import 'test_app.dart';
 
 const _child = Child(
@@ -36,6 +38,7 @@ LocationPing _fix(DateTime time, {double accuracy = 8, double latitude = 34}) =>
 
 void main() {
   final time = DateTime.utc(2026, 11, 21, 12);
+  setUpAll(loadFrameFonts);
 
   test('chooses the most specific place that contains the accuracy circle', () {
     final fix = _fix(time);
@@ -103,9 +106,9 @@ void main() {
         latitude: 34.000012345);
     await pumpRow(tester, fix: recent);
 
-    expect(find.text('At Home'), findsOneWidget);
+    expect(find.text('At ${firstStrongIsolate('Home')}'), findsOneWidget);
     expect(find.textContaining('34.0000'), findsNothing);
-    await tester.tap(find.text('At Home'));
+    await tester.tap(find.text('At ${firstStrongIsolate('Home')}'));
     await tester.pumpAndSettle();
     final map = tester.widget<FamilyMapScreen>(find.byType(FamilyMapScreen));
     expect(map.focus?.position.latitude, recent.lat);
@@ -119,21 +122,69 @@ void main() {
     final clock = tester.binding.clock;
     await pumpRow(tester,
         fix: _fix(clock.now().subtract(const Duration(minutes: 14))));
-    expect(find.text('At Home'), findsOneWidget);
+    expect(find.text('At ${firstStrongIsolate('Home')}'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 30));
     await pumpRow(tester,
         fix: _fix(clock.now().subtract(const Duration(minutes: 13))));
-    expect(find.text('At Home'), findsOneWidget);
+    expect(find.text('At ${firstStrongIsolate('Home')}'), findsOneWidget);
 
     await tester.pump(const Duration(minutes: 1));
-    expect(find.text('At Home'), findsOneWidget);
+    expect(find.text('At ${firstStrongIsolate('Home')}'), findsOneWidget);
     await tester.pump(const Duration(minutes: 1));
     await tester.pumpAndSettle();
-    expect(find.text('At Home'), findsNothing);
+    expect(find.text('At ${firstStrongIsolate('Home')}'), findsNothing);
     expect(find.text('Show on map'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-location-map-child-1')),
         findsOneWidget);
+  });
+
+  testWidgets('isolates Arabic and Latin saved-place names at 320 px and 200%',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    final clock = tester.binding.clock;
+    final time = clock.now().subtract(const Duration(minutes: 1));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [clockProvider.overrideWithValue(clock.now)],
+      child: localizedTestApp(
+        RepaintBoundary(
+          key: const ValueKey('frameRoot'),
+          child: Scaffold(
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                ChildLocationRow(
+                  child: _child,
+                  fix: _fix(time),
+                  places: [_place('Gate 3')],
+                  refused: false,
+                ),
+                ChildLocationRow(
+                  child: _child,
+                  fix: _fix(time, latitude: 34.0009),
+                  places: [_place('بيت الجدة')],
+                  refused: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+        locale: const Locale('ar'),
+        theme: withFrameFonts(ThemeData()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    // Removing either directional isolate must fail the matching assertion.
+    expect(find.text('في ${firstStrongIsolate('Gate 3')}'), findsOneWidget);
+    expect(find.text('قرب ${firstStrongIsolate('بيت الجدة')}'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await maybeCaptureFrame(tester, 'child-card-saved-places-ar-320-200.png');
   });
 
   testWidgets(

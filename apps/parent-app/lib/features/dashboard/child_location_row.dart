@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
 import '../../theme/app_tokens.dart';
@@ -151,8 +152,8 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
         place == null ? null : location?.timestamp?.add(_placeLabelMaxAge),
         now);
     final label = switch (place) {
-      (name: final name, at: true) => l10n.childLocationAtPlace(name),
-      (name: final name, at: false) => l10n.childLocationNearPlace(name),
+      (name: final name, at: true) => l10n.childLocationAtPlace(firstStrongIsolate(name)),
+      (name: final name, at: false) => l10n.childLocationNearPlace(firstStrongIsolate(name)),
       null => refused
           ? l10n.readPermissionRequired
           : location == null
