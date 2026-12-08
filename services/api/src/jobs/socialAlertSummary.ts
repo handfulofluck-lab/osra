@@ -119,7 +119,7 @@ export async function runSocialAlertSummarySweep(
     const delta = meta.flaggedCount - meta.pushedCount;
     if (delta <= 0) continue;
 
-    if (!familyId) continue;
+    if (!familyId || !row.childId) continue;
 
     const groupKey = `${row.childId}:${meta.app.trim().toLowerCase()}`;
     // Claim the whole child/app group before claiming any contact row, so a
@@ -155,18 +155,12 @@ export async function runSocialAlertSummarySweep(
         : { pushDeliverySeq: rawMeta?.pushDeliverySeq ?? 0, summaryGroupedInto: groupPush!.alertId }),
     };
 
+    // A summary delivers existing observations. A new flagged observation reopens the alert at ingestion.
     const updated = await prisma.alert.update({
       where: { id: row.id },
-      data: {
-        acknowledged: false,
-        metadata: nextMetadata as Prisma.InputJsonValue,
-      },
+      data: { metadata: nextMetadata as Prisma.InputJsonValue },
     });
-    const updatedAlert = updated ?? {
-      ...row,
-      acknowledged: false,
-      metadata: nextMetadata,
-    };
+    const updatedAlert = updated ?? { ...row, metadata: nextMetadata };
 
     // Atomically start the next 10-minute window at this summary push ONLY if no newer window has
     // already claimed this contact's throttle key (Codex #1033 review). If a delayed sweep runs
