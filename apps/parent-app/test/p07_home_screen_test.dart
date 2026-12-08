@@ -328,6 +328,53 @@ void main() {
     });
   });
 
+  group('No-limit delivery and Arabic extra-time layout', () {
+    for (final reason in ['rule', 'grant']) {
+      testWidgets('1584 leaves out the countdown for a 1440-minute $reason', (tester) async {
+        final rules = ruleSetPayload('child-1');
+        if (reason == 'rule') {
+          (rules['screenTime'] as Map<String, dynamic>)['dailyLimitMinutes'] = 1440;
+        }
+        final grant = commandJson(
+          'rest-of-today', 'bonus_time', 'acked', weekdayNow,
+          ackedAt: weekdayNow,
+        )..['payload'] = {'minutes': 1440};
+        final api = FakeApiClient({
+          ...p07Routes(),
+          'GET /v1/rules/child-1': (_) => rules,
+          'GET /v1/devices/dev-1/commands/history': (_) => {
+            'items': [if (reason == 'grant') grant],
+          },
+        });
+        await tester.pumpWidget(buildP07App(api: api));
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('homeTimeProgress-child-1')), findsNothing);
+        expect(find.byKey(const ValueKey('homeTimeLeft-child-1')), findsNothing);
+      });
+    }
+
+    testWidgets('1584 keeps the Arabic two-hour label on one line at 390px', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(buildP07App(api: FakeApiClient(p07Routes()), locale: const Locale('ar')));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final action = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(action, 120, scrollable: homeVerticalScrollable());
+      final label = find.descendant(of: action, matching: find.text('+ساعتان'));
+      expect(label, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      final boxes = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 7),
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      expect(boxes.map((box) => box.top.round()).toSet(), hasLength(1));
+    });
+  });
+
   group('Feature switch & excluded anti-patterns', () {
     /// Mutant: drop the `p07HomeEnabledProvider` check in `DashboardScreen.build`
     /// and the fallback renders `HomeP07Screen` even when the switch is false.
@@ -1102,6 +1149,34 @@ void main() {
       expect(find.byKey(const ValueKey('homeSentToPhone-child-1')), findsOneWidget);
     });
 
+    /// #1577: the bigger extras. Mutant: wiring +1 h to 15 min (the labels are built from the
+    /// duration formatter, so a wrong constant would still look plausible on screen).
+    testWidgets('G4b: +1 h and +2 h grant 60 and 120 minutes', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'POST /v1/controls/children/child-1/bonus': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: Duration.zero));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final plus60 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
+      await tester.scrollUntilVisible(plus60, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus60);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').single.body,
+          {'minutes': 60});
+
+      final plus120 = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(plus120, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus120);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').last.body,
+          {'minutes': 120});
+    });
+
     /// Mutant: wire child-card Lock to pause or omit Undo unlock, and device
     /// command calls fail to record `lock` followed by `unlock`.
     testWidgets('Pause internet + Undo and child-wide Lock + Undo dispatch real API calls', (tester) async {
@@ -1503,14 +1578,21 @@ void main() {
             if (size.width == 320 && scale == 2.0) {
               final b1 = find.byKey(const ValueKey('homeActionPlus15-child-1'));
               final b2 = find.byKey(const ValueKey('homeActionPlus30-child-1'));
+              final b3 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
               await tester.scrollUntilVisible(
-                b2,
+                b3,
                 120,
                 scrollable: homeVerticalScrollable(),
               );
               await tester.pumpAndSettle();
+              // #1577 (UI/UX 7 Dec): in single-column mode the four time extras wrap 2x2, so
+              // +15 and +30 share a row and +1 h starts the next one.
               expect(
-                tester.getRect(b2).top,
+                (tester.getRect(b2).top - tester.getRect(b1).top).abs(),
+                lessThan(1),
+              );
+              expect(
+                tester.getRect(b3).top,
                 greaterThanOrEqualTo(tester.getRect(b1).bottom - 0.5),
               );
               expect(drainExceptions(tester), isEmpty);
