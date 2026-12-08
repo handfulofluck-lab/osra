@@ -360,9 +360,11 @@ Remaining pairing-related gaps:
 
 Use a signed OSRA Kids build on iOS 17.4 or later and a synthetic family with Screen Time authorization. The parent and child must use the same staging environment. Record the exact builds and staging API revision.
 
-1. Set a short daily limit, use a neutral app until the daily shield appears, and check that OSRA Kids and the Phone app remain reachable. Record whether a browser and a second app are shielded.
+1. From a separate paired Parent device, set a short daily limit. Confirm that the child can open a neutral app before the threshold. Use it until the daily shield appears, then check for **Daily time is up** and **Ask for more time**. Confirm that OSRA Kids and the Phone app remain reachable. Record whether a browser and a second app are shielded.
 2. Send a 15-minute grant. Confirm the command succeeds and the app reopens. Verify that the new threshold includes the minutes already spent. Repeat with a 30-minute grant and confirm that a retry does not add extra minutes.
 3. Check that a separate explicit app block remains in force through the grant. Check the next local day, including a weekend day, and verify that yesterday's grant has expired.
+
+For #1607, capture the child’s `DailyScreenTime` log category at info level for the same interval. Match `daily_limit_threshold snapshot_written` with `daily_limit_shield exhausted` and the displayed text. If the generic shield appears, record whether the readback says `inactive`, `pairing_mismatch`, `snapshot_unavailable`, or `container_unavailable`. A missing threshold entry leaves the trigger unconfirmed. Restore the original daily limit and verify the neutral app reopens before releasing the lease.
 4. On a staging API with time-request resolution, approve a synthetic request and repeat the same checks. Remove the temporary limit and any separate restrictions at the end of the row.
 
 On older iOS versions the cumulative Screen Time registration API is unavailable. Keep the parent bonus action gated there. Usage counts toward the limit across the device. The daily shield honours OSRA and allowed-app exceptions that Screen Time can resolve to local tokens.

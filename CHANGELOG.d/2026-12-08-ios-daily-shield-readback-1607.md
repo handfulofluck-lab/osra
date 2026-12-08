@@ -1,0 +1,1 @@
+- The iPhone daily-limit shield now reads the saved limit state without waiting for the screen-time monitor’s write lock. Signed iPhone verification remains pending (#1607).
