@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/widgets/time_entry.dart';
 
 /// #1613: the entry a parent actually types with, in all three digit families and in both clocks.
@@ -124,12 +124,19 @@ void main() {
 
   testWidgets('a 24-hour locale with the phone flag off opens 24-hour, like the tile (fr)', (tester) async {
     // Codex's 21:19 finding: the tile obeys the locale's effective format, so `alwaysUse24HourFormat: false`
-    // in French/Turkish/Indonesian must not turn the entry into 12-hour. This is the regression row for it.
+    // in French, Turkish or Indonesian must not turn the entry into 12-hour. The locale is loaded through
+    // GlobalMaterialLocalizations directly, because the app's own `supportedLocales` may not list French yet
+    // and a forced-but-unsupported locale silently resolves to English — which is how this test first passed
+    // a 12-hour dialog.
     TimeOfDay? result;
     await tester.pumpWidget(MaterialApp(
       locale: const Locale('fr'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('fr')],
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
         child: child!,
