@@ -73,6 +73,13 @@ void main() {
       expect(await gate(supported: false, approved: true).authorise('Unlock'),
           OwnerPresence.unavailable);
     });
+
+    test('a build with no local_auth plugin refuses instead of throwing', () async {
+      // `flutter test` registers no plugin, which is the same shape as a platform that skipped it: the
+      // gate must answer "nothing to ask" and let the caller refuse, never leak a MissingPluginException
+      // into the request path.
+      expect(await OwnerPresenceGate().authorise('Unlock'), OwnerPresence.unavailable);
+    });
   });
 
   group('guardRiskyAction', () {
