@@ -15,6 +15,18 @@ struct AlertReporter {
     /// stored in the shared Keychain group (`AgentIdentityStore`).
     var hmacSecret: String?
 
+    /// Where one attempt actually goes, and what it answered. The default is URLSession; tests replace it so the
+    /// accepted/rejected path of a request can be exercised without a network.
+    typealias Transport = (URLRequest, @escaping (_ statusCode: Int?, _ error: Error?) -> Void) -> Void
+
+    static let urlSessionTransport: Transport = { request, done in
+        URLSession.shared.dataTask(with: request) { _, response, error in
+            done((response as? HTTPURLResponse)?.statusCode, error)
+        }.resume()
+    }
+
+    var transport: Transport = AlertReporter.urlSessionTransport
+
     /// Creates a reporter pointing at the paired API base URL, if configured.
     init(apiBaseURL: URL? = AlertReporter.pairedApiBaseURL(), hmacSecret: String? = nil) {
         self.apiBaseURL = apiBaseURL
@@ -29,12 +41,36 @@ struct AlertReporter {
         title: String,
         body: String,
         childId: String?,
-        metadata: [String: Any] = [:]
+        metadata: [String: Any] = [:],
+        dedupeKey: String? = nil
     ) {
         guard let request = makeRequest(category: category, severity: severity, title: title, body: body,
-                                        childId: childId, metadata: metadata)
+                                        childId: childId, metadata: metadata, dedupeKey: dedupeKey)
         else { return }
-        Self.sendWithRetry(request: request, category: category, attemptsLeft: 3)
+        sendWithRetry(request: request, category: category, attemptsLeft: 3, completion: { _ in })
+    }
+
+    /// U105: the daily-limit shield's "Ask for more time". Mirrors Android's `AskParentPolicy.buildTimeRequest`
+    /// exactly — same category, severity, title, body and metadata — so the parent's existing time-request card
+    /// renders it, instead of a generic `app_blocked` alert. `minutes` is what the shield asks for; the iOS shield
+    /// has one button and no picker, so the caller passes the value.
+    /// U105, Codex's second finding: the caller learns whether the server **accepted** the ask, because the shield's
+    /// "request sent" confirmation must not appear on a request that was never built or was rejected. `completion`
+    /// is called once, after the last retry, with `true` only on a 2xx answer.
+    func reportTimeRequest(minutes: Int, childId: String?, token: String = "shield",
+                           completion: @escaping (Bool) -> Void) {
+        guard let request = makeRequest(category: "app_blocked",
+                                        severity: "info",
+                                        title: "Screen time requested",
+                                        body: "Child asked for \(minutes) more minutes of screen time",
+                                        childId: childId,
+                                        metadata: ["requestType": "time", "minutes": "\(minutes)", "reason": "daily_limit"],
+                                        dedupeKey: "child_time_request:\(token)")
+        else {
+            completion(false)
+            return
+        }
+        sendWithRetry(request: request, category: "app_blocked", attemptsLeft: 3, completion: completion)
     }
 
     /// Sends one alert and returns the server's status and body, once, without retrying. The same request
@@ -68,7 +104,8 @@ struct AlertReporter {
         body: String,
         childId: String?,
         metadata: [String: Any] = [:],
-        signedAt: Int? = nil
+        signedAt: Int? = nil,
+        dedupeKey: String? = nil
     ) -> URLRequest? {
         guard let apiBaseURL else {
             AlertReporter.logger.error("alert '\(category)' skipped: agent.apiBaseURL missing from shared app group (agent not paired)")
@@ -86,8 +123,14 @@ struct AlertReporter {
             "body": body,
             "metadata": metadata,
         ]
+        if let dedupeKey { payload["dedupeKey"] = dedupeKey }
         if let deviceId = AlertReporter.pairedDeviceId() {
             payload["deviceId"] = deviceId
+        }
+        // U105: the dedupe key lets the server collapse a repeated ask from the same shield session, the same
+        // way Android's `child_time_request:<token>` does.
+        if let dedupeKey, !dedupeKey.isEmpty {
+            payload["dedupeKey"] = dedupeKey
         }
         guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         var request = URLRequest(url: apiBaseURL.appendingPathComponent("v1/alerts/internal"))
@@ -105,26 +148,39 @@ struct AlertReporter {
         return request
     }
 
-    private static func sendWithRetry(request: URLRequest, category: String, attemptsLeft: Int) {
-        URLSession.shared.dataTask(with: request) { _, response, error in
+    private func sendWithRetry(request: URLRequest, category: String, attemptsLeft: Int,
+                               completion: @escaping (Bool) -> Void) {
+        transport(request) { status, error in
             if let error {
                 AlertReporter.logger.error("alert '\(category)' failed: \(error.localizedDescription)")
                 if attemptsLeft > 1 {
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) {
-                        sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1)
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) { [self] in
+                        self.sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1,
+                                           completion: completion)
                     }
+                } else {
+                    completion(false)
                 }
-            } else if let http = response as? HTTPURLResponse, http.statusCode >= 300 {
-                AlertReporter.logger.error("alert '\(category)' rejected with HTTP \(http.statusCode)")
-                if http.statusCode >= 500 && attemptsLeft > 1 {
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) {
-                        sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1)
+            } else if let status, status >= 300 {
+                AlertReporter.logger.error("alert '\(category)' rejected with HTTP \(status)")
+                if status >= 500 && attemptsLeft > 1 {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) { [self] in
+                        self.sendWithRetry(request: request, category: category, attemptsLeft: attemptsLeft - 1,
+                                           completion: completion)
                     }
+                } else {
+                    completion(false)
                 }
-            } else {
+            } else if let status, (200..<300).contains(status) {
                 AlertReporter.logger.info("alert '\(category)' delivered successfully")
+                completion(true)
+            } else {
+                // Codex's readback, case 3: an absent or out-of-range status is not acceptance. Treating "no
+                // status" as success confirmed a request nobody had received.
+                AlertReporter.logger.error("alert '\(category)' ended without a 2xx status")
+                completion(false)
             }
-        }.resume()
+        }
     }
 
     /// Reads the paired child id from the shared app group (written at pairing), if any.
@@ -137,12 +193,10 @@ struct AlertReporter {
         UserDefaults(suiteName: "group.com.osratech.child")?.string(forKey: "agent.deviceId")
     }
 
-    /// Reads the pairing API base URL from the shared app group, if any.
+    /// Reads the pairing API base URL from the shared app group, if any, and only when it is this build's
+    /// built-in server (#634 G1): an extension never posts to a server the app would refuse.
     static func pairedApiBaseURL() -> URL? {
-        guard let raw = UserDefaults(suiteName: "group.com.osratech.child")?
-            .string(forKey: "agent.apiBaseURL"), !raw.isEmpty
-        else { return nil }
-        return URL(string: raw)
+        AgentIdentityStore.storedServer()
     }
 
     /// Reads the pairing HMAC secret from the shared Keychain group (5.5 PR B), if any.
@@ -151,7 +205,7 @@ struct AlertReporter {
     }
 }
 
-#if canImport(DeviceActivity) && canImport(ManagedSettings)
+#if os(iOS)
 import DeviceActivity
 import ManagedSettings
 
@@ -159,11 +213,9 @@ import ManagedSettings
 /// when a bedtime interval starts in a routine-specific named store, and clears only that
 /// routine store when it ends without unshielding parent rules (IOS-05).
 ///
-/// The monitor extension target (`Extensions/Monitor`) names this class as its
-/// NSExtensionPrincipalClass. `@objc(...)` gives it that unqualified runtime name, and it is
-/// public so the extension can reference it, which keeps the static linker from dropping it.
-@objc(FamilyShieldDeviceActivityMonitor)
-public final class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
+/// #561: the monitor extension's principal class is `DeviceActivityMonitorExtension`, declared in `Extensions/Monitor`
+/// as a subclass of this one, as Apple's template does. This class is `open` for that; the behaviour stays here.
+open class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
 
     /// Reporter rebuilt per use so it picks up the `agent.apiBaseURL` value the pairing
     /// flow writes into the shared app group (nil until then — reports are skipped).
@@ -175,14 +227,21 @@ public final class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// on a day it doesn't run shields nothing (5.5 PR C).
     public override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
+        if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
+            DailyScreenTimeMonitor.intervalChanged()
+            return
+        }
         let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity.rawValue))
         // The day the interval starts on decides, so an overnight routine is judged by its first day.
         let weekday = Calendar.current.component(.weekday, from: Date())
-        switch ShieldPolicy.current(activity: activity.rawValue, weekday: weekday) {
+        let policy = ShieldPolicy.current(activity: activity.rawValue, weekday: weekday)
+        switch policy {
         case .allExcept(let allowed):
             // Everything but the allowed apps. A bundle id with no token stays shielded: fails closed.
             let exceptions = Set(allowed.compactMap { Application(bundleIdentifier: $0).token })
             store.shield.applicationCategories = .all(except: exceptions)
+            // And every website: the app-category shield leaves the built-in browser open (ShieldPolicy.shieldsAllWeb).
+            if policy.shieldsAllWeb { store.shield.webDomainCategories = .all() }
         case .only(let blocked):
             let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: blocked)
             store.shield.applications = tokens.isEmpty ? nil : tokens
@@ -195,6 +254,10 @@ public final class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// Does NOT clear `parentRules` or other overlapping routines.
     public override func intervalDidEnd(for activity: DeviceActivityName) {
         super.intervalDidEnd(for: activity)
+        if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity {
+            DailyScreenTimeMonitor.intervalChanged()
+            return
+        }
         let routineStore = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity.rawValue))
         routineStore.clearAllSettings()
     }
@@ -202,6 +265,8 @@ public final class FamilyShieldDeviceActivityMonitor: DeviceActivityMonitor {
     /// Reports a screen-time threshold breach with category "screen_time_exceeded".
     public override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
         super.eventDidReachThreshold(event, activity: activity)
+        if #available(iOS 17.4, *), activity == DailyScreenTimeMonitor.activity,
+           !DailyScreenTimeMonitor.reached(event) { return }
         reporter.report(
             category: "screen_time_exceeded",
             severity: "warning",

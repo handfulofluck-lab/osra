@@ -13,7 +13,7 @@ Stdlib only, reads the source tree, runs on Linux. It checks:
   1. each target in project.yml has exactly its expected PRODUCT_BUNDLE_IDENTIFIER;
   2. each .entitlements file lists exactly the one app group, and no other Keychain access group;
   3. every "group.…" string literal in the Swift sources is the app group, and the Swift constants
-     that name it (the identity suite, the rule-sync suite) are that literal;
+     that name it (the identity suite; the old picker `SelectionStore` is gone, ADR-0037) are that literal;
   4. the parent app's Runner.xcodeproj uses only com.osratech.parent and its test bundle;
   5. no old reverse-DNS id (dev.familyshield.…) is left in the iOS trees or the iOS workflows.
 It prints what it found and exits 1 on any mismatch.
@@ -35,8 +35,10 @@ BUNDLE_IDS = {
     "OSRAAgentMonitor": f"{APP_ID}.Monitor",
     "OSRAAgentShieldConfiguration": f"{APP_ID}.ShieldConfiguration",
     "OSRAAgentShieldAction": f"{APP_ID}.ShieldAction",
+    "OSRAAgentRingService": f"{APP_ID}.RingService",
     "OSRAAgentHostedTests": f"{APP_ID}.HostedTests",
     "FamilyShieldAgentIntegrationTests": f"{APP_ID}.IntegrationTests",
+    "OSRAAgentUITests": f"{APP_ID}.UITests",
 }
 
 ENTITLEMENTS = [
@@ -44,14 +46,14 @@ ENTITLEMENTS = [
     "Extensions/Monitor/Monitor.entitlements",
     "Extensions/ShieldConfiguration/ShieldConfiguration.entitlements",
     "Extensions/ShieldAction/ShieldAction.entitlements",
+    "Extensions/RingService/RingService.entitlements",
 ]
 
-SWIFT_DIRS = ["Sources", "App", "Extensions", "HostedTests", "IntegrationTests", "Tests"]
+SWIFT_DIRS = ["Sources", "App", "Extensions", "HostedTests", "IntegrationTests", "Tests", "UITests"]
 
 # Swift constants that must spell the app group, as (file, declaration prefix).
 GROUP_CONSTANTS = [
     ("Sources/FamilyShieldAgent/AgentIdentityStore.swift", "public static let suiteName = "),
-    ("Sources/FamilyShieldAgent/ScreenTimeController.swift", "public static let suiteName = "),
 ]
 
 OLD_ID = re.compile(r"\bdev\.familyshield\.(agent|familyshieldParent)\b")

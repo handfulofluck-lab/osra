@@ -5,10 +5,15 @@ import 'dart:math' as math;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
+
+import '../core/bounded_refetch.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/models.dart';
+import 'alerts_bulk_provider.dart';
 import 'auth_provider.dart';
+import 'social_provider.dart';
 import 'world_class_provider.dart';
 
 import '../api/permission_errors.dart';
@@ -59,29 +64,397 @@ final alertsProvider = FutureProvider.family<AlertsPage, AlertFilter>((ref, filt
   return AlertsPage.fromJson(res.data);
 });
 
-/// Unacknowledged alert count for the dashboard badge.
-final unacknowledgedCountProvider = FutureProvider<int>((ref) async {
+/// Outcome of resolving a single alert by ID within the guardian's `/v1/alerts` scope.
+enum AlertLookupStatus {
+  /// Matching alert was resolved.
+  found,
+
+  /// All available pages were scanned and the alert is absent.
+  notFound,
+
+  /// Bounded page scan stopped while the server confirmed additional pages remain.
+  incompleteScan,
+}
+
+/// Typed result for [alertByIdProvider] so an incomplete bounded scan is never reported
+/// as a missing alert.
+class AlertLookupResult {
+  final AlertLookupStatus status;
+  final Alert? alert;
+
+  const AlertLookupResult.found(Alert this.alert) : status = AlertLookupStatus.found;
+  const AlertLookupResult.notFound()
+      : status = AlertLookupStatus.notFound,
+        alert = null;
+  const AlertLookupResult.incompleteScan()
+      : status = AlertLookupStatus.incompleteScan,
+        alert = null;
+}
+
+/// Resolves a single alert by [alertId] within the guardian's authorized `/v1/alerts` scope,
+/// checking page 1 via [alertsProvider] first and paginating up to [maxPages] before reporting
+/// either [AlertLookupStatus.notFound] (exhausted) or [AlertLookupStatus.incompleteScan]
+/// (more pages exist beyond the bounded cap).
+final alertByIdProvider = FutureProvider.family<AlertLookupResult, String>((ref, alertId) async {
+  const pageLimit = 50;
+  const maxPages = 20;
+  final cachedFirstPage = await ref.watch(alertsProvider(const AlertFilter()).future);
+  final cachedHit = cachedFirstPage.items.where((a) => a.id == alertId).firstOrNull;
+  if (cachedHit != null) return AlertLookupResult.found(cachedHit);
+
+  // #1298 / Ahmed's 1499 fail 5: a push for a brand-new alert is tapped while the app already holds
+  // page 1 from before it existed. That cached page (and its `total`) is stale, so concluding
+  // "not found" from it showed "Alert unavailable". Ask the server for page 1 again before deciding,
+  // and paginate from that fresh page's total.
+  final api = ref.watch(apiClientProvider);
+  final freshRes = await api.raw.get(
+    '/v1/alerts',
+    queryParameters: {'page': 1, 'limit': pageLimit},
+  );
+  final firstPage = AlertsPage.fromJson(freshRes.data);
+  final firstHit = firstPage.items.where((a) => a.id == alertId).firstOrNull;
+  if (firstHit != null) return AlertLookupResult.found(firstHit);
+
+  var seen = firstPage.items.length;
+  final total = firstPage.total;
+  if (seen == 0 || seen >= total) return const AlertLookupResult.notFound();
+
+  var exhausted = false;
+  for (var page = 2; page <= maxPages && seen < total; page++) {
+    final res = await api.raw.get(
+      '/v1/alerts',
+      queryParameters: {'page': page, 'limit': pageLimit},
+    );
+    final nextPage = AlertsPage.fromJson(res.data);
+    if (nextPage.items.isEmpty) {
+      exhausted = true;
+      break;
+    }
+    final hit = nextPage.items.where((a) => a.id == alertId).firstOrNull;
+    if (hit != null) return AlertLookupResult.found(hit);
+    seen += nextPage.items.length;
+  }
+  if (!exhausted && seen < total) {
+    return const AlertLookupResult.incompleteScan();
+  }
+  return const AlertLookupResult.notFound();
+});
+
+/// Snapshot of unacknowledged alerts returned by `GET /v1/alerts?ack=false`.
+class UnacknowledgedAlertsSummary {
+  final int total;
+  final List<Alert> items;
+
+  const UnacknowledgedAlertsSummary({
+    required this.total,
+    this.items = const [],
+  });
+}
+
+/// Server-side unacknowledged alerts summary (`GET /v1/alerts?ack=false`).
+final unacknowledgedAlertsProvider = FutureProvider<UnacknowledgedAlertsSummary>((ref) async {
   final api = ref.watch(apiClientProvider);
   final Response<dynamic> res;
   try {
-    res = await api.raw.get('/v1/alerts', queryParameters: {'ack': 'false', 'limit': 1});
+    res = await api.raw.get('/v1/alerts', queryParameters: {'ack': 'false', 'limit': 50});
   } on DioException catch (e) {
     // ADR-0014 amendment, decision 7: a guardian whose invite lacks `alerts` is refused this read, and
     // that must mean "no badge", not a dashboard error. Any other failure still surfaces as before.
-    if (ReadPermissionRequired.from(e) != null) return 0;
+    if (ReadPermissionRequired.from(e) != null) return const UnacknowledgedAlertsSummary(total: 0);
     rethrow;
   }
   final data = res.data;
   if (data is Map) {
-    final meta = data['meta'];
-    // NOTE: prefer meta.total when present; fall back to items.length.
-    if (meta is Map && meta['total'] != null) return (meta['total'] as num).toInt();
-    if (data['items'] is List) return (data['items'] as List).length;
-    if (data['total'] != null) return (data['total'] as num).toInt();
+    final map = Map<String, dynamic>.from(data);
+    final page = AlertsPage.fromJson(map);
+    final meta = map['meta'];
+    final total = meta is Map && meta['total'] != null
+        ? (meta['total'] as num).toInt()
+        : page.total;
+    return UnacknowledgedAlertsSummary(total: total, items: page.items);
   } else if (data is List) {
-    return data.length;
+    final items = [
+      for (final raw in data)
+        if (raw is Map) Alert.fromJson(Map<String, dynamic>.from(raw)),
+    ];
+    return UnacknowledgedAlertsSummary(total: items.length, items: items);
   }
-  return 0;
+  return const UnacknowledgedAlertsSummary(total: 0);
+});
+
+/// Unacknowledged alert count on the server (keeps explicit acknowledgement count intact).
+final unacknowledgedCountProvider = FutureProvider<int>((ref) async {
+  final summary = await ref.watch(unacknowledgedAlertsProvider.future);
+  return summary.total;
+});
+
+/// `shared_preferences` key for which unacknowledged alerts the parent has
+/// already viewed by opening the Notifications feed (#936).
+const kAlertsSeenStateKey = 'alerts_seen_state_v1';
+
+/// Client-side seen state for the dashboard Notifications bell (#936).
+/// Viewing the feed clears the bell badge while leaving server `acknowledged`
+/// untouched for explicit incident acknowledgement.
+class AlertsSeenState {
+  final bool hasViewedFeed;
+  final int seenUnackedBaseline;
+  final Map<String, int> seenVersions;
+  /// #1029: social alert `id -> socialMessageCount` at the last time the parent opened it.
+  /// Only alerts present here show a `+{delta} new` badge when more flagged messages arrive.
+  final Map<String, int> openedSocialCounts;
+
+  const AlertsSeenState({
+    this.hasViewedFeed = false,
+    this.seenUnackedBaseline = 0,
+    this.seenVersions = const {},
+    this.openedSocialCounts = const {},
+  });
+
+  static const empty = AlertsSeenState();
+
+  factory AlertsSeenState.fromJson(Map<String, dynamic> json) {
+    Map<String, int> parseIntMap(Object? raw) {
+      final out = <String, int>{};
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          final v = entry.value;
+          if (entry.key is String && v is num) {
+            out[entry.key as String] = v.toInt();
+          }
+        }
+      }
+      return out;
+    }
+
+    return AlertsSeenState(
+      hasViewedFeed: json['v'] == true,
+      seenUnackedBaseline: (json['b'] as num?)?.toInt() ?? 0,
+      seenVersions: parseIntMap(json['s']),
+      openedSocialCounts: parseIntMap(json['oc']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'v': hasViewedFeed,
+        'b': seenUnackedBaseline,
+        's': seenVersions,
+        if (openedSocialCounts.isNotEmpty) 'oc': openedSocialCounts,
+      };
+}
+
+class AlertsSeenNotifier extends StateNotifier<AlertsSeenState> {
+  AlertsSeenNotifier() : super(AlertsSeenState.empty);
+
+  bool _disposed = false;
+  bool _userUpdated = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(kAlertsSeenStateKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final saved = AlertsSeenState.fromJson(Map<String, dynamic>.from(decoded));
+      if (!_disposed && !_userUpdated) state = saved;
+    } catch (_) {
+      // Missing prefs mock in isolated tests falls back to in-memory state.
+    }
+  }
+
+  Future<void> _persist(AlertsSeenState next) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(kAlertsSeenStateKey, jsonEncode(next.toJson()));
+    } catch (_) {
+      // Best-effort persistence; in-memory state already reflects the action.
+    }
+  }
+
+  /// Marks all currently loaded feed items (and any fetched `ack=false` snapshot)
+  /// as seen after page 1 of `/alerts` completes cleanly.
+  Future<void> markFeedViewed(
+    Iterable<Alert> loadedItems, {
+    int? unackedTotalSnapshot,
+    Iterable<Alert>? unackedItemsSnapshot,
+  }) async {
+    _userUpdated = true;
+    final merged = Map<String, int>.from(state.seenVersions);
+    for (final a in loadedItems) {
+      if (a.acknowledged) {
+        merged.remove(a.id);
+      } else {
+        final prev = merged[a.id] ?? 0;
+        if (a.attemptCount > prev) merged[a.id] = a.attemptCount;
+      }
+    }
+    if (unackedItemsSnapshot != null) {
+      for (final a in unackedItemsSnapshot) {
+        if (!a.acknowledged) {
+          final prev = merged[a.id] ?? 0;
+          if (a.attemptCount > prev) merged[a.id] = a.attemptCount;
+        }
+      }
+    }
+    final pageUnackedCount = loadedItems.where((a) => !a.acknowledged).length;
+    final baseline = unackedTotalSnapshot ?? pageUnackedCount;
+    final next = AlertsSeenState(
+      hasViewedFeed: true,
+      seenUnackedBaseline: baseline,
+      seenVersions: merged,
+      openedSocialCounts: state.openedSocialCounts,
+    );
+    state = next;
+    await _persist(next);
+  }
+
+  /// #1029: records that the parent opened [alert] at its current message count,
+  /// clearing any `+{count} new` badge until additional flagged messages arrive.
+  Future<void> markAlertOpened(Alert alert) async {
+    if (!alert.isSocialAlert) return;
+    _userUpdated = true;
+    final opened = Map<String, int>.from(state.openedSocialCounts);
+    final prevOpened = opened[alert.id] ?? 0;
+    final currentCount = alert.socialMessageCount;
+    if (currentCount > prevOpened) {
+      opened[alert.id] = currentCount;
+    } else if (!opened.containsKey(alert.id)) {
+      opened[alert.id] = currentCount;
+    }
+    final versions = Map<String, int>.from(state.seenVersions);
+    final prevVer = versions[alert.id] ?? 0;
+    if (alert.attemptCount > prevVer) versions[alert.id] = alert.attemptCount;
+    final next = AlertsSeenState(
+      hasViewedFeed: state.hasViewedFeed,
+      seenUnackedBaseline: state.seenUnackedBaseline,
+      seenVersions: versions,
+      openedSocialCounts: opened,
+    );
+    state = next;
+    await _persist(next);
+  }
+
+  /// Adjusts seen tracking when the parent explicitly acknowledges [alertId]
+  /// so the count-only fallback stays aligned with the decremented server total.
+  Future<void> markAcknowledged(String alertId) async {
+    _userUpdated = true;
+    final merged = Map<String, int>.from(state.seenVersions)..remove(alertId);
+    final opened = Map<String, int>.from(state.openedSocialCounts)..remove(alertId);
+    final nextBaseline = state.seenUnackedBaseline > 0 ? state.seenUnackedBaseline - 1 : 0;
+    final next = AlertsSeenState(
+      hasViewedFeed: state.hasViewedFeed,
+      seenUnackedBaseline: nextBaseline,
+      seenVersions: merged,
+      openedSocialCounts: opened,
+    );
+    state = next;
+    await _persist(next);
+  }
+
+  Future<void> clear() async {
+    _userUpdated = true;
+    state = AlertsSeenState.empty;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(kAlertsSeenStateKey);
+    } catch (_) {}
+  }
+}
+
+final alertsSeenProvider = StateNotifierProvider<AlertsSeenNotifier, AlertsSeenState>((ref) {
+  final notifier = AlertsSeenNotifier();
+  notifier.load();
+  ref.listen(authProvider, (prev, next) {
+    if ((prev?.isAuthenticated ?? false) && !next.isAuthenticated) {
+      notifier.clear();
+    }
+  });
+  return notifier;
+});
+
+/// #1029: returns how many additional flagged messages have arrived on [alert]
+/// since the parent last opened it. Returns 0 if never opened yet or if no new
+/// messages have arrived since opening.
+int computeSocialNewSinceCount(Alert alert, AlertsSeenState seen) {
+  if (!alert.isSocialAlert) return 0;
+  final openedAt = seen.openedSocialCounts[alert.id];
+  if (openedAt == null) return 0;
+  final current = alert.socialMessageCount;
+  return current > openedAt ? current - openedAt : 0;
+}
+
+/// Computes how many unacknowledged alerts have not yet been viewed on `/alerts` (#936).
+///
+/// [clearedIds] are alerts this device has read or dismissed (epic #1305, work item 9); they come
+/// off the summary before the count, so the bell follows the parent's own marks as well as the
+/// server's. Passing nothing keeps the #936 behaviour byte for byte.
+int computeUnseenAlertCount(
+  UnacknowledgedAlertsSummary summary,
+  AlertsSeenState seen, {
+  Set<String> clearedIds = const {},
+}) {
+  if (clearedIds.isEmpty) return _unseenAlertCount(summary, seen);
+  final items = [
+    for (final alert in summary.items)
+      if (!clearedIds.contains(alert.id)) alert,
+  ];
+  final clearedOnPage = summary.items.length - items.length;
+  final total = summary.total - clearedOnPage;
+  return _unseenAlertCount(
+    UnacknowledgedAlertsSummary(
+      total: total < 0 ? 0 : total,
+      items: items,
+    ),
+    seen,
+  );
+}
+
+int _unseenAlertCount(
+  UnacknowledgedAlertsSummary summary,
+  AlertsSeenState seen,
+) {
+  if (summary.total <= 0) return 0;
+  if (!seen.hasViewedFeed) return summary.total;
+  if (summary.items.isNotEmpty) {
+    var unseenInPage = 0;
+    for (final alert in summary.items) {
+      if (alert.acknowledged) continue;
+      final seenAttempt = seen.seenVersions[alert.id];
+      if (seenAttempt == null || alert.attemptCount > seenAttempt) {
+        unseenInPage++;
+      }
+    }
+    final coveredBaseline =
+        summary.items.length > seen.seenUnackedBaseline ? summary.items.length : seen.seenUnackedBaseline;
+    final overflow = summary.total > summary.items.length ? summary.total - coveredBaseline : 0;
+    return unseenInPage + (overflow > 0 ? overflow : 0);
+  }
+  final delta = summary.total - seen.seenUnackedBaseline;
+  return delta > 0 ? delta : 0;
+}
+
+/// Displayed bell badge count on the dashboard (#936): cleared when `/alerts`
+/// loads cleanly, preserved on feed failure, and incremented on later alerts.
+final alertsBadgeCountProvider = Provider<AsyncValue<int>>((ref) {
+  final summaryAsync = ref.watch(unacknowledgedAlertsProvider);
+  final seen = ref.watch(alertsSeenProvider);
+  final bulk = ref.watch(alertsBulkProvider);
+  return summaryAsync.whenData(
+    (summary) => computeUnseenAlertCount(
+      summary,
+      seen,
+      clearedIds: {
+        for (final alert in summary.items)
+          if (bulk.isCleared(alert)) alert.id,
+      },
+    ),
+  );
 });
 
 /// RuleSet for one child (`GET /v1/rules/:childId`).
@@ -100,17 +473,64 @@ final installedAppsProvider = FutureProvider.family<InstalledAppsReport, String>
   final overview = await ref.watch(familyProvider.future);
   var report = const InstalledAppsReport();
   for (final device in overview.devicesFor(childId)) {
-    final res = await api.raw.get('/v1/devices/${device.id}/apps');
-    if (res.data is! Map) continue;
-    report = report.merge(InstalledAppsReport.fromJson(Map<String, dynamic>.from(res.data as Map)));
+    try {
+      final res = await api.raw.get('/v1/devices/${device.id}/apps');
+      if (res.data is! Map) continue;
+      report = report.merge(InstalledAppsReport.fromJson(Map<String, dynamic>.from(res.data as Map)));
+    } on DioException catch (e) {
+      // Antigravity's #872 finding 3: a `pending` device answers 404 here (`requireFamily hidePending`),
+      // and one sibling's 404 used to throw the whole future away — which hid the *first* phone's app
+      // names behind the "pending" line. Only "this phone has no report" is skippable; a 500 or an auth
+      // failure is a real load failure and stays one, exactly as in the per-device provider below.
+      if (e.response?.statusCode != 404) rethrow;
+    }
   }
   return report;
+});
+
+/// U33 (#868): the same inventory kept per device, so the picker can group rows under the device that
+/// reported them. Devices arrive in the family overview's order. One phone that fails to answer leaves
+/// its own group empty instead of emptying the whole picker — the other devices still list their apps.
+final installedAppsByDeviceProvider =
+    FutureProvider.family<List<DeviceApps>, String>((ref, childId) async {
+  final api = ref.watch(apiClientProvider);
+  final overview = await ref.watch(familyProvider.future);
+  final groups = <DeviceApps>[];
+  for (final device in overview.devicesFor(childId)) {
+    var report = const InstalledAppsReport();
+    try {
+      final res = await api.raw.get('/v1/devices/${device.id}/apps');
+      if (res.data is Map) {
+        report = InstalledAppsReport.fromJson(
+            Map<String, dynamic>.from(res.data as Map));
+      }
+    } on DioException catch (e) {
+      // Only "this phone has no report" is an empty group: the API answers 404 for a device that has
+      // never uploaded. Anything else (a 500, an auth failure) is a real load failure and stays one —
+      // the picker shows its error with a retry rather than an empty list that reads as "no apps".
+      if (e.response?.statusCode != 404) rethrow;
+    }
+    groups.add(DeviceApps(
+      deviceId: device.id,
+      label: device.model.trim().isEmpty ? device.platform : device.model.trim(),
+      report: report,
+    ));
+  }
+  return groups;
 });
 
 /// Latest location ping for one child (`GET /v1/location/:childId/latest`).
 final locationProvider = FutureProvider.family<LocationPing?, String>((ref, childId) async {
   final api = ref.watch(apiClientProvider);
-  final res = await api.raw.get('/v1/location/$childId/latest');
+  final Response<dynamic> res;
+  try {
+    res = await api.raw.get('/v1/location/$childId/latest');
+  } on DioException catch (e) {
+    // #850: a child that has never reported a location answers 404. That is the empty state
+    // ("No location reported yet"), not an error, so the tab must not show exception text.
+    if (e.response?.statusCode == 404) return null;
+    rethrow;
+  }
   if (res.data is! Map) return null;
   final latest = (res.data as Map)['latest'];
   if (latest is! Map) return null;
@@ -118,11 +538,12 @@ final locationProvider = FutureProvider.family<LocationPing?, String>((ref, chil
 });
 
 /// Recent durable commands for one device (`GET /v1/devices/:id/commands/history`,
-/// newest first). The parent-facing counterpart of the agent's drain endpoint:
-/// it never consumes anything, so polling it is safe.
+/// newest first, up to the server's 100-row `listDeviceCommands` cap). The
+/// parent-facing counterpart of the agent's drain endpoint: it never consumes
+/// anything, so polling it is safe.
 final deviceCommandHistoryProvider = FutureProvider.family<List<DeviceCommand>, String>((ref, deviceId) async {
   final api = ref.watch(apiClientProvider);
-  final res = await api.raw.get('/v1/devices/$deviceId/commands/history', queryParameters: {'limit': 20});
+  final res = await api.raw.get('/v1/devices/$deviceId/commands/history', queryParameters: {'limit': 100});
   final data = res.data is Map ? res.data as Map : const <String, dynamic>{};
   final raw = data['items'];
   return [
@@ -130,6 +551,17 @@ final deviceCommandHistoryProvider = FutureProvider.family<List<DeviceCommand>, 
       if (item is Map) DeviceCommand.fromJson(Map<String, dynamic>.from(item)),
   ];
 });
+
+String? latestAppliedRingId(List<DeviceCommand> commands) =>
+    commands.where((command) => command.type == 'ring' && command.status == 'acked').firstOrNull?.id;
+
+Future<String?> ringStopTarget(WidgetRef ref, String deviceId) async {
+  try {
+    return latestAppliedRingId(await ref.read(deviceCommandHistoryProvider(deviceId).future));
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Geofences for one child (`GET /v1/location/geofences/:childId`).
 final geofencesProvider = FutureProvider.family<List<Geofence>, String>((ref, childId) async {
@@ -159,35 +591,71 @@ abstract class RealtimeEffects {
   void invalidateAlerts();
   void invalidateUnacknowledgedCount();
   void invalidateFamily();
+  void invalidateSocialEvents(String childId);
   void invalidateLocation(String childId);
 
   /// Issue #253: an open consent screen watches `consentStatusProvider(childId)`, which nothing else
   /// refreshes. Revocation is exactly the moment that screen must stop saying "consented".
   void invalidateConsent(String childId);
+
+  /// #876: the delivery list on a child page. The `rules_applied` frame means a command just completed, so
+  /// the list it belongs to is stale — refreshing it here is what turns "pending" into "delivered" without
+  /// adding a poll loop of its own.
+  void invalidateCommandHistory();
+
+  /// #1532: refreshes cached rules for [childId] when `rules_applied` reports that the child's phone
+  /// picked up a rule change (including one made on another parent device).
+  void invalidateRules(String childId);
   void updateLiveActivity(LiveActivity activity);
 }
 
 /// [RealtimeEffects] that invalidates the affected providers and writes the
 /// `live_activity` overlay the dashboard reads.
 class RiverpodRealtimeEffects implements RealtimeEffects {
-  RiverpodRealtimeEffects(this._ref);
+  RiverpodRealtimeEffects(this._ref) {
+    _ref.onDispose(_countRefetch.cancel);
+  }
 
   final Ref _ref;
 
-  @override
-  void invalidateAlerts() => _ref.invalidate(alertsProvider);
+  /// #1056: an `alert` frame can be handled before its row is readable, so the unread count is read once
+  /// more shortly after. One extra read per event, not a poll, and cancelled with the ref.
+  late final BoundedRefetch _countRefetch = BoundedRefetch(run: _invalidateCount);
+
+  void _invalidateCount() {
+    _ref.invalidate(unacknowledgedAlertsProvider);
+    _ref.invalidate(unacknowledgedCountProvider);
+  }
 
   @override
-  void invalidateUnacknowledgedCount() => _ref.invalidate(unacknowledgedCountProvider);
+  void invalidateAlerts() {
+    _ref.invalidate(alertsProvider);
+    _ref.invalidate(alertByIdProvider);
+  }
+
+  @override
+  void invalidateUnacknowledgedCount() => _countRefetch.schedule();
 
   @override
   void invalidateFamily() => _ref.invalidate(familyProvider);
+
+  @override
+  void invalidateSocialEvents(String childId) {
+    _ref.invalidate(socialEventsProvider(childId));
+    _ref.invalidate(socialConcernProvider);
+  }
 
   @override
   void invalidateLocation(String childId) => _ref.invalidate(locationProvider(childId));
 
   @override
   void invalidateConsent(String childId) => _ref.invalidate(consentStatusProvider(childId));
+
+  @override
+  void invalidateCommandHistory() => _ref.invalidate(deviceCommandHistoryProvider);
+
+  @override
+  void invalidateRules(String childId) => _ref.invalidate(rulesProvider(childId));
 
   @override
   void updateLiveActivity(LiveActivity activity) =>
@@ -202,6 +670,20 @@ class RiverpodRealtimeEffects implements RealtimeEffects {
 void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
   switch (msg['type']) {
     case 'alert':
+      effects.invalidateAlerts();
+      effects.invalidateUnacknowledgedCount();
+      effects.invalidateFamily();
+      final payload = msg['payload'];
+      if (payload case {
+        'childId': final String childId,
+        'category': 'social_concern' || 'gaming_chat',
+      } when childId.isNotEmpty) {
+        effects.invalidateSocialEvents(childId);
+      }
+    case 'alert_acknowledged':
+    case 'sos_dismissed':
+      // #1515 / #1292: when another parent acknowledges a safety or SOS alert,
+      // refresh alerts, Home unacknowledged count, and family state live.
       effects.invalidateAlerts();
       effects.invalidateUnacknowledgedCount();
       effects.invalidateFamily();
@@ -225,6 +707,27 @@ void applyRealtimeMessage(RealtimeEffects effects, Map<String, dynamic> msg) {
         final activity = LiveActivity.fromJson(Map<String, dynamic>.from(payload));
         effects.updateLiveActivity(activity);
       }
+    case 'rules_applied':
+      // #865: the family's lowest applied rules version reached what the server issued, so the
+      // "hasn't picked this change up yet" line (which reads that number) is stale from here on.
+      // #876: the same frame says the rules command that carried the change has landed, so the delivery
+      // list is stale too. #1532: also refresh that child's rulesProvider so mounted Apps/Rules views
+      // stay current across devices.
+      final payload = msg['payload'];
+      if (payload case {'childId': final String childId} when childId.isNotEmpty) {
+        effects.invalidateRules(childId);
+      }
+      effects.invalidateFamily();
+      effects.invalidateCommandHistory();
+    case 'command_delivered':
+      // #1305 item 27: the child phone claimed one or more pending commands, so move the delivery
+      // summary and history off "Pending" immediately instead of waiting for the later ack.
+      effects.invalidateCommandHistory();
+    case 'command_acked':
+      // #935: a child device acknowledged a command (lock, pause, resume, etc.), so the delivery
+      // summary and command history are stale right away rather than waiting ~15 s.
+      effects.invalidateCommandHistory();
+      effects.invalidateFamily();
   }
 }
 
@@ -240,29 +743,16 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   final api = ref.watch(apiClientProvider);
   final baseUrl = api.raw.options.baseUrl;
   if (baseUrl.isEmpty) return null; // no server configured yet (fresh install)
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
   String? token;
   try {
     token = await const FlutterSecureStorage().read(key: 'jwt');
   } catch (_) {
     token = null;
   }
-  if (token == null) return null;
-  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
-  String ticket;
-  try {
-    final res = await api.raw.post('/v1/ws-ticket');
-    ticket = (res.data as Map)['ticket'] as String;
-  } catch (_) {
-    return null; // no ticket -> stay dark; the next reconnect attempt fetches a fresh one
-  }
-  final base = Uri.parse(baseUrl);
-  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
-  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
-  final channel = WebSocketChannel.connect(uri);
-
+  if (token == null || disposed) return null;
   Timer? reconnectTimer;
-  var disposed = false;
-
   void scheduleReconnect() {
     if (disposed) return;
     reconnectTimer?.cancel();
@@ -276,11 +766,38 @@ final wsProvider = FutureProvider<WebSocketChannel?>((ref) async {
   }
 
   ref.onDispose(() {
-    disposed = true;
     reconnectTimer?.cancel();
+  });
+
+  // Handoff item 6: connect with a single-use WS ticket so the JWT never appears in the URL.
+  String ticket;
+  try {
+    final res = await api.raw.post('/v1/ws-ticket');
+    ticket = (res.data as Map)['ticket'] as String;
+  } catch (_) {
+    // #1305 item 27: a transient ticket failure (e.g. mobile network switch) must schedule a
+    // reconnect rather than leaving wsProvider permanently null for the rest of the app session.
+    scheduleReconnect();
+    return null;
+  }
+  if (disposed) return null;
+  final base = Uri.parse(baseUrl);
+  final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+  final uri = Uri(scheme: scheme, host: base.host, port: base.port, path: '/v1/ws', queryParameters: {'ticket': ticket});
+  final channel = WebSocketChannel.connect(uri);
+
+  ref.onDispose(() {
     channel.sink.close();
   });
+  unawaited(channel.ready.then((_) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
+  }).catchError((_) {}));
   channel.stream.listen((event) {
+    if (!disposed && ref.read(wsRetryCountProvider) != 0) {
+      ref.read(wsRetryCountProvider.notifier).state = 0;
+    }
     Map<String, dynamic> msg;
     try {
       msg = Map<String, dynamic>.from(jsonDecode(event as String) as Map);

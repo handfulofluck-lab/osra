@@ -9,12 +9,21 @@ import {
   resolveSilenceConfig,
   runDeviceSilenceCheck,
   silenceConfigWarning,
+  APPLE_SILENT_DEFAULT_MINUTES,
+  APPLE_SILENT_MIN_SAFE_MINUTES,
   silentAfterMinutes,
+  silentMinutesForPlatform,
   startDeviceSilenceScheduler,
   stopDeviceSilenceScheduler,
+  hasUninstallPrecursor,
+  precursorDeviceIds,
+  UNINSTALL_PROBE_PRECURSOR_MINUTES,
+  uninstallProbeStep,
 } from "../src/jobs/deviceSilence.js";
 import { deviceRoutes } from "../src/routes/devices.js";
+import { RESTART_WARNING_GAP_MINUTES } from "../src/lib/bootReport.js";
 import { MockRedis, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
+import { expectKeyedAlertBody } from "./alertBody.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -31,6 +40,13 @@ const NOW = new Date("2026-10-17T12:00:00.000Z");
 
 describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, the server must)", () => {
   beforeEach(() => resetPrismaMock());
+
+  // #867: two numbers that must move together. At this gap the parent would also have received
+  // `device_silent`; if they drift, a restart either claims an alarm that never came or stays quiet on
+  // one that did. The restart alert's own rows live in test/boot-report.test.ts.
+  it("the restart alert's warning floor is the silence watch's own window (#867)", () => {
+    expect(RESTART_WARNING_GAP_MINUTES).toBe(SILENT_MIN_SAFE_MINUTES);
+  });
 
   it("pure rule: online + unseen for longer than the window", () => {
     expect(isSilent("online", new Date(NOW.getTime() - 31 * 60_000), NOW, 30)).toBe(true);
@@ -64,6 +80,11 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
         data: expect.objectContaining({ category: "tamper", severity: "critical", deviceId: "dev-1", metadata: expect.objectContaining({ type: "device_silent" }) }),
       }),
     );
+    expectKeyedAlertBody(
+      prismaMock.alert.create.mock.calls[0][0].data,
+      "alertBodyDeviceSilent",
+      { model: "SM-F721B", minutes: 45 },
+    );
     expect(redis.set).toHaveBeenCalledWith(`jobs:device-silent:dev-1:${lastSeen.toISOString()}`, expect.any(String), "EX", 7 * 24 * 3600, "NX");
 
     // a second instance (or the next tick) sees the claim taken: no duplicate
@@ -82,11 +103,20 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       id: "dev-1", childId: "child-1", parentId: undefined, status: "offline",
       child: { id: "child-1", familyId: "fam-1" },
     });
-    const updates: Array<Record<string, unknown>> = [];
+    const written: Record<string, unknown> = { status: "offline" };
     prismaMock.device.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
-      updates.push(data);
-      return { id: "dev-1", ...data };
+      Object.assign(written, data);
+      return { id: "dev-1", ...written };
     });
+    prismaMock.device.updateMany.mockImplementation(
+      async ({ where, data }: { where?: { protectionRemovedAt?: null }; data: Record<string, unknown> }) => {
+        if (where?.protectionRemovedAt === null) {
+          Object.assign(written, data);
+          return { count: 1 };
+        }
+        return { count: 0 };
+      },
+    );
 
     const posted = await app.inject({
       method: "POST",
@@ -95,14 +125,14 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       payload: { batteryPct: 42 },
     });
     expect(posted.statusCode).toBe(202);
-    const written = updates[0];
-    expect(written.status).toBe("online");
+    const writtenStatus = String(written.status);
+    expect(writtenStatus).toBe("online");
 
     // Read back the row the route wrote, honouring the job's `where` exactly as Postgres would: a
     // device is in the result only when its stored status matches the queried status.
     const firstSilence = new Date(NOW.getTime() - 45 * 60_000);
     const row = {
-      id: "dev-1", status: written.status as string, lastSeen: firstSilence,
+      id: "dev-1", status: writtenStatus, lastSeen: firstSilence,
       childId: "child-1", model: "Pixel 7a", child: { familyId: "fam-1", displayName: "Alex" },
     };
     prismaMock.device.findMany.mockImplementation(async ({ where }: { where: { status: string; lastSeen: { lt: Date } } }) =>
@@ -121,7 +151,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
 
     const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
     expect(prismaMock.device.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { status: written.status, lastSeen: { lt: expect.any(Date) } } }),
+      expect.objectContaining({ where: { status: writtenStatus, lastSeen: { lt: expect.any(Date) } } }),
     );
     expect(run).toEqual({ checked: 1, alerted: ["dev-1"] });
     expect(prismaMock.alert.create).toHaveBeenCalledWith(
@@ -149,7 +179,7 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
       payload: { batteryPct: 41 },
     });
     expect(again.statusCode).toBe(202);
-    expect(updates.at(-1)?.status).toBe("online");
+    expect(written.status).toBe("online");
     const secondSilence = new Date(NOW.getTime() - 40 * 60_000);
     row.lastSeen = secondSilence;
     row.status = "online";
@@ -167,6 +197,102 @@ describe("device-silence watch (plan 1.9 finding: a wiped agent cannot alert, th
 // (LocationService.kt:430) and was shorter than one telemetry interval (WorkScheduler.kt:48), so a
 // healthy phone could be flagged between two reports. The window is now validated against the
 // cadence the server mirrors, and the hardware row uses an explicit test-only override.
+describe("the window is per platform (#681: an iPhone is suspended by Apple, not by us)", () => {
+  beforeEach(() => resetPrismaMock());
+
+  it("gives Android the scheduling window and Apple six hours", () => {
+    // Android reports on a cadence we control, so 30 minutes of silence is news — the `pm clear` case.
+    expect(silentMinutesForPlatform("android", 30, {} as NodeJS.ProcessEnv)).toBe(30);
+    expect(silentMinutesForPlatform(null, 30, {} as NodeJS.ProcessEnv)).toBe(30);
+    // The OS suspends the iPhone between wakes; a healthy phone in a school bag must not read as removed.
+    expect(silentMinutesForPlatform("ios", 30, {} as NodeJS.ProcessEnv)).toBe(APPLE_SILENT_DEFAULT_MINUTES);
+    expect(silentMinutesForPlatform("macos", 30, {} as NodeJS.ProcessEnv)).toBe(APPLE_SILENT_DEFAULT_MINUTES);
+    expect(APPLE_SILENT_DEFAULT_MINUTES).toBe(360);
+  });
+
+  it("raises a too-small Apple window instead of trusting it", () => {
+    // A false "the phone may have been removed" is worse than a late true one, so the same clamp
+    // discipline the Android window has applies here.
+    expect(silentMinutesForPlatform("ios", 30, { DEVICE_SILENT_MINUTES_APPLE: "30" } as NodeJS.ProcessEnv)).toBe(APPLE_SILENT_MIN_SAFE_MINUTES);
+    expect(silentMinutesForPlatform("ios", 30, { DEVICE_SILENT_MINUTES_APPLE: "480" } as NodeJS.ProcessEnv)).toBe(480);
+    expect(silentMinutesForPlatform("ios", 30, { DEVICE_SILENT_MINUTES_APPLE: "not a number" } as NodeJS.ProcessEnv)).toBe(APPLE_SILENT_DEFAULT_MINUTES);
+    // Never shorter than the Android window: raising DEVICE_SILENT_MINUTES to 180 must not make an iPhone
+    // the first phone declared removed (Claude on #705).
+    // With the Apple value unset the default (360) already exceeds any plausible Android window, so the
+    // clamp only bites when someone SETS the Apple value low — which is the case below.
+    expect(silentMinutesForPlatform("ios", 180, {} as NodeJS.ProcessEnv)).toBe(APPLE_SILENT_DEFAULT_MINUTES);
+    expect(silentMinutesForPlatform("ios", 180, { DEVICE_SILENT_MINUTES_APPLE: "120" } as NodeJS.ProcessEnv)).toBe(180);
+    expect(silentMinutesForPlatform("ios", 240, { DEVICE_SILENT_MINUTES_APPLE: "120" } as NodeJS.ProcessEnv)).toBe(240);
+  });
+
+  it("leaves a five-hour-old iPhone alone, and alerts on the same device at seven hours", async () => {
+    const redis = getRedis() as unknown as MockRedis;
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-1", ...data }));
+
+    // Five hours: inside Apple's window, so no alert and no status change.
+    prismaMock.device.findMany.mockResolvedValue([
+      { id: "ios-1", status: "online", lastSeen: new Date(NOW.getTime() - 5 * 3600_000), childId: "c1", model: "iPhone 13", platform: "ios", child: { familyId: "f1", displayName: "Sam" } },
+    ]);
+    const early = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+    expect(early).toEqual({ checked: 1, alerted: [] });
+    expect(prismaMock.device.update).not.toHaveBeenCalled();
+
+    // Seven hours: past it. The alert names the window that actually applied, not the Android one.
+    prismaMock.device.findMany.mockResolvedValue([
+      { id: "ios-1", status: "online", lastSeen: new Date(NOW.getTime() - 7 * 3600_000), childId: "c1", model: "iPhone 13", platform: "ios", child: { familyId: "f1", displayName: "Sam" } },
+    ]);
+    redis.set.mockResolvedValueOnce("OK");
+    const late = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+    expect(late).toEqual({ checked: 1, alerted: ["ios-1"] });
+    const iosAlert = prismaMock.alert.create.mock.calls[0][0].data as { severity: string; metadata: { window: string } };
+    expect(iosAlert.severity).toBe("warning");
+    expect(iosAlert.metadata.window).toBe("apple");
+    const body = String(prismaMock.alert.create.mock.calls[0][0].data.body);
+    expect(body).toContain("420 minutes");
+    expect(body).not.toContain("30 minutes");
+  });
+
+  it("gives a Mac the Apple window and the warning severity, not Android's", async () => {
+    // The platform set is one helper now; this row is what catches it drifting, because a Mac getting
+    // `critical` would flag a sleeping laptop as a removed device (Claude's surviving fault on #705).
+    const redis = getRedis() as unknown as MockRedis;
+    prismaMock.device.findMany.mockResolvedValue([
+      { id: "mac-1", status: "online", lastSeen: new Date(NOW.getTime() - 7 * 3600_000), childId: "c3", model: "MacBook Pro", platform: "macos", child: { familyId: "f3", displayName: "Sam" } },
+    ]);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-3", ...data }));
+    redis.set.mockResolvedValueOnce("OK");
+
+    const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+    expect(run.alerted).toEqual(["mac-1"]);
+    const data = prismaMock.alert.create.mock.calls[0][0].data as { severity: string; metadata: { window: string; silentMinutes: number } };
+    expect(data.severity).toBe("warning");
+    expect(data.metadata.window).toBe("apple");
+    expect(data.metadata.silentMinutes).toBe(360);
+  });
+
+  it("still alerts on an Android phone at 45 minutes, which is the regression this change must not cause", async () => {
+    // The candidate query uses the SHORTEST window so Android is not judged by Apple's six hours. If that
+    // were wrong, `pm clear` on Android would go silent for six hours — the bypass this job exists to catch.
+    const redis = getRedis() as unknown as MockRedis;
+    prismaMock.device.findMany.mockResolvedValue([
+      { id: "droid-1", status: "online", lastSeen: new Date(NOW.getTime() - 45 * 60_000), childId: "c2", model: "SM-F721B", platform: "android", child: { familyId: "f2", displayName: "Alex" } },
+    ]);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "alert-2", ...data }));
+    redis.set.mockResolvedValueOnce("OK");
+
+    const run = await runDeviceSilenceCheck(NOW, { DEVICE_SILENT_MINUTES: "30" } as NodeJS.ProcessEnv);
+    expect(run.alerted).toEqual(["droid-1"]);
+    // The body names the elapsed 45 minutes and the metadata the 30-minute window: two different facts,
+    // and the parent's sentence needs the first one.
+    const data = prismaMock.alert.create.mock.calls[0][0].data as { body: string; severity: string; metadata: { silentMinutes: number; window: string } };
+    expect(String(data.body)).toContain("45 minutes");
+    expect(data.metadata.silentMinutes).toBe(30);
+    // Android stays critical: the `pm clear` silence is the one that must not be ignored.
+    expect(data.severity).toBe("critical");
+    expect((data.metadata as { window: string }).window).toBe("android");
+  });
+});
+
 describe("silence window vs the agent's reporting cadence (issue #166)", () => {
   const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8");
 
@@ -233,5 +359,49 @@ describe("silence window vs the agent's reporting cadence (issue #166)", () => {
       warn.mockRestore();
       log.mockRestore();
     }
+  });
+});
+
+/** #1487: the fast uninstall path only exists for a phone that reported losing protection. */
+describe("uninstall probe fast path (#1487)", () => {
+  beforeEach(() => resetPrismaMock());
+
+  const fakeClient = (rows: Array<{ deviceId: string; metadata: unknown }>) =>
+    ({ alert: { findMany: vi.fn(async () => rows) } }) as never;
+
+  it("a qualifying precursor takes the device to the one-minute path even when a routine tamper event came later", async () => {
+    // Codex's finding: the first version read only the newest tamper event, so this ordering fell back to
+    // five minutes. The filter is by type now, not by recency.
+    const rows = [
+      { deviceId: "dev-1", metadata: { type: "uninstall_suspected" } },
+      { deviceId: "dev-1", metadata: { type: "device_admin_removed" } },
+    ];
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(rows))).toBe(true);
+    expect(uninstallProbeStep(90_000, UNINSTALL_PROBE_PRECURSOR_MINUTES)).toBe(0);
+  });
+
+  it("a device whose only tamper events are routine keeps the five-minute window", async () => {
+    const rows = [{ deviceId: "dev-1", metadata: { type: "uninstall_suspected" } }];
+    expect(await hasUninstallPrecursor("dev-1", NOW, fakeClient(rows))).toBe(false);
+    expect(uninstallProbeStep(90_000, 5)).toBe(-1);
+  });
+
+  it("the tick looks the precursors up in one batched query", async () => {
+    const rows = [
+      { deviceId: "dev-1", metadata: { type: "protection_removed_for_uninstall" } },
+      { deviceId: "dev-2", metadata: { type: "uninstall_suspected" } },
+    ];
+    const client = fakeClient(rows);
+    const fast = await precursorDeviceIds(["dev-1", "dev-2", "dev-3"], NOW, client);
+    expect([...fast]).toEqual(["dev-1"]);
+    const calls = (client as unknown as { alert: { findMany: ReturnType<typeof vi.fn> } }).alert.findMany.mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0].where.deviceId).toEqual({ in: ["dev-1", "dev-2", "dev-3"] });
+    expect(calls[0][0].orderBy).toBeUndefined();
+  });
+
+  it("a failed lookup fails open to the ordinary window", async () => {
+    const broken = { alert: { findMany: vi.fn(async () => { throw new Error("db down"); }) } } as never;
+    expect(await hasUninstallPrecursor("dev-1", NOW, broken)).toBe(false);
   });
 });

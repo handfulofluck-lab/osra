@@ -198,7 +198,7 @@ if (-not $env:JWT_SECRET) {
 if (-not (Start-Api 1 "api-v1on.log")) { Fail "API (v1 on) did not start" }
 
 Section "5. pair the phone"
-$login = Api POST "/v1/auth/login" @{ email = "demo@familyshield.dev"; password = "CorrectHorseBatteryStaple!" } $null
+$login = Api POST "/v1/auth/login" @{ email = "demo@osratech.com"; password = "CorrectHorseBatteryStaple!" } $null
 if (-not $login.token) { Fail "demo parent login failed on the shared DB" }
 $TOKEN = $login.token
 $me = Api GET "/v1/family/me" $null $TOKEN
@@ -298,7 +298,7 @@ Adb shell am force-stop $PKG | Out-Null
 W ("adb uninstall: " + ((Adb uninstall $PKG) -join " "))
 Adb reverse --remove-all | Out-Null
 W ("packages after: " + (((Adb shell pm list packages) | Select-String familyshield | ForEach-Object { $_.ToString() }) -join ", ") + " (empty = clean)")
-$unpair = Api DELETE ("/v1/devices/" + $DEVICE_ID) $null $TOKEN
+$unpair = Api DELETE ("/v1/devices/" + $DEVICE_ID) @{ password = "CorrectHorseBatteryStaple!" } $TOKEN
 W ("unpair test device $DEVICE_ID -> " + $(if ($unpair) { "ok" } else { "see error above" }))
 $allIds = @(); if ($r1) { $allIds += $r1.ids }; if ($r2) { $allIds += $r2.ids }; $allIds = $allIds | Select-Object -Unique
 $psql = Join-Path $TOOLS "pg\pgsql\bin\psql.exe"

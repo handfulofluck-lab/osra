@@ -7,6 +7,10 @@ import {
   FEATURE_STATES,
   GRANT_KEYS,
   GRANT_STATES,
+  APP_GROUP_COUNT_MAX,
+  APP_GROUP_LABEL_MAX,
+  APP_GROUPS_MAX,
+  APP_GROUPS_MAX_BYTES,
   PROFILE_KINDS,
   PROFILES_MAX_OTHERS,
   type CapabilityApp,
@@ -49,6 +53,48 @@ export const ProfilesSchema = z
     }
   });
 
+/**
+ * ADR-0037 (5.5 PR B): an iPhone app group, id + label + counts. The label is child-phone input: the phone cleans it,
+ * and this checks it again (no control characters, no edge whitespace, 1-40 characters). It is never logged: no
+ * message below repeats it.
+ */
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+/** Unicode direction controls (embeddings, overrides, isolates, marks): a label must not flip the text after it. */
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+const countSchema = z.number().int().min(0).max(APP_GROUP_COUNT_MAX);
+export const AppGroupSchema = z
+  .object({
+    id: z.string().uuid(),
+    label: z
+      .string()
+      .min(1)
+      .refine((v) => [...v].length <= APP_GROUP_LABEL_MAX, { message: `label is over ${APP_GROUP_LABEL_MAX} characters` })
+      .refine((v) => !CONTROL_CHARS.test(v), { message: "label has control characters" })
+      .refine((v) => !BIDI_CONTROLS.test(v), { message: "label has text-direction controls" })
+      .refine((v) => v.trim() === v && v.length > 0, { message: "label has edge whitespace" }),
+    apps: countSchema,
+    categories: countSchema,
+    sites: countSchema,
+  })
+  .strict();
+
+export const AppGroupsSchema = z
+  .array(AppGroupSchema)
+  .max(APP_GROUPS_MAX)
+  .superRefine((groups, ctx) => {
+    if (new Set(groups.map((g) => g.id.toLowerCase())).size !== groups.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "group ids must not repeat" });
+    }
+  });
+
+/** The report without its groups, which have a cap of their own (`APP_GROUPS_MAX_BYTES`). */
+function withoutGroups(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  const { groups: _groups, ...rest } = value as Record<string, unknown>;
+  return rest;
+}
+
 /** A2: enum keys, enum values, nothing else, and a cap on the serialized object. */
 export const CapabilitiesSchema = z
   .object({
@@ -64,12 +110,28 @@ export const CapabilitiesSchema = z
     // parse error rather than a field the server quietly keeps.
     grants: z.record(z.enum(GRANT_KEYS), z.enum(GRANT_STATES)),
     features: z.record(z.enum(FEATURE_KEYS), z.enum(FEATURE_STATES)),
+    // Windows: the interactive tray supplied this report; it is not a service attestation.
+    source: z.literal("tray").optional(),
+    updateStatus: z.literal("update_stale").optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
+    // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
+    groups: AppGroupsSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
-    const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
+    if (value.source !== undefined && value.client.app !== "agent-desktop") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["source"], message: "tray provenance is a Windows desktop report" });
+    }
+    if (value.groups !== undefined && value.client.app !== "child-ios") {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
+    }
+    if (value.client.app !== "child-android" || value.client.flavour !== "full") {
+      if (value.updateStatus !== undefined || value.grants.install_updates !== undefined) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
+      }
+    }
+    const bytes = Buffer.byteLength(JSON.stringify(withoutGroups(value)), "utf8");
     if (bytes > CAPABILITIES_MAX_BYTES) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -110,14 +172,30 @@ const APP_FOR_PLATFORM: Record<string, CapabilityApp | undefined> = {
   macos: "agent-macos",
 };
 
+/**
+ * ADR-0041 D5.5: only a computer has a Windows or Mac account to be an administrator of.
+ *
+ * The rule reads `client.app`, not the platform, so it holds on `pair/claim` too, where the report is
+ * parsed before any Device row exists. A phone that sends the key is not reporting a weak setting; it is
+ * an agent bug (or a forged report), and storing it would put a chip about Windows administrators on an
+ * Android phone's setup screen.
+ */
+const COMPUTER_APPS: readonly CapabilityApp[] = ["agent-desktop", "agent-macos"];
+
 /** The one entry point the routes use: the cap first, the schema second, then the app must match the platform. */
 export function parseCapabilities(
   raw: unknown,
   platform?: string | null,
 ): { ok: true; value: Capabilities } | { ok: false; issue: string } {
-  const bytes = capabilitiesInputBytes(raw);
+  const bytes = capabilitiesInputBytes(withoutGroups(raw));
   if (bytes != null && bytes > CAPABILITIES_MAX_BYTES) {
     return { ok: false, issue: `capabilities is ${bytes} bytes; the cap is ${CAPABILITIES_MAX_BYTES}` };
+  }
+  // ADR-0037: the groups' own cap, checked on the raw input before the schema parses it, like the report's.
+  const groupsRaw = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>).groups : undefined;
+  const groupBytes = groupsRaw === undefined ? 0 : capabilitiesInputBytes(groupsRaw);
+  if (groupBytes != null && groupBytes > APP_GROUPS_MAX_BYTES) {
+    return { ok: false, issue: `groups is ${groupBytes} bytes; the cap is ${APP_GROUPS_MAX_BYTES}` };
   }
   const parsed = CapabilitiesSchema.safeParse(raw);
   if (!parsed.success) {
@@ -128,6 +206,15 @@ export function parseCapabilities(
   }
   if (platform != null && APP_FOR_PLATFORM[platform] !== parsed.data.client.app) {
     return { ok: false, issue: `client.app: ${parsed.data.client.app} does not match this device (${platform})` };
+  }
+  // ADR-0041 D5.5: refuse rather than store. A stored phone report carrying the key would show the parent
+  // a Windows/Mac administrator row on a phone, which can never be true.
+  const { client, features } = parsed.data;
+  if (features.child_account_admin !== undefined && !COMPUTER_APPS.includes(client.app)) {
+    return {
+      ok: false,
+      issue: `features.child_account_admin: ${client.app} cannot report it; only agent-desktop and agent-macos have a Windows or Mac account`,
+    };
   }
   return { ok: true, value: parsed.data };
 }
@@ -144,6 +231,17 @@ export function withStoredProfiles(next: Capabilities, stored: unknown): Capabil
   const previous = CapabilitiesSchema.safeParse(stored);
   if (!previous.success || previous.data.profiles === undefined) return next;
   return { ...next, profiles: previous.data.profiles };
+}
+
+/**
+ * ADR-0037: a report without `groups` keeps the stored ones, the profiles rule again: an iPhone build that does not
+ * send groups (older, or the PIN screen not reached) must not erase what a newer one said. An empty list replaces.
+ */
+export function withStoredGroups(next: Capabilities, stored: unknown): Capabilities {
+  if (next.groups !== undefined) return next;
+  const previous = CapabilitiesSchema.safeParse(stored);
+  if (!previous.success || previous.data.groups === undefined) return next;
+  return { ...next, groups: previous.data.groups };
 }
 
 /**
@@ -179,9 +277,9 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
   const parsed = CapabilitiesSchema.safeParse(report.capabilities);
   const at = reportedAtMs(report.capabilitiesReportedAt);
   if (!parsed.success || at == null) {
-    return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null };
+    return { reportedAt: null, stale: true, features: {}, missing: [], profiles: null, groups: null };
   }
-  const { client, grants, features, profiles } = parsed.data;
+  const { client, grants, features, profiles, groups, updateStatus } = parsed.data;
   const shownFeatures: Partial<Record<FeatureKey, string>> = {};
   for (const [feature, state] of Object.entries(features)) {
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
@@ -195,13 +293,15 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
       .filter(([, state]) => state === "missing")
       .map(([key]) => key as DeviceSetup["missing"][number]),
     profiles: profiles ?? null,
+    groups: groups ?? null,
+    ...(updateStatus === undefined ? {} : { updateStatus }),
   };
 }
 
 /**
  * Which feature a command needs, for the refusal below.
  *
- * Only the commands whose effect is one of the ten features appear here. `ring` and `unlock` are
+ * Only the commands whose effect is one of the report's features appear here. `ring` and `unlock` are
  * deliberately absent: no feature describes them, so nothing can honestly refuse them, and a queued
  * command that the phone answers is better than a guess (decision 3's own rule).
  */

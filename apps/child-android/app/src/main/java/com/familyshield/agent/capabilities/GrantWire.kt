@@ -23,5 +23,6 @@ object GrantWire {
         OnboardingPolicy.Grant.BATTERY -> "battery"
         OnboardingPolicy.Grant.USB_DEBUGGING -> "usb_debugging"
         OnboardingPolicy.Grant.NOTIFICATION_LISTENER -> "notification_listener"
+        OnboardingPolicy.Grant.INSTALL_UPDATES -> "install_updates"
     }
 }

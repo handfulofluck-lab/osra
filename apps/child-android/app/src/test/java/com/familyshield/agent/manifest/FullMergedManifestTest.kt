@@ -60,6 +60,17 @@ class FullMergedManifestTest {
     }
 
     @Test
+    fun `the Full updater has platform grants and a private result receiver`() {
+        for (manifest in listOf(merged, releaseMerged)) {
+            // Moving a permission or the receiver out of the Full manifest breaks this check.
+            assertTrue("android.permission.REQUEST_INSTALL_PACKAGES" in manifest.includedPermissions)
+            assertTrue("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" in manifest.includedPermissions)
+            val receiver = manifest.components.single { it.name.endsWith("FullUpdater\$ResultReceiver") }
+            assertTrue("the system result receiver must explicitly be private", receiver.exported == "false")
+        }
+    }
+
+    @Test
     fun `full merged manifest keeps isMonitoringTool and the required queries`() {
         val violations = PlayManifestPolicy.monitoringViolations(merged) +
             PlayManifestPolicy.queryViolations(merged)
@@ -142,5 +153,22 @@ class FullMergedManifestTest {
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
+    }
+
+    /**
+     * osra-security#8 F1: nothing of this app is backed up or moved to another phone. Its database holds chat text
+     * waiting for upload, location and usage; a restored copy is also half-paired, because the Keystore key behind
+     * the encrypted store does not travel. A restored phone re-pairs instead.
+     */
+    @Test
+    fun `full merged manifests turn backup off with rules that exclude everything`() {
+        for ((buildType, manifest) in listOf("debug" to merged, "release" to releaseMerged)) {
+            assertTrue("Full $buildType: android:allowBackup must be \"false\", was ${manifest.applicationAllowBackup}",
+                manifest.applicationAllowBackup == "false")
+            assertTrue("Full $buildType: android:dataExtractionRules must name the exclude-all rules",
+                manifest.applicationDataExtractionRules == "@xml/data_extraction_rules")
+            assertTrue("Full $buildType: android:fullBackupContent must name the exclude-all rules",
+                manifest.applicationFullBackupContent == "@xml/backup_rules")
+        }
     }
 }

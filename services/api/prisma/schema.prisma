@@ -18,8 +18,65 @@ model Family {
   /// device at registration/login) or `parent` (chosen explicitly and never overwritten).
   timezoneSource String @default("default")
   createdAt DateTime @default(now())
+  /// ADR-0041 D1: opaque random purchase-account identifier, created on first owner purchase use.
+  storeAccountId String? @unique @map("store_account_id") @db.Char(32)
   parents   Parent[]
   children  Child[]
+  alerts    Alert[]
+  purchases FamilyPurchase[]
+  aiUsage   AiScanUsage[]
+  trainingFeedbackSamples TrainingFeedbackSample[]
+}
+
+/// ADR-0041 D1: the server's record of a family's finite plan. The raw store reference never reaches
+/// this table; store_ref contains its SHA-256 hash. Nullable expiry is rejected by entitlement().
+/// Issue #890 (pricing): what a family's scanning actually costs, per family-local day.
+///
+/// The pricing debate on #890 needs "measured variable cost per family", and nothing recorded it: the
+/// AI spend is invisible behind a promise (`AI_ENGINE_URL` unset means every scan is free). One row per
+/// (family, local day) is the unit a monthly figure is summed from, and the unit a per-family fair-use
+/// cap would read. Two counters, not one, because they cost different amounts: `scans` is every capture
+/// that was classified at all, `aiCalls` is the subset that reached the model — the local pattern pass
+/// costs nothing, so a family that only ever hits local patterns shows a real number and a zero bill.
+///
+/// `day` is the family-local calendar day (`Family.timezone`), the same clock the digest and the plan
+/// counters use, so "this month" means the same thing everywhere. Stored as text, not a date: a date
+/// column would be read back in UTC and shift a Dubai family's evening into the next day.
+model AiScanUsage {
+  id       String @id @default(uuid())
+  familyId String @map("family_id")
+  /// `yyyy-mm-dd` in the family's own zone.
+  day      String
+  /// Captures classified for this family that day, local patterns and model alike.
+  scans    Int    @default(0)
+  /// The subset that reached the AI engine. This is the counter a cost figure multiplies.
+  aiCalls  Int    @default(0) @map("ai_calls")
+  family   Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, day])
+  @@index([day])
+  @@map("ai_scan_usage")
+}
+
+model FamilyPurchase {
+  id             String   @id @default(uuid())
+  familyId       String   @map("family_id")
+  source         String
+  productId      String   @map("product_id")
+  storeRefHash   String   @map("store_ref") @db.Char(64)
+  status         String
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// The first transition into a revoking state. Re-verification never moves this end forward.
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+  autoRenews     Boolean  @map("auto_renews")
+  lastVerifiedAt DateTime @map("last_verified_at") @db.Timestamptz(3)
+  cause          String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  family         Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@unique([source, storeRefHash])
+  @@index([familyId])
+  @@map("family_purchases")
 }
 
 /// ADR-0017: one row per (family, kind, period) that was sent, so a restart, a duplicate scheduler or
@@ -53,18 +110,61 @@ model Parent {
   // required, no authenticator bound": `/login` refuses it with 401 mfa_reenroll_required.
   mfaEnabled   Boolean         @default(false)
   mfaSecret    String?
+  /// ADR-0052 / #1305 item 13: normalized E.164 phone (not globally unique), verification timestamp,
+  /// and whether phone-code (SMS) 2FA is active. Responses expose only maskedPhone + booleans.
+  phoneNumber     String?
+  phoneVerifiedAt DateTime?
+  mfaSmsEnabled   Boolean      @default(false)
   /// ADR-0032 / roadmap 2.7: the parent's sessions version, the durable record behind
   /// `auth:session-version:<parentId>`. Every revocation of this parent's sessions increments it;
   /// Redis is a cache of this column and is rebuilt from it on a miss. `default(0)` means "nothing
   /// revoked", so a parent that never revoked needs no row change and no migration backfill.
   sessionVersion Int           @default(0)
+  /// Parent notification levels (lib/notificationLevels.ts): `{ <alert category>: "quiet" | "app_only" }`
+  /// for this parent's own phones. A missing key is "alert" (today's behaviour), so `{}` changes nothing.
+  notificationLevels Json      @default("{}")
+  /// When each category was last switched back on from "app_only" (`{ <category>: ISO time }`). The Android
+  /// catch-up never posts an alert created before that time: it was decided "in the app only" (ADR-0058).
+  notificationLevelsOnSince Json @default("{}")
   createdAt    DateTime        @default(now())
+  emailVerifiedAt DateTime?
+  emailVerificationRequiredAt DateTime?
   family       Family          @relation(fields: [familyId], references: [id])
   consents     ConsentRecord[]
+  consentEvents ParentConsentEvent[]
   pushTokens   ParentPushToken[]
   mfaRecoveryCodes ParentMfaRecoveryCode[]
   mfaResetRequests MfaResetRequest[]
+  phoneVerificationChallenges PhoneVerificationChallenge[]
   accountDeletionTokens AccountDeletionToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  socialEventFeedback SocialEventFeedback[]
+  trainingFeedbackSamples TrainingFeedbackSample[]
+
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([familyId])
+}
+
+/// ADR-0052 / #1305 item 13: durable single-use SMS verification challenges for phone linking,
+/// phone changes, and SMS-only 2FA login. Stores only a challenge-bound keyed HMAC-SHA256 digest
+/// (never the raw 6-digit code), locks after 5 wrong guesses, and invalidates older open challenges
+/// for the same (parentId, purpose) when a new challenge is issued.
+model PhoneVerificationChallenge {
+  id            String    @id @default(uuid())
+  parentId      String
+  purpose       String
+  targetPhone   String
+  codeDigest    String    @db.Char(64)
+  expiresAt     DateTime
+  attempts      Int       @default(0)
+  lockedAt      DateTime?
+  usedAt        DateTime?
+  invalidatedAt DateTime?
+  createdAt     DateTime  @default(now())
+  parent        Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, purpose])
+  @@index([expiresAt])
 }
 
 /// ADR-0032 / roadmap 2.7: a single-logout revocation, the durable record behind
@@ -103,6 +203,18 @@ model AccountDeletionToken {
   parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   @@index([parentId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  parentId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  parent    Parent    @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, createdAt])
 }
 
 model ParentMfaRecoveryCode {
@@ -165,6 +277,8 @@ model ParentPushToken {
   token      String   @unique
   platform   String
   appVersion String?
+  /// Parent `sessionVersion` at registration time; delivery skips rows below `Parent.sessionVersion`.
+  sessionVersion Int  @default(0)
   /// ADR-0034 A3: the build a parent's own requests report. A parent's header must never land on the
   /// child's Device row, so it goes here, on the row that belongs to that parent's install.
   clientApp     String?
@@ -192,6 +306,13 @@ model Child {
   alerts      Alert[]
   consents    ConsentRecord[]
   pairingDecisions PairingDecision[]
+  stagingScanOutcomes StagingScanOutcome[]
+  socialEvents SocialEvent[]
+  internetOperation ChildInternetOperation?
+  trainingFeedbackSamples TrainingFeedbackSample[]
+
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([familyId])
 }
 
 /// Plan 2.7 (the parent approves each new device): who allowed or refused which phone. `model` is the
@@ -220,12 +341,46 @@ model Device {
   model      String
   osVersion  String
   /// online | offline | locked | sos (mirrors DeviceStatus in packages/shared-types). Writers set
-  /// `online` on pair/claim, telemetry and location ping; the silence job sets `offline`. Nothing
-  /// writes `active` — it was the job's stale assumption and is fixed in src/jobs/deviceSilence.ts.
+  /// `online` on telemetry, the command poll and location ping; pair/claim (`routes/devices.ts`), the
+  /// silence job and the column default write `offline`. Nothing writes `active` — it was the job's
+  /// stale assumption and is fixed in src/jobs/deviceSilence.ts.
   status     String         @default("offline")
   batteryPct Int            @default(0)
   lastSeen   DateTime       @default(now())
+  /// Issue #790: when this device last proved it holds the credentials pairing gave it — set by the
+  /// first request it made that the API accepted (`middleware/pairedAt.ts`) and never rewritten after.
+  /// **Null means pending**: the row exists so an approved claim has somewhere to put its secret, but
+  /// the phone has not answered yet. A pending row is invisible to parents (every parent-facing device
+  /// read excludes it), outside the family's device counts, and deleted by `jobs/pendingDevices.ts`
+  /// after 30 minutes. Pair/claim creates it null on purpose; nothing else may.
+  pairedAt   DateTime?      @db.Timestamptz(3)
+  /// ADR-0057: parent-selected staging update channel. Null follows the stable release.
+  updateChannel String?
+  /// ADR-0047: null during the bounded initial Android setup window; set only from an authenticated
+  /// telemetry report with every required grant ready. Existing paired rows are backfilled by 0046.
+  setupCompletedAt DateTime? @db.Timestamptz(3)
+  /// #1419: the instant the parent removed protection with the PIN, as reported by the authenticated
+  /// `POST /v1/devices/:id/protection-removed`. A value at or after `pairedAt` suppresses the
+  /// setup-incomplete alert (Device Admin is a required grant, and an authorised removal is not
+  /// tampering) and keeps the parent's device list from showing the phone as online. Cleared when the
+  /// phone pairs again (a new `pairedAt`) or its telemetry reports Device Admin granted again.
+  protectionRemovedAt DateTime? @db.Timestamptz(3)
+  protectionRemovedReason String?
+  /// Issue #867: the instant the AGENT says this phone booted (`now - SystemClock.elapsedRealtime()`),
+  /// stable for the life of one boot. Null until an agent reports it. A report that moves it by more than
+  /// 90 seconds is a restart (src/lib/bootReport.ts); that is how the parent hears about the 1–2 minute gap
+  /// the 30-minute silence window deliberately cannot see.
+  lastBootAt DateTime? @db.Timestamptz(3)
+  /// Issue #867 / #884 review: Android's `Settings.Global.BOOT_COUNT` as the agent last reported it, one
+  /// increment per boot and immune to the wall clock. When both this and the report carry a count, the
+  /// counts decide a restart and `lastBootAt` only dates it; null for an agent that does not send one, where
+  /// the 90-second instant comparison in src/lib/bootReport.ts is the fallback.
+  lastBootCount Int?
   pushToken  String?
+  /// Issue #1409: domain-separated SHA-256 hash of `Settings.Secure.ANDROID_ID` (a stable per-device
+  /// identifier, stripped by `sanitizeDevice` and never logged) so re-pairing the same physical phone
+  /// to the same child retires its prior Device row on first accepted proof without touching sibling handsets.
+  deviceFingerprint String?
   // Per-device internal HMAC secret (minted at pair/claim; handoff item 5).
   internalSecret String?
   /// Roadmap 3.4: when the agent last replaced its installed-launchable-app list, and the report
@@ -260,6 +415,10 @@ model Device {
   alerts     Alert[]
   commands   DeviceCommand[]
   apps       DeviceApp[]
+
+  @@index([childId, deviceFingerprint])
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([childId])
 }
 
 /// Roadmap 3.4: the launchable apps a child device reported, so the parent can build an AppRule from
@@ -277,6 +436,9 @@ model DeviceApp {
   /// an older Play agent or the iOS agent never claims "not essential" or "always allowed". Display
   /// only — the server does not enforce with it, and no parent request writes it.
   essential Boolean?
+  /// Karim 23 Nov: the app's launcher icon as a `data:image/png|webp;base64,…` URI (about 9 KB at most),
+  /// checked on write. Null until an agent that sends icons reports; the parent then draws a letter avatar.
+  icon      String?
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -307,6 +469,17 @@ model DeviceCommand {
   @@index([deviceId, createdAt])
 }
 
+/// Latest child-wide internet request and the exact commands it queued.
+model ChildInternetOperation {
+  childId       String   @id
+  id            String   @unique
+  generation    Int
+  desiredPaused Boolean
+  requestedAt   DateTime @db.Timestamptz(3)
+  targets       Json
+  child         Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+}
+
 model RuleSet {
   id                  String   @id @default(uuid())
   childId             String   @unique
@@ -328,6 +501,8 @@ model RuleSet {
   contactAllowlist    String[] @default([])
   appRules            Json     @default("[]")
   routines            Json     @default("[]")
+  /// ADR-0037 PR B3: `[{groupId, action: "block"}]`, iPhone app groups by the id the phone reported.
+  appGroupRules       Json     @default("[]")
   /// Issue #475: bumped by every rule write, in the same transaction as the write itself. The parent app
   /// compares it with the `appliedRulesVersion` the device reports, so "the phone hasn't picked this up
   /// yet" is a fact rather than a guess.
@@ -382,9 +557,131 @@ model SocialEvent {
   app           String
   contact       String   @default("")
   severity      String   @default("warning")
+  modelVersion  String?
+  lang          String?
+  topCategory   String?
+  topScore      Float?
+  cutoff        Float?
+  path          String?
+  child         Child      @relation(fields: [childId], references: [id], onDelete: Cascade)
+  stagingScanOutcome StagingScanOutcome?
+  feedback      SocialEventFeedback[]
+  trainingFeedbackSamples TrainingFeedbackSample[]
   previewCipher String   @default("")
+  /// #1531: SHA-256 of the normalised text, so a personal-sender mute can match "the same kind of
+  /// message" without storing the message. Empty when the text was unusable.
+  templateHash  String   @default("")
+  contextCipher String?
+  contactUncertain Boolean @default(false)
   concernTypes  String[] @default([])
   createdAt     DateTime @default(now())
+  @@index([childId, createdAt])
+}
+
+/// #1531 (ruling 5 Dec): what a "Not concerning" vote mutes. Keyed on the salted contact key, so no
+/// phone number or contact name is stored; `templateHash` is "" for a business sender (muted until
+/// undone) and the message template for a person or chat contact (muted for seven days).
+model SocialSenderMute {
+  id           String   @id @default(uuid())
+  familyId     String
+  childId      String
+  senderKey    String
+  kind         String
+  app          String
+  templateHash String   @default("")
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime?
+  @@unique([childId, senderKey, app, templateHash])
+  @@index([childId, senderKey])
+  @@index([familyId])
+}
+
+model SocialEventFeedback {
+  id            String      @id @default(uuid())
+  socialEventId String
+  parentId      String
+  verdict       String
+  parentName    String
+  firstVotedAt  DateTime    @default(now()) @db.Timestamptz(3)
+  lastChangedAt DateTime    @default(now()) @db.Timestamptz(3)
+  changeCount   Int         @default(0)
+  modelVersion  String?
+  lang          String?
+  topCategory   String?
+  topScore      Float?
+  cutoff        Float?
+  path          String?
+  severity      String?
+  socialEvent   SocialEvent @relation(fields: [socialEventId], references: [id], onDelete: Cascade)
+  parent        Parent      @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@unique([socialEventId, parentId])
+  @@index([parentId])
+}
+
+/// #1305 item 8 / ADR-0050: consented real-user parent votes paired with their encrypted message for
+/// monthly model-training batches. Written only when the voting parent currently holds `ai_improvement`
+/// consent, the child has an active parental consent, and the child is not excluded under US under-13
+/// (COPPA). Never stores plaintext; cascades on social-event, parent, child and family deletion.
+model TrainingFeedbackSample {
+  id                 String            @id @default(uuid())
+  socialEventId      String
+  parentId           String
+  childId            String
+  familyId           String
+  verdict            String
+  messageCipher      String
+  app                String
+  concernTypes       String[]          @default([])
+  modelVersion       String?
+  lang               String?
+  topCategory        String?
+  topScore           Float?
+  cutoff             Float?
+  path               String?
+  severity           String?
+  consentTextVersion String
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  exportedBatchId    String?
+  socialEvent        SocialEvent       @relation(fields: [socialEventId], references: [id], onDelete: Cascade)
+  parent             Parent            @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  child              Child             @relation(fields: [childId], references: [id], onDelete: Cascade)
+  family             Family            @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  exportedBatch      TrainingBatchRun? @relation(fields: [exportedBatchId], references: [id], onDelete: SetNull)
+
+  @@unique([socialEventId, parentId])
+  @@index([exportedBatchId, createdAt])
+  @@index([parentId])
+  @@index([childId])
+  @@index([familyId])
+}
+
+/// #1305 item 8 / ADR-0050: durable monthly audit ledger of real-user training batch evaluations.
+/// Counts and artifact provenance only (no family, parent, child or message data).
+model TrainingBatchRun {
+  id             String                   @id @default(uuid())
+  monthKey       String                   @unique
+  status         String
+  threshold      Int
+  eligibleCount  Int
+  exportedCount  Int                      @default(0)
+  artifactUri    String?
+  artifactSha256 String?                  @db.Char(64)
+  startedAt      DateTime                 @default(now()) @db.Timestamptz(3)
+  completedAt    DateTime?                @db.Timestamptz(3)
+  samples        TrainingFeedbackSample[]
+}
+
+/// Synthetic staging receipts. A benign or unavailable scan has no social vault event.
+model StagingScanOutcome {
+  traceId       String       @id @db.Uuid
+  childId       String
+  child         Child        @relation(fields: [childId], references: [id], onDelete: Cascade)
+  socialEventId String?      @unique
+  socialEvent   SocialEvent? @relation(fields: [socialEventId], references: [id], onDelete: SetNull)
+  providers     Json
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
   @@index([childId, createdAt])
 }
 
@@ -461,11 +758,17 @@ model Geofence {
   notifyOnExit  Boolean @default(true)
   routineId     String?
   child         Child   @relation(fields: [childId], references: [id])
+
+  // Hot-path lookup; a full scan here pinned Postgres at 99% in the 29 Nov 2026 load test (T1).
+  @@index([childId])
 }
 
 model Alert {
   id           String   @id @default(uuid())
-  childId      String
+  /// Nullable for family-level alerts (e.g. #1129 `child_deleted`) that must outlive a deleted child row.
+  childId      String?
+  /// Denormalised family owner so family-level alerts remain family-scoped when `childId` is null.
+  familyId     String?
   deviceId     String?
   severity     String
   category     String
@@ -479,10 +782,80 @@ model Alert {
   /// alert's window updates it in place. Additive, defaulted, so no backfill and no producer change.
   attemptCount Int      @default(1)
   createdAt    DateTime @default(now())
+  /// Latest activity timestamp for global feed ordering before pagination (#1349).
+  /// Advances on in-place grouped updates (social window, blocked attempts, aggregate count bumps).
+  lastActivityAt DateTime @default(now())
   acknowledged Boolean  @default(false)
-  child        Child    @relation(fields: [childId], references: [id])
+  /// ADR-0047: audit-only setup event; never published, pushed, listed, acknowledged or exported.
+  heldDuringSetup Boolean @default(false)
+  child        Child?   @relation(fields: [childId], references: [id])
+  family       Family?  @relation(fields: [familyId], references: [id], onDelete: Cascade)
   device       Device?  @relation(fields: [deviceId], references: [id])
+  timeRequestResolution TimeRequestResolution?
+  accessRequestResolution AccessRequestResolution?
   @@index([childId, createdAt])
+  @@index([familyId, createdAt])
+  @@index([childId, lastActivityAt, id])
+  @@index([familyId, lastActivityAt, id])
+}
+
+/// G4: an alert-keyed decision written with the bonus grant and alert acknowledgement.
+model TimeRequestResolution {
+  alertId    String   @id
+  action     String
+  minutes    Int?
+  actorName  String
+  resolvedAt DateTime @default(now()) @db.Timestamptz(3)
+  alert      Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+}
+
+model AccessRequestResolution {
+  alertId       String   @id
+  action        String
+  actorName     String
+  actorParentId String
+  resolvedAt    DateTime @default(now()) @db.Timestamptz(3)
+  alert         Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+}
+
+/// ADR-0043 D2 / #846 part A step 2: one append-only row per consent act by an account holder.
+///
+/// This is the adult's own proof, not the child's monitoring consent (`ConsentRecord`): it answers "what
+/// wording was this parent shown, in which language, and what did they agree to". Deliberately **no IP
+/// address and no device id** — the proof is about the text and the act, not about where it came from. Rows
+/// are never updated or deleted: withdrawing the terms is account deletion (ADR-0043 D2, existing flow).
+model ParentConsentEvent {
+  id              String   @id @default(uuid())
+  parentId        String   @map("parent_id")
+  /// `terms_privacy` today; the training purpose keeps its own key when it is switched on.
+  purpose         String
+  /// `granted` (or `refused`, which no build sends today — the row records only what happened).
+  action          String
+  textVersion     String   @map("text_version")
+  /// The published version of the two pages at the time, e.g. `terms:2026-11-12,privacy:2026-11-12`.
+  documentVersion String?  @map("document_version")
+  locale          String
+  textHash        String   @map("text_hash") @db.Char(64)
+  /// Where the act happened: `app_signup`, `app_settings` or `app_reaccept`.
+  surface            String
+  clientVersion      String?  @map("client_version")
+  /// Independent lifecycle event type (`approval_1` for Terms/core acceptance; never implies `approval_2`, #1371).
+  eventType          String?  @map("event_type")
+  /// Per-document `{ label, href, version, sha256 }` map resolved from the server's copy table (#1371).
+  documentHashes     Json?    @map("document_hashes")
+  /// Exact wording shown and accepted, resolved from the server's copy table (#1371).
+  exactWording       String?  @map("exact_wording")
+  /// Honest authentication provenance (`registration_unverified_email` at sign-up; `authenticated_session` on re-accept).
+  authEvent          String?  @map("auth_event")
+  /// Explicit confirmation that the signer is an adult with lawful authority (true on Approval 1 grant).
+  authorityConfirmed Boolean? @map("authority_confirmed")
+  /// Family region (`US`/`EU`/`UK`/`OTHER`) resolved server-side at the time of acceptance.
+  region             String?
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  parent             Parent   @relation(fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@index([parentId, purpose])
+  @@map("parent_consent_events")
 }
 
 model ConsentRecord {

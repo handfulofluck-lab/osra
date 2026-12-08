@@ -43,10 +43,10 @@ and System in Family > App settings. Values are in `tokens.json`; the table is t
 
 | Role | Calm (light) | Control room (dark) |
 |---|---|---|
-| Page / card | `#F1F5F4` / `#FFFFFF` | `#0E1417` / `#172026` with a 1 px `#2B3840` outline |
-| Text / secondary text | `#12211F` / `#4D5E5A` | `#E9EFF1` / `#A7B6BD` |
-| Primary | `#0B5D57` | `#7DB4FF` |
-| OK / warning | `#0B5D57` / `#8A4B00` | `#86D4BE` / `#FFB454` |
+| Page / card | `#F4F8F6` / `#FFFFFF` | `#0E1417` / `#172026` with a 1 px `#2B3840` outline |
+| Text / secondary text | `#153B36` / `#4A6360` | `#E9EFF1` / `#A7B6BD` |
+| Primary | `#096A62` | `#7FD6CB` |
+| OK / warning | `#096A62` / `#8A4B00` | `#86D4BE` / `#FFB454` |
 | Card / control / sheet radius | 18 / 12 / 26 | 12 / 8 / 16 |
 | Stand-alone numbers | IBM Plex Sans, tabular | IBM Plex Mono 600 |
 

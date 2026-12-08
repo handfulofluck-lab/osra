@@ -1,7 +1,10 @@
 import Foundation
 import os
+#if canImport(UIKit)
+import UIKit
+#endif
 
-#if canImport(ManagedSettings) && canImport(FamilyControls) && canImport(DeviceActivity)
+#if os(iOS)
 import DeviceActivity
 import FamilyControls
 import ManagedSettings
@@ -15,6 +18,10 @@ public final class ScreenTimeController {
     /// Dedicated store name for parent rule enforcement, separating rules from routine shields (IOS-05).
     public static let rulesStoreName = ManagedSettingsStore.Name("parentRules")
 
+    /// ADR-0037: the app groups' shields, in a store of their own so a rule sync never overwrites them. Shields
+    /// from several stores add up, so a blocked group and a synced rule both hold.
+    public static let groupsStoreName = ManagedSettingsStore.Name("appGroups")
+
     /// Creates a controller backed by the rules `ManagedSettingsStore`.
     public init() {}
 
@@ -26,29 +33,41 @@ public final class ScreenTimeController {
         try await AuthorizationCenter.shared.requestAuthorization(for: .child)
     }
 
-    /// Applies shields using a parent-selected `FamilyActivitySelection` (IOS-02).
-    public func applySelection(_ selection: FamilyActivitySelection) {
-        guard ensureAuthorized(#function) else { return }
-        SelectionStore.save(selection)
-        let store = ManagedSettingsStore(named: Self.rulesStoreName)
-        store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
-        store.shield.applicationCategories = selection.categoryTokens.isEmpty
-            ? nil
-            : ShieldSettings.ActivityCategoryPolicy.specific(selection.categoryTokens, except: [])
-        store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
-    }
-
     /// Shields the apps whose bundle identifiers appear in `packageIds`.
     /// Persists packageIds in shared app group (IOS-05) and applies tokens/blocked apps.
     public func applyBlockedApps(packageIds: [String]) {
         guard ensureAuthorized(#function) else { return }
-        UserDefaults(suiteName: SelectionStore.suiteName)?
+        UserDefaults(suiteName: AgentIdentityStore.suiteName)?
             .set(packageIds, forKey: "apps.blockedBundleIdentifiers")
 
         let store = ManagedSettingsStore(named: Self.rulesStoreName)
         let tokens = TokenResolver.applicationTokens(forBundleIdentifiers: packageIds)
         store.shield.applications = tokens.isEmpty ? nil : tokens
-        store.application.blockedApplications = Set(packageIds.map { Application(bundleIdentifier: $0) })
+        // #1090: hide only the apps no shield can cover. `blockedApplications` removes the icon from the Home Screen
+        // and the App Library, so hiding a shielded app moves it instead of blocking it.
+        let hidden = BlockedAppHiding.hiddenBundleIdentifiers(packageIds) {
+            Application(bundleIdentifier: $0).token != nil
+        }
+        store.application.blockedApplications = Set(hidden.map { Application(bundleIdentifier: $0) })
+    }
+
+    /// ADR-0037: shields exactly the apps, categories and websites of the blocked groups, nothing else. These are
+    /// picker tokens, so iOS shows the OSRA shield (and Request access) instead of hiding the app, which is what
+    /// `blockedApplications` does for the bundle-id rules above.
+    /// [serverBlocked]: the groups the parent blocked from the parent app (ADR-0037 PR B3); the last synced set by
+    /// default, so the groups screen's own commits keep them.
+    public func applyGroups(_ groups: AppGroupList<FamilyActivitySelection>,
+                            serverBlocked: Set<String> = RuleStore.blockedGroupIds()) {
+        guard ensureAuthorized(#function) else { return }
+        let store = ManagedSettingsStore(named: Self.groupsStoreName)
+        let selections = groups.blockedSelections(alsoBlocked: serverBlocked)
+        let apps = selections.reduce(into: Set<ApplicationToken>()) { $0.formUnion($1.applicationTokens) }
+        let categories = selections.reduce(into: Set<ActivityCategoryToken>()) { $0.formUnion($1.categoryTokens) }
+        let sites = selections.reduce(into: Set<WebDomainToken>()) { $0.formUnion($1.webDomainTokens) }
+        store.shield.applications = apps.isEmpty ? nil : apps
+        store.shield.applicationCategories = categories.isEmpty ? nil : .specific(categories, except: [])
+        store.shield.webDomains = sites.isEmpty ? nil : sites
+        store.shield.webDomainCategories = categories.isEmpty ? nil : .specific(categories, except: [])
     }
 
     /// Applies the web filter: `blockedDomains` feed the web-content filter policy while
@@ -106,8 +125,9 @@ public final class ScreenTimeController {
     /// #475: throws when the rules were not put in force, so the caller does not report them as applied:
     /// `notAuthorized` without Screen Time authorization, `unscheduled` when the system refused a bedtime or
     /// routine activity.
-    public func applyRules(_ rules: RuleSet) throws {
+    public func applyRules(_ rules: RuleSet, forDeviceID deviceID: String? = nil) throws {
         applyBlockedApps(packageIds: rules.blockedBundleIdentifiers)
+        applyGroups(AppGroupStore<FamilyActivitySelection>().load(), serverBlocked: Set(rules.blockedGroupIds))
         applyWebFilter(blockedCategories: rules.webFilter.blockedCategories,
                        blockedDomains: rules.webFilter.blockedDomains)
         guard ensureAuthorized(#function) else { throw ApplyError.notAuthorized }
@@ -125,6 +145,13 @@ public final class ScreenTimeController {
             }
         }
         refused += scheduleRoutines(RuleStore.routineSchedules())
+        if #available(iOS 17.4, *), let deviceID = deviceID ?? AlertReporter.pairedDeviceId() {
+            do {
+                try DailyScreenTimeMonitor.configure(rules, deviceID: deviceID)
+            } catch {
+                refused.append("daily screen time: \(error.localizedDescription)")
+            }
+        }
         RuleStore.recordUnscheduled(refused)
         if !refused.isEmpty {
             Self.logger.error("\(refused.count) activities not monitored: \(refused.joined(separator: "; "), privacy: .public)")
@@ -173,6 +200,10 @@ public final class ScreenTimeController {
         let center = DeviceActivityCenter()
         Self.stop(center.activities, center: center)
         ManagedSettingsStore(named: Self.rulesStoreName).clearAllSettings()
+        // Consent withdrawn stops every enforcement, the groups' shields included (the groups stay saved).
+        ManagedSettingsStore(named: Self.groupsStoreName).clearAllSettings()
+        // osra-security#93: and the parent's Lock and Pause, which live in their own stores.
+        ShieldSet.clearAllStores()
         RuleStore.recordUnscheduled([])
     }
 
@@ -218,48 +249,42 @@ public final class FamilyControlsAuthorizer: ScreenTimeAuthorizing {
     }
 }
 
-/// Persistent store for FamilyActivitySelection picked by parent via FamilyActivityPicker (IOS-02).
-public enum SelectionStore {
-    public static let suiteName = "group.com.osratech.child"
-    public static let selectionKey = "agent.familyActivitySelection"
-
-    public static func save(_ selection: FamilyActivitySelection) {
-        guard let data = try? PropertyListEncoder().encode(selection) else { return }
-        UserDefaults(suiteName: suiteName)?.set(data, forKey: selectionKey)
-    }
-
-    public static func load() -> FamilyActivitySelection {
-        guard let data = UserDefaults(suiteName: suiteName)?.data(forKey: selectionKey),
-              let selection = try? PropertyListDecoder().decode(FamilyActivitySelection.self, from: data) else {
-            return FamilyActivitySelection()
-        }
-        return selection
+/// The picker's selection is what an app group holds; its counts are all the server may ever learn (ADR-0037).
+extension FamilyActivitySelection: AppGroupSelection {
+    public var counts: AppGroupCounts {
+        AppGroupCounts(apps: applicationTokens.count, categories: categoryTokens.count, sites: webDomainTokens.count)
     }
 }
 
-/// Best-effort bridge from rule identifiers (bundle identifiers, category names) to
-/// the opaque tokens the Screen Time API requires (IOS-02).
+/// Bridge from rule identifiers to Screen Time tokens. A bundle id yields a token only for an app the picker has
+/// already returned, so for most rules it yields none and the app is hidden instead (`blockedApplications`).
+///
+/// ADR-0037: this no longer reads a saved picker selection. It used to return every picked token for any rule,
+/// whatever bundle ids were asked for; picked apps now live in app groups and are shielded per group.
 enum TokenResolver {
-
-    /// Returns application tokens from the persisted FamilyActivitySelection or synthesizes from bundle IDs.
     static func applicationTokens(forBundleIdentifiers bundleIdentifiers: [String]) -> Set<ApplicationToken> {
-        let selection = SelectionStore.load()
-        if !selection.applicationTokens.isEmpty {
-            return selection.applicationTokens
-        }
-        return Set(bundleIdentifiers.compactMap { Application(bundleIdentifier: $0).token })
+        Set(bundleIdentifiers.compactMap { Application(bundleIdentifier: $0).token })
     }
 
-    /// Returns category tokens from persisted FamilyActivitySelection.
+    /// Category names in a rule cannot be turned into tokens without the picker, so they shield nothing here.
     static func categoryTokens(forNames names: [String]) -> Set<ActivityCategoryToken> {
-        let selection = SelectionStore.load()
-        return selection.categoryTokens
-    }
-
-    /// Returns web domain tokens from persisted FamilyActivitySelection.
-    static func webDomainTokens() -> Set<WebDomainToken> {
-        let selection = SelectionStore.load()
-        return selection.webDomainTokens
+        []
     }
 }
+#if canImport(UIKit)
+extension CapabilityReport {
+    /// ADR-0034 A6 / ADR-0037: this phone's report: the build, Screen Time, location, background refresh, and the
+    /// app groups as id + label + counts (never the picker's tokens).
+    @MainActor
+    public static func live(location: LocationGrant) -> CapabilityReport {
+        // Nil when the store cannot be read, so the report leaves `groups` out and never erases the parent's copy.
+        let groups = AppGroupStore<FamilyActivitySelection>().loadIfReadable()?.groups.map {
+            CapabilityReport.Group(id: $0.id, label: $0.label, counts: $0.counts)
+        }
+        return CapabilityReport(client: .current(), screenTime: FamilyControlsAuthorizer().status, location: location,
+                                backgroundRefreshOn: UIApplication.shared.backgroundRefreshStatus == .available,
+                                groups: groups)
+    }
+}
+#endif
 #endif

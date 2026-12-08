@@ -10,6 +10,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
+import com.familyshield.agent.R
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -37,6 +38,7 @@ class CommandPollWorker(
 
     /** Runs one poll pass; a failed fetch is retried up to three attempts, then fails the work. */
     override suspend fun doWork(): Result {
+        recoverBeforePoll { com.familyshield.agent.recovery.ServiceRecovery.run(applicationContext) }
         val wake = inputData.getBoolean(KEY_WAKE, false)
         if (!IdleCadence.workerShouldPoll(LocationService.isServiceRunning, wake)) return Result.success()
         val entryPoint = EntryPointAccessors.fromApplication(applicationContext, WorkerEntryPoint::class.java)
@@ -59,12 +61,16 @@ class CommandPollWorker(
         val context = applicationContext
         context.getSystemService(NotificationManager::class.java)
             ?.createNotificationChannel(
-                NotificationChannel(WAKE_CHANNEL, "Command checks", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(
+                    WAKE_CHANNEL,
+                    context.getString(R.string.notification_channel_command_checks),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
             )
         val notification = NotificationCompat.Builder(context, WAKE_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("OSRA")
-            .setContentText("Checking for parent commands")
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.notification_checking_commands))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .build()
@@ -86,6 +92,13 @@ class CommandPollWorker(
         const val KEY_WAKE: String = "wake"
 
         private const val TAG: String = "CommandPollWorker"
+
+        internal fun recoverBeforePoll(
+            runRecovery: () -> com.familyshield.agent.recovery.ServiceRecoveryPolicy.Plan,
+        ): com.familyshield.agent.recovery.ServiceRecoveryPolicy.Plan? =
+            runCatching { runRecovery() }
+                .onFailure { Log.w(TAG, "service recovery before command poll failed", it) }
+                .getOrNull()
         private const val WAKE_CHANNEL: String = "command_poll_wake"
         private const val WAKE_NOTIFICATION_ID: Int = 44
 

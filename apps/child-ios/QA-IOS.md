@@ -13,9 +13,9 @@
 > `AgentIdentityStore` (11 new tests in `PairingTests.swift`). Still requires a
 > macOS run of `swift test` and the Xcode wrapper project before shipping.
 
-## Build status (updated 2026-10-24, roadmap 5.5, #372)
+## Build status (updated 2026-11-14, roadmap 5.5, #372 and #750)
 
-**The agent now builds as an installable app with its three extensions, on the GitHub macOS runner.**
+**The agent now builds as an installable app with its four extensions, on the GitHub macOS runner.**
 `ios-ci.yml` (macOS 26, the newest Xcode on the image) does this on every change under `apps/child-ios/`:
 
 1. Builds the `FamilyShieldAgent` package for the simulator and runs its XCTest target, as before.
@@ -24,18 +24,20 @@
 3. Builds the `OSRAAgent` scheme **unsigned** (`CODE_SIGNING_ALLOWED=NO`, Release) for
    `generic/platform=iOS Simulator` and `generic/platform=iOS`.
 4. Runs `scripts/check-app-bundle.py` on both builds. It fails the job unless:
-   - `PlugIns/` holds exactly the three `.appex` bundles;
+   - `PlugIns/` holds exactly the four `.appex` bundles;
    - each `.appex` has the expected `NSExtensionPointIdentifier` and `NSExtensionPrincipalClass`, and
      its binary defines that class;
-   - all four `.entitlements` files carry `com.apple.developer.family-controls` and
-     `group.com.osratech.child`. An unsigned build embeds no entitlements, so this reads the source files.
+   - every `.entitlements` file carries `group.com.osratech.child`, the three Screen Time extensions also
+     carry `com.apple.developer.family-controls`, and the notification service extension carries the app
+     group only. An unsigned build embeds no entitlements, so this reads the source files.
 
 | Target | Kind | Bundle id | Principal class | Extension point |
 |---|---|---|---|---|
 | `OSRAAgent` | host app (`App/`, `@main` `OSRAAgentApp`) | `com.osratech.child` | — | — |
-| `OSRAAgentMonitor` | app extension (`Extensions/Monitor/`) | `com.osratech.child.Monitor` | `FamilyShieldDeviceActivityMonitor` | `com.apple.deviceactivity.monitor-extension` |
-| `OSRAAgentShieldConfiguration` | app extension (`Extensions/ShieldConfiguration/`) | `com.osratech.child.ShieldConfiguration` | `FamilyShieldConfigurationDataSource` | `com.apple.ManagedSettingsUI.shield-configuration-service` |
-| `OSRAAgentShieldAction` | app extension (`Extensions/ShieldAction/`) | `com.osratech.child.ShieldAction` | `FamilyShieldShieldActionDelegate` | `com.apple.ManagedSettings.shield-action-service` |
+| `OSRAAgentMonitor` | app extension (`Extensions/Monitor/`) | `com.osratech.child.Monitor` | `OSRAAgentMonitor.DeviceActivityMonitorExtension` (subclass of the package's `FamilyShieldDeviceActivityMonitor`, #561) | `com.apple.deviceactivity.monitor-extension` |
+| `OSRAAgentShieldConfiguration` | app extension (`Extensions/ShieldConfiguration/`) | `com.osratech.child.ShieldConfiguration` | `OSRAAgentShieldConfiguration.ShieldConfigurationExtension` (subclass of `FamilyShieldConfigurationDataSource`) | `com.apple.ManagedSettingsUI.shield-configuration-service` |
+| `OSRAAgentShieldAction` | app extension (`Extensions/ShieldAction/`) | `com.osratech.child.ShieldAction` | `OSRAAgentShieldAction.ShieldActionExtension` (subclass of `FamilyShieldShieldActionDelegate`) | `com.apple.ManagedSettings.shield-action-service` |
+| `OSRAAgentRingService` | notification service extension (`Extensions/RingService/`, #750) | `com.osratech.child.RingService` | `OSRAAgentRingService.RingServiceExtension` | `com.apple.usernotifications.service` |
 
 - **The principal classes stay in the package.** They are `public` and carry `@objc(<name>)`, so the
   runtime finds them under the unqualified name in `Info.plist`. Each extension's one source file
@@ -236,7 +238,7 @@ The agent now fetches the parent's rules and stores them where the extensions re
 
 A static review once missed that every iOS alert would be refused (400/401), so the agent is now tested
 against **our real API**, on every iOS change, on changes to the three server files it depends on
-(`routes/devices.ts`, `routes/alerts.ts`, `lib/internalAuth.ts`), and nightly. Job `live-api` in
+(`routes/devices.ts`, `routes/alerts.ts`, `lib/internalAuth.ts`), and weekly (Monday 01:23). Job `live-api` in
 `.github/workflows/ios-ci.yml`:
 
 1. Starts Postgres 16, Redis (`noeviction`) and the API from this checkout on the macOS runner (no Docker
@@ -279,7 +281,7 @@ job, so the iOS client gets ported in the same change.
 | Component | Purpose | Reviewed | Result |
 |---|---|---|---|
 | `ScreenTimeController.swift` | Screen Time auth, app/web shields, bedtime scheduling | ✓ | OK with NOTEs (see below) |
-| `ShieldConfiguration.swift` | Shield layout ("Blocked by FamilyShield", Ask parent / OK) | ✓ | OK after alert-reporter fix |
+| `ShieldConfiguration.swift` | Shield layout ("Blocked by FamilyShield", Request access / OK) | ✓ | OK after alert-reporter fix |
 | `DeviceActivityMonitor.swift` | Bedtime interval shields + threshold alerts | ✓ | **2 bugs fixed** (below) |
 | `RoutineWindow.swift` | Pure wrap-midnight window logic | ✓ | OK (inclusive start / exclusive end; whole-day when equal) |
 | `FamilyShieldAgentTests.swift` | XCTest for RoutineWindow | ✓ | 4 tests, correct expectations |
@@ -353,3 +355,14 @@ Remaining pairing-related gaps:
   "Push and commands" above.
 - ~~Routine/rules sync to the app group is still written by "the main agent app"~~ — done 2026-10-25 (5.5 PR C,
   #372): see "Rule sync" above.
+
+## Daily screen time and bonus minutes (#1179)
+
+Use a signed OSRA Kids build on iOS 17.4 or later and a synthetic family with Screen Time authorization. The parent and child must use the same staging environment. Record the exact builds and staging API revision.
+
+1. Set a short daily limit, use a neutral app until the daily shield appears, and check that OSRA Kids and the Phone app remain reachable. Record whether a browser and a second app are shielded.
+2. Send a 15-minute grant. Confirm the command succeeds and the app reopens. Verify that the new threshold includes the minutes already spent. Repeat with a 30-minute grant and confirm that a retry does not add extra minutes.
+3. Check that a separate explicit app block remains in force through the grant. Check the next local day, including a weekend day, and verify that yesterday's grant has expired.
+4. On a staging API with time-request resolution, approve a synthetic request and repeat the same checks. Remove the temporary limit and any separate restrictions at the end of the row.
+
+On older iOS versions the cumulative Screen Time registration API is unavailable. Keep the parent bonus action gated there. Usage counts toward the limit across the device. The daily shield honours OSRA and allowed-app exceptions that Screen Time can resolve to local tokens.

@@ -8,21 +8,32 @@ Controls key. None of those fail the build, so this script checks them after it 
     python3 scripts/check-app-bundle.py <path/to/OSRAAgent.app> [<path/to/OSRAAgent.app> ...]
 
 It checks, for each .app given:
-  1. PlugIns/ holds exactly the three expected .appex bundles, and nothing else;
+  1. PlugIns/ holds exactly the four expected .appex bundles, and nothing else;
   2. each .appex Info.plist has the expected NSExtensionPointIdentifier and NSExtensionPrincipalClass;
-  3. on macOS (where `nm` reads Mach-O), each .appex binary defines its principal class;
+  3. on macOS (where `nm` reads Mach-O), each .appex binary defines its principal class (a Swift class of the
+     extension's own module, #561);
   4. the app's display name is "OSRA Kids" in Info.plist and in en.lproj (Karim, 11 Nov), and ar.lproj
      carries a display name too; the app's Info.plist asks for location with both usage strings, has them in English and Arabic
      (en.lproj, ar.lproj), and has no `location` background mode (significant-change monitoring needs
      none, and the entry draws App Review questions, 5.5 PR E).
+  7. the app has its icon (#607): Info.plist's CFBundleIcons names an AppIcon file, and AppIcon60x60@2x.png (the
+     iPhone home-screen icon) and Assets.car are in the bundle. A build without an icon set succeeds, shows a blank
+     placeholder and is refused by App Store Connect.
 And once, from the source tree (an unsigned build embeds no entitlements):
   5. every target's .entitlements file carries com.apple.developer.family-controls = true and the
-     app group group.com.osratech.child.
+     app group group.com.osratech.child — except the notification service extension (#760), which
+     answers the ring push, touches no Screen Time API and holds the app group only.
+  6. each extension's Info.plist names "$(PRODUCT_MODULE_NAME).<Class>" and declares <Class> in its own sources (#561).
+And for the app and each .appex, built and in the source tree:
+  7. Info.plist lists en and ar in CFBundleLocalizations, and the bundle carries en.lproj and ar.lproj (#654: an
+     extension that declares only English gets English from iOS, so the block screen stayed English on an
+     Arabic phone).
 
 It prints what it found, so the CI log shows the bundle list, and exits 1 on any mismatch.
 """
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -30,14 +41,27 @@ import sys
 APP_GROUP = "group.com.osratech.child"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# .appex name -> (extension point, principal class)
+# .appex name -> (extension point, module, principal class). #561: the principal class is declared in the extension's
+# own module and named "$(PRODUCT_MODULE_NAME).<Class>" in Info.plist, as Apple's template does; a class that lived
+# only in the statically linked package could not be loaded on the iPhone (SpringBoard: "ExtensionError Code=0").
 EXTENSIONS = {
-    "OSRAAgentMonitor.appex": ("com.apple.deviceactivity.monitor-extension", "FamilyShieldDeviceActivityMonitor"),
+    "OSRAAgentMonitor.appex": (
+        "com.apple.deviceactivity.monitor-extension", "OSRAAgentMonitor", "DeviceActivityMonitorExtension"),
     "OSRAAgentShieldConfiguration.appex": (
-        "com.apple.ManagedSettingsUI.shield-configuration-service",
-        "FamilyShieldConfigurationDataSource",
-    ),
-    "OSRAAgentShieldAction.appex": ("com.apple.ManagedSettings.shield-action-service", "FamilyShieldShieldActionDelegate"),
+        "com.apple.ManagedSettingsUI.shield-configuration-service", "OSRAAgentShieldConfiguration",
+        "ShieldConfigurationExtension"),
+    "OSRAAgentShieldAction.appex": (
+        "com.apple.ManagedSettings.shield-action-service", "OSRAAgentShieldAction", "ShieldActionExtension"),
+    "OSRAAgentRingService.appex": (
+        "com.apple.usernotifications.service", "OSRAAgentRingService", "RingServiceExtension"),
+}
+
+# Extension folder in the source tree -> the .appex it builds.
+EXTENSION_SOURCES = {
+    "Extensions/Monitor": "OSRAAgentMonitor.appex",
+    "Extensions/ShieldConfiguration": "OSRAAgentShieldConfiguration.appex",
+    "Extensions/ShieldAction": "OSRAAgentShieldAction.appex",
+    "Extensions/RingService": "OSRAAgentRingService.appex",
 }
 
 DISPLAY_NAME = "OSRA Kids"
@@ -49,7 +73,13 @@ ENTITLEMENTS = [
     "Extensions/Monitor/Monitor.entitlements",
     "Extensions/ShieldConfiguration/ShieldConfiguration.entitlements",
     "Extensions/ShieldAction/ShieldAction.entitlements",
+    "Extensions/RingService/RingService.entitlements",
 ]
+
+# #760: the notification service extension answers the ring push. It polls the authenticated command
+# channel and shows a notification, so it holds the app group (shared identity store) but no Family
+# Controls entitlement — it touches no Screen Time API and must not carry one it never uses.
+FAMILY_CONTROLS_EXEMPT = ["Extensions/RingService/RingService.entitlements"]
 
 failures = []
 
@@ -84,9 +114,11 @@ def check_app(app):
         fail(f"PlugIns/ mismatch: missing {missing or 'none'}, unexpected {extra or 'none'}")
 
     check_display_name(app)
+    check_icon(app)
     check_location(app)
 
-    for name, (point, principal) in EXTENSIONS.items():
+    for name, (point, module, cls) in EXTENSIONS.items():
+        principal = f"{module}.{cls}"
         appex = os.path.join(plugins, name)
         info_path = os.path.join(appex, "Info.plist")
         if not os.path.isfile(info_path):
@@ -103,7 +135,28 @@ def check_app(app):
             ok(f"{name}: NSExtensionPrincipalClass = {got_principal}")
         else:
             fail(f"{name}: NSExtensionPrincipalClass = {got_principal!r}, expected {principal!r}")
-        check_principal_linked(appex, name, principal)
+        check_principal_linked(appex, name, module, cls)
+        check_localizations(appex, name)
+    check_localizations(app, "app")
+
+
+def check_icon(app):
+    """#607: actool wrote the icon set into the bundle and named it in Info.plist."""
+    info_path = os.path.join(app, "Info.plist")
+    if not os.path.isfile(info_path):
+        fail("app: no Info.plist")
+        return
+    icons = read_plist(info_path).get("CFBundleIcons", {})
+    files = icons.get("CFBundlePrimaryIcon", {}).get("CFBundleIconFiles", []) if isinstance(icons, dict) else []
+    if any(str(f).startswith("AppIcon") for f in files):
+        ok(f"app: CFBundleIcons names {files}")
+    else:
+        fail(f"app: CFBundleIcons has no AppIcon file ({icons!r}); the home screen shows a blank icon")
+    for name in ("AppIcon60x60@2x.png", "Assets.car"):
+        if os.path.isfile(os.path.join(app, name)):
+            ok(f"app: {name} present")
+        else:
+            fail(f"app: no {name} in the bundle")
 
 
 def check_display_name(app):
@@ -196,7 +249,12 @@ def read_strings(path):
     return ""
 
 
-def check_principal_linked(appex, name, principal):
+def swift_class_symbol(module, cls):
+    """The Objective-C class symbol Swift emits for `module.cls` (its mangled runtime name)."""
+    return f"_OBJC_CLASS_$__TtC{len(module)}{module}{len(cls)}{cls}"
+
+
+def check_principal_linked(appex, name, module, cls):
     """The class the plist names must be in the extension binary, or the extension starts with nothing."""
     if sys.platform != "darwin" or not shutil.which("nm"):
         print(f"skip  {name}: principal class not looked up in the binary (needs macOS nm)")
@@ -206,10 +264,64 @@ def check_principal_linked(appex, name, principal):
         fail(f"{name}: no executable at {binary}")
         return
     symbols = subprocess.run(["nm", binary], capture_output=True, text=True).stdout
-    if f"_OBJC_CLASS_$_{principal}" in symbols:
-        ok(f"{name}: binary defines {principal}")
+    symbol = swift_class_symbol(module, cls)
+    if symbol in symbols:
+        ok(f"{name}: binary defines {module}.{cls}")
     else:
-        fail(f"{name}: binary does not define _OBJC_CLASS_$_{principal}")
+        fail(f"{name}: binary does not define {symbol}")
+
+
+def check_principal_sources():
+    """#561, from the source tree: each Info.plist names "$(PRODUCT_MODULE_NAME).<Class>", and <Class> is declared in
+    that extension's own Swift files, not only in the package."""
+    print("\nprincipal classes (source files)")
+    for folder, appex in EXTENSION_SOURCES.items():
+        _, _, cls = EXTENSIONS[appex]
+        info = read_plist(os.path.join(ROOT, folder, "Info.plist"))
+        named = info.get("NSExtension", {}).get("NSExtensionPrincipalClass")
+        expected = f"$(PRODUCT_MODULE_NAME).{cls}"
+        if named == expected:
+            ok(f"{folder}/Info.plist: NSExtensionPrincipalClass = {named}")
+        else:
+            fail(f"{folder}/Info.plist: NSExtensionPrincipalClass = {named!r}, expected {expected!r}")
+        sources = ""
+        for entry in sorted(os.listdir(os.path.join(ROOT, folder))):
+            if entry.endswith(".swift"):
+                with open(os.path.join(ROOT, folder, entry), encoding="utf-8") as f:
+                    sources += f.read()
+        if re.search(rf"\bclass\s+{cls}\s*:", sources):
+            ok(f"{folder}: declares class {cls}")
+        else:
+            fail(f"{folder}: no `class {cls}:` in its own Swift files")
+
+
+LANGUAGES = ["en", "ar"]
+
+# Source folder -> the bundle it builds, for the localization check (#654).
+LOCALIZED_SOURCES = {"App": "app", **EXTENSION_SOURCES}
+
+
+def check_localizations(bundle, name):
+    """#654: the bundle tells iOS it speaks English and Arabic, so iOS hands it the phone's language."""
+    info_path = os.path.join(bundle, "Info.plist")
+    if not os.path.isfile(info_path):
+        fail(f"{name}: no Info.plist")
+        return
+    declared = read_plist(info_path).get("CFBundleLocalizations") or []
+    missing = [lang for lang in LANGUAGES if lang not in declared]
+    if missing:
+        fail(f"{name}: CFBundleLocalizations = {declared!r}, missing {missing}")
+    else:
+        ok(f"{name}: CFBundleLocalizations has {', '.join(LANGUAGES)}")
+    for lang in LANGUAGES:
+        if not os.path.isdir(os.path.join(bundle, f"{lang}.lproj")):
+            fail(f"{name}: no {lang}.lproj")
+
+
+def check_localization_sources():
+    print("\nlocalizations (source files)")
+    for folder in LOCALIZED_SOURCES:
+        check_localizations(os.path.join(ROOT, folder), folder)
 
 
 def check_entitlements():
@@ -222,7 +334,12 @@ def check_entitlements():
         ent = read_plist(path)
         family = ent.get("com.apple.developer.family-controls")
         groups = ent.get("com.apple.security.application-groups", [])
-        if family is True and groups == [APP_GROUP]:
+        if rel in FAMILY_CONTROLS_EXEMPT:
+            if family is None and groups == [APP_GROUP]:
+                ok(f"{rel}: {APP_GROUP} only, no family-controls (notification service extension)")
+            else:
+                fail(f"{rel}: family-controls={family!r}, application-groups={groups!r}; the NSE holds the app group only")
+        elif family is True and groups == [APP_GROUP]:
             ok(f"{rel}: family-controls and {APP_GROUP}")
         else:
             fail(f"{rel}: family-controls={family!r}, application-groups={groups!r}")
@@ -235,6 +352,8 @@ def main(argv):
     for app in argv[1:]:
         check_app(app)
     check_entitlements()
+    check_principal_sources()
+    check_localization_sources()
     print(f"\n{len(failures)} problem(s)")
     return 1 if failures else 0
 

@@ -42,6 +42,7 @@ export const GRANT_KEYS = [
   "full_screen_intent",
   "family_controls",
   "background_refresh",
+  "install_updates",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
@@ -50,12 +51,21 @@ export const GRANT_STATES = ["granted", "missing", "not_applicable"] as const;
 export type GrantState = (typeof GRANT_STATES)[number];
 
 /**
- * The fixed feature list, in the ADR's order.
+ * The fixed feature list, in the ADR's order, plus the one key the 2026-11-13 amendment appends for the
+ * computer clients: `child_account_admin` (ADR-0041 D5.5).
  *
  * `degraded` means the feature works by a weaker path the agent's own policy still acknowledges as
  * applied — not "it might work". `unavailable` means it cannot work on this phone as things stand, and is
  * a fault. `not_supported` means the build cannot do it at all, and is the server's word (A1), not the
  * device's.
+ *
+ * `child_account_admin` is the one key a phone never sends. `ready` means the child's own Windows or Mac
+ * account is a standard user; `degraded` means it is an administrator, so protection is weak on that
+ * computer and the parent app warns; `unavailable` and `not_supported` are for a computer that cannot
+ * report the fact. An absent key means "not reported", which is every Android and iOS device — and that
+ * absent case is why this is an enum state and not a boolean, which could not tell "not reported" from
+ * "reported and fine". Only `agent-desktop` and `agent-macos` may carry it; `parseCapabilities` refuses it
+ * from any other app.
  */
 export const FEATURE_KEYS = [
   "lock_screen",
@@ -68,6 +78,7 @@ export const FEATURE_KEYS = [
   "uninstall_guard",
   "notification_scan",
   "call_sms_log",
+  "child_account_admin",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -110,6 +121,28 @@ export interface DeviceProfiles {
   kinds: ProfileKind[];
 }
 
+/**
+ * ADR-0037 (5.5 PR B): the iPhone's app groups, as the parent may see them. A group is made on the child phone with
+ * Apple's picker behind the parent PIN; its apps are opaque tokens that never leave the phone, so the server learns a
+ * phone-made id, the label the parent typed, and **counts only**: never app names, bundle ids or tokens.
+ */
+export const APP_GROUPS_MAX = 20;
+export const APP_GROUP_LABEL_MAX = 40;
+/** A count no real selection reaches; it bounds a hostile report. */
+export const APP_GROUP_COUNT_MAX = 10000;
+/** Groups have their own byte cap, outside the report's 4 KB: 20 groups with Arabic labels can pass 4 KB alone. */
+export const APP_GROUPS_MAX_BYTES = 8192;
+
+export interface AppGroupReport {
+  /** A random UUID made on the phone. */
+  id: string;
+  /** What the parent typed, cleaned on the phone and again on the server; never logged. */
+  label: string;
+  apps: number;
+  categories: number;
+  sites: number;
+}
+
 /** ADR-0034 decision 1: the whole report. */
 export interface DeviceCapabilitiesV1 {
   client: CapabilityClient;
@@ -121,6 +154,12 @@ export interface DeviceCapabilitiesV1 {
    * one that could said.
    */
   profiles?: DeviceProfiles;
+  /** ADR-0037, `child-ios` only and optional: a report without it keeps the stored groups. */
+  groups?: AppGroupReport[];
+  /** Windows: the interactive tray supplied this report; it is not a service attestation. */
+  source?: "tray";
+  /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
+  updateStatus?: "update_stale";
 }
 
 /** The largest serialized report the server accepts (A2). */
@@ -136,8 +175,11 @@ export interface DeviceSetup {
   reportedAt: string | null;
   stale: boolean;
   features: Partial<Record<FeatureKey, FeatureState>>;
-  /** The grants the device reported as `missing` — the "what to fix" list. */
+  /** Generic missing permissions; desktop account-administrator state uses ADR-0041 D5's warning instead. */
   missing: GrantKey[];
   /** osra-security#6 item 2: the last reported other spaces, or null when no report has carried them. */
   profiles: DeviceProfiles | null;
+  /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
+  groups: AppGroupReport[] | null;
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
 }

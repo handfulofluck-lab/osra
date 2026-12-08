@@ -81,7 +81,9 @@ same language on iOS and Android, and as far as possible on Windows and macOS.
 - Code facts: `packages/shared-types/src/index.ts` (`ScreenTimeRule`, `Routine`),
   `apps/child-android/.../data/RuleEngine.kt` (`isWeekend`, "Bedtime (every day)"),
   `services/api/src/routes/devices.ts` (`CommandSchema`), all at `main@a5e321d`.
-- Contrast of every text pair in `tokens.json` was computed; the lowest is 6.19:1 (warning text on the light page).
+- Contrast of every text pair in `tokens.json` was computed; the lowest was 6.19:1 (warning text on the light page).
+  After the brand-colour updates on `main` (#1305, #1315) the lowest text-on-page pair is 6.03:1 (primary and OK
+  text on the light page).
 
 ## Claims a verifier should test
 
