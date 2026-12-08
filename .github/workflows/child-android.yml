@@ -137,7 +137,7 @@ jobs:
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
-          ./gradlew testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
+          ./gradlew testPlayDebugUnitTest testFullDebugUnitTest lintPlayDebug lintFullDebug lintPlayRelease lintFullRelease assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
       - name: Debug APKs have the expected CI-test signer on main
         env:
           OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}

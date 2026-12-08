@@ -149,7 +149,7 @@ class MultiLocaleStringsTest {
 
     @Test
     fun `no UI or Activity source hardcodes user-visible Compose literals or language-equals-ar branches`() {
-        val srcRoots = listOf("src/main/java", "src/full/java", "src/play/java")
+        val srcRoots = listOf("src/main/java", "src/full/java", "src/play/java", "src/release/java")
             .mapNotNull { locateDirOrNull(it) }
         val composeCall = Regex("""\bText\s*\(\s*(?:text\s*=\s*)?"((?:[^"\\]|\\.)*)"""")
         val notificationCall = Regex("""\.(?:setContentTitle|setContentText)\s*\(\s*"((?:[^"\\]|\\.)*)"""")
