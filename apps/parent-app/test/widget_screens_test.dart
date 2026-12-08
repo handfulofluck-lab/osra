@@ -673,7 +673,9 @@ void main() {
       await pumpRules(tester, api);
 
       expect(find.text('Daily limit: 2 hours'), findsOneWidget);
-      await tester.drag(find.byType(Slider).first, const Offset(200, 0));
+      // #1577: a 200 px drag now reaches the 24 h cap, where the label reads "No limit";
+      // a small drag keeps this test about the label following the thumb.
+      await tester.drag(find.byType(Slider).first, const Offset(40, 0));
       await tester.pumpAndSettle();
 
       expect(find.text('Daily limit: 2 hours'), findsNothing);
