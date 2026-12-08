@@ -66,6 +66,31 @@ void main() {
       () {
     final request = Alert.fromJson(_alertJson);
     expect(request.requestedScreenTimeMinutes, 15);
+    expect(
+        request.copyWith(metadata: {
+          'requestType': 'time',
+          'minutes': 60,
+          'reason': 'daily_limit',
+        }).requestedScreenTimeMinutes,
+        60);
+    expect(
+        request.copyWith(metadata: {
+          'requestType': 'time',
+          'minutes': '60',
+          'reason': 'daily_limit',
+        }).requestedScreenTimeMinutes,
+        60);
+    expect(
+        request.copyWith(metadata: {
+          'requestType': 'time',
+          'minutes': 45,
+          'reason': 'daily_limit',
+        }).requestedScreenTimeMinutes,
+        isNull);
+    expect(
+        TimeRequestResolution.fromJson({..._grant, 'minutes': 60})
+            ?.grantedMinutes,
+        60);
     expect(isAccessRequestAlert(request), isFalse);
     final access = request
         .copyWith(metadata: {'requestType': 'access', 'packageId': 'qa.app'});
@@ -450,5 +475,115 @@ void main() {
     ]);
     expect(merged.last.timeRequestExpired, isTrue);
     expect(computeP14BadgeCount([expired, openToday]), 1);
+  });
+
+  // #1602 + #1583/#1584 review (Codex 7517064962): 60-minute (1 h) asks must classify identically
+  // when current-day actionable and when expired in Alerts and Detail.
+  testWidgets(
+      'current-day 60-minute request stays actionable and grants 60 minutes via time-decision',
+      (tester) async {
+    final openHourJson = <String, dynamic>{
+      'id': 'qa-request',
+      'childId': 'child-1',
+      'deviceId': 'dev-1',
+      'category': 'app_blocked',
+      'severity': 'info',
+      'createdAt': '2026-12-08T08:00:00Z',
+      'acknowledged': false,
+      'metadata': {
+        'requestType': 'time',
+        'minutes': '60',
+        'reason': 'daily_limit',
+      },
+      'timeRequestDay': '2026-12-08',
+      'timeRequestExpired': false,
+    };
+    final api = await _pump(
+      tester,
+      (_) => {
+        'resolution': {
+          'action': 'grant',
+          'minutes': 60,
+          'actorName': 'Sarah',
+          'resolvedAt': '2026-12-08T08:05:00Z',
+        },
+      },
+      alert: Alert.fromJson(openHourJson),
+    );
+
+    expect(_button('grant-60'), findsOneWidget);
+    await tester.tap(_button('grant-60'));
+    await tester.pumpAndSettle();
+
+    expect(api.calls('POST', _decisionPath).single.body,
+        {'action': 'grant', 'minutes': 60});
+    expect(find.byKey(const ValueKey('time-request-receipt')), findsOneWidget);
+    expect(find.text('You already gave 60 minutes today'), findsOneWidget);
+    expect(_button('grant-60'), findsNothing);
+  });
+
+  testWidgets(
+      'expired string-"60" hour request shows dated history and expired state in Alerts and Detail',
+      (tester) async {
+    final expiredHourJson = <String, dynamic>{
+      'id': 'req-dec6-hour',
+      'childId': 'child-1',
+      'deviceId': 'dev-1',
+      'category': 'app_blocked',
+      'severity': 'info',
+      'createdAt': '2026-12-06T12:00:00Z',
+      'acknowledged': false,
+      'metadata': {
+        'requestType': 'time',
+        'minutes': '60',
+        'reason': 'daily_limit',
+      },
+      'timeRequestDay': '2026-12-06',
+      'timeRequestExpired': true,
+    };
+    final expiredHour = Alert.fromJson(expiredHourJson);
+    expect(expiredHour.requestedScreenTimeMinutes, 60);
+    final api = FakeApiClient(standardRoutes(alerts: [expiredHourJson]));
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 8, 8, 0)),
+      ],
+      child: localizedTestApp(Scaffold(body: AlertTile(alert: expiredHour))),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('asked for 60 more minutes on '), findsOneWidget);
+    expect(find.textContaining('Dec 6'), findsWidgets);
+    expect(find.textContaining('today'), findsNothing);
+    expect(find.byKey(const ValueKey('time-request-expired')), findsOneWidget);
+    expect(_button('grant-15'), findsNothing);
+    expect(_button('grant-30'), findsNothing);
+    expect(_button('grant-60'), findsNothing);
+    expect(_button('decline'), findsNothing);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 8, 8, 0)),
+      ],
+      child: localizedTestApp(
+        AlertDetailScreen(
+          alertId: expiredHour.id,
+          initialAlert: expiredHour,
+          nowProvider: () => DateTime.utc(2026, 12, 8, 8, 0),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('asked for 60 more minutes on '), findsOneWidget);
+    expect(find.textContaining('Extra screen time for '), findsOneWidget);
+    expect(find.textContaining('today'), findsNothing);
+    expect(find.byKey(const ValueKey('time-request-expired')), findsOneWidget);
+    expect(find.byKey(const ValueKey('alertDetailMarkReviewed')), findsNothing);
+    expect(_button('grant-60'), findsNothing);
+    expect(_button('decline'), findsNothing);
   });
 }

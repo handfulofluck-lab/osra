@@ -1370,6 +1370,7 @@ class TimeRequestResolution {
     final grantedMinutes = switch (json['action']) {
       'grant' when minutes == 15 => 15,
       'grant' when minutes == 30 => 30,
+      'grant' when minutes == 60 => 60,
       'decline' when minutes == null => null,
       _ => -1,
     };
@@ -1524,6 +1525,7 @@ class Alert {
     return switch (metadata['minutes']) {
       15 || '15' => 15,
       30 || '30' => 30,
+      60 || '60' => 60,
       _ => null,
     };
   }

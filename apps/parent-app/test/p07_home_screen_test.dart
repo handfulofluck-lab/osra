@@ -961,6 +961,24 @@ void main() {
           'timeRequestExpired': true,
         },
         {
+          'id': 'dec6-hour-expired',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '60',
+          },
+          'createdAt': '2026-12-06T12:00:00Z',
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-06',
+          'timeRequestExpired': true,
+        },
+        {
           'id': 'today-open',
           'childId': 'child-1',
           'deviceId': 'dev-1',
@@ -971,7 +989,7 @@ void main() {
           'metadata': {
             'requestType': 'time',
             'reason': 'daily_limit',
-            'minutes': '15',
+            'minutes': '60',
           },
           'createdAt': weekdayNow.toIso8601String(),
           'acknowledged': false,
@@ -1012,8 +1030,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('homeRequestCard-dec6-expired')), findsNothing);
+      expect(find.byKey(const ValueKey('homeRequestCard-dec6-hour-expired')), findsNothing);
       expect(find.byKey(const ValueKey('homeRequestCard-tz-boundary-expired')), findsNothing);
-      expect(find.byKey(const ValueKey('homeRequestCard-today-open')), findsOneWidget);
+      final openCard = find.byKey(const ValueKey('homeRequestCard-today-open'));
+      expect(openCard, findsOneWidget);
+      expect(
+          find.descendant(
+              of: openCard,
+              matching: find.byKey(const ValueKey('time-request-grant-60'))),
+          findsOneWidget);
 
       final staleCard = find.byKey(const ValueKey('homeRequestCard-stale-midnight'));
       await tester.scrollUntilVisible(staleCard, 120, scrollable: homeVerticalScrollable());
