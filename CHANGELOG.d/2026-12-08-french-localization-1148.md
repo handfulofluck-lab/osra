@@ -1,0 +1,1 @@
+- Added French translation resources for OSRA Parent and Kids on iPhone and Android (#1148). The source pack incorporates 662 language-review corrections. Independent review of the revised pack, locale activation and device screenshots are pending.

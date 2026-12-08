@@ -115,6 +115,10 @@ final class ShieldTextTests: XCTestCase {
         XCTAssertEqual(en.title, "This app is blocked by your parent")
         XCTAssertEqual(en.primaryButton, "Request access")
         XCTAssertEqual(en.secondaryButton, "Close app", "U10: fits one line on the smallest iPhone")
+        let fr = ShieldText.make(window: nil, language: "fr")
+        XCTAssertEqual(fr.title, "Cette app est bloquée par votre parent")
+        XCTAssertEqual(fr.primaryButton, "Demander l’accès")
+        XCTAssertEqual(fr.secondaryButton, "Fermer l’app")
     }
 
     func testAnEnglishRoutineNameInTheArabicLineKeepsBothPlaceholdersInOrder() {
@@ -128,7 +132,7 @@ final class ShieldTextTests: XCTestCase {
     }
 
     func testAnUnshippedLanguageFallsBackToEnglish() {
-        XCTAssertEqual(ShieldText.make(window: nil, language: "fr").title, "This app is blocked by your parent")
+        XCTAssertEqual(ShieldText.make(window: nil, language: "es").title, "This app is blocked by your parent")
     }
 
     /// #732: the language is resolved on every call, so a system language change reaches the next shield in the
