@@ -54,7 +54,9 @@ void main() {
   ApiClient gated(OwnerPresence answer, _FakeAdapter adapter) {
     final client = ApiClient(
       ownerPresence: OwnerPresenceGate.forTest(
-        isSupported: () async => true,
+        // `unavailable` is the phone having nothing to ask for, so it must come from `isSupported`, not
+        // from a refused prompt: a true here would make every row below a `cancelled` in disguise.
+        isSupported: () async => answer != OwnerPresence.unavailable,
         authenticate: (_) async => answer == OwnerPresence.authorised,
       ),
     );
@@ -76,13 +78,19 @@ void main() {
     expect(adapter.calls, isEmpty, reason: 'the request must not reach the adapter');
   });
 
-  test('a phone with nothing to ask for also sends no byte', () async {
+  test('a phone with nothing to ask for also sends no byte, and says why', () async {
     final adapter = _FakeAdapter((_) => jsonBody(200, {'ok': true}));
     final client = gated(OwnerPresence.unavailable, adapter);
 
     await expectLater(
       client.raw.delete('/v1/family/children/child-1'),
-      throwsA(isA<DioException>()),
+      throwsA(isA<DioException>()
+          .having((e) => e.type, 'type', DioExceptionType.cancel)
+          .having(
+            (e) => (e.error as OwnerPresenceRequired).result,
+            'result',
+            OwnerPresence.unavailable,
+          )),
     );
     expect(adapter.calls, isEmpty);
   });
