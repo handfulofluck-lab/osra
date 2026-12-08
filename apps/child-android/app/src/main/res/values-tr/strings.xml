@@ -1,0 +1,527 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OSRA</string>
+    <string name="app_name_ar">أسرة</string>
+    <string name="brand_header">OSRA</string>
+    <string name="brand_slogan">Güvenli cihazlar, huzurlu evler.</string>
+    <string name="brand_domain">osratech.com</string>
+    <string name="lock_emergency_note">Acil aramalar çalışmaya devam eder.</string>
+    <string name="sos_tile_label">OSRA SOS</string>
+    <string name="accessibility_service_label">OSRA erişilebilirlik</string>
+    <string name="accessibility_description">OSRA, ebeveyninin ekran süresi kurallarını uygulamak için uygulama kullanımını izler.</string>
+    <string name="device_admin_label">OSRA ebeveyn denetimleri</string>
+    <string name="device_admin_description">OSRA\'nın cihazı kilitlemesine izin verir ve uygulamanın ebeveyn PIN\'i olmadan kaldırılmasını önler.</string>
+
+    <!-- ADR-0031 show_reset_code -->
+    <string name="reset_code_title">Ebeveynin için bir kod</string>
+    <string name="reset_code_intro">OSRA hesabına yeniden giriş yapmak için %1$s bu koda ihtiyaç duyuyor.</string>
+    <string name="reset_code_intro_unnamed">Ebeveynin, OSRA hesabına yeniden giriş yapmak için bu koda ihtiyaç duyuyor.</string>
+    <plurals name="reset_code_valid_for">
+        <item quantity="one">%1$d dakika geçerli</item>
+        <item quantity="other">%1$d dakika geçerli</item>
+    </plurals>
+    <string name="reset_code_expired_title">Bu kod artık geçerli değil</string>
+    <string name="reset_code_expired_body">Ebeveyninden işlemi yeniden başlatmasını iste. Eski bir kodu asla paylaşma.</string>
+    <string name="reset_code_instruction">Kodu ebeveynine yalnızca yüz yüze göster. Mesajla gönderme ve telefonda okuma.</string>
+    <string name="reset_code_safety">Başka biri bu kodu isterse hayır de ve güvendiğin bir büyüğüne söyle. OSRA senden bu kodu asla istemez.</string>
+    <string name="reset_code_notification_text">Görmek için dokun. Kodu yalnızca ebeveynine, yüz yüze göster.</string>
+    <string name="reset_code_close">Kapat</string>
+
+    <!-- Pairing screen and parent-PIN step -->
+    <string name="pair_intro">Bu cihazı OSRA sunucunuzla eşleştirin.</string>
+    <string name="pair_server_label">Sunucu URL\'si</string>
+    <string name="pair_code_label">Eşleştirme kodu</string>
+    <string name="pair_name_label">Cihaz adı</string>
+    <string name="pair_name_hint">Cihaz adı (isteğe bağlı)</string>
+    <string name="pair_button">Bu cihazı eşleştir</string>
+    <string name="pair_scan_button">QR kodu tara</string>
+    <string name="pair_scan_description">Ebeveyn uygulamasındaki eşleştirme QR kodunu tarayın</string>
+    <string name="pair_scanned_title">Taranan eşleştirme bilgileri</string>
+    <string name="pair_scanned_server">Sunucu: %1$s</string>
+    <string name="pair_scanned_code">Kod: %1$s</string>
+    <string name="pair_scanned_check">Bu bilgilerin ebeveynin ekranındakilerle eşleştiğini kontrol edin. Siz onaylayana kadar eşleştirme yapılmaz.</string>
+    <string name="pair_confirm_button">Onayla ve eşleştir</string>
+    <string name="pair_cancel">İptal</string>
+    <string name="pair_error_server">Ebeveyninizin verdiği sunucu URL\'sini girin.</string>
+    <string name="pair_error_code">6 haneli eşleştirme kodunu girin.</string>
+    <string name="pair_error_rescan">Onaylamadan önce QR kodu tekrar tarayın.</string>
+    <string name="pair_no_camera">Bu cihazda kamera kullanılamıyor. Sunucu URL\'sini ve kodu elle girin.</string>
+    <string name="pair_waiting">Ebeveyninizin kendi telefonunda İzin ver\'e dokunması bekleniyor…</string>
+    <string name="pair_denied">Ebeveyniniz bu telefonu reddetti. Bu bir hataysa yeni bir kod isteyin.</string>
+    <string name="pair_expired">Ebeveyniniz bu telefona izin vermeden kodun süresi doldu. Yeni bir kod isteyin.</string>
+    <string name="pair_in_use">Bu kod zaten başka bir telefon tarafından kullanılıyor. Ebeveyninizden yeni bir kod isteyin.</string>
+    <string name="pair_consent">Bu telefonun eşleştirilebilmesi için ebeveyninizin OSRA uygulamasında onay vermesi gerekir.</string>
+    <string name="pair_invalid_code">Geçersiz veya süresi dolmuş eşleştirme kodu.</string>
+    <string name="pair_failed">Eşleştirme başarısız oldu: %1$s</string>
+    <string name="pair_pin_title">Eşleştirildi. Şimdi ebeveyn PIN\'ini belirleyin</string>
+    <string name="pair_pin_body">Bu cihazda biri OSRA korumasını kaldırmaya çalıştığında (cihaz yöneticisini kapatma, uygulamayı kaldırma, yeniden eşleştirme) bu PIN sorulur. PIN\'i kendinize saklayın — çocuğunuz bunu bilmemelidir.</string>
+    <string name="pair_pin_label">Ebeveyn PIN\'i</string>
+    <string name="pair_pin_hint">4–8 rakam</string>
+    <string name="pair_pin_repeat">PIN\'i tekrar girin</string>
+    <string name="pair_pin_save">PIN\'i kaydet</string>
+    <string name="pair_pin_mismatch">İki PIN eşleşmiyor.</string>
+    <plurals name="pin_locked_notice">
+        <item quantity="one">Çok fazla deneme yapıldı. %1$d dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
+        <item quantity="other">Çok fazla deneme yapıldı. %1$d dakika sonra tekrar dene veya ebeveyninden yardım iste.</item>
+    </plurals>
+    <string name="pair_qr_invalid">Bu QR kod geçerli bir OSRA eşleştirme kodu değil. Bilgileri elle girin veya tekrar tarayın.</string>
+    <string name="pair_scan_empty">Tarayıcı bir kod okuyamadı. Bilgileri elle girin veya tekrar tarayın.</string>
+    <string name="pair_network_error">ağ hatası</string>
+    <string name="pair_title">OSRA Çocuk Uygulaması</string>
+    <string name="pair_server_hint">https://sunucunuz veya 192.168.1.5:3000</string>
+    <string name="pair_code_hint">6 haneli eşleştirme kodu</string>
+    <string name="wipe_detected_notice">Bu telefondaki OSRA verileri temizlendi, bu yüzden artık korunmuyor. Ebeveyninden telefonu yeniden eşleştirmesini iste.</string>
+    <string name="pairing_secure_store_failed">OSRA, eşleştirmeyi bu telefona güvenli şekilde kaydedemedi; bu yüzden telefon henüz korunmuyor. Telefonu yeniden başlatıp tekrar eşleştirin. Sorun devam ederse support@osratech.com adresine yazın.</string>
+
+    <!-- Family unlinked -->
+    <string name="unlinked_title">Bu telefon artık bir aileye bağlı değil</string>
+    <string name="unlinked_body">OSRA, bu telefonu yöneten aileden kaldırıldığı için izlemeyi durdurdu. Uygulamayı şimdi kaldırabilirsiniz.</string>
+    <string name="unlinked_channel">Telefon bağlantısı kesildi</string>
+
+    <!-- Block screen -->
+    <string name="block_window_line">%1$s nedeniyle %2$s saatine kadar engellendi</string>
+    <string name="block_window_bedtime">Uyku vakti</string>
+    <string name="block_window_school">Okul saatleri</string>
+    <string name="block_title_blocked">Bu uygulama ebeveynin tarafından engellendi</string>
+    <string name="block_title_time_limit">Günlük sınıra ulaşıldı</string>
+    <string name="block_request_access">Erişim iste</string>
+    <string name="block_request_sent">İstek ebeveynine gönderildi</string>
+    <string name="block_exit_home">Ana ekrana dön</string>
+
+    <string name="title_brand_suffix">%1$s</string>
+
+    <!-- Branded welcome screen -->
+    <string name="setup_welcome_title">Bu telefonu birlikte kuralım</string>
+    <string name="setup_welcome_body">Ebeveyninin bu telefonu güvende tutmasına yardımcı olmak için birkaç kısa adım.</string>
+    <string name="setup_welcome_start">Başla</string>
+
+    <!-- C-05 first-run welcome, permissions, pairing, agreement -->
+    <string name="c05_step_badge_1">Adım 1 / 3</string>
+    <string name="c05_step_badge_2">Adım 2 / 3</string>
+    <string name="c05_step_badge_3">Adım 3 / 3</string>
+    <string name="c05_pair_title">Ebeveynine bağlan</string>
+    <string name="c05_pair_code_label">Ebeveyninin kodu</string>
+    <string name="c05_pair_code_hint">6 haneli kod</string>
+    <string name="c05_pair_connect">Bağlan</string>
+    <string name="c05_pair_scan_qr">QR kodu tara</string>
+    <string name="c05_pair_scan_qr_required">Bağlanmak için ebeveyninin telefonundaki QR kodu tara.</string>
+    <string name="c05_checks_title">OSRA neleri kontrol eder?</string>
+    <string name="c05_checks_badge">Asla gizli değil</string>
+    <string name="c05_checks_screen_time_title">Ekran süren ve rutinlerin</string>
+    <string name="c05_checks_screen_time_subtitle">Günlük sınırın ve uyku vaktin gibi</string>
+    <string name="c05_checks_location_title">Telefonunun nerede olduğu</string>
+    <string name="c05_checks_location_subtitle">Böylece ebeveynin seni bulabilir</string>
+    <string name="c05_checks_messages_title">Yalnızca riskli mesajlar</string>
+    <string name="c05_checks_messages_subtitle">Ebeveynler sadece riskli görünen mesajları görür</string>
+    <string name="c05_roadmap_heading">Sırada</string>
+    <string name="c05_roadmap_step_1">1 · Birkaç şeye tek tek izin ver. Her birinde nedeni yazar.</string>
+    <string name="c05_roadmap_step_2">2 · Telefonunu ebeveyninin koduyla bağla.</string>
+    <string name="c05_roadmap_step_3">3 · Aile kurallarınızı birlikte okuyun.</string>
+    <string name="c05_welcome_footer_hint">İzin ver\'e dokunurken ebeveynin sana yardımcı olabilir.</string>
+    <string name="c05_continue_to_pairing">Devam et</string>
+    <string name="c05_agreement_title">Aile kuralların</string>
+    <string name="c05_agreement_body">Telefonunu kullanmaya başlamadan önce bunları birlikte okuyun.</string>
+    <string name="c05_agreement_finish">Bitti, başlayalım</string>
+    <string name="c05_rule_daily_limit_title">Günlük sınır</string>
+    <string name="c05_rule_time_window">%1$s – %2$s</string>
+    <string name="c05_rule_blocked_categories_title">Engellenen kategoriler</string>
+    <plurals name="c05_rule_hours">
+        <item quantity="one">%1$s saat</item>
+        <item quantity="other">%1$s saat</item>
+    </plurals>
+    <plurals name="c05_rule_minutes">
+        <item quantity="one">%1$s dakika</item>
+        <item quantity="other">%1$s dakika</item>
+    </plurals>
+    <string name="c05_rule_hours_and_minutes">%1$s %2$s</string>
+    <string name="c05_cat_pornography">Yetişkin içeriği</string>
+    <string name="c05_cat_gambling">Kumar</string>
+    <string name="c05_cat_drugs">Uyuşturucu</string>
+    <string name="c05_cat_violence">Şiddet</string>
+    <string name="c05_cat_weapons">Silahlar</string>
+    <string name="c05_cat_hate">Nefret söylemi</string>
+    <string name="c05_cat_self_harm">Kendine zarar verme</string>
+    <string name="c05_cat_dating">Flört</string>
+    <string name="c05_cat_social_media_nsfw">Yetişkinlere yönelik sosyal medya</string>
+    <string name="c05_cat_chat_random">Rastgele sohbet</string>
+    <string name="c05_cat_proxies_vpn">Proxy ve VPN</string>
+    <string name="c05_cat_warez">Korsan içerik</string>
+    <string name="c05_cat_ai_chatbots">Yapay zeka sohbet botları</string>
+    <string name="c05_cat_social_media">Sosyal medya</string>
+    <string name="c05_cat_chat">Sohbet</string>
+
+    <!-- C-05 child-facing per-step permissions -->
+    <string name="c05_grant_accessibility_title">Erişilebilirlik</string>
+    <string name="c05_grant_accessibility_why">OSRA\'nın uygulamaları engellemesini ve sınırları uygulamasını sağlar. OSRA bu olmadan çalışamaz.</string>
+    <string name="c05_grant_accessibility_button">Erişilebilirliğe izin ver</string>
+    <string name="setup_accessibility_settings_unavailable">Erişilebilirlik ayarları açılamadı. Ayarlar → Erişilebilirlik → İndirilen uygulamalar → OSRA yolunu açın ve OSRA\'yı etkinleştirin.</string>
+    <string name="c05_grant_usage_title">Kullanım erişimi</string>
+    <string name="c05_grant_usage_why">Sınırların doğru işlemesi için her uygulamadaki ekran süreni sayar.</string>
+    <string name="c05_grant_usage_button">Kullanım erişimine izin ver</string>
+    <string name="c05_grant_overlay_title">Diğer uygulamaların üzerinde göster</string>
+    <string name="c05_grant_overlay_why">Kilit ve duraklatma ekranlarını diğer uygulamaların üzerinde gösterir.</string>
+    <string name="c05_grant_overlay_button">Uygulamaların üzerinde göstermeye izin ver</string>
+    <string name="c05_grant_device_admin_title">Cihaz yöneticisi</string>
+    <string name="c05_grant_device_admin_why">OSRA\'nın ebeveynin olmadan kaldırılmasını önler.</string>
+    <string name="c05_grant_device_admin_button">Cihaz yöneticisine izin ver</string>
+    <string name="c05_grant_web_filter_title">Web filtresi</string>
+    <string name="c05_grant_web_filter_why">Güvenli olmayan siteleri engeller ve aramaları güvenli tutar.</string>
+    <string name="c05_grant_web_filter_button">Web filtresine izin ver</string>
+    <string name="c05_grant_location_title">Konum</string>
+    <string name="c05_grant_location_why">OSRA kapalıyken bile ebeveyninin bu telefonun nerede olduğunu görmesini sağlar.</string>
+    <string name="c05_grant_location_button">Konuma her zaman izin ver</string>
+    <string name="c05_grant_private_dns_title">Özel DNS</string>
+    <string name="c05_grant_private_dns_why">Bir Özel DNS sağlayıcısı web filtresini aşabilir. Bunu Otomatik veya Kapalı olarak ayarla.</string>
+    <string name="c05_grant_private_dns_button">Özel DNS ayarlarını aç</string>
+    <string name="c05_grant_battery_title">Pil</string>
+    <string name="c05_grant_battery_why">Ebeveyninin yaptığı değişikliklerin zamanında ulaşması için OSRA\'nın arka planda çalışmasını sağlar.</string>
+    <string name="c05_grant_battery_button">Arka planda kullanıma izin ver</string>
+    <string name="c05_grant_usb_title">USB hata ayıklama</string>
+    <string name="c05_grant_usb_button">Geliştirici seçeneklerini aç</string>
+    <string name="c05_grant_notification_title">Bildirim erişimi</string>
+    <string name="c05_grant_notification_why">OSRA\'nın sohbet uygulamalarından gelen mesajları güvenlik için kontrol etmesini sağlar.</string>
+    <string name="c05_grant_notification_button">Bildirim erişimine izin ver</string>
+
+    <!-- PairingActivity: protect device, setup complete, checklist, status -->
+    <string name="setup_protect_title">Bu cihazı koruyun</string>
+    <string name="setup_protect_body">Sonraki ekranda OSRA\'ya cihaz yöneticisi yetkisi vermek için \"Etkinleştir\" seçeneğine dokunun. Bu yetkiyle uygulama ebeveyn PIN\'i olmadan kaldırılamaz ve ebeveyn cihazı uzaktan kilitleyebilir. Bu olmadan koruma yalnızca uyarı verir.</string>
+    <string name="setup_activate_admin">Cihaz yöneticisini etkinleştir</string>
+    <string name="setup_skip">Şimdilik atla</string>
+    <string name="setup_try_activate_again">Etkinleştirmeyi tekrar dene</string>
+    <string name="setup_continue_without">Koruma olmadan devam et</string>
+    <string name="setup_complete_title">Kurulum tamamlandı</string>
+    <string name="setup_complete_body">OSRA artık bu cihazı koruyor.</string>
+    <string name="setup_call_sms_invite">İsteğe bağlı: OSRA\'nın güvenlik için aramaları ve SMS\'leri kontrol etmesine izin verin</string>
+    <string name="setup_grant_call_sms">Aramalara ve SMS\'lere izin ver</string>
+    <string name="setup_call_sms_done">✓ Aramalar ve SMS\'ler: açık</string>
+    <string name="setup_open_status">Durumu aç</string>
+    <string name="setup_checklist_first_title">Bu cihazı korumayı tamamlayın</string>
+    <string name="setup_checklist_title">Koruma kontrol listesi</string>
+    <string name="setup_checklist_button">Koruma kontrol listesi</string>
+    <string name="setup_checklist_intro">Aşağıdaki her öğe ilgili iznin verileceği ekranı açar. Her adımdan sonra buraya geri dönün; liste kendini yeniden kontrol eder.</string>
+    <string name="setup_back">Geri</string>
+    <string name="setup_done">Bitti</string>
+    <string name="setup_recommended">Önerilen</string>
+    <string name="setup_grant_button">İzin ver: %1$s</string>
+    <string name="setup_web_filter_missing">⚠️ Web filtresi kurulu değil — OSRA VPN\'ine izin verin (yalnızca bu telefondaki web adreslerini filtreler; cihazdan dışarı veri gönderilmez).</string>
+    <string name="setup_web_filter_setup">Web filtresini kur</string>
+    <string name="setup_web_filter_connected">✓ Web filtresi: bağlı (Güvenli Arama, engellenen siteler, interneti duraklatma)</string>
+    <string name="setup_web_filter_disconnected">⚠️ Web filtresi: bağlı değil</string>
+    <string name="setup_web_filter_reconnect">Web filtresini yeniden bağla</string>
+    <string name="status_paired_title">Bu cihaz eşleştirildi</string>
+    <string name="status_identity">Çocuk: %1$s\nCihaz: %2$s\nSunucu: %3$s</string>
+    <string name="status_protection_owner">✓ Koruma: cihaz sahibi (kaldırma işlemi işletim sistemi tarafından engellenir)</string>
+    <string name="status_protection_admin">✓ Koruma: cihaz yöneticisi (kaldırmak için ebeveyn PIN\'i gerekir)</string>
+    <string name="status_protection_alert_only">⚠️ Koruma: yalnızca uyarı — cihaz yöneticisi etkin değil</string>
+    <string name="status_open_accessibility">Erişilebilirlik ayarlarını aç</string>
+    <string name="status_missing_label">Eksik:</string>
+    <string name="status_missing">Eksik: %1$s</string>
+    <string name="list_separator">", "</string>
+    <string name="status_repair">Yeniden eşleştir (ebeveyn PIN\'i)</string>
+    <string name="status_remove_protection">Korumayı kaldır (ebeveyn PIN\'i)</string>
+
+    <!-- Pairing refusal details -->
+    <string name="setup_error_server_url_required">Sunucu URL\'si gerekli</string>
+    <string name="setup_error_http">sunucu HTTP %1$d yanıtı döndürdü</string>
+    <string name="setup_error_no_device_id">eşleştirme yanıtında cihaz kimliği yok</string>
+    <string name="setup_error_unfinished">eşleştirme tamamlanmadı</string>
+
+    <plurals name="setup_finish_protection">
+        <item quantity="one">Korumayı tamamla (%1$d izin kaldı)</item>
+        <item quantity="other">Korumayı tamamla (%1$d izin kaldı)</item>
+    </plurals>
+
+    <!-- OnboardingPolicy checklist rows -->
+    <string name="onboarding_grant_accessibility_title">Erişilebilirlik hizmeti</string>
+    <string name="onboarding_grant_accessibility_why">Uygulamaları engeller, sınırları uygular ve kaldırma ekranlarını korur. Bu olmadan hiçbir şey çalışmaz.</string>
+    <string name="restricted_settings_step_1">%1$s öğesine bir kez dokunun. Android \"Kısıtlanmış ayar\" diyecektir. Tamam\'a dokunun.</string>
+    <string name="restricted_settings_open_app_info">Uygulama bilgilerini aç</string>
+    <string name="restricted_settings_step_2">⋮ simgesine (sağ üst), ardından \"Kısıtlanmış ayarlara izin ver\" seçeneğine dokunun ve onaylayın.</string>
+    <string name="restricted_settings_step_3">Erişilebilirlik ekranına geri dönün ve %1$s seçeneğini açın.</string>
+    <string name="restricted_settings_waiting">%1$s hizmetinin açılması bekleniyor…</string>
+    <string name="onboarding_grant_usage_title">Kullanım erişimi</string>
+    <string name="onboarding_grant_usage_why">Günlük sınırların ve raporların doğru olması için her uygulamanın ekran süresini sayar.</string>
+    <string name="onboarding_grant_overlay_title">Diğer uygulamaların üzerinde göster</string>
+    <string name="onboarding_grant_overlay_why">Kilit, duraklatma ve PIN ekranlarını açık olan uygulamanın üzerinde gösterir.</string>
+    <string name="onboarding_grant_device_admin_title">Cihaz yöneticisi</string>
+    <string name="onboarding_grant_device_admin_why">Uygulamanın ebeveyn PIN\'i olmadan kaldırılmasını önler ve ebeveynin cihazı kilitlemesine izin verir.</string>
+    <string name="onboarding_grant_web_filter_title">Web filtresi (VPN onayı)</string>
+    <string name="onboarding_grant_web_filter_why">Siteleri ve kategorileri engeller, Güvenli Arama\'yı zorunlu kılar ve interneti duraklatmayı etkinleştirir.</string>
+    <string name="onboarding_grant_location_title">Konum (her zaman izin ver)</string>
+    <string name="onboarding_grant_location_why">Cihazın konumunu bulur ve güvenli bölge uyarıları gönderir; arka plan erişimi uygulama kapalıyken de çalışmasını sağlar.</string>
+    <string name="onboarding_grant_private_dns_title">Özel DNS bir sağlayıcıya ayarlı olmamalı</string>
+    <string name="onboarding_grant_private_dns_why">Belirli bir Özel DNS sağlayıcısı web filtresini aşar. Bunu Otomatik veya Kapalı olarak ayarlayın.</string>
+    <string name="onboarding_grant_battery_title">Pil: kısıtlanmamış</string>
+    <string name="onboarding_grant_battery_why">Bu izin olmadan telefon uygulamayı arka planda duraklatabilir ve komutlar geç ulaşabilir.</string>
+    <string name="onboarding_grant_usb_title">USB hata ayıklama kapalı</string>
+    <string name="onboarding_grant_usb_why">USB hata ayıklama açıkken bilgisayara erişimi olan herkes bu telefondaki OSRA verilerini silebilir. Geliştirici seçenekleri\'nden kapatın.</string>
+    <string name="onboarding_grant_notification_title">Bildirim erişimi</string>
+    <string name="onboarding_grant_notification_why">Güvenlik taraması için izlenen uygulamaların bildirimlerini okur.</string>
+
+    <string name="onboarding_progress">%2$s adımdan %1$s tanesi tamamlandı</string>
+    <string name="onboarding_progress_complete">Her şey hazır. Telefonunuz korunuyor.</string>
+    <string name="onboarding_capture_notifications">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm bildirim yakalamayı da ekler.</string>
+    <string name="onboarding_capture_call_sms">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm arama ve SMS yakalamayı da ekler.</string>
+    <string name="onboarding_capture_both">Bu sürüm yalnızca ekrandaki mesajları yakalar. Doğrudan yüklenen Tam sürüm bildirim, arama ve SMS yakalamayı da ekler.</string>
+
+    <!-- AdminEnrolmentMessages -->
+    <string name="admin_parent_removal_note">Koruma, ebeveyn PIN\'i ile kaldırıldı. Tekrar açmak için Cihaz yöneticisini etkinleştir\'e dokunun.</string>
+    <string name="admin_stale_title">Koruma etkinleştirilemedi</string>
+    <string name="admin_stale_body">Sistem ekranı hiçbir şey etkinleştirmeden kapandı. Samsung Knox katmanı OSRA\'yı hâlâ yönetici olarak listelediği için sistem, Etkinleştir işlemini \"Yönetici zaten eklendi\" uyarısıyla reddediyor.</string>
+    <string name="admin_stale_action">Cihaz yöneticisi ayarlarını aç</string>
+
+    <!-- TamperGuardActivity -->
+    <string name="pin_gate_title">OSRA ile korunuyor</string>
+    <string name="pin_gate_hint">Ebeveyn PIN\'i</string>
+    <string name="pin_gate_continue">Devam et</string>
+    <string name="pin_gate_back">Geri dön</string>
+    <string name="pin_gate_too_many">Çok fazla deneme yapıldı. Ebeveynine sor.</string>
+    <string name="pin_gate_wrong">Yanlış PIN.</string>
+    <string name="pin_gate_reason_repair">Bu cihazı yeniden eşleştirmek için ebeveyninin PIN\'i gerekir.</string>
+    <string name="pin_gate_reason_remove">Korumayı kaldırmak için ebeveyninin PIN\'i gerekir.</string>
+    <string name="pin_gate_reason_ring">Zili durdurmak için ebeveyninin PIN\'i gerekir.</string>
+    <string name="pin_gate_reason_settings">Bu ayarı değiştirmek için ebeveyninin PIN\'i gerekir.\nEbeveynine bildirim gönderildi.</string>
+
+    <!-- RingActivity -->
+    <string name="ring_title">🔔 Ebeveynin bu telefonu çaldırıyor</string>
+    <string name="ring_body">Bir ebeveyn durdurana kadar çalmaya devam eder.</string>
+    <string name="ring_stop">Çalmayı durdur (ebeveyn PIN\'i)</string>
+
+    <!-- SosActivity -->
+    <string name="sos_sending">%1$d saniye içinde SOS gönderiliyor…</string>
+    <string name="sos_stay_calm">Sakin ol — yanlışlıkla bastıysan İptal\'e dokun.</string>
+    <string name="sos_cancel">İptal</string>
+    <string name="sos_sent_title">Uyarı gönderildi — olduğun yerde kal</string>
+    <string name="sos_sending_title">SOS gönderiliyor…</string>
+    <string name="sos_queued_title">Sıraya alındı. Çevrimiçi olunca gönderilecek.</string>
+    <string name="sos_failed_title">SOS gönderilemedi.</string>
+    <string name="sos_retry">Tekrar dene</string>
+    <string name="sos_sent_body">OSRA uyarıyı aldı.</string>
+    <string name="sos_need_help">Şu anda yardıma mı ihtiyacın var?</string>
+    <string name="sos_button">SOS</string>
+    <string name="sos_cancelled">SOS iptal edildi.</string>
+    <string name="sos_close">Kapat</string>
+
+    <!-- PairQrScanActivity -->
+    <string name="qr_permission_denied">Kamera izni reddedildiği için QR tarayıcı başlatılamıyor. Sunucu URL\'sini ve eşleştirme kodunu aşağıya girin veya Ayarlar\'dan Kamera\'ya izin verip tekrar tarayın.</string>
+    <string name="qr_preview_description">Kamera önizlemesi</string>
+    <string name="qr_starting">Kamera başlatılıyor…</string>
+    <string name="qr_cancel">Taramayı iptal et</string>
+    <string name="qr_cancel_description">Taramayı iptal et ve eşleştirme formuna dön</string>
+    <string name="qr_rationale_title">Eşleştirme QR kodunu tarayın</string>
+    <string name="qr_rationale_body">OSRA kamerayı yalnızca ebeveynin ekranındaki QR kodu okumak için kullanır. Görüntü bu telefonda işlenir; kaydedilmez veya yüklenmez. İsterseniz sunucu URL\'sini ve kodu elle de yazabilirsiniz.</string>
+    <string name="qr_continue">Devam et</string>
+    <string name="qr_enter_code">Bunun yerine kodu gir</string>
+    <string name="qr_permission_not_granted">Kamera izni verilmediği için QR tarayıcı başlatılamıyor. Sunucu URL\'sini ve eşleştirme kodunu aşağıya girin.</string>
+    <string name="qr_camera_failed">Kamera başlatılamadı. Sunucu URL\'sini ve eşleştirme kodunu aşağıya girin.</string>
+    <string name="qr_camera_ready">Kamera hazır. Telefonu ebeveynin ekranındaki QR koda doğrultun.</string>
+
+    <!-- LocationStatusPolicy -->
+    <string name="location_status_missing_permission">⚠️ Canlı GPS takibi ve güvenli bölge uyarıları için konum izni gerekir.</string>
+    <string name="location_status_missing_background">⚠️ Konum: \"Her zaman izin ver\" gerekir — bu olmadan uygulama kapalıyken konum bulma ve güvenli bölge uyarıları bu telefona ulaşamaz.</string>
+    <string name="location_status_service_stopped">⚠️ Konum hizmeti çalışmıyor.</string>
+    <string name="location_status_active">✓ Konum takibi: Etkin</string>
+    <string name="location_action_grant">Konum izni ver</string>
+    <string name="location_action_allow_all_time">Konuma her zaman izin ver</string>
+    <string name="location_action_start">Konum hizmetini başlat</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_commands">Ebeveyn komutları</string>
+    <string name="notification_wind_down_title">Ekran süresi bitiyor</string>
+    <plurals name="notification_wind_down_text">
+        <item quantity="one">Ekran %1$d dakika içinde kilitlenecek</item>
+        <item quantity="other">Ekran %1$d dakika içinde kilitlenecek</item>
+    </plurals>
+    <string name="notification_channel_command_checks">Komut kontrolleri</string>
+    <string name="notification_checking_commands">Ebeveyn komutları kontrol ediliyor</string>
+    <string name="notification_channel_location">Konum</string>
+    <string name="notification_location_active">Konum paylaşımı etkin</string>
+    <string name="notification_channel_content_filter">İçerik filtresi</string>
+    <string name="notification_content_filter_active">İçerik filtresi etkin</string>
+
+    <!-- LockActivity and OEM / MIUI guidance -->
+    <string name="lock_locked_title">Bu cihaz ebeveynin tarafından kilitlendi</string>
+    <string name="lock_locked_body">Ebeveynin izin verdiğinde kilidi açılacak.</string>
+    <string name="lock_paused_internet_title">İnternet ebeveynin tarafından duraklatıldı</string>
+    <string name="lock_paused_internet_body">Eğitim uygulamaları çalışmaya devam eder.</string>
+    <string name="miui_popup_confirm_hint">Bu telefon arka plan açılır pencerelerine ve kilit ekranına izin verilip verilmediğini bildirmiyor. Diğer izinler\'i açın, \"Arka planda çalışırken açılır pencereleri görüntüle\" ve \"Kilit ekranında göster\" seçeneklerini açıp aşağıdan onaylayın.</string>
+    <string name="miui_popup_confirm_button">İkisini de açtım</string>
+    <string name="oem_hint_xiaomi_battery">Xiaomi: Ayarlar › Uygulamalar › Uygulamaları yönet › OSRA › Otomatik başlatma Açık ve Pil tasarrufu → Kısıtlama yok.</string>
+    <string name="oem_hint_xiaomi_overlay">Xiaomi: Ayarlar › Uygulamalar › Uygulamaları yönet › OSRA › Diğer izinler › Arka planda çalışırken açılır pencereleri görüntüle → İzin ver ve Kilit ekranında göster → İzin ver.</string>
+    <string name="oem_hint_xiaomi_accessibility">Xiaomi: OSRA için Otomatik başlatma açık değilse MIUI, yeniden başlatma sonrasında hizmeti kapatabilir.</string>
+    <string name="miui_autostart_confirm_button">Bitti, ikisi de açık</string>
+    <string name="miui_autostart_confirm_hint">Bu telefon \"Kısıtlama yok\" ayarını otomatik olarak kontrol edemiyor. Otomatik başlatma ve Kısıtlama yok açıldığında aşağıya dokunun.</string>
+    <string name="miui_battery_part2_badge">Bölüm 2 / 2</string>
+    <string name="miui_battery_saver_title">Pil: Kısıtlama yok</string>
+    <string name="miui_battery_saver_why">Otomatik başlatma açık. Şimdi OSRA\'nın etkin kalması için \"Kısıtlama yok\" seçeneğini seçin.</string>
+    <string name="miui_battery_saver_button">Pil ayarlarını aç</string>
+    <string name="miui_battery_confirm_why">Otomatik başlatma\'nın açık ve Kısıtlama yok seçeneğinin seçili olduğundan emin olun, ardından bu adımı bitirmek için aşağıya dokunun.</string>
+    <string name="miui_battery_reopen_button">Pil ayarlarını tekrar aç</string>
+    <string name="miui_popup_off">Arka plan açılır pencereleri kapalı. Diğer izinler bölümünden \"Arka planda çalışırken açılır pencereleri görüntüle\" seçeneğini açıp buraya geri dönün.</string>
+    <string name="overlay_part2_badge">Bölüm 2 / 2</string>
+    <string name="overlay_part2_title">Arka plan açılır pencereleri ve kilit ekranı</string>
+    <string name="overlay_part2_why">Diğer uygulamaların üzerinde göster açık. Şimdi OSRA ekranlarının telefon kilitliyken bile görünebilmesi için arka plan açılır pencerelerine ve Kilit ekranında göster seçeneğine izin verin.</string>
+    <string name="overlay_part2_button">Açılır pencerelere ve kilit ekranına izin ver</string>
+    <string name="notification_paused_internet_body">İnternet duraklatılmışken çevrimdışı uygulamalar çalışmaya devam eder.</string>
+    <string name="lock_always_allowed_heading">Her zaman izinli</string>
+    <string name="lock_emergency_call">Acil arama</string>
+
+    <!-- C-02 Time's up / blocked -->
+    <string name="c02_paused_title">%1$s duraklatıldı</string>
+    <string name="c02_reason_daily_limit">Günlük sınıra ulaşıldı</string>
+    <string name="c02_reason_app_limit">Uygulama sınırına ulaşıldı</string>
+    <string name="c02_reason_bedtime">Uyku vakti</string>
+    <string name="c02_reason_school">Okul saatleri</string>
+    <string name="c02_reason_paused_internet">İnternet duraklatıldı</string>
+    <string name="c02_reason_blocked">Engellendi</string>
+    <string name="c02_subtitle_used_of">Kullanılan: %1$s / %2$s</string>
+    <string name="c02_subtitle_daily_limit">Bugünkü ekran süresi sınırına ulaştın.</string>
+    <string name="c02_subtitle_app_limit">%1$s için bugünkü sınırına ulaştın.</string>
+    <string name="c02_subtitle_bedtime">Şu anda uyku vakti etkin.</string>
+    <string name="c02_subtitle_school">Şu anda okul saatleri etkin.</string>
+    <string name="c02_subtitle_routine">%1$s şu anda etkin.</string>
+    <string name="c02_subtitle_paused_internet">İnternet şu anda duraklatıldı.</string>
+    <string name="c02_subtitle_blocked">Bu uygulama aile kuralların gereği engellendi.</string>
+    <string name="c02_back_again_label">Yeniden açılış</string>
+    <string name="c02_back_at_today">Bugün saat %1$s</string>
+    <string name="c02_back_at_tomorrow">Yarın saat %1$s</string>
+    <string name="c02_still_open_label">Senin için hâlâ açık</string>
+    <string name="c02_messages_and_calls">Mesajlar ve aramalar</string>
+    <string name="c02_always_open_pill">Her zaman açık</string>
+    <string name="c02_ask_more_time_15">15 dakika daha ekran süresi iste</string>
+    <string name="c02_ask_to_open">%1$s uygulamasını açmak için izin iste</string>
+    <string name="c02_waiting_reply">Yanıt bekleniyor</string>
+    <string name="c02_request_kept_blocked_title">Şimdilik hayır</string>
+    <string name="c02_request_kept_blocked_line">Ebeveynin bu uygulamayı engelli tuttu.</string>
+    <string name="c02_call_parent">Bir ebeveyni ara</string>
+    <string name="c02_see_my_rules">Kurallarımı gör</string>
+    <string name="c02_send_sos_row">Ebeveynlerime SOS gönder</string>
+    <string name="c02_emergency_note">Acil aramalar her zaman çalışır</string>
+    <plurals name="c02_hours">
+        <item quantity="one">%1$s saat</item>
+        <item quantity="other">%1$s saat</item>
+    </plurals>
+    <plurals name="c02_minutes">
+        <item quantity="one">%1$s dakika</item>
+        <item quantity="other">%1$s dakika</item>
+    </plurals>
+    <string name="c02_hours_and_minutes">%1$s %2$s</string>
+    <string name="c02_rules_sheet_title">Kuralların</string>
+    <string name="c02_rules_daily_limit">Günlük ekran süresi: %1$s / %2$s kullanıldı</string>
+    <string name="c02_rules_daily_limit_no_limit">Günlük ekran süresi: Sınır yok</string>
+    <string name="c02_rules_bedtime">Uyku vakti: %1$s</string>
+    <string name="c02_rules_school">Okul saatleri: %1$s</string>
+    <string name="c02_rules_routines">Rutinler: %1$s</string>
+    <string name="c02_rules_none">Aile kuralların bu telefonda etkin.</string>
+    <string name="c02_rules_close">Kapat</string>
+
+    <!-- C-01 Child home -->
+    <string name="c01_tab_today">Bugün</string>
+    <string name="c01_tab_requests">İstekler</string>
+    <string name="c01_tab_messages">Mesajlar</string>
+    <string name="c01_header_title">Günüm</string>
+    <string name="c01_call_parent">Bir ebeveyni ara</string>
+    <string name="c01_adults_fallback_speaking">ebeveynlerim</string>
+    <string name="c01_adults_fallback_addressing">ebeveynlerin</string>
+    <string name="c01_time_left_today">Bugün %1$s kaldı</string>
+    <string name="c01_used_of_limit">Kullanılan: %1$s / %2$s</string>
+    <string name="c01_no_daily_limit">Sınır yok</string>
+    <string name="c01_used_today_only">Bugün %1$s kullanıldı</string>
+    <string name="c01_ring_unit_min">dk kaldı</string>
+    <string name="c01_ask_more_time">Ek süre iste</string>
+    <string name="c01_wind_down_banner">Ekran %1$s içinde kilitlenecek</string>
+    <string name="c01_next_label">Sırada</string>
+    <string name="c01_next_routine_line">Sıradaki: %1$s %2$s · %3$s sonra başlıyor</string>
+    <string name="c01_next_routine_none">Bugün yaklaşan bir rutin yok</string>
+    <string name="c01_bedtime_label">Uyku vakti</string>
+    <string name="c01_pending_time_title">İsteğin: +%1$s dk ekran süresi</string>
+    <string name="c01_pending_time_title_1h">İsteğin: +1 sa ekran süresi</string>
+    <string name="c01_pending_access_title">İsteğin: %1$s</string>
+    <string name="c01_sent_to_line">Alıcı: %1$s · %2$s</string>
+    <string name="c01_waiting_reply">Yanıt bekleniyor</string>
+    <string name="c01_no_answer_yet">Henüz yanıt yok</string>
+    <string name="c01_latest_from_adults">Gönderen: %1$s</string>
+    <string name="c01_see_all">Tümünü gör</string>
+    <string name="c01_what_adults_see">Şunları %1$s görebilir</string>
+    <string name="c01_rules_and_shared">Kuralların ve paylaşılan bilgiler</string>
+    <string name="c01_my_activity">Etkinliğim</string>
+    <string name="c01_same_numbers">Aynı sayıları %1$s de görür</string>
+    <string name="c01_open">Aç</string>
+    <string name="c01_send_sos">SOS gönder: %1$s</string>
+    <string name="c01_requests_title">Ek süre iste</string>
+    <string name="c01_goes_to">Alıcı: %1$s</string>
+    <string name="c01_request_15_min">15 dakika daha ekran süresi iste</string>
+    <string name="c01_request_30_min">30 dakika daha ekran süresi iste</string>
+    <string name="c01_request_60_min">1 saat daha ekran süresi iste</string>
+    <string name="c01_requests_no_limit">Şu anda etkin bir günlük ekran süresi sınırı yok.</string>
+    <string name="c01_messages_title">Mesajlar</string>
+    <string name="c01_messages_empty">Henüz %1$s tarafından bir güncelleme yok.</string>
+    <string name="c01_decision_bonus_named">%1$s dakika ek süre (%2$s)</string>
+    <string name="c01_decision_bonus_unnamed">%1$s dakika ek ekran süresi</string>
+    <string name="c01_decision_rules_updated">Kurallar güncellendi</string>
+    <string name="c01_decision_pause_internet">İnternet duraklatıldı</string>
+    <string name="c01_decision_resume_internet">İnternet devam ettirildi</string>
+    <string name="c01_badge_today_only">Yalnızca bugün</string>
+    <string name="c01_badge_working_on_phone">Bu telefonda çalışıyor</string>
+    <string name="c01_transparency_apps">Uygulama kullanım toplamları ve etkin aile kuralları</string>
+    <string name="c01_transparency_location">Bu telefonda açık olduğunda konum bilgisi</string>
+    <string name="c01_transparency_safety">Güvenlik uyarıları (%1$s tarafından açıldığında)</string>
+    <string name="c01_open_device_setup">Cihaz kurulumu ve durumu</string>
+    <string name="c01_activity_empty">Bugün henüz kaydedilen bir uygulama etkinliği yok.</string>
+    <string name="c01_close">Kapat</string>
+    <string name="c01_request_failed">İsteğin şu anda gönderilemedi. Bağlantını kontrol edip tekrar dene.</string>
+    <plurals name="c01_hours">
+        <item quantity="one">%1$s saat</item>
+        <item quantity="other">%1$s saat</item>
+    </plurals>
+    <plurals name="c01_minutes">
+        <item quantity="one">%1$s dakika</item>
+        <item quantity="other">%1$s dakika</item>
+    </plurals>
+    <string name="c01_hours_and_minutes">%1$s %2$s</string>
+
+    <!-- C-03 Ask a parent -->
+    <string name="c03_title">İstek gönder: %1$s</string>
+    <string name="c03_close">Kapat</string>
+    <string name="c03_adults_fallback_speaking">ebeveynlerim</string>
+    <string name="c03_adults_fallback_addressing">ebeveynlerin</string>
+    <string name="c03_question_label">Ne kadar daha süre istersin?</string>
+    <string name="c03_option_15_amount">+15 dk</string>
+    <string name="c03_option_30_amount">+30 dk</string>
+    <string name="c03_option_60_amount">+1 sa</string>
+    <string name="c03_preview_eyebrow">Bunu %1$s görecek</string>
+    <string name="c03_preview_sentence">Yalnızca bugün için %1$s dakika daha ekran süresi isteği.</string>
+    <string name="c03_preview_sentence_1h">Yalnızca bugün için 1 saat daha ekran süresi isteği.</string>
+    <string name="c03_goes_to">Alıcı: %1$s</string>
+    <string name="c03_send_request">İstek gönder</string>
+    <string name="c03_sending">Gönderiliyor…</string>
+    <string name="c03_send_failed">Şu anda gönderilemedi. Tekrar dene.</string>
+    <string name="c03_pending_title">İstek gönderildi: +%1$s dk ekran süresi</string>
+    <string name="c03_pending_title_1h">İstek gönderildi: +1 sa ekran süresi</string>
+    <string name="c03_waiting_reply">Yanıt bekleniyor</string>
+    <string name="c03_reply_granted_title">+%1$s dk eklendi</string>
+    <string name="c03_reply_granted_generic_title">Ek süre eklendi</string>
+    <string name="c03_reply_granted_line">Ebeveynin sana ek ekran süresi verdi.</string>
+    <string name="c03_reply_declined_title">Bugün değil</string>
+    <string name="c03_reply_declined_line">Ebeveynin şu anda ek süre eklemedi.</string>
+    <string name="c03_sent_to_line">Alıcı: %1$s · %2$s</string>
+    <string name="c03_no_daily_limit">Şu anda etkin bir günlük ekran süresi sınırı yok.</string>
+    <string name="c03_footer_honest">Yanıtı İstekler bölümünde göreceksin. Aynı anda yalnızca bir istek gönderilebilir.</string>
+    <string name="onboarding_grant_updates_title">OSRA\'nın güncellemelerini yüklemesine izin verin</string>
+    <string name="onboarding_grant_updates_why">Her sürümü kendiniz indirmeden bu çocuk uygulamasını güncel tutun.</string>
+    <string name="onboarding_grant_updates_button">Ayarları aç</string>
+
+    <!-- Parent settings and location-off block -->
+    <string name="c01_parent_settings">Ebeveyn ayarları</string>
+    <string name="c01_parent_settings_subtitle">Yeniden eşleştir veya korumayı kaldır (ebeveyn PIN\'i)</string>
+    <string name="pin_gate_settings_unlocked_hint">OSRA\'yı kaldırmak için OSRA\'yı açın, ardından Ebeveyn ayarları ve Korumayı kaldır adımlarını izleyin.</string>
+
+    <string name="location_off_block_pill">Konum kapalı</string>
+    <string name="location_off_block_title">Konumu tekrar aç</string>
+    <string name="location_off_block_body">Seni güvende tutmak için ebeveyninin konumun açık olmasına ihtiyacı var. Telefonunu kullanmaya devam etmek için konumu aç.</string>
+    <string name="location_off_open_settings">Konum ayarlarını aç</string>
+
+    <!-- Call a parent fallback -->
+    <string name="call_parent_no_number_title">Henüz ebeveyn telefon numarası yok</string>
+    <string name="call_parent_no_number_body">Buradan arayabilmen için bir ebeveyninden OSRA ebeveyn uygulamasına telefon numarasını eklemesini iste. Acil aramalar her zaman çalışır.</string>
+</resources>
