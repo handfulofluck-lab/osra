@@ -159,16 +159,26 @@ const retryAfterMs = (res) => {
 /**
  * The global limiter's window as the last response reported it (200 a minute per address, server.ts).
  * Before Q, the run sends close to 200 requests inside one minute, so `call` waits out the window when
- * it is nearly spent, as section Q's `qcall` does, instead of tripping the 429 abort. Only the global
- * bucket is read (x-ratelimit-limit 200): the auth and pairing buckets are what some checks test.
+ * it is nearly spent, as section Q's `qcall` does, instead of tripping the 429 abort. Login also has a
+ * 20/minute bucket; the verified-registration fixtures add real sign-ins, so that bucket is paced from
+ * its own response headers rather than being allowed to turn a valid run into a long-Retry-After abort.
  */
 const globalWindow = { remaining: Infinity, resetAt: 0 };
+const loginWindow = { remaining: Infinity, resetAt: 0 };
 const GLOBAL_LIMIT = "200";
+const LOGIN_LIMIT = "20";
 
 async function call(method, path, { token, body, hmac, secret, rawBody, headers } = {}) {
   if (globalWindow.remaining <= 3 && globalWindow.resetAt > Date.now()) {
     await new Promise((r) => setTimeout(r, globalWindow.resetAt - Date.now() + 300));
     globalWindow.remaining = Infinity;
+  }
+  const isLogin = method === "POST" && path === "/v1/auth/login";
+  if (isLogin && loginWindow.remaining <= 0 && loginWindow.resetAt > Date.now()) {
+    const waitMs = loginWindow.resetAt - Date.now() + 300;
+    console.log(`PACE  /v1/auth/login auth bucket exhausted; waiting ${Math.ceil(waitMs / 1000)} s for its advertised reset`);
+    await new Promise((r) => setTimeout(r, waitMs));
+    loginWindow.remaining = Infinity;
   }
   const raw = rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body);
   const send = () => fetch(`${API}${path}`, {
@@ -182,11 +192,13 @@ async function call(method, path, { token, body, hmac, secret, rawBody, headers 
     body: raw,
   });
   let res = await send();
-  if (res.headers.get("x-ratelimit-limit") === GLOBAL_LIMIT) {
+  const limit = res.headers.get("x-ratelimit-limit");
+  if (limit === GLOBAL_LIMIT || (isLogin && limit === LOGIN_LIMIT)) {
+    const window = limit === GLOBAL_LIMIT ? globalWindow : loginWindow;
     const remaining = Number(res.headers.get("x-ratelimit-remaining"));
     const reset = Number(res.headers.get("x-ratelimit-reset"));
-    if (Number.isFinite(remaining)) globalWindow.remaining = remaining;
-    if (Number.isFinite(reset)) globalWindow.resetAt = Date.now() + reset * 1000;
+    if (Number.isFinite(remaining)) window.remaining = remaining;
+    if (Number.isFinite(reset)) window.resetAt = Date.now() + reset * 1000;
   }
   // The API's own 429s are answers, not throttling: ADR-0031 decision 7 refuses a fourth reset request
   // in 30 days with `429 reset_limit_reached`. Only the codes in APP_429_ERRORS go back to the check that
