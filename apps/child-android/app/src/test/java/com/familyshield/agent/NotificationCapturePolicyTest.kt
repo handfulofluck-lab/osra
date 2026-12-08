@@ -180,6 +180,40 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
+    fun `structured sender scope does not authorize the notification summary fallback`() {
+        // Mutant: carrying text/bigText through the authorized snapshot emits a summary outside the approved scope.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Other chat",
+                text = "summary text",
+                bigText = "summary line",
+                messages = listOf(" "),
+                messageSenders = listOf("Approved sender"),
+            ),
+            tracker,
+        ) { _, contact -> contact == "Approved sender" }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
+    fun `legacy title scope keeps its authorized notification summary fallback`() {
+        // Mutant: disabling every structured-message summary fallback drops this legacy title-scoped capture.
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Approved chat",
+                text = "summary text",
+                bigText = "summary line",
+                messages = listOf(" "),
+            ),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, contact -> contact == "Approved chat" }
+        assertEquals(listOf("summary line"), captures.map { it.text })
+        assertEquals(listOf("Approved chat"), captures.map { it.contact })
+    }
+
+    @Test
     fun `whatsapp business is the same app key`() {
         assertEquals("whatsapp", NotificationCapturePolicy.decide(snap(pkg = "com.whatsapp.w4b"))?.appKey)
     }

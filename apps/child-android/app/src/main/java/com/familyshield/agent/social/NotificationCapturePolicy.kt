@@ -174,19 +174,25 @@ object NotificationCapturePolicy {
         if (snapshot.messages.isEmpty()) {
             return snapshot.takeIf { eligible(appKey, authorizationContactFor(snapshot, null)) }
         }
-        val allowedIndices = snapshot.messages.indices.filter { index ->
-            eligible(
-                appKey,
-                authorizationContactFor(snapshot, snapshot.messageSenders.getOrNull(index)),
-            )
+        val authorizationScopes = snapshot.messages.indices.map { index ->
+            authorizationContactFor(snapshot, snapshot.messageSenders.getOrNull(index))
+        }
+        val allowedIndices = authorizationScopes.indices.filter { index ->
+            eligible(appKey, authorizationScopes[index])
         }
         if (allowedIndices.isEmpty()) return null
-        if (allowedIndices.size == snapshot.messages.size) return snapshot
-        return snapshot.copy(
-            messages = allowedIndices.map { snapshot.messages[it] },
-            messageTimesMs = allowedIndices.map { snapshot.messageTimesMs.getOrNull(it) },
-            messageSenders = allowedIndices.map { snapshot.messageSenders.getOrNull(it) },
-        )
+        val notificationScope = authorizationContactFor(snapshot, null)
+        val summaryAuthorized = allowedIndices.any { authorizationScopes[it] == notificationScope }
+        val authorized = if (allowedIndices.size == snapshot.messages.size) {
+            snapshot
+        } else {
+            snapshot.copy(
+                messages = allowedIndices.map { snapshot.messages[it] },
+                messageTimesMs = allowedIndices.map { snapshot.messageTimesMs.getOrNull(it) },
+                messageSenders = allowedIndices.map { snapshot.messageSenders.getOrNull(it) },
+            )
+        }
+        return if (summaryAuthorized) authorized else authorized.copy(text = null, bigText = null)
     }
 
     private fun hasChatIdentity(snapshot: Snapshot): Boolean =
