@@ -281,7 +281,6 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
         private bool _stopDisposed;
         private volatile bool _completed;
         private int _disposed;
-        private Task? _runTask;
 
         public int SessionId => _session.SessionId;
         public bool IsCompleted => _completed;
