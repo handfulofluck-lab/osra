@@ -1778,6 +1778,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flagVoteThanks => 'Thanks, noted';
 
   @override
+  String get ownerPresenceBody =>
+      'Unlock to save changes to your family's settings.';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'Nothing was changed. Confirm it's you to save.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'Set a screen lock first';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'To keep your family's settings safe, OSRA only saves changes after you unlock this phone. Add a PIN, pattern, fingerprint or face unlock in Settings, then come back.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }

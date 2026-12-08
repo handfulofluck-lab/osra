@@ -1,6 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../app_messenger.dart';
+import '../core/owner_presence.dart';
+import '../l10n/app_copy.dart';
 import 'client_identity.dart';
 
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
@@ -76,6 +79,10 @@ class ApiClient {
   static const Duration receiveTimeout = Duration(seconds: 20);
   static const Duration sendTimeout = Duration(seconds: 15);
 
+  /// #742: the owner-presence gate for the irreversible actions (see [OwnerPresencePolicy]).
+  /// Null in tests and in any caller that has not opted in; the provider always passes one.
+  final OwnerPresenceGate? ownerPresence;
+
   final _dio = createParentDio(_base)
     ..options.connectTimeout = connectTimeout
     ..options.receiveTimeout = receiveTimeout
@@ -107,9 +114,40 @@ class ApiClient {
     }
   }
 
-  ApiClient() {
+  ApiClient({this.ownerPresence}) {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (opts, handler) async {
+        final gate = ownerPresence;
+        if (gate != null) {
+          try {
+            await guardRiskyAction(
+              method: opts.method,
+              path: opts.path,
+              askOwner: gate.authorise,
+              reason: AppCopy.current?.ownerPresenceBody ??
+                  'Unlock to save changes to your family's settings.',
+            );
+          } on OwnerPresenceRequired catch (e) {
+            // Speak once, with the short line that matches the answer; never with an identifier
+            // (Ahmed, #742 condition 5). Then reject before any byte is written: a refused or
+            // impossible prompt must never fall through to "allow".
+            final copy = AppCopy.current;
+            final message = e.result == OwnerPresence.unavailable
+                ? copy?.ownerPresenceNoLockTitle
+                : copy?.ownerPresenceCancelled;
+            if (message != null && message.isNotEmpty) {
+              appMessengerKey.currentState?.showSnackBar(
+                SnackBar(content: Text(message)),
+              );
+            }
+            handler.reject(DioException(
+              requestOptions: opts,
+              type: DioExceptionType.cancel,
+              error: e,
+            ));
+            return;
+          }
+        }
         // A purpose-scoped token (the 15-minute `mfa_recovery` credential) is
         // passed per request and must win over the stored session: it is not a
         // session, and it must never be written to the 'jwt' key.

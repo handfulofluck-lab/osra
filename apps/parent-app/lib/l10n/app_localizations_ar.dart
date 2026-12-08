@@ -1928,6 +1928,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
 
   @override
+  String get ownerPresenceBody =>
+      'افتح قفل الهاتف لحفظ التغييرات في إعدادات عائلتك.';
+
+  @override
+  String get ownerPresenceCancelled => 'لم يتغيّر شيء. أكّد هويتك للحفظ.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'فعّل قفل الشاشة أولًا';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'لحماية إعدادات عائلتك، لا يحفظ تطبيق أسرة أي تغيير إلا بعد فتح قفل هذا الهاتف. أضف رمز PIN أو نقشًا أو بصمة إصبع أو فتح القفل بالوجه من الإعدادات، ثم عُد إلى هنا.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
