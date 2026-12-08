@@ -91,9 +91,16 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     String verdict,
     SocialVoteController controller,
   ) async {
-    await controller.vote(verdict);
-    if (!mounted) return;
-    final vote = ref.read(socialVoteProvider(widget.eventId));
+    // Bind the confirmation to the vote that started it: the event id and the controller revision are
+    // captured before awaiting, and a superseding vote moves the revision, so the older response can
+    // never show a line for a vote the parent has already replaced (Codex review, 19:32).
+    final eventId = widget.eventId;
+    final pending = controller.vote(verdict);
+    final revision = controller.revision;
+    await pending;
+    if (!mounted || widget.eventId != eventId) return;
+    if (controller.revision != revision) return;
+    final vote = ref.read(socialVoteProvider(eventId));
     if (vote.needsRetry || vote.isUnavailable) return;
     final l10n = context.l10n;
     final line = switch (vote.muteKind) {

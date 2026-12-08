@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -466,6 +468,41 @@ void main() {
     expect(find.text('Thanks, your answer was saved. No alerts were muted.'),
         findsOneWidget);
     expect(find.text('Thanks, noted'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets(
+      'a superseded vote never shows its confirmation while a newer one is pending',
+      (tester) async {
+    // Codex review, 19:32: two POSTs overlap, the first resolves after the second started. Mutant:
+    // showing each response as it lands puts the older vote's line on screen for the newer vote.
+    final first = Completer<Object?>();
+    var posts = 0;
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) {
+        posts++;
+        if (posts == 1) return FakeDeferred(first.future);
+        return {'feedback': feedback(request.body['verdict'] as String)};
+      },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pump();
+    await tester.tap(find.text('Concerning'));
+    await tester.pump();
+
+    first.complete({
+      'feedback': feedback('not_concerning'),
+      'mute': {'kind': 'sender_muted'},
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Repeat text message alerts from this sender are muted.'),
+        findsNothing,
+        reason: 'the superseded vote must not claim a mute under the newer vote');
+    expect(find.text('Thanks, noted'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 

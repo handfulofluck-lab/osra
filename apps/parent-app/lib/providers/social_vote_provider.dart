@@ -136,6 +136,10 @@ class SocialVoteController extends StateNotifier<SocialVoteState> {
   final Ref _ref;
   final String _eventId;
   int _revision;
+
+  /// #1581 review (Codex 19:32): the revision a caller saw when it started a vote. A confirmation may
+  /// only show if this value has not moved since, so a superseded vote cannot speak for the newer one.
+  int get revision => _revision;
   bool _disposed = false;
   bool _hasPendingOperation = false;
   String? _pendingVerdict;
