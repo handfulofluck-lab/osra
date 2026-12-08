@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OSRA</string>
-    <string name="app_name_ar">أسرة</string>
     <string name="brand_header">OSRA</string>
     <string name="brand_slogan">Güvenli cihazlar, huzurlu evler.</string>
     <string name="brand_domain">osratech.com</string>

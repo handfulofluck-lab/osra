@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- OSRA Urdu Language Bureau (`ur`, RTL, Western digits 0-9 per R9). -->
-    <string name="app_name">OSRA</string>
-    <string name="app_name_ar">أسرة</string>
     <string name="brand_header">OSRA</string>
     <string name="brand_slogan">محفوظ ڈیوائسز، پُرسکون گھر۔</string>
     <string name="brand_domain">osratech.com</string>
