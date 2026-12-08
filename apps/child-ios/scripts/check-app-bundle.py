@@ -295,7 +295,7 @@ def check_principal_sources():
             fail(f"{folder}: no `class {cls}:` in its own Swift files")
 
 
-LANGUAGES = ["en", "ar", "tr", "ur", "id", "ms"]
+LANGUAGES = ["en", "ar", "tr", "ur", "id", "ms", "fr"]
 
 # Source folder -> the bundle it builds, for the localization check (#654).
 LOCALIZED_SOURCES = {"App": "app", **EXTENSION_SOURCES}

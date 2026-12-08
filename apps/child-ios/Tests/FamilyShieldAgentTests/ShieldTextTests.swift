@@ -128,7 +128,7 @@ final class ShieldTextTests: XCTestCase {
     }
 
     func testAnUnshippedLanguageFallsBackToEnglish() {
-        XCTAssertEqual(ShieldText.make(window: nil, language: "fr").title, "This app is blocked by your parent")
+        XCTAssertEqual(ShieldText.make(window: nil, language: "de").title, "This app is blocked by your parent")
     }
 
     /// #732: the language is resolved on every call, so a system language change reaches the next shield in the
@@ -140,7 +140,7 @@ final class ShieldTextTests: XCTestCase {
         XCTAssertEqual(ShieldText.preferredLanguage(preferences: { system }), "ar", "the same process, after the change")
         XCTAssertEqual(ShieldText.make(window: nil, language: ShieldText.preferredLanguage(preferences: { system })).title,
                        ShieldText.make(window: nil, language: "ar").title)
-        system = ["fr-FR"]
+        system = ["de-DE"]
         XCTAssertEqual(ShieldText.preferredLanguage(preferences: { system }), "en", "an unshipped language falls back")
     }
 
@@ -163,7 +163,7 @@ final class ShieldTextTests: XCTestCase {
                        "the app ran in Arabic after the switch; the extension still reads English")
         XCTAssertEqual(ShieldText.resolvedLanguage(stored: "en", fallback: { "ar" }), "en", "and back")
         XCTAssertEqual(ShieldText.resolvedLanguage(stored: nil, fallback: { "ar" }), "ar", "nothing recorded yet")
-        XCTAssertEqual(ShieldText.resolvedLanguage(stored: "fr", fallback: { "en" }), "en", "an unshipped value is ignored")
+        XCTAssertEqual(ShieldText.resolvedLanguage(stored: "de", fallback: { "en" }), "en", "an unshipped value is ignored")
     }
 
     func testTheAppRecordsTheLanguageItRunsIn() {
@@ -174,7 +174,7 @@ final class ShieldTextTests: XCTestCase {
         XCTAssertEqual(SharedLanguage.stored(defaults: defaults), "ar")
         SharedLanguage.record(["en-US"], defaults: defaults)
         XCTAssertEqual(SharedLanguage.stored(defaults: defaults), "en")
-        SharedLanguage.record(["fr-FR"], defaults: defaults)
+        SharedLanguage.record(["de-DE"], defaults: defaults)
         XCTAssertEqual(SharedLanguage.stored(defaults: defaults), "en", "an unshipped language records English")
     }
 
@@ -375,6 +375,7 @@ final class ShieldTextTests: XCTestCase {
             ("ur-PK", "ur"),
             ("id-ID", "id"),
             ("ms-MY", "ms"),
+            ("fr-FR", "fr"),
             ("de-DE", "en"),
         ]
         let suite = "ShieldTextTests.multi.\(UUID().uuidString)"
