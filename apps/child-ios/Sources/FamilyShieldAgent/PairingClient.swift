@@ -21,14 +21,19 @@ public struct AgentIdentity: Equatable {
     /// Per-deployment HMAC secret for `X-FamilyShield-Signature` internal calls;
     /// nil when the server did not provision one (alerts then fail closed with a 401).
     public var hmacSecret: String?
+    /// #602: the child's name as the parent typed it, shown on the status screen instead of an id; nil from a
+    /// server before #602 or when the name could not be read.
+    public var childName: String?
 
-    public init(apiBaseURL: URL, deviceToken: String, deviceId: String, childId: String, familyId: String, hmacSecret: String?) {
+    public init(apiBaseURL: URL, deviceToken: String, deviceId: String, childId: String, familyId: String, hmacSecret: String?,
+                childName: String? = nil) {
         self.apiBaseURL = apiBaseURL
         self.deviceToken = deviceToken
         self.deviceId = deviceId
         self.childId = childId
         self.familyId = familyId
         self.hmacSecret = hmacSecret
+        self.childName = childName
     }
 }
 
@@ -83,25 +88,22 @@ public struct PairingClient {
     /// token arrives on `POST /v1/devices/pair/claims/:claimId/poll` once the parent has allowed this phone.
     /// Throws `PairingError` for every refusal (unknown code, code in use, Deny, expiry, consent) and parse
     /// failure; network errors on the claim propagate as thrown `Error` from URLSession.
+    ///
+    /// Mac step (ii), #775: `device` says what is pairing. The default is this iPhone, exactly as before; the Mac
+    /// daemon passes its own platform, model, capability report and `X-OSRA-Client` (ADR-0041 D5.4).
     public func claim(
         baseURL: URL,
         code: String,
-        deviceName: String?
+        deviceName: String?,
+        device: ClaimDevice = .thisPhone()
     ) async throws -> AgentIdentity {
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/devices/pair/claim"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let clientHeader = device.clientHeader { request.setValue(clientHeader, forHTTPHeaderField: "X-OSRA-Client") }
         request.timeoutInterval = 30.0 // 30s timeout so pairing never hangs indefinitely (IOS-07)
-        var payload: [String: Any] = [
-            "code": code,
-            "platform": "ios",
-            "model": Self.deviceModel(),
-            "osVersion": Self.osVersion(),
-        ]
-        if let deviceName, !deviceName.trimmingCharacters(in: .whitespaces).isEmpty {
-            payload["deviceName"] = deviceName.trimmingCharacters(in: .whitespaces)
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: Self.claimPayload(code: code, deviceName: deviceName, device: device))
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw PairingError.unusableResponse }
@@ -127,6 +129,47 @@ public struct PairingClient {
             throw PairingError.unusableResponse
         }
         return identity
+    }
+
+    /// What a claim says about the device that is pairing (`ClaimSchema`, `services/api/src/routes/devices.ts`).
+    public struct ClaimDevice {
+        /// The server's platform word: "ios" or "macos".
+        public var platform: String
+        public var model: String
+        public var osVersion: String
+        /// ADR-0034 A2: the capability report, when the client sends one with the claim.
+        public var capabilities: [String: Any]?
+        /// `X-OSRA-Client` (ADR-0034 A3), when the client has one.
+        public var clientHeader: String?
+
+        public init(platform: String, model: String, osVersion: String, capabilities: [String: Any]? = nil,
+                    clientHeader: String? = nil) {
+            self.platform = platform
+            self.model = model
+            self.osVersion = osVersion
+            self.capabilities = capabilities
+            self.clientHeader = clientHeader
+        }
+
+        /// The iPhone agent's claim, unchanged since 5.5: no capability report and no client header.
+        public static func thisPhone() -> ClaimDevice {
+            ClaimDevice(platform: "ios", model: PairingClient.deviceModel(), osVersion: PairingClient.osVersion())
+        }
+    }
+
+    /// The claim's JSON body. Pure, so the tests pin what each platform sends.
+    public static func claimPayload(code: String, deviceName: String?, device: ClaimDevice) -> [String: Any] {
+        var payload: [String: Any] = [
+            "code": code,
+            "platform": device.platform,
+            "model": device.model,
+            "osVersion": device.osVersion,
+        ]
+        if let deviceName, !deviceName.trimmingCharacters(in: .whitespaces).isEmpty {
+            payload["deviceName"] = deviceName.trimmingCharacters(in: .whitespaces)
+        }
+        if let capabilities = device.capabilities { payload["capabilities"] = capabilities }
+        return payload
     }
 
     /// What the claim's status means: nil for 202 (waiting for the parent), the refusal otherwise.
@@ -216,13 +259,15 @@ public struct PairingClient {
         let rawHmac = obj["hmacSecret"] as? String
         let hmac = (rawHmac?.isEmpty == false) ? rawHmac : nil
 
+        let rawName = (obj["childName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return AgentIdentity(
             apiBaseURL: baseURL,
             deviceToken: token,
             deviceId: deviceId,
             childId: childId,
             familyId: familyId,
-            hmacSecret: hmac
+            hmacSecret: hmac,
+            childName: (rawName?.isEmpty == false) ? rawName : nil
         )
     }
 
@@ -252,7 +297,7 @@ public struct PairingClient {
         }
     }
 
-    private static func deviceModel() -> String {
+    static func deviceModel() -> String {
         #if canImport(UIKit)
         return UIDevice.current.model // "iPhone" / "iPad"
         #else
@@ -260,7 +305,7 @@ public struct PairingClient {
         #endif
     }
 
-    private static func osVersion() -> String {
+    static func osVersion() -> String {
         #if canImport(UIKit)
         return UIDevice.current.systemVersion
         #else

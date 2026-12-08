@@ -6,7 +6,7 @@ import { deviceRoutes } from "../src/routes/devices.js";
 import { encryptSecret } from "../src/lib/secretVault.js";
 import { totpAtCounter } from "../src/lib/totp.js";
 import { hashRecoveryCode } from "../src/lib/mfaRecovery.js";
-import { MOCKED_MODELS, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
+import { MOCKED_MODELS, authHeader, buildApp, deviceHeader, evalSessionVersionScript, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -48,6 +48,7 @@ interface ParentRow {
   permissions: string[];
   mfaEnabled: boolean;
   mfaSecret: string | null;
+  emailVerifiedAt?: Date | null;
 }
 interface ResetRow {
   id: string;
@@ -72,6 +73,8 @@ interface DeviceRow {
   childId: string;
   familyId: string;
   model: string;
+  /** #790: null while the device is pending (an approved claim that never made an accepted request). */
+  pairedAt?: Date | null;
 }
 interface CommandRow {
   id: string;
@@ -133,7 +136,8 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
   });
   devices = [];
   for (let i = 1; i <= (opts.familyDevices ?? 2); i++) {
-    devices.push({ id: `dev-${i}`, childId: `child-${i}`, familyId: "fam-1", model: `Pixel ${i}` });
+    // Paired: a device that has answered a request for that child (#790).
+    devices.push({ id: `dev-${i}`, childId: `child-${i}`, familyId: "fam-1", model: `Pixel ${i}`, pairedAt: new Date("2026-10-01T00:00:00.000Z") });
   }
 
   prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) => {
@@ -144,6 +148,12 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
     const p = parents.find((x) => x.id === where.id)!;
     Object.assign(p, data);
     return { ...p };
+  });
+  prismaMock.parent.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; emailVerifiedAt?: null }; data: Record<string, unknown> }) => {
+    const p = parents.find((x) => x.id === where.id) as Record<string, unknown> | undefined;
+    if (!p || (where.emailVerifiedAt === null && p.emailVerifiedAt)) return { count: 0 };
+    Object.assign(p, data);
+    return { count: 1 };
   });
   prismaMock.parent.count.mockImplementation(async ({ where }: { where: { familyId: string; id?: { not: string }; role?: { in: string[] } } }) =>
     parents.filter((p) =>
@@ -164,11 +174,17 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
           : { ...p },
       ),
   );
-  prismaMock.device.count.mockImplementation(async ({ where }: { where: { child: { familyId: string } } }) =>
-    devices.filter((d) => d.familyId === where.child.familyId).length,
+  // Both halves of the witness rule (#790): the family's device count and the fan-out of the
+  // `show_reset_code` command read only PAIRED devices. A pending row is one an approved claim created
+  // whose phone has not answered — it is not a witness and must not be sent the reset code.
+  const deviceMatches = (d: DeviceRow, where: { child?: { familyId: string }; pairedAt?: { not: null } }) =>
+    (!where.child || d.familyId === where.child.familyId) &&
+    (!where.pairedAt || d.pairedAt !== null && d.pairedAt !== undefined);
+  prismaMock.device.count.mockImplementation(async ({ where }: { where: { child: { familyId: string }; pairedAt?: { not: null } } }) =>
+    devices.filter((d) => deviceMatches(d, where)).length,
   );
-  prismaMock.device.findMany.mockImplementation(async ({ where }: { where: { child?: { familyId: string } } }) =>
-    devices.filter((d) => !where.child || d.familyId === where.child.familyId),
+  prismaMock.device.findMany.mockImplementation(async ({ where }: { where: { child?: { familyId: string }; pairedAt?: { not: null } } }) =>
+    devices.filter((d) => deviceMatches(d, where)),
   );
   prismaMock.device.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
     const d = devices.find((x) => x.id === where.id);
@@ -308,7 +324,15 @@ async function setup(opts: { familyDevices?: number; mfaEnabled?: boolean } = {}
   redis.get!.mockImplementation(async (k: string) => store.get(k) ?? null);
   redis.set!.mockImplementation(async (k: string, v: string) => { store.set(k, String(v)); return "OK"; });
   redis.del!.mockImplementation(async (...ks: string[]) => ks.reduce((n, k) => n + (store.delete(k) ? 1 : 0), 0));
-  redis.eval!.mockImplementation(async (_s: string, _n: number, key: string) => {
+  redis.eval!.mockImplementation(async (s: string, _n: number, key: string, floorArg?: string, allowCreateArg?: string) => {
+    const sv = evalSessionVersionScript(
+      redis as unknown as Pick<import("./helpers.js").MockRedis, "get" | "set" | "incrby" | "del">,
+      s,
+      key,
+      floorArg,
+      allowCreateArg,
+    );
+    if (sv !== undefined) return sv;
     const v = store.get(key) ?? null;
     if (v !== null) store.delete(key);
     return v;
@@ -436,6 +460,42 @@ describe("MFA reset — request (ADR-0031 claim 1a, 7)", () => {
     // The refusal's own rate-limit counter is all that may be touched: no reset row exists.
     expect(prismaMock.mfaResetRequest.create).not.toHaveBeenCalled();
     expect(prismaMock.deviceCommand.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  // Issue #790: a pending device is not the family's device yet — it is a pairing claim whose phone has
+  // not made one accepted request — so it is neither a witness nor a recipient of the reset code the
+  // witness step can issue. Mutant: drop `pairedAt: { not: null }` from `familyWitnesses` -> a family
+  // whose only row is a phone that never answered passes claim 7.
+  it("#790: a family whose only device is still pending has no witness", async () => {
+    const { app } = await setup({ familyDevices: 0 });
+    devices.push({ id: "dev-pending", childId: "child-1", familyId: "fam-1", model: "Pixel P", pairedAt: null });
+    parents = parents.filter((p) => p.id === "parent-1" || p.familyId !== "fam-1");
+
+    const res = await request(app);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "no_witness" });
+    expect(resets).toHaveLength(0);
+    expect(prismaMock.deviceCommand.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("#790 / B3: the reset code goes to the paired device only, never to a pending sibling", async () => {
+    // Antigravity's M11 on #888: with one paired and one pending device in the family, dropping
+    // `pairedAt: { not: null }` from the confirm fan-out still passed every test. Without that filter a
+    // phone that never proved itself would be handed the parent's recovery code — a reset command to a
+    // device the app never told anyone about.
+    const { app } = await setup();
+    devices.push({ id: "dev-pending", childId: "child-1", familyId: "fam-1", model: "Pixel P", pairedAt: null });
+
+    const requested = await request(app);
+    expect(requested.statusCode).toBe(200);
+    const confirmed = await confirm(app, confirmTokenFor(app, requested));
+
+    expect(confirmed.statusCode).toBe(200);
+    const recipients = commands.filter((c) => c.type === "show_reset_code").map((c) => c.deviceId);
+    expect(recipients).toContain("dev-1");
+    expect(recipients).not.toContain("dev-pending");
     await app.close();
   });
 
@@ -567,6 +627,21 @@ describe("MFA reset — mailbox confirmation", () => {
     expect(replay.statusCode).toBe(401);
     expect(replay.json().error).toBe("invalid_or_expired_token");
     expect([...store.keys()].filter((k) => k.startsWith("mfa:reset:confirm:"))).toHaveLength(0);
+    await app.close();
+  });
+
+  it("the actual mailbox step records parent email proof and retires outstanding verification links", async () => {
+    // Mutant: advance only the MFA request; the mailbox proof never reaches Parent/token state.
+    const { app } = await setup();
+    const requested = await request(app);
+    const confirmed = await confirm(app, confirmTokenFor(app, requested));
+
+    expect(confirmed.statusCode).toBe(200);
+    expect(subject().emailVerifiedAt).toBeInstanceOf(Date);
+    expect(prismaMock.emailVerificationToken.updateMany).toHaveBeenCalledWith({
+      where: { parentId: "parent-1", usedAt: null },
+      data: { usedAt: expect.any(Date) },
+    });
     await app.close();
   });
 
