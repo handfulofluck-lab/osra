@@ -133,9 +133,10 @@ object NotificationCapturePolicy {
     /**
      * Issue #1027 security review (`osra-security#73`): **scope is decided before any state is kept.**
      *
-     * [BurstTracker] remembers message-derived occurrence IDs, so it must never see a notification the parent has not
-     * designated: the eligibility check runs on the app key and sender — both derived from the snapshot
-     * without touching the tracker — and only an eligible notification reaches [BurstTracker.newCaptures].
+     * [BurstTracker] remembers message-derived occurrence IDs, so it must never see a line the parent has not
+     * designated. A conversation title is the explicit authorization scope when present; otherwise each message
+     * sender (or the notification title fallback) is authorized independently. Only the authorized snapshot reaches
+     * [BurstTracker.newCaptures]. Output attribution remains sender-first in [contactFor].
      * A removal releases the key instead of returning early, so a chat the parent de-scopes does not leave
      * its text behind for the life of the service.
      *
@@ -161,15 +162,40 @@ object NotificationCapturePolicy {
             tracker.forget(snapshot.key)
             return emptyList()
         }
-        if (!eligible(appKey, contactFor(snapshot, latestMessageSender(snapshot)))) return emptyList()
-        return tracker.newCaptures(snapshot)
+        val authorized = authorizedSnapshot(snapshot, appKey, eligible) ?: return emptyList()
+        return tracker.newCaptures(authorized)
+    }
+
+    private fun authorizedSnapshot(
+        snapshot: Snapshot,
+        appKey: String,
+        eligible: (appKey: String, contact: String?) -> Boolean,
+    ): Snapshot? {
+        if (snapshot.messages.isEmpty()) {
+            return snapshot.takeIf { eligible(appKey, authorizationContactFor(snapshot, null)) }
+        }
+        val allowedIndices = snapshot.messages.indices.filter { index ->
+            eligible(
+                appKey,
+                authorizationContactFor(snapshot, snapshot.messageSenders.getOrNull(index)),
+            )
+        }
+        if (allowedIndices.isEmpty()) return null
+        if (allowedIndices.size == snapshot.messages.size) return snapshot
+        return snapshot.copy(
+            messages = allowedIndices.map { snapshot.messages[it] },
+            messageTimesMs = allowedIndices.map { snapshot.messageTimesMs.getOrNull(it) },
+            messageSenders = allowedIndices.map { snapshot.messageSenders.getOrNull(it) },
+        )
     }
 
     private fun hasChatIdentity(snapshot: Snapshot): Boolean =
         !snapshot.conversationTitle.isNullOrBlank() || snapshot.messageSenders.any { !it.isNullOrBlank() }
 
-    private fun latestMessageSender(snapshot: Snapshot): String? =
-        snapshot.messageSenders.lastOrNull { !it.isNullOrBlank() }
+    private fun authorizationContactFor(snapshot: Snapshot, sender: String?): String? =
+        ScanQueuePolicy.contactOf(snapshot.conversationTitle)
+            ?: ScanQueuePolicy.contactOf(sender)
+            ?: ScanQueuePolicy.contactOf(snapshot.title)
 
     private fun contactFor(snapshot: Snapshot, sender: String?): String? =
         ScanQueuePolicy.contactOf(sender)

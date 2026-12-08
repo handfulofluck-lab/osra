@@ -92,6 +92,94 @@ class NotificationCapturePolicyTest {
     }
 
     @Test
+    fun `conversation scope authorizes every line while sender attribution is retained`() {
+        // Mutant: authorizing only the latest sender rejects the approved conversation and emits nothing.
+        val asked = mutableListOf<String?>()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                title = "Fallback title",
+                text = null,
+                messages = listOf("first", "second"),
+                messageTimesMs = listOf(1_000L, 2_000L),
+                messageSenders = listOf("Sender one", "Sender two"),
+                conversationTitle = "Approved chat",
+            ),
+            NotificationCapturePolicy.BurstTracker(),
+        ) { _, contact ->
+            asked += contact
+            contact == "Approved chat"
+        }
+        assertEquals(listOf("Approved chat", "Approved chat"), asked)
+        assertEquals(listOf("first", "second"), captures.map { it.text })
+        assertEquals(listOf("Sender one", "Sender two"), captures.map { it.contact })
+    }
+
+    @Test
+    fun `conversation scope cannot be bypassed by approving only a sender`() {
+        // Mutant: accepting either the conversation or latest sender emits lines outside the approved scope.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val captures = NotificationCapturePolicy.capturesFor(
+            snap(
+                text = null,
+                messages = listOf("first", "second"),
+                messageTimesMs = listOf(1_000L, 2_000L),
+                messageSenders = listOf("Sender one", "Sender two"),
+                conversationTitle = "Family chat",
+            ),
+            tracker,
+        ) { _, contact -> contact == "Sender two" }
+        assertTrue(captures.isEmpty())
+        assertEquals(0, tracker.trackedKeys)
+    }
+
+    @Test
+    fun `timestamped sender scope filters lines before tracking and redelivery stays deduped`() {
+        // Mutant: one notification-level admission emits both the approved and unapproved sender lines.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val snapshot = snap(
+            title = "Fallback title",
+            text = null,
+            messages = listOf("other line", "approved line"),
+            messageTimesMs = listOf(1_000L, 2_000L),
+            messageSenders = listOf("Other sender", "Approved sender"),
+        )
+        val captures = NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }
+        assertEquals(listOf("approved line"), captures.map { it.text })
+        assertEquals(listOf("Approved sender"), captures.map { it.contact })
+        assertEquals(1, tracker.trackedKeys)
+        assertTrue(NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }.isEmpty())
+    }
+
+    @Test
+    fun `fallback sender scope filters lines before tracking`() {
+        // Mutant: filtering only the emitted captures still lets the tracker retain the unapproved line.
+        val tracker = NotificationCapturePolicy.BurstTracker()
+        val snapshot = snap(
+            title = "Fallback title",
+            text = null,
+            messages = listOf("other line", "approved line"),
+            messageSenders = listOf("Other sender", "Approved sender"),
+        )
+        val captures = NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }
+        assertEquals(listOf("approved line"), captures.map { it.text })
+        assertEquals(listOf("Approved sender"), captures.map { it.contact })
+        assertEquals(1, tracker.trackedKeys)
+        assertTrue(NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Approved sender"
+        }.isEmpty())
+        val newlyApproved = NotificationCapturePolicy.capturesFor(snapshot, tracker) { _, contact ->
+            contact == "Other sender"
+        }
+        assertEquals(listOf("other line"), newlyApproved.map { it.text })
+    }
+
+    @Test
     fun `whatsapp business is the same app key`() {
         assertEquals("whatsapp", NotificationCapturePolicy.decide(snap(pkg = "com.whatsapp.w4b"))?.appKey)
     }
