@@ -3,11 +3,17 @@ name: iOS CI
 on:
   # The three server files are the iOS agent's contract with the API (pairing, alerts, request signing):
   # a server change that breaks the iPhone agent turns red on its own PR (5.5 PR A2, #372).
+  #
+  # `apps/parent-app/ios/**` is deliberately NOT here (#1620). This workflow builds and tests the *child*
+  # agent in `apps/child-ios`; nothing in it reads the parent's iOS folder. Before this, a two-line parent
+  # `Info.plist` change ran the 31-minute agent build and the 11-minute live-API job on every push — about
+  # 42 macOS minutes that cannot fail because of the change, plus a network red (a 503) that taught the
+  # team to read red as noise. The parent's own iOS build and its `ios-scope` gate live in
+  # `parent-app.yml`, which already triggers on `apps/parent-app/**`, so no coverage is lost.
   push:
     branches: [main]
     paths:
       - 'apps/child-ios/**'
-      - 'apps/parent-app/ios/**'
       - '.github/workflows/ios-ci.yml'
       - 'services/api/src/routes/devices.ts'
       - 'services/api/src/routes/alerts.ts'
@@ -15,7 +21,6 @@ on:
   pull_request:
     paths:
       - 'apps/child-ios/**'
-      - 'apps/parent-app/ios/**'
       - '.github/workflows/ios-ci.yml'
       - 'services/api/src/routes/devices.ts'
       - 'services/api/src/routes/alerts.ts'
