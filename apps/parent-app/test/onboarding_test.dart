@@ -12,6 +12,7 @@ import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/dashboard/dashboard_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_done_screen.dart';
+import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_pair_screen.dart';
 import 'package:familyshield_parent/features/onboarding/welcome_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
@@ -20,6 +21,7 @@ import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/server_provider.dart';
 
 import 'fake_api_client.dart';
+import 'social_app_fixtures.dart';
 import 'test_app.dart';
 
 void main() {
@@ -108,6 +110,10 @@ void main() {
                         DateTime.now().toUtc().add(const Duration(minutes: 10)))
                     .toIso8601String(),
               },
+      'GET /v1/rules/child-new': (_) => ruleSetPayload('child-new'),
+      'PATCH /v1/rules/child-new': (_) => {'ok': true},
+      'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
     };
   }
 
@@ -303,6 +309,85 @@ void main() {
       expect(find.byType(SetupChildScreen), findsOneWidget);
       expect(find.byKey(const ValueKey('onboardingChildName')), findsOneWidget);
     });
+
+    testWidgets(
+        'an in-progress monitoring step reopens for the persisted child and advances to Done (#1156)',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'monitoring',
+        kOnboardingChildIdKey: 'child-1',
+        kServerUrlKey: 'http://testserver',
+      });
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      final api = FakeApiClient({
+        ...onboardingRoutes(
+          children: [childJson('child-1', 'Alex')],
+          devices: [deviceJson('dev-1', 'child-1')],
+        ),
+        'GET /v1/devices/dev-1/apps': (_) =>
+            installedAppsPayload(apps: socialInventory({'whatsapp', 'instagram'})),
+      });
+      await pumpApp(tester, api);
+      await flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(currentPath(), '/setup/monitoring');
+      expect(find.byType(SetupMonitoringScreen), findsOneWidget);
+      await scrollTo(
+          tester, find.byKey(const ValueKey('setupMonitoring_whatsapp')));
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+                find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+            .value,
+        isTrue,
+        reason: 'installed apps start ticked ON when resuming /setup/monitoring',
+      );
+
+      await scrollTo(
+          tester, find.byKey(const ValueKey('setupMonitoring_instagram')));
+      await tester.tap(find.byKey(const ValueKey('setupMonitoring_instagram')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+                find.byKey(const ValueKey('setupMonitoring_instagram')))
+            .value,
+        isFalse,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+      await flush(tester);
+      await tester.pumpAndSettle();
+
+      expect(currentPath(), '/setup/done');
+      expect(find.byType(SetupDoneScreen), findsOneWidget);
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      final monitoring =
+          Map<String, dynamic>.from(patches.single.body['socialMonitoring'] as Map);
+      expect(monitoring['instagram'], isFalse);
+      expect(monitoring['whatsapp'], isTrue);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(kOnboardingStepKey), 'done');
+      expect(prefs.getBool(kOnboardingCompleteKey), isFalse);
+
+      // Back from Done returns to Monitoring when the child is paired.
+      await tester.tap(find.byType(BackButton));
+      await flush(tester);
+      await tester.pumpAndSettle();
+      expect(currentPath(), '/setup/monitoring');
+      expect(find.byType(SetupMonitoringScreen), findsOneWidget);
+
+      // Back from Monitoring returns to Pair.
+      await tester.tap(find.byType(BackButton));
+      await flush(tester);
+      await waitFor(tester, find.byType(SetupPairScreen));
+      expect(currentPath(), '/setup/pair');
+      await unmount(tester);
+    });
   });
 
   testWidgets('skipping pairing leaves a persistent dashboard affordance',
@@ -409,12 +494,45 @@ void main() {
     expect(currentPath(), '/setup/pair');
     expect(find.byKey(const ValueKey('onboardingPairWaiting')), findsOneWidget);
 
-    // The child app claims the code; the next check sees the device.
+    // The child app claims the code; the next check sees the device and opens
+    // Play decision 14 A's monitored-app selection step (#1156) before Done.
     devices.add(deviceJson('dev-new', 'child-new'));
     await scrollTo(tester, pairDone);
     await tester.tap(pairDone);
     await flush(tester);
     await tester.pumpAndSettle();
+
+    expect(currentPath(), '/setup/monitoring');
+    expect(find.byType(SetupMonitoringScreen), findsOneWidget);
+    final midPrefs = await SharedPreferences.getInstance();
+    expect(midPrefs.getString(kOnboardingStepKey), 'monitoring');
+    expect(midPrefs.getString(kOnboardingChildIdKey), 'child-new');
+    expect(midPrefs.getBool(kOnboardingCompleteKey), isFalse);
+
+    // Server defaults stay ON per app and the parent can switch any app off here.
+    await scrollTo(
+        tester, find.byKey(const ValueKey('setupMonitoring_whatsapp')));
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+          .value,
+      isTrue,
+    );
+    await scrollTo(
+        tester, find.byKey(const ValueKey('setupMonitoring_instagram')));
+    await tester.tap(find.byKey(const ValueKey('setupMonitoring_instagram')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+    await flush(tester);
+    await tester.pumpAndSettle();
+
+    final rulePatches = api.calls('PATCH', '/v1/rules/child-new');
+    expect(rulePatches, hasLength(1));
+    final sentMap = Map<String, dynamic>.from(
+        rulePatches.single.body['socialMonitoring'] as Map);
+    expect(sentMap['instagram'], isFalse);
+    expect(sentMap['whatsapp'], isTrue);
 
     expect(currentPath(), '/setup/done');
     expect(find.textContaining('Finish setting up'), findsOneWidget);

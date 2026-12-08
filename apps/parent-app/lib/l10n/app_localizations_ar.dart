@@ -4715,6 +4715,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeBonusPlus30 => '+30 دقيقة';
 
   @override
+  String get homeBonusPlus1h => '+ساعة';
+
+  @override
+  String get homeBonusPlus2h => '+ساعتان';
+
+  @override
+  String get homeBonusRestOfToday => 'بقية اليوم';
+
+  @override
+  String get homeBonusRestOfTodayGranted => 'لا حد لوقت الشاشة بقية اليوم.';
+
+  @override
   String get homePauseInternet => 'إيقاف الإنترنت مؤقتًا';
 
   @override

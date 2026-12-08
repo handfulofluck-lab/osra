@@ -8,22 +8,48 @@ public struct DeviceCommand: Decodable, Equatable {
     public var id: String
     public var type: String
     public var payload: [String: String]?
+    /// The grant in a well-formed `bonus_time` command. A malformed grant leaves the command poll usable.
+    let bonusGrant: DailyScreenTimeGrant?
 
     public init(id: String, type: String, payload: [String: String]? = nil) {
         self.id = id
         self.type = type
         self.payload = payload
+        self.bonusGrant = nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, type, payload }
+    private enum CodingKeys: String, CodingKey { case id, type, payload, ts }
+
+    private struct BonusPayload: Decodable {
+        let minutes: Int
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         type = try container.decode(String.self, forKey: .type)
-        guard container.contains(.payload) else { payload = nil; return }
-        // A malformed payload is not an absent ring target.
-        payload = (try? container.decode([String: String].self, forKey: .payload)) ?? ["ringId": "\u{0}"]
+        if container.contains(.payload) {
+            // A malformed payload is not an absent ring target.
+            payload = (try? container.decode([String: String].self, forKey: .payload)) ?? ["ringId": "\u{0}"]
+        } else {
+            payload = nil
+        }
+        guard type == "bonus_time",
+              let bonus = try? container.decode(BonusPayload.self, forKey: .payload), bonus.minutes > 0,
+              let timestamp = try? container.decode(String.self, forKey: .ts),
+              let issuedAt = Self.bonusIssuedAt(timestamp) else {
+            bonusGrant = nil
+            return
+        }
+        bonusGrant = DailyScreenTimeGrant(id: id, minutes: bonus.minutes, issuedAt: issuedAt)
+    }
+
+    private static func bonusIssuedAt(_ timestamp: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: timestamp) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: timestamp)
     }
 }
 
@@ -32,6 +58,8 @@ public struct DeviceCommand: Decodable, Equatable {
 public enum CommandAction: Equatable {
     /// Fetch the rules again; a withdrawn consent then answers 428 and clears everything.
     case syncRules
+    /// Extends the current local day's cumulative Screen Time limit.
+    case bonusTime
     /// Consent was revoked: stop an active ring locally and sync the now-empty rules.
     case consentRevoked
     /// A fresh point for the parent's map, uploaded before the ack (5.5 PR E).
@@ -48,6 +76,7 @@ public enum CommandAction: Equatable {
         switch type {
         case "rules_updated", "consent_granted": return .syncRules
         case "consent_revoked": return .consentRevoked
+        case "bonus_time": return .bonusTime
         case "locate_now": return .locateNow
         case "ring": return .ring
         case "stop_ring": return .stopRing
@@ -269,6 +298,37 @@ public enum CommandDrainer {
                                       detail: ok ? [:] : ["reason": "rule_sync_failed"])
                 result.consentWithdrawn = true
                 result.handled.append(command.type)
+            case .bonusTime:
+                let outcome: DailyScreenTimeGrantOutcome
+                if let grant = command.bonusGrant {
+                    #if os(iOS)
+                    if #available(iOS 17.4, *) {
+                        if firstSync == nil { firstSync = await sync() }
+                        switch firstSync {
+                        case .synced(let rules): outcome = DailyScreenTimeMonitor.grant(grant, for: identity, rules: rules)
+                        case .consentWithdrawn: outcome = .refused("consent_withdrawn")
+                        case .notPaired: outcome = .refused("not_paired")
+                        case .failed, nil: outcome = .retry
+                        }
+                    } else {
+                        outcome = .refused("not_supported")
+                    }
+                    #else
+                    outcome = .refused("not_supported")
+                    #endif
+                } else {
+                    outcome = .refused("invalid_payload")
+                }
+                switch outcome {
+                case .refused(let reason):
+                    try? await client.ack(identity, commandId: command.id, ok: false, detail: ["reason": reason])
+                    result.refused.append(command.type)
+                case .applied:
+                    try? await client.ack(identity, commandId: command.id, ok: true)
+                    result.handled.append(command.type)
+                case .retry:
+                    break // Transport or local registration failed. The server can redeliver the unacked grant.
+                }
             case .locateNow:
                 // Several in one drain share one fix and one upload.
                 if !located {

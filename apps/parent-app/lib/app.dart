@@ -269,12 +269,17 @@ final router = GoRouter(
     final target = switch (onboarding.step) {
       OnboardingStep.welcome || OnboardingStep.signIn || OnboardingStep.addChild => '/setup/child',
       OnboardingStep.pair => '/setup/pair',
+      OnboardingStep.monitoring => '/setup/monitoring',
       OnboardingStep.done => '/setup/done',
       OnboardingStep.none => '/',
     };
     // While the flow is in progress, every route belongs to the wizard: a
     // half-set-up account must not be left on the dashboard.
-    return location == target ? null : target;
+    if (location == target) return null;
+    if (target == '/setup/monitoring' && onboarding.childId != null && onboarding.childId!.isNotEmpty) {
+      return '/setup/monitoring?childId=${Uri.encodeQueryComponent(onboarding.childId!)}';
+    }
+    return target;
   },
   routes: appRoutes,
 );

@@ -4425,6 +4425,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBonusPlus30 => '+30 min';
 
   @override
+  String get homeBonusPlus1h => '+1 h';
+
+  @override
+  String get homeBonusPlus2h => '+2 h';
+
+  @override
+  String get homeBonusRestOfToday => 'Rest of today';
+
+  @override
+  String get homeBonusRestOfTodayGranted => 'No limit for the rest of today.';
+
+  @override
   String get homePauseInternet => 'Pause internet';
 
   @override
