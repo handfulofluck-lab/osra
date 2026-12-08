@@ -107,33 +107,27 @@ void main() {
     expect(api.calls('GET', '/v1/reports/activity').length, activityBefore);
   });
 
-  /// Antigravity's M5: in an 800×600 viewport the lazy list never builds Calls & SMS, so a row that only
-  /// looks at the top of the screen cannot see `friendlyErrorText` replace it with `e.toString()`. This row
-  /// scrolls to the section and asserts the sentence and the absence of raw text there.
+  /// Antigravity's M5: exercise the mounted detail, including its user-facing error,
+  /// so replacing the fallback with `e.toString()` fails this test.
   testWidgets('a failed Calls & SMS section shows the sentence, not the exception', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(),
       'GET /v1/reports/activity': (_) => const FakeHttpError(500),
     });
-    await pump(tester, const SocialScreen(childId: 'child-1'), api);
+    await pump(tester, const Scaffold(body: CallsSmsSection(childId: 'child-1')), api);
 
-    final section = find.text(l10nFor().callsAndTexts);
-    await tester.scrollUntilVisible(section, 200, scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-
-    expect(find.text(l10nFor().rulesLoadFailed), findsWidgets);
+    expect(find.text(l10nFor().reportLoadFailed), findsOneWidget);
     expectNoRawException(tester);
   });
 
   testWidgets('a 500 on the social screen shows a sentence, not the exception', (tester) async {
     final api = FakeApiClient({
       ...standardRoutes(),
-      'GET /v1/reports/activity': (_) => const FakeHttpError(500),
+      'GET /v1/social/events': (_) => const FakeHttpError(500),
     });
     await pump(tester, const SocialScreen(childId: 'child-1'), api);
 
-    // The section may render its own empty/refusal copy rather than the rules sentence; the row's subject is
-    // the raw text, so it asserts that and that something rendered, not which sentence won.
+    expect(find.text(l10nFor().rulesLoadFailed), findsOneWidget);
     expect(find.byType(SocialScreen), findsOneWidget);
     expectNoRawException(tester);
   });

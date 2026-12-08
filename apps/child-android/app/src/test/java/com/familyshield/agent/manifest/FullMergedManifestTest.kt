@@ -60,6 +60,17 @@ class FullMergedManifestTest {
     }
 
     @Test
+    fun `the Full updater has platform grants and a private result receiver`() {
+        for (manifest in listOf(merged, releaseMerged)) {
+            // Moving a permission or the receiver out of the Full manifest breaks this check.
+            assertTrue("android.permission.REQUEST_INSTALL_PACKAGES" in manifest.includedPermissions)
+            assertTrue("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" in manifest.includedPermissions)
+            val receiver = manifest.components.single { it.name.endsWith("FullUpdater\$ResultReceiver") }
+            assertTrue("the system result receiver must explicitly be private", receiver.exported == "false")
+        }
+    }
+
+    @Test
     fun `full merged manifest keeps isMonitoringTool and the required queries`() {
         val violations = PlayManifestPolicy.monitoringViolations(merged) +
             PlayManifestPolicy.queryViolations(merged)
