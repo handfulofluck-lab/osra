@@ -4169,6 +4169,28 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String timeRequestTitleOnDate(String child, int minutes, String date) {
+    return '$child a demandé $minutes minutes de plus le $date';
+  }
+
+  @override
+  String extraScreenTimeForDate(String date) {
+    return 'Temps d’écran supplémentaire pour le $date';
+  }
+
+  @override
+  String get extraScreenTimeExpired =>
+      'Demande de temps d’écran supplémentaire d’un jour précédent';
+
+  @override
+  String timeRequestExpiredOnDate(String date) {
+    return 'Demande expirée — elle concernait le $date';
+  }
+
+  @override
+  String get timeRequestExpired => 'Cette demande a expiré';
+
+  @override
   String timeRequestGrant(String minutes) {
     return '+$minutes min';
   }
@@ -4184,6 +4206,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String timeRequestGrantedByYou(int minutes) {
     return 'Vous avez déjà donné $minutes minutes aujourd’hui';
+  }
+
+  @override
+  String timeRequestGrantedEarlierBy(String actor, int minutes) {
+    return '$actor a accordé $minutes minutes';
+  }
+
+  @override
+  String timeRequestGrantedEarlierByYou(int minutes) {
+    return 'Vous avez accordé $minutes minutes';
   }
 
   @override

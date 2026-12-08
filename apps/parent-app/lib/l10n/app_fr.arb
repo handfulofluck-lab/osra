@@ -3441,5 +3441,61 @@
   "notifyLevelsQuietConfirmBody": "Ces alertes arriveront sans son, donc vous ne les remarquerez peut-être pas tout de suite. Elles apparaîtront toujours dans Alertes.",
   "notifyLevelsQuietConfirm": "Rendre silencieux",
   "notifyLevelsFamilyMuted": "Les notifications push sont désactivées pour toute la famille dans les préférences de résumé. Seules les alertes SOS et de protection atteignent ce téléphone jusqu’à ce qu’elles soient réactivées.",
-  "notifyLevelsNoAlertAccess": "Votre rôle dans cette famille n’inclut pas les alertes, de sorte que ce téléphone ne reçoit aucune notification d’alerte. Le propriétaire de la famille peut changer cela."
+  "notifyLevelsNoAlertAccess": "Votre rôle dans cette famille n’inclut pas les alertes, de sorte que ce téléphone ne reçoit aucune notification d’alerte. Le propriétaire de la famille peut changer cela.",
+  "timeRequestTitleOnDate": "{child} a demandé {minutes} minutes de plus le {date}",
+  "@timeRequestTitleOnDate": {
+    "description": "Historical extra-time request title in Alerts using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "extraScreenTimeForDate": "Temps d’écran supplémentaire pour le {date}",
+  "@extraScreenTimeForDate": {
+    "description": "Body subtitle for a prior-day extra-time request using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "extraScreenTimeExpired": "Demande de temps d’écran supplémentaire d’un jour précédent",
+  "timeRequestExpiredOnDate": "Demande expirée — elle concernait le {date}",
+  "@timeRequestExpiredOnDate": {
+    "description": "Shown in place of Grant/Decline when an unresolved extra-time request's family day has passed (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestExpired": "Cette demande a expiré",
+  "timeRequestGrantedEarlierBy": "{actor} a accordé {minutes} minutes",
+  "@timeRequestGrantedEarlierBy": {
+    "description": "Receipt text for an answered extra-time request from an earlier family day (#1602).",
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierByYou": "Vous avez accordé {minutes} minutes",
+  "@timeRequestGrantedEarlierByYou": {
+    "description": "Receipt text for an answered extra-time request decided by this parent on an earlier family day (#1602).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  }
 }
