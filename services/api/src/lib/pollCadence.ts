@@ -10,7 +10,10 @@ import { canWakeDevice } from "./push/notify.js";
  * header and the body stays the same array older agents expect.
  *
  * The agent clamps the value to 30–900 s and polls every 60 s whatever the header says while the
- * screen is on, so a child using the phone still gets a lock within a minute if a push is lost.
+ * screen is on, so a child using the phone still gets a lock within a minute if a push is lost. Since
+ * #673 it polls every 10 s while a lock or a pause is up: the overlay keeps the screen on, and that is
+ * exactly when a parent is waiting to lift the restriction — the Flip4's `resume_internet` waited 52 s
+ * for the 60 s cap on 12 Nov.
  */
 export const POLL_AFTER_HEADER = "X-Poll-After";
 
@@ -42,6 +45,8 @@ export interface PolledDevice {
   platform?: string | null;
   pushToken?: string | null;
   lastSeen?: Date | null;
+  status?: string | null;
+  protectionRemovedAt?: Date | null;
 }
 
 export function pollAfterSeconds(device: PolledDevice | null | undefined): number {
@@ -65,12 +70,48 @@ export async function touchLastSeen(
   now: Date = new Date(),
   opts: { markOnline?: boolean } = {},
 ): Promise<void> {
-  if (!lastSeenIsStale(device.lastSeen, now)) return;
+  // #1422: a device whose protection was removed with the parent PIN stays offline until Device Admin
+  // is re-granted in telemetry; heartbeats still refresh `lastSeen` without flipping `status`.
+  const canMarkOnline = opts.markOnline !== false && device.protectionRemovedAt == null;
+  // #1454 item 1: if a device is marked offline (e.g. after a silence tick followed by a rules fetch
+  // that refreshed `lastSeen` with `markOnline: false`), recover `status: "online"` immediately even
+  // when `lastSeen` is still inside the 5-minute throttle window.
+  const recoverOffline = canMarkOnline && device.status === "offline";
+  if (!recoverOffline && !lastSeenIsStale(device.lastSeen, now)) return;
+  const cutoff = new Date(now.getTime() - LAST_SEEN_REFRESH_MS);
   try {
-    await prisma.device.updateMany({
-      where: { id: device.id, lastSeen: { lt: new Date(now.getTime() - LAST_SEEN_REFRESH_MS) } },
-      data: opts.markOnline === false ? { lastSeen: now } : { lastSeen: now, status: "online" },
-    });
+    if (recoverOffline) {
+      const updated = await prisma.device.updateMany({
+        where: { id: device.id, status: "offline", protectionRemovedAt: null },
+        data: { lastSeen: now, status: "online" },
+      });
+      if (updated?.count === 0 && lastSeenIsStale(device.lastSeen, now)) {
+        // osra-security#115: concurrent PIN removal committed between auth read and write;
+        // refresh timestamp only without touching status.
+        await prisma.device.updateMany({
+          where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: { not: null } },
+          data: { lastSeen: now },
+        });
+      }
+    } else if (canMarkOnline) {
+      // osra-security#115: every online transition is conditional on `protectionRemovedAt: null`
+      // at write time — never trusted solely from an earlier request snapshot.
+      const updated = await prisma.device.updateMany({
+        where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: null },
+        data: { lastSeen: now, status: "online" },
+      });
+      if (updated?.count === 0) {
+        await prisma.device.updateMany({
+          where: { id: device.id, lastSeen: { lt: cutoff }, protectionRemovedAt: { not: null } },
+          data: { lastSeen: now },
+        });
+      }
+    } else {
+      await prisma.device.updateMany({
+        where: { id: device.id, lastSeen: { lt: cutoff } },
+        data: { lastSeen: now },
+      });
+    }
   } catch (err) {
     console.warn(`[poll] lastSeen refresh failed device=${device.id}`, err);
   }

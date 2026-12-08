@@ -52,8 +52,10 @@ public struct CapabilityReport: Equatable {
     }
 
     /// The features no public iOS API offers (ADR-0034 A1); the server recomputes these from its own table anyway.
-    static let notSupported = ["lock_screen", "pause_screen", "pause_internet", "uninstall_guard",
-                               "notification_scan", "call_sms_log"]
+    static let notSupported = ["uninstall_guard", "notification_scan", "call_sms_log"]
+
+    /// #1089: Lock, Pause and Pause internet run through ManagedSettings shields once Screen Time is allowed.
+    static let shieldFeatures = ["lock_screen", "pause_screen", "pause_internet"]
 
     /// The server's caps (`packages/shared-types`): at most 20 groups.
     static let maxGroups = 20
@@ -68,6 +70,7 @@ public struct CapabilityReport: Equatable {
         ]
         var features: [String: String] = [:]
         for key in Self.notSupported { features[key] = "not_supported" }
+        for key in Self.shieldFeatures { features[key] = approved ? "ready" : "unavailable" }
         // Picker groups exist since ADR-0037 PR A, so blocking and limits work once Screen Time is allowed.
         features["app_blocking"] = approved ? "ready" : "unavailable"
         features["screen_time"] = approved ? "ready" : "unavailable"
@@ -129,16 +132,27 @@ public struct CapabilityReport: Equatable {
 }
 
 extension CapabilityReport.Client {
-    /// This build, from the bundle. Debug builds are `dev`; a release with a sandbox receipt is TestFlight.
+    /// This build, from the bundle (#693). Debug builds are `dev`. A build that still carries its provisioning
+    /// profile (`embedded.mobileprovision`) was signed by a developer, for a device or ad hoc, so it is `dev` too:
+    /// App Store and TestFlight signing removes the profile. Only then does the receipt tell TestFlight (sandbox)
+    /// from the App Store.
     public static func current(bundle: Bundle = .main) -> CapabilityReport.Client {
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
         let build = Int(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
         #if DEBUG
-        let flavour = CapabilityReport.Flavour.dev
+        let isDebug = true
         #else
-        let flavour: CapabilityReport.Flavour =
-            bundle.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt" ? .testflight : .appstore
+        let isDebug = false
         #endif
+        let flavour = Self.flavour(isDebug: isDebug,
+                                   hasEmbeddedProfile: bundle.path(forResource: "embedded", ofType: "mobileprovision") != nil,
+                                   receiptName: bundle.appStoreReceiptURL?.lastPathComponent)
         return CapabilityReport.Client(version: version, build: build, flavour: flavour)
+    }
+
+    /// The decision, pure so each kind of build has a row.
+    public static func flavour(isDebug: Bool, hasEmbeddedProfile: Bool, receiptName: String?) -> CapabilityReport.Flavour {
+        if isDebug || hasEmbeddedProfile { return .dev }
+        return receiptName == "sandboxReceipt" ? .testflight : .appstore
     }
 }

@@ -6,6 +6,7 @@ import { requireConsent } from "../middleware/requireConsent.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { enqueueDeviceCommand } from "../lib/deviceCommands.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
+import { familyAppliedVersion } from "../lib/rulesApplied.js";
 import { defaultRuleSetRow } from "../lib/defaultRules.js";
 import { setupFor } from "../lib/capabilities.js";
 import { getRedis } from "../redis.js";
@@ -13,10 +14,25 @@ import { eraseChildData, screenTimeTodayFromDb } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseFamilyData } from "../lib/accountDeletion.js";
+import { raiseAlertOnce } from "../lib/alerts.js";
+import { getEmailSender } from "../lib/email/index.js";
+import { childDeletedEmail } from "../lib/email/templates.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
+import { entitlement, storeAccountIdFor } from "../lib/entitlement.js";
+import { privacySummary } from "../lib/privacySummary.js";
+
+/**
+ * How the parent's consent for a child was given (`ConsentRecord.method`, a plain String column).
+ *
+ * `checkbox_attestation` (#1305 F2): the parent ticks the guardian box on the add-child screen and the app
+ * shows no method picker. Karim's product decision on #1305: for the US the proof of consent is the parent's
+ * paid Play / App Store subscription plus a verified email, so the server only records the method here and
+ * applies no country rule to it. The four older values stay accepted so apps already in the field keep working.
+ */
+export const CONSENT_METHODS = ["sms_plus", "kba", "face_match", "credit_card", "checkbox_attestation"] as const;
 
 const ConsentCreateSchema = z.object({
-  method: z.enum(["sms_plus", "kba", "face_match", "credit_card"]),
+  method: z.enum(CONSENT_METHODS),
   jurisdiction: z.string().min(1),
   thirdPartySharing: z.boolean().optional(),
   expiresAt: z.string().datetime().optional(),
@@ -48,6 +64,23 @@ type AuthedUser = { sub: string; familyId: string };
 const sanitizeParent = ({ passwordHash: _ph, mfaSecret: _ms, mfaRecoveryCodes: _mrc, ...rest }: Record<string, unknown>) => rest;
 
 export async function familyRoutes(app: FastifyInstance) {
+  /** Every guardian reads the plan; only the owner receives the id used to make a store purchase. */
+  app.get("/entitlement", { preHandler: requireParent }, async (req, reply) => {
+    const user = req.user as AuthedUser;
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub }, select: { familyId: true, role: true } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    if (parent.familyId !== user.familyId) return reply.code(403).send({ error: "forbidden" });
+    const plan = await entitlement(parent.familyId);
+    if (parent.role !== "owner") return plan;
+    return { ...plan, store_account_id: await storeAccountIdFor(parent.familyId) };
+  });
+
+  /**
+   * P-23: what is kept and for how long, and where it is stored, read from the same settings the cleanup
+   * job applies. Any parent of the family may read it; it holds no family data.
+   */
+  app.get("/privacy", { preHandler: requireParent }, async () => privacySummary());
+
   /** Return the authenticated parent's family envelope: family, parents, children (with devices) and a flat device list. */
   app.get("/me", { preHandler: requireParent }, async (req, reply) => {
     const user = req.user as AuthedUser;
@@ -55,12 +88,35 @@ export async function familyRoutes(app: FastifyInstance) {
       where: { id: user.familyId },
       include: {
         parents: true,
-        children: { include: { devices: true, ruleSet: true, consents: true, geofences: true } },
+        children: {
+          include: {
+            // Issue #790: a pending device (`pairedAt` null — an approved claim whose phone has not yet
+            // made one accepted request) is not in the parent's envelope. The app draws these rows as the
+            // family's phones, and the flat `devices` list below is built from them, so excluding it here
+            // covers the child cards and the flat list the same way `GET /v1/devices` does.
+            devices: { where: { pairedAt: { not: null } } },
+            ruleSet: true,
+            consents: true,
+            geofences: true,
+          },
+        },
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
-    const parents = family.parents.map(sanitizeParent);
+    // ADR-0051 §4: each parent carries the derived verification state (never the raw timestamps' meaning
+    // guessed by the app). A required-unverified caller gets the envelope with its child and device
+    // collections withheld, before any per-child work; a legacy account gets the full envelope.
+    const parents = family.parents.map((row) => ({
+      ...(sanitizeParent(row as unknown as Record<string, unknown>) as { id: string } & Record<string, unknown>),
+      emailVerified: row.emailVerifiedAt != null,
+      emailVerificationRequired: row.emailVerificationRequiredAt != null,
+    }));
     const parent = parents.find((p) => p.id === user.sub) ?? parents[0];
+    const caller = parents.find((p) => p.id === user.sub);
+    if (caller && caller.emailVerificationRequired && !caller.emailVerified) {
+      const { parents: _p, storeAccountId: _s, children: _c, ...familyBare } = family;
+      return { family: { ...familyBare, children: [] }, parent, parents, children: [], devices: [], childDataWithheld: true };
+    }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
     const children = await Promise.all(
@@ -94,14 +150,15 @@ export async function familyRoutes(app: FastifyInstance) {
         }
         // Issue #475: the pair the rule screens compare, on the request the app already makes. The child
         // endpoint answers the same two numbers from the same rule — one row asserts they agree.
-        const reported = c.devices
-          .map((d) => (d as { appliedRulesVersion?: number | null }).appliedRulesVersion)
-          .filter((v): v is number => typeof v === "number");
         return {
           ...c,
           screenTimeTodayMinutes,
           rulesVersion: (c as { ruleSet?: { rulesVersion?: number } | null }).ruleSet?.rulesVersion ?? null,
-          appliedRulesVersion: reported.length > 0 ? Math.min(...reported) : null,
+          // #865: one reduction for the whole app — the same function the telemetry push fires on, so the
+          // number a parent is shown and the number the push announces cannot drift apart.
+          appliedRulesVersion: familyAppliedVersion(
+            c.devices.map((d) => (d as { appliedRulesVersion?: number | null }).appliedRulesVersion),
+          ),
           // Issue #601: the parent app's device cards and its "Phone setup" block read this envelope, not
           // `GET /v1/devices`, so the setup projection has to travel here too — the same `setupFor` call as
           // `devices.ts` (list and detail), so the two cannot disagree. A device with no report carries
@@ -114,7 +171,8 @@ export async function familyRoutes(app: FastifyInstance) {
       }),
     );
     const devices = children.flatMap((c) => c.devices);
-    const { parents: _parents, ...familyRest } = family;
+    // The purchase-account id has exactly one read: the owner's entitlement response above.
+    const { parents: _parents, storeAccountId: _storeAccountId, ...familyRest } = family;
     // ADR-0014 amendment, decision 2: a guardian without `location` must not receive the family's
     // geofences through this broad read after the narrow `GET /v1/location/geofences/:childId`
     // refuses them. Owners, co-parents and device tokens are unwithheld (`guardianPermissions` is
@@ -211,16 +269,13 @@ export async function familyRoutes(app: FastifyInstance) {
       prisma.ruleSet.findUnique({ where: { childId }, select: { rulesVersion: true } }),
       prisma.device.findMany({ where: { childId }, select: { appliedRulesVersion: true } }),
     ]);
-    const reported = devices
-      .map((d) => d.appliedRulesVersion)
-      .filter((v): v is number => typeof v === "number");
     return {
       ...child,
       rulesVersion: ruleSet?.rulesVersion ?? null,
       // The MINIMUM of the children's devices, because the warning is about a phone that is behind: with
       // two handsets, one having the change is not enough. Null when no device has ever reported, which
       // the app renders as nothing rather than as a warning.
-      appliedRulesVersion: reported.length > 0 ? Math.min(...reported) : null,
+      appliedRulesVersion: familyAppliedVersion(devices.map((d) => d.appliedRulesVersion)),
     };
   });
 
@@ -241,12 +296,56 @@ export async function familyRoutes(app: FastifyInstance) {
   /**
    * GDPR erasure cascade: delete the child and every child-scoped record (ADR-0013). The list of
    * tables and Redis keys lives in `eraseChildData()` so there is one place to extend; each deleted
-   * device's token is revoked like an unpair (#56). The response reports the row counts so a caller
-   * (and the e2e gate) can see what was removed.
+   * device's token is revoked like an unpair (#56) and woken so the phone unlinks promptly (#1129).
+   * Requires owner role + fresh password (and TOTP when MFA is enabled) behind `AUTH_RATE_LIMIT`
+   * (#1129). When the family has other parents, raises a family-level `child_deleted` alert and
+   * emails every other parent (child name + actor name only).
    */
-  app.delete("/children/:id", { preHandler: [requireParent, requireOwner, requireFamily({ model: "child" })] }, async (req) => {
+  app.delete("/children/:id", {
+    preHandler: [requireParent, requireOwner, requireFamily({ model: "child" })],
+    config: { rateLimit: AUTH_RATE_LIMIT },
+  }, async (req, reply) => {
+    const parsed = ReauthSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const user = req.user as AuthedUser;
+    const parent = await prisma.parent.findUnique({ where: { id: user.sub } });
+    if (!parent) return reply.code(404).send({ error: "parent_not_found" });
+    const refusal = await checkReauth(parent, parsed.data);
+    if (refusal) return reply.code(401).send({ error: refusal });
+
     const { id } = req.params as { id: string };
-    return eraseChildData(id, DEVICE_TOKEN_TTL_SECONDS);
+    const reqChild = (req as unknown as { child?: { id?: string; displayName?: string; familyId?: string } }).child;
+    const childName = (reqChild?.displayName ?? "").trim() || "Child";
+    const actorName = (parent.displayName ?? "").trim() || parent.email;
+    const otherParents = await prisma.parent.findMany({
+      where: { familyId: parent.familyId, id: { not: parent.id } },
+      select: { id: true, email: true },
+    });
+
+    const erased = await eraseChildData(id, DEVICE_TOKEN_TTL_SECONDS);
+
+    if (otherParents.length > 0) {
+      await raiseAlertOnce({
+        childId: null,
+        familyId: parent.familyId,
+        severity: "warning",
+        category: "child_deleted",
+        title: `${childName} was removed`,
+        body: `${actorName} removed ${childName} from your family on OSRA. ${childName}'s data was deleted and their phones are no longer protected. If this was a mistake, ${actorName} can add ${childName} again and pair their phones.`,
+        bodyKey: "alertBodyChildDeleted",
+        params: { who: actorName, child: childName },
+        excludeParentId: parent.id,
+      }).catch((err) => req.log.warn({ err, childId: id }, "child_deleted family alert failed"));
+
+      const emailSender = getEmailSender();
+      for (const other of otherParents) {
+        if (!other.email) continue;
+        const message = childDeletedEmail(other.email, { childName, actorName });
+        await emailSender.send(message).catch((err) => req.log.warn({ err, childId: id }, "child_deleted co-parent email failed"));
+      }
+    }
+
+    return reply.code(200).send(erased);
   });
 
   /** Record a parental-consent event (VPC) for an existing child. */
@@ -325,9 +424,14 @@ export async function familyRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const user = req.user as AuthedUser;
     const now = new Date();
-    const updated = await prisma.consentRecord.updateMany({
-      where: { childId: id, revokedAt: null },
-      data: { revokedAt: now },
+    // Serialize consent withdrawal with child-scoped collection writes (e.g. POST /v1/social/context)
+    // by locking the Child row before revoking ConsentRecord rows.
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Child" WHERE "id" = ${id} FOR UPDATE`;
+      return tx.consentRecord.updateMany({
+        where: { childId: id, revokedAt: null },
+        data: { revokedAt: now },
+      });
     });
     const devices = await prisma.device.findMany({ where: { childId: id }, select: { id: true } });
     for (const { id: deviceId } of devices) {
@@ -358,12 +462,22 @@ export async function familyRoutes(app: FastifyInstance) {
       include: {
         parents: true,
         children: {
-          include: { devices: true, ruleSet: true, consents: true, geofences: true, alerts: true, pairingDecisions: true },
+          include: {
+            // #790: the export is the parent's record of their family, and a pending device was never
+            // part of it — it is a row an approved claim created and no accepted request has confirmed.
+            // Same filter as `/me`, so the export cannot show a phone the app does not.
+            devices: { where: { pairedAt: { not: null } } },
+            ruleSet: true,
+            consents: true,
+            geofences: true,
+            alerts: { where: { heldDuringSetup: false } },
+            pairingDecisions: true,
+          },
         },
       },
     });
     if (!family) return reply.code(404).send({ error: "family_not_found" });
-    reply.header("Content-Disposition", `attachment; filename="familyshield-export-${family.id}.json"`);
+    reply.header("Content-Disposition", `attachment; filename="osra-export-${family.id}.json"`);
     // Strip internal secrets and push tokens from the export too.
     const exportChildren = family.children.map((c) => ({
       ...c,
