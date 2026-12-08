@@ -48,7 +48,7 @@ import com.familyshield.agent.enforcement.TimeRequestReplyKind
 import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.ui.theme.OsraTokens
 
-/** One selectable duration tile on C-03 (+15 min or +30 min). */
+/** One selectable duration tile on C-03 (+15 min, +30 min, or +1 h; #1577). */
 data class AskDurationOptionUi(
     val minutes: Int,
     val amountLabel: String,
@@ -98,7 +98,7 @@ data class AskParentCopy(
  *
  * Calm, two-tap screen for a child using OSRA design tokens exclusively (`LocalOsraPalette`,
  * `LocalOsraRadii`, `OsraTokens.spaces`, light + dark, RTL mirror, 320 px / 200% responsive):
- * - Big duration tiles (+15 min, +30 min — whole-day screen time only per G3; no +1 h per Codex 7193611894).
+ * - Big duration tiles (+15 min, +30 min, +1 h — whole-day screen time only per G3 & #1577).
  * - Live preview card showing the exact sentence parents will see + named recipients ("Goes to {adults}").
  * - No free-text note field (#1185), no "online" presence claim, no voice-note button.
  * - One request at a time: if a request is already pending (or just sent), shows the calm waiting
@@ -297,7 +297,7 @@ fun AskParentScreen(
                             color = palette.muted,
                         )
 
-                        // Big selectable tiles (+15 min, +30 min; stacks cleanly at 320px/200%).
+                        // Big selectable tiles (+15 min, +30 min, +1 h; stacks cleanly at 320px/200%).
                         if (compact) {
                             Column(
                                 modifier = Modifier
@@ -320,7 +320,7 @@ fun AskParentScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(spaces.md),
+                                horizontalArrangement = Arrangement.spacedBy(spaces.sm),
                             ) {
                                 copy.options.forEach { option ->
                                     DurationTile(
@@ -477,8 +477,8 @@ private fun DurationTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(spaces.lg),
-            horizontalArrangement = Arrangement.spacedBy(spaces.sm, Alignment.CenterHorizontally),
+                .padding(horizontal = spaces.md, vertical = spaces.lg),
+            horizontalArrangement = Arrangement.spacedBy(spaces.xs, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (presentation.showCheckIcon) {

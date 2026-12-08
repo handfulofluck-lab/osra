@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.familyshield.agent.R
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.enforcement.RequestDecisionNotifier
 import com.familyshield.agent.enforcement.RequestReplyPolicy
@@ -25,6 +26,7 @@ import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.ui.theme.OsraTheme
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -174,7 +176,13 @@ class AskParentActivity : ComponentActivity() {
             fallback = getString(R.string.c03_adults_fallback_speaking),
             isArabic = isArabic,
         )
-        val hasDailyLimit = (rules.cachedRules()?.screenTime?.dailyLimitMinutes ?: 0) > 0
+        val currentBonus = maxOf(
+            rules.bonusMinutesTodaySnapshot(),
+            rules.cachedRules()?.bonusMinutesToday ?: 0,
+        )
+        val hasDailyLimit = rules.cachedRules()?.let {
+            RuleEngine.effectiveDailyLimitMinutes(it.screenTime, LocalDateTime.now(), currentBonus) != null
+        } ?: false
         val pendingMinutes = pendingRequestMinutes()
         val pendingAtMs = pendingRequestSentAtMs()
         val nowMs = System.currentTimeMillis()
@@ -202,6 +210,11 @@ class AskParentActivity : ComponentActivity() {
                     AskParentPolicy.ltrIsolate("30"),
                 ),
             ),
+            AskDurationOptionUi(
+                minutes = 60,
+                amountLabel = getString(R.string.c03_option_60_amount),
+                previewSentence = getString(R.string.c03_preview_sentence_1h),
+            ),
         )
 
         val sentTimeStr = if (pendingActive && pendingAtMs > 0L) {
@@ -217,6 +230,11 @@ class AskParentActivity : ComponentActivity() {
             )
         }
         val isolatedPendingMins = AskParentPolicy.ltrIsolate((pendingMinutes ?: 15).toString())
+        val pendingTitleText = if (pendingMinutes == 60) {
+            getString(R.string.c03_pending_title_1h)
+        } else {
+            getString(R.string.c03_pending_title, isolatedPendingMins)
+        }
 
         val resolvedReply = liveReply?.takeIf { it.kind != TimeRequestReplyKind.WAITING }
         val replyTitle = when (resolvedReply?.kind) {
@@ -247,7 +265,7 @@ class AskParentActivity : ComponentActivity() {
             sendButtonLabel = getString(R.string.c03_send_request),
             sendingButtonLabel = getString(R.string.c03_sending),
             sendFailedLine = getString(R.string.c03_send_failed),
-            pendingTitle = getString(R.string.c03_pending_title, isolatedPendingMins),
+            pendingTitle = pendingTitleText,
             pendingWaitingBadge = getString(R.string.c03_waiting_reply),
             pendingSentLine = getString(R.string.c03_sent_to_line, adultsSpeaking, sentTimeStr),
             noDailyLimitLine = getString(R.string.c03_no_daily_limit),
