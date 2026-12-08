@@ -276,7 +276,11 @@ def analyze_text(text, context="message", child_age=None):
         "flagged": flagged,
         "explanation": explanation,
         "model_version": _loaded_model_version(pipeline[0]) if used_model else None,
-        "language": detect_language(text or ""),
+        # Legacy `/analyze` uses a fixed cutoff (`FLAG_CUTOFF`) rather than per-language
+        # calibrated own-model thresholds, and its response schema (`AnalyzeResponse.language: str`)
+        # defaults undetermined Latin text to `"en"` (preserving `#1065` `test_api.py` compatibility).
+        # Own-model routing (`own_model_service.py`) still fails closed when `detect_language` is None.
+        "language": detect_language(text or "") or "en",
         "cutoff": FLAG_CUTOFF,
         "path": "own" if used_model else "rules",
     }

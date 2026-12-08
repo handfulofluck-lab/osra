@@ -25,9 +25,55 @@ import '../map/family_map_screen.dart'
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../social/social_screen.dart' show socialAppIcon, socialAppLabel;
 import '../social/social_vote_controls.dart';
+import '../social/chat_identity_uncertainty.dart';
 import 'access_request_actions.dart';
+import 'alert_acknowledge_button.dart';
+import 'alert_detail_p15.dart';
 import 'app_alert_presentation.dart';
+import 'search_alert_words_section.dart';
+import 'time_request_actions.dart';
 import 'sos_alert_actions.dart';
+
+/// Formats an explicit `app_uninstalled` tamper alert body using Bureau-reviewed l10n keys
+/// with bidi isolation around `childName` and `model`. Returns `null` if required params are missing.
+String? formatAppUninstalledBody(
+  Alert alert, {
+  required AppLocalizations l10n,
+}) {
+  if (alert.metadata['bodyKey'] != 'alertBodyAppUninstalled' &&
+      alert.metadata['type'] != 'app_uninstalled') {
+    return null;
+  }
+  final rawParams = alert.metadata['bodyParams'];
+  final params = rawParams is Map
+      ? Map<String, dynamic>.from(rawParams)
+      : <String, dynamic>{};
+  final childName = params['childName'] is String ? (params['childName'] as String).trim() : '';
+  final model = (params['model'] is String
+          ? (params['model'] as String).trim()
+          : alert.metadata['model']?.toString().trim()) ??
+      '';
+  if (childName.isEmpty || model.isEmpty) return null;
+  return l10n.alertBodyAppUninstalled(firstStrongIsolate(childName), ltrIsolate(model));
+}
+
+/// Localized title for a `#1129` family-level `child_deleted` alert.
+String formatChildDeletedAlertTitle(
+  Alert alert,
+  AppLocalizations l10n, {
+  required bool isEnglish,
+}) {
+  final rawParams = alert.metadata['bodyParams'];
+  final child = rawParams is Map && rawParams['child'] is String
+      ? (rawParams['child'] as String).trim()
+      : '';
+  if (child.isNotEmpty) {
+    return l10n.alertTitleChildDeleted(firstStrongIsolate(child));
+  }
+  return isEnglish && alert.title.trim().isNotEmpty
+      ? alert.title
+      : l10n.alertCategoryChildDeleted;
+}
 
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
@@ -38,6 +84,9 @@ String formatGeneralAlertBody(
   DateTime? now,
 }) {
   final isEnglish = localeName.startsWith('en');
+  if (alert.category == 'ring') {
+    return alertBodyFor(alert, l10n);
+  }
   if (alert.category == 'sos') {
     return '';
   }
@@ -73,7 +122,9 @@ String formatGeneralAlertBody(
   String fallback() => isEnglish ||
           (bodyKey != 'alertBodySetupCompleted' &&
               bodyKey != 'alertBodySetupIncomplete' &&
-              bodyKey != 'alertBodyDataCleared')
+              bodyKey != 'alertBodyDataCleared' &&
+              bodyKey != 'alertBodyAppUninstalled' &&
+              bodyKey != 'alertBodyChildDeleted')
       ? alert.body
       : '';
   switch (bodyKey) {
@@ -115,6 +166,35 @@ String formatGeneralAlertBody(
     case 'alertBodyDataCleared':
       final model = stringParam('model');
       if (model.isNotEmpty) return l10n.alertBodyDataCleared(ltrIsolate(model));
+    case 'alertBodyAppUninstalled':
+      final formatted = formatAppUninstalledBody(alert, l10n: l10n);
+      if (formatted != null) return formatted;
+    case 'alertBodyProtectionRemovedForUninstall':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'protection_removed_for_uninstall':
+      return l10n.alertBodyProtectionRemovedForUninstall;
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_disabled':
+      return l10n.alertBodyLocationDisabled;
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'location_restored':
+      return l10n.alertBodyLocationRestored;
+    case 'alertBodyChildDeleted':
+      final who = stringParam('who');
+      final child = stringParam('child');
+      if (who.isNotEmpty && child.isNotEmpty) {
+        return l10n.alertBodyChildDeleted(
+          firstStrongIsolate(who),
+          firstStrongIsolate(child),
+        );
+      }
+    case 'alertBodySearchFlagged':
+      final engine = stringParam('engine');
+      if (engine.isNotEmpty) {
+        return l10n.alertBodySearchFlagged(
+          ltrIsolate(formatSearchEngineLabel(engine, l10n)),
+        );
+      }
   }
   return fallback();
 }
@@ -239,8 +319,12 @@ class AlertDetailScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final canPop = Navigator.of(context).canPop();
     final remoteAlert = ref.watch(alertByIdProvider(alertId));
+    // #1564: a flagged-search alert prefers the freshly loaded alert, so a newer grouped search
+    // (a new revision) reaches the search-words section; the passed-in alert stays the
+    // loading/error/not-found fallback.
     final alertAsync = initialAlert != null &&
-            initialAlert!.category != 'app_blocked'
+            initialAlert!.category != 'app_blocked' &&
+            !isFlaggedSearchAlert(initialAlert!)
         ? AsyncValue<AlertLookupResult>.data(
             AlertLookupResult.found(initialAlert!))
         : remoteAlert.when(
@@ -324,6 +408,13 @@ class AlertDetailScreen extends ConsumerWidget {
           }
           if (!isSocialAlertCategory(alert.category)) {
             return _GeneralAlertDetailBody(
+              alert: alert,
+              showAllAlertsButton: !canPop,
+              nowProvider: nowProvider,
+            );
+          }
+          if (ref.watch(p15AlertDetailEnabledProvider)) {
+            return AlertDetailP15Body(
               alert: alert,
               showAllAlertsButton: !canPop,
               nowProvider: nowProvider,
@@ -480,8 +571,8 @@ class _SocialAlertDetailBodyState
       if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
     ];
 
-    final primary = alert.metadata['primarySocialEventId'];
-    final concernId = primary is String && primary.isNotEmpty ? primary : null;
+    // #1430: open on the newest grouped concern when available, falling back to primarySocialEventId.
+    final concernId = alert.newestSocialEventId;
     final eventsProvider = concernId == null
         ? socialEventsProvider(alert.childId)
         : socialConcernProvider((childId: alert.childId, eventId: concernId));
@@ -489,7 +580,7 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
-    final coachCard = coachCardFor(alert.category, concernTypes);
+    final coachCard = alert.category == 'ring' ? null : coachCardFor(alert.category, concernTypes);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -556,11 +647,19 @@ class _SocialAlertDetailBodyState
           ),
           const SizedBox(height: AppSpace.xs),
         ],
-        Text(
-          senderLine,
-          key: const ValueKey('alertDetailCountSub'),
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: tokens.onSurfaceVariant),
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                senderLine,
+                key: const ValueKey('alertDetailCountSub'),
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: tokens.onSurfaceVariant),
+              ),
+            ),
+            if (alert.contactUncertain) const ChatIdentityUncertaintyMarker(),
+          ],
         ),
         if (countLatestLine != null) ...[
           const SizedBox(height: 2),
@@ -597,7 +696,7 @@ class _SocialAlertDetailBodyState
         // 3. Primary Social activity action OR preview-availability / retry callout (inside scroll for 200%).
         if (availability == SocialPreviewAvailability.available) ...[
           if (concernId == null) ...[
-            const _PreviewUnavailableCard(
+            const PreviewUnavailableCard(
                 availability: SocialPreviewAvailability.expired),
             const SizedBox(height: AppSpace.sm),
           ],
@@ -615,7 +714,7 @@ class _SocialAlertDetailBodyState
             ),
           ),
         ] else if (availability == SocialPreviewAvailability.transientError)
-          _PreviewRetryCard(
+          PreviewRetryCard(
             message: friendlyErrorText(
               l10n,
               eventsAsync.error ?? Exception('preview_unavailable'),
@@ -624,7 +723,7 @@ class _SocialAlertDetailBodyState
             onRetry: () => ref.invalidate(eventsProvider),
           )
         else
-          _PreviewUnavailableCard(availability: availability),
+          PreviewUnavailableCard(availability: availability),
         if (latestSourceEventId != null &&
             availability != SocialPreviewAvailability.noPermission &&
             availability != SocialPreviewAvailability.expired) ...[
@@ -634,7 +733,7 @@ class _SocialAlertDetailBodyState
         const SizedBox(height: AppSpace.lg),
         const Divider(),
         // 4. Conversation guide.
-        CoachCardSection(card: coachCard),
+        if (coachCard != null) CoachCardSection(card: coachCard),
         // 5. Keep /alerts reachable when launched cold from a notification tap.
         if (showAllAlertsButton) ...[
           const SizedBox(height: AppSpace.lg),
@@ -652,9 +751,9 @@ class _SocialAlertDetailBodyState
   }
 }
 
-class _PreviewUnavailableCard extends StatelessWidget {
+class PreviewUnavailableCard extends StatelessWidget {
   final SocialPreviewAvailability availability;
-  const _PreviewUnavailableCard({required this.availability});
+  const PreviewUnavailableCard({super.key, required this.availability});
 
   @override
   Widget build(BuildContext context) {
@@ -709,11 +808,12 @@ class _PreviewUnavailableCard extends StatelessWidget {
   }
 }
 
-class _PreviewRetryCard extends StatelessWidget {
+class PreviewRetryCard extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
 
-  const _PreviewRetryCard({
+  const PreviewRetryCard({
+    super.key,
     required this.message,
     required this.onRetry,
   });
@@ -773,6 +873,9 @@ class AppAlertLeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    if (alert.requestedScreenTimeMinutes != null) {
+      return Icon(Icons.more_time, size: 36, color: tokens.severityInfoText);
+    }
     final request = isAccessRequestAlert(alert);
     final statusColor =
         request ? tokens.severityInfoText : tokens.onSurfaceVariant;
@@ -834,13 +937,16 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ? overview?.devices.where((d) => d.id == alert.deviceId).firstOrNull
         : null;
     final isAppBlocked = alert.category == 'app_blocked';
-    final installed = isAppBlocked
+    final isChildDeleted = alert.category == 'child_deleted';
+    final isTimeRequest = alert.requestedScreenTimeMinutes != null;
+    final installed = isAppBlocked && !isTimeRequest
         ? alertInstalledAppsReport(
             ref.watch(installedAppsByDeviceProvider(alert.childId)).valueOrNull,
             alert.deviceId,
           )
         : null;
-    final identity = resolveAppAlertIdentity(alert, installed, fallbackName: l10n.unknownApp);
+    final identity = resolveAppAlertIdentity(alert, installed,
+        fallbackName: l10n.unknownApp);
     final childName = child?.displayName ?? l10n.childFallback;
 
     final title = isAppBlocked
@@ -850,21 +956,28 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             childName: childName,
             identity: identity,
           )
-        : l10n.alertTitleFor(
-            alert.category,
-            alert.title,
-            isEnglish: isEnglish,
-            tamperType: alert.metadata['type']?.toString(),
-          );
+        : isChildDeleted
+            ? formatChildDeletedAlertTitle(alert, l10n, isEnglish: isEnglish)
+            : l10n.alertTitleFor(
+                alert.category,
+                alert.title,
+                isEnglish: isEnglish,
+                tamperType: alert.metadata['type']?.toString(),
+              );
     final sevDot = tokens.severityDot(alert.severity);
-    final contextParts = <String>[
-      if (child != null && child.displayName.isNotEmpty)
-        isAppBlocked
-            ? firstStrongIsolate(child.displayName)
-            : child.displayName,
-      if (device != null && device.model.isNotEmpty) ltrIsolate(device.model),
-    ];
-    final coachCard = coachCardFor(alert.category, const []);
+    final contextParts = isChildDeleted
+        ? const <String>[]
+        : <String>[
+            if (child != null && child.displayName.isNotEmpty)
+              isAppBlocked
+                  ? firstStrongIsolate(child.displayName)
+                  : child.displayName,
+            if (device != null && device.model.isNotEmpty)
+              ltrIsolate(device.model),
+          ];
+    final coachCard = alert.category == 'ring'
+        ? null
+        : coachCardFor(alert.category, const []);
     final body = isAppBlocked
         ? appAlertBody(
             alert: alert,
@@ -894,6 +1007,16 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           children: [
             if (isAppBlocked)
               AppAlertLeading(alert: alert, identity: identity)
+            else if (isChildDeleted)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Icon(
+                  Icons.person_remove,
+                  key: const ValueKey('alertDetailChildDeletedIcon'),
+                  color: sevDot,
+                  size: 24,
+                ),
+              )
             else
               Padding(
                 padding: const EdgeInsets.only(top: 3),
@@ -923,12 +1046,18 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
         ],
         if (alert.createdAt != null) ...[
           Text(
-            formatAlertLocalTime(
-              alert.createdAt!,
-              l10n: l10n,
-              localeName: context.localeName,
-              now: nowProvider?.call(),
-            ),
+            isTimeRequest
+                ? l10n.alertDetailSent(l10n.alertAtTime(
+                    formatTimeRequestTimestamp(
+                      context, alert.createdAt!, now: nowProvider?.call(),
+                    ),
+                  ))
+                : formatAlertLocalTime(
+                    alert.createdAt!,
+                    l10n: l10n,
+                    localeName: context.localeName,
+                    now: nowProvider?.call(),
+                  ),
             key: const ValueKey('alertDetailTime'),
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: tokens.onSurfaceVariant),
@@ -943,12 +1072,23 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpace.md),
         ],
+        if (isFlaggedSearchAlert(alert)) ...[
+          SearchAlertWordsSection(
+            alert: alert,
+            nowProvider: nowProvider,
+          ),
+          const SizedBox(height: AppSpace.lg),
+        ],
         if (isAccessRequestAlert(alert)) ...[
           AccessRequestActions(
             alert: alert,
             identity: identity,
             nowProvider: nowProvider,
           ),
+          const SizedBox(height: AppSpace.lg),
+        ],
+        if (timeRequestActionsEnabled && isTimeRequest) ...[
+          TimeRequestActions(key: ValueKey(alert.id), alert: alert),
           const SizedBox(height: AppSpace.lg),
         ],
         if (alert.category == 'sos' && alert.location != null) ...[
@@ -1030,9 +1170,19 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             voteAvailability != SocialPreviewAvailability.expired) ...[
           SocialVoteControls(eventId: voteEventId),
           const SizedBox(height: AppSpace.lg),
+        ] else if (!isAccessRequestAlert(alert) &&
+            !(timeRequestActionsEnabled && isTimeRequest)) ...[
+          AlertAcknowledgeButton(
+            buttonKey: const ValueKey('alertDetailMarkReviewed'),
+            alert: alert,
+            fullWidth: true,
+          ),
+          const SizedBox(height: AppSpace.lg),
         ],
-        const Divider(),
-        CoachCardSection(card: coachCard),
+        if (!isChildDeleted && coachCard != null) ...[
+          const Divider(),
+          CoachCardSection(card: coachCard),
+        ],
         if (showAllAlertsButton) ...[
           const SizedBox(height: AppSpace.lg),
           SizedBox(

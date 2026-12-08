@@ -64,14 +64,8 @@ object EnforceabilityPolicy {
         ACCESSIBILITY("accessibility"),
     }
 
-    /** The path that can actually make a `pause` visible; its wire value is the ack's `detail.via`. */
-    enum class PausePath(val wire: String) {
-        OVERLAY("overlay"),
-        ACCESSIBILITY("accessibility"),
-    }
-
     /**
-     * What the lock/pause screen was when an `unlock`/`resume` ran; its wire value is the ack's
+     * What the lock screen was when an `unlock`/`resume` ran; its wire value is the ack's
      * `detail.screen`.
      */
     enum class UnlockScreen(val wire: String) {
@@ -103,14 +97,6 @@ object EnforceabilityPolicy {
             CommandOutcome.Refused(REASON_LOCK_SCREEN_UNAVAILABLE)
         } else {
             CommandOutcome.Applied(detail = mapOf("via" to (if (canOverlay) LockPath.OVERLAY else LockPath.ACCESSIBILITY).wire))
-        }
-
-    /** The same rule for `pause`: applied only while the service can re-raise the screen; refused otherwise. */
-    fun pauseOutcome(canOverlay: Boolean, accessibilityRunning: Boolean): CommandOutcome =
-        if (!accessibilityRunning) {
-            CommandOutcome.Refused(REASON_LOCK_SCREEN_UNAVAILABLE)
-        } else {
-            CommandOutcome.Applied(detail = mapOf("via" to (if (canOverlay) PausePath.OVERLAY else PausePath.ACCESSIBILITY).wire))
         }
 
     /**

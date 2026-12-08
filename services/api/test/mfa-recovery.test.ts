@@ -222,6 +222,11 @@ describe("MFA recovery codes (ADR-0023)", () => {
     expect(store.get("auth:session-version:parent-1")).toBe(String(1 + Number(revokedBefore)));
     // The token is a 15-minute Redis-backed credential, not a JWT the signature alone makes valid.
     expect(store.get(`mfa:recovery:${claims.jti}`)).toBe("parent-1");
+    // Mutant: treating password + recovery code (or its notification) as mailbox proof would set this.
+    expect(prismaMock.parent.update.mock.calls.some(([arg]) =>
+      Object.hasOwn((arg as { data: Record<string, unknown> }).data, "emailVerifiedAt"),
+    )).toBe(false);
+    expect(prismaMock.emailVerificationToken.updateMany).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -427,6 +432,9 @@ describe("MFA recovery codes (ADR-0023)", () => {
     expect(verify.statusCode).toBe(200);
     const fresh: string[] = verify.json().recoveryCodes;
     expect(fresh).toHaveLength(10);
+    // #1443: only a session caller gets its session re-issued; a recovery token ends at the login screen.
+    expect(verify.json().token).toBeUndefined();
+    expect(verify.json().refreshToken).toBeUndefined();
 
     // The batch that guarded the old secret is gone; the new rows are the new hashes.
     expect(codeRows).toHaveLength(10);
@@ -588,12 +596,17 @@ describe("MFA recovery codes (ADR-0023)", () => {
 
     // The password alone is refused with no session, no refresh token and no re-enrolment token:
     // minting one here would hand a stolen password the factor it needs, two calls later.
+    // #1443: the enrolling session's own re-issued pair (and the recovery's used-markers) predate this
+    // login, so the check is "this login wrote no refresh record", not "no refresh key ever existed".
+    const refreshKeysBefore = new Set([...store.keys()].filter((k) => k.startsWith("refresh:")));
     const after = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: EMAIL, password: PASSWORD } });
     expect(after.statusCode).toBe(401);
     expect(after.json()).toEqual({ error: "mfa_reenroll_required" });
     // No session was minted: neither an access token nor a refresh record exists.
     expect(Object.keys(after.json())).toEqual(["error"]);
-    expect([...store.keys()].some((k) => k.startsWith("refresh:"))).toBe(false);
+    expect([...store.keys()].filter((k) => k.startsWith("refresh:") && !refreshKeysBefore.has(k))).toEqual([]);
+    // …and the recovery left no live refresh record behind (the re-issued pair was revoked with the rest).
+    expect([...store.keys()].some((k) => /^refresh:[0-9a-f]{96}$/.test(k))).toBe(false);
 
     // A wrong password is still indistinguishable from any other failed login.
     const wrongPassword = await app.inject({ method: "POST", url: "/v1/auth/login", payload: { email: EMAIL, password: "WrongHorseBatteryStaple!" } });

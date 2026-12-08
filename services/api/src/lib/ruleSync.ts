@@ -1,8 +1,85 @@
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
+import { DEFAULT_RULESET } from "./defaultRules.js";
 import { enqueueDeviceCommand } from "./deviceCommands.js";
 import { hasEnforcingPlan, PREMIUM_FEATURES } from "./planGate.js";
 import { siteNamesEnabled } from "./siteNames.js";
+import { normalizeE164Phone } from "./sms/index.js";
+
+/** Explicit parent reply projected into the child's rule sync so open C-02/C-03 screens update live (#1295). */
+export interface RequestDecisionProjection {
+  requestType: "access" | "time";
+  decision: "allowed" | "kept_blocked" | "grant" | "decline";
+  packageId?: string;
+  requestId?: string;
+  minutes?: number;
+  resolvedAt: string;
+}
+
+const REQUEST_DECISION_WINDOW_MS = 2 * 60 * 60 * 1000;
+const REQUEST_DECISION_LIMIT = 20;
+
+export async function loadRecentRequestDecisions(
+  childId: string,
+  nowMs: number = Date.now(),
+): Promise<RequestDecisionProjection[]> {
+  const cutoff = new Date(nowMs - REQUEST_DECISION_WINDOW_MS);
+  const rows = await prisma.alert.findMany({
+    where: {
+      childId,
+      acknowledged: true,
+      heldDuringSetup: false,
+      category: "app_blocked",
+      OR: [
+        { accessRequestResolution: { is: { resolvedAt: { gte: cutoff } } } },
+        { timeRequestResolution: { is: { resolvedAt: { gte: cutoff } } } },
+      ],
+    },
+    include: { accessRequestResolution: true, timeRequestResolution: true },
+    orderBy: { createdAt: "desc" },
+    take: REQUEST_DECISION_LIMIT,
+  });
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+
+  const out: RequestDecisionProjection[] = [];
+  for (const row of rows as Array<{
+    metadata?: unknown;
+    accessRequestResolution?: { action?: unknown; resolvedAt?: Date | string } | null;
+    timeRequestResolution?: { action?: unknown; minutes?: number | null; resolvedAt?: Date | string } | null;
+  }>) {
+    const meta = row.metadata && typeof row.metadata === "object" ? (row.metadata as Record<string, unknown>) : {};
+    const requestId = typeof meta.requestId === "string" && meta.requestId.trim() ? meta.requestId.trim() : undefined;
+    const access = row.accessRequestResolution;
+    if (access && (access.action === "allowed" || access.action === "kept_blocked")) {
+      const resolvedAt = access.resolvedAt instanceof Date ? access.resolvedAt : new Date(String(access.resolvedAt ?? ""));
+      if (!Number.isNaN(resolvedAt.getTime()) && resolvedAt.getTime() >= cutoff.getTime()) {
+        const packageId = typeof meta.packageId === "string" && meta.packageId.trim() ? meta.packageId.trim() : undefined;
+        out.push({
+          requestType: "access",
+          decision: access.action,
+          ...(packageId ? { packageId } : {}),
+          ...(requestId ? { requestId } : {}),
+          resolvedAt: resolvedAt.toISOString(),
+        });
+      }
+      continue;
+    }
+    const time = row.timeRequestResolution;
+    if (time && (time.action === "grant" || time.action === "decline")) {
+      const resolvedAt = time.resolvedAt instanceof Date ? time.resolvedAt : new Date(String(time.resolvedAt ?? ""));
+      if (!Number.isNaN(resolvedAt.getTime()) && resolvedAt.getTime() >= cutoff.getTime()) {
+        out.push({
+          requestType: "time",
+          decision: time.action,
+          ...(typeof time.minutes === "number" && time.minutes > 0 ? { minutes: time.minutes } : {}),
+          ...(requestId ? { requestId } : {}),
+          resolvedAt: resolvedAt.toISOString(),
+        });
+      }
+    }
+  }
+  return out;
+}
 
 /**
  * #1172: what an agent receives for a Bedtime the parent switched off. The times are blanked, because every
@@ -19,11 +96,30 @@ export function agentBedtime<T extends Record<string, unknown>>(ruleSet: T): T {
 /** Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered. */
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
   const ruleSet = agentBedtime(input);
-  const features = Object.keys(PREMIUM_FEATURES);
-  if (!features.length) return ruleSet;
   const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
-  if (child && await hasEnforcingPlan(child.familyId)) return ruleSet;
-  const filtered = { ...ruleSet };
+  const parents = child ? await prisma.parent.findMany({
+    where: { familyId: child.familyId },
+    select: { id: true, displayName: true, role: true, phoneNumber: true, phoneVerifiedAt: true, createdAt: true },
+  }) : [];
+  const contacts = parents.flatMap((parent) => {
+    if ((parent.role !== "owner" && parent.role !== "co-parent") || !parent.phoneVerifiedAt) return [];
+    const phoneE164 = normalizeE164Phone(parent.phoneNumber);
+    return phoneE164 ? [{ parent, phoneE164 }] : [];
+  }).sort((a, b) =>
+    Number(a.parent.role !== "owner") - Number(b.parent.role !== "owner") ||
+    a.parent.createdAt.getTime() - b.parent.createdAt.getTime() ||
+    a.parent.id.localeCompare(b.parent.id)
+  ).slice(0, 2).map(({ parent, phoneE164 }) => ({ displayName: parent.displayName, phoneE164 }));
+  const recentRequestDecisions = await loadRecentRequestDecisions(childId);
+  const projected = {
+    ...ruleSet,
+    parentCall: { contacts },
+    ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
+  };
+  const features = Object.keys(PREMIUM_FEATURES);
+  if (!features.length) return projected;
+  if (child && await hasEnforcingPlan(child.familyId)) return projected;
+  const filtered = { ...projected };
   for (const feature of features) delete filtered[feature];
   return filtered;
 }
@@ -85,6 +181,26 @@ export function toApiRuleSet(row: Record<string, unknown>) {
 }
 
 /**
+ * #1394 review (Claude, 7315494522): a verified or changed parent phone changes the `parentCall`
+ * contacts projected into the child rules. Bump every child's rules version in the family and
+ * republish, so each child picks the new contact list up on its next sync. A family with no ruleset
+ * yet serves defaults, so a child without a row is skipped rather than created here.
+ */
+export async function republishRulesAfterParentPhoneChange(
+  familyId: string,
+  reason = "parent_phone_changed",
+): Promise<void> {
+  const children = await prisma.child.findMany({ where: { familyId }, select: { id: true } });
+  for (const child of children) {
+    const bumped = await prisma.ruleSet.updateMany({
+      where: { childId: child.id },
+      data: { rulesVersion: { increment: 1 } },
+    });
+    if (bumped.count > 0) await publishChildRules(child.id, reason);
+  }
+}
+
+/**
  * Publish the child's current ruleset to `child:<id>:rules` and enqueue
  * `rules_updated` on every device so agents re-fetch. Shared by the rules
  * routes, bonus grants (#10) and geofence routine auto-apply (#23).
@@ -96,6 +212,33 @@ export async function publishChildRules(childId: string, reason = "rules_changed
   await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, toApiRuleSet(row as unknown as Record<string, unknown>)));
   const devices = await prisma.device.findMany({ where: { childId }, select: { id: true } });
   for (const { id } of devices) {
-    await enqueueDeviceCommand(id, "rules_updated", { reason });
+    // Codex (#1237 round 3): a routine refresh carries the committed revision it published, so the coalescer
+    // can tell it apart from an older adult save (the coalescer also fills it in when a caller has none).
+    await enqueueDeviceCommand(id, "rules_updated", typeof row.rulesVersion === "number" ? { reason, rulesVersion: row.rulesVersion } : { reason });
+  }
+}
+
+/**
+ * #1295: Wake every paired device for a child after an explicit request decision (Keep blocked or
+ * Decline) even when the child is still on default rules (no stored RuleSet row yet). Uses the
+ * existing `rules_updated` command so older Android/iOS agents stay 100% compatible while updated
+ * agents pull `recentRequestDecisions` from `GET /v1/rules/:childId`.
+ */
+export async function notifyDevicesForRequestDecision(childId: string, reason: string): Promise<void> {
+  const row = await prisma.ruleSet.findUnique({ where: { childId } });
+  const apiRules = row
+    ? toApiRuleSet(row as unknown as Record<string, unknown>)
+    : ({ childId, ...DEFAULT_RULESET } as Record<string, unknown>);
+  await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, apiRules));
+  const devices = await prisma.device.findMany({
+    where: { childId, pairedAt: { not: null } },
+    select: { id: true },
+  });
+  if (!Array.isArray(devices)) return;
+  const payload = row && typeof row.rulesVersion === "number"
+    ? { reason, rulesVersion: row.rulesVersion }
+    : { reason };
+  for (const { id } of devices) {
+    await enqueueDeviceCommand(id, "rules_updated", payload);
   }
 }

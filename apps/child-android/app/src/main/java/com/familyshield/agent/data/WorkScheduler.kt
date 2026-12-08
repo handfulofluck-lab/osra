@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.familyshield.agent.commands.CommandPollWorker
 import com.familyshield.agent.telemetry.TelemetryWorker
 import java.util.Calendar
@@ -56,6 +57,12 @@ object WorkScheduler {
                 .setInitialDelay(msUntilNextMidnight(), TimeUnit.MILLISECONDS)
                 .build(),
         )
+        // #1357 (M6): one location fix per four hours even with the foreground service dead. Scheduled
+        // relative to the last usable fix, not on a fixed period (#1361 review).
+        com.familyshield.agent.services.LocationFallbackWorker.scheduleNext(context)
+        // #1130: periodic KEEP can leave a fresh install waiting hours. Every service start also
+        // requests an immediate fetch; RulesSyncWorker retries while a paired cache stays empty.
+        syncNowAtStartup(context)
     }
 
     /**
@@ -77,8 +84,53 @@ object WorkScheduler {
         )
     }
 
+    /**
+     * Coalesces boot, pairing, package-replacement and foreground-service startup into the latest one
+     * immediate worker. Push-driven [syncNow] deliberately keeps its separate APPEND_OR_REPLACE policy.
+     */
+    fun syncNowAtStartup(context: Context) {
+        val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            RULES_SYNC_NOW_STARTUP,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<RulesSyncWorker>()
+                .setConstraints(network)
+                .build(),
+        )
+    }
+
     /** Unique work name for the post-pairing one-off rules sync. */
     const val RULES_SYNC_NOW: String = "rules_sync_now"
+    /** Unique work name for the coalesced lifecycle-startup rules sync. */
+    const val RULES_SYNC_NOW_STARTUP: String = "rules_sync_now_startup"
+
+    /**
+     * Issue #1073: asks for one command poll [delayMs] from now.
+     *
+     * A single `401 device_revoked` is only half a confirmation, so the poller needs a second answer a minute
+     * later. On a phone whose `LocationService` is down the only poll left is [CommandPollWorker], which
+     * WorkManager clamps to ~15 minutes — that clamp is what made the worst case ~30 minutes. The wake flag
+     * lets this confirmation run while LocationService is active. CommandPoller schedules only a new first
+     * answer, so REPLACE lets a running follow-up leave a successor without moving an early repeat's deadline.
+     */
+    fun pollCommandsSoon(context: Context, delayMs: Long = REVOKED_FOLLOW_UP_MS) {
+        val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            COMMAND_POLL_SOON,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<CommandPollWorker>()
+                .setInputData(workDataOf(CommandPollWorker.KEY_WAKE to true))
+                .setConstraints(network)
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .build(),
+        )
+    }
+
+    /** Unique work name for the follow-up poll after a first `device_revoked` answer (#1073). */
+    const val COMMAND_POLL_SOON: String = "command_poll_soon"
+
+    /** 70 s: past the policy's 60 s confirmation interval, with room for a slow second request. */
+    const val REVOKED_FOLLOW_UP_MS: Long = 70_000L
 
     private fun msUntilNextMidnight(): Long {
         val now = Calendar.getInstance()

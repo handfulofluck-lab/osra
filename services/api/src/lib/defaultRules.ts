@@ -40,6 +40,7 @@ export const DEFAULT_RULESET = {
     telegram: true,
     reddit: true,
     messenger: true,
+    sms: true,
   } as Record<string, boolean>,
   contactAllowlist: [] as string[],
 };
