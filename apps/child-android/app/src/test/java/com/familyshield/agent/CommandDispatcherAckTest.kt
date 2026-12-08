@@ -172,9 +172,8 @@ class CommandDispatcherAckTest {
         )
         assertTrue(service.contains("ackLocateNow"))
         assertTrue(
-            "lock/pause must be acked by the enforceability policy, not unconditionally",
-            dispatcher.contains("EnforceabilityPolicy.lockOutcome") &&
-                dispatcher.contains("EnforceabilityPolicy.pauseOutcome"),
+            "lock must be acked by the enforceability policy, not unconditionally",
+            dispatcher.contains("EnforceabilityPolicy.lockOutcome"),
         )
         assertTrue(
             "unlock/resume must decide from the visible screen, so the unlock is only launched when " +

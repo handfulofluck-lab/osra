@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../api/models.dart';
+
 import 'app_localizations.dart';
 
 export 'app_localizations.dart';
@@ -32,6 +34,7 @@ const serverAlertCategories = <String>[
   'vpn_detected',
   'install_request',
   'unknown_contact',
+  'ring',
 ];
 
 /// Human labels for values that cross the API boundary. Unknown values fall
@@ -47,6 +50,21 @@ extension AppLocalizationsLabels on AppLocalizations {
         7 => weekdaySun,
         _ => '?',
       };
+
+  /// #801: the days a shared school window covers, in the app's own words.
+  ///
+  /// Arabic joins with a space then «و» attached to the next name and nothing after it — no commas, no
+  /// ranges (Arabic Language Bureau, #604 `6855810357`). English uses the same short labels separated by
+  /// commas, which that ruling also allows. Seven days, or none, read as one phrase.
+  String schoolDaysList(Iterable<int> days) {
+    final ordered = [
+      for (final day in days.toSet().toList()..sort())
+        if (day >= 1 && day <= 7) day,
+    ];
+    if (ordered.isEmpty || ordered.length == 7) return weekdayAllDays;
+    final names = [for (final day in ordered) weekdayShort(day)];
+    return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
+  }
 
   String consentMethod(String method) => switch (method) {
         'sms_plus' => consentMethodSmsPlus,
@@ -75,7 +93,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         _ => category,
       };
 
-  /// The short label under an alert's title, by **type** — the same 13
+  /// The short label under an alert's title, by **type** — the same 14
   /// categories as [serverAlertCategories], never a vocabulary of its own. A
   /// value the app does not know yet falls back to the raw key, so a new server
   /// category shows up as itself instead of a blank line, and the drift test
@@ -95,8 +113,10 @@ extension AppLocalizationsLabels on AppLocalizations {
         'install_request' => alertCategoryInstallRequest,
         'unknown_contact' => alertCategoryUnknownContact,
         'device_restarted' => alertCategoryDeviceRestarted,
+        'ring' => alertTitleRing,
         'social_concern' => alertCategorySocialConcern,
         'gaming_chat' => alertCategoryGamingChat,
+        'child_deleted' => alertCategoryChildDeleted,
         _ => category,
       };
 
@@ -127,22 +147,30 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => switch (tamperType) {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
+            'app_uninstalled' => alertTitleAppUninstalled,
+            'protection_removed_for_uninstall' =>
+              alertTitleProtectionRemovedForUninstall,
+            'setup_complete' => alertTitleSetupComplete,
+            'setup_incomplete' => alertTitleSetupIncomplete,
+            'location_disabled' => alertTitleLocationDisabled,
+            'location_restored' => alertTitleLocationRestored,
             _ => alertTitleTamper,
           },
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
+        'ring' => alertTitleRing,
         'social_concern' => alertTitleSocialConcern,
         'gaming_chat' => alertTitleGamingChat,
         _ => isEnglish ? serverTitle : alertTitleGeneric,
       };
 
-  /// Risk labels for the `concernTypes` tags on search results and social rows.
+  /// Labels for the `concernTypes` tags on search results and social rows.
   ///
   /// The vocabulary is the AI engine's `CATEGORIES` (`services/ai-engine/model.py`, minus `safe`) plus the
-  /// local search patterns in `services/api/src/routes/content.ts`. A tag with no label falls back to the raw
-  /// key, so a new server tag shows up as itself instead of a blank chip.
+  /// local search patterns in `services/api/src/routes/content.ts` and the Social timing tag.
+  /// A tag with no label falls back to the raw key.
   String searchRiskCategory(String tag) => switch (tag.trim().toLowerCase()) {
         'self_harm' => riskSelfHarm,
         'substance_use' => riskSubstanceUse,
@@ -154,6 +182,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'violence' => riskViolence,
         'hate_speech' => riskHateSpeech,
         'ai_concern' => riskAiConcern,
+        'late_night' => riskLateNight,
         _ => tag,
       };
 
@@ -190,4 +219,30 @@ extension AppLocalizationsLabels on AppLocalizations {
         'expired' => statusExpired,
         _ => statusPending,
       };
+}
+
+
+String alertBodyFor(Alert alert, AppLocalizations l10n) {
+  if (alert.category != 'ring') return alert.body;
+  final params = alert.metadata['bodyParams'];
+  final values = params is Map ? params : const <String, dynamic>{};
+  final ringId = values['ringId']?.toString() ?? '';
+  if (ringId.isEmpty) return alert.body;
+  switch (alert.metadata['bodyKey']) {
+    case 'alertBodyRingChildDismissed':
+      final count = values['dismissalCount'] is num
+          ? (values['dismissalCount'] as num).toInt()
+          : int.tryParse('${values['dismissalCount']}') ?? 0;
+      return count > 0 ? l10n.alertBodyRingChildDismissed(count) : alert.body;
+    case 'alertBodyRingPinStopped':
+      return l10n.alertBodyRingPinStopped;
+    case 'alertBodyRingParentStopped':
+      return l10n.alertBodyRingParentStopped;
+    case 'alertBodyRingTimedOut':
+      return values['afterRestart'] == true
+          ? l10n.alertBodyRingAfterRestart
+          : l10n.alertBodyRingTimedOut;
+    default:
+      return alert.body;
+  }
 }

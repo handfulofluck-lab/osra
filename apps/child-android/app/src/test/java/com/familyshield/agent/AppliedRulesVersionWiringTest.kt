@@ -14,8 +14,8 @@ import org.junit.Test
  * change while the previous rules are still in force — the parent's line would clear on exactly the state it
  * exists to warn about. So: `saveRulesJson` first, and the version only if that write succeeded.
  *
- * Mutants: move `saveAppliedRulesVersion` above the `saveRulesJson` call, or drop the `if (persisted)`
- * guard — each turns [the applied version moves only after the rules are persisted] red. Drop
+ * Mutants: move `saveAppliedRulesVersion` above the `saveRulesJson` call, or drop the early
+ * `if (!persisted) return@withLock cached` guard — each turns [the applied version moves only after the rules are persisted] red. Drop
  * `appliedRulesVersion` from the telemetry DTO and [every telemetry upload carries it] goes red.
  */
 class AppliedRulesVersionWiringTest {
@@ -33,7 +33,8 @@ class AppliedRulesVersionWiringTest {
         assertTrue("the version must not be stored before the rules are", saveVersion > saveRules)
         assertTrue(
             "and only when the rules were actually written",
-            repository.contains("if (persisted) runCatching { settings.saveAppliedRulesVersion(updated.rulesVersion) }"),
+            repository.contains("if (!persisted) return@withLock cached") &&
+                repository.indexOf("\n            cached = updated") > repository.indexOf("if (!persisted) return@withLock cached"),
         )
         assertEquals(
             "one writer, so there is no second path to drift",
@@ -54,10 +55,11 @@ class AppliedRulesVersionWiringTest {
     fun `every telemetry upload carries it`() {
         assertTrue(dto.contains("val appliedRulesVersion: Int? = null"))
         assertEquals(
-            // ADR-0034 PR 2 added the third: the change-triggered capability upload. The count stays exact on
-            // purpose — a new upload path that forgets the version is the drift this row exists to catch.
-            "every upload path — periodic, the grant report, and the capability change — sends it",
-            3,
+            // ADR-0034 PR 2 added the third: the change-triggered capability upload. Karim 23 Nov added the fourth:
+            // the immediate applied-rules report. The count stays exact on purpose — a new upload path that
+            // forgets the version is the drift this row exists to catch.
+            "every upload path — periodic, the grant report, the capability change and the applied-rules report — sends it",
+            4,
             Regex("appliedRulesVersion = ").findAll(reporter).count(),
         )
         assertFalse(
@@ -67,8 +69,8 @@ class AppliedRulesVersionWiringTest {
         assertEquals(
             // ADR-0034 A2: the capability report rides the same three uploads, so a phone is described on
             // every surface it reports its rules version on. One that stopped would be a silent gap.
-            "and all three carry the capability report",
-            3,
+            "and all four carry the capability report",
+            4,
             Regex("capabilities = ").findAll(reporter).count(),
         )
     }

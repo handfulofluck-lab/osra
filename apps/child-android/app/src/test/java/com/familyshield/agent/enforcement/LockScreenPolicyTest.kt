@@ -22,15 +22,16 @@ class LockScreenPolicyTest {
 
     private val intentModes = listOf("locked", "unlock", "dismiss")
 
-    /** The 4 stored × 3 intent table the reviewer asked for, row by row. */
+    /** The 4 stored × 3 intent table (retired paused and paused_internet behave like none). */
     @Test
     fun `the full stored-mode by intent-mode table`() {
         for (stored in storedModes) {
             for (intent in intentModes) {
+                val activeLock = stored == "locked"
                 val expected = when {
-                    stored == LockState.MODE_NONE && intent == "unlock" -> LockScreenPolicy.Decision.DismissKeyguard
-                    stored == LockState.MODE_NONE -> LockScreenPolicy.Decision.Finish
-                    else -> LockScreenPolicy.Decision.Show(stored)
+                    activeLock -> LockScreenPolicy.Decision.Show(stored)
+                    intent == "unlock" -> LockScreenPolicy.Decision.DismissKeyguard
+                    else -> LockScreenPolicy.Decision.Finish
                 }
 
                 assertEquals(
@@ -60,18 +61,21 @@ class LockScreenPolicyTest {
     }
 
     @Test
-    fun `a stored pause draws paused whatever the intent says`() {
-        for (intent in intentModes) {
+    fun `retired paused and paused_internet finish on lock or dismiss and dismiss keyguard on unlock`() {
+        for (retired in listOf("paused", "paused_internet")) {
             assertEquals(
-                "intent=$intent",
-                LockScreenPolicy.Decision.Show("paused"),
-                LockScreenPolicy.resolve("paused", intent),
+                LockScreenPolicy.Decision.Finish,
+                LockScreenPolicy.resolve(retired, "locked"),
+            )
+            assertEquals(
+                LockScreenPolicy.Decision.Finish,
+                LockScreenPolicy.resolve(retired, "dismiss"),
+            )
+            assertEquals(
+                LockScreenPolicy.Decision.DismissKeyguard,
+                LockScreenPolicy.resolve(retired, "unlock"),
             )
         }
-        assertEquals(
-            LockScreenPolicy.Decision.Show("paused_internet"),
-            LockScreenPolicy.resolve("paused_internet", "unlock"),
-        )
     }
 
     @Test

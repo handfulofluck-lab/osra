@@ -52,8 +52,33 @@ object PairingServerFieldPolicy {
     }
 
     /**
+     * #1452: How the C-05 pairing step handles the server URL when `c05FirstRunEnabled` is active.
+     *
+     * - [HIDDEN_PRESET]: a scanned QR or built-in `BuildConfig.API_BASE` already fixed the server;
+     *   keep the server field hidden (preserves G4 / #538).
+     * - [EDITABLE_FIELD]: debug build with no preset or scanned server; show an editable Server URL
+     *   field so testers typing a 6-digit code are never told to enter a server URL with no input.
+     * - [REQUIRE_QR_SCAN]: non-debug build with no preset or scanned server; never expose raw URL
+     *   typing in release builds, and guide the user to scan the parent's QR code instead.
+     */
+    enum class C05ServerMode {
+        HIDDEN_PRESET,
+        EDITABLE_FIELD,
+        REQUIRE_QR_SCAN,
+    }
+
+    /**
      * The code field follows the server field: a QR carries both, so both lock; a built-in server carries no
      * code, so the six digits stay the one thing a person must read out of the parent's screen.
      */
     fun codeEditable(field: Field): Boolean = !field.fromQr
+
+    /**
+     * #1452: Decides how the C-05 Compose pairing step should collect or source the server URL.
+     */
+    fun c05ServerMode(field: Field, isDebug: Boolean): C05ServerMode = when {
+        !field.editable -> C05ServerMode.HIDDEN_PRESET
+        isDebug -> C05ServerMode.EDITABLE_FIELD
+        else -> C05ServerMode.REQUIRE_QR_SCAN
+    }
 }

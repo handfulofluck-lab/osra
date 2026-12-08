@@ -180,7 +180,7 @@ void main() {
     testWidgets('rules editor', (tester) async {
       await pumpArabic(tester, const RulesEditorScreen(childId: 'child-1'), arabicApi());
       expect(find.text('وقت الشاشة'), findsWidgets);
-      expect(find.text('الحد اليومي: 120 دقيقة'), findsOneWidget);
+      expect(find.text('الحد اليومي: ساعتان'), findsOneWidget);
       expectRtlAndNoOverflow(tester);
     });
 
@@ -334,6 +334,25 @@ void main() {
       }
     });
 
+    test('ring dismissal count uses locale-aware decimal formatting', () {
+      final en = readArb('app_en.arb');
+      final enMeta = en['@alertBodyRingChildDismissed'] as Map<String, dynamic>;
+      final enPlaceholders = enMeta['placeholders'] as Map<String, dynamic>;
+      expect(
+        enPlaceholders['count']?['format'],
+        'decimalPattern',
+        reason: 'alertBodyRingChildDismissed count must use decimalPattern so rows never mix digit sets',
+      );
+      final ar = readArb('app_ar.arb');
+      final arMeta = ar['@alertBodyRingChildDismissed'] as Map<String, dynamic>?;
+      final arPlaceholders = arMeta?['placeholders'] as Map<String, dynamic>?;
+      expect(
+        arPlaceholders?['count']?['format'],
+        'decimalPattern',
+        reason: 'Arabic ring dismissal count must also use decimalPattern',
+      );
+    });
+
     test('the four alert-title keys are present and non-empty in both locales', () {
       final en = readArb('app_en.arb');
       final ar = readArb('app_ar.arb');
@@ -374,13 +393,31 @@ void main() {
           // them into a single column and every tile is laid out.
           alerts: [
             for (var i = 0; i < serverAlertCategories.length; i++)
-              alertJson(
-                'all-$i',
-                serverAlertCategories[i] == 'sos' ? 'critical' : 'warning',
-                serverAlertCategories[i],
-                'SERVER TITLE ${serverAlertCategories[i]}',
-                now.subtract(Duration(minutes: 5 * i)),
-              ),
+              if (serverAlertCategories[i] == 'ring')
+                {
+                  ...alertJson(
+                    'all-$i',
+                    'warning',
+                    'ring',
+                    'SERVER TITLE ring',
+                    now.subtract(Duration(minutes: 5 * i)),
+                  ),
+                  'body': 'The ring ended by itself after 5 minutes.',
+                  'metadata': {
+                    'state': 'timed_out',
+                    'ringId': 'ring-1',
+                    'bodyKey': 'alertBodyRingTimedOut',
+                    'bodyParams': {'ringId': 'ring-1'},
+                  },
+                }
+              else
+                alertJson(
+                  'all-$i',
+                  serverAlertCategories[i] == 'sos' ? 'critical' : 'warning',
+                  serverAlertCategories[i],
+                  'SERVER TITLE ${serverAlertCategories[i]}',
+                  now.subtract(Duration(minutes: 5 * i)),
+                ),
           ],
           unacked: serverAlertCategories.length,
         ),
@@ -399,13 +436,23 @@ void main() {
         expect(title, isNot(ar.alertTitleGeneric), reason: '"$category" fell through to the generic title');
         // The line under the title is the short label, through the same mapping
         // as the dialog -- render 03's finding was these 11 raw keys.
+        // UI/UX Bureau (#760): ring alerts show their localized body sentence in
+        // the subtitle instead of the category label.
         final label = ar.alertCategory(category);
         expect(label, isNot(category), reason: '"$category" still renders the raw key');
-        expect(
-          find.textContaining(RegExp('^${RegExp.escape(label)} · ')),
-          findsWidgets,
-          reason: '"$category" shows no "$label" label under its title',
-        );
+        if (category == 'ring') {
+          expect(
+            find.textContaining(ar.alertBodyRingTimedOut),
+            findsWidgets,
+            reason: '"$category" shows no localized body sentence under its title',
+          );
+        } else {
+          expect(
+            find.textContaining(RegExp('^${RegExp.escape(label)} · ')),
+            findsWidgets,
+            reason: '"$category" shows no "$label" label under its title',
+          );
+        }
         // Every tile is laid out in the feed's single day column, so the finder
         // sees all 13; a frame of 568 px holds only the first five, hence the
         // scroll before the geometry check. That is what makes this the render
@@ -578,6 +625,92 @@ void main() {
     });
   });
 
+  group('Arabic wording approved in #604', () {
+    final ar = lookupAppLocalizations(const Locale('ar'));
+
+    test('appName stays OSRA', () {
+      expect(ar.appName, 'OSRA');
+    });
+
+    test('commandRefusedBackgroundLocation', () {
+      expect(
+        ar.commandRefusedBackgroundLocation('رن', 'Pixel 7'),
+        'لم يُرسل «رن» إلى Pixel 7: لم يمنح الهاتف إذن الموقع «السماح دائمًا»، لذا لا يمكن لطلب تحديد الموقع وتنبيهات النطاقات الجغرافية الوصول إليه. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح الإذن.',
+      );
+    });
+
+    test('commandRefusedLocationPermission', () {
+      expect(
+        ar.commandRefusedLocationPermission('رن', 'Pixel 7'),
+        'لم يُرسل «رن» إلى Pixel 7: لا يوجد إذن موقع على الهاتف. اطلب من طفلك فتح تطبيق أسرة للأطفال ومنح إذن الموقع.',
+      );
+    });
+
+    test('commandRefusedLockScreen', () {
+      expect(
+        ar.commandRefusedLockScreen,
+        'لا يمكن تثبيت القفل على هاتف طفلك: فعّل خدمة إمكانية الوصول لتطبيق أسرة للأطفال على ذلك الهاتف.',
+      );
+    });
+
+    test('commandRefusedWebFilterStart', () {
+      expect(
+        ar.commandRefusedWebFilterStart,
+        'تعذّر بدء إيقاف الإنترنت على هاتف طفلك. افتح تطبيق أسرة للأطفال على ذلك الهاتف وحاول مجددًا.',
+      );
+    });
+
+    test('commandRefusedWebFilter', () {
+      expect(ar.commandRefusedWebFilter, 'تصفية الويب غير مُعدّة على هاتف طفلك، لذا لم يتوقف الإنترنت.');
+    });
+
+    test('commandRefusedUnsupportedCommand', () {
+      expect(ar.commandRefusedUnsupportedCommand, 'يحتاج هذا الأمر إلى إصدار أحدث من تطبيق أسرة للأطفال على هاتف طفلك.');
+    });
+
+    test('scanQr', () {
+      expect(ar.scanQr, 'امسح رمز QR باستخدام تطبيق أسرة للأطفال على جهاز الطفل.');
+    });
+
+    test('pairClaimDataCleared', () {
+      expect(
+        ar.pairClaimDataCleared,
+        'مُسحت بيانات تطبيق أسرة للأطفال على هذا الهاتف، لذلك فقد حمايته. اسمح به فقط إذا كنت تتوقع ذلك.',
+      );
+    });
+
+    test('appearanceDesc', () {
+      expect(ar.appearanceDesc, 'يتبع هذا الجهاز إعدادات النظام. يُطبَّق الوضع الفاتح أو الداكن على تطبيق أسرة فقط.');
+    });
+
+    test('languageDesc', () {
+      expect(ar.languageDesc, 'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.');
+    });
+
+    test('onboardingWelcomeTitle', () {
+      expect(ar.onboardingWelcomeTitle, 'مرحبًا بك في تطبيق أسرة');
+    });
+
+    test('onboardingPairIntro', () {
+      expect(ar.onboardingPairIntro('Alex'), 'افتح تطبيق أسرة للأطفال على هاتف Alex واختر الإقران برمز.');
+    });
+
+    test('alertCallBypassNote', () {
+      expect(
+        ar.alertCallBypassNote,
+        'تم حظر تطبيق المكالمات، لكن المكالمة استمرت خلف شاشة الحظر. لا يستطيع تطبيق أسرة للأطفال إنهاء مكالمة تطبيق آخر، لذا تبقى الشاشة محظورة حتى تنتهي المكالمة.',
+      );
+    });
+
+    test('alertTitleDataCleared', () {
+      expect(ar.alertTitleDataCleared, 'مُسحت بيانات تطبيق أسرة للأطفال على أحد الهواتف');
+    });
+
+    test('phoneSetupOtherSpaceOther', () {
+      expect(ar.phoneSetupOtherSpaceOther, 'في هذا الهاتف مساحة أخرى، وقد لا يصل تطبيق أسرة للأطفال إلى التطبيقات داخلها.');
+    });
+  });
+
   /// Pure copy checks for the native-speaker review of the Arabic screen
   /// strings: the changed values, the plural period selectors, and the
   /// alert-title mapping that never falls back to the server's English.
@@ -698,7 +831,7 @@ void main() {
         expect(arTitle, isNot(ar.alertTitleGeneric), reason: 'ar "$category" fell through to the generic title');
         expect(arTitle, isNot('SERVER TITLE'), reason: 'ar "$category" leaked the server English title');
       }
-      expect(serverAlertCategories, hasLength(13));
+      expect(serverAlertCategories, hasLength(14));
     });
 
     /// `serverAlertCategories` is a copy of the server's enum, so it is checked
@@ -753,8 +886,11 @@ void main() {
       expect(ar.searchRiskCategory('substance_use'), 'تعاطي المواد');
       expect(ar.searchRiskCategory('self_harm'), 'إيذاء النفس');
       expect(ar.searchRiskCategory('grooming_risk'), 'استدراج');
+      expect(ar.searchRiskCategory('late_night'), 'في وقت متأخر ليلًا');
       expect(en.searchRiskCategory('substance_use'), 'Substance use');
-      expect(en.searchRiskCategory('late_night'), 'late_night');
+      expect(en.searchRiskCategory('late_night'), 'Late at night');
+      expect(en.searchRiskCategory('future_tag'), 'future_tag');
+      expect(ar.searchRiskCategory('future_tag'), 'future_tag');
     });
   });
 
