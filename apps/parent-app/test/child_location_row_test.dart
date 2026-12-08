@@ -1,5 +1,6 @@
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/dashboard/child_location_row.dart';
+import 'package:familyshield_parent/features/map/child_location_view.dart';
 import 'package:familyshield_parent/features/map/family_map_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
@@ -78,6 +79,7 @@ void main() {
       overrides: [
         apiClientProvider.overrideWithValue(FakeApiClient(standardRoutes())),
         clockProvider.overrideWithValue(tester.binding.clock.now),
+        placemarkLookupProvider.overrideWithValue((lat, lng, locale) async => []),
         familyProvider.overrideWith((_) async =>
             throw StateError('Map data omitted from this fixture')),
       ],
@@ -127,6 +129,7 @@ void main() {
     await tester.pump(const Duration(minutes: 1));
     expect(find.text('At Home'), findsOneWidget);
     await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
     expect(find.text('At Home'), findsNothing);
     expect(find.text('Show on map'), findsOneWidget);
     expect(find.byKey(const ValueKey('child-location-map-child-1')),

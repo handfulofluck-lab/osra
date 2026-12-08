@@ -1,0 +1,2 @@
+### Fixed — Parent map "Locate now" re-centres and resumes following (#1529)
+- Pressing **Locate now** on the child's Location tab (and Refresh on P-13 Location) now re-enables map follow (`followRequest` counter wired into `ChildLocationCard` / `ChildLocationMap`) so a dragged map re-centres on the last fix immediately and follows the fresh fix when it arrives. No wording changes. Verified with widget tests (`locate_now_test.dart`, `child_location_view_test.dart`, `location_p13_test.dart`).

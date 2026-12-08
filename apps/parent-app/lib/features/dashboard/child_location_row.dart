@@ -3,13 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../map/child_location_view.dart';
 import '../map/family_map_screen.dart';
 
 const _placeLabelMaxAge = Duration(minutes: 15);
@@ -160,7 +160,6 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
               : l10n.alertShowOnMap,
     };
     final style = Theme.of(context).textTheme.bodySmall;
-    final time = location?.timestamp;
     final contents = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -170,14 +169,12 @@ class _ChildLocationRowState extends ConsumerState<ChildLocationRow> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: style),
-              if (time != null)
-                Text(
-                  l10n.familyMapLastUpdate(DateFormat.yMMMd(context.localeName)
-                      .add_Hm()
-                      .format(time.toLocal())),
-                  style: style,
-                ),
+              if (location != null && place == null)
+                PlaceNameText(ping: location, style: style, unavailableText: label)
+              else
+                Text(label, style: style),
+              if (location != null)
+                FreshnessLine(timestamp: location.timestamp, style: style),
             ],
           ),
         ),

@@ -142,7 +142,7 @@ bool isNetworkDioError(DioException error) {
 }
 
 /// Maps [error] to a plain localized sentence (R-ID-1): permission refusal,
-/// consent refusal, network/timeout failure, 5xx unavailability, or [fallback].
+/// consent refusal, network/timeout failure, rate limit (429), or [fallback].
 String friendlyErrorText(
   AppLocalizations l10n,
   Object error,
@@ -155,8 +155,7 @@ String friendlyErrorText(
   logParentError(error);
   if (error is DioException) {
     if (isNetworkDioError(error)) return l10n.errorNoConnection;
-    final status = error.response?.statusCode;
-    if (status != null && status >= 500) return fallback();
+    if (error.response?.statusCode == 429) return l10n.mfaTooManyAttempts;
   }
   return fallback();
 }
@@ -170,9 +169,39 @@ String saveErrorText(AppLocalizations l10n, Object error) {
   if (refusal != null) return l10n.readPermissionRequired;
   final consent = consentWriteError(l10n, error);
   if (consent != null) return consent;
+  // #801: the rules save can be refused for one reason the parent can act on, and the API names it with a
+  // typed body. Answer it with the Bureaus' sentence, before the generic line, and never with the body's text.
+  final overlap = scheduleOverlapText(l10n, error);
+  if (overlap != null) return overlap;
   logParentError(error);
   if (error is DioException && isNetworkDioError(error)) {
     return l10n.saveFailed;
   }
   return l10n.saveFailedServer;
+}
+
+/// #801: bedtime overlapping school hours, in the parent's words.
+///
+/// The API refuses the write with `400 { error: "schedule_overlap", windows: { bedtime: …, schoolHours:
+/// { start, end, days: [1..7] } } }` (`services/api/src/routes/rules.ts`). The screen used to print that
+/// body's raw text, which reads as a machine fault and offers "set allowOverlap: true" to a parent. The
+/// sentence and the day-list shape are the Bureaus' (#604 `6855810357`); nothing here authors copy.
+///
+/// Null when the body is not that refusal, or names no day: a fallback sentence is better than a message
+/// with an empty bracket.
+String? scheduleOverlapText(AppLocalizations l10n, Object error) {
+  if (error is! DioException) return null;
+  final data = error.response?.data;
+  if (data is! Map || data['error'] != 'schedule_overlap') return null;
+  final windows = data['windows'];
+  final schoolHours = windows is Map ? windows['schoolHours'] : null;
+  final rawDays = schoolHours is Map ? schoolHours['days'] : null;
+  final days = rawDays is List
+      ? [
+          for (final day in rawDays)
+            if (day is num && day >= 1 && day <= 7) day.toInt(),
+        ]
+      : const <int>[];
+  if (days.isEmpty) return null;
+  return l10n.scheduleOverlapSchool(l10n.schoolDaysList(days));
 }
