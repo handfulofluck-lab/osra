@@ -2984,6 +2984,12 @@ abstract class AppLocalizations {
   /// **'Alerts for messages matching this one from this sender are muted for 7 days.'**
   String get socialMuteTemplateSuppressed;
 
+  /// No description provided for @socialMuteNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks, your answer was saved. No alerts were muted.'**
+  String get socialMuteNone;
+
   /// No description provided for @flagVoteBy.
   ///
   /// In en, this message translates to:

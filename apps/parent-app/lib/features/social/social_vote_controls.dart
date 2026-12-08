@@ -99,6 +99,9 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
     final line = switch (vote.muteKind) {
       'sender_muted' => l10n.socialMuteSenderMuted,
       'template_suppressed' => l10n.socialMuteTemplateSuppressed,
+      // #1531 Arabic Bureau 8 Dec: no_mute is the server's default case and must say that nothing
+      // was muted, not reuse the generic thanks.
+      'no_mute' => l10n.socialMuteNone,
       _ => l10n.flagVoteThanks,
     };
     ScaffoldMessenger.of(context)

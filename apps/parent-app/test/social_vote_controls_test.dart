@@ -449,6 +449,26 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('no_mute says nothing was muted, never the generic thanks',
+      (tester) async {
+    // Mutant: mapping no_mute to flagVoteThanks hides the server's default case (Kimi-Mac's 17:28 read).
+    await pumpControls(tester, routes: {
+      ...standardRoutes(),
+      'POST /v1/social/events/event-1/feedback': (request) => {
+            'feedback': feedback(request.body['verdict'] as String),
+            'mute': {'kind': 'no_mute'},
+          },
+      'DELETE /v1/social/events/event-1/feedback': (_) => {'feedback': null},
+    });
+
+    await tester.tap(find.text('Not concerning'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thanks, your answer was saved. No alerts were muted.'),
+        findsOneWidget);
+    expect(find.text('Thanks, noted'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a failed save shows no confirmation at all', (tester) async {
     // Mutant: keeping the immediate "thanks" would claim a mute after a POST that never landed.
     await pumpControls(tester, routes: {

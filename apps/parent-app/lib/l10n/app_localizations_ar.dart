@@ -1936,6 +1936,9 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم كتم تنبيهات الرسائل المطابقة لهذه الرسالة من هذا المرسل لمدة 7 أيام.';
 
   @override
+  String get socialMuteNone => 'شكرًا، سُجّلت إجابتك. لم يُكتم أي تنبيه.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
