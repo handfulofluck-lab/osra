@@ -65,6 +65,11 @@ output "fcm_service_account_secret_arn" {
   value       = aws_secretsmanager_secret.fcm_service_account.arn
 }
 
+output "apns_key_p8_secret_arn" {
+  description = "Secret holding the APNs signing key (.p8); its value is written out of band, never by Terraform."
+  value       = aws_secretsmanager_secret.apns_key_p8.arn
+}
+
 output "hosted_zone_name_servers" {
   description = "Name servers of the zone created here (production). The parent zone needs an NS record for hosted_zone_name with these four values; empty when no zone is created."
   value       = var.create_hosted_zone ? aws_route53_zone.api[0].name_servers : []
@@ -98,4 +103,16 @@ output "redis_auth_token_secret_arn" {
 output "redis_url_secret_arn" {
   description = "Secret holding REDIS_URL with the AUTH token (null unless secrets_out_of_band)."
   value       = one(aws_secretsmanager_secret.redis_url[*].arn)
+}
+
+output "staging_qa_analyzer_repository_url" {
+  description = "Private analyzer ECR URL for the staging QA publisher."
+  value       = try(aws_ecr_repository.staging_qa_analyzer[0].repository_url, "")
+  sensitive   = true
+}
+
+output "staging_qa_analyzer_publish_role_arn" {
+  description = "Dedicated OIDC role reference for the staging QA analyzer publisher."
+  value       = try(aws_iam_role.staging_qa_analyzer_publish[0].arn, "")
+  sensitive   = true
 }

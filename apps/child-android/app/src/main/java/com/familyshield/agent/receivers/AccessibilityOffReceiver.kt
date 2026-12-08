@@ -31,15 +31,14 @@ class AccessibilityOffReceiver {
      * is raised; the off state is recorded only after a successful POST so a failed call retries.
      */
     suspend fun checkOnce(context: Context, api: ApiService, settings: AgentSettings, nowMs: Long) {
-        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED)
-        val services = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        val component = ComponentName(context, AccessibilityMonitorService::class.java).flattenToString()
-        val enabledNow = AccessibilityOffPolicy.isEffectivelyEnabled(enabled, services, component)
+        val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
+        val enabledNow = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_AND_BOUND
         // osra-security#29 review (Claude): this poll is the *other* reporter of the same event. A parent who turned
         // the service off inside the PIN's grace window, and a phone that was never paired, must be recorded without
         // paging — which is what the unbind alert already does.
-        // Antigravity's exact replacement: the observation check first (so an "on" observation is recorded as on),
-        // then the switch-off moment, then the decision — which reads that moment, not the clock.
+        // #1359: ENABLED_BUT_NOT_BOUND (listed in Settings.Secure, missing from getEnabledAccessibilityServiceList())
+        // is treated as unprotected so MIUI's Reject RestartService triggers the existing tamper alert with the
+        // autostart-first recovery route metadata (no new copy).
         if (!AccessibilityOffPolicy.shouldAlertOnObservation(settings.accessibilityWasEnabled(), enabledNow)) {
             settings.recordAccessibilityEnabled(enabledNow)
             return
@@ -56,6 +55,19 @@ class AccessibilityOffReceiver {
             return
         }
         val childId = settings.childId() ?: return
+        val metadata = buildMap {
+            put("type", AccessibilityOffPolicy.TYPE)
+            if (bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) {
+                put(
+                    "accessibilityState",
+                    com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND,
+                )
+                put(
+                    "recoveryRoute",
+                    com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(context, bindingState),
+                )
+            }
+        }
         runCatching {
             api.postInternalAlert(
                 AlertDto(
@@ -65,7 +77,7 @@ class AccessibilityOffReceiver {
                     category = "tamper",
                     title = "Protection was disabled",
                     body = "The OSRA accessibility service was turned off on this device",
-                    metadata = mapOf("type" to AccessibilityOffPolicy.TYPE),
+                    metadata = metadata,
                     // Antigravity's fix: the same key the unbind alert uses for this switch-off, so the server sees
                     // one alert rather than one keyed and one unkeyed page.
                     dedupeKey = TamperAlertDedupe.accessibilityOffKey(settings.deviceId(), eventAtMs),
@@ -100,6 +112,43 @@ object AccessibilityOffPolicy {
 
     fun shouldTellParent(paired: Boolean, graceUntilMs: Long, nowMs: Long): Boolean =
         paired && nowMs >= graceUntilMs
+
+    /**
+     * Part 2's latch (osra-security#29 review, Antigravity's item 3): the special-access set is captured on
+     * **entering** Settings and dropped on leaving it — including when a window of our own package opens, which is
+     * what happens when a parent finishes granting and presses Back into OSRA.
+     */
+    fun nextSpecialAccessLatch(
+        previous: Set<com.familyshield.agent.security.TamperScreenPolicy.SpecialAccess>?,
+        packageName: String?,
+        settingsPackage: String,
+        heldNow: () -> Set<com.familyshield.agent.security.TamperScreenPolicy.SpecialAccess>,
+    ): Set<com.familyshield.agent.security.TamperScreenPolicy.SpecialAccess>? = when {
+        packageName == null -> previous
+        packageName == settingsPackage -> previous ?: heldNow()
+        else -> null
+    }
+
+    /**
+     * osra-security#29 (#817, Antigravity's Flip4 pass): the package whose window a latch should read. A soft
+     * keyboard's state change arrives with the IME's package while Settings is still the page in front, and reading
+     * the event's own package cleared [nextSpecialAccessLatch] — turning an access we hold into "the parent is
+     * granting it" — and reset [nextLatch] the same way. The foreground application package wins whenever it is
+     * known; the event's package is the fallback for a window with no application behind it.
+     */
+    fun latchPackage(foregroundPkg: String?, eventPkg: String?): String? = when {
+        eventPkg == null -> foregroundPkg
+        // Claude's osra-security#29 item 1 on #817: the *entry* event into Settings can arrive while our own window is
+        // still the foreground one — then reading the foreground leaves the latch empty, and a grant the parent makes
+        // during onboarding fires the PIN gate mid-flow. The old code could not do that, so it would be a regression
+        // introduced by the IME fix. When the event itself is a Settings or PermissionController window, that IS the
+        // page in front; the foreground package answers every other case (a keyboard inside Settings, a popup).
+        eventPkg == SETTINGS_PACKAGE || eventPkg.contains("permissioncontroller") -> eventPkg
+        else -> foregroundPkg ?: eventPkg
+    }
+
+    /** The package whose special-access pages the latch is about; shared with the service's own calls. */
+    const val SETTINGS_PACKAGE = "com.android.settings"
 
     /**
      * The grant latch for a PermissionController visit (osra-security#30 review): latched from the grant when a

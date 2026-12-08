@@ -48,15 +48,22 @@ public sealed class ScreenTimePinGateTests : IDisposable
     private static readonly DateTime BedtimeNow = new(2026, 10, 18, 22, 0, 0);
     private static readonly DateTime DaytimeNow = new(2026, 10, 18, 12, 0, 0);
 
-    private void SyncRules(int dailyLimitMinutes = 60, string? bedtimeStart = null, string? bedtimeEnd = null) =>
+    private void SyncRules(
+        int dailyLimitMinutes = 60,
+        int? weekendLimitMinutes = null,
+        int bonusMinutesToday = 0,
+        string? bedtimeStart = null,
+        string? bedtimeEnd = null) =>
         _store.Sync(new RuleSetDto
         {
             ScreenTime = new ScreenTimeRuleDto
             {
                 DailyLimitMinutes = dailyLimitMinutes,
+                WeekendLimitMinutes = weekendLimitMinutes,
                 BedtimeStart = bedtimeStart,
                 BedtimeEnd = bedtimeEnd,
             },
+            BonusMinutesToday = bonusMinutesToday,
         });
 
     [Fact]
@@ -128,6 +135,49 @@ public sealed class ScreenTimePinGateTests : IDisposable
 
         Assert.Equal("4821", Assert.Single(observed.ShownPins));
         Assert.Null(enforcer.LastArmRefusal);
+    }
+
+    // Mutant (#1577): removing the `>= 1440` no-limit bypass in ScreenTimeEnforcer.Evaluate arms the
+    // overlay on a 1440-minute weekend when 1440 minutes are used; bypassing before the bedtime check
+    // breaks the Saturday 22:00 bedtime lock assertion.
+    [Fact]
+    public void FullDayLimit1440BypassesDailyCapWhilePreservingBedtimeAndIndependentWeekdayCap()
+    {
+        var saturdayDay = new DateTime(2026, 10, 17, 12, 0, 0);
+        var saturdayBedtime = new DateTime(2026, 10, 17, 22, 0, 0);
+        var mondayDay = new DateTime(2026, 10, 19, 12, 0, 0);
+
+        SyncRules(
+            dailyLimitMinutes: 60,
+            weekendLimitMinutes: 1440,
+            bedtimeStart: "21:00",
+            bedtimeEnd: "07:00");
+        _store.AddAppMinutes("chrome", 1440);
+
+        var satDayObs = new Observed();
+        Enforcer("4821", satDayObs).Evaluate(saturdayDay);
+        Assert.Empty(satDayObs.ShownPins);
+        Assert.True(satDayObs.Hidden >= 1);
+
+        var satBedObs = new Observed();
+        Enforcer("4821", satBedObs).Evaluate(saturdayBedtime);
+        Assert.Equal("4821", Assert.Single(satBedObs.ShownPins));
+        Assert.Equal(1, satBedObs.WorkstationLocks);
+
+        var monDayObs = new Observed();
+        Enforcer("4821", monDayObs).Evaluate(mondayDay);
+        Assert.Equal("4821", Assert.Single(monDayObs.ShownPins));
+
+        SyncRules(
+            dailyLimitMinutes: 60,
+            weekendLimitMinutes: 1440,
+            bonusMinutesToday: 1440,
+            bedtimeStart: "21:00",
+            bedtimeEnd: "07:00");
+        var monBonusObs = new Observed();
+        Enforcer("4821", monBonusObs).Evaluate(mondayDay);
+        Assert.Empty(monBonusObs.ShownPins);
+        Assert.True(monBonusObs.Hidden >= 1);
     }
 
     public void Dispose()

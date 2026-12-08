@@ -1,11 +1,11 @@
 ### Release carriers — a Windows version, a Play build number, and a readiness page that stops lying (release prep)
 
-- **The Windows agent has a version.** `FamilyShield.Agent.csproj` carried none, so every build reported the SDK
-  default and two builds of different trees were indistinguishable in a release record or a bug report
-  (`RELEASING.md` §3 said so; it now records the value and its line).
-- **The parent app has a `+<build>` suffix.** `pubspec.yaml` was `0.1.0`, and Android takes `versionCode` from
-  that suffix — so a second upload to Play would have reused code 1 and been refused. It is `0.1.0+1` now, and the
-  runbook says to raise `n` for every uploaded build, rebuilds included.
+- **The Windows agent's version is on the record.** `FamilyShield.Agent.csproj` used to carry none, so every build
+  reported the SDK default; #623 gave it `0.1.0` with build `.1`, and `RELEASING.md` §3 now records that value, its
+  lines, and that the build part is raised for every distributed build.
+- **The parent app has a `+<build>` suffix.** `pubspec.yaml` was `0.1.0`; it is `0.1.0+1` now. The CI bundle's
+  `--build-number` (the workflow run number) overrides it and is what Play sees; the runbook says a manual build must
+  pass a `--build-number` above the last uploaded code.
 - **The privacy row is what is measured, not what was assumed.** The policy exists and is deployed
   (`site/privacy/index.html`, `site-pages.yml`); `http://osratech.com/privacy/` serves it, and
   `https://osratech.com/privacy/` fails the TLS handshake because the GitHub Pages domain-challenge TXT record

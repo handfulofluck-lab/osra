@@ -17,8 +17,8 @@ variable "environment" {
 
   # A misspelling ("prod") would otherwise skip the production guard entirely (Fable, #765 re-review).
   validation {
-    condition     = contains(["staging", "production"], var.environment)
-    error_message = "environment must be exactly staging or production."
+    condition     = contains(["staging", "production", "loadtest"], var.environment)
+    error_message = "environment must be exactly staging, production or loadtest (the throw-away load-test stack, loadtest.sh)."
   }
 }
 
@@ -99,6 +99,46 @@ variable "push_enabled" {
   description = "Map the FCM service account secret into the API task (roadmap 1.5). Set it only after the secret has a value: ECS cannot resolve a secret with no version, and the task would fail to start."
   type        = bool
   default     = false
+}
+
+variable "apns_enabled" {
+  description = "Map the APNs key secret and the APNS_* settings into the API task (#695). Set it only after the secret has a value, for the same reason as push_enabled."
+  type        = bool
+  default     = false
+}
+
+variable "apns_key_id" {
+  description = "Apple's 10-character id of the APNs key. From tfvars only, never a literal in the repo. Required when apns_enabled."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.apns_key_id == "" || can(regex("^[A-Z0-9]{10}$", var.apns_key_id))
+    error_message = "apns_key_id must be empty or Apple's 10-character key id."
+  }
+}
+
+variable "apns_team_id" {
+  description = "Apple developer team id (10 characters). From tfvars only. Required when apns_enabled."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.apns_team_id == "" || can(regex("^[A-Z0-9]{10}$", var.apns_team_id))
+    error_message = "apns_team_id must be empty or Apple's 10-character team id."
+  }
+}
+
+variable "apns_bundle_id" {
+  description = "Bundle id of the parent app: the APNs topic of parent alerts (apns.ts)."
+  type        = string
+  default     = "com.osratech.parent"
+}
+
+variable "apns_device_bundle_id" {
+  description = "Bundle id of the iOS child agent: the APNs topic of device wakes (apns.ts)."
+  type        = string
+  default     = "com.osratech.child"
 }
 
 # --- Account wiring (issue #714). Staging leaves all of these at their defaults. ---
@@ -243,8 +283,19 @@ variable "api_min_count" {
   }
 }
 
+variable "api_requests_per_target" {
+  description = "Autoscaling target in load-balancer requests per API task per minute (ADR-0056). 1000 in staging; production sets 2400 (40 req/s, about 60% of a task's measured healthy throughput)."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.api_requests_per_target >= 100 && var.api_requests_per_target <= 6000
+    error_message = "api_requests_per_target must be between 100 and 6000 requests per task per minute."
+  }
+}
+
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging, 6 in production."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
   type        = number
   default     = 4
 
@@ -267,7 +318,13 @@ variable "alb_deletion_protection" {
 }
 
 variable "waf_enabled" {
-  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Off in staging."
+  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Production requires it; staging turns it on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
+  type        = bool
+  default     = false
+}
+
+variable "device_hostname_enabled" {
+  description = "Serve routine child-device check-ins on devices.<api domain>, a second ALB without WAF that forwards only those routes (#1398). Needs release mode (certificate + DNS)."
   type        = bool
   default     = false
 }
@@ -334,7 +391,7 @@ variable "email_from" {
 }
 
 variable "audit_logs_enabled" {
-  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging leaves them off."
+  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging turns them on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
   type        = bool
   default     = false
 }
@@ -351,6 +408,12 @@ variable "backup_copy_account_id" {
   default     = ""
 }
 
+variable "backup_offsite_copy_enabled" {
+  description = "Copy each daily backup to backup_copy_vault_arn (another account and EU region). false = the daily backup stays in this account and region only; the vault ARN still selects the AWS Backup plan."
+  type        = bool
+  default     = true
+}
+
 variable "backup_copy_vault_arn" {
   description = "Backup vault in another account and region that receives a copy of each daily backup (org-audit output backup_copy_vault_arn). Empty = no AWS Backup plan."
   type        = string
@@ -359,5 +422,84 @@ variable "backup_copy_vault_arn" {
   validation {
     condition     = var.backup_copy_vault_arn == "" || can(regex("^arn:aws:backup:eu-[a-z]+-[0-9]:[0-9]{12}:backup-vault:", var.backup_copy_vault_arn))
     error_message = "backup_copy_vault_arn must be a backup vault ARN in an EU region."
+  }
+}
+variable "staging_qa_analyzer" {
+  description = "Optional staging-only synthetic QA analyzer. Secret references are Stockholm ARNs with operator-provisioned values."
+  type = object({
+    image_digest              = string
+    frankfurt_vpc_cidr        = string
+    prompt_secret_arn         = string
+    approval_secret_arn       = string
+    pairing_secret_arn        = string
+    armed                     = optional(bool, false)
+    allow_synthetic_pair_text = optional(bool, false)
+    allow_android_sources     = optional(bool, false)
+    own_model_task_size       = optional(bool, false)
+    engine                    = optional(string, "bedrock")
+    # #1319 Task 6: lets a staging QA parent mark their own email verified (API refuses outside staging scope).
+    email_verification_fixture = optional(bool, false)
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition     = var.staging_qa_analyzer == null ? true : contains(["bedrock", "own", "both"], var.staging_qa_analyzer.engine)
+    error_message = "staging_qa_analyzer.engine must be bedrock, own or both."
+  }
+
+  validation {
+    condition = var.staging_qa_analyzer == null ? true : (
+      var.environment == "staging" &&
+      var.region == "eu-north-1" &&
+      var.assume_role_arn == "" &&
+      length(var.allowed_account_ids) == 1 &&
+      can(regex("^sha256:[a-f0-9]{64}$", var.staging_qa_analyzer.image_digest)) &&
+      can(cidrnetmask(var.staging_qa_analyzer.frankfurt_vpc_cidr))
+    )
+    error_message = "QA analyzer requires Stockholm staging, a pinned account and image digest, and an IPv4 CIDR for the Frankfurt endpoint VPC."
+  }
+
+  validation {
+    condition = var.staging_qa_analyzer == null ? true : (
+      length(toset([
+        var.staging_qa_analyzer.prompt_secret_arn,
+        var.staging_qa_analyzer.approval_secret_arn,
+        var.staging_qa_analyzer.pairing_secret_arn,
+      ])) == 3 &&
+      alltrue([
+        for arn in [
+          var.staging_qa_analyzer.prompt_secret_arn,
+          var.staging_qa_analyzer.approval_secret_arn,
+          var.staging_qa_analyzer.pairing_secret_arn,
+        ] : startswith(arn, "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:")
+      ])
+    )
+    error_message = "QA prompt, approval, and pairing must use separate full Secrets Manager references in the pinned Stockholm staging account."
+  }
+}
+
+variable "staging_sms" {
+  description = "Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3). Refused outside Stockholm staging."
+  type = object({
+    origination_identity    = string
+    email_mirror_secret_arn = string
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition = var.staging_sms == null ? true : (
+      var.environment == "staging" &&
+      var.region == "eu-north-1" &&
+      var.assume_role_arn == "" &&
+      length(var.allowed_account_ids) == 1 &&
+      can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity)) &&
+      startswith(
+        var.staging_sms.email_mirror_secret_arn,
+        "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-email-mirror-",
+      )
+    )
+    error_message = "staging_sms requires Stockholm staging, a pinned account, a simulator phone-* origination identity, and the full osra-staging/sms-email-mirror-* Secrets Manager ARN."
   }
 }

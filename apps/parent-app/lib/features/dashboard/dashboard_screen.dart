@@ -8,8 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
-import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
+import '../../widgets/field_question.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
@@ -17,9 +17,16 @@ import '../../providers/mfa_reset_provider.dart';
 import '../../providers/onboarding_provider.dart';
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../push/notification_permission_service.dart';
+import '../../widgets/alerts_off_banner.dart';
+import '../../widgets/error_retry_view.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../children/add_child_p04_screen.dart';
 import '../children/consent_step.dart';
+import '../map/child_location_view.dart';
+import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
+import 'home_p07_screen.dart';
 
 /// Parent dashboard: grid of child cards with live status, pull-to-refresh
 /// and a consent-first "Add child" flow.
@@ -28,13 +35,19 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(p07HomeEnabledProvider)) {
+      return const HomeP07Screen();
+    }
     final family = ref.watch(familyProvider);
-    final unread = ref.watch(unacknowledgedCountProvider);
+    final unread = ref.watch(alertsBadgeCountProvider);
     // ADR-0031 step 3b: a signed-in owner/co-parent is told on open that
     // someone needs a witness. A guardian's 403 becomes an empty list in the
     // provider, so this is absent rather than an error.
     final pendingResets = ref.watch(mfaResetPendingProvider).valueOrNull ?? const <MfaResetPendingRequest>[];
     final l10n = context.l10n;
+    // P-22: read once in build. Watching inside `itemBuilder` happens outside the build phase, which is why
+    // the flag-on menu still rendered the four old links.
+    final p22Settings = ref.watch(p22SettingsEnabledProvider);
     // Keep the live WS channel subscribed so the activity chips update (#29).
     ref.watch(wsProvider);
     return Scaffold(
@@ -45,26 +58,56 @@ class DashboardScreen extends ConsumerWidget {
           IconButton(
             tooltip: l10n.alertsTooltip,
             onPressed: () => context.push('/alerts'),
-            icon: Badge(
-              isLabelVisible: unread.hasValue && (unread.value ?? 0) > 0,
-              label: Text('${unread.value ?? 0}'),
-              child: const Icon(Icons.notifications_outlined),
+            // B3: count badge follows accessibility text scale up to 1.3x so
+            // digits stay legible without overlapping the bell or neighbouring AppBar icons.
+            icon: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+              ),
+              child: Badge(
+                isLabelVisible: unread.hasValue && (unread.value ?? 0) > 0,
+                label: Text('${unread.value ?? 0}'),
+                child: const Icon(Icons.notifications_outlined),
+              ),
             ),
           ),
           PopupMenuButton<String>(
+            // P-22: when the grouped Settings screen is on, one entry replaces the four links it now holds —
+            // otherwise the screen exists but nothing reaches it (Claude, 10:12 UAE: the flag gated nothing).
             onSelected: (v) => context.push(switch (v) {
               'family' => '/family',
+              'settings' => '/settings',
+              'permissions' => '/settings/permissions',
               'appearance' => '/settings/appearance',
               'mfa' => '/settings/mfa',
+              'privacy' => '/settings/privacy',
               'delete-account' => '/settings/delete-account',
               _ => '/settings/digests',
             }),
             itemBuilder: (_) => [
               PopupMenuItem(value: 'family', child: Text(l10n.familyMembersMenu)),
-              PopupMenuItem(value: 'appearance', child: Text(l10n.appearanceMenu)),
-              PopupMenuItem(value: 'digests', child: Text(l10n.digestPreferencesMenu)),
-              PopupMenuItem(value: 'mfa', child: Text(l10n.mfaMenu)),
-              PopupMenuItem(value: 'delete-account', child: Text(l10n.deleteAccountTitle)),
+              if (p22Settings)
+                PopupMenuItem(
+                  key: const ValueKey('dashboardMenu-settings'),
+                  value: 'settings',
+                  child: Text(l10n.settingsTitle),
+                )
+              else ...[
+                PopupMenuItem(
+                  key: const ValueKey('dashboardMenu-permissions'),
+                  value: 'permissions',
+                  child: Text(l10n.familyPermissions),
+                ),
+                PopupMenuItem(value: 'appearance', child: Text(l10n.appearanceMenu)),
+                PopupMenuItem(value: 'digests', child: Text(l10n.digestPreferencesMenu)),
+                PopupMenuItem(value: 'mfa', child: Text(l10n.mfaMenu)),
+              ],
+              // P-22 replaces the links that now live inside Settings, and only those. "Privacy and data"
+              // arrived on main while this branch was open and has no row in P-22's approved list, so it
+              // stays reachable in both states rather than disappearing when the switch is on.
+              PopupMenuItem(value: 'privacy', child: Text(l10n.privacyMenu)),
+              if (!p22Settings)
+                PopupMenuItem(value: 'delete-account', child: Text(l10n.deleteAccountTitle)),
             ],
           ),
           IconButton(
@@ -79,10 +122,17 @@ class DashboardScreen extends ConsumerWidget {
       ),
       body: family.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text(l10n.familyLoadFailed('$e'))),
+        error: (e, _) => ErrorRetryView(
+          message: friendlyErrorText(l10n, e, () => l10n.familyLoadFailed),
+          onRetry: () => ref.invalidate(familyProvider),
+        ),
         data: (overview) {
+          final showAlertsOff = ref.watch(
+            notificationPermissionControllerProvider.select((s) => s.showAlertsOffBanner),
+          );
           final setupBanner = _finishSetupBanner(context, ref, overview);
           final banners = <Widget>[
+            if (showAlertsOff) const AlertsOffBanner(),
             if (pendingResets.isNotEmpty) _pendingApprovalBanner(context, pendingResets),
             if (setupBanner != null) setupBanner,
           ];
@@ -139,6 +189,7 @@ class DashboardScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(familyProvider);
               ref.invalidate(mfaResetPendingProvider);
+              ref.invalidate(wellbeingProvider);
             },
             child: banners.isEmpty
                 ? content
@@ -152,7 +203,7 @@ class DashboardScreen extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showDialog(context: context, builder: (_) => const AddChildDialog()),
+        onPressed: () => openAddChildFlow(context, ref),
         icon: const Icon(Icons.person_add),
         label: Text(l10n.addChild),
       ),
@@ -281,7 +332,7 @@ class ChildCard extends ConsumerWidget {
     final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final progress = dailyLimit > 0 ? (child.screenTimeTodayMinutes / dailyLimit).clamp(0.0, 1.0) : 0.0;
     final live = ref.watch(liveActivityProvider)[child.id];
-    final wellbeing = ref.watch(wellbeingProvider(child.id)).valueOrNull;
+    final wellbeing = ref.watch(wellbeingProvider(child.id)).asData?.value;
 
     final tokens = context.tokens;
     return Card(
@@ -302,12 +353,11 @@ class ChildCard extends ConsumerWidget {
                     children: [
                       CircleAvatar(child: Text(child.initials)),
                       const SizedBox(width: AppSpace.sm),
+                      // B2: no line limit on dashboard card child names so cards expand cleanly.
                       Expanded(
                         child: Text(
                           child.displayName,
                           style: Theme.of(context).textTheme.titleMedium,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -342,20 +392,23 @@ class ChildCard extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpace.sm),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Icon(Icons.location_on_outlined, size: 14),
                       const SizedBox(width: AppSpace.xs),
                       Expanded(
-                        child: Text(
-                          // #406: a refusal names the owner; "no location yet" would read as a normal state.
-                          locationRefused
-                              ? l10n.readPermissionRequired
-                              : location == null
-                                  ? l10n.noLocationYet
-                                  : ltrIsolate('${location.lat.toStringAsFixed(4)}, ${location.lng.toStringAsFixed(4)}'),
-                          style: Theme.of(context).textTheme.bodySmall,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        // #406: a refusal names the owner; "no location yet" would read as a normal state.
+                        // Karim 22 Nov: a place name and how fresh it is, never raw coordinates.
+                        child: locationRefused || location == null
+                            ? Text(
+                                locationRefused ? l10n.readPermissionRequired : l10n.noLocationYet,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              )
+                            : PlaceSummaryLine(
+                                ping: location,
+                                style: Theme.of(context).textTheme.bodySmall,
+                                onTap: () => context.push('/child/${child.id}?tab=location'),
+                              ),
                       ),
                     ],
                   ),
@@ -369,10 +422,9 @@ class ChildCard extends ConsumerWidget {
                   Builder(
                     builder: (context) {
                       final style = Theme.of(context).textTheme.bodySmall;
-                      final valueText = l10n.screenTimeValue(
-                        child.screenTimeTodayMinutes,
-                        dailyLimit > 0 ? dailyLimit : 0,
-                      );
+                      final valueText = dailyLimit > 0
+                          ? l10n.screenTimeValue(child.screenTimeTodayMinutes, dailyLimit)
+                          : l10n.minutesShort(child.screenTimeTodayMinutes);
                       final screenWidth = MediaQuery.sizeOf(context).width;
                       final isWide = screenWidth >= 600;
                       // ListView horizontal padding (AppSpace.md * 2, plus AppSpace.md col gap on wide) + Card default margin (8) + Card padding (AppSpace.md * 2).
@@ -407,7 +459,7 @@ class ChildCard extends ConsumerWidget {
                           ],
                         );
                       }
-                      // NOTE: stack end-aligned when tight so neither label nor value truncates with ellipsis at 2.0 scale.
+                      // NOTE: stack end-aligned when tight so neither label nor value truncates with ellipsis at high scale.
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
@@ -419,8 +471,10 @@ class ChildCard extends ConsumerWidget {
                       );
                     },
                   ),
-                  const SizedBox(height: AppSpace.xs),
-                  LinearProgressIndicator(value: dailyLimit > 0 ? progress : null),
+                  if (dailyLimit > 0) ...[
+                    const SizedBox(height: AppSpace.xs),
+                    LinearProgressIndicator(value: progress),
+                  ],
                   if (wellbeing != null) ...[
                     const SizedBox(height: AppSpace.sm),
                     WellbeingRow(score: wellbeing),
@@ -454,7 +508,6 @@ class LiveActivityChip extends StatelessWidget {
           '● ${context.l10n.liveActivityToday(activity.app, activity.minutesToday)}',
           key: ValueKey('liveChip-$childId'),
           style: Theme.of(context).textTheme.labelMedium?.copyWith(color: tokens.ok),
-          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -560,6 +613,7 @@ Future<void> toggleInternetWithConfirm(BuildContext context, WidgetRef ref, Chil
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: Text(paused ? l10n.resumeInternetTitle(child.displayName) : l10n.pauseInternetTitle(child.displayName)),
       content: Text(paused ? l10n.resumeInternetBody : l10n.pauseInternetBody),
       actions: [
@@ -579,15 +633,31 @@ Future<void> toggleInternetWithConfirm(BuildContext context, WidgetRef ref, Chil
     // #441 review: the pill is the main entry to pause/resume, so it needs the same sentence as the
     // device card — and it must not print `ControlsRefusal(428)`, which is what '$e' became.
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(readErrorText(l10n, r.error, () => l10n.internetChangeFailed('${r.error}'))),
-      ));
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(l10n, r.error, () => l10n.internetChangeFailed),
+      );
     }
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.internetChangeFailed('$e'))));
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(l10n, e, () => l10n.internetChangeFailed),
+      );
     }
   }
+}
+
+void openAddChildFlow(BuildContext context, WidgetRef ref) {
+  if (ref.read(p04AddChildEnabledProvider)) {
+    final jurisdiction = ref.read(authProvider).family?.region;
+    if (jurisdiction == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => AddChildP04Screen(jurisdiction: jurisdiction),
+    ));
+    return;
+  }
+  showDialog(context: context, builder: (_) => const AddChildDialog());
 }
 
 /// Two-step add-child dialog: parental consent first (method + jurisdiction
@@ -651,9 +721,8 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       // exist yet — the generic consent sentences would point at a page that is not there. The one case
       // worth a sentence is the region mismatch, because the dialog has a region dropdown and the fix
       // is to pick the family's.
-      final data = e.response?.data;
       setState(() => _error = addChildConsentRegionError(context.l10n, e) ??
-          (data is Map ? '${data['error'] ?? data['message'] ?? e.message}' : (e.message ?? '')));
+          friendlyErrorText(context.l10n, e, () => context.l10n.onboardingChildFailed));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -664,11 +733,11 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
     final tokens = context.tokens;
     final l10n = context.l10n;
     return AlertDialog(
+      scrollable: true,
       title: Text(_consentDone ? l10n.childDetails : l10n.parentalConsent),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
             if (!_consentDone) ...[
               // The notice and the method picker are shared with the consent
               // screen's "give consent again" action (#437 part B), so the
@@ -678,16 +747,36 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
                 onMethodChanged: (m) => setState(() => _method = m),
               ),
               const SizedBox(height: AppSpace.md),
-              DropdownButtonFormField<String>(
+              FieldQuestion(
+                text: l10n.jurisdictionLabel,
+                child: DropdownButtonFormField<String>(
+                key: const ValueKey('addChildJurisdiction'),
                 initialValue: _jurisdiction,
-                decoration: InputDecoration(labelText: l10n.jurisdictionLabel, border: const OutlineInputBorder()),
+                // #874 B6 (UI/UX Bureau): `isExpanded` false sized the button to its widest item, so at
+                // 200 % text the field overflowed by 27 px (82 px at 320 px / 200 %). Expanded, the label
+                // is laid out inside the field; the `selectedItemBuilder` below lets it wrap there instead
+                // of being cut, which is what «رسالة نصية مع تأكيد» needed on the consent-method field.
+                isExpanded: true,
+                // #874: the default `isDense: true` caps the field at 48 px and clips the wrapped
+                // selected value at AR 320 / 200 % (Arabic Language Bureau's frame).
+                isDense: false,
+                decoration: const InputDecoration(border: OutlineInputBorder()),
                 items: [
                   DropdownMenuItem(value: 'US', child: Text(l10n.regionUS)),
                   DropdownMenuItem(value: 'EU', child: Text(l10n.regionEU)),
                   DropdownMenuItem(value: 'UK', child: Text(l10n.regionUK)),
                   DropdownMenuItem(value: 'OTHER', child: Text(l10n.regionOther)),
                 ],
+                // Same order as `items`: the family region is a place name, so the selected value may take
+                // two lines rather than one line with an ellipsis.
+                selectedItemBuilder: (context) => [
+                  Text(l10n.regionUS),
+                  Text(l10n.regionEU),
+                  Text(l10n.regionUK),
+                  Text(l10n.regionOther),
+                ],
                 onChanged: (v) => setState(() => _jurisdiction = v ?? 'US'),
+                ),
               ),
             ] else ...[
               TextField(
@@ -705,12 +794,11 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
                 ),
               ),
             ],
-            if (_error != null) ...[
-              const SizedBox(height: AppSpace.md),
-              Text(_error!, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
-            ],
+          if (_error != null) ...[
+            const SizedBox(height: AppSpace.md),
+            Text(_error!, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
           ],
-        ),
+        ],
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),

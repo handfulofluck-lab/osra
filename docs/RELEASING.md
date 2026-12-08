@@ -59,9 +59,9 @@ The version number labels the artifact. The dated heading in `CHANGELOG.md` labe
 |---|---|---|
 | Android child agent `versionCode` | `apps/child-android/app/build.gradle.kts:29` | Play's monotonic counter; must increase on every upload, forever |
 | Android child agent `versionName` | `apps/child-android/app/build.gradle.kts:30` | human label, currently `0.2.0` |
-| Parent app version | `apps/parent-app/pubspec.yaml:3` | `0.1.0+1` since 2026-11-16 — the `+<n>` suffix is what becomes Android's `versionCode` (`apps/parent-app/android/app/build.gradle.kts:62`), so without it a second upload would reuse code 1 and Play would refuse it. Raise `n` for every uploaded build, even a rebuild of the same version |
+| Parent app version | `apps/parent-app/pubspec.yaml:3` | `0.1.0+1` since 2026-11-16. Android's `versionCode` is `flutter.versionCode` (`apps/parent-app/android/app/build.gradle.kts:81`): the CI bundle passes `--build-number=${{ github.run_number }}` (`.github/workflows/parent-app.yml`), which overrides the `+<n>` suffix and is what Play sees; a build without `--build-number` (the manual one in §4) takes `n` from the suffix, so it must pass a `--build-number` above the last uploaded code or Play refuses it |
 | JS workspace | `package.json:4`, `services/api/package.json:3` | both `0.1.0`; set together |
-| Windows agent | `apps/agent-desktop/FamilyShield.Agent.csproj:13` | `<Version>0.2.0</Version>` since 2026-11-16; before that the agent carried none and every build reported the SDK default |
+| Windows agent | `apps/agent-desktop/FamilyShield.Agent.csproj:12-14` | `<Version>0.1.0</Version>` with `AssemblyVersion`/`FileVersion` `0.1.0.1` since #623 (2026-11-13); the fourth part is the build number the agent sends as `agent-desktop/0.1.0+1 (windows)` (`Services/DesktopClientIdentity.cs`), so raise it with every distributed build. Before #623 the agent carried none and every build reported the SDK default |
 | iOS agent | `apps/child-ios/Package.swift` | a SwiftPM package with no bundle version; there is no distributable iOS build yet (`docs/ROADMAP.md` 5.1, 5.6) |
 
 Rules, each with the failure it prevents:
@@ -140,7 +140,7 @@ ANDROID_HOME=/c/KARIM/tools/android-sdk ./gradlew assemblePlayRelease assembleFu
 
 # Parent app (AAB)
 cd ../../apps/parent-app
-flutter clean && flutter pub get && flutter build appbundle --release
+flutter clean && flutter pub get && flutter build appbundle --release --dart-define=OSRA_UX_FINAL=true
 
 # Windows agent: keep the flags the previous bundle used. A switch between framework-dependent and
 # self-contained is user-visible (a tester without .NET 8 either can or cannot run it), so it is a
@@ -148,6 +148,10 @@ flutter clean && flutter pub get && flutter build appbundle --release
 cd ../agent-desktop
 dotnet publish -c Release -o <output-dir>
 ```
+
+Keep `OSRA_UX_FINAL=true` on the manual Parent build: it enables the same reviewed P-07/P-14/P-15/P-22
+surfaces that `.github/workflows/parent-app.yml` and `scripts/build-parent-staging-apk.sh` build. Omitting
+it produces an AAB that silently falls back to the older screens.
 
 The Gradle delete-and-rebuild is not superstition: this host has produced
 `Unable to delete directory …build…` and `AccessDenied` on intermediates, and the recovery is exactly that
