@@ -870,6 +870,122 @@ void main() {
           findsOneWidget);
     });
 
+    /// #1602: prior-day unresolved extra-time requests leave Home once server marks
+    /// `timeRequestExpired: true` (including cross-timezone family-day boundary), while
+    /// current-day pending requests stay actionable and a midnight-crossing 409 removes the card.
+    testWidgets(
+        'expired prior-day extra-time requests leave Home while current-day pending stays',
+        (tester) async {
+      final alertsList = <Map<String, dynamic>>[
+        {
+          'id': 'dec6-expired',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '30',
+          },
+          'createdAt': '2026-12-06T12:00:00Z',
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-06',
+          'timeRequestExpired': true,
+        },
+        {
+          'id': 'tz-boundary-expired',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-07',
+          'timeRequestExpired': true,
+        },
+        {
+          'id': 'today-open',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-08',
+          'timeRequestExpired': false,
+        },
+        {
+          'id': 'stale-midnight',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-07',
+          'timeRequestExpired': false,
+        },
+      ];
+      final api = FakeApiClient({
+        ...p07Routes(alerts: alertsList),
+        'POST /v1/alerts/stale-midnight/time-decision': (_) =>
+            const FakeHttpError(409, {
+              'error': 'time_request_expired',
+              'timeRequestDay': '2026-12-07',
+              'timeRequestExpired': true,
+            }),
+      });
+
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeRequestCard-dec6-expired')), findsNothing);
+      expect(find.byKey(const ValueKey('homeRequestCard-tz-boundary-expired')), findsNothing);
+      expect(find.byKey(const ValueKey('homeRequestCard-today-open')), findsOneWidget);
+
+      final staleCard = find.byKey(const ValueKey('homeRequestCard-stale-midnight'));
+      await tester.scrollUntilVisible(staleCard, 120, scrollable: homeVerticalScrollable());
+      expect(staleCard, findsOneWidget);
+
+      await tester.tap(find.descendant(
+        of: staleCard,
+        matching: find.byKey(const ValueKey('time-request-grant-15')),
+      ));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeRequestCard-stale-midnight')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-stale-midnight')),
+          findsOneWidget);
+      expect(find.textContaining('Expired — this request was for '), findsOneWidget);
+      expect(find.byKey(const ValueKey('homeRequestCard-today-open')), findsOneWidget);
+    });
+
     /// Mutant: omit `FamilyScreen` or settings items on tabs 2 and 3 (A21, A22, A29)
     /// and invited members / MFA / digests become unreachable from P-07.
     testWidgets('4-tab bar switches cleanly between Home, Alerts, Family, and Settings', (tester) async {

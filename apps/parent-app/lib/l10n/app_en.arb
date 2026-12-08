@@ -2589,6 +2589,41 @@
       }
     }
   },
+  "timeRequestTitleOnDate": "{child} asked for {minutes} more minutes on {date}",
+  "@timeRequestTitleOnDate": {
+    "description": "Historical extra-time request title in Alerts using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "extraScreenTimeForDate": "Extra screen time for {date}",
+  "@extraScreenTimeForDate": {
+    "description": "Body subtitle for a prior-day extra-time request using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "extraScreenTimeExpired": "Extra screen time request from an earlier day",
+  "timeRequestExpiredOnDate": "Expired — this request was for {date}",
+  "@timeRequestExpiredOnDate": {
+    "description": "Shown in place of Grant/Decline when an unresolved extra-time request's family day has passed (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestExpired": "This request has expired",
   "timeRequestGrant": "+{minutes} min",
   "@timeRequestGrant": {
     "placeholders": {
@@ -2611,6 +2646,27 @@
   },
   "timeRequestGrantedByYou": "You already gave {minutes} minutes today",
   "@timeRequestGrantedByYou": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierBy": "{actor} gave {minutes} minutes",
+  "@timeRequestGrantedEarlierBy": {
+    "description": "Receipt text for an answered extra-time request from an earlier family day (#1602).",
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierByYou": "You gave {minutes} minutes",
+  "@timeRequestGrantedEarlierByYou": {
+    "description": "Receipt text for an answered extra-time request decided by this parent on an earlier family day (#1602).",
     "placeholders": {
       "minutes": {
         "type": "int"

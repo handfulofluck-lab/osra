@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/alerts/alerts_p14_screen.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/alerts/app_alert_presentation.dart';
 import 'package:familyshield_parent/features/alerts/time_request_actions.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/clock_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -204,5 +207,248 @@ void main() {
         tile: true);
     expect(_button('grant-15'),
         timeRequestActionsEnabled ? findsOneWidget : findsNothing);
+  });
+
+  // #1602 regressions: Dec 6 -> Dec 8 expiry, traveling-parent timezone boundary, and answered receipts.
+  testWidgets(
+      'Dec 6 expired request shows its real date and expired state with no Grant action in Alerts and Detail',
+      (tester) async {
+    final dec6Json = <String, dynamic>{
+      'id': 'req-dec6',
+      'childId': 'child-1',
+      'deviceId': 'dev-1',
+      'category': 'app_blocked',
+      'severity': 'info',
+      'createdAt': '2026-12-06T12:00:00Z',
+      'acknowledged': false,
+      'metadata': {
+        'requestType': 'time',
+        'minutes': '30',
+        'reason': 'daily_limit',
+      },
+      'timeRequestDay': '2026-12-06',
+      'timeRequestExpired': true,
+    };
+    final dec6 = Alert.fromJson(dec6Json);
+    final api = FakeApiClient(standardRoutes(alerts: [dec6Json]));
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 8, 8, 0)),
+      ],
+      child: localizedTestApp(Scaffold(body: AlertTile(alert: dec6))),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('asked for 30 more minutes on '), findsOneWidget);
+    expect(find.textContaining('Dec 6'), findsWidgets);
+    expect(find.textContaining('today'), findsNothing);
+    expect(find.byKey(const ValueKey('time-request-expired')), findsOneWidget);
+    expect(find.textContaining('Expired — this request was for '), findsOneWidget);
+    expect(_button('grant-15'), findsNothing);
+    expect(_button('grant-30'), findsNothing);
+    expect(_button('decline'), findsNothing);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 8, 8, 0)),
+      ],
+      child: localizedTestApp(
+        AlertDetailScreen(
+          alertId: dec6.id,
+          initialAlert: dec6,
+          nowProvider: () => DateTime.utc(2026, 12, 8, 8, 0),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('asked for 30 more minutes on '), findsOneWidget);
+    expect(find.textContaining('Extra screen time for '), findsOneWidget);
+    expect(find.textContaining('today'), findsNothing);
+    expect(find.byKey(const ValueKey('time-request-expired')), findsOneWidget);
+    expect(find.byKey(const ValueKey('alertDetailMarkReviewed')), findsNothing);
+    expect(_button('grant-15'), findsNothing);
+    expect(_button('grant-30'), findsNothing);
+    expect(_button('decline'), findsNothing);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 8, 8, 0)),
+      ],
+      child: localizedTestApp(
+        Scaffold(body: AlertTile(alert: dec6)),
+        locale: const Locale('ar'),
+        textDirection: TextDirection.rtl,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('في '), findsOneWidget);
+    expect(find.textContaining('6'), findsWidgets);
+    expect(find.textContaining('اليوم'), findsNothing);
+    expect(find.byKey(const ValueKey('time-request-expired')), findsOneWidget);
+    expect(find.textContaining('منتهي الصلاحية'), findsOneWidget);
+    expect(_button('grant-15'), findsNothing);
+  });
+
+  testWidgets(
+      'traveling parent in another timezone follows server timeRequestDay and timeRequestExpired without client clock math',
+      (tester) async {
+    // Parent phone clock is still on Dec 7, while family in Asia/Dubai crossed into Dec 8
+    // so the server marks this Dec 7 family-day request expired.
+    final tzJson = <String, dynamic>{
+      'id': 'req-tz-boundary',
+      'childId': 'child-1',
+      'deviceId': 'dev-1',
+      'category': 'app_blocked',
+      'severity': 'info',
+      'createdAt': '2026-12-07T19:50:00Z',
+      'acknowledged': false,
+      'metadata': {
+        'requestType': 'time',
+        'minutes': '15',
+        'reason': 'daily_limit',
+      },
+      'timeRequestDay': '2026-12-07',
+      'timeRequestExpired': true,
+    };
+    final alert = Alert.fromJson(tzJson);
+    final api = FakeApiClient(standardRoutes(alerts: [tzJson]));
+    final phoneNowStillDec7 = DateTime(2026, 12, 7, 12, 10);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => phoneNowStillDec7),
+      ],
+      child: localizedTestApp(Scaffold(body: AlertTile(alert: alert))),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('asked for 15 more minutes on '), findsOneWidget);
+    expect(find.textContaining('Dec 7'), findsWidgets);
+    expect(find.textContaining('today'), findsNothing);
+    expect(find.byKey(const ValueKey('time-request-expired')), findsOneWidget);
+    expect(_button('grant-15'), findsNothing);
+    expect(_button('grant-30'), findsNothing);
+    expect(_button('decline'), findsNothing);
+  });
+
+  testWidgets(
+      'answered Dec 6 request viewed on Dec 8 keeps receipt with real decision date and no today wording',
+      (tester) async {
+    final answeredDec6Json = <String, dynamic>{
+      'id': 'req-dec6-answered',
+      'childId': 'child-1',
+      'deviceId': 'dev-1',
+      'category': 'app_blocked',
+      'severity': 'info',
+      'createdAt': '2026-12-06T12:00:00Z',
+      'acknowledged': true,
+      'metadata': {
+        'requestType': 'time',
+        'minutes': '30',
+        'reason': 'daily_limit',
+      },
+      'timeRequestDay': '2026-12-06',
+      'timeRequestExpired': true,
+      'timeRequestResolution': {
+        'action': 'grant',
+        'minutes': 30,
+        'actorName': 'Sarah',
+        'resolvedAt': '2026-12-06T12:05:00Z',
+      },
+    };
+    final alert = Alert.fromJson(answeredDec6Json);
+    final api = FakeApiClient(standardRoutes(alerts: [answeredDec6Json]));
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 8, 8, 0)),
+      ],
+      child: localizedTestApp(Scaffold(body: AlertTile(alert: alert))),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('asked for 30 more minutes on '), findsOneWidget);
+    expect(find.byKey(const ValueKey('time-request-receipt')), findsOneWidget);
+    expect(find.textContaining('Sarah'), findsOneWidget);
+    expect(find.textContaining('gave 30 minutes'), findsOneWidget);
+    expect(find.textContaining('Decided '), findsOneWidget);
+    expect(find.textContaining('Dec 6'), findsWidgets);
+    expect(find.textContaining('today'), findsNothing);
+    expect(find.byKey(const ValueKey('time-request-expired')), findsNothing);
+    expect(_button('grant-15'), findsNothing);
+  });
+
+  testWidgets(
+      '409 time_request_expired switches open actions into expired state without retry failure',
+      (tester) async {
+    final api = await _pump(
+      tester,
+      (_) => const FakeHttpError(409, {
+        'error': 'time_request_expired',
+        'timeRequestDay': '2026-12-07',
+        'timeRequestExpired': true,
+      }),
+    );
+    await tester.tap(_button('grant-15'));
+    await tester.pumpAndSettle();
+
+    expect(api.calls('POST', _decisionPath), hasLength(1));
+    expect(find.byKey(const ValueKey('time-request-expired')), findsOneWidget);
+    expect(find.textContaining('Dec 7'), findsOneWidget);
+    expect(_button('grant-15'), findsNothing);
+    expect(_button('grant-30'), findsNothing);
+    expect(_button('decline'), findsNothing);
+  });
+
+  test('expired time requests do not pin ahead of newer alerts or add to P-14 Requests badge',
+      () {
+    final expired = Alert.fromJson({
+      ..._alertJson,
+      'id': 'req-old-expired',
+      'createdAt': '2026-12-06T12:00:00Z',
+      'timeRequestDay': '2026-12-06',
+      'timeRequestExpired': true,
+    });
+    final staleUnexpired = Alert.fromJson({
+      ..._alertJson,
+      'id': 'req-old-expired',
+      'createdAt': '2026-12-06T12:00:00Z',
+      'timeRequestDay': '2026-12-06',
+      'timeRequestExpired': false,
+    });
+    final newerInfo = Alert.fromJson({
+      'id': 'newer-alert',
+      'childId': 'child-1',
+      'severity': 'warning',
+      'category': 'web_threat',
+      'title': 'Blocked site',
+      'body': 'Body',
+      'createdAt': '2026-12-08T10:00:00Z',
+      'acknowledged': false,
+    });
+    final openToday = Alert.fromJson({
+      ..._alertJson,
+      'id': 'req-today',
+      'createdAt': '2026-12-08T09:00:00Z',
+      'timeRequestDay': '2026-12-08',
+      'timeRequestExpired': false,
+    });
+
+    final merged = mergeAlertsInPlace([expired], [staleUnexpired, newerInfo, openToday]);
+    expect(merged.map((a) => a.id).toList(), [
+      'req-today',
+      'newer-alert',
+      'req-old-expired',
+    ]);
+    expect(merged.last.timeRequestExpired, isTrue);
+    expect(computeP14BadgeCount([expired, openToday]), 1);
   });
 }

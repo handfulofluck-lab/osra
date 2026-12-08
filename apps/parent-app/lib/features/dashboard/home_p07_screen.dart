@@ -555,8 +555,15 @@ String _homeTimeRequestSnackText(
   Alert answered,
 ) {
   final receipt = answered.timeRequestResolution;
+  if (receipt == null && answered.timeRequestExpired) {
+    return timeRequestExpiredText(l10n, answered);
+  }
   if (receipt == null || receipt.decidedByViewer != true) {
-    return timeRequestReceiptText(l10n, receipt);
+    return timeRequestReceiptText(
+      l10n,
+      receipt,
+      expired: answered.timeRequestExpired,
+    );
   }
   final name = overview.children
           .where((c) => c.id == answered.childId)
@@ -652,6 +659,7 @@ class _NeedsYouSection extends ConsumerWidget {
         if (_isRequestAlert(a) &&
             a.accessRequestResolution == null &&
             a.timeRequestResolution == null &&
+            !a.timeRequestExpired &&
             !answeredRequestIds.contains(a.id) &&
             seenRequestIds.add(a.id))
           a,
