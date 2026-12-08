@@ -1,6 +1,6 @@
 # French terminology
 
-The French Parent app uses **vous**. OSRA Kids addresses the child as **tu** outside sections reserved for adults. Keep button labels short and use the same nouns on alerts, settings, and the screens they open.
+The French Parent and Kids apps use **vous**. Keep button labels short and use the same nouns on alerts, settings, and the screens they open.
 
 | Concept | French wording | Context |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ The French Parent app uses **vous**. OSRA Kids addresses the child as **tu** out
 | Lock device | verrouiller l’appareil | Use *bloquer* for apps and websites. |
 | Pause Internet | suspendre l’accès à Internet | Pair with *Rétablir l’accès à Internet*. |
 | Location | position | Use *localisation* for the permission or feature. |
+| Grooming | sollicitation à des fins sexuelles | Parent safety category. |
 | Notifications and alerts | notifications, alertes | A notification is delivered. An alert is the item in OSRA. |
 
 [Apple France — Temps d’écran](https://support.apple.com/fr-fr/guide/child-safety/dq4vly6fq1je/27/web/1.0) · [Android France — Bien-être numérique](https://support.google.com/android/answer/9346420?hl=fr) · [Google Family Link France](https://support.google.com/families/answer/15701527?hl=fr)

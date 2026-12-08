@@ -116,7 +116,7 @@ final class ShieldTextTests: XCTestCase {
         XCTAssertEqual(en.primaryButton, "Request access")
         XCTAssertEqual(en.secondaryButton, "Close app", "U10: fits one line on the smallest iPhone")
         let fr = ShieldText.make(window: nil, language: "fr")
-        XCTAssertEqual(fr.title, "Cette app est bloquée par ton parent")
+        XCTAssertEqual(fr.title, "Cette app est bloquée par votre parent")
         XCTAssertEqual(fr.primaryButton, "Demander l’accès")
         XCTAssertEqual(fr.secondaryButton, "Fermer l’app")
     }

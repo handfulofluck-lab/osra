@@ -1,4 +1,4 @@
 "CFBundleDisplayName" = "OSRA Kids";
-"NSLocationWhenInUseUsageDescription" = "OSRA partage la position de cet appareil avec tes parents. Ils peuvent la voir sur leur carte et recevoir des alertes pour les lieux qu’ils ont définis.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Lorsque cet appareil se déplace suffisamment, OSRA partage sa position avec tes parents, même si l’app est fermée. Leur carte et leurs alertes de lieu restent à jour.";
-"NSAlarmKitUsageDescription" = "OSRA Kids fait sonner ce téléphone fort quand ton parent le demande, même en mode Silence ou Concentration, ou quand le volume est baissé.";
+"NSLocationWhenInUseUsageDescription" = "OSRA partage la position de cet appareil avec vos parents. Ils peuvent la voir sur leur carte et recevoir des alertes pour les lieux qu’ils ont définis.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Lorsque cet appareil se déplace suffisamment, OSRA partage sa position avec vos parents, même si l’app est fermée. Leur carte et leurs alertes de lieu restent à jour.";
+"NSAlarmKitUsageDescription" = "OSRA Kids fait sonner ce téléphone fort quand votre parent le demande, même en mode Silence ou Concentration, ou quand le volume est baissé.";

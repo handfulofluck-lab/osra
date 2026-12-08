@@ -1134,7 +1134,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertCategorySelfHarm => 'Automutilation';
 
   @override
-  String get alertCategoryGrooming => 'Toilettage';
+  String get alertCategoryGrooming => 'Sollicitation à des fins sexuelles';
 
   @override
   String get alertCategoryTamper => 'Protection';
@@ -3201,7 +3201,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleSelfHarm => 'Risque possible d’automutilation';
 
   @override
-  String get alertTitleGrooming => 'Possible toilettage';
+  String get alertTitleGrooming =>
+      'Sollicitation à des fins sexuelles possible';
 
   @override
   String get alertTitleTamper => 'Protection falsifiée';
@@ -3324,7 +3325,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get riskCyberbullying => 'Cyberintimidation';
 
   @override
-  String get riskGrooming => 'Toilettage';
+  String get riskGrooming => 'Sollicitation à des fins sexuelles';
 
   @override
   String get riskViolence => 'Violence';
@@ -3508,7 +3509,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get setupMonitoringIntro =>
-      'OSRA vérifie les messages dans ces applications pour détecter des signes d’intimidation, de toilettage ou d’automutilation, et vous indique quand il trouve quelque chose. Cochez les applications que vous voulez; vous pouvez changer cela à tout moment dans les règles.';
+      'OSRA vérifie les messages de ces apps pour repérer des signes de harcèlement, de sollicitation à des fins sexuelles ou d’automutilation. OSRA vous avertit si un message est préoccupant. Choisissez les apps à surveiller. Vous pouvez modifier cette sélection dans les règles.';
 
   @override
   String get setupMonitoringConsent =>
