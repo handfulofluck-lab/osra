@@ -91,6 +91,21 @@ test proves missing rows never become "A parent" or "the your". Plant the raw ro
 a broken plural row and missing isolation; each owning test must fail before restoration. No live mail is
 sent. Mail-client/RTL picture evidence is separate from these unit and route tests and is not implied by them.
 
+For server alert localization metadata (#1148), run `pnpm --filter @familyshield/api test --
+test/alert-body-keys.test.ts test/alerts.test.ts test/push.test.ts
+test/blocked-attempt-grouping-1222.test.ts test/device-setup-one-notice-1208.test.ts
+test/device-repair-and-status.test.ts test/device-setup-transitions.test.ts`. The rows prove that explicit
+valid keys win, unkeyed categories receive a Parent-owned default, English compatibility bodies survive,
+malformed explicit keys still cost only the key, and device replacement/setup notices retain their required
+params on both insert and in-place update. The blocked-attempt row plants a client search key on an app-blocked
+alert: creation and the next grouped update must both restore the server key. The AST row plants `title` or
+`body` on any `PushMessage`: it must fail even when the value is `alert.title` rather than a string literal.
+The push rows distinguish the quiet informational agent-update notice from setup completion and
+warning/critical tamper. These tests do not prove translated rendering: run the Parent seven-catalog parity,
+iOS `PUSH_ALERT_TITLE`/`PUSH_ALERT_BODY` resource and localized alert-detail suites from the Parent integration
+before treating the end-to-end localization row as complete. No real push, mail, handset or production data is
+used.
+
 For bedtime/school-hours overlap validation (#642), run `pnpm --filter @familyshield/api test --
 test/rules-overlap.test.ts test/rules.test.ts`. The five focused fixtures plus the existing rules suite
 prove that 21:00–06:30 does not meet 08:00–15:00 on weekdays; 09:00–10:00 against weekend school hours is

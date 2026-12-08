@@ -1,0 +1,5 @@
+### Server alerts carry Parent-owned localization keys (#1148)
+- Every newly raised alert now has a validated `bodyKey` and params: explicit producer keys still win, while unkeyed category/type paths receive a central default. English titles and bodies remain compatibility fallbacks; invalid explicit localization still costs the key, never the safety alert.
+- Grouped blocked-attempt updates and first-setup/upgrade/re-raised notices preserve server-owned localization metadata. Client-supplied reserved keys are stripped rather than trusted, and demo seed alerts use the same contract.
+- The informational agent-update notice stays in Alerts without waking Parent devices; setup completion and warning/critical tamper retain their existing push behavior. Parent pushes remain content-free/localization-key-only under #410.
+- Parent catalog/rendering and seven-language iOS resource coverage are integration dependencies, not claimed by the server tests. The five additional email language packs were explicitly handed off for language review rather than filled with unreviewed machine copy.

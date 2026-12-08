@@ -21,14 +21,14 @@ export interface RaiseAlertInput {
   title: string;
   body: string;
   /**
-   * The parent app renders this key with params. An installed parent app that predates this change
-   * renders `body`, so removing the English title/body would blank every alert on every un-updated
-   * phone. The English pair is the compatibility floor; the key is the future.
+   * The parent app renders this key with params. Unkeyed inputs receive a validated category/type default;
+   * an installed parent app that does not know the key renders `body`. The English pair therefore remains
+   * the compatibility floor rather than being removed or sent through the push provider.
    */
   bodyKey?: AlertBodyKey;
   params?: AlertBodyParams;
   metadata?: Record<string, unknown>;
-  /** Shown as the push title prefix; looked up when omitted. */
+  /** Avoids a child-name lookup during dispatch; never serialized into a parent push (#410). */
   childName?: string;
   /**
    * Issue #225: producer-supplied idempotency key. When set, a second alert with the same
@@ -80,7 +80,63 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyRingPinStopped: ["ringId"],
   alertBodyRingParentStopped: ["ringId"],
   alertBodyRingTimedOut: ["ringId"],
+  alertBodyWebThreat: [],
+  alertBodyAppBlocked: [],
+  alertBodyScreenTimeExceeded: [],
+  alertBodyGeofenceGeneric: [],
+  alertBodySos: [],
+  alertBodyAiConcern: [],
+  alertBodyCyberbullying: [],
+  alertBodySelfHarm: [],
+  alertBodyGrooming: [],
+  alertBodyTamper: [],
+  alertBodyAgentUpdated: [],
+  alertBodyLocationDisabled: [],
+  alertBodyLocationRestored: [],
+  alertBodyDeviceReplaced: ["replacedModel", "newModel"],
+  alertBodyVpnDetected: [],
+  alertBodyInstallRequest: [],
+  alertBodyUnknownContact: [],
+  alertBodyRingGeneric: [],
+  alertBodyGeneric: [],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
+
+const DEFAULT_ALERT_BODY_KEYS: Record<string, AlertBodyKey> = {
+  web_threat: "alertBodyWebThreat",
+  app_blocked: "alertBodyAppBlocked",
+  screen_time_exceeded: "alertBodyScreenTimeExceeded",
+  geofence: "alertBodyGeofenceGeneric",
+  sos: "alertBodySos",
+  ai_concern: "alertBodyAiConcern",
+  cyberbullying: "alertBodyCyberbullying",
+  self_harm: "alertBodySelfHarm",
+  grooming: "alertBodyGrooming",
+  tamper: "alertBodyTamper",
+  vpn_detected: "alertBodyVpnDetected",
+  install_request: "alertBodyInstallRequest",
+  unknown_contact: "alertBodyUnknownContact",
+  ring: "alertBodyRingGeneric",
+};
+
+function defaultAlertBodyFields(input: RaiseAlertInput): { bodyKey: AlertBodyKey; params: AlertBodyParams } {
+  if (input.category === "tamper") {
+    const type = typeof input.metadata?.type === "string" ? input.metadata.type : "";
+    if (type === "replaced") return { bodyKey: "alertBodyAgentUpdated", params: {} };
+    if (type === "location_disabled") return { bodyKey: "alertBodyLocationDisabled", params: {} };
+    if (type === "location_restored") return { bodyKey: "alertBodyLocationRestored", params: {} };
+    if (type === "protection_removed_for_uninstall") {
+      return { bodyKey: "alertBodyProtectionRemovedForUninstall", params: {} };
+    }
+    if (type === "device_replaced") {
+      const replacedModel = typeof input.metadata?.replacedModel === "string" ? input.metadata.replacedModel.trim() : "";
+      const newModel = typeof input.metadata?.newModel === "string" ? input.metadata.newModel.trim() : "";
+      if (replacedModel && newModel) {
+        return { bodyKey: "alertBodyDeviceReplaced", params: { replacedModel, newModel } };
+      }
+    }
+  }
+  return { bodyKey: DEFAULT_ALERT_BODY_KEYS[input.category] ?? "alertBodyGeneric", params: {} };
+}
 
 /**
  * Never let the localization fields stop an alert. A key or a param that cannot be trusted costs the
@@ -117,23 +173,27 @@ function withoutReservedAlertBodyFields(
 }
 
 function metadataWithAlertBody(input: RaiseAlertInput): Record<string, unknown> | undefined {
-  if (input.bodyKey === undefined) {
-    if (input.params !== undefined) throw new Error("Alert body params require a bodyKey");
+  if (input.bodyKey === undefined && input.params !== undefined) throw new Error("Alert body params require a bodyKey");
+  // ringAlertFields deliberately refuses localization when a server-checked state has a wrong/missing
+  // dedupe key. A generic default must not turn that fail-safe English-only path back into a keyed row.
+  if (input.bodyKey === undefined && input.category === "ring" && typeof input.metadata?.state === "string") {
     return withoutReservedAlertBodyFields(input.metadata);
   }
-  if (!(ALERT_BODY_KEYS as readonly string[]).includes(input.bodyKey)) {
-    console.warn(`[alerts] unknown bodyKey "${input.bodyKey}"; raising the alert with the English body only`);
+  const defaults = input.bodyKey === undefined ? defaultAlertBodyFields(input) : undefined;
+  const bodyKey = input.bodyKey ?? defaults!.bodyKey;
+  if (!(ALERT_BODY_KEYS as readonly string[]).includes(bodyKey)) {
+    console.warn(`[alerts] unknown bodyKey "${bodyKey}"; raising the alert with the English body only`);
     return withoutReservedAlertBodyFields(input.metadata);
   }
-  const params = input.params ?? {};
-  for (const name of ALERT_BODY_REQUIRED_PARAMS[input.bodyKey]) {
+  const params = input.params ?? defaults?.params ?? {};
+  for (const name of ALERT_BODY_REQUIRED_PARAMS[bodyKey]) {
     const value = params[name];
     if (value === undefined || value === null || value === "") {
-      console.warn(`[alerts] empty body param "${name}" for ${input.bodyKey}; raising the alert with the English body only`);
+      console.warn(`[alerts] empty body param "${name}" for ${bodyKey}; raising the alert with the English body only`);
       return withoutReservedAlertBodyFields(input.metadata);
     }
   }
-  return { ...withoutReservedAlertBodyFields(input.metadata), bodyKey: input.bodyKey, bodyParams: params };
+  return { ...withoutReservedAlertBodyFields(input.metadata), bodyKey, bodyParams: params };
 }
 
 /** A unique-constraint violation from Prisma (`P2002`), without importing the client's error class. */

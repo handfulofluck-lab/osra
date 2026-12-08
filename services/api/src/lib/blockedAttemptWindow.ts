@@ -413,9 +413,13 @@ async function writeAttempt(input: RecordBlockedAttemptInput, ctx: AttemptContex
       };
       if (pushNow) delete nextGroup.summaryDueAt;
       const clearsInheritedAccess = prevMeta.requestType === "access" && input.metadata.requestType !== "access";
+      const { bodyKey: _producerBodyKey, bodyParams: _producerBodyParams, ...producerMetadata } = input.metadata;
+      const bodyKey = input.category === "web_threat" ? "alertBodyWebThreat" : "alertBodyAppBlocked";
       const nextMetadata: Record<string, unknown> = {
         ...prevMeta,
-        ...input.metadata,
+        ...producerMetadata,
+        bodyKey,
+        bodyParams: {},
         latestAt: latestIso,
         blockGroup: nextGroup,
         ...(pushNow ? nextPushDelivery(prevMeta, nowIso) : {}),

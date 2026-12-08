@@ -99,7 +99,11 @@ describe("alerts routes", () => {
     expect(res.statusCode).toBe(201);
     expect(prismaMock.alert.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ childId: CHILD.id, category: "grooming", metadata: { src: "ai" } }),
+        data: expect.objectContaining({
+          childId: CHILD.id,
+          category: "grooming",
+          metadata: { src: "ai", bodyKey: "alertBodyGrooming", bodyParams: {} },
+        }),
       }),
     );
     // The alert must be published on the family's realtime channel.
@@ -178,10 +182,8 @@ describe("alerts routes", () => {
   });
 
   it("device-signed metadata cannot supply localized copy or server model attribution", async () => {
-    // This route never passes a bodyKey, so it is the ONE path osra-security#16 is about: without the strip
-    // in the no-key branch, a phone (or an AI engine caller) could store a bodyKey and params this server
-    // never validated, and the parent app would render them as if it had. Fable's n13 puts the old
-    // `return input.metadata` back and every row stayed green until this one existed.
+    // The phone's reserved fields are stripped, then the server derives its own category key. Putting the old
+    // `return input.metadata` back would retain the forged search key and fail this row (Fable's n13).
     const app = await buildApp(alertsRoutes, "/v1/alerts");
     prismaMock.child.findUnique.mockResolvedValue(CHILD);
     prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "a-smuggle", ...data }));
@@ -204,9 +206,7 @@ describe("alerts routes", () => {
     expect(res.statusCode).toBe(201);
 
     const stored = (prismaMock.alert.create.mock.calls[0][0] as { data: { metadata: Record<string, unknown> } }).data.metadata;
-    expect(stored).toEqual({ src: "ai" });
-    expect(stored).not.toHaveProperty("bodyKey");
-    expect(stored).not.toHaveProperty("bodyParams");
+    expect(stored).toEqual({ src: "ai", bodyKey: "alertBodyTamper", bodyParams: {} });
     await app.close();
   });
 
@@ -1217,6 +1217,8 @@ describe("SOS location on an internal alert (issue #672)", () => {
     const stored = prismaMock.alert.create.mock.calls[0][0].data.metadata as Record<string, unknown>;
     expect(stored).toEqual({
       deviceId: "dev-1",
+      bodyKey: "alertBodySos",
+      bodyParams: {},
       sosDeliveryId: expect.any(String),
       sosDeliverySeq: 1,
       sosLastRemindedAt: expect.any(String),
