@@ -473,6 +473,4 @@
     <string name="location_off_open_settings">Ouvrir les paramètres de localisation</string>
     <string name="call_parent_no_number_title">Pas encore de numéro de téléphone</string>
     <string name="call_parent_no_number_body">Demandez à un parent d’ajouter son numéro de téléphone dans l’application parent OSRA pour pouvoir l’appeler à partir d’ici. Les appels d’urgence fonctionnent toujours.</string>
-    <string name="adults_join_two">%1$s et %2$s</string>
-    <string name="adults_join_three">%1$s, %2$s et %3$s</string>
 </resources>

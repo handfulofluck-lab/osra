@@ -20,3 +20,5 @@ The French Parent app uses **vous**. OSRA Kids addresses the child as **tu** out
 | Notifications and alerts | notifications, alertes | A notification is delivered. An alert is the item in OSRA. |
 
 [Apple France — Temps d’écran](https://support.apple.com/fr-fr/guide/child-safety/dq4vly6fq1je/27/web/1.0) · [Android France — Bien-être numérique](https://support.google.com/android/answer/9346420?hl=fr) · [Google Family Link France](https://support.google.com/families/answer/15701527?hl=fr)
+
+The [Android integration delta](android-integration-delta.json) holds the French values for the two adult-name join resources. Add them to the French Android table in the same change that adds the corresponding default resources.
