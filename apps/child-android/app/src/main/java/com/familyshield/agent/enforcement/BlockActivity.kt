@@ -689,14 +689,18 @@ class BlockActivity : ComponentActivity() {
             totalMinutesOverride = rules.totalMinutesUsedToday(),
         )
         val rulesLines = buildList {
-            summary.dailyLimitMinutes?.let { limit ->
+            val dailyLimit = summary.dailyLimitMinutes
+            if (dailyLimit != null) {
                 add(
                     getString(
                         R.string.c02_rules_daily_limit,
                         formatDurationWords(summary.dailyUsedMinutes),
-                        formatDurationWords(limit),
+                        formatDurationWords(dailyLimit),
                     ),
                 )
+            } else if (rules.cachedRules() != null) {
+                // #1577: limits <= 0 or >= 1440 show "No limit" (never "24 h").
+                add(getString(R.string.c02_rules_daily_limit_no_limit))
             }
             summary.bedtimeWindow?.let { (start, end) ->
                 add(

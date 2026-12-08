@@ -111,15 +111,10 @@ class RuleEngine {
         }
 
         // 4. Global screen-time limit (weekday vs weekend) plus today-only bonus minutes
-        // (Feature #10): effectiveLimit = base daily limit + bonus.
-        val screenTime = ruleSet.screenTime
-        if (screenTime.dailyLimitMinutes > 0) {
-            val base = if (isWeekend(local) && screenTime.weekendLimitMinutes > 0) {
-                screenTime.weekendLimitMinutes
-            } else {
-                screenTime.dailyLimitMinutes
-            }
-            val limit = base + bonusMinutes.coerceAtLeast(0)
+        // (Feature #10, #1577): <= 0 or >= 1440 means "No limit" for today while leaving
+        // bedtime, school hours, routines and the other half of the week independent.
+        val limit = effectiveDailyLimitMinutes(ruleSet.screenTime, local, bonusMinutes)
+        if (limit != null) {
             val countableMinutes = totalMinutesUsedToday
                 ?: com.familyshield.agent.enforcement.EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
             if (countableMinutes >= limit) return Verdict(RuleRepository.Decision.TIME_LIMIT_REACHED)
@@ -193,5 +188,32 @@ class RuleEngine {
     private fun com.familyshield.agent.network.dto.AppRuleDto.effectiveLimit(local: LocalDateTime): Int {
         val weekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
         return if (weekend && weekendDailyLimitMinutes != null) weekendDailyLimitMinutes else dailyLimitMinutes
+    }
+
+    companion object {
+        /** #1577: 24 hours (1440 min) stored as "No limit" so weekday and weekend toggles stay independent. */
+        const val NO_DAILY_LIMIT_MINUTES: Int = 1440
+
+        /**
+         * Canonical finite daily screen-time limit for [local] (base weekday/weekend + today's bonus),
+         * or `null` when today has no daily limit (`dailyLimitMinutes <= 0`, base `>= 1440`, or
+         * base + bonus `>= 1440` such as a "Rest of today" grant).
+         */
+        fun effectiveDailyLimitMinutes(
+            screenTime: com.familyshield.agent.network.dto.ScreenTimeRuleDto,
+            local: LocalDateTime,
+            bonusMinutes: Int = 0,
+        ): Int? {
+            if (screenTime.dailyLimitMinutes <= 0) return null
+            val weekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
+            val base = if (weekend && screenTime.weekendLimitMinutes > 0) {
+                screenTime.weekendLimitMinutes
+            } else {
+                screenTime.dailyLimitMinutes
+            }
+            if (base >= NO_DAILY_LIMIT_MINUTES) return null
+            val effective = base + bonusMinutes.coerceAtLeast(0)
+            return effective.takeIf { it < NO_DAILY_LIMIT_MINUTES }
+        }
     }
 }

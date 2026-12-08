@@ -396,6 +396,40 @@ describe("controls routes (features #10/#11)", () => {
     await app.close();
   });
 
+  // Mutant: removing `.max(1440)` from `BonusSchema` allows 1441 (returns 200 instead of 400);
+  // lowering the max below 1440 rejects Rest of today (`minutes: 1440`).
+  it("accepts a 1440-minute bonus (Rest of today) and rejects > 1440 with 400 (#1577)", async () => {
+    const app = await buildFullApp();
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.device.findMany.mockResolvedValue(DEVICES);
+    prismaMock.ruleSet.upsert.mockResolvedValue(flatRuleSet(1440));
+
+    const refused = await app.inject({
+      method: "POST",
+      url: "/v1/controls/children/child-1/bonus",
+      headers: authHeader(app),
+      payload: { minutes: 1441 },
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+
+    const accepted = await app.inject({
+      method: "POST",
+      url: "/v1/controls/children/child-1/bonus",
+      headers: authHeader(app),
+      payload: { minutes: 1440 },
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json().bonusMinutesToday).toBe(1440);
+    expect(prismaMock.ruleSet.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { childId: "child-1" },
+        update: { bonusMinutesToday: { increment: 1440 }, rulesVersion: { increment: 1 } },
+      }),
+    );
+    await app.close();
+  });
+
   it("rejects non-positive or non-integer bonus minutes with 400", async () => {
     const app = await buildFullApp();
     prismaMock.child.findUnique.mockResolvedValue(CHILD);

@@ -437,3 +437,39 @@ test("updater staging inputs are confined to the staging proof and real publish 
   const production = child.split("- name: Unit tests & build")[1].split("- name: Debug APKs")[0];
   assert.doesNotMatch(production, /OSRA_FULL_UPDATE_(?:CHANNEL|STAGING)/);
 });
+
+test("signing helper avoids bash-4-only case expansions and stays portable to macOS bash 3.2 (#1500)", () => {
+  // Mutant: restore `${OSRA_CI_TEST_CERT_SHA256,,}` or `${actual,,}` in scripts/ci-test-signing.sh ->
+  // fails both this portability guard and `--verify` under macOS system bash 3.2.
+  const helper = fs.readFileSync(HELPER, "utf8");
+  assert.doesNotMatch(
+    helper,
+    /\$\{[A-Za-z_][A-Za-z0-9_]*(?:,,|\^\^|,|\^)\}/,
+    "scripts/ci-test-signing.sh must not use bash-4-only case-modification parameter expansion",
+  );
+  // Behavioral mixed-case parity: uppercase expected digest matches lowercase apksigner digest and vice versa,
+  // while a mismatched digest still fails closed.
+  const upperDigest = "A".repeat(64);
+  const lowerDigest = "a".repeat(64);
+  {
+    const temp = scratch();
+    const { signer, calls, apks } = signerFixture(temp, lowerDigest);
+    const env = { ...mainEnv(temp), APKSIGNER: signer, CALL_LOG: calls, OSRA_CI_TEST_CERT_SHA256: upperDigest };
+    const result = run([HELPER, "--verify", ...apks], env);
+    assert.equal(result.status, 0, output(result));
+  }
+  {
+    const temp = scratch();
+    const { signer, calls, apks } = signerFixture(temp, upperDigest);
+    const env = { ...mainEnv(temp), APKSIGNER: signer, CALL_LOG: calls, OSRA_CI_TEST_CERT_SHA256: lowerDigest };
+    const result = run([HELPER, "--verify", ...apks], env);
+    assert.equal(result.status, 0, output(result));
+  }
+  {
+    const temp = scratch();
+    const { signer, calls, apks } = signerFixture(temp, "B".repeat(64));
+    const env = { ...mainEnv(temp), APKSIGNER: signer, CALL_LOG: calls, OSRA_CI_TEST_CERT_SHA256: upperDigest };
+    const result = run([HELPER, "--verify", ...apks], env);
+    assert.notEqual(result.status, 0, "wrong uppercase digest must still fail closed");
+  }
+});

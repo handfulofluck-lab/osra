@@ -48,6 +48,7 @@ import com.familyshield.agent.enforcement.WindowLayout
 import com.familyshield.agent.enforcement.WindowSnapshot
 import com.familyshield.agent.security.GuardAttemptWindow
 import com.familyshield.agent.security.GuardDebouncePolicy
+import com.familyshield.agent.security.GuardDismissSettlePolicy
 import com.familyshield.agent.security.GuardWindow
 import com.familyshield.agent.security.GuardCoverPolicy
 import com.familyshield.agent.security.GuardGateState
@@ -241,6 +242,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /** osra-security#7: the window the gate was last opened over; a state change from any other is a new screen. */
     private var guardedWindowId = -1
+    /** Issue #1576: the screen/package last guarded, used only for the short post-goHome teardown settle window. */
+    private var guardedScreen: TamperScreen = TamperScreen.NONE
+    private var guardedPackage: String? = null
     /**
      * #802 V5 (Claude): the class of the last state change **per package**. A single pair was overwritten by
      * whichever package spoke last — the keyboard when a parent taps the PIN field — after which
@@ -452,6 +456,19 @@ class AccessibilityMonitorService : AccessibilityService() {
         // is the authoritative "accessibility is running" for EnforceabilityPolicy — not the
         // ENABLED_ACCESSIBILITY_SERVICES setting, which stays true while the service is not alive.
         isRunning = true
+        // #1580: release-safe bind diagnostics (flags + rebind + elapsed uptime, no IDs or content; lazy clock init).
+        val bindNum = bindCount.incrementAndGet()
+        val nowElapsed = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        val firstElapsed = firstBindElapsedMs ?: nowElapsed.also { firstBindElapsedMs = it }
+        val flags = runCatching { serviceInfo?.flags ?: 0 }.getOrDefault(0)
+        val hasRetrieveWindows = (flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS) != 0
+        val hasReportViewIds = (flags and android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS) != 0
+        Log.i(
+            TAG,
+            "service_connected rebind=${bindNum > 1} bind_count=$bindNum " +
+                "retrieveInteractiveWindows=$hasRetrieveWindows reportViewIds=$hasReportViewIds " +
+                "since_first_bind_ms=${(nowElapsed - firstElapsed).coerceAtLeast(0L)}",
+        )
         // Back on: the shared moment is cleared, the next switch-off starts a new alert.
         TamperState.setAccessibilityDisabledAt(this, 0L)
         // U2b: the poll compares the last observation with the current one, so a bind has to record "on" — without
@@ -745,8 +762,14 @@ class AccessibilityMonitorService : AccessibilityService() {
         if (foreground != null && foreground != packageName) {
             // Feature #2/#17: social/chat text capture for monitored apps (no-op elsewhere).
             social.onAccessibilityEvent(event, { rootInActiveWindow }, foregroundPackage = foreground)
-            // #1305 item 4: YouTube searches (app field + youtube.com results address), same gates as comments.
-            searches.onAccessibilityEvent(event, { rootInActiveWindow })
+            // #1305 item 4 / #1580: YouTube & web searches, passing the resolved foreground package
+            // (matching SocialCapture above) and a matching-window fallback when rootInActiveWindow is
+            // null or belongs to a foreign window (e.g. IME or MIUI overlay).
+            searches.onAccessibilityEvent(
+                event = event,
+                root = { browserOrActiveRoot(event, foreground) },
+                foregroundPackage = foreground,
+            )
             if (foreground != eventPkg) Log.i(TAG, "event package $eventPkg, window in front $foreground (#165)")
             usage.recordForeground(foreground, System.currentTimeMillis())
         } else if (foreground == packageName) {
@@ -1095,6 +1118,52 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     /**
+     * #1580: Returns an accessibility root belonging to [targetPkg] (caller recycles). Checks [rootInActiveWindow]
+     * first; if absent or foreign (e.g. IME or MIUI system overlay), falls back to a matching `TYPE_APPLICATION`
+     * window and finally to `event.source?.window?.root` when the event itself came from [targetPkg].
+     */
+    private fun browserOrActiveRoot(event: AccessibilityEvent, targetPkg: String): AccessibilityNodeInfo? {
+        val active = runCatching { rootInActiveWindow }.getOrNull()
+        if (active != null) {
+            if (runCatching { active.packageName?.toString() }.getOrNull() == targetPkg) return active
+            runCatching { active.recycle() }
+        }
+        var matched: AccessibilityNodeInfo? = null
+        for (window in runCatching { windows }.getOrNull().orEmpty()) {
+            try {
+                if (matched == null && window.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    val wRoot = runCatching { window.root }.getOrNull()
+                    if (wRoot != null) {
+                        if (runCatching { wRoot.packageName?.toString() }.getOrNull() == targetPkg) {
+                            matched = wRoot
+                        } else {
+                            runCatching { wRoot.recycle() }
+                        }
+                    }
+                }
+            } finally {
+                runCatching { window.recycle() }
+            }
+        }
+        if (matched != null) return matched
+        if (event.packageName?.toString() != targetPkg) return null
+        val source = runCatching { event.source }.getOrNull() ?: return null
+        val sourceWindow = try {
+            runCatching { source.window }.getOrNull()
+        } finally {
+            runCatching { source.recycle() }
+        } ?: return null
+        val sourceRoot = try {
+            runCatching { sourceWindow.root }.getOrNull()
+        } finally {
+            runCatching { sourceWindow.recycle() }
+        } ?: return null
+        if (runCatching { sourceRoot.packageName?.toString() }.getOrNull() == targetPkg) return sourceRoot
+        runCatching { sourceRoot.recycle() }
+        return null
+    }
+
+    /**
      * Issue #175: one snapshot of the windows the OS reports, taken once per event.
      *
      * `windows` is populated because the accessibility config requests `flagRetrieveInteractiveWindows`.
@@ -1316,6 +1385,10 @@ class AccessibilityMonitorService : AccessibilityService() {
             // parent is granting it") and reset the location latch the same way. The foreground application package
             // is the one whose page is in front, so it is what the latches read.
             val latchPkg = com.familyshield.agent.receivers.AccessibilityOffPolicy.latchPackage(pkg, pkgOfEvent)
+            if (GuardDismissSettlePolicy.shouldClearOnWindowChange(latchPkg, guardedPackage, packageName)) {
+                guardedScreen = TamperScreen.NONE
+                guardedPackage = null
+            }
             // Issue #1539: leaving PermissionController evicts its stale cached class; leaving both OSRA and
             // PermissionController (e.g. Home/Settings) also ends any pending own-permission-prompt window.
             if (TamperScreenPolicy.shouldClearPermissionControllerClass(latchPkg)) {
@@ -1412,8 +1485,22 @@ class AccessibilityMonitorService : AccessibilityService() {
         )
         if (screen == TamperScreen.PRIVATE_DNS && !com.familyshield.agent.vpn.VpnState.isEnabled(this)) return // no filter to bypass yet
         if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
+        if (GuardDismissSettlePolicy.shouldIgnoreTeardown(
+                nowMs = now,
+                lastGuardMs = lastGuardMs,
+                dismissedHomeMs = GuardGateState.lastDismissedHomeMs,
+                guardedScreen = guardedScreen,
+                guardedPackage = guardedPackage,
+                currentScreen = screen,
+                currentPackage = pkg,
+                gateMultiWindow = GuardGateState.multiWindow,
+                explicitUserTrigger = false,
+            )
+        ) return
         lastGuardMs = now
         guardedWindowId = event.windowId
+        guardedScreen = screen
+        guardedPackage = pkg
         stepIn(screen, pkg, now)
     }
 
@@ -1435,17 +1522,27 @@ class AccessibilityMonitorService : AccessibilityService() {
         event.contentDescription?.let { texts.add(it) }
         val now = System.currentTimeMillis()
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
-            launcherUninstall.onLongClick(pkg, texts, agentLabels(), now)
+            val labels = agentLabels()
+            if (texts.any { LauncherUninstallPolicy.isOurIcon(it?.toString(), labels) }) {
+                guardedScreen = TamperScreen.NONE
+                guardedPackage = null
+            }
+            launcherUninstall.onLongClick(pkg, texts, labels, now)
             return
         }
         val screen = launcherUninstall.onClick(pkg, texts, now)
         if (screen != TamperScreen.NONE && settings.isPairedSync() && !requiredGrantsIncompleteForPairedDevice()) {
-            guardLauncherUninstall(screen, pkg, event.windowId)
+            guardLauncherUninstall(screen, pkg, event.windowId, explicitUserTrigger = true)
         }
     }
 
     /** The guard's usual checks (PIN set, no grace window, debounce), then [stepIn]. */
-    private fun guardLauncherUninstall(screen: TamperScreen, pkg: String?, windowId: Int) {
+    private fun guardLauncherUninstall(
+        screen: TamperScreen,
+        pkg: String?,
+        windowId: Int,
+        explicitUserTrigger: Boolean = false,
+    ) {
         val now = System.currentTimeMillis()
         if (!TamperScreenPolicy.shouldGuard(screen, pinStore.isConfigured(), TamperState.graceUntil(this), now)) return
         if (GuardDebouncePolicy.suppress(
@@ -1453,8 +1550,22 @@ class AccessibilityMonitorService : AccessibilityService() {
                 gateMultiWindow = GuardGateState.multiWindow, newWindow = windowId != guardedWindowId,
             )
         ) return
+        if (GuardDismissSettlePolicy.shouldIgnoreTeardown(
+                nowMs = now,
+                lastGuardMs = lastGuardMs,
+                dismissedHomeMs = GuardGateState.lastDismissedHomeMs,
+                guardedScreen = guardedScreen,
+                guardedPackage = guardedPackage,
+                currentScreen = screen,
+                currentPackage = pkg,
+                gateMultiWindow = GuardGateState.multiWindow,
+                explicitUserTrigger = explicitUserTrigger,
+            )
+        ) return
         lastGuardMs = now
         guardedWindowId = windowId
+        guardedScreen = screen
+        guardedPackage = pkg
         stepIn(screen, pkg, now)
     }
 
@@ -1773,6 +1884,9 @@ class AccessibilityMonitorService : AccessibilityService() {
             internal set(value) {
                 _runningState.value = value
             }
+
+        private val bindCount = java.util.concurrent.atomic.AtomicInteger(0)
+        @Volatile private var firstBindElapsedMs: Long? = null
 
         /**
          * Issue #132: [ensureLocationServiceRunning]'s decision, pure so the JVM suite holds it in
