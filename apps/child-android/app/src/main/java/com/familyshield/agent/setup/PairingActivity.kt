@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -22,14 +23,51 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.familyshield.agent.ui.pairing.ChecklistCopy
+import com.familyshield.agent.ui.pairing.ChecklistRowUi
+import com.familyshield.agent.ui.pairing.FamilyAgreementCopy
+import com.familyshield.agent.ui.pairing.FamilyRuleItemCopy
+import com.familyshield.agent.ui.pairing.FamilyRulesCardCopy
+import com.familyshield.agent.ui.pairing.OnboardingChecklistScreen
+import com.familyshield.agent.ui.pairing.OnboardingFamilyAgreementScreen
+import com.familyshield.agent.ui.pairing.OnboardingLoadingScreen
+import com.familyshield.agent.ui.pairing.OnboardingPairingStepScreen
+import com.familyshield.agent.ui.pairing.OnboardingPermissionStepScreen
+import com.familyshield.agent.ui.pairing.OnboardingWelcomeScreen
+import com.familyshield.agent.ui.pairing.PairingStepCopy
+import com.familyshield.agent.ui.pairing.PermissionStepCopy
+import com.familyshield.agent.ui.pairing.RestrictedSettingsGuideCopy
+import com.familyshield.agent.ui.pairing.RoadmapCardCopy
+import com.familyshield.agent.ui.pairing.ScannedPairingReviewCopy
+import com.familyshield.agent.ui.pairing.TransparencyCardCopy
+import com.familyshield.agent.ui.pairing.TransparencyItemCopy
+import com.familyshield.agent.ui.pairing.WelcomeCopy
+import com.familyshield.agent.ui.theme.ChildUxFlags
+import com.familyshield.agent.ui.theme.OsraTheme
 import com.familyshield.agent.commands.CommandPollWorker
 import com.familyshield.agent.comms.CommsCapture
 import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.data.WorkScheduler
+import com.familyshield.agent.update.ChildUpdateSchedule
 import com.familyshield.agent.network.DeviceUnlinker
 import com.familyshield.agent.network.ServerUrls
+import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.network.dto.RuleSetDto
+import com.familyshield.agent.ui.callparent.CallParentChooser
+import com.familyshield.agent.ui.callparent.CallParentDecision
+import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
+import com.familyshield.agent.ui.callparent.CallParentPolicy
 import com.familyshield.agent.security.AdminEnrolmentMessages
 import com.familyshield.agent.security.AdminEnrolmentPolicy
 import com.familyshield.agent.security.DeviceAdminManager
@@ -40,6 +78,7 @@ import com.familyshield.agent.security.ParentPinStore
 import com.familyshield.agent.security.ProtectionStatusNote
 import com.familyshield.agent.security.ProtectionTier
 import com.familyshield.agent.security.TamperGuardActivity
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.services.LocationService
 import com.familyshield.agent.services.LocationStartPolicy
 import dagger.hilt.android.AndroidEntryPoint
@@ -65,6 +104,7 @@ import org.json.JSONObject
 class PairingActivity : ComponentActivity() {
 
     @Inject lateinit var settings: AgentSettings
+    @Inject lateinit var rules: RuleRepository
     @Inject lateinit var pinStore: ParentPinStore
     @Inject lateinit var deviceAdmin: DeviceAdminManager
     /** ADR-0034 A2: a new phone is described from its first minute, beside the claim it makes. */
@@ -73,8 +113,34 @@ class PairingActivity : ComponentActivity() {
     /** Issue #229: re-check the call/SMS grants on a permission result and on every resume. */
     @Inject lateinit var commsCapture: CommsCapture
 
+    /** C-01 (#1179): time-request posting for Child home (reuses injected [rules] above). */
+    @Inject lateinit var api: com.familyshield.agent.network.ApiService
+
     /** When the admin sheet was launched, so a self-closing refusal can be told from a parent's Cancel. */
     private var adminSheetLaunchedAtMs = 0L
+
+    /**
+     * Animated permission guide (Full staging builds, Karim 4 Dec 2026). Whatever the guide returns
+     * (Continue, Skip, no guide for this phone, Back), the permission screen opens exactly as before.
+     */
+    private var pendingGuideGrant: OnboardingPolicy.Grant? = null
+
+    /**
+     * #1560: set once Accessibility settings were opened from setup. If the child returns and the
+     * service is still not bound, [RestrictedSettingsPolicy.requiresGuide] shows the restricted-settings
+     * guide even when the AppOp is unreadable on an unspecified/other install source.
+     */
+    private var accessibilitySettingsOpened = false
+    private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        // The guide echoes the grant back; Back press returns none, so fall back to the pending grant,
+        // which survives recreation through saved state.
+        val name = PermissionGuideGate.grantAfterGuide(
+            resultGrant = result.data?.getStringExtra(PermissionGuideGate.EXTRA_GRANT),
+            pendingGrant = pendingGuideGrant?.name,
+        )
+        pendingGuideGrant = null
+        OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { triggerGrant(it) }
+    }
 
     /**
      * ADR-0010: the OS "activate device admin" screen. The stale-Knox state (#186) is named only when
@@ -102,7 +168,15 @@ class PairingActivity : ComponentActivity() {
             showStaleKnoxAdmin()
             return@registerForActivityResult
         }
-        lifecycleScope.launch { if (settings.isPaired()) showStatus() else showComplete() }
+        // #1289: the setup flow is what granted admin here, so record it before the pairing screen renders.
+        // `WipeDetector` reads this marker and stops reading "admin, unpaired, no PIN" as a `pm clear`; the
+        // marker lives in our DataStore, which a real `pm clear` erases, so the real wipe is still flagged.
+        // The write is committed synchronously (Hydrogen's #1473 review): `onPermissionOrActionReturned()` and the
+        // `onResume()` right after it both read the marker, and a launched write raced them into the false banner.
+        if (deviceAdmin.isAdminActive()) {
+            settings.markSetupAdminGrantedSync()
+        }
+        onPermissionOrActionReturned()
     }
 
     /** Launches the admin sheet through one place, so every return can be timed (issue #188). */
@@ -113,11 +187,18 @@ class PairingActivity : ComponentActivity() {
 
     /** Plan 1.4: the OS VPN consent dialog; on OK the sinkhole starts and comes back on every boot. */
     private val vpnConsentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        com.familyshield.agent.vpn.VpnState.endOwnConsent()
         if (result.resultCode == RESULT_OK) {
             com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
             com.familyshield.agent.vpn.FilterVpnService.start(this)
         }
-        lifecycleScope.launch { if (settings.isPaired()) showStatus() else showComplete() }
+        onPermissionOrActionReturned()
+    }
+
+    private fun launchVpnConsent(intent: Intent) {
+        com.familyshield.agent.vpn.VpnState.beginOwnConsent()
+        runCatching { vpnConsentLauncher.launch(intent) }
+            .onFailure { com.familyshield.agent.vpn.VpnState.endOwnConsent() }
     }
 
     /** ADR-0010: parent-PIN gate for Re-pair / Remove protection; RESULT_OK means the PIN was verified. */
@@ -134,11 +215,29 @@ class PairingActivity : ComponentActivity() {
     // runs at once, so a grant takes effect without a reboot.
     private val commsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { commsCapture.onPermissionsChanged() }
+    ) { onCommsPermissionsResult() }
+
+    private fun launchCommsPermissions() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
+    }
+
+    /**
+     * #1287 finding 5: the step was rendered once, so after granting, "Allow calls and texts" stayed on screen as
+     * if it were still needed. The result retries the registration (as before) and re-renders the agreement stage
+     * so the ask disappears. Named so the wiring test can bind to this handler rather than to a brace shape.
+     */
+    private fun onCommsPermissionsResult() {
+        TamperState.endOwnPermissionPrompt()
+        commsCapture.onPermissionsChanged()
+        if (activeGuidedStage == GuidedStage.COMPLETE) showComplete()
+    }
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
+        TamperState.endOwnPermissionPrompt()
         val granted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
         lifecycleScope.launch {
@@ -150,16 +249,23 @@ class PairingActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     ContextCompat.checkSelfPermission(this@PairingActivity, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                     return@launch
                 }
             }
-            if (settings.isPaired()) showStatus() else showComplete()
+            onPermissionOrActionReturned()
         }
     }
 
     private val backgroundLocationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        lifecycleScope.launch { if (settings.isPaired()) showStatus() else showComplete() }
+        TamperState.endOwnPermissionPrompt()
+        onPermissionOrActionReturned()
+    }
+
+    private fun launchBackgroundLocationPermission() {
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     /**
@@ -167,9 +273,9 @@ class PairingActivity : ComponentActivity() {
      * explicit confirm stay in this activity, so a scan can never post a pairing request by itself.
      */
     private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val prefillServer = formServer?.text?.toString().orEmpty()
-        val prefillCode = formCode?.text?.toString().orEmpty()
-        val prefillName = formName?.text?.toString().orEmpty()
+        val prefillServer = formServer?.text?.toString() ?: composeServer
+        val prefillCode = formCode?.text?.toString() ?: composeCode
+        val prefillName = formName?.text?.toString() ?: composeName
         val raw = result.data?.getStringExtra(PairQrScanActivity.EXTRA_RAW)
         if (result.resultCode == RESULT_OK && raw != null) {
             when (val state = scanFlow.scan(raw)) {
@@ -196,6 +302,24 @@ class PairingActivity : ComponentActivity() {
     /** Plan 1.6: live grant state, asked of the OS on every render. */
     private val grants: GrantChecks by lazy { GrantChecks(this, deviceAdmin) }
 
+    private fun currentOnboardingRows(): List<OnboardingPolicy.Row> {
+        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS, Build.MANUFACTURER) { grants.isGranted(it) }
+        val update = ChildUpdateSchedule.reportState(this) ?: return rows
+        return rows + OnboardingPolicy.Row(OnboardingPolicy.Grant.INSTALL_UPDATES, update.installPermission)
+    }
+
+    private fun syncRecentsExclusion() {
+        if (!MiuiBackgroundPopupPolicy.isXiaomiFamily(Build.MANUFACTURER)) return
+        val paired = settings.isPairedSync()
+        val setupCompleted = SetupCompletionStore.isCompletedForDevice(this, settings.deviceIdSync())
+        val exclude = RecentsExclusionPolicy.shouldExcludeFromRecents(Build.MANUFACTURER, paired, setupCompleted)
+        runCatching {
+            getSystemService(android.app.ActivityManager::class.java)
+                ?.appTasks
+                ?.forEach { it.setExcludeFromRecents(exclude) }
+        }
+    }
+
     /** Roadmap 3.2: scan → review → confirm, with no pairing request until [PairingScanFlow.confirm]. */
     // Plan 2.7: a release build pairs only with OSRA's own servers (PairingApproval.isReleasePairingHost).
     private val scanFlow = PairingScanFlow(releaseHostsOnly = !BuildConfig.DEBUG)
@@ -204,6 +328,9 @@ class PairingActivity : ComponentActivity() {
     private var formServer: EditText? = null
     private var formCode: EditText? = null
     private var formName: EditText? = null
+    private var composeServer: String = ""
+    private var composeCode: String = ""
+    private var composeName: String = ""
 
     private lateinit var root: LinearLayout
 
@@ -238,10 +365,54 @@ class PairingActivity : ComponentActivity() {
         val typedServer = savedInstanceState?.getString(KEY_TYPED_SERVER).orEmpty()
         val typedCode = savedInstanceState?.getString(KEY_TYPED_CODE).orEmpty()
         val typedName = savedInstanceState?.getString(KEY_TYPED_NAME).orEmpty()
+        welcomeCompleted = savedInstanceState?.getBoolean(KEY_WELCOME_COMPLETED, false) ?: false
+        activeGuidedStage = savedInstanceState?.getString(KEY_GUIDED_STAGE)
+            ?.let { name -> GuidedStage.values().firstOrNull { it.name == name } }
+        guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
+        forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
+        accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
+        pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
+            ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
+        savedInstanceState?.getStringArrayList(KEY_SKIPPED_GRANTS)?.forEach { name ->
+            OnboardingPolicy.Grant.values().firstOrNull { it.name == name }?.let { skippedPermissionSteps.add(it) }
+        }
+        onBackPressedDispatcher.addCallback(this, guidedBackCallback)
+        consumeOpenDeviceSetupIntent(intent)
         // NOTE: reading the token (not the cache) — a fresh process has empty caches.
         lifecycleScope.launch {
-            if (settings.isPaired()) showStatus() else showForm(typedServer, typedCode, typedName, scanned = restoredScan)
+            if (settings.isPaired()) {
+                SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, settings.deviceId())
+                renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage))
+            } else {
+                SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
+                val hasTypedOrScanned = restoredScan != null ||
+                    typedServer.isNotEmpty() || typedCode.isNotEmpty() || typedName.isNotEmpty()
+                renderUnpairedStage(
+                    prefillServer = typedServer,
+                    prefillCode = typedCode,
+                    prefillName = typedName,
+                    scanned = restoredScan,
+                    hasTypedOrScanned = hasTypedOrScanned,
+                )
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (consumeOpenDeviceSetupIntent(intent)) {
+            lifecycleScope.launch {
+                if (settings.isPaired()) showStatus()
+            }
+        }
+    }
+
+    private fun consumeOpenDeviceSetupIntent(incoming: Intent?): Boolean {
+        if (incoming?.getBooleanExtra(EXTRA_OPEN_DEVICE_SETUP, false) != true) return false
+        incoming.removeExtra(EXTRA_OPEN_DEVICE_SETUP)
+        forceLegacyStatusView = true
+        return true
     }
 
     /**
@@ -249,6 +420,52 @@ class PairingActivity : ComponentActivity() {
      * [showForm]). Both refresh paths check it, so neither can replace a half-typed pairing form.
      */
     @Volatile private var statusScreenShown = false
+    private var welcomeCompleted = false
+    private var activeGuidedStage: GuidedStage? = null
+    private var guidedFirstRun = true
+    private var forceChecklistView = false
+    private var forceLegacyStatusView = false
+    private val skippedPermissionSteps = mutableSetOf<OnboardingPolicy.Grant>()
+
+    /**
+     * Issue #1131 review: observes [AccessibilityMonitorService.runningState] only while an
+     * ungranted Accessibility step or checklist is visible in the foreground, so returning from
+     * Settings before Android finishes binding advances automatically when `onServiceConnected`
+     * fires instead of stalling on a stale resume snapshot.
+     */
+    private val accessibilityBindObserver by lazy {
+        AccessibilityBindObserver(
+            runningState = com.familyshield.agent.services.AccessibilityMonitorService.runningState,
+            isAccessibilityGranted = { grants.isGranted(OnboardingPolicy.Grant.ACCESSIBILITY) },
+            onBoundWhileVisible = {
+                commsCapture.onPermissionsChanged()
+                onPermissionOrActionReturned()
+            },
+        )
+    }
+
+    private val guidedBackCallback: androidx.activity.OnBackPressedCallback =
+        object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val rows = currentOnboardingRows()
+                val hasRemainingStep = nextUngrantedPermissionStep(rows) != null
+                when (SetupResumePolicy.backAction(activeGuidedStage, guidedFirstRun, hasRemainingStep)) {
+                    BackAction.TO_PERMISSION_STEP -> {
+                        forceChecklistView = false
+                        showChecklist(rows, firstRun = guidedFirstRun)
+                    }
+                    BackAction.TO_PROTECTION_SETUP -> {
+                        if (settings.isPairedSync()) showProtectionSetup() else showChecklist(rows, firstRun = true)
+                    }
+                    BackAction.TO_STATUS -> finishGuidedSetupAndShowStatus()
+                    BackAction.SYSTEM_DEFAULT -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        }
 
     /**
      * Issue #471: the unlink runs in the agent, not here, so this screen used to keep showing the
@@ -282,44 +499,233 @@ class PairingActivity : ComponentActivity() {
         )
     }
 
+    override fun onPause() {
+        activityResumed = false
+        stopChildHomeRefresh()
+        accessibilityBindObserver.stop()
+        super.onPause()
+    }
+
     override fun onStop() {
+        accessibilityBindObserver.stop()
         runCatching { unregisterReceiver(unlinkedReceiver) }
         super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_WELCOME_COMPLETED, welcomeCompleted)
+        activeGuidedStage?.let { outState.putString(KEY_GUIDED_STAGE, it.name) }
+        outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
+        outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
+        pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
+        outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
+        if (skippedPermissionSteps.isNotEmpty()) {
+            outState.putStringArrayList(KEY_SKIPPED_GRANTS, ArrayList(skippedPermissionSteps.map { it.name }))
+        }
         val review = scanFlow.state as? PairingScanFlow.State.Review
         if (review != null) outState.putString(KEY_SCANNED_QR, review.payload.encode())
-        formServer?.let { outState.putString(KEY_TYPED_SERVER, it.text.toString()) }
-        formCode?.let { outState.putString(KEY_TYPED_CODE, it.text.toString()) }
-        formName?.let { outState.putString(KEY_TYPED_NAME, it.text.toString()) }
+        (formServer?.text?.toString() ?: composeServer.takeIf { it.isNotEmpty() })?.let {
+            outState.putString(KEY_TYPED_SERVER, it)
+        }
+        (formCode?.text?.toString() ?: composeCode.takeIf { it.isNotEmpty() })?.let {
+            outState.putString(KEY_TYPED_CODE, it)
+        }
+        (formName?.text?.toString() ?: composeName.takeIf { it.isNotEmpty() })?.let {
+            outState.putString(KEY_TYPED_NAME, it)
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
+        syncRecentsExclusion()
         lifecycleScope.launch {
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
-                showStatus()
+                val stage = activeGuidedStage
+                if (stage == null || stage == GuidedStage.STATUS) {
+                    renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
+                } else {
+                    onPermissionOrActionReturned()
+                }
             } else if (statusScreenShown) {
                 // Issue #471 review: this is the return-from-background path. The receiver is
                 // unregistered in onStop, so an unlink that happens while the child is in another app
                 // used to leave this screen claiming admin and web filter until the activity was
                 // recreated. Only the status screen is replaced: a half-typed pairing form stays.
                 showForm()
+            } else if (
+                activeGuidedStage == GuidedStage.PERMISSION_STEP ||
+                activeGuidedStage == GuidedStage.CHECKLIST ||
+                activeGuidedStage == GuidedStage.STALE_KNOX_ADMIN
+            ) {
+                // Issue #1174: re-read live grants on every resume during pre-pair onboarding so the
+                // progress count is never stale and setup advances to pairing as soon as ready.
+                onPermissionOrActionReturned()
             }
         }
     }
 
+    private fun onPermissionOrActionReturned(staleKnox: Boolean = false) {
+        lifecycleScope.launch {
+            if (!settings.isPaired()) {
+                if (staleKnox) {
+                    showStaleKnoxAdmin()
+                    return@launch
+                }
+                welcomeCompleted = true
+                renderUnpairedStage()
+                return@launch
+            }
+            val rows = currentOnboardingRows()
+            val next = SetupResumePolicy.stageAfterPermissionReturn(
+                pinConfigured = pinStore.isConfigured(),
+                currentStage = activeGuidedStage,
+                isAdminActive = deviceAdmin.isAdminActive(),
+                staleKnox = staleKnox,
+                canComplete = OnboardingPolicy.canComplete(rows),
+                forceChecklist = forceChecklistView,
+            )
+            renderStage(next)
+        }
+    }
+
+    private fun renderUnpairedStage(
+        prefillServer: String = "",
+        prefillCode: String = "",
+        prefillName: String = "",
+        scanned: PairQrPayload? = null,
+        hasTypedOrScanned: Boolean = scanned != null ||
+            prefillServer.isNotEmpty() || prefillCode.isNotEmpty() || prefillName.isNotEmpty(),
+    ) {
+        val rows = currentOnboardingRows()
+        when (
+            FirstRunOrderPolicy.resolveUnpairedStage(
+                welcomeCompleted = welcomeCompleted,
+                requiredGrantsReady = OnboardingPolicy.canComplete(rows),
+                forceChecklist = forceChecklistView,
+                hasTypedOrScannedPairing = hasTypedOrScanned,
+                c05Enabled = ChildUxFlags.c05FirstRunEnabled,
+            )
+        ) {
+            PrePairStage.PRE_PAIR_PERMISSIONS -> {
+                forceChecklistView = false
+                showChecklist(rows, firstRun = true)
+            }
+            PrePairStage.PRE_PAIR_CHECKLIST -> {
+                forceChecklistView = true
+                showChecklist(rows, firstRun = true)
+            }
+            PrePairStage.PAIRING_FORM -> showForm(prefillServer, prefillCode, prefillName, scanned = scanned)
+            else -> showWelcome(prefillServer, prefillCode, prefillName, scanned = scanned)
+        }
+    }
+
+    private fun renderStage(stage: GuidedStage) {
+        when (stage) {
+            GuidedStage.SET_PIN -> showSetPin()
+            GuidedStage.PROTECTION_SETUP -> showProtectionSetup()
+            GuidedStage.STALE_KNOX_ADMIN -> showStaleKnoxAdmin()
+            GuidedStage.PERMISSION_STEP -> {
+                forceChecklistView = false
+                val rows = currentOnboardingRows()
+                if (!OnboardingPolicy.canComplete(rows)) showChecklist(rows, firstRun = guidedFirstRun) else showComplete()
+            }
+            GuidedStage.CHECKLIST -> {
+                forceChecklistView = true
+                val rows = currentOnboardingRows()
+                showChecklist(rows, firstRun = guidedFirstRun)
+            }
+            GuidedStage.COMPLETE -> showComplete()
+            GuidedStage.STATUS -> finishGuidedSetupAndShowStatus()
+        }
+    }
+
+    private fun finishGuidedSetupAndShowStatus() {
+        activeGuidedStage = GuidedStage.STATUS
+        forceChecklistView = false
+        showStatus()
+    }
+
     // ---- states ----
 
+    private fun buildTransparencyCard(): TransparencyCardCopy = TransparencyCardCopy(
+        title = getString(R.string.c05_checks_title),
+        badge = getString(R.string.c05_checks_badge),
+        items = listOf(
+            TransparencyItemCopy(
+                title = getString(R.string.c05_checks_screen_time_title),
+                subtitle = getString(R.string.c05_checks_screen_time_subtitle),
+            ),
+            TransparencyItemCopy(
+                title = getString(R.string.c05_checks_location_title),
+                subtitle = getString(R.string.c05_checks_location_subtitle),
+            ),
+            TransparencyItemCopy(
+                title = getString(R.string.c05_checks_messages_title),
+                subtitle = getString(R.string.c05_checks_messages_subtitle),
+            ),
+        ),
+    )
+
+    private fun showWelcome(
+        prefillServer: String = "",
+        prefillCode: String = "",
+        prefillName: String = "",
+        scanned: PairQrPayload? = null,
+    ) {
+        statusScreenShown = false
+        activeGuidedStage = null
+        skippedPermissionSteps.clear()
+        syncRecentsExclusion()
+        val brand = getString(R.string.brand_header)
+        val c05 = ChildUxFlags.c05FirstRunEnabled
+        replaceWithCompose {
+            OnboardingWelcomeScreen(
+                copy = WelcomeCopy(
+                    brandLabel = brand,
+                    title = getString(R.string.setup_welcome_title),
+                    body = getString(R.string.setup_welcome_body),
+                    start = getString(R.string.setup_welcome_start),
+                    stepBadge = if (c05) getString(R.string.c05_step_badge_1) else null,
+                    transparencyCard = if (c05) buildTransparencyCard() else null,
+                    roadmapCard = if (c05) {
+                        RoadmapCardCopy(
+                            heading = getString(R.string.c05_roadmap_heading),
+                            lines = listOf(
+                                getString(R.string.c05_roadmap_step_1),
+                                getString(R.string.c05_roadmap_step_2),
+                                getString(R.string.c05_roadmap_step_3),
+                            ),
+                        )
+                    } else {
+                        null
+                    },
+                    footerHint = if (c05) getString(R.string.c05_welcome_footer_hint) else null,
+                ),
+                onStart = {
+                    welcomeCompleted = true
+                    renderUnpairedStage(
+                        prefillServer = prefillServer,
+                        prefillCode = prefillCode,
+                        prefillName = prefillName,
+                        scanned = scanned,
+                    )
+                },
+            )
+        }
+    }
+
     private fun showLoading() {
-        replaceWith {
-            addView(label(getString(R.string.pair_title)))
-            addView(ProgressBar(this@PairingActivity))
+        val brand = getString(R.string.brand_header)
+        replaceWithCompose {
+            OnboardingLoadingScreen(
+                brandLabel = brand,
+                title = getString(R.string.pair_title),
+            )
         }
     }
 
@@ -337,6 +743,25 @@ class PairingActivity : ComponentActivity() {
         scanError: String? = null,
     ) {
         statusScreenShown = false
+        activeGuidedStage = null
+        skippedPermissionSteps.clear()
+        syncRecentsExclusion()
+        if (ChildUxFlags.c05FirstRunEnabled) {
+            formServer = null
+            formCode = null
+            formName = null
+            showC05PairingStep(
+                prefillServer = prefillServer,
+                prefillCode = prefillCode,
+                prefillName = prefillName,
+                scanned = scanned,
+                scanError = scanError,
+            )
+            return
+        }
+        composeServer = ""
+        composeCode = ""
+        composeName = ""
         replaceWith {
             addView(label(getString(R.string.pair_title)))
             addView(label(getString(R.string.pair_intro)))
@@ -433,14 +858,156 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * C-05 (#1208 B1): Step 2 of 3 pairing hand-off rendered inside the Compose C-05 step scaffold.
+     * Server URL and device name are preset and hidden; the existing QR scanner (`PairQrScanActivity`)
+     * stays wired with Roadmap 3.2's explicit review-and-confirm gate.
+     */
+    private fun showC05PairingStep(
+        prefillServer: String = "",
+        prefillCode: String = "",
+        prefillName: String = "",
+        scanned: PairQrPayload? = null,
+        scanError: String? = null,
+    ) {
+        val brand = getString(R.string.brand_header)
+        val serverField = PairingServerFieldPolicy.field(
+            scannedUrl = scanned?.apiBaseUrl,
+            builtInUrl = com.familyshield.agent.BuildConfig.API_BASE,
+            typed = prefillServer,
+        )
+        val serverMode = PairingServerFieldPolicy.c05ServerMode(
+            field = serverField,
+            isDebug = com.familyshield.agent.BuildConfig.DEBUG,
+        )
+        val presetServer = serverField.value
+        val presetName = prefillName.trim()
+        composeServer = presetServer
+        composeCode = scanned?.code ?: prefillCode
+        composeName = presetName
+
+        val reviewCopy = scanned?.let {
+            ScannedPairingReviewCopy(
+                title = getString(R.string.pair_scanned_title),
+                codeLine = getString(R.string.pair_scanned_code, it.maskedCode()),
+                checkLine = getString(R.string.pair_scanned_check),
+                confirmButton = getString(R.string.pair_confirm_button),
+                cancelButton = getString(R.string.pair_cancel),
+            )
+        }
+        val copy = PairingStepCopy(
+            brandLabel = brand,
+            stepBadge = getString(R.string.c05_step_badge_2),
+            title = getString(R.string.c05_pair_title),
+            codeLabel = getString(R.string.c05_pair_code_label),
+            codeHint = getString(R.string.c05_pair_code_hint),
+            connectButton = getString(R.string.c05_pair_connect),
+            scanQrButton = getString(R.string.c05_pair_scan_qr),
+            wipeNotice = if (dataClearedDetected()) getString(R.string.wipe_detected_notice) else null,
+            scannedReview = reviewCopy,
+            serverLabel = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                getString(R.string.pair_server_label)
+            } else {
+                null
+            },
+            serverHint = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                getString(R.string.pair_server_hint)
+            } else {
+                null
+            },
+            serverGuidance = if (serverMode == PairingServerFieldPolicy.C05ServerMode.REQUIRE_QR_SCAN) {
+                getString(R.string.c05_pair_scan_qr_required)
+            } else {
+                null
+            },
+        )
+
+        replaceWithCompose {
+            var serverUrl by remember(scanned, prefillServer) { mutableStateOf(presetServer) }
+            var code by remember(scanned, prefillCode) { mutableStateOf(scanned?.code ?: prefillCode) }
+            var isConnecting by remember { mutableStateOf(false) }
+            var waitingMessage by remember { mutableStateOf<String?>(null) }
+            var errorMessage by remember(scanError) { mutableStateOf(scanError) }
+
+            OnboardingPairingStepScreen(
+                copy = copy,
+                code = code,
+                onCodeChange = { updated ->
+                    code = updated
+                    composeCode = updated
+                    if (errorMessage != null) errorMessage = null
+                },
+                serverUrl = serverUrl,
+                onServerChange = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                    { updated ->
+                        serverUrl = updated
+                        composeServer = updated
+                        if (errorMessage != null) errorMessage = null
+                    }
+                } else {
+                    null
+                },
+                onConnect = {
+                    val targetServer: String
+                    val targetCode: String
+                    val targetName: String
+                    if (scanned != null) {
+                        val request = scanFlow.confirm(presetName)
+                        if (request == null) {
+                            errorMessage = getString(R.string.pair_error_rescan)
+                            return@OnboardingPairingStepScreen
+                        }
+                        targetServer = request.serverUrl
+                        targetCode = request.code
+                        targetName = request.deviceName
+                    } else if (serverMode == PairingServerFieldPolicy.C05ServerMode.REQUIRE_QR_SCAN) {
+                        errorMessage = getString(R.string.c05_pair_scan_qr_required)
+                        return@OnboardingPairingStepScreen
+                    } else {
+                        targetServer = if (serverMode == PairingServerFieldPolicy.C05ServerMode.EDITABLE_FIELD) {
+                            serverUrl
+                        } else {
+                            presetServer
+                        }
+                        targetCode = code
+                        targetName = presetName
+                    }
+                    executePair(
+                        enteredServer = targetServer,
+                        enteredCode = targetCode,
+                        deviceName = targetName,
+                        onBusyChanged = { busy -> isConnecting = busy },
+                        onWaiting = { msg -> waitingMessage = msg },
+                        onError = { msg ->
+                            waitingMessage = null
+                            errorMessage = msg
+                        },
+                    )
+                },
+                onScanQr = { startScan() },
+                onCancelScan = if (scanned != null) {
+                    {
+                        scanFlow.cancel()
+                        showForm()
+                    }
+                } else {
+                    null
+                },
+                isConnecting = isConnecting,
+                waitingMessage = waitingMessage,
+                errorMessage = errorMessage,
+            )
+        }
+    }
+
     private fun startScan() {
         scanFlow.cancel()
         runCatching { scanLauncher.launch(Intent(this, PairQrScanActivity::class.java)) }
             .onFailure {
                 showForm(
-                    formServer?.text?.toString().orEmpty(),
-                    formCode?.text?.toString().orEmpty(),
-                    formName?.text?.toString().orEmpty(),
+                    formServer?.text?.toString() ?: composeServer,
+                    formCode?.text?.toString() ?: composeCode,
+                    formName?.text?.toString() ?: composeName,
                     scanError = getString(R.string.pair_no_camera),
                 )
             }
@@ -455,37 +1022,67 @@ class PairingActivity : ComponentActivity() {
         progress: ProgressBar,
         error: TextView,
     ) {
+        executePair(
+            enteredServer = enteredServer,
+            enteredCode = enteredCode,
+            deviceName = deviceName,
+            onBusyChanged = { busy ->
+                pairButton.isEnabled = !busy
+                progress.visibility = if (busy) View.VISIBLE else View.GONE
+            },
+            onWaiting = { msg ->
+                error.setTextColor(0xFF444444.toInt())
+                error.text = msg
+                error.visibility = View.VISIBLE
+            },
+            onError = { msg ->
+                error.setTextColor(0xFFB00020.toInt())
+                if (msg == null) {
+                    error.visibility = View.GONE
+                } else {
+                    error.text = msg
+                    error.visibility = View.VISIBLE
+                }
+            },
+        )
+    }
+
+    private fun executePair(
+        enteredServer: String,
+        enteredCode: String,
+        deviceName: String,
+        onBusyChanged: (Boolean) -> Unit,
+        onWaiting: (String) -> Unit,
+        onError: (String?) -> Unit,
+    ) {
         val serverUrl = enteredServer.trim()
         if (serverUrl.isBlank()) {
-            error.text = getString(R.string.pair_error_server)
-            error.visibility = View.VISIBLE
+            onError(getString(R.string.pair_error_server))
             return
         }
         val code = Digits.normalize(enteredCode.trim())
         if (!code.matches(Regex("\\d{6}"))) {
-            error.text = getString(R.string.pair_error_code)
-            error.visibility = View.VISIBLE
+            onError(getString(R.string.pair_error_code))
             return
         }
-        pairButton.isEnabled = false
-        progress.visibility = View.VISIBLE
-        error.visibility = View.GONE
+        onBusyChanged(true)
+        onError(null)
         val name = deviceName.trim()
         lifecycleScope.launch {
             val result = runCatching {
                 claim(serverUrl, code, name) {
                     // Plan 2.7: the code is claimed; nothing is paired until the parent taps Allow.
-                    error.setTextColor(0xFF444444.toInt())
-                    error.text = getString(R.string.pair_waiting)
-                    error.visibility = View.VISIBLE
+                    onWaiting(getString(R.string.pair_waiting))
                 }
             }
-            pairButton.isEnabled = true
-            progress.visibility = View.GONE
-            error.setTextColor(0xFFB00020.toInt())
-            error.visibility = View.GONE
+            onBusyChanged(false)
+            onError(null)
             result.onSuccess { pairing ->
                 if (settings.savePairing(pairing.baseUrl, pairing.token, pairing.deviceId, pairing.childId, pairing.hmacSecret)) {
+                    val rows = currentOnboardingRows()
+                    if (OnboardingPolicy.canComplete(rows)) {
+                        SetupCompletionStore.markCompleted(this@PairingActivity, pairing.deviceId)
+                    }
                     startAgent()
                     // ADR-0010: the parent is holding the phone right now — this is the moment to set the PIN
                     // that gates every protection-removal action from here on.
@@ -493,18 +1090,19 @@ class PairingActivity : ComponentActivity() {
                 } else {
                     // osra-security#8 F2 follow-up: the secure store could not persist the pairing, so nothing
                     // was started and nothing is cached as paired. The form already names the state above.
-                    error.text = getString(R.string.pairing_secure_store_failed)
-                    error.visibility = View.VISIBLE
+                    onError(getString(R.string.pairing_secure_store_failed))
                 }
             }.onFailure { e ->
-                error.text = userMessage(e)
-                error.visibility = View.VISIBLE
+                onError(userMessage(e))
             }
         }
     }
 
     /** ADR-0010 step 1: the parent chooses the PIN (4–8 digits, not a weak one). */
     private fun showSetPin() {
+        statusScreenShown = false
+        activeGuidedStage = GuidedStage.SET_PIN
+        guidedFirstRun = true
         replaceWith {
             addView(label(getString(R.string.title_brand_suffix, getString(R.string.pair_pin_title))))
             addView(
@@ -543,6 +1141,9 @@ class PairingActivity : ComponentActivity() {
 
     /** ADR-0010 step 2: activate Device Admin (uninstall needs the PIN from then on; remote lock works). */
     private fun showProtectionSetup() {
+        statusScreenShown = false
+        activeGuidedStage = GuidedStage.PROTECTION_SETUP
+        guidedFirstRun = true
         if (deviceAdmin.isAdminActive()) {
             deviceAdmin.applyUninstallProtection()
             showComplete()
@@ -557,12 +1158,6 @@ class PairingActivity : ComponentActivity() {
                     setOnClickListener { launchAdminSheet() }
                 },
             )
-            addView(
-                Button(this@PairingActivity).apply {
-                    text = getString(R.string.setup_skip)
-                    setOnClickListener { showComplete() }
-                },
-            )
         }
     }
 
@@ -572,6 +1167,8 @@ class PairingActivity : ComponentActivity() {
      * registry entry; it can only name the state and open the screen that goes through Knox.
      */
     private fun showStaleKnoxAdmin() {
+        statusScreenShown = false
+        activeGuidedStage = GuidedStage.STALE_KNOX_ADMIN
         val message = AdminEnrolmentMessages.resForOutcome(EnrolmentOutcome.STALE_KNOX_ADMIN) ?: return
         replaceWith {
             addView(
@@ -597,7 +1194,7 @@ class PairingActivity : ComponentActivity() {
                 Button(this@PairingActivity).apply {
                     text = getString(R.string.setup_continue_without)
                     setOnClickListener {
-                        lifecycleScope.launch { if (settings.isPaired()) showStatus() else showComplete() }
+                        if (settings.isPairedSync()) showComplete() else showForm()
                     }
                 },
             )
@@ -622,18 +1219,51 @@ class PairingActivity : ComponentActivity() {
     private fun dataClearedDetected(): Boolean =
         // osra-security#8 F2 follow-up: a fail-closed store is a wipe signature too, whatever the admin tier.
         settings.secureStoreUnreadable() ||
-            WipeDetector.dataCleared(deviceAdmin.isAdminActive(), paired = false, pinConfigured = pinStore.isConfigured())
+            WipeDetector.dataCleared(
+                adminActive = deviceAdmin.isAdminActive(),
+                paired = false,
+                pinConfigured = pinStore.isConfigured(),
+                // #1289: setup grants admin in step 1 and pairs in step 2, so this install's own grant is not a wipe.
+                setupAdminGranted = settings.setupAdminGrantedSync(),
+            )
 
     /** Runs [action] only after the parent PIN is verified on the guard screen; no PIN yet → runs at once. */
     private fun requirePin(reason: String, action: () -> Unit) {
-        if (!pinStore.isConfigured()) { action(); return }
-        pendingGuardedAction = action
+        requirePinWithStatus(reason) { _ -> action() }
+    }
+
+    /**
+     * Same gate as [requirePin], passing `pinVerified = true` ONLY when the parent PIN was verified
+     * by [TamperGuardActivity] (`RESULT_OK`), and `false` on the no-PIN path.
+     */
+    private fun requirePinWithStatus(reason: String, action: (pinVerified: Boolean) -> Unit) {
+        if (!pinStore.isConfigured()) { action(false); return }
+        pendingGuardedAction = { action(true) }
         guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))
     }
 
     private fun showComplete() {
-        val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS) { grants.isGranted(it) }
-        if (!OnboardingPolicy.canComplete(rows)) { showChecklist(rows, firstRun = true); return }
+        val rows = currentOnboardingRows()
+        if (!OnboardingPolicy.canComplete(rows)) { showChecklist(rows, firstRun = guidedFirstRun); return }
+        if (settings.isPairedSync()) {
+            SetupCompletionStore.markCompleted(this, settings.deviceIdSync())
+        }
+        syncRecentsExclusion()
+        statusScreenShown = false
+        activeGuidedStage = GuidedStage.COMPLETE
+        if (ChildUxFlags.c05FirstRunEnabled) {
+            val cached = rules.cachedRules()
+            renderC05Agreement(rows, cached)
+            if (cached == null) {
+                lifecycleScope.launch {
+                    val disk = rules.currentRules()
+                    if (disk != null && activeGuidedStage == GuidedStage.COMPLETE) {
+                        renderC05Agreement(rows, disk)
+                    }
+                }
+            }
+            return
+        }
         replaceWith {
             addView(label(getString(R.string.setup_complete_title)))
             addView(label(progressLine(rows)).apply { setTextColor(0xFF2E7D32.toInt()) })
@@ -648,7 +1278,7 @@ class PairingActivity : ComponentActivity() {
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.setup_grant_call_sms)
-                        setOnClickListener { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
+                        setOnClickListener { launchCommsPermissions() }
                     },
                 )
             }
@@ -658,7 +1288,7 @@ class PairingActivity : ComponentActivity() {
             addView(
                 Button(this@PairingActivity).apply {
                     text = getString(R.string.setup_open_status)
-                    setOnClickListener { lifecycleScope.launch { showStatus() } }
+                    setOnClickListener { finishGuidedSetupAndShowStatus() }
                 },
             )
         }
@@ -671,68 +1301,364 @@ class PairingActivity : ComponentActivity() {
      * not "complete" (and the status screen says so) until the required rows are green.
      */
     private fun showChecklist(rows: List<OnboardingPolicy.Row>, firstRun: Boolean) {
-        replaceWith {
-            addView(
-                label(
-                    getString(
-                        if (firstRun) R.string.setup_checklist_first_title else R.string.setup_checklist_title,
-                    ),
-                ),
+        statusScreenShown = false
+        guidedFirstRun = firstRun
+        val nextStep = if (forceChecklistView) null else nextUngrantedPermissionStep(rows)
+        if (nextStep != null) {
+            showPermissionStep(rows, nextStep, firstRun)
+            return
+        }
+        activeGuidedStage = GuidedStage.CHECKLIST
+        forceChecklistView = false
+        val brand = getString(R.string.brand_header)
+        val copy = ChecklistCopy(
+            brandLabel = brand,
+            title = getString(
+                if (firstRun) R.string.setup_checklist_first_title else R.string.setup_checklist_title,
+            ),
+            progressLine = progressLine(rows),
+            canComplete = OnboardingPolicy.canComplete(rows),
+            intro = if (firstRun) getString(R.string.setup_checklist_intro) else null,
+            rows = rows.map { row ->
+                val g = row.grant
+                val c05 = ChildUxFlags.c05FirstRunEnabled
+                val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
+                    !row.granted &&
+                    MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
+                ChecklistRowUi(
+                    title = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_title)
+                        c05 -> getString(g.c05TitleRes)
+                        else -> getString(g.titleRes)
+                    },
+                    whyOneSentence = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_why)
+                        c05 -> getString(g.c05WhyRes)
+                        else -> getString(g.whyRes)
+                    },
+                    granted = row.granted,
+                    required = row.required,
+                    optionalBadge = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_badge)
+                        !row.required -> getString(R.string.setup_recommended)
+                        else -> null
+                    },
+                    oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                        ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+                    grantLabel = when {
+                        overlayPart2 -> getString(R.string.overlay_part2_button)
+                        c05 -> getString(g.c05ButtonRes)
+                        else -> getString(R.string.setup_grant_button, getString(g.titleRes))
+                    },
+                    onGrant = { requestGrant(g) },
+                )
+            },
+            footerLabel = when {
+                !firstRun -> getString(R.string.setup_back)
+                OnboardingPolicy.canComplete(rows) -> getString(
+                    if (settings.isPairedSync()) R.string.setup_done else R.string.c05_continue_to_pairing,
+                )
+                else -> null
+            },
+            onFooterClick = when {
+                !firstRun -> { { finishGuidedSetupAndShowStatus() } }
+                OnboardingPolicy.canComplete(rows) -> {
+                    { if (settings.isPairedSync()) showComplete() else showForm() }
+                }
+                else -> null
+            },
+        )
+        replaceWithCompose {
+            OnboardingChecklistScreen(copy = copy)
+        }
+        if (rows.any { it.grant == OnboardingPolicy.Grant.ACCESSIBILITY && !it.granted }) {
+            accessibilityBindObserver.arm(lifecycleScope, lifecycle)
+        }
+    }
+
+    private fun nextUngrantedPermissionStep(rows: List<OnboardingPolicy.Row>): OnboardingPolicy.Row? =
+        rows.firstOrNull { !it.granted && it.required && it.grant !in skippedPermissionSteps }
+            ?: rows.firstOrNull { !it.granted && it.grant !in skippedPermissionSteps }
+
+    private fun showPermissionStep(
+        rows: List<OnboardingPolicy.Row>,
+        row: OnboardingPolicy.Row,
+        firstRun: Boolean,
+    ) {
+        statusScreenShown = false
+        guidedFirstRun = firstRun
+        activeGuidedStage = GuidedStage.PERMISSION_STEP
+        val g = row.grant
+        val brand = getString(R.string.brand_header)
+        val restrictedGuide = if (
+            g == OnboardingPolicy.Grant.ACCESSIBILITY &&
+            !row.granted &&
+            RestrictedSettingsPolicy.requiresGuide(
+                sdkInt = Build.VERSION.SDK_INT,
+                installerPackageName = RestrictedSettingsPolicy.installerPackageName(this),
+                isPlayBuild = !BuildConfig.CAPTURE_NOTIFICATIONS,
+                accessRestrictedSettingsMode = RestrictedSettingsPolicy.readAccessRestrictedSettingsMode(this),
+                packageSource = RestrictedSettingsPolicy.installPackageSource(this),
+                accessibilityReturnedUngranted = accessibilitySettingsOpened,
             )
-            addView(
-                label(progressLine(rows)).apply {
-                    setTextColor(if (OnboardingPolicy.canComplete(rows)) 0xFF2E7D32.toInt() else 0xFFB00020.toInt())
+        ) {
+            val serviceLabel = RestrictedSettingsPolicy.isolateServiceLabel(
+                getString(R.string.accessibility_service_label),
+            )
+            RestrictedSettingsGuideCopy(
+                steps = listOf(
+                    getString(R.string.restricted_settings_step_1, serviceLabel),
+                    getString(R.string.restricted_settings_step_2),
+                    getString(R.string.restricted_settings_step_3, serviceLabel),
+                ),
+                openAppInfoButton = getString(R.string.restricted_settings_open_app_info),
+                waitingLine = getString(R.string.restricted_settings_waiting, serviceLabel),
+            )
+        } else {
+            null
+        }
+        val c05 = ChildUxFlags.c05FirstRunEnabled
+        val overlayPart2 = g == OnboardingPolicy.Grant.OVERLAY &&
+            !row.granted &&
+            MiuiBackgroundPopupPolicy.isPart2BackgroundPopup(this)
+        val showMiuiConfirm = g == OnboardingPolicy.Grant.OVERLAY &&
+            !row.granted &&
+            MiuiBackgroundPopupPolicy.needsParentConfirmation(this)
+        val miuiBatteryEval = if (g == OnboardingPolicy.Grant.BATTERY && !row.granted) {
+            MiuiAutostartPolicy.evaluateForDevice(this)
+        } else {
+            null
+        }
+        val miuiBatteryUiPhase = miuiBatteryEval?.let {
+            MiuiAutostartPolicy.uiPhase(Build.MANUFACTURER, it)
+        } ?: BatteryStepUiPhase.PRIMARY
+        val showMiuiAutostartConfirm = (miuiBatteryEval?.shouldOfferConfirmation == true) ||
+            (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted && MiuiAccessibilityRecoveryPolicy.needsUnreadableAutostartConfirm(this))
+        val promoteMiuiBatteryConfirm = miuiBatteryEval != null &&
+            MiuiAutostartPolicy.shouldPromoteConfirmButton(miuiBatteryEval)
+        // #1287 finding 3 & #1540: once part 1 (AOSP overlay) is granted on MIUI, name part 2
+        // ("Background pop-ups") and, if the OS still reads the switch as off, say why.
+        val miuiStillOff = overlayPart2 &&
+            MiuiBackgroundPopupPolicy.currentState(this) == MiuiPopupState.DENIED
+        val copy = PermissionStepCopy(
+            brandLabel = brand,
+            progressLine = progressLine(rows),
+            title = when {
+                overlayPart2 -> getString(R.string.overlay_part2_title)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_title)
+                c05 -> getString(g.c05TitleRes)
+                else -> getString(g.titleRes)
+            },
+            whyOneSentence = when {
+                overlayPart2 -> getString(R.string.overlay_part2_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_why)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_confirm_why)
+                c05 -> getString(g.c05WhyRes)
+                else -> getString(g.whyRes)
+            },
+            grantButton = when {
+                overlayPart2 -> getString(R.string.overlay_part2_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_saver_button)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_CONFIRM_DONE ->
+                    getString(R.string.miui_battery_reopen_button)
+                c05 -> getString(g.c05ButtonRes)
+                else -> getString(R.string.setup_grant_button, getString(g.titleRes))
+            },
+            optionalBadge = when {
+                overlayPart2 -> getString(R.string.overlay_part2_badge)
+                miuiBatteryUiPhase == BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT ->
+                    getString(R.string.miui_battery_part2_badge)
+                !row.required -> getString(R.string.setup_recommended)
+                else -> null
+            },
+            oemHint = OnboardingPolicy.oemHintRes(g, Build.MANUFACTURER)?.let { getString(it) }
+                ?: OnboardingPolicy.oemHint(g, Build.MANUFACTURER),
+            restrictedSettingsGuide = restrictedGuide,
+            confirmHint = when {
+                showMiuiConfirm -> getString(R.string.miui_popup_confirm_hint)
+                g == OnboardingPolicy.Grant.BATTERY && showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_hint)
+                else -> null
+            },
+            confirmButton = when {
+                showMiuiConfirm -> getString(R.string.miui_popup_confirm_button)
+                showMiuiAutostartConfirm -> getString(R.string.miui_autostart_confirm_button)
+                else -> null
+            },
+            confirmAsPrimary = promoteMiuiBatteryConfirm,
+            stillOffWarning = if (miuiStillOff) getString(R.string.miui_popup_off) else null,
+            skipLabel = if (!row.required) getString(R.string.setup_skip) else null,
+            checklistLabel = getString(R.string.setup_checklist_button),
+        )
+        replaceWithCompose {
+            OnboardingPermissionStepScreen(
+                copy = copy,
+                onGrant = { requestGrant(g) },
+                onOpenAppInfo = if (restrictedGuide != null) {
+                    { runCatching { startActivity(grants.appInfoIntent()) } }
+                } else {
+                    null
+                },
+                onConfirm = when {
+                    showMiuiConfirm -> {
+                        {
+                            requirePin(TamperGuardActivity.REASON_SETTINGS) {
+                                MiuiBackgroundPopupPolicy.confirmByParent(this@PairingActivity)
+                                onPermissionOrActionReturned()
+                            }
+                        }
+                    }
+                    showMiuiAutostartConfirm -> {
+                        {
+                            requirePin(TamperGuardActivity.REASON_SETTINGS) {
+                                MiuiAutostartPolicy.confirmByParent(this@PairingActivity)
+                                onPermissionOrActionReturned()
+                            }
+                        }
+                    }
+                    else -> null
+                },
+                onSkip = if (!row.required) {
+                    {
+                        skippedPermissionSteps.add(g)
+                        val remaining = nextUngrantedPermissionStep(rows)
+                        if (remaining != null) showPermissionStep(rows, remaining, firstRun)
+                        else if (!settings.isPairedSync()) {
+                            if (OnboardingPolicy.canComplete(rows)) showForm() else showChecklist(rows, firstRun)
+                        }
+                        else if (firstRun) showComplete()
+                        else finishGuidedSetupAndShowStatus()
+                    }
+                } else null,
+                onOpenChecklist = {
+                    forceChecklistView = true
+                    showChecklist(rows, firstRun)
                 },
             )
-            if (firstRun) addView(label(getString(R.string.setup_checklist_intro)))
-            for (row in rows) addGrantRow(this, row)
-            if (!firstRun) {
-                addView(
-                    Button(this@PairingActivity).apply {
-                        text = getString(R.string.setup_back)
-                        setOnClickListener { lifecycleScope.launch { showStatus() } }
-                    },
-                )
-            } else if (OnboardingPolicy.canComplete(rows)) {
-                addView(
-                    Button(this@PairingActivity).apply {
-                        text = getString(R.string.setup_done)
-                        setOnClickListener { showComplete() }
-                    },
-                )
+        }
+        if (g == OnboardingPolicy.Grant.ACCESSIBILITY && !row.granted) {
+            accessibilityBindObserver.arm(lifecycleScope, lifecycle)
+        }
+    }
+
+    /** Plays the permission guide first when allowed (Full staging), then always [triggerGrant]. */
+    private fun requestGrant(g: OnboardingPolicy.Grant) {
+        val substep = PermissionGuideGate.guideSubstep(
+            grant = g.name,
+            overlayPhase = if (g == OnboardingPolicy.Grant.OVERLAY) {
+                MiuiBackgroundPopupPolicy.overlayPhaseForDevice(this)
+            } else {
+                OverlayStepPhase.PRIMARY_OVERLAY
+            },
+        )
+        if (PermissionGuideGate.shouldShow(
+                enabled = BuildConfig.PERMISSION_GUIDE_ENABLED,
+                sdk = Build.VERSION.SDK_INT,
+                grant = g.name,
+                alreadyShown = PermissionGuideGate.alreadyShown(this, g.name, substep),
+            )
+        ) {
+            val guide = Intent().setClassName(packageName, PermissionGuideGate.ACTIVITY_CLASS)
+                .putExtra(PermissionGuideGate.EXTRA_GRANT, g.name)
+                .apply { if (substep != null) putExtra(PermissionGuideGate.EXTRA_SUBSTEP, substep) }
+            if (packageManager.resolveActivity(guide, 0) != null) {
+                PermissionGuideGate.markShown(this, g.name, substep)
+                pendingGuideGrant = g
+                if (runCatching { guideLauncher.launch(guide) }.isSuccess) return
+                pendingGuideGrant = null
             }
+        }
+        triggerGrant(g)
+    }
+
+    private fun triggerGrant(g: OnboardingPolicy.Grant) {
+        when (g) {
+            OnboardingPolicy.Grant.DEVICE_ADMIN -> launchAdminSheet()
+            OnboardingPolicy.Grant.WEB_FILTER -> {
+                val prepare = android.net.VpnService.prepare(this)
+                if (prepare != null) launchVpnConsent(prepare) else {
+                    com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
+                    com.familyshield.agent.vpn.FilterVpnService.start(this)
+                    onPermissionOrActionReturned()
+                }
+            }
+            OnboardingPolicy.Grant.LOCATION -> {
+                val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) launchBackgroundLocationPermission()
+                else requestLocationPermission()
+            }
+            OnboardingPolicy.Grant.BATTERY -> {
+                val plan = grants.planBatteryLaunch()
+                val primaryLaunched = runCatching { startActivity(plan.primaryIntent) }.isSuccess
+                if (MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
+                        manufacturer = Build.MANUFACTURER,
+                        step = plan.evaluation.nextStep,
+                        launchedMiuiOemScreen = plan.isMiuiOemBatteryScreen && primaryLaunched,
+                        launchSucceeded = primaryLaunched,
+                    )
+                ) {
+                    MiuiAutostartPolicy.recordBatterySaverOpened(this, plan.miuiOemBatteryComponent)
+                } else if (!primaryLaunched && plan.fallbackIntent != null) {
+                    runCatching { startActivity(plan.fallbackIntent) }
+                }
+            }
+            else -> grants.fixIntent(g)?.let { intent ->
+                if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
+                    launchAccessibilitySettings(intent)
+                } else {
+                    runCatching { startActivity(intent) }
+                }
+            }
+        }
+    }
+
+    /**
+     * #1421 & #1578: Shared launcher for both the onboarding Accessibility step and the paired
+     * status screen's "Open accessibility settings" button so a refused details intent falls back
+     * to the general Accessibility list, logs failures, and shows guidance if both fail.
+     */
+    private fun launchAccessibilitySettings(intent: Intent) {
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = intent,
+            fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
+                Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            launch = { startActivity(it) },
+        )
+        outcome.primaryFailure?.let {
+            android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
+        }
+        outcome.fallbackFailure?.let {
+            android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
+        }
+        if (outcome.launched) accessibilitySettingsOpened = true
+        if (!outcome.launched) {
+            android.widget.Toast.makeText(
+                this,
+                R.string.setup_accessibility_settings_unavailable,
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
     private fun addGrantRow(container: LinearLayout, row: OnboardingPolicy.Row) {
         val g = row.grant
-        val mark = if (row.granted) "✓" else if (g.required) "⚠️" else "○"
-        val suffix = if (g.required) "" else " " + getString(R.string.setup_recommended)
+        val mark = if (row.granted) "✓" else if (row.required) "⚠️" else "○"
+        val suffix = if (row.required) "" else " " + getString(R.string.setup_recommended)
         container.addView(
             label("$mark ${getString(g.titleRes)}$suffix").apply {
-                setTextColor(if (row.granted) 0xFF2E7D32.toInt() else if (g.required) 0xFFB00020.toInt() else 0xFF616161.toInt())
+                setTextColor(if (row.granted) 0xFF2E7D32.toInt() else if (row.required) 0xFFB00020.toInt() else 0xFF616161.toInt())
             },
         )
         if (row.granted) return
         container.addView(label(getString(g.whyRes)))
         OnboardingPolicy.oemHint(g, Build.MANUFACTURER)?.let { container.addView(label(it)) }
-        val button = Button(this).apply { text = getString(R.string.setup_grant_button, getString(g.titleRes)) }
-        when (g) {
-            OnboardingPolicy.Grant.DEVICE_ADMIN -> button.setOnClickListener { launchAdminSheet() }
-            OnboardingPolicy.Grant.WEB_FILTER -> button.setOnClickListener {
-                val prepare = android.net.VpnService.prepare(this)
-                if (prepare != null) vpnConsentLauncher.launch(prepare) else {
-                    com.familyshield.agent.vpn.VpnState.setEnabled(this, true)
-                    com.familyshield.agent.vpn.FilterVpnService.start(this)
-                    lifecycleScope.launch { if (settings.isPaired()) showStatus() else showComplete() }
-                }
-            }
-            OnboardingPolicy.Grant.LOCATION -> button.setOnClickListener {
-                val hasAny = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (hasAny && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                else requestLocationPermission()
-            }
-            else -> button.setOnClickListener { grants.fixIntent(g)?.let { runCatching { startActivity(it) } } }
+        val button = Button(this).apply {
+            text = getString(R.string.setup_grant_button, getString(g.titleRes))
+            setOnClickListener { requestGrant(g) }
         }
         container.addView(button)
     }
@@ -752,7 +1678,7 @@ class PairingActivity : ComponentActivity() {
             container.addView(
                 Button(this).apply {
                     text = getString(R.string.setup_web_filter_setup)
-                    setOnClickListener { vpnConsentLauncher.launch(prepare) }
+                    setOnClickListener { launchVpnConsent(prepare) }
                 },
             )
             return
@@ -785,7 +1711,11 @@ class PairingActivity : ComponentActivity() {
             showSetPin()
             return
         }
+        activeGuidedStage = GuidedStage.STATUS
         statusScreenShown = true
+        syncRecentsExclusion()
+        val forceLegacy = forceLegacyStatusView
+        forceLegacyStatusView = false
         lifecycleScope.launch {
             val childId = settings.childId() ?: "-"
             val deviceId = settings.deviceId() ?: "-"
@@ -825,6 +1755,55 @@ class PairingActivity : ComponentActivity() {
             } catch (e: Exception) {
                 android.util.Log.w("PairingActivity", "location grant report failed", e)
             }
+
+            if (!forceLegacy && com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled) {
+                val initialCopy = buildChildHomeCopy()
+                childHomeCopyState.value = initialCopy
+                startChildHomeRefresh()
+                replaceWithCompose {
+                    com.familyshield.agent.ui.home.ChildHomeScreen(
+                        copy = childHomeCopyState.value ?: initialCopy,
+                        onCallParent = ::openParentDialer,
+                        onRequestMoreTime = { minutes -> sendChildHomeTimeRequest(minutes) },
+                        onSendSos = {
+                            runCatching {
+                                startActivity(
+                                    Intent(this@PairingActivity, com.familyshield.agent.sos.SosActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        },
+                        onOpenDeviceSetup = {
+                            stopChildHomeRefresh()
+                            forceLegacyStatusView = true
+                            showStatus()
+                        },
+                        requestSendState = childHomeSendState.value,
+                    )
+                    if (callParentChoices.isNotEmpty()) {
+                        CallParentChooser(
+                            title = stringResource(R.string.c01_call_parent),
+                            closeLabel = stringResource(R.string.c01_close),
+                            contacts = callParentChoices,
+                            onDismiss = { callParentChoices = emptyList() },
+                            onContactSelected = { contact ->
+                                callParentChoices = emptyList()
+                                openDialer(contact.phoneE164)
+                            },
+                        )
+                    }
+                    if (showNoParentNumberDialog) {
+                        CallParentNoNumberDialog(
+                            title = stringResource(R.string.call_parent_no_number_title),
+                            body = stringResource(R.string.call_parent_no_number_body),
+                            closeLabel = stringResource(R.string.c01_close),
+                            onDismiss = { showNoParentNumberDialog = false },
+                        )
+                    }
+                }
+                return@launch
+            }
+            stopChildHomeRefresh()
 
             val tier = deviceAdmin.tier()
             replaceWith {
@@ -891,10 +1870,12 @@ class PairingActivity : ComponentActivity() {
                 addView(
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_open_accessibility)
-                        setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        setOnClickListener {
+                            grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
+                        }
                     },
                 )
-                val rows = OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS) { grants.isGranted(it) }
+                val rows = currentOnboardingRows()
                 val missing = OnboardingPolicy.missingRequired(rows)
                 addView(
                     label(
@@ -921,7 +1902,7 @@ class PairingActivity : ComponentActivity() {
                         } else {
                             resources.getQuantityString(R.plurals.setup_finish_protection, missing.size, missing.size)
                         }
-                        setOnClickListener { showChecklist(OnboardingPolicy.rows(BuildConfig.CAPTURE_NOTIFICATIONS) { grants.isGranted(it) }, firstRun = false) }
+                        setOnClickListener { showChecklist(currentOnboardingRows(), firstRun = false) }
                     },
                 )
                 addWebFilterRow(this)
@@ -932,6 +1913,8 @@ class PairingActivity : ComponentActivity() {
                             requirePin(TamperGuardActivity.REASON_REPAIR) {
                                 lifecycleScope.launch {
                                     settings.clearPairing()
+                                    activeGuidedStage = null
+                                    skippedPermissionSteps.clear()
                                     showForm()
                                 }
                             }
@@ -942,8 +1925,10 @@ class PairingActivity : ComponentActivity() {
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_remove_protection)
                         setOnClickListener {
-                            requirePin(TamperGuardActivity.REASON_REMOVE) {
-                                deviceAdmin.removeAdmin()
+                            requirePinWithStatus(TamperGuardActivity.REASON_REMOVE) { pinVerified ->
+                                com.familyshield.agent.security.UninstallAlertNotifier
+                                    .postProtectionRemovedImmediately(applicationContext)
+                                deviceAdmin.removeAdmin(pinVerified = pinVerified)
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
                                     showStatus()
@@ -974,12 +1959,14 @@ class PairingActivity : ComponentActivity() {
             // Captured once: the claim body and the fingerprint recorded after Allow must describe the
             // same report, or a resume would re-send one the server already stored.
             val capabilityReport = capabilityReporter.report()
+            val deviceFingerprint = DeviceInstallationFingerprint.forContext(applicationContext)
             val body = JSONObject()
                 .put("code", code)
                 .put("platform", "android")
                 .put("model", Build.MODEL ?: "unknown")
                 .put("osVersion", Build.VERSION.RELEASE ?: "unknown")
                 .put("deviceName", deviceName.ifBlank { Build.MODEL ?: "android-device" })
+                .apply { deviceFingerprint?.let { put("deviceFingerprint", it) } }
                 .apply { if (dataClearedDetected()) put("dataCleared", true) }
                 // ADR-0034 A2: the same strict report a paired phone sends in telemetry. Absent when this
                 // build cannot name itself, and the server then claims the phone without one rather than
@@ -1079,7 +2066,9 @@ class PairingActivity : ComponentActivity() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         }
-        locationPermissionLauncher.launch(perms)
+        TamperState.beginOwnPermissionPrompt()
+        runCatching { locationPermissionLauncher.launch(perms) }
+            .onFailure { TamperState.endOwnPermissionPrompt() }
     }
 
     private fun startLocationServiceIfPermitted() {
@@ -1112,7 +2101,7 @@ class PairingActivity : ComponentActivity() {
             LocationStatus.MISSING_PERMISSION -> requestLocationPermission()
             LocationStatus.MISSING_BACKGROUND ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    launchBackgroundLocationPermission()
                 } else {
                     requestLocationPermission()
                 }
@@ -1139,22 +2128,536 @@ class PairingActivity : ComponentActivity() {
     private fun startAgent() {
         startLocationServiceIfPermitted()
         WorkScheduler.scheduleAll(this)
-        WorkScheduler.syncNow(this)
+        ChildUpdateSchedule.schedule(this)
         CommandPollWorker.requestFetchNow(this)
+        runCatching {
+            val consentPaused = dagger.hilt.android.EntryPointAccessors.fromApplication(
+                applicationContext,
+                com.familyshield.agent.di.WorkerEntryPoint::class.java,
+            ).consentState().isPaused()
+            com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
+                context = applicationContext,
+                paired = settings.isPairedSync(),
+                consentPaused = consentPaused,
+                unlinkPending = settings.unlinkPendingSync(),
+            )
+        }
+    }
+
+    private fun openParentDialer() {
+        when (val decision = CallParentPolicy.decide(rules.cachedRules()?.parentCall?.contacts.orEmpty())) {
+            is CallParentDecision.NoNumber -> showNoParentNumberDialog = true
+            is CallParentDecision.Dial -> openDialer(decision.phoneE164)
+            is CallParentDecision.Choose -> callParentChoices = decision.contacts
+        }
+    }
+
+    private fun openDialer(phoneE164: String? = null) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_DIAL).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                phoneE164?.let { data = Uri.parse(CallParentPolicy.dialUri(it)) }
+            })
+        }
+    }
+
+    private var callParentChoices by mutableStateOf<List<ParentCallContactDto>>(emptyList())
+    private var showNoParentNumberDialog by mutableStateOf(false)
+    private val childHomeSendState = androidx.compose.runtime.mutableStateOf(
+        com.familyshield.agent.ui.home.TimeRequestSendState.IDLE,
+    )
+    private val childHomeCopyState = androidx.compose.runtime.mutableStateOf<com.familyshield.agent.ui.home.ChildHomeCopy?>(null)
+    private var activityResumed: Boolean = false
+    private var childHomeRefreshController: com.familyshield.agent.ui.home.ChildHomeRefreshController? = null
+    private var childHomeRefreshJob: kotlinx.coroutines.Job? = null
+
+    private fun isChildHomeEligible(): Boolean =
+        !isFinishing && !isDestroyed && !forceLegacyStatusView
+
+    private fun isChildHomeResumed(): Boolean =
+        activityResumed && isChildHomeEligible()
+
+    private fun startChildHomeRefresh() {
+        stopChildHomeRefresh()
+        if (!isChildHomeEligible()) return
+        // Issue #1284 review (Codex): bind registration to repeatOnLifecycle(RESUMED) so:
+        // (1) an inline render inside onResume() (before AndroidX dispatches ON_RESUME) starts as
+        //     soon as ON_RESUME arrives rather than returning early and staying stale, and
+        // (2) a suspended showStatus() completing after onPause() never registers while paused.
+        childHomeRefreshJob = lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                if (!isChildHomeEligible()) return@repeatOnLifecycle
+                // #1442: ensure unlocked time spent directly on OSRA Child Home counts toward the
+                // daily screen-on timer even if Accessibility did not emit a fresh window event.
+                if (settings.isPairedSync()) {
+                    runCatching {
+                        dagger.hilt.android.EntryPointAccessors.fromApplication(
+                            applicationContext,
+                            com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                        ).usageReporter().recordOwnHome(System.currentTimeMillis())
+                    }
+                }
+                val controller = childHomeRefreshController ?: com.familyshield.agent.ui.home.ChildHomeRefreshController(
+                    addRulesChangedListener = { listener -> rules.addRulesChangedListener(listener) },
+                    removeRulesChangedListener = { listener -> rules.removeRulesChangedListener(listener) },
+                    onRefresh = {
+                        // #1442 (1499 fail 4): the 60 s tick also keeps the screen-time interval open while
+                        // the child stays on Child Home, so it cannot stop at the 5-minute gap cap.
+                        if (isChildHomeResumed()) {
+                            runCatching {
+                                dagger.hilt.android.EntryPointAccessors.fromApplication(
+                                    applicationContext,
+                                    com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                                ).usageReporter().recordOwnScreen(System.currentTimeMillis())
+                            }
+                        }
+                        runOnUiThread {
+                            if (isChildHomeResumed()) {
+                                childHomeCopyState.value = buildChildHomeCopy()
+                            }
+                        }
+                    },
+                    isResumed = { isChildHomeResumed() },
+                ).also { childHomeRefreshController = it }
+                controller.start(this)
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    controller.stop()
+                }
+            }
+        }
+    }
+
+    private fun stopChildHomeRefresh() {
+        childHomeRefreshJob?.cancel()
+        childHomeRefreshJob = null
+        childHomeRefreshController?.stop()
+    }
+
+    private fun sendChildHomeTimeRequest(minutes: Int) {
+        if (childHomeSendState.value == com.familyshield.agent.ui.home.TimeRequestSendState.SENDING) return
+        childHomeSendState.value = com.familyshield.agent.ui.home.TimeRequestSendState.SENDING
+        val nowMs = System.currentTimeMillis()
+        lifecycleScope.launch {
+            val succeeded = com.familyshield.agent.ui.home.ChildHomePolicy.submitTimeRequest(
+                minutes = minutes,
+                nowMs = nowMs,
+                postRequest = { allowed ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            api.postInternalAlert(
+                                com.familyshield.agent.network.dto.AlertDto(
+                                    childId = settings.childId(),
+                                    deviceId = settings.deviceId(),
+                                    severity = "info",
+                                    category = "app_blocked",
+                                    title = "Screen time requested",
+                                    body = "Child asked for $allowed more minutes of screen time",
+                                    metadata = mapOf(
+                                        "requestType" to "time",
+                                        "minutes" to allowed.toString(),
+                                        "reason" to "daily_limit",
+                                    ),
+                                ),
+                            )
+                            Unit
+                        }.onFailure { err ->
+                            android.util.Log.w("PairingActivity", "C-01 time request failed", err)
+                        }
+                    }
+                },
+                persistPending = { pending ->
+                    com.familyshield.agent.ui.home.ChildHomeStore.savePendingRequest(this@PairingActivity, pending)
+                },
+            )
+            if (succeeded) {
+                childHomeSendState.value = com.familyshield.agent.ui.home.TimeRequestSendState.IDLE
+                childHomeCopyState.value = buildChildHomeCopy()
+            } else {
+                childHomeSendState.value = com.familyshield.agent.ui.home.TimeRequestSendState.FAILED
+            }
+        }
+    }
+
+    private fun formatChildHomeDuration(totalMinutes: Int): String {
+        val safe = totalMinutes.coerceAtLeast(0)
+        val hours = safe / 60
+        val mins = safe % 60
+        val hoursWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(hours)
+        val minsWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(mins)
+        return when {
+            hours > 0 && mins > 0 -> getString(
+                R.string.c01_hours_and_minutes,
+                resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern),
+                resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern),
+            )
+            hours > 0 -> resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern)
+            else -> resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern)
+        }
+    }
+
+    private fun buildChildHomeCopy(): com.familyshield.agent.ui.home.ChildHomeCopy {
+        val now = java.time.ZonedDateTime.now()
+        val nowMs = System.currentTimeMillis()
+        val ruleSet = rules.cachedRules()
+        val usageSnapshot = rules.minutesSnapshot()
+        val storedDecisions = com.familyshield.agent.ui.home.ChildHomeStore.decisions(this)
+        // G5 (#1191 B1): sum only today's accepted bonus_time grants; never read ruleSet.bonusMinutesToday.
+        val bonusMinutes = com.familyshield.agent.ui.home.ChildHomePolicy.bonusMinutesForToday(storedDecisions, now)
+        val isArabic = resources.configuration.locales[0]?.language == "ar"
+
+        val adultNames = ruleSet?.adultNames.orEmpty()
+        val adultsSpeaking = com.familyshield.agent.ui.home.AdultsNameFormatter.format(
+            names = adultNames,
+            fallback = getString(R.string.c01_adults_fallback_speaking),
+            isArabic = isArabic,
+        )
+        val adultsAddressing = com.familyshield.agent.ui.home.AdultsNameFormatter.format(
+            names = adultNames,
+            fallback = getString(R.string.c01_adults_fallback_addressing),
+            isArabic = isArabic,
+        )
+
+        val budget = com.familyshield.agent.ui.home.ChildHomePolicy.timeBudget(
+            ruleSet = ruleSet,
+            now = now,
+            minutesUsedToday = usageSnapshot,
+            localBonusMinutes = bonusMinutes,
+            totalMinutesOverride = rules.totalMinutesUsedToday(),
+        )
+        val windDownMins = com.familyshield.agent.ui.home.ChildHomeStore.windDownMinutesLeft(this, nowMs)
+        val nextRoutine = com.familyshield.agent.ui.home.ChildHomePolicy.nextRoutine(ruleSet, now)
+        val bedtime = com.familyshield.agent.ui.home.ChildHomePolicy.bedtimeStart(ruleSet)
+            ?.let { com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(it) }
+
+        val pending = com.familyshield.agent.ui.home.ChildHomeStore.pendingRequest(this)
+        val pendingState = com.familyshield.agent.ui.home.ChildHomePolicy.pendingStatus(pending, nowMs)
+        val pendingTitle = when {
+            pending == null || pendingState == com.familyshield.agent.ui.home.PendingRequestStatus.NONE -> null
+            pending.requestType == "time" && pending.minutes == 60 -> getString(R.string.c01_pending_time_title_1h)
+            pending.requestType == "time" -> getString(
+                R.string.c01_pending_time_title,
+                com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(pending.minutes ?: 15),
+            )
+            else -> getString(
+                R.string.c01_pending_access_title,
+                com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(pending.appLabel ?: getString(R.string.app_name)),
+            )
+        }
+        val pendingSentLine = if (pending != null && pendingTitle != null) {
+            val hhMm = com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(
+                com.familyshield.agent.ui.home.ChildHomePolicy.formatClockHhMm(pending.sentAtMs),
+            )
+            getString(R.string.c01_sent_to_line, adultsSpeaking, hhMm)
+        } else {
+            null
+        }
+        val pendingBadge = when (pendingState) {
+            com.familyshield.agent.ui.home.PendingRequestStatus.WAITING -> getString(R.string.c01_waiting_reply)
+            com.familyshield.agent.ui.home.PendingRequestStatus.NO_ANSWER_YET -> getString(R.string.c01_no_answer_yet)
+            com.familyshield.agent.ui.home.PendingRequestStatus.NONE -> null
+        }
+
+        val decisionsUi = storedDecisions.map { item ->
+            val timeStr = com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(
+                com.familyshield.agent.ui.home.ChildHomePolicy.formatClockHhMm(item.timestampMs),
+            )
+            val title = when (item.kind) {
+                "bonus_time" -> {
+                    val minsWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(item.minutes ?: 15)
+                    if (!item.byName.isNullOrBlank()) {
+                        getString(
+                            R.string.c01_decision_bonus_named,
+                            minsWestern,
+                            com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(item.byName),
+                        )
+                    } else {
+                        getString(R.string.c01_decision_bonus_unnamed, minsWestern)
+                    }
+                }
+                "pause_internet" -> getString(R.string.c01_decision_pause_internet)
+                "resume_internet" -> getString(R.string.c01_decision_resume_internet)
+                else -> getString(R.string.c01_decision_rules_updated)
+            }
+            val badge = if (item.todayOnly) {
+                getString(R.string.c01_badge_today_only)
+            } else {
+                getString(R.string.c01_badge_working_on_phone)
+            }
+            com.familyshield.agent.ui.home.ChildDecisionItemUi(
+                title = title,
+                subtitle = timeStr,
+                badge = badge,
+            )
+        }
+
+        val activityItems = usageSnapshot.entries
+            .filter { it.value > 0 }
+            .sortedByDescending { it.value }
+            .take(10)
+            .map { (pkg, mins) ->
+                val resolved = runCatching {
+                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: pkg
+                com.familyshield.agent.ui.home.ChildActivityItemUi(
+                    appName = com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(resolved),
+                    durationText = formatChildHomeDuration(mins),
+                )
+            }
+
+        val hasLimit = budget.effectiveLimitMinutes != null && budget.remainingMinutes != null
+        val ringNumber = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(budget.remainingMinutes ?: 0)
+        val timeLeftHeadline = if (hasLimit) {
+            getString(R.string.c01_time_left_today, formatChildHomeDuration(budget.remainingMinutes!!))
+        } else {
+            getString(R.string.c01_no_daily_limit)
+        }
+        val usedOfLimitLine = if (hasLimit) {
+            getString(
+                R.string.c01_used_of_limit,
+                formatChildHomeDuration(budget.usedMinutes),
+                formatChildHomeDuration(budget.effectiveLimitMinutes!!),
+            )
+        } else {
+            getString(R.string.c01_used_today_only, formatChildHomeDuration(budget.usedMinutes))
+        }
+
+        val nextRoutineLine = if (nextRoutine != null) {
+            getString(
+                R.string.c01_next_routine_line,
+                com.familyshield.agent.ui.home.AdultsNameFormatter.firstStrongIsolate(nextRoutine.name),
+                com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(nextRoutine.startHhMm),
+                formatChildHomeDuration(nextRoutine.startsInMinutes),
+            )
+        } else {
+            getString(R.string.c01_next_routine_none)
+        }
+
+        val headerTitle = getString(R.string.c01_header_title)
+        val avatarInitial = headerTitle.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "O"
+
+        return com.familyshield.agent.ui.home.ChildHomeCopy(
+            avatarInitial = avatarInitial,
+            headerTitle = headerTitle,
+            callParentLabel = getString(R.string.c01_call_parent),
+            windDownBanner = windDownMins?.let { getString(R.string.c01_wind_down_banner, formatChildHomeDuration(it)) },
+            hasDailyLimit = hasLimit,
+            ringNumber = com.familyshield.agent.ui.home.AdultsNameFormatter.ltrIsolate(ringNumber),
+            ringUnit = getString(R.string.c01_ring_unit_min),
+            ringFraction = budget.remainingFraction,
+            timeLeftHeadline = timeLeftHeadline,
+            usedOfLimitLine = usedOfLimitLine,
+            askMoreTimeLabel = getString(R.string.c01_ask_more_time),
+            nextLabel = getString(R.string.c01_next_label),
+            nextRoutineLine = nextRoutineLine,
+            bedtimeLabel = getString(R.string.c01_bedtime_label),
+            bedtimeValue = bedtime,
+            pendingTitle = pendingTitle,
+            pendingSentLine = pendingSentLine,
+            pendingBadge = pendingBadge,
+            pendingIsWaiting = pendingState == com.familyshield.agent.ui.home.PendingRequestStatus.WAITING,
+            latestSectionLabel = getString(R.string.c01_latest_from_adults, adultsSpeaking),
+            seeAllLabel = getString(R.string.c01_see_all),
+            latestDecision = decisionsUi.firstOrNull(),
+            whatAdultsSeeTitle = getString(R.string.c01_what_adults_see, adultsSpeaking),
+            whatAdultsSeeSubtitle = getString(R.string.c01_rules_and_shared),
+            myActivityTitle = getString(R.string.c01_my_activity),
+            myActivitySubtitle = getString(R.string.c01_same_numbers, adultsSpeaking),
+            openLabel = getString(R.string.c01_open),
+            sendSosLabel = getString(R.string.c01_send_sos, adultsSpeaking),
+            tabTodayLabel = getString(R.string.c01_tab_today),
+            tabRequestsLabel = getString(R.string.c01_tab_requests),
+            tabMessagesLabel = getString(R.string.c01_tab_messages),
+            requestsHeaderTitle = getString(R.string.c01_requests_title),
+            requestsGoesToLine = getString(R.string.c01_goes_to, adultsAddressing),
+            request15Label = getString(R.string.c01_request_15_min),
+            request30Label = getString(R.string.c01_request_30_min),
+            request60Label = getString(R.string.c01_request_60_min),
+            requestsDisabledLine = getString(R.string.c01_requests_no_limit),
+            requestFailedLine = getString(R.string.c01_request_failed),
+            messagesHeaderTitle = getString(R.string.c01_messages_title),
+            messagesEmptyLine = getString(R.string.c01_messages_empty, adultsSpeaking),
+            allDecisions = decisionsUi,
+            transparencyLines = listOf(
+                getString(R.string.c01_transparency_apps),
+                getString(R.string.c01_transparency_location),
+                getString(R.string.c01_transparency_safety, adultsAddressing),
+            ),
+            openDeviceSetupLabel = getString(R.string.c01_open_device_setup),
+            parentSettingsTitle = getString(R.string.c01_parent_settings),
+            parentSettingsSubtitle = getString(R.string.c01_parent_settings_subtitle),
+            activityItems = activityItems,
+            activityEmptyLine = getString(R.string.c01_activity_empty),
+            dialogCloseLabel = getString(R.string.c01_close),
+        )
     }
 
     // ---- view helpers ----
 
     private fun replaceWith(build: LinearLayout.() -> Unit) {
+        accessibilityBindObserver.stop()
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        root.setPadding(pad, pad, pad, pad)
         root.removeAllViews()
         root.build()
     }
 
+    private fun replaceWithCompose(content: @androidx.compose.runtime.Composable () -> Unit) {
+        accessibilityBindObserver.stop()
+        root.setPadding(0, 0, 0, 0)
+        root.removeAllViews()
+        root.addView(
+            ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                )
+                setContent {
+                    OsraTheme.OsraTheme {
+                        content()
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                1f,
+            ),
+        )
+    }
+
     private fun label(text: String): TextView = TextView(this).apply { this.text = text }
 
-    /** The header line, resolved in the phone's language from the policy's own decision. */
+    private fun renderC05Agreement(rows: List<OnboardingPolicy.Row>, ruleSet: RuleSetDto?) {
+        val brand = getString(R.string.brand_header)
+        val noticeRes = OnboardingPolicy.captureNoticeRes(
+            BuildConfig.CAPTURE_NOTIFICATIONS,
+            BuildConfig.CAPTURE_CALL_SMS,
+        )
+        // #1287 finding 5: the optional grant is offered only while it is missing, and once both
+        // permissions are held the section says so with the Bureau's done line instead of disappearing.
+        val callSmsGranted = COMMS_PERMISSIONS.all {
+            checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        val offerCallSms = BuildConfig.CAPTURE_CALL_SMS && !callSmsGranted
+        val callSmsDone = BuildConfig.CAPTURE_CALL_SMS && callSmsGranted
+        val copy = FamilyAgreementCopy(
+            brandLabel = brand,
+            stepBadge = getString(R.string.c05_step_badge_3),
+            title = getString(R.string.c05_agreement_title),
+            body = getString(R.string.c05_agreement_body),
+            progressLine = progressLine(rows),
+            rulesCard = buildFamilyRulesCard(ruleSet),
+            captureNotice = noticeRes?.let { getString(it) },
+            optionalCallSmsPrompt = if (offerCallSms) getString(R.string.setup_call_sms_invite) else null,
+            optionalCallSmsButton = if (offerCallSms) getString(R.string.setup_grant_call_sms) else null,
+            optionalCallSmsDone = if (callSmsDone) getString(R.string.setup_call_sms_done) else null,
+            finishButton = getString(R.string.c05_agreement_finish),
+        )
+        replaceWithCompose {
+            OnboardingFamilyAgreementScreen(
+                copy = copy,
+                onGrantCallSms = if (offerCallSms) {
+                    { launchCommsPermissions() }
+                } else {
+                    null
+                },
+                onFinish = { finishGuidedSetupAndShowStatus() },
+            )
+        }
+    }
+
+    /**
+     * C-05 (#1208 B2): builds the real family rules summary from the cached [RuleSetDto] (daily
+     * limit, bedtime, school hours, blocked categories). Returns null when there are no cached
+     * rules so the agreement screen hides the section instead of repeating "What OSRA checks".
+     */
+    private fun buildFamilyRulesCard(ruleSet: RuleSetDto?): FamilyRulesCardCopy? {
+        val summary = OnboardingPolicy.agreementRulesSummary(ruleSet) ?: return null
+        val items = buildList {
+            summary.dailyLimitMinutes?.let { mins ->
+                add(
+                    FamilyRuleItemCopy(
+                        label = getString(R.string.c05_rule_daily_limit_title),
+                        value = formatRuleDuration(mins),
+                    ),
+                )
+            }
+            if (summary.bedtimeStart != null && summary.bedtimeEnd != null) {
+                add(
+                    FamilyRuleItemCopy(
+                        label = getString(R.string.block_window_bedtime),
+                        value = getString(R.string.c05_rule_time_window, summary.bedtimeStart, summary.bedtimeEnd),
+                    ),
+                )
+            }
+            if (summary.schoolStart != null && summary.schoolEnd != null) {
+                add(
+                    FamilyRuleItemCopy(
+                        label = getString(R.string.block_window_school),
+                        value = getString(R.string.c05_rule_time_window, summary.schoolStart, summary.schoolEnd),
+                    ),
+                )
+            }
+            if (summary.blockedCategories.isNotEmpty()) {
+                val sep = getString(R.string.list_separator)
+                val labels = summary.blockedCategories.joinToString(sep) { slug ->
+                    OnboardingPolicy.webCategoryLabelRes(slug)?.let { getString(it) } ?: slug
+                }
+                add(
+                    FamilyRuleItemCopy(
+                        label = getString(R.string.c05_rule_blocked_categories_title),
+                        value = labels,
+                    ),
+                )
+            }
+        }
+        return items.takeIf { it.isNotEmpty() }?.let { FamilyRulesCardCopy(it) }
+    }
+
+    private fun formatRuleDuration(totalMinutes: Int): String {
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
+        val hoursStr = if (hours > 0) {
+            resources.getQuantityString(
+                R.plurals.c05_rule_hours,
+                hours,
+                OnboardingPolicy.formatWesternInt(hours),
+            )
+        } else {
+            null
+        }
+        val minsStr = if (minutes > 0 || hours == 0) {
+            resources.getQuantityString(
+                R.plurals.c05_rule_minutes,
+                minutes,
+                OnboardingPolicy.formatWesternInt(minutes),
+            )
+        } else {
+            null
+        }
+        return when {
+            hoursStr != null && minsStr != null -> getString(R.string.c05_rule_hours_and_minutes, hoursStr, minsStr)
+            hoursStr != null -> hoursStr
+            else -> minsStr.orEmpty()
+        }
+    }
+
+    /** The header line, resolved in the phone's language with Western digits (#1208 Arabic Bureau). */
     private fun progressLine(rows: List<OnboardingPolicy.Row>): String =
-        OnboardingPolicy.progressLineRes(rows).let { getString(it.textRes, it.done, it.total) }
+        OnboardingPolicy.progressLineRes(rows).let { line ->
+            if (line.textRes == R.string.onboarding_progress_complete) {
+                getString(line.textRes)
+            } else {
+                getString(
+                    line.textRes,
+                    OnboardingPolicy.formatWesternInt(line.done),
+                    OnboardingPolicy.formatWesternInt(line.total),
+                )
+            }
+        }
 
     private fun editText(initial: String, inputType: Int): EditText =
         EditText(this).apply {
@@ -1183,6 +2686,9 @@ class PairingActivity : ComponentActivity() {
     )
 
     companion object {
+        /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
+        const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"
+
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         /** Roadmap 3.2: the reviewed payload survives an activity recreation. */
@@ -1192,6 +2698,13 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_TYPED_SERVER = "typed_pair_server"
         private const val KEY_TYPED_CODE = "typed_pair_code"
         private const val KEY_TYPED_NAME = "typed_pair_name"
+        private const val KEY_WELCOME_COMPLETED = "welcome_completed"
+        private const val KEY_GUIDED_STAGE = "guided_stage"
+        private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
+        private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
+        private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
+        private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
+        private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
 
         /** Feature #6 runtime permissions (declared in the manifest; prompted, not required). */
         private val COMMS_PERMISSIONS = arrayOf(

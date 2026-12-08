@@ -387,9 +387,35 @@ void main() {
             reason: 'Child name in AppBar must wrap up to 2 lines without truncation at scale 1.0 (${config.id})',
           );
         }
+        // Karim 5 Dec (build 1881): devices come first on Overview, so the name card is no longer the first Card.
+        // Find it by its avatar row and check it sits below the Devices header.
+        final overviewNameCard = find.ancestor(
+          of: find.byType(CircleAvatar),
+          matching: find.byType(Card),
+        );
+        expect(overviewNameCard, findsOneWidget, reason: 'Overview name card must exist (${config.id})');
         final overviewCardNameFinder = find.descendant(
-          of: find.byType(Card).first,
+          of: overviewNameCard,
           matching: find.text(childName),
+        );
+        final l10nOverview = AppLocalizations.of(tester.element(find.byType(ChildDetailScreen)));
+        final devicesHeader = find.text(l10nOverview.devices);
+        expect(devicesHeader, findsOneWidget, reason: 'Devices header must exist on Overview (${config.id})');
+        // Mutant: putting the name card (or the Edit Rules / Social shortcuts) back above the devices fails these.
+        expect(
+          tester.getTopLeft(devicesHeader).dy,
+          lessThan(tester.getTopLeft(overviewNameCard).dy),
+          reason: 'Devices must come before the name card on Overview (${config.id})',
+        );
+        expect(
+          tester.getTopLeft(devicesHeader).dy,
+          lessThan(tester.getTopLeft(find.byKey(const ValueKey('overviewEditRulesButton'))).dy),
+          reason: 'Devices must come before the Edit Rules button on Overview (${config.id})',
+        );
+        expect(
+          tester.getTopLeft(devicesHeader).dy,
+          lessThan(tester.getTopLeft(find.text(l10nOverview.socialMonitoringTitle)).dy),
+          reason: 'Devices must come before the Social monitoring shortcut on Overview (${config.id})',
         );
         expect(overviewCardNameFinder, findsOneWidget, reason: 'Overview card must render full child name (${config.id})');
         expect(
@@ -418,6 +444,16 @@ void main() {
           expect(find.descendant(of: find.byType(PopupMenuItem<String>), matching: find.text(l10n.editRules)), findsOneWidget);
           expect(drainExceptions(tester), isEmpty, reason: 'Child actions popup menu must not overflow at ${config.id}');
         } else {
+          // Karim 5 Dec (build 1881): the three top-bar icons are bigger (30 dp, from 24) and keep 48 dp targets.
+          // Mutant: dropping iconSize on any of the three fails the size check.
+          for (final key in const ['reportsButton', 'searchSafetyButton', 'editRulesButton']) {
+            final btn = find.byKey(ValueKey(key));
+            expect(btn, findsOneWidget, reason: '$key must exist in AppBar actions (${config.id})');
+            expect(tester.getSize(find.descendant(of: btn, matching: find.byType(Icon))).width, 30.0,
+                reason: '$key icon must render at 30 dp (${config.id})');
+            expect(tester.getSize(btn).width, greaterThanOrEqualTo(48.0), reason: '$key width >= 48 dp');
+            expect(tester.getSize(btn).height, greaterThanOrEqualTo(48.0), reason: '$key height >= 48 dp');
+          }
           final iconBtnFinder = find.byKey(const ValueKey('editRulesButton'));
           expect(iconBtnFinder, findsOneWidget, reason: 'editRulesButton IconButton must exist in AppBar actions');
 

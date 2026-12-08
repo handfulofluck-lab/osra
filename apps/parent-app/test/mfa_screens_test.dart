@@ -406,6 +406,9 @@ void main() {
       await pumpScreen(tester, const LoginScreen(), api);
 
       expect(find.text('Lost your authenticator?'), findsOneWidget);
+      // #1443: "Forgot password?" sits above it, so it can be below the 800x600 test fold.
+      await tester.ensureVisible(find.byKey(const ValueKey('lostAuthenticator')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('lostAuthenticator')));
       await tester.pumpAndSettle();
       expect(find.byType(MfaRecoveryScreen), findsOneWidget);

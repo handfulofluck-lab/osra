@@ -42,6 +42,7 @@ export const GRANT_KEYS = [
   "full_screen_intent",
   "family_controls",
   "background_refresh",
+  "install_updates",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
@@ -155,6 +156,10 @@ export interface DeviceCapabilitiesV1 {
   profiles?: DeviceProfiles;
   /** ADR-0037, `child-ios` only and optional: a report without it keeps the stored groups. */
   groups?: AppGroupReport[];
+  /** Windows: the interactive tray supplied this report; it is not a service attestation. */
+  source?: "tray";
+  /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
+  updateStatus?: "update_stale";
 }
 
 /** The largest serialized report the server accepts (A2). */
@@ -170,10 +175,11 @@ export interface DeviceSetup {
   reportedAt: string | null;
   stale: boolean;
   features: Partial<Record<FeatureKey, FeatureState>>;
-  /** The grants the device reported as `missing` — the "what to fix" list. */
+  /** Generic missing permissions; desktop account-administrator state uses ADR-0041 D5's warning instead. */
   missing: GrantKey[];
   /** osra-security#6 item 2: the last reported other spaces, or null when no report has carried them. */
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
 }

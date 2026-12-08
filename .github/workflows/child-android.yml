@@ -11,19 +11,40 @@ on:
     paths:
       - "apps/child-android/**"
       - "scripts/check-merged-manifest-gate.mjs"
+      - "scripts/build-child-staging-apk.sh"
+      - "scripts/check-child-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
+      - "scripts/staging-update-manifest.mjs"
+      - "scripts/check-staging-update-manifest.mjs"
       - ".github/workflows/child-android.yml"
   pull_request:
     paths:
       - "apps/child-android/**"
       - "scripts/check-merged-manifest-gate.mjs"
+      - "scripts/build-child-staging-apk.sh"
+      - "scripts/check-child-staging-build.mjs"
+      - "scripts/ci-test-signing.sh"
+      - "scripts/check-ci-test-signing.mjs"
+      - "scripts/staging-update-manifest.mjs"
+      - "scripts/check-staging-update-manifest.mjs"
       - ".github/workflows/child-android.yml"
   schedule:
     - cron: "11 2 * * 1"
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Verified versionCode from the staging Child Full test channel"
+        required: false
+        default: ""
+        type: string
 
 concurrency:
-  group: child-android-${{ github.event_name }}-${{ github.ref }}
+  group: child-android-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && inputs.version_code != '' && github.run_id || github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 # **Do not rename this file.** Play's versionCode comes from this workflow's `run_number`; renaming or
 # recreating the workflow restarts the counter at 1, and Play then refuses every upload until the new count
@@ -31,11 +52,14 @@ concurrency:
 
 jobs:
   child-android:
+    if: github.event_name != 'workflow_dispatch' || inputs.version_code == ''
     # NOTE: this job used `macos-13`, which GitHub has since retired — the job sat "queued" forever
     # and never ran, so the Android suite and the assemble guard were never actually exercised
     # in CI (same class as #37: a gate that looks configured but never executes). Ubuntu runners ship
     # the Android SDK, and nothing here needs macOS.
     runs-on: ubuntu-latest
+    # Only main gets this protected environment; a null environment on PRs has no CI-test secrets.
+    environment: ${{ github.ref == 'refs/heads/main' && 'ci-test' || null }}
     defaults:
       run:
         working-directory: apps/child-android
@@ -98,16 +122,27 @@ jobs:
           # Play refuses a versionCode it already has, so the number rises with every run. The workflow's own
           # run number only ever increases, and each app is published by one workflow.
           OSRA_VERSION_CODE: ${{ github.run_number }}
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
         # assembleRelease proves the shrunk (R8), release-signed configuration builds; signing material
         # comes from the keystore step above when it is complete and falls back to the debug key. Both release flavours
         # are built because #170's gate asserts `android:testOnly` is absent from each release merge.
         run: |
+          source ../../scripts/ci-test-signing.sh
           case "$OSRA_API_BASE" in
             "") echo "OSRA_API_BASE not set: a release build asks the child for the server address" ;;
             https://*) echo "built-in server: $OSRA_API_BASE" ;;
             *) echo "::error::OSRA_API_BASE must start with https://"; exit 1 ;;
           esac
           ./gradlew testPlayDebugUnitTest testFullDebugUnitTest assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease bundlePlayRelease --console=plain
+      - name: Debug APKs have the expected CI-test signer on main
+        env:
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: |
+          ../../scripts/ci-test-signing.sh --verify app/build/outputs/apk/play/debug/app-play-debug.apk app/build/outputs/apk/full/debug/app-full-debug.apk
       # ADR-0021's gate asserts the *merged* manifest (where a dependency's permissions arrive), so it
       # only means something if the unit tests above actually ran it. The test skips with a loud message
       # when the artefact is missing — that is what an IDE run needs and what CI must never accept — so
@@ -134,6 +169,8 @@ jobs:
       - name: Merged-manifest gate ran and did not skip (ADR-0021)
         working-directory: .
         run: node scripts/check-merged-manifest-gate.mjs
+      - name: Full updater trust roots match the release API origin
+        run: bash check-full-update-build.sh
       # Each guard ends in `|| { …; exit 1; }`. Until #361 they were `grep -q … && echo …`, and bash exempts every
       # command of an `&&` list but the last from `-e`, so a release APK targeting 34 passed this step; so did a
       # path that no longer existed after the flavours landed (1.8), which is why it read no APK at all.
@@ -168,13 +205,48 @@ jobs:
           grep -q 'cleartextTrafficPermitted="true"' app/src/debug/res/xml/network_security_config.xml \
             || { echo "::error::debug cleartext is not on"; exit 1; }
           echo "debug cleartext on (dev servers)"
-      # RELEASING.md R4 counts on these artefacts, so an empty upload fails the job instead of warning.
+      - name: Release APKs carry no debug test-chat capture filter
+        run: |
+          for FLAVOUR in play full; do
+            REL_APK="app/build/outputs/apk/$FLAVOUR/release/app-$FLAVOUR-release.apk"
+            DBG_APK="app/build/outputs/apk/$FLAVOUR/debug/app-$FLAVOUR-debug.apk"
+            [ -f "$REL_APK" ] || { echo "::error::$REL_APK is missing"; exit 1; }
+            [ -f "$DBG_APK" ] || { echo "::error::$DBG_APK is missing"; exit 1; }
+            python3 - "$REL_APK" "$DBG_APK" <<'PY'
+          import sys, zipfile
+          needle = b"osra_test_chat_filter"
+          def count_hits(apk):
+              with zipfile.ZipFile(apk) as z:
+                  return sum(z.read(n).count(needle) for n in z.namelist() if n.endswith(".dex"))
+          rel_apk, dbg_apk = sys.argv[1], sys.argv[2]
+          rel_hits = count_hits(rel_apk)
+          dbg_hits = count_hits(dbg_apk)
+          print(f"{rel_apk}: hits={rel_hits}; {dbg_apk}: positive-control hits={dbg_hits}")
+          if rel_hits != 0:
+              print(f"::error::{rel_apk} contains debug test-chat filter sentinel ({rel_hits} hits)")
+              sys.exit(1)
+          if dbg_hits < 1:
+              print(f"::error::{dbg_apk} missing debug test-chat filter sentinel (positive control failed)")
+              sys.exit(1)
+          PY
+          done
+      # Only server-labelled test APKs are tester artifacts; production release APKs stay local verification outputs.
+      - name: Prepare server-labelled debug test APKs
+        run: |
+          cp app/build/outputs/apk/play/debug/app-play-debug.apk app/build/outputs/apk/play/debug/osra-child-${{ github.run_number }}-play-debug-no-built-in-server.apk
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk app/build/outputs/apk/full/debug/osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk
+          {
+            echo '| Test APK | Server selection |'
+            echo '| --- | --- |'
+            echo '| osra-child-${{ github.run_number }}-play-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
+            echo '| osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk | No built-in server; the tester chooses the server |'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: child-android-apks
           path: |
-            apps/child-android/app/build/outputs/apk/*/debug/*.apk
-            apps/child-android/app/build/outputs/apk/*/release/*.apk
+            apps/child-android/app/build/outputs/apk/play/debug/osra-child-${{ github.run_number }}-play-debug-no-built-in-server.apk
+            apps/child-android/app/build/outputs/apk/full/debug/osra-child-${{ github.run_number }}-full-debug-no-built-in-server.apk
           retention-days: 14
           if-no-files-found: error
       # Play takes an app bundle, not an APK. Only the play flavour goes to the store (the full build is
@@ -221,3 +293,195 @@ jobs:
           "$AS" verify --print-certs app/build/outputs/apk/full/release/app-full-release.apk | grep -q 'CN=CI-full' || { echo "::error::the Full release is not signed with the Full key (ADR-0039 D2)"; exit 1; }
           "$AS" verify --print-certs app/build/outputs/apk/play/release/app-play-release.apk | grep -q 'CN=CI-upload' || { echo "::error::the Play release is not signed with the upload key (ADR-0039 D2)"; exit 1; }
           echo "each flavour signed with its own key"
+
+      # Issue #1217 (sibling of #1216): prove the Full-only Firebase guard rejects missing
+      # app/google-services.json with the expected reason, then prove the installable Child Full
+      # staging APK with synthetic Firebase resources without publishing it. Runs AFTER all
+      # artifact uploads and signing checks above, so real secrets and lab keys stay on the
+      # private channel and no staging APK artifact is uploaded publicly.
+      - name: Prove Full-only keystore refuses missing google-services.json (#1217)
+        run: |
+          rm -f app/google-services.json
+          T="$RUNNER_TEMP/full-guard"; rm -rf "$T"; mkdir -p "$T"
+          keytool -genkeypair -keystore "$T/full.jks" -storetype PKCS12 -storepass ci-full-key -keypass ci-full-key -alias full -dname "CN=CI-full-guard" -keyalg RSA -keysize 2048 -validity 1
+          unset OSRA_UPLOAD_KEYSTORE OSRA_UPLOAD_KEYSTORE_PASSWORD OSRA_UPLOAD_KEY_ALIAS OSRA_UPLOAD_KEY_PASSWORD
+          export OSRA_FULL_KEYSTORE="$T/full.jks" OSRA_FULL_KEYSTORE_PASSWORD=ci-full-key OSRA_FULL_KEY_ALIAS=full OSRA_FULL_KEY_PASSWORD=ci-full-key
+          OUT="$T/guard.log"
+          if ./gradlew :app:help --console=plain > "$OUT" 2>&1; then
+            echo "::error::Full-only keystore configured without app/google-services.json (expected GradleException)"
+            cat "$OUT"
+            exit 1
+          fi
+          grep -Fq "google-services.json is missing for a signed release build (a release or Full keystore is configured)" "$OUT" || {
+            echo "::error::Full-only keystore failed without the expected Firebase guard reason"
+            cat "$OUT"
+            exit 1
+          }
+          rm -rf "$T"
+          echo "Full-only keystore refused missing google-services.json with expected reason"
+      - name: Prepare synthetic staging Firebase config
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = {
+              "project_info": {"project_number": "100000000000", "project_id": "osra-synthetic-child"},
+              "client": [
+                  {
+                      "client_info": {
+                          "mobilesdk_app_id": "1:100000000000:android:0000000000000000000001",
+                          "android_client_info": {"package_name": "com.osratech.child"},
+                      },
+                      "oauth_client": [{"client_id": "synthetic-play", "client_type": 3}],
+                      "api_key": [{"current_key": "synthetic-api-key-not-a-secret"}],
+                  },
+                  {
+                      "client_info": {
+                          "mobilesdk_app_id": "1:100000000000:android:0000000000000000000002",
+                          "android_client_info": {"package_name": "com.osratech.child.full"},
+                      },
+                      "oauth_client": [{"client_id": "synthetic-full", "client_type": 3}],
+                      "api_key": [{"current_key": "synthetic-api-key-not-a-secret"}],
+                  },
+              ],
+          }
+          Path("app/google-services.json").write_text(json.dumps(config), encoding="utf-8")
+          print("Synthetic Child Firebase config written; no real configuration is used or uploaded")
+          PY
+      - name: Prove staging Child Full APK without publishing it
+        env:
+          CI_SYNTHETIC: "1"
+          OSRA_FULL_UPDATE_CHANNEL: staging
+          OSRA_FULL_UPDATE_STAGING_KEY_ID: s1
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
+          OSRA_FULL_UPDATE_STAGING_RELEASE: https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest
+          OSRA_FULL_UPDATE_STAGING_ASSET_HOST: release-assets.githubusercontent.com
+          API_BASE: https://api.staging.osratech.com
+          BUILD_NUMBER: ${{ github.run_number }}
+          OSRA_UPLOAD_KEYSTORE: ""
+          OSRA_UPLOAD_KEYSTORE_PASSWORD: ""
+          OSRA_UPLOAD_KEY_ALIAS: ""
+          OSRA_UPLOAD_KEY_PASSWORD: ""
+          OSRA_FULL_KEYSTORE: ""
+          OSRA_FULL_KEYSTORE_PASSWORD: ""
+          OSRA_FULL_KEY_ALIAS: ""
+          OSRA_FULL_KEY_PASSWORD: ""
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: |
+          source ../../scripts/ci-test-signing.sh
+          bash ../../scripts/build-child-staging-apk.sh
+
+  publish-staging:
+    needs: child-android
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: ci-test
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: apps/child-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Set staging APK output path
+        run: echo "STAGING_APK_OUT=$RUNNER_TEMP/staging-child-test/osra-child-full-staging-test.apk" >> "$GITHUB_ENV"
+      - name: Materialise real staging Firebase config
+        env:
+          GOOGLE_SERVICES_B64: ${{ secrets.CHILD_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_B64" ]; then
+            echo "::error::CHILD_GOOGLE_SERVICES_JSON_B64 is required for the real staging build"
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_B64" | base64 -d > app/google-services.json
+          echo "Real staging Firebase config materialised (values withheld)"
+      - name: Build and signer-check staging Child Full APK
+        env:
+          OSRA_FULL_UPDATE_CHANNEL: staging
+          OSRA_FULL_UPDATE_STAGING_KEY_ID: s1
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
+          OSRA_FULL_UPDATE_STAGING_RELEASE: https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest
+          OSRA_FULL_UPDATE_STAGING_ASSET_HOST: release-assets.githubusercontent.com
+          API_BASE: https://api.staging.osratech.com
+          BUILD_NUMBER: ${{ github.run_number }}
+          OSRA_CI_TEST_KEYSTORE_B64: ${{ secrets.OSRA_CI_TEST_KEYSTORE_B64 }}
+          OSRA_CI_TEST_KEYSTORE_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEYSTORE_PASSWORD }}
+          OSRA_CI_TEST_KEY_ALIAS: ${{ secrets.OSRA_CI_TEST_KEY_ALIAS }}
+          OSRA_CI_TEST_KEY_PASSWORD: ${{ secrets.OSRA_CI_TEST_KEY_PASSWORD }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: |
+          source ../../scripts/ci-test-signing.sh
+          export OSRA_FULL_KEYSTORE="$OSRA_CI_TEST_KEYSTORE"
+          export OSRA_FULL_KEYSTORE_PASSWORD="$OSRA_CI_TEST_KEYSTORE_PASSWORD"
+          export OSRA_FULL_KEY_ALIAS="$OSRA_CI_TEST_KEY_ALIAS"
+          export OSRA_FULL_KEY_PASSWORD="$OSRA_CI_TEST_KEY_PASSWORD"
+          export OSRA_EXPECTED_SIGNER_SHA256="$OSRA_CI_TEST_CERT_SHA256"
+          bash ../../scripts/build-child-staging-apk.sh
+      - name: Verify exact staging APK signer
+        env:
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+        run: |
+          ../../scripts/ci-test-signing.sh --verify "$STAGING_APK_OUT"
+      - name: Publish rolling staging test update
+        working-directory: .
+        env:
+          OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RELEASED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          APK_SHA256=$(sha256sum "$STAGING_APK_OUT" | awk '{print $1}')
+          echo "Verified staging APK SHA-256: $APK_SHA256"
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump badging "$STAGING_APK_OUT" > "$RUNNER_TEMP/staging-child-badging.txt"
+          node scripts/staging-update-manifest.mjs \
+            --apk "$STAGING_APK_OUT" \
+            --badging "$RUNNER_TEMP/staging-child-badging.txt" \
+            --url "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-test/osra-child-full-staging-test.apk" \
+            --released-at "$RELEASED_AT" \
+            --output-dir "$RUNNER_TEMP/staging-child-test" \
+            --expected-sha256 "$APK_SHA256" \
+            --publish
+          test -f "$RUNNER_TEMP/staging-child-test/latest.json"
+          test -f "$RUNNER_TEMP/staging-child-test/latest.json.sig"
+  promote-staging:
+    name: Promote staging update
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.version_code != ''
+    runs-on: ubuntu-latest
+    environment: ci-test
+    concurrency:
+      group: child-android-staging-promotion
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and promote the exact tested APK
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OSRA_CI_TEST_CERT_SHA256: ${{ vars.OSRA_CI_TEST_CERT_SHA256 }}
+          OSRA_STAGING_MANIFEST_ED25519_PEM: ${{ secrets.OSRA_STAGING_MANIFEST_ED25519_PEM }}
+          OSRA_FULL_UPDATE_STAGING_KEY: ${{ vars.OSRA_FULL_UPDATE_STAGING_KEY }}
+        run: |
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Expected a positive versionCode"; exit 1; }
+          INPUT_DIR=$(mktemp -d "$RUNNER_TEMP/staging-test-download.XXXXXXXX")
+          APK="$INPUT_DIR/osra-child-full-staging-test.apk"
+          gh release download staging-child-test --repo handfulofluck-lab/osra --dir "$INPUT_DIR" \
+            --pattern osra-child-full-staging-test.apk --pattern latest.json --pattern latest.json.sig
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump badging "$APK" > "$INPUT_DIR/badging.txt"
+          node scripts/staging-update-manifest.mjs promote "$VERSION_CODE" "$INPUT_DIR" \
+            --apk "$APK" --badging "$INPUT_DIR/badging.txt" \
+            --url "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-latest/osra-child-full-staging.apk" \
+            --released-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --output-dir "$RUNNER_TEMP/staging-child-latest" --publish

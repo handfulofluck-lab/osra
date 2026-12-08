@@ -48,6 +48,22 @@ mock_provider "aws" {
       arn = "arn:aws:logs:eu-central-1:000000000000:log-group:test"
     }
   }
+  mock_resource "aws_lb_listener" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:listener/app/test/1/1"
+    }
+  }
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:eu-central-1:000000000000:certificate/devices"
+      domain_validation_options = [{
+        domain_name           = "devices.api.example.test"
+        resource_record_name  = "_x.devices.api.example.test."
+        resource_record_type  = "CNAME"
+        resource_record_value = "_y.acm-validations.aws."
+      }]
+    }
+  }
   mock_resource "aws_kms_key" {
     defaults = {
       arn = "arn:aws:kms:eu-central-1:000000000000:key/test"
@@ -66,6 +82,12 @@ mock_provider "aws" {
   mock_resource "aws_iam_role" {
     defaults = {
       arn = "arn:aws:iam::000000000000:role/test"
+    }
+  }
+  # The load-test ALB rule builds a /32 from the NAT address, which must parse as an IPv4 address.
+  mock_resource "aws_eip" {
+    defaults = {
+      public_ip = "198.51.100.10"
     }
   }
   mock_resource "aws_ecs_task_definition" {
@@ -135,6 +157,11 @@ run "staging_defaults_are_unchanged" {
   }
 
   assert {
+    condition     = length(aws_vpc_endpoint.staging_qa_bedrock) == 0 && length(aws_ecs_service.staging_qa_analyzer) == 0 && !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_STAGING_QA_ANALYZER_ENABLED")
+    error_message = "staging QA creates no endpoint, service or API gate unless explicitly requested"
+  }
+
+  assert {
     condition     = length(aws_cloudwatch_log_metric_filter.family_plan) == 0 && length(aws_cloudwatch_metric_alarm.family_plan) == 0
     error_message = "with alarms_enabled false there are no family plan filters or alarms (#816)"
   }
@@ -156,12 +183,25 @@ run "staging_defaults_are_unchanged" {
     error_message = "staging cache changed"
   }
   assert {
+    condition     = one(aws_lb_target_group.api.health_check).path == "/health/ready" && one(aws_lb_target_group.api.health_check).unhealthy_threshold * one(aws_lb_target_group.api.health_check).interval >= 150
+    error_message = "the target group must check readiness (/health/ready), and only after longer than a normal RDS failover (1 Dec 2026 load test)"
+  }
+  assert {
     condition     = local.redis_url == "redis://cache.example.internal:6379"
     error_message = "staging must keep a plain redis:// URL"
   }
   assert {
     condition     = length(aws_wafv2_web_acl.api) == 0 && length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
     error_message = "staging must not create WAF, alarm topic or the production alarms"
+  }
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.alb_latency_p95) == 0 && length(aws_cloudwatch_metric_alarm.prisma_pool_timeout) == 0 && length(aws_cloudwatch_event_rule.rds_failover) == 0
+    error_message = "with alarms off, staging creates none of the load-test alarms"
+  }
+
+  assert {
+    condition     = aws_appautoscaling_policy.requests[0].target_tracking_scaling_policy_configuration[0].target_value == 1000
+    error_message = "staging keeps the cautious 1,000 requests per task per minute by default (ADR-0056)"
   }
   assert {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 1 && aws_cloudwatch_metric_alarm.redis_memory[0].alarm_name == "osra-staging-redis-memory-70"
@@ -195,6 +235,715 @@ run "staging_defaults_are_unchanged" {
     condition     = aws_vpc_security_group_egress_rule.api_https.from_port == 443 && aws_vpc_security_group_egress_rule.api_https.to_port == 443 && aws_vpc_security_group_egress_rule.api_to_rds.from_port == 5432 && aws_vpc_security_group_egress_rule.api_to_redis.from_port == 6379
     error_message = "API tasks may leave only on 443, plus PostgreSQL and Redis inside the VPC (#766 item 6)"
   }
+}
+
+run "staging_with_waf_and_audit_logs" {
+  # Karim, 2 Dec 2026: staging runs the WAF and the audit logs from the beginning, as terraform.tfvars.example sets.
+  command = apply
+
+  variables {
+    api_image          = "example/api:test"
+    waf_enabled        = true
+    audit_logs_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_wafv2_web_acl.api) == 1 && length(aws_wafv2_web_acl_association.api) == 1
+    error_message = "staging with waf_enabled must attach the web ACL to its load balancer"
+  }
+  assert {
+    condition     = length(aws_flow_log.vpc) == 1 && length(aws_wafv2_web_acl_logging_configuration.api) == 1 && aws_db_instance.main.enabled_cloudwatch_logs_exports == toset(["postgresql"])
+    error_message = "staging with audit_logs_enabled needs VPC flow, WAF and PostgreSQL logs, like production"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_group.waf[0].retention_in_days == 90 && aws_cloudwatch_log_group.postgresql[0].retention_in_days == 90 && one([for r in aws_s3_bucket_lifecycle_configuration.access_logs[0].rule : r.expiration[0].days]) == 90
+    error_message = "staging keeps every access log exactly 90 days too (privacy policy)"
+  }
+  assert {
+    condition     = length([for f in aws_wafv2_web_acl_logging_configuration.api[0].redacted_fields : f if length(f.query_string) == 1]) == 1 && toset(flatten([for f in aws_wafv2_web_acl_logging_configuration.api[0].redacted_fields : [for h in f.single_header : h.name]])) == toset(["authorization", "cookie", "x-familyshield-signature"])
+    error_message = "staging WAF logs must redact the query string and credential headers (#782)"
+  }
+  assert {
+    condition     = length(aws_lb.main.access_logs) == 0 || !anytrue([for l in aws_lb.main.access_logs : l.enabled])
+    error_message = "ALB access logs stay off in staging too: they would store the WebSocket ticket (#782)"
+  }
+  assert {
+    condition     = length(aws_sns_topic.alarms) == 0 && length(aws_cloudwatch_metric_alarm.this) == 0
+    error_message = "turning on the WAF and logs must not turn on staging's production alarms"
+  }
+}
+
+run "armed_qa_analyzer_plans_only_the_private_scoped_route" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      thresholds_sha256 = sha256("thresholds")
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      own_model_task_size       = true
+      allow_synthetic_pair_text = true
+      allow_android_sources     = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.staging_qa_analyzer[0].cpu == "2048" && aws_ecs_task_definition.staging_qa_analyzer[0].memory == "8192"
+    error_message = "an armed own-model test needs two vCPUs and eight GiB"
+  }
+
+  assert {
+    condition     = aws_vpc_endpoint.staging_qa_bedrock[0].region == "eu-central-1" && aws_vpc_endpoint.staging_qa_bedrock[0].vpc_endpoint_type == "Interface" && !aws_vpc_endpoint.staging_qa_bedrock[0].private_dns_enabled && !one(aws_ecs_service.staging_qa_analyzer[0].network_configuration).assign_public_ip
+    error_message = "the service stays private and the model endpoint remains in Frankfurt"
+  }
+
+  # Omitting the explicit URL or substituting the public endpoint leaves this assertion red.
+  assert {
+    condition = alltrue([
+      one([
+        for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment
+        : item.value if item.name == "OSRA_STAGING_QA_BEDROCK_ENDPOINT_URL"
+      ]) == "https://${aws_vpc_endpoint.staging_qa_bedrock[0].dns_entry[0].dns_name}",
+      !contains([
+        for item in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : item.name
+      ], "OSRA_STAGING_QA_BEDROCK_ENDPOINT_URL"),
+    ])
+    error_message = "only the armed analyzer receives the Frankfurt endpoint's regional URL"
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.staging_qa_analyzer_task[0].policy).Statement == [{
+      Effect   = "Allow"
+      Action   = "bedrock:InvokeModel"
+      Resource = "arn:aws:bedrock:eu-central-1::foundation-model/openai.gpt-oss-20b-1:0"
+      Condition = {
+        StringEquals = {
+          "aws:RequestedRegion" = "eu-central-1"
+          "aws:SourceVpce"      = "vpce-test"
+        }
+      }
+    }]
+    error_message = "the task may invoke only GPT OSS 20B through the one Frankfurt endpoint"
+  }
+
+  # Widening the endpoint policy or swapping in the execution role breaks this assertion.
+  assert {
+    condition = jsondecode(aws_vpc_endpoint.staging_qa_bedrock[0].policy).Statement == [{
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = "bedrock:InvokeModel"
+      Resource  = "arn:aws:bedrock:eu-central-1::foundation-model/openai.gpt-oss-20b-1:0"
+      Condition = {
+        ArnEquals = { "aws:PrincipalArn" = aws_iam_role.staging_qa_analyzer_task[0].arn }
+      }
+    }]
+    error_message = "the endpoint admits only the analyzer task role to invoke the approved model"
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].secrets : s.valueFrom if s.name == "OSRA_STAGING_QA_SYSTEM_PROMPT"]) == var.staging_qa_analyzer.prompt_secret_arn && !contains([for s in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : s.name], "OSRA_STAGING_QA_SYSTEM_PROMPT")
+    error_message = "only the analyzer receives a reference to the approved prompt"
+  }
+
+  assert {
+    condition = alltrue([
+      for task in [aws_ecs_task_definition.api.container_definitions, aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions] :
+      anytrue([for item in jsondecode(task)[0].environment : item.name == "OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT" && item.value == "1"])
+    ])
+    error_message = "both armed tasks must receive the same explicit synthetic pairing switch"
+  }
+
+  assert {
+    condition = (
+      one([for item in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : item.value if item.name == "OSRA_STAGING_QA_ANDROID_SOURCES"]) == "1" &&
+      !contains([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.name], "OSRA_STAGING_QA_ANDROID_SOURCES")
+    )
+    error_message = "only the armed API selects the Android app and source"
+  }
+
+  # Mutant: dropping the selector from either task leaves that task on its Bedrock default.
+  assert {
+    condition = alltrue([
+      for task in [aws_ecs_task_definition.api.container_definitions, aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions] :
+      one([for item in jsondecode(task)[0].environment : item.value if item.name == "OSRA_STAGING_QA_ENGINE"]) == "own"
+    ])
+    error_message = "both armed tasks must receive the same explicit own-model selector"
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement == [{
+      Effect   = "Allow"
+      Action   = ["s3:GetObject"]
+      Resource = [for tag in ["v9", "v9b"] : "${local.staging_model_bucket_arn}/own-model/${tag}.tar.gz"]
+    }] && aws_iam_role_policy.staging_model_archive_read[0].role == aws_iam_role.staging_qa_analyzer_task[0].name
+    error_message = "only the analyzer task role can receive the two exact object reads"
+  }
+
+  assert {
+    condition     = alltrue([aws_s3_bucket_public_access_block.staging_model_archives[0].block_public_acls, aws_s3_bucket_public_access_block.staging_model_archives[0].block_public_policy, aws_s3_bucket_public_access_block.staging_model_archives[0].ignore_public_acls, aws_s3_bucket_public_access_block.staging_model_archives[0].restrict_public_buckets]) && one(one(aws_s3_bucket_server_side_encryption_configuration.staging_model_archives[0].rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256"
+    error_message = "the archive bucket requires all four public-access blocks and default encryption"
+  }
+
+  assert {
+    condition = jsondecode(aws_s3_bucket_policy.staging_model_archives[0].policy).Statement == [{
+      Sid       = "DenyInsecureTransport"
+      Effect    = "Deny"
+      Principal = "*"
+      Action    = "s3:*"
+      Resource  = [local.staging_model_bucket_arn, "${local.staging_model_bucket_arn}/*"]
+      Condition = { Bool = { "aws:SecureTransport" = "false" } }
+    }]
+    error_message = "archive access must deny non-TLS requests"
+  }
+
+  assert {
+    condition     = one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == "OSRA_OWN_MODEL_PRELOAD_TAGS"]) == "v9,v9b" && jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].healthCheck.startPeriod == 300
+    error_message = "the archive window must warm both routes and allow cold startup before counting health failures"
+  }
+
+  assert {
+    condition = alltrue([for name, expected in {
+      OSRA_STAGING_QA_OWN_MODEL_ENABLED = "1"
+      OSRA_OWN_MODEL_S3_REGION          = var.region
+      OSRA_OWN_MODEL_REGION             = var.region
+    } : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == name]) == expected])
+    error_message = "the model window must enable scoring and record the actual task and bucket regions"
+  }
+}
+
+run "armed_v9b_only_reads_and_preloads_exactly_one_archive" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256 = sha256("archive-nine-b")
+      allow_read = true
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: granting both archive keys or preloading the missing tag widens a single-tag window.
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource == ["${local.staging_model_bucket_arn}/own-model/v9b.tar.gz"] &&
+      one([for item in local.staging_model_env : item.value if item.name == "OSRA_OWN_MODEL_PRELOAD_TAGS"]) == "v9b" &&
+      one([for item in local.staging_model_env : item.value if item.name == "OSRA_OWN_MODEL_V9B_ARCHIVE_SHA256"]) == sha256("archive-nine-b") &&
+      !anytrue([for item in local.staging_model_env : startswith(item.name, "OSRA_OWN_MODEL_V9_")])
+    )
+    error_message = "A v9b-only window must expose only the pinned v9b archive and preload only that tag."
+  }
+
+  assert {
+    condition = alltrue([
+      for task in [aws_ecs_task_definition.api.container_definitions, aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions] :
+      one([for item in jsondecode(task)[0].environment : item.value if item.name == "OSRA_STAGING_QA_ENGINE"]) == "bedrock"
+    ])
+    error_message = "an armed window without an engine keeps the Bedrock default on both tasks"
+  }
+}
+
+run "armed_window_renders_all_four_receipt_pins" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      thresholds_sha256 = sha256("thresholds")
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: dropping any pin makes the in-process scorer refuse every own-model call.
+  assert {
+    condition = (
+      one([for item in local.staging_model_env : item.value if item.name == "OSRA_STAGING_QA_V9_MODEL_SHA256"]) == sha256("weights-nine") &&
+      one([for item in local.staging_model_env : item.value if item.name == "OSRA_STAGING_QA_V9B_MODEL_SHA256"]) == sha256("weights-nine-b") &&
+      one([for item in local.staging_model_env : item.value if item.name == "OSRA_STAGING_QA_V9_THRESHOLDS_SHA256"]) == sha256("thresholds") &&
+      one([for item in local.staging_model_env : item.value if item.name == "OSRA_STAGING_QA_V9B_THRESHOLDS_SHA256"]) == sha256("thresholds")
+    )
+    error_message = "An armed window with pins must render all four own-model receipt pins on the analyzer."
+  }
+
+  # Mutant: dropping the pins from the analyzer container (even if the local still holds them) must fail.
+  assert {
+    condition = alltrue([
+      for pin in [
+        ["OSRA_STAGING_QA_V9_MODEL_SHA256", sha256("weights-nine")],
+        ["OSRA_STAGING_QA_V9B_MODEL_SHA256", sha256("weights-nine-b")],
+        ["OSRA_STAGING_QA_V9_THRESHOLDS_SHA256", sha256("thresholds")],
+        ["OSRA_STAGING_QA_V9B_THRESHOLDS_SHA256", sha256("thresholds")],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pin[0]]) == pin[1]
+    ])
+    error_message = "The analyzer container environment must carry all four receipt pins."
+  }
+
+  assert {
+    condition     = length([for item in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : item if startswith(item.name, "OSRA_STAGING_QA_V9")]) == 0
+    error_message = "Receipt pins belong to the analyzer only, never the API task."
+  }
+}
+
+run "disarmed_window_renders_no_receipt_pins" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      allow_read        = false
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      thresholds_sha256 = sha256("thresholds")
+    }
+  }
+
+  assert {
+    condition     = length(local.staging_model_env) == 0 && !anytrue([for item in local.staging_model_env : startswith(item.name, "OSRA_STAGING_QA_V9")])
+    error_message = "A disarmed window must not render receipt pins."
+  }
+}
+
+run "disarmed_partial_receipt_pins_render_none" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256       = sha256("archive-nine")
+      v9b_sha256      = sha256("archive-nine-b")
+      allow_read      = false
+      v9_model_sha256 = sha256("weights-nine")
+    }
+  }
+
+  assert {
+    condition     = length(local.staging_model_receipt_pins) == 0
+    error_message = "A partial pin set must never reach the scorer."
+  }
+}
+
+run "armed_own_window_with_partial_pins_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256       = sha256("archive-nine")
+      v9b_sha256      = sha256("archive-nine-b")
+      allow_read      = true
+      v9_model_sha256 = sha256("weights-nine")
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  expect_failures = [aws_ecs_task_definition.staging_qa_analyzer]
+}
+
+run "armed_v11_swap_prep_renders_four_checkpoint_pins_and_config_override" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256             = sha256("archive-nine")
+      v9b_sha256            = sha256("archive-nine-b")
+      v11_sha256            = sha256("archive-eleven")
+      v11b_sha256           = sha256("archive-eleven-b")
+      allow_read            = true
+      v9_model_sha256       = sha256("weights-nine")
+      v9b_model_sha256      = sha256("weights-nine-b")
+      v11_model_sha256      = sha256("weights-eleven")
+      v11b_model_sha256     = sha256("weights-eleven-b")
+      thresholds_sha256     = sha256("swap-prep-config")
+      serving_config_path   = "serving-v11-swap-prep.json"
+      serving_config_sha256 = sha256("swap-prep-config")
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "both"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: dropping any v11/v11b archive/receipt pin or serving config override breaks this check.
+  assert {
+    condition = alltrue([
+      for pair in [
+        ["OSRA_OWN_MODEL_SERVING_CONFIG", "serving-v11-swap-prep.json"],
+        ["OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", sha256("swap-prep-config")],
+        ["OSRA_OWN_MODEL_V11_S3_KEY", "own-model/v11.tar.gz"],
+        ["OSRA_OWN_MODEL_V11B_S3_KEY", "own-model/v11b.tar.gz"],
+        ["OSRA_OWN_MODEL_V11_ARCHIVE_SHA256", sha256("archive-eleven")],
+        ["OSRA_OWN_MODEL_V11B_ARCHIVE_SHA256", sha256("archive-eleven-b")],
+        ["OSRA_STAGING_QA_V11_MODEL_SHA256", sha256("weights-eleven")],
+        ["OSRA_STAGING_QA_V11B_MODEL_SHA256", sha256("weights-eleven-b")],
+        ["OSRA_STAGING_QA_V11_THRESHOLDS_SHA256", sha256("swap-prep-config")],
+        ["OSRA_STAGING_QA_V11B_THRESHOLDS_SHA256", sha256("swap-prep-config")],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pair[0]]) == pair[1]
+    ])
+    error_message = "Armed v11/v11b swap-prep window must render all four checkpoint pins and pinned serving config on the analyzer."
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource) == toset([
+      for tag in ["v9", "v9b", "v11", "v11b"] : "${local.staging_model_bucket_arn}/own-model/${tag}.tar.gz"
+    ])
+    error_message = "Analyzer IAM read policy must scope strictly to the four configured checkpoint tarballs."
+  }
+
+  assert {
+    condition     = length([for item in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : item if startswith(item.name, "OSRA_OWN_MODEL_") || startswith(item.name, "OSRA_STAGING_QA_V11")]) == 0
+    error_message = "Swap-prep serving config and v11 pins belong to the analyzer only, never the API task."
+  }
+}
+
+run "v11_swap_prep_rejects_unpinned_serving_config" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256           = sha256("archive-nine")
+      v9b_sha256          = sha256("archive-nine-b")
+      serving_config_path = "serving-v11-swap-prep.json"
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "armed_v11_swap_prep_with_missing_v11_weights_pin_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      v11_sha256        = sha256("archive-eleven")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      thresholds_sha256 = sha256("swap-prep-config")
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  expect_failures = [aws_ecs_task_definition.staging_qa_analyzer]
+}
+
+run "disarmed_qa_analyzer_has_no_model_or_api_access" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256 = sha256("archive-nine-b")
+      allow_read = true
+    }
+    staging_qa_analyzer = {
+      own_model_task_size       = true
+      allow_synthetic_pair_text = true
+      allow_android_sources     = true
+      engine                    = "both"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-test.example.internal"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.staging_qa_analyzer[0].cpu == "512" && aws_ecs_task_definition.staging_qa_analyzer[0].memory == "1024"
+    error_message = "disarming restores baseline resources even when the larger size was requested"
+  }
+
+  assert {
+    condition     = length(aws_ecs_service.staging_qa_analyzer) == 1 && length(aws_iam_role_policy.staging_qa_analyzer_task) == 0
+    error_message = "staging can keep the analyzer provisioned without granting model access"
+  }
+
+  assert {
+    condition     = one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == "OSRA_STAGING_QA_ANALYZER_ENABLED"]) == "0" && length(jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].secrets) == 0
+    error_message = "a disarmed analyzer has a disabled endpoint and receives no fixture secrets"
+  }
+
+  # Moving the URL outside the armed condition would give a disarmed task this setting.
+  assert {
+    condition     = !contains([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.name], "OSRA_STAGING_QA_BEDROCK_ENDPOINT_URL")
+    error_message = "a disarmed analyzer receives no Bedrock endpoint URL"
+  }
+
+  assert {
+    condition = alltrue([
+      for task in [aws_ecs_task_definition.api.container_definitions, aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions] :
+      !contains([for item in jsondecode(task)[0].environment : item.name], "OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT")
+    ])
+    error_message = "neither task may accept synthetic pairing text while disarmed"
+  }
+
+  assert {
+    condition = !anytrue([
+      for item in concat(
+        jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment,
+        jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets
+      ) : startswith(item.name, "OSRA_STAGING_QA_") || item.name == "OSRA_DEPLOYMENT_SCOPE"
+    ])
+    error_message = "a disarmed analyzer adds no QA environment variables or secrets to the API"
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket.staging_model_archives) == 1 && length(aws_iam_role_policy.staging_model_archive_read) == 0 && length(local.staging_model_env) == 0
+    error_message = "disarm must remove archive reads and retain the bucket"
+  }
+
+  assert {
+    condition     = !contains([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.name], "OSRA_OWN_MODEL_PRELOAD_TAGS") && jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].healthCheck.startPeriod == 15
+    error_message = "disarm must remove model preloading and restore the ordinary health start period"
+  }
+
+  assert {
+    condition = !anytrue([
+      for task in [aws_ecs_task_definition.api.container_definitions, aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions] :
+      contains([for item in jsondecode(task)[0].environment : item.name], "OSRA_STAGING_QA_ENGINE")
+    ])
+    error_message = "a disarmed window renders no engine selector on either task"
+  }
+}
+
+run "qa_engine_must_be_an_approved_provider" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_analyzer = {
+      engine              = "unapproved"
+      image_digest        = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr  = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn   = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn  = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  expect_failures = [var.staging_qa_analyzer]
 }
 
 run "production_settings" {
@@ -288,6 +1037,10 @@ run "production_settings" {
     error_message = "production must not carry the staging-only idle-budget counter (#346)"
   }
   assert {
+    condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "SOCIAL_MESSAGE_CONTEXT_ENABLED") && !strcontains(aws_ecs_task_definition.api.container_definitions, "CONSENT_AI_IMPROVEMENT_VISIBLE")
+    error_message = "production must not carry the staging-only message-context or AI-improvement switches (#1479, #1472)"
+  }
+  assert {
     condition     = !strcontains(aws_ecs_task_definition.api.container_definitions, "SEED_DEMO_PASSWORD")
     error_message = "production tasks must not receive the demo password"
   }
@@ -312,8 +1065,8 @@ run "production_settings" {
     error_message = "production must set DATABASE_TLS_VERIFY=required (#777)"
   }
   assert {
-    condition     = length(aws_ecs_task_definition.db_admin) == 1 && strcontains(local.db_admin_script, "sslaccept=strict&sslcert=/app/certs/rds-global-bundle.pem") && !strcontains(local.db_admin_script, "verify-full")
-    error_message = "the db-admin task must exist and connect with Prisma's verifying TLS form"
+    condition     = length(aws_ecs_task_definition.db_admin) == 1 && strcontains(local.db_admin_script, "sslaccept=strict&sslcert=/app/certs/rds-eu-central-1-rsa2048-g1.pem") && !strcontains(local.db_admin_script, "rds-global-bundle.pem") && !strcontains(local.db_admin_script, "verify-full")
+    error_message = "the db-admin task must exist and connect with Prisma's verifying TLS form against the single eu-central-1 RDS root (#919)"
   }
   assert {
     condition     = [for x in jsondecode(aws_ecs_task_definition.db_admin[0].container_definitions)[0].secrets : x.valueFrom][0] == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:rds-master:password::"
@@ -322,6 +1075,18 @@ run "production_settings" {
   assert {
     condition     = length(aws_flow_log.vpc) == 1 && length(aws_wafv2_web_acl_logging_configuration.api) == 1 && aws_db_instance.main.enabled_cloudwatch_logs_exports == toset(["postgresql"])
     error_message = "production needs VPC flow, WAF and PostgreSQL logs (#766 item 2)"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.alb_latency_p95[0].extended_statistic == "p95" && aws_cloudwatch_metric_alarm.alb_latency_p95[0].threshold == 2 && length(aws_cloudwatch_metric_alarm.alb_traffic_drop) == 1
+    error_message = "production must alarm on p95 answer time above 2 s and on a traffic drop (1 Dec 2026 load test: a failover showed no 5xx)"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_metric_filter.prisma_pool_timeout[0].pattern == "\"Timed out fetching a new connection from the connection pool\"" && aws_cloudwatch_metric_alarm.prisma_pool_timeout[0].threshold == 10
+    error_message = "production must count Prisma pool timeouts from the API log and alarm above 10 a minute"
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_event_rule.rds_failover[0].event_pattern, "failover") && aws_cloudwatch_event_target.rds_failover[0].arn == aws_sns_topic.alarms[0].arn
+    error_message = "an RDS failover must reach the alarm topic"
   }
   assert {
     condition     = length(aws_lb.main.access_logs) == 0 || !anytrue([for l in aws_lb.main.access_logs : l.enabled])
@@ -348,8 +1113,8 @@ run "production_settings" {
     error_message = "production's database must use its own key and be in the daily backup plan (#766 item 5)"
   }
   assert {
-    condition     = one([for r in aws_backup_plan.main[0].rule : one([for c in r.copy_action : c.lifecycle[0].delete_after])]) == 90 && one([for r in aws_backup_plan.main[0].rule : r.lifecycle[0].delete_after]) <= 90
-    error_message = "backups and their off-site copies are deleted within 90 days (privacy policy)"
+    condition     = one([for r in aws_backup_plan.main[0].rule : one([for c in r.copy_action : c.lifecycle[0].delete_after])]) == 14 && one([for r in aws_backup_plan.main[0].rule : r.lifecycle[0].delete_after]) == 14
+    error_message = "backups and their off-site copies are deleted after 14 days (privacy notice, #892 section 6)"
   }
   assert {
     condition     = length(aws_cloudwatch_event_target.rds_key_danger) == 1 && strcontains(aws_cloudwatch_event_rule.rds_key_danger[0].event_pattern, "ScheduleKeyDeletion")
@@ -1071,6 +1836,61 @@ run "production_requires_offsite_backup_copy" {
   expect_failures = [terraform_data.production_guard]
 }
 
+# Closed-beta option (#892 section 6): the daily backup stays in Frankfurt, with no copy to eu-west-1.
+# The guard must accept it, the in-account plan and its 14-day lifecycle stay, and no copy_action is planned.
+run "production_offsite_copy_off" {
+  command = apply
+
+  variables {
+    environment                 = "production"
+    region                      = "eu-central-1"
+    api_image                   = "example/api:test"
+    api_cpu                     = 1024
+    api_memory                  = 2048
+    api_min_count               = 2
+    api_max_count               = 6
+    nat_gateway_count           = 2
+    db_instance_class           = "db.t4g.small"
+    db_multi_az                 = true
+    db_allocated_storage        = 50
+    db_max_allocated_storage    = 200
+    db_backup_retention_days    = 14
+    db_deletion_protection      = true
+    db_skip_final_snapshot      = false
+    db_performance_insights     = true
+    redis_num_nodes             = 2
+    redis_failover              = true
+    redis_transit_encryption    = true
+    alb_deletion_protection     = true
+    waf_enabled                 = true
+    alarms_enabled              = true
+    alarm_email                 = "alerts@example.test"
+    alarm_email_secondary       = "oncall@example.test"
+    secrets_out_of_band         = true
+    audit_logs_enabled          = true
+    db_customer_kms_key         = true
+    backup_copy_account_id      = "111111111111"
+    backup_copy_vault_arn       = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin                 = "https://app.example.test"
+    allowed_account_ids         = ["000000000000"]
+    assume_role_arn             = "arn:aws:iam::000000000000:role/test-deploy"
+    backup_offsite_copy_enabled = false
+  }
+
+  assert {
+    condition     = length(aws_backup_plan.main) == 1 && length(aws_backup_selection.rds) == 1
+    error_message = "with the off-site copy off, production still has its daily in-account backup plan"
+  }
+  assert {
+    condition     = alltrue([for r in aws_backup_plan.main[0].rule : length(r.copy_action) == 0 && r.lifecycle[0].delete_after == 14])
+    error_message = "backup_offsite_copy_enabled = false must plan no copy_action, and keep the 14-day lifecycle"
+  }
+  assert {
+    condition     = !strcontains(aws_kms_key.rds[0].policy, "BackupCopyAccountReads")
+    error_message = "with the off-site copy off, no other account may read the database key"
+  }
+}
+
 run "environment_must_be_staging_or_production" {
   command = plan
 
@@ -1080,4 +1900,329 @@ run "environment_must_be_staging_or_production" {
   }
 
   expect_failures = [var.environment]
+}
+
+# --- Load-test stack (loadtest/README.md, plan of 27 Nov 2026) ---------------------------------------------------
+
+run "loadtest_mode_is_off_by_default" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition = alltrue([
+      length(jsondecode(aws_ecs_task_definition.api.container_definitions)) == 1,
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "OSRA_DEPLOYMENT_SCOPE"),
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "RATE_LIMIT_GLOBAL_MAX"),
+      !contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.name], "AI_ENGINE_URL"),
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "LOG_LEVEL"]) == "info",
+      length(aws_ecs_task_definition.loadtest_k6) == 0,
+      length(aws_security_group.loadtest_k6) == 0,
+      length(aws_vpc_security_group_ingress_rule.alb_from_loadtest_nat) == 0,
+      length(aws_ecs_task_definition.loadtest_runner) == 0,
+      length(aws_iam_role.loadtest_runner) == 0,
+      length(aws_ecs_task_definition.loadtest_guard) == 0,
+      length(aws_iam_role.loadtest_guard) == 0,
+    ])
+    error_message = "staging and production get no load-test setting, sidecar, generator, runner, guard or ALB rule"
+  }
+}
+
+run "loadtest_mode_wires_the_stub_the_limit_and_the_generators" {
+  command = apply
+
+  variables {
+    environment    = "loadtest"
+    api_image      = "example/api:test"
+    loadtest_mode  = true
+    allowed_cidrs  = ["203.0.113.7/32"]
+    base_state_key = "loadtest/base/terraform.tfstate"
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_DEPLOYMENT_SCOPE"]) == "loadtest",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "RATE_LIMIT_GLOBAL_MAX"]) == "1000000",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AI_ENGINE_URL"]) == "http://localhost:8000",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "LOG_LEVEL"]) == "warn",
+      jsondecode(aws_ecs_task_definition.api.container_definitions)[1].name == "ai-stub",
+      !jsondecode(aws_ecs_task_definition.api.container_definitions)[1].essential,
+      length(aws_ecs_task_definition.loadtest_k6) == 1,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_k6[0].container_definitions)[0].secrets : x.valueFrom if x.name == "JWT_SECRET"]) == "arn:aws:secretsmanager:eu-central-1:000000000000:secret:jwt",
+      length(aws_vpc_security_group_ingress_rule.alb_from_loadtest_nat) == 1,
+      aws_ecs_task_definition.api.family == "osra-loadtest-api",
+    ])
+    error_message = "loadtest_mode sets the scope, the raised limit, the stub sidecar, warn logging, the k6 task and the NAT-only ALB rule"
+  }
+}
+
+run "loadtest_runner_and_deadline_guard" {
+  command = apply
+
+  variables {
+    environment           = "loadtest"
+    api_image             = "example/api:test"
+    loadtest_mode         = true
+    allowed_cidrs         = ["203.0.113.7/32"]
+    base_state_key        = "loadtest/base/terraform.tfstate"
+    loadtest_deadline_utc = "2026-12-01T05:00:00"
+    loadtest_k6_cpu       = 2048
+  }
+
+  assert {
+    condition = alltrue([
+      length(aws_ecs_task_definition.loadtest_runner) == 1,
+      aws_ecs_task_definition.loadtest_runner[0].task_role_arn == aws_iam_role.loadtest_runner[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_runner[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
+      length(aws_ecs_task_definition.loadtest_guard) == 1,
+      aws_ecs_task_definition.loadtest_guard[0].task_role_arn == aws_iam_role.loadtest_guard[0].arn,
+      one([for x in jsondecode(aws_ecs_task_definition.loadtest_guard[0].container_definitions)[0].environment : x.value if x.name == "DEADLINE_UTC"]) == "2026-12-01T05:00:00",
+      aws_ecs_task_definition.loadtest_k6[0].cpu == "2048",
+      aws_iam_role.loadtest_runner[0].name == "osra-loadtest-runner",
+      aws_iam_role.loadtest_guard[0].name == "osra-loadtest-guard",
+      # Both roles trust ECS tasks only: the guard policy lets osra-loadtest-* roles be passed to nothing else.
+      jsondecode(aws_iam_role.loadtest_runner[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
+      jsondecode(aws_iam_role.loadtest_guard[0].assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com",
+    ])
+    error_message = "the runner and the deadline guard are ECS tasks with their own ECS-only roles, armed for the given UTC time"
+  }
+}
+
+run "production_refuses_loadtest_mode" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    loadtest_mode            = true
+    # the load-test base key, so the remote-state precondition passes and these two guards are the ones tested
+    base_state_key = "loadtest/base/terraform.tfstate"
+  }
+
+  expect_failures = [terraform_data.production_guard, terraform_data.loadtest_guard]
+}
+
+run "staging_refuses_loadtest_mode" {
+  command = plan
+
+  variables {
+    api_image      = "example/api:test"
+    loadtest_mode  = true
+    base_state_key = "loadtest/base/terraform.tfstate"
+  }
+
+  expect_failures = [terraform_data.loadtest_guard]
+}
+
+run "loadtest_mode_refuses_staging_base_state" {
+  command = plan
+
+  variables {
+    environment   = "loadtest"
+    api_image     = "example/api:test"
+    loadtest_mode = true
+    allowed_cidrs = ["203.0.113.7/32"]
+    # base_state_key left at its default, staging/base/terraform.tfstate
+  }
+
+  expect_failures = [data.terraform_remote_state.base]
+}
+
+run "loadtest_mode_refuses_another_state_bucket" {
+  command = plan
+
+  variables {
+    environment    = "loadtest"
+    api_image      = "example/api:test"
+    loadtest_mode  = true
+    allowed_cidrs  = ["203.0.113.7/32"]
+    base_state_key = "loadtest/base/terraform.tfstate"
+    state_bucket   = "osra-terraform-state-000000000000-eu-central-1"
+  }
+
+  expect_failures = [data.terraform_remote_state.base]
+}
+
+run "staging_sms_wires_sender_mirror_secret_and_task_role" {
+  command = apply
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_sms = {
+      origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
+      email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "OSRA_DEPLOYMENT_SCOPE"]) == "staging",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_PROVIDER"]) == "aws",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_ORIGINATION_IDENTITY"]) == "phone-4c6310c56c94479594eee67366a16efb",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_REGION"]) == "eu-north-1",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == "OSRA_STAGING_SMS_EMAIL_MIRROR"]) == "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV",
+      length(aws_iam_role.staging_api_task) == 1,
+      aws_ecs_task_definition.api.task_role_arn == aws_iam_role.staging_api_task[0].arn,
+      strcontains(aws_iam_role_policy.staging_api_sms_and_ses[0].policy, "sms-voice:SendTextMessage"),
+      strcontains(aws_iam_role_policy.staging_sms_api_execution[0].policy, "osra-staging/sms-email-mirror-Z95MQV"),
+    ])
+    error_message = "staging_sms must wire SMS_PROVIDER=aws, SMS_ORIGINATION_IDENTITY, OSRA_STAGING_SMS_EMAIL_MIRROR secret, and task-role sms-voice:SendTextMessage in staging"
+  }
+}
+
+run "production_refuses_staging_sms" {
+  command = plan
+
+  variables {
+    environment              = "production"
+    region                   = "eu-central-1"
+    api_image                = "example/api:test"
+    api_cpu                  = 1024
+    api_memory               = 2048
+    api_min_count            = 2
+    api_max_count            = 6
+    nat_gateway_count        = 2
+    db_instance_class        = "db.t4g.small"
+    db_multi_az              = true
+    db_allocated_storage     = 50
+    db_max_allocated_storage = 200
+    db_backup_retention_days = 14
+    db_deletion_protection   = true
+    db_skip_final_snapshot   = false
+    db_performance_insights  = true
+    redis_num_nodes          = 2
+    redis_failover           = true
+    redis_transit_encryption = true
+    alb_deletion_protection  = true
+    waf_enabled              = true
+    alarms_enabled           = true
+    alarm_email              = "alerts@example.test"
+    alarm_email_secondary    = "oncall@example.test"
+    secrets_out_of_band      = true
+    audit_logs_enabled       = true
+    db_customer_kms_key      = true
+    backup_copy_account_id   = "111111111111"
+    backup_copy_vault_arn    = "arn:aws:backup:eu-west-1:111111111111:backup-vault:osra-production-copy"
+    cors_origin              = "https://app.example.test"
+    allowed_account_ids      = ["000000000000"]
+    assume_role_arn          = "arn:aws:iam::000000000000:role/test-deploy"
+    base_state_key           = "production/base/terraform.tfstate"
+    staging_sms = {
+      origination_identity    = "phone-4c6310c56c94479594eee67366a16efb"
+      email_mirror_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-email-mirror-Z95MQV"
+    }
+  }
+
+  expect_failures = [var.staging_sms]
+}
+
+# #1398: routine device check-ins on their own hostname, on an ALB without WAF that forwards nothing else.
+run "device_hostname_off_by_default" {
+  command = apply
+
+  variables {
+    api_image = "example/api:test"
+  }
+
+  assert {
+    condition     = length(aws_lb.devices) == 0 && length(aws_lb_listener_rule.devices) == 0 && output.device_api_url == ""
+    error_message = "the device hostname must not exist unless device_hostname_enabled is set"
+  }
+}
+
+run "device_hostname_serves_only_device_routes_without_waf" {
+  command = apply
+
+  # The mock gives every target group the same ARN, which would collapse the service's two
+  # load_balancer blocks into one set element.
+  override_resource {
+    target = aws_lb_target_group.devices
+    values = {
+      arn        = "arn:aws:elasticloadbalancing:eu-central-1:000000000000:targetgroup/test-dev/2"
+      arn_suffix = "targetgroup/test-dev/2"
+    }
+  }
+
+  variables {
+    api_image               = "example/api:test"
+    device_hostname_enabled = true
+    waf_enabled             = true
+  }
+
+  assert {
+    condition     = length(aws_lb.devices) == 1 && output.device_api_url == "https://devices.api.example.test"
+    error_message = "device hostname ALB and URL missing"
+  }
+  assert {
+    condition     = aws_lb_listener.devices_https[0].default_action[0].type == "fixed-response" && aws_lb_listener.devices_https[0].default_action[0].fixed_response[0].status_code == "404"
+    error_message = "anything not listed must answer 404 on the device hostname"
+  }
+  assert {
+    condition     = alltrue([for r in aws_lb_listener_rule.devices : length(r.condition) == 2])
+    error_message = "every device rule needs both a path and a method condition"
+  }
+  assert {
+    condition     = alltrue([for g in local.device_route_groups : length(g.paths) + length(g.methods) <= 5])
+    error_message = "an ALB rule allows at most 5 condition values"
+  }
+  assert {
+    condition     = alltrue([for g in local.device_route_groups : alltrue([for p in g.paths : length(regexall("auth|pair|controls|account|billing|/ack|history", p)) == 0])])
+    error_message = "the device hostname must never forward sign-in, pairing, parent controls, account, billing or acks"
+  }
+  assert {
+    condition     = local.device_route_groups["device-reads"].methods == ["GET"]
+    error_message = "rules and blocklists are GET only on the device hostname (PUT/PATCH are parent actions)"
+  }
+  assert {
+    condition     = length(aws_wafv2_web_acl_association.api) == 1 && aws_wafv2_web_acl_association.api[0].resource_arn == aws_lb.main.arn
+    error_message = "the WAF stays on the main ALB only"
+  }
+  assert {
+    condition     = length(aws_ecs_service.api[0].load_balancer) == 2
+    error_message = "the API tasks must serve both target groups"
+  }
+  assert {
+    condition     = length(aws_appautoscaling_policy.requests_devices) == 1
+    error_message = "autoscaling must also track device-host requests"
+  }
+  assert {
+    condition     = contains([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : "${x.name}=${x.value}"], "DEVICE_API_HOST=devices.api.example.test")
+    error_message = "the API must advertise the device hostname"
+  }
 }

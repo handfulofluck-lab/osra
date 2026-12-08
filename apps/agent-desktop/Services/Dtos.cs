@@ -209,6 +209,11 @@ public sealed class TelemetryBatchDto
     /// <summary>Current battery percentage (100 on desktops without a battery); doubles as a heartbeat.</summary>
     [JsonPropertyName("batteryPct")] public int? BatteryPct { get; set; }
 
+    /// <summary>The latest tray-computed capability report, omitted until the tray supplies one.</summary>
+    [JsonPropertyName("capabilities")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Capabilities { get; set; }
+
     /// <summary>True when there is anything to upload.</summary>
     [JsonIgnore] public bool HasAny => Urls.Count > 0 || AppUsage.Count > 0;
 
@@ -283,6 +288,9 @@ public sealed class RoutineSnapshot
 /// <summary>Normalized rule set the agent enforces locally.</summary>
 public sealed class RuleSetSnapshot
 {
+    /// <summary>#1577: a 24-hour (1440 min) limit or effective allowance means no daily cap.</summary>
+    public const int NoDailyLimitMinutes = 1440;
+
     /// <summary>Daily screen-time budget in minutes.</summary>
     public int DailyLimitMinutes { get; init; }
 

@@ -19,11 +19,18 @@ struct OSRAAgentApp: App {
         // A reinstall keeps the Keychain but not the app group: drop secrets no identity owns (5.5 PR C). Runs
         // second, so the parent PIN of a pairing cleared above goes too.
         AgentIdentityStore.clearOrphanedSecrets()
+        // #739: a UI test's fake identity, Debug only, applied last so the two clears above cannot remove it.
+        // `UITestSeed.swift` is compiled out of Release entirely; a Release binary carrying it fails CI.
+        #if DEBUG
+        UITestSeed.apply()
+        #endif
     }
 
     var body: some Scene {
         WindowGroup {
             AgentRootView()
+                // Brand teal for buttons, links and toggles (Karim, 28 Nov 2026).
+                .tint(BrandColors.primary)
         }
     }
 }
@@ -49,6 +56,13 @@ final class OSRAAgentAppDelegate: NSObject, UIApplicationDelegate {
         LocationController.capabilityReport = { CapabilityReport.live(location: $0) }
         LocationController.shared.startIfAllowed()
         Task { await LocationController.shared.reportGrant() }
+        Task {
+            if AgentIdentityStore.load() != nil {
+                await RingController.shared.resume()
+            } else {
+                await RingController.shared.stopForUnpair()
+            }
+        }
         return true
     }
 
