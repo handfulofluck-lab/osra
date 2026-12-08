@@ -1,0 +1,1 @@
+- Added French translation resources for OSRA Parent and Kids on iPhone and Android (#1148). Locale activation and device screenshots are verified through the combined localization changes.
