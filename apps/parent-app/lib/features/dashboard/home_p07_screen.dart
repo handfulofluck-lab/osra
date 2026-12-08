@@ -37,6 +37,7 @@ import '../family/family_screen.dart';
 import '../map/child_location_view.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
+import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
 import 'dashboard_screen.dart' show openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -555,8 +556,15 @@ String _homeTimeRequestSnackText(
   Alert answered,
 ) {
   final receipt = answered.timeRequestResolution;
+  if (receipt == null && answered.timeRequestExpired) {
+    return timeRequestExpiredText(l10n, answered);
+  }
   if (receipt == null || receipt.decidedByViewer != true) {
-    return timeRequestReceiptText(l10n, receipt);
+    return timeRequestReceiptText(
+      l10n,
+      receipt,
+      expired: answered.timeRequestExpired,
+    );
   }
   final name = overview.children
           .where((c) => c.id == answered.childId)
@@ -652,6 +660,7 @@ class _NeedsYouSection extends ConsumerWidget {
         if (_isRequestAlert(a) &&
             a.accessRequestResolution == null &&
             a.timeRequestResolution == null &&
+            !a.timeRequestExpired &&
             !answeredRequestIds.contains(a.id) &&
             seenRequestIds.add(a.id))
           a,
@@ -1977,6 +1986,8 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               isLocked: isLocked,
               onPlus15: () => _scheduleBonusGrant(15),
               onPlus30: () => _scheduleBonusGrant(30),
+              onPlus60: () => _scheduleBonusGrant(60),
+              onPlus120: () => _scheduleBonusGrant(120),
               onToggleInternet: () => _toggleChildInternet(internetPaused),
               onToggleLock: () => _toggleChildLock(lockableDevices, isLocked),
               onIosNotYetTap: () {
@@ -2089,6 +2100,13 @@ class _HomeTimeLeftBlock extends StatelessWidget {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
 
+    if (summary.effectiveLimitMinutes >= kNoLimitMinutes) {
+      return Text(
+        l10n.appsNoLimit,
+        key: ValueKey('homeTimeNoLimit-$childId'),
+        style: text.bodyMedium,
+      );
+    }
     if (summary.effectiveLimitMinutes <= 0) {
       return Text(
         formatHomeDuration(l10n, summary.usedMinutes),
@@ -2182,6 +2200,8 @@ class _ChildActionGroup extends StatelessWidget {
   final bool isLocked;
   final VoidCallback onPlus15;
   final VoidCallback onPlus30;
+  final VoidCallback onPlus60;
+  final VoidCallback onPlus120;
   final VoidCallback onToggleInternet;
   final VoidCallback onToggleLock;
   final VoidCallback onIosNotYetTap;
@@ -2199,6 +2219,8 @@ class _ChildActionGroup extends StatelessWidget {
     required this.isLocked,
     required this.onPlus15,
     required this.onPlus30,
+    required this.onPlus60,
+    required this.onPlus120,
     required this.onToggleInternet,
     required this.onToggleLock,
     required this.onIosNotYetTap,
@@ -2273,24 +2295,71 @@ class _ChildActionGroup extends StatelessWidget {
     );
   }
 
+  Widget _extraButton(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    if (iosOnly) {
+      return _actionButton(
+        context,
+        key: key,
+        icon: Icons.more_time,
+        label: label,
+        onPressed: onPressed,
+      );
+    }
+    return FilledButton.tonal(
+        key: key,
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(kMinInteractiveDimension, 48),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppSpace.xs,
+            vertical: AppSpace.xs,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.more_time, size: 18),
+            Text(label, textAlign: TextAlign.center),
+          ],
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final buttons = <Widget>[
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus15-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus15,
         onPressed: bonusBusy ? null : onPlus15,
       ),
-      _actionButton(
+      _extraButton(
         context,
         key: ValueKey('homeActionPlus30-$childId'),
-        icon: Icons.more_time,
         label: l10n.homeBonusPlus30,
         onPressed: bonusBusy ? null : onPlus30,
+      ),
+      // #1577 (Karim 6 Dec): bigger extras. The label reuses the approved duration words, so the
+      // button needs no new string; "+" is the same prefix the 15/30 buttons already carry.
+      _extraButton(
+        context,
+        key: ValueKey('homeActionPlus60-$childId'),
+        label: l10n.homeBonusPlus1h,
+        onPressed: bonusBusy ? null : onPlus60,
+      ),
+      _extraButton(
+        context,
+        key: ValueKey('homeActionPlus120-$childId'),
+        label: l10n.homeBonusPlus2h,
+        onPressed: bonusBusy ? null : onPlus120,
       ),
       _actionButton(
         context,
@@ -2320,40 +2389,40 @@ class _ChildActionGroup extends StatelessWidget {
       key: ValueKey('homeActionGroup-$childId'),
       builder: (context, constraints) {
         final singleColumn = constraints.maxWidth < 290 || scale > 1.35;
-        if (singleColumn) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < buttons.length; i++) ...[
-                if (i > 0) const SizedBox(height: AppSpace.xs),
-                buttons[i],
-              ],
-            ],
-          );
-        }
+        // UI/UX (7 Dec): the four time extras share one row, then the remaining actions pair up.
+        // A single column would orphan the fifth tile, so the extras go 2x2 first in that mode.
+        Widget pairRow(List<Widget> rowButtons) => IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var j = 0; j < rowButtons.length; j++) ...[
+                    if (j > 0) const SizedBox(width: AppSpace.xs),
+                    Expanded(child: rowButtons[j]),
+                  ],
+                ],
+              ),
+            );
+
+        final extras = buttons.take(4).toList();
+        final rest = buttons.skip(4).toList();
         return Column(
           children: [
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: buttons[0]),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(child: buttons[1]),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpace.xs),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: buttons[2]),
-                  const SizedBox(width: AppSpace.xs),
-                  Expanded(child: buttons[3]),
-                ],
-              ),
-            ),
+            if (singleColumn) ...[
+              pairRow(extras.sublist(0, 2)),
+              const SizedBox(height: AppSpace.xs),
+              pairRow(extras.sublist(2, 4)),
+            ] else
+              pairRow(extras),
+            if (rest.isNotEmpty) const SizedBox(height: AppSpace.xs),
+            if (singleColumn)
+              for (var i = 0; i < rest.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppSpace.xs),
+                rest[i],
+              ]
+            else if (rest.length >= 2)
+              pairRow(rest)
+            else if (rest.isNotEmpty)
+              rest.first,
           ],
         );
       },

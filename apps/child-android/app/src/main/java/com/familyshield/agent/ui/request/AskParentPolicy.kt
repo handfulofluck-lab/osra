@@ -32,9 +32,9 @@ data class TimeRequestAttempt(
 )
 
 /**
- * Pure JVM policy for C-03 Ask a parent (#1179):
+ * Pure JVM policy for C-03 Ask a parent (#1179, #1577):
  * - G3 (Karim 26 Nov 17:02): whole-day screen time only (no per-app scope switch in this cut).
- * - G2 (Claude 17:28 + Codex 17:37): only 15 or 30 minutes are offered and emitted (never 60).
+ * - #1577 (Karim 6 Dec 22:30): 15, 30, or 60 minutes (+1 h) are offered and emitted.
  * - #1185 (Karim 26 Nov 17:04): no free-text child note field.
  * - One request at a time + stable idempotency dedupe key per request (kept across retries, rotated for a
  *   new request, #1486) so repeated taps and retries create one row.
@@ -42,8 +42,8 @@ data class TimeRequestAttempt(
  */
 object AskParentPolicy {
 
-    /** Only 15 and 30 minutes are valid for this cut (Codex 7193611894). */
-    val ALLOWED_MINUTES: List<Int> = listOf(15, 30)
+    /** #1577 (Karim 6 Dec): 15, 30, and 60 minutes (+1 h) are valid time-request durations. */
+    val ALLOWED_MINUTES: List<Int> = listOf(15, 30, 60)
 
     private const val FSI: Char = '\u2068'
     private const val LRI: Char = '\u2066'

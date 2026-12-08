@@ -328,6 +328,53 @@ void main() {
     });
   });
 
+  group('No-limit delivery and Arabic extra-time layout', () {
+    for (final reason in ['rule', 'grant']) {
+      testWidgets('1584 leaves out the countdown for a 1440-minute $reason', (tester) async {
+        final rules = ruleSetPayload('child-1');
+        if (reason == 'rule') {
+          (rules['screenTime'] as Map<String, dynamic>)['dailyLimitMinutes'] = 1440;
+        }
+        final grant = commandJson(
+          'rest-of-today', 'bonus_time', 'acked', weekdayNow,
+          ackedAt: weekdayNow,
+        )..['payload'] = {'minutes': 1440};
+        final api = FakeApiClient({
+          ...p07Routes(),
+          'GET /v1/rules/child-1': (_) => rules,
+          'GET /v1/devices/dev-1/commands/history': (_) => {
+            'items': [if (reason == 'grant') grant],
+          },
+        });
+        await tester.pumpWidget(buildP07App(api: api));
+        await flushHttp(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('homeTimeProgress-child-1')), findsNothing);
+        expect(find.byKey(const ValueKey('homeTimeLeft-child-1')), findsNothing);
+      });
+    }
+
+    testWidgets('1584 keeps the Arabic two-hour label on one line at 390px', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(buildP07App(api: FakeApiClient(p07Routes()), locale: const Locale('ar')));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      final action = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(action, 120, scrollable: homeVerticalScrollable());
+      final label = find.descendant(of: action, matching: find.text('+ساعتان'));
+      expect(label, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      final boxes = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 7),
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      expect(boxes.map((box) => box.top.round()).toSet(), hasLength(1));
+    });
+  });
+
   group('Feature switch & excluded anti-patterns', () {
     /// Mutant: drop the `p07HomeEnabledProvider` check in `DashboardScreen.build`
     /// and the fallback renders `HomeP07Screen` even when the switch is false.
@@ -870,6 +917,147 @@ void main() {
           findsOneWidget);
     });
 
+    /// #1602: prior-day unresolved extra-time requests leave Home once server marks
+    /// `timeRequestExpired: true` (including cross-timezone family-day boundary), while
+    /// current-day pending requests stay actionable and a midnight-crossing 409 removes the card.
+    testWidgets(
+        'expired prior-day extra-time requests leave Home while current-day pending stays',
+        (tester) async {
+      final alertsList = <Map<String, dynamic>>[
+        {
+          'id': 'dec6-expired',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '30',
+          },
+          'createdAt': '2026-12-06T12:00:00Z',
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-06',
+          'timeRequestExpired': true,
+        },
+        {
+          'id': 'tz-boundary-expired',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-07',
+          'timeRequestExpired': true,
+        },
+        {
+          'id': 'dec6-hour-expired',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '60',
+          },
+          'createdAt': '2026-12-06T12:00:00Z',
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-06',
+          'timeRequestExpired': true,
+        },
+        {
+          'id': 'today-open',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '60',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-08',
+          'timeRequestExpired': false,
+        },
+        {
+          'id': 'stale-midnight',
+          'childId': 'child-1',
+          'deviceId': 'dev-1',
+          'severity': 'info',
+          'category': 'app_blocked',
+          'title': 'Time request',
+          'body': 'Body',
+          'metadata': {
+            'requestType': 'time',
+            'reason': 'daily_limit',
+            'minutes': '15',
+          },
+          'createdAt': weekdayNow.toIso8601String(),
+          'acknowledged': false,
+          'timeRequestDay': '2026-12-07',
+          'timeRequestExpired': false,
+        },
+      ];
+      final api = FakeApiClient({
+        ...p07Routes(alerts: alertsList),
+        'POST /v1/alerts/stale-midnight/time-decision': (_) =>
+            const FakeHttpError(409, {
+              'error': 'time_request_expired',
+              'timeRequestDay': '2026-12-07',
+              'timeRequestExpired': true,
+            }),
+      });
+
+      await tester.pumpWidget(buildP07App(api: api));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeRequestCard-dec6-expired')), findsNothing);
+      expect(find.byKey(const ValueKey('homeRequestCard-dec6-hour-expired')), findsNothing);
+      expect(find.byKey(const ValueKey('homeRequestCard-tz-boundary-expired')), findsNothing);
+      final openCard = find.byKey(const ValueKey('homeRequestCard-today-open'));
+      expect(openCard, findsOneWidget);
+      expect(
+          find.descendant(
+              of: openCard,
+              matching: find.byKey(const ValueKey('time-request-grant-60'))),
+          findsOneWidget);
+
+      final staleCard = find.byKey(const ValueKey('homeRequestCard-stale-midnight'));
+      await tester.scrollUntilVisible(staleCard, 120, scrollable: homeVerticalScrollable());
+      expect(staleCard, findsOneWidget);
+
+      await tester.tap(find.descendant(
+        of: staleCard,
+        matching: find.byKey(const ValueKey('time-request-grant-15')),
+      ));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('homeRequestCard-stale-midnight')), findsNothing);
+      expect(find.byKey(const ValueKey('homeTimeRequestAnsweredSnack-stale-midnight')),
+          findsOneWidget);
+      expect(find.textContaining('Expired — this request was for '), findsOneWidget);
+      expect(find.byKey(const ValueKey('homeRequestCard-today-open')), findsOneWidget);
+    });
+
     /// Mutant: omit `FamilyScreen` or settings items on tabs 2 and 3 (A21, A22, A29)
     /// and invited members / MFA / digests become unreachable from P-07.
     testWidgets('4-tab bar switches cleanly between Home, Alerts, Family, and Settings', (tester) async {
@@ -984,6 +1172,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls('POST', '/v1/controls/children/child-1/bonus'), hasLength(1));
       expect(find.byKey(const ValueKey('homeSentToPhone-child-1')), findsOneWidget);
+    });
+
+    /// #1577: the bigger extras. Mutant: wiring +1 h to 15 min (the labels are built from the
+    /// duration formatter, so a wrong constant would still look plausible on screen).
+    testWidgets('G4b: +1 h and +2 h grant 60 and 120 minutes', (tester) async {
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'POST /v1/controls/children/child-1/bonus': (_) => ruleSetPayload('child-1'),
+      });
+      await tester.pumpWidget(buildP07App(api: api, bonusHold: Duration.zero));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final plus60 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
+      await tester.scrollUntilVisible(plus60, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus60);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').single.body,
+          {'minutes': 60});
+
+      final plus120 = find.byKey(const ValueKey('homeActionPlus120-child-1'));
+      await tester.scrollUntilVisible(plus120, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(plus120);
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/v1/controls/children/child-1/bonus').last.body,
+          {'minutes': 120});
     });
 
     /// Mutant: wire child-card Lock to pause or omit Undo unlock, and device
@@ -1387,14 +1603,21 @@ void main() {
             if (size.width == 320 && scale == 2.0) {
               final b1 = find.byKey(const ValueKey('homeActionPlus15-child-1'));
               final b2 = find.byKey(const ValueKey('homeActionPlus30-child-1'));
+              final b3 = find.byKey(const ValueKey('homeActionPlus60-child-1'));
               await tester.scrollUntilVisible(
-                b2,
+                b3,
                 120,
                 scrollable: homeVerticalScrollable(),
               );
               await tester.pumpAndSettle();
+              // #1577 (UI/UX 7 Dec): in single-column mode the four time extras wrap 2x2, so
+              // +15 and +30 share a row and +1 h starts the next one.
               expect(
-                tester.getRect(b2).top,
+                (tester.getRect(b2).top - tester.getRect(b1).top).abs(),
+                lessThan(1),
+              );
+              expect(
+                tester.getRect(b3).top,
                 greaterThanOrEqualTo(tester.getRect(b1).bottom - 0.5),
               );
               expect(drainExceptions(tester), isEmpty);

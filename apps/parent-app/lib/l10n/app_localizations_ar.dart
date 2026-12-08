@@ -1928,6 +1928,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
 
   @override
+  String get socialMuteSenderMuted =>
+      'تم كتم تنبيهات الرسائل النصية المتكررة من هذا المرسل.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'تم كتم تنبيهات الرسائل المطابقة لهذه الرسالة من هذا المرسل لمدة 7 أيام.';
+
+  @override
+  String get socialMuteNone => 'شكرًا، سُجّلت إجابتك. لم يُكتم أي تنبيه.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
@@ -2290,7 +2301,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get mfaNetworkError =>
-      'تعذّر الوصول إلى الخادم. تحقّق من اتصالك ثم حاول مجددًا.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
 
   @override
   String get mfaRequestFailed => 'لم ينجح ذلك. حاول مجددًا.';
@@ -2401,7 +2412,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get onboardingNoNetwork =>
-      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
 
   @override
   String get onboardingChildTitle => 'أضف طفلك';
@@ -3759,11 +3770,21 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get errorNoConnection =>
-      'لا يوجد اتصال بالإنترنت. تحقّق من الاتصال ثم حاول مرة أخرى.';
+      'تعذّر الاتصال بخدمة أسرة. تحقّق من اتصالك بالإنترنت ثم حاول مجددًا.';
 
   @override
-  String get authSignInFailed =>
-      'تعذّر تسجيل الدخول الآن. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+  String get errorCheckServerAddress =>
+      'إذا كنت قد أدخلت عنوان خادم، فتحقّق منه أيضًا.';
+
+  @override
+  String get errorServerUnavailable =>
+      'خدمة أسرة لا تستجيب الآن. حاول مجددًا بعد بضع دقائق.';
+
+  @override
+  String get errorSomethingWentWrong => 'حدث خطأ. حاول مجددًا.';
+
+  @override
+  String get authSignInFailed => 'حدث خطأ. حاول مجددًا.';
 
   @override
   String get authMfaReenrollRequired =>
@@ -4345,6 +4366,36 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String timeRequestTitleOnDate(String child, int minutes, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة إضافية',
+      many: '$minutes دقيقة إضافية',
+      few: '$minutes دقائق إضافية',
+      two: 'دقيقتان إضافيتان',
+      one: 'دقيقة إضافية واحدة',
+    );
+    return 'طلب من $child: $_temp0 في $date';
+  }
+
+  @override
+  String extraScreenTimeForDate(String date) {
+    return 'وقت شاشة إضافي ليوم $date';
+  }
+
+  @override
+  String get extraScreenTimeExpired => 'طلب وقت شاشة إضافي من يوم سابق';
+
+  @override
+  String timeRequestExpiredOnDate(String date) {
+    return 'منتهي الصلاحية — كان هذا الطلب ليوم $date';
+  }
+
+  @override
+  String get timeRequestExpired => 'انتهت صلاحية هذا الطلب';
+
+  @override
   String timeRequestGrant(String minutes) {
     return '+$minutes دقيقة';
   }
@@ -4378,6 +4429,34 @@ class AppLocalizationsAr extends AppLocalizations {
       one: 'دقيقة واحدة',
     );
     return 'سبق منح وقت إضافي اليوم بقرارك: $_temp0';
+  }
+
+  @override
+  String timeRequestGrantedEarlierBy(String actor, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return 'تم منح وقت إضافي بقرار من $actor: $_temp0';
+  }
+
+  @override
+  String timeRequestGrantedEarlierByYou(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة',
+      many: '$minutes دقيقة',
+      few: '$minutes دقائق',
+      two: 'دقيقتان',
+      one: 'دقيقة واحدة',
+    );
+    return 'تم منح وقت إضافي بقرارك: $_temp0';
   }
 
   @override
@@ -4703,6 +4782,18 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get homeBonusPlus30 => '+30 دقيقة';
+
+  @override
+  String get homeBonusPlus1h => '+ساعة';
+
+  @override
+  String get homeBonusPlus2h => '+ساعتان';
+
+  @override
+  String get homeBonusRestOfToday => 'بقية اليوم';
+
+  @override
+  String get homeBonusRestOfTodayGranted => 'لا حد لوقت الشاشة بقية اليوم.';
 
   @override
   String get homePauseInternet => 'إيقاف الإنترنت مؤقتًا';
