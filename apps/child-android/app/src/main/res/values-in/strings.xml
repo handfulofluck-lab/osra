@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- OSRA Child Android — Indonesian (id-ID) (base main 7a1f683d0) -->
 <resources>
-    <string name="app_name">OSRA</string>
-    <string name="app_name_ar">أسرة</string>
     <string name="brand_header">OSRA</string>
     <string name="sos_tile_label">OSRA SOS</string>
     <string name="accessibility_service_label">Aksesibilitas OSRA</string>
