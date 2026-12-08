@@ -658,9 +658,12 @@ about what the app is for, which is the tone R12 asks for.
 
 ### Open questions for Karim
 
-The Bureau's recommendation is in use until he answers. The answers are recorded here.
+The answers he gave are recorded here. Since his standing decision of 2026-11-13 (`AGENTS.md` §13.5)
+the Bureau decides new wording and reports it, so questions no longer wait on him.
 
-None open. A child notification line for "Ask parent" (`request_answered`) is with him on a card.
+None open. The child notification line for "Ask parent" (`request_answered`) was once put to him on a card;
+it is now the Bureau's to write when that notification is built (no such child string is on `main` as of
+2026-12-09).
 
 Answered on 2026-11-12 (Bureau sheet 1, cards A1 to A5; each is a row in "Karim's corrections"):
 
@@ -674,4 +677,6 @@ Answered on 2026-11-12 (Bureau sheet 1, cards A1 to A5; each is a row in "Karim'
 ### Known gaps
 
 The first audit's list of lines on `main` that break these rules, each with its fix, is the backlog on
-issue #604. Nothing in it is changed until the maintainer approves the new wording.
+issue #604. Under his standing decision of 2026-11-13 (`AGENTS.md` §13.5) the Bureau decides each fix and
+reports it; no row in it needs an owner decision. Where a row applies one of his approvals or corrections
+(for example rows 4, 7, 8 and 13), his wording stands as recorded in "Karim's corrections".
