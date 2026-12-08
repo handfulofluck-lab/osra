@@ -45,11 +45,15 @@ final class CapabilityReportTests: XCTestCase {
         XCTAssertEqual(on["screen_time"], "ready")
         XCTAssertEqual(on["web_filter"], "degraded")
         XCTAssertEqual(on["location"], "ready")
-        for key in ["lock_screen", "pause_screen", "pause_internet", "uninstall_guard", "notification_scan", "call_sms_log"] {
+        for key in ["uninstall_guard", "notification_scan", "call_sms_log"] {
             XCTAssertEqual(on[key], "not_supported", key)
+        }
+        for key in ["lock_screen", "pause_screen", "pause_internet"] {
+            XCTAssertEqual(on[key], "ready", key)
         }
         let off = try XCTUnwrap(report(screenTime: .notDetermined, location: .whileInUse).json["features"] as? [String: String])
         XCTAssertEqual(off["app_blocking"], "unavailable")
+        XCTAssertEqual(off["lock_screen"], "unavailable")
         XCTAssertEqual(off["location"], "degraded")
         XCTAssertEqual(try XCTUnwrap(report(location: .noAccess).json["features"] as? [String: String])["location"], "unavailable")
     }
@@ -124,5 +128,27 @@ final class CapabilityReportTests: XCTestCase {
         XCTAssertNil(sent.request.value(forHTTPHeaderField: "X-OSRA-Client"))
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
         XCTAssertNil(body["capabilities"])
+    }
+
+    /// #693: a developer-signed Release build is `dev`, not TestFlight; only App Store signing removes the profile.
+    func testEachKindOfBuildReportsItsFlavour() {
+        typealias C = CapabilityReport.Client
+        XCTAssertEqual(C.flavour(isDebug: true, hasEmbeddedProfile: true, receiptName: "sandboxReceipt"), .dev, "debug")
+        XCTAssertEqual(C.flavour(isDebug: false, hasEmbeddedProfile: true, receiptName: "sandboxReceipt"), .dev,
+                       "developer-signed Release on a device: has a profile and a sandbox receipt path")
+        XCTAssertEqual(C.flavour(isDebug: false, hasEmbeddedProfile: true, receiptName: nil), .dev, "ad hoc")
+        XCTAssertEqual(C.flavour(isDebug: false, hasEmbeddedProfile: false, receiptName: "sandboxReceipt"), .testflight)
+        XCTAssertEqual(C.flavour(isDebug: false, hasEmbeddedProfile: false, receiptName: "receipt"), .appstore)
+        XCTAssertEqual(C.flavour(isDebug: false, hasEmbeddedProfile: false, receiptName: nil), .appstore)
+    }
+
+    /// #693: the real build passes its real profile lookup, so the wiring cannot fall back to a constant.
+    func testCurrentReadsTheEmbeddedProfile() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/CapabilityReport.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(text.contains(
+            #"hasEmbeddedProfile: bundle.path(forResource: "embedded", ofType: "mobileprovision") != nil"#))
+        XCTAssertTrue(text.contains("receiptName: bundle.appStoreReceiptURL?.lastPathComponent"))
     }
 }

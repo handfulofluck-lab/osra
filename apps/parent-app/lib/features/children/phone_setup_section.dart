@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../api/models.dart';
+import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_tokens.dart';
 import '../dashboard/dashboard_screen.dart' show formatLastSeen;
@@ -16,7 +17,8 @@ import '../dashboard/dashboard_screen.dart' show formatLastSeen;
 /// verdict is the one a `lock` command obeys.
 class PhoneSetupSection extends StatelessWidget {
   final Device device;
-  const PhoneSetupSection({super.key, required this.device});
+  final String? childName;
+  const PhoneSetupSection({super.key, required this.device, this.childName});
 
   /// The server's `GRANT_KEYS`, verbatim (`packages/shared-types/src/capabilities.ts`).
   ///
@@ -36,12 +38,12 @@ class PhoneSetupSection extends StatelessWidget {
     'full_screen_intent',
     'family_controls',
     'background_refresh',
+    'install_updates',
   ];
 
   /// The order the ADR lists features in; anything else the phone reports is appended after them.
   static const featureOrder = [
     'lock_screen',
-    'pause_screen',
     'app_blocking',
     'screen_time',
     'web_filter',
@@ -52,88 +54,159 @@ class PhoneSetupSection extends StatelessWidget {
     'call_sms_log',
   ];
 
+  /// #1454 item 5: retired feature keys hidden even when still reported by older child APKs.
+  static const _retiredFeatureKeys = {'pause_screen'};
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final setup = device.setup;
+    // `setup` is never null from a current server: it answers with the projection and puts
+    // `reportedAt: null` inside it when the phone has never reported (issue #601). Reading only the
+    // object made every device look reported; reading only the timestamp is the one honest test.
+    final setup = device.hasCapabilityReport ? device.setup : null;
     if (setup == null) {
       // Every agent older than this report, and every phone before its first upload. "We do not know yet",
       // never "nothing works".
       return Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
-        child: Text(l10n.phoneSetupNeverReported, style: Theme.of(context).textTheme.bodySmall),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+        child: Text(l10n.phoneSetupNeverReported,
+            style: Theme.of(context).textTheme.bodySmall),
       );
     }
 
     final age = formatLastSeen(context, setup.reportedAt);
     final features = [
       ...featureOrder.where(setup.features.containsKey),
-      ...setup.features.keys.where((k) => !featureOrder.contains(k)),
+      ...setup.features.keys.where(
+        (k) => !featureOrder.contains(k) && !_retiredFeatureKeys.contains(k),
+      ),
     ];
 
     return Padding(
       key: const ValueKey('phoneSetupSection'),
-      padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpace.lg, 0, AppSpace.lg, AppSpace.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.phoneSetupTitle, style: Theme.of(context).textTheme.titleSmall),
+          Text(l10n.phoneSetupTitle,
+              style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: AppSpace.xxs),
           Text(
-            setup.stale ? l10n.phoneSetupStale(age) : l10n.phoneSetupReported(age),
+            setup.stale
+                ? l10n.phoneSetupStale(age)
+                : l10n.phoneSetupReported(age),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: AppSpace.xs),
           // The "what to fix" list first: it is the only part a parent can act on.
           if (setup.missing.isEmpty)
-            _line(context, Icons.check_circle_outline, context.tokens.ok, l10n.phoneSetupNothingMissing)
+            _line(
+              context,
+              Icons.check_circle_outline,
+              context.tokens.ok,
+              device.tracksSetupCompletion && device.setupCompletedAt != null
+                  ? l10n.phoneSetupProtected
+                  : l10n.phoneSetupNothingMissing,
+            )
           else ...[
-            _line(context, Icons.priority_high, context.tokens.warn, l10n.phoneSetupFixList),
+            _line(
+              context,
+              Icons.priority_high,
+              context.tokens.warn,
+              device.tracksSetupCompletion && device.setupCompletedAt == null
+                  ? (childName == null
+                      ? l10n.phoneSetupStepsLeftThisPhone(setup.missing.length)
+                      : l10n.phoneSetupStepsLeft(
+                          firstStrongIsolate(childName!), setup.missing.length))
+                  : l10n.phoneSetupFixList,
+            ),
             for (final grant in setup.missing)
               Padding(
-                padding: const EdgeInsetsDirectional.only(start: AppSpace.lg, top: AppSpace.xxs),
-                child: Text('• ${_grantLabel(l10n, grant)}', style: Theme.of(context).textTheme.bodySmall),
+                padding: const EdgeInsetsDirectional.only(
+                    start: AppSpace.lg, top: AppSpace.xxs),
+                child: Text('• ${grantLabel(l10n, grant)}',
+                    style: Theme.of(context).textTheme.bodySmall),
               ),
           ],
+          if (setup.updateStale)
+            _line(context, Icons.update, context.tokens.warn, l10n.phoneSetupUpdateStale),
+          if (const {'windows', 'macos'}
+                  .contains(device.platform.toLowerCase()) &&
+              setup.features['child_account_admin'] == 'degraded')
+            _line(
+              context,
+              Icons.admin_panel_settings_outlined,
+              context.tokens.warn,
+              l10n.p06AdminWarning(firstStrongIsolate(childName ?? '')),
+            ),
           if (features.isNotEmpty) ...[
             const SizedBox(height: AppSpace.xs),
             Wrap(
               spacing: AppSpace.xs,
               runSpacing: AppSpace.xxs,
-              children: [for (final f in features) _featureChip(context, l10n, f, setup.features[f]!)],
+              children: [
+                for (final f in features)
+                  _featureChip(context, l10n, f, setup.features[f]!)
+              ],
             ),
           ],
           // osra-security#6 item 2: another space is not a fault by itself, but it is where OSRA cannot see.
           for (final kind in _profileKinds(setup.profiles))
             Padding(
               padding: const EdgeInsetsDirectional.only(top: AppSpace.xxs),
-              child: _line(context, Icons.layers_outlined, context.tokens.warn, _profileText(l10n, kind)),
+              child: _line(context, Icons.layers_outlined, context.tokens.warn,
+                  _profileText(l10n, kind)),
             ),
         ],
       ),
     );
   }
 
-  Widget _line(BuildContext context, IconData icon, Color color, String text) => Row(
+  Widget _line(BuildContext context, IconData icon, Color color, String text) =>
+      Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 16, color: color),
           const SizedBox(width: AppSpace.xxs),
-          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
+          Expanded(
+              child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
         ],
       );
 
-  Widget _featureChip(BuildContext context, AppLocalizations l10n, String key, String state) {
+  Widget _featureChip(
+      BuildContext context, AppLocalizations l10n, String key, String state) {
     final (icon, color) = switch (state) {
       'ready' => (Icons.check_circle, context.tokens.ok),
       'degraded' => (Icons.error_outline, context.tokens.warn),
       'not_supported' => (Icons.block, Theme.of(context).disabledColor),
       _ => (Icons.cancel_outlined, context.tokens.danger),
     };
-    return Chip(
-      visualDensity: VisualDensity.compact,
-      avatar: Icon(icon, size: 14, color: color),
-      label: Text('${_featureLabel(l10n, key)} · ${_stateLabel(l10n, state)}'),
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpace.sm, AppSpace.xs, AppSpace.sm, AppSpace.xs),
+      decoration: BoxDecoration(
+        color: context.tokens.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: context.tokens.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: AppSpace.xs),
+          Flexible(
+            child: Text(
+              '${_featureLabel(l10n, key)} · ${_stateLabel(l10n, state)}',
+              style: Theme.of(context).textTheme.labelLarge ??
+                  Theme.of(context).textTheme.bodySmall,
+              softWrap: true,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -164,6 +237,7 @@ class PhoneSetupSection extends StatelessWidget {
         'uninstall_guard' => l10n.phoneSetupFeatureUninstallGuard,
         'notification_scan' => l10n.phoneSetupFeatureNotificationScan,
         'call_sms_log' => l10n.phoneSetupFeatureCallSmsLog,
+        'child_account_admin' => l10n.phoneSetupFeatureChildAccountAdmin,
         // A newer agent naming a feature this build of the app does not know: show the wire key rather than
         // dropping the row, so the parent sees that something is reported.
         _ => key,
@@ -176,7 +250,7 @@ class PhoneSetupSection extends StatelessWidget {
         _ => l10n.phoneSetupStateUnavailable,
       };
 
-  String _grantLabel(AppLocalizations l10n, String key) => switch (key) {
+  static String grantLabel(AppLocalizations l10n, String key) => switch (key) {
         'accessibility' => l10n.grantAccessibility,
         'usage_access' => l10n.grantUsageAccess,
         'overlay' => l10n.grantOverlay,
@@ -187,6 +261,7 @@ class PhoneSetupSection extends StatelessWidget {
         'battery' => l10n.grantBattery,
         'usb_debugging' => l10n.grantUsbDebugging,
         'notification_listener' => l10n.grantNotificationListener,
+        'install_updates' => l10n.grantInstallUpdates,
         'full_screen_intent' => l10n.grantFullScreenIntent,
         'family_controls' => l10n.grantFamilyControls,
         'background_refresh' => l10n.grantBackgroundRefresh,

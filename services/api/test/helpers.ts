@@ -27,27 +27,42 @@ export const MOCKED_MODELS = [
   "revokedToken",
   "parentMfaRecoveryCode",
   "mfaResetRequest",
+  "phoneVerificationChallenge",
   "child",
   "device",
   "ruleSet",
   "geofence",
   "alert",
+  "accessRequestResolution",
   "consentRecord",
+  // ADR-0043 D2 / #846 step 2: the adult's consent rows.
+  "parentConsentEvent",
   "locationPing",
   "activityEvent",
   "socialEvent",
+  "socialEventFeedback",
+  // #1531: what a "Not concerning" vote mutes.
+  "socialSenderMute",
+  "trainingFeedbackSample",
+  "trainingBatchRun",
+  "stagingScanOutcome",
   "digestPrefs",
   "digestRecipient",
   "digestSend",
   "familyInvite",
+  "familyPurchase",
   "parentPushToken",
   "deviceCommand",
+  "childInternetOperation",
   "deviceApp",
   "pairingDecision",
   "installRequest",
   "appUsageDaily",
   "webVisit",
   "accountDeletionToken",
+  "emailVerificationToken",
+  // Issue #890: per-family, per-day scan counters.
+  "aiScanUsage",
 ] as const;
 
 /** Build the mocked PrismaClient shape used by all route tests. */
@@ -72,11 +87,75 @@ function makePrismaMock() {
       ? (arg as (tx: unknown) => unknown)(mock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: scans now ask whether the sender is muted; the default answer is "no mute" so every
+  // existing social test keeps its behaviour without wiring this model itself.
+  mock.socialSenderMute.findMany.mockResolvedValue([]);
   return mock;
 }
 
 /** Mocked PrismaClient; wire it in test files with vi.mock("../src/db.js", () => ({ prisma: prismaMock })). */
 export const prismaMock = makePrismaMock();
+
+/**
+ * ADR-0043 D3: the consent block `POST /v1/auth/register` now requires, exactly as the parent app sends it
+ * (`apps/parent-app/lib/providers/auth_provider.dart`). Shared so a new register row cannot forget it and
+ * fail for the wrong reason.
+ */
+export const SIGNUP_CONSENTS = { termsPrivacy: true, textVersion: "signup-v1", locale: "en" } as const;
+
+/**
+ * Emulate `SESSION_VERSION_FLOOR_SCRIPT` and `SESSION_VERSION_CLEANUP_BELOW_FLOOR_SCRIPT` against a
+ * `MockRedis` instance by delegating through its `get` / `set` / `incrby` / `del` mocks (matching the
+ * `multi()` pattern below). Real-Redis Lua execution is covered separately in `session-version-redis.test.ts`.
+ */
+export function evalSessionVersionScript(
+  redis: Pick<MockRedis, "get" | "set" | "incrby" | "del">,
+  script: unknown,
+  key: unknown,
+  floorArg: unknown,
+  allowCreateArg?: unknown,
+): Promise<unknown> | undefined {
+  if (typeof script !== "string") return undefined;
+  const k = String(key ?? "");
+  const floor = Number(floorArg ?? 0);
+  if (script.startsWith("-- osra:session-version-floor\n")) {
+    const allowCreate = allowCreateArg === undefined ? true : String(allowCreateArg) === "1";
+    return (async () => {
+      const cur = await redis.get(k);
+      if (cur === "deleted") return "deleted";
+      if (cur === null) {
+        if (!allowCreate) return "__MISS__";
+        if (floor === 0) {
+          await redis.set(k, "0");
+          return "0";
+        }
+        return String(await redis.incrby(k, floor));
+      }
+      const n = Number(cur);
+      if (!Number.isFinite(n) || cur !== String(Math.floor(n)) || n < 0) {
+        await redis.set(k, String(floor));
+        return String(floor);
+      }
+      const curFloor = Math.floor(n);
+      if (curFloor < floor) {
+        return String(await redis.incrby(k, floor - curFloor));
+      }
+      return cur;
+    })();
+  }
+  if (script.startsWith("-- osra:session-version-cleanup-below-floor\n")) {
+    return (async () => {
+      const cur = await redis.get(k);
+      if (cur === null || cur === "deleted") return 0;
+      const n = Number(cur);
+      if (!Number.isFinite(n) || cur !== String(Math.floor(n)) || n < floor) {
+        return redis.del(k);
+      }
+      return 0;
+    })();
+  }
+  return undefined;
+}
 
 /** In-memory stand-in for ioredis so no live Redis is needed. */
 export class MockRedis {
@@ -98,7 +177,10 @@ export class MockRedis {
   quit = vi.fn(async () => "OK");
   lpush = vi.fn(async (_key: string, _value: string) => 1);
   ltrim = vi.fn(async (..._args: unknown[]) => "OK");
-  eval = vi.fn(async (..._args: unknown[]) => null as unknown);
+  eval = vi.fn(async (...args: unknown[]) => {
+    const sv = evalSessionVersionScript(this, args[0], args[2], args[3], args[4]);
+    return sv !== undefined ? sv : (null as unknown);
+  });
   lrange = vi.fn(async (_key: string, _start: number, _stop: number) => [] as string[]);
   del = vi.fn(async (..._keys: string[]) => 0);
   sadd = vi.fn(async (_key: string, ..._members: string[]) => 1);
@@ -155,11 +237,15 @@ export class MockRedis {
  * test exercises a route without the gate in front of it, which is how the device-revocation rule
  * came to be tested only through the one router that re-implemented it (ADR-0032). The import is
  * dynamic so the files that never ask for the guard still do not load `src/db.ts`.
+ *
+ * `opts.pairedAtHook` mounts `middleware/pairedAt.ts`, the `onResponse` hook that clears a device's
+ * pending state (#790) — the same pair `server.ts` registers, for the tests that assert what a device
+ * request does to its own row.
  */
 export async function buildApp(
   routes: (app: FastifyInstance) => Promise<void>,
   prefix: string,
-  opts: { sessionGuard?: boolean } = {},
+  opts: { sessionGuard?: boolean; pairedAtHook?: boolean } = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   await app.register(fastifyJwt, { secret: "test-secret" });
@@ -167,6 +253,10 @@ export async function buildApp(
   if (opts.sessionGuard) {
     const { sessionGuardHook } = await import("../src/middleware/sessionGuard.js");
     app.addHook("preHandler", sessionGuardHook);
+  }
+  if (opts.pairedAtHook) {
+    const { registerPairedAtHook } = await import("../src/middleware/pairedAt.js");
+    registerPairedAtHook(app);
   }
   await app.register(routes, { prefix });
   await app.ready();
@@ -196,10 +286,14 @@ export function resetPrismaMock(): void {
       ? (arg as (tx: unknown) => unknown)(prismaMock)
       : Promise.all(arg as Promise<unknown>[]),
   );
+  // #1531: after a reset the scan asks "is this sender muted?"; "no mute" is the pre-#1531 behaviour.
+  prismaMock.socialSenderMute.findMany.mockResolvedValue([]);
   // Default caller for tests: `authHeader()` signs as parent-1 of fam-1, an owner (ADR-0014 role gates).
   prismaMock.parent.findUnique.mockResolvedValue({
     id: "parent-1", familyId: "fam-1", email: "parent-1@example.com", displayName: "Parent One",
     role: "owner", permissions: [], passwordHash: "argon2$stub", mfaEnabled: false, mfaSecret: null,
+    // ADR-0051: the default caller has confirmed its address, so verified-mail gates pass unless a test says otherwise.
+    emailVerifiedAt: new Date(0), emailVerificationRequiredAt: null,
   });
   // Default active consent for tests: non-revoked, non-expired, US jurisdiction.
   prismaMock.consentRecord.findFirst.mockResolvedValue({
@@ -225,8 +319,11 @@ export function resetPrismaMock(): void {
     thirdPartySharing: false,
   }]);
   prismaMock.consentRecord.updateMany.mockResolvedValue({ count: 1 });
+  prismaMock.alert.findMany.mockResolvedValue([]);
   // Child-scoped fan-outs (rules_updated, consent_revoked) iterate the child's devices.
   prismaMock.device.findMany.mockResolvedValue([]);
+  prismaMock.childInternetOperation.findUnique.mockResolvedValue(null);
+  prismaMock.deviceCommand.createManyAndReturn.mockResolvedValue([]);
   // Phase 2a: alert push fan-out reads parents + tokens; default to none so route tests stay quiet.
   prismaMock.parent.findMany.mockResolvedValue([]);
   // ADR-0032: the durable revocation records. A parent with no row and no logout has nothing to
@@ -247,6 +344,7 @@ export function resetPrismaMock(): void {
     result: null,
     ...data,
   }));
+  prismaMock.deviceCommand.updateMany.mockResolvedValue({ count: 0 });
   prismaMock.$queryRaw.mockResolvedValue([{}]);
   prismaMock.$executeRaw.mockResolvedValue(0);
   prismaMock.family.findUnique.mockResolvedValue({

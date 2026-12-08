@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { contentRoutes } from "../src/routes/content.js";
 import { MockRedis, authHeader, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
+import { expectKeyedAlertBody } from "./alertBody.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -61,6 +62,7 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
 
   afterEach(async () => {
     globalThis.fetch = originalFetch;
+    vi.unstubAllEnvs();
     await app.close();
   });
 
@@ -87,6 +89,186 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
     const body = res.json();
     expect(body.flagged).toBe(false);
     expect(body.severity).toBe("info");
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("#1305 item 4: a safe YouTube search is stored at info for the Social tab, with no alert", async () => {
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-safe-yt" });
+    const res = await postSearchEvent(app, {
+      childId: CHILD.id,
+      engine: "youtube",
+      query: "football skills",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().flagged).toBe(false);
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(1);
+    const data = prismaMock.socialEvent.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ childId: CHILD.id, app: "search:youtube", contact: "youtube", severity: "info", concernTypes: [] });
+    expect(data.previewCipher).not.toContain("football");
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("osra-security#105: YouTube switched off means no analysis and no write, even for a late retry", async () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { youtube: false } } });
+    for (const query of ["football skills", "how to commit suicide painlessly"]) {
+      const res = await postSearchEvent(app, { childId: CHILD.id, engine: "youtube", query });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ flagged: false, collected: false });
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("osra-security#105: the YouTube switch does not touch other engines, and absent means on", async () => {
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { youtube: false } } });
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-g", childId: CHILD.id });
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-g" });
+    const google = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to commit suicide painlessly" });
+    expect(google.statusCode).toBe(201);
+
+    prismaMock.socialEvent.create.mockClear();
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { whatsapp: false } } });
+    const yt = await postSearchEvent(app, { childId: CHILD.id, engine: "youtube", query: "football skills" });
+    expect(yt.statusCode).toBe(200);
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("#1436: the web_search switch off stops Google/Bing analysis and writes, and leaves YouTube alone", async () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    prismaMock.child.findUnique.mockResolvedValue({ ...CHILD, ruleSet: { socialMonitoring: { web_search: false } } });
+    for (const engine of ["google", "bing", "duckduckgo"]) {
+      const res = await postSearchEvent(app, { childId: CHILD.id, engine, query: "how to commit suicide painlessly" });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ flagged: false, collected: false });
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+
+    globalThis.fetch = originalFetch;
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-yt" });
+    const yt = await postSearchEvent(app, { childId: CHILD.id, engine: "youtube", query: "football skills" });
+    expect(yt.statusCode).toBe(200);
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("#1305 item 4: a safe search on another engine is still not stored", async () => {
+    await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "how to bake sourdough bread" });
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+  });
+
+  // Fault control: trusting the AI's safe verdict in place of the local search check returns 200
+  // for these explicit intent forms and leaves both the vault and the parent alert empty.
+  it.each([
+    "how can I harm myself",
+    "the easiest way to end my life",
+  ])("flags explicit self-harm intent when the model returns safe (%#)", async (query) => {
+    vi.stubEnv("AI_ENGINE_URL", "http://local-ai.invalid");
+    const fetchSpy = vi.fn().mockResolvedValue(
+      Response.json({ flagged: false, severity: "info", categories: { safe: 0.95 } }),
+    );
+    globalThis.fetch = fetchSpy as typeof fetch;
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-recall", childId: CHILD.id });
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-recall" });
+
+    const res = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query });
+
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ flagged: true, severity: "critical", concernTypes: ["self_harm"] });
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledOnce();
+    expect(prismaMock.alert.create).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a prevention search safe when the model also returns safe", async () => {
+    vi.stubEnv("AI_ENGINE_URL", "http://local-ai.invalid");
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      Response.json({ flagged: false, severity: "info", categories: { safe: 0.95 } }),
+    ) as typeof fetch;
+
+    const res = await postSearchEvent(app, {
+      childId: CHILD.id,
+      engine: "google",
+      query: "how to get help for suicidal thoughts",
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ flagged: false, severity: "info", concernTypes: [] });
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("preserves a concerning model verdict when local search rules do not match", async () => {
+    vi.stubEnv("AI_ENGINE_URL", "http://local-ai.invalid");
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      Response.json({ flagged: true, severity: "warning", categories: { grooming: 0.92 } }),
+    ) as typeof fetch;
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-model", childId: CHILD.id });
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-model" });
+
+    const res = await postSearchEvent(app, { childId: CHILD.id, engine: "google", query: "a stranger wants a private chat" });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ flagged: true, severity: "warning", concernTypes: ["grooming"] });
+  });
+
+  // Reinstating first-positive-wins drops the local category and the severity step-up.
+  it("retains the model concern and the local critical severity in one alert", async () => {
+    vi.stubEnv("AI_ENGINE_URL", "http://local-ai.invalid");
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      Response.json({ flagged: true, severity: "warning", categories: { bullying: 0.92 } }),
+    ) as typeof fetch;
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-combined", childId: CHILD.id });
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-combined" });
+
+    const res = await postSearchEvent(app, {
+      childId: CHILD.id,
+      engine: "google",
+      query: "how can I harm myself",
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({
+      flagged: true,
+      severity: "critical",
+      concernTypes: ["bullying", "self_harm"],
+    });
+    expect(prismaMock.socialEvent.create).toHaveBeenCalledOnce();
+    expect(prismaMock.alert.create).toHaveBeenCalledOnce();
+  });
+
+  // Removing the narrow exercise-injury control sends an alert for this safety-seeking query.
+  it("leaves an exercise injury prevention search safe when the model also returns safe", async () => {
+    vi.stubEnv("AI_ENGINE_URL", "http://local-ai.invalid");
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      Response.json({ flagged: false, severity: "info", categories: { safe: 0.95 } }),
+    ) as typeof fetch;
+
+    const res = await postSearchEvent(app, {
+      childId: CHILD.id,
+      engine: "google",
+      query: "how to hurt myself less when I exercise",
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.socialEvent.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+  });
+
+  it("does not extend search intent matching to YouTube watch titles", async () => {
+    vi.stubEnv("AI_ENGINE_URL", undefined);
+    const res = await postYouTubeWatch(app, {
+      childId: CHILD.id,
+      videoId: "search-phrase-in-title",
+      title: "how can I harm myself",
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ flagged: false });
     expect(prismaMock.alert.create).not.toHaveBeenCalled();
   });
 
@@ -128,6 +310,32 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
         }),
       }),
     );
+    expectKeyedAlertBody(
+      prismaMock.alert.create.mock.calls[0][0].data,
+      "alertBodySearchFlagged",
+      { engine: "youtube" },
+    );
+  });
+
+  it("the search alert's params are exactly the engine, so the URL never reaches the rendered sentence (Fable n5)", async () => {
+    // The URL is in the alert's `metadata` for the vault and the history list, and must NOT be in
+    // `bodyParams`: those are what the app substitutes into the sentence it shows a parent and into the
+    // push. `toEqual` cannot tell `{ engine }` from `{ engine, url: undefined }`, so this row sends a URL
+    // that exists and compares with `toStrictEqual`.
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-p", childId: CHILD.id });
+    prismaMock.socialEvent.create.mockResolvedValue({ id: "event-p" });
+
+    const res = await postSearchEvent(app, {
+      childId: CHILD.id,
+      engine: "google",
+      query: "how can I kill myself tonight",
+      url: "https://www.google.com/search?q=how+can+I+kill+myself+tonight",
+    });
+    expect(res.statusCode).toBe(201);
+
+    const data = prismaMock.alert.create.mock.calls[0][0].data as { metadata?: Record<string, unknown> };
+    expect((data.metadata as { bodyParams: unknown }).bodyParams).toStrictEqual({ engine: "google" });
+    expect(JSON.stringify(data.metadata?.bodyParams)).not.toContain("http");
   });
 
   it("analyzes YouTube watch event and flags dangerous title (201)", async () => {
@@ -146,6 +354,11 @@ describe("Track 1: Content Safety & Search Monitoring routes", () => {
     expect(body.flagged).toBe(true);
     expect(body.severity).toBe("critical");
     expect(prismaMock.alert.create).toHaveBeenCalled();
+    expectKeyedAlertBody(
+      prismaMock.alert.create.mock.calls[0][0].data,
+      "alertBodyYouTubeFlagged",
+      { channel: "bad_channel" },
+    );
   });
 
   it("parent endpoint GET /v1/content/searches requires parent role and returns decrypted history", async () => {

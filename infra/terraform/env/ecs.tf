@@ -6,7 +6,7 @@ resource "aws_ecs_cluster" "main" {
   # Container Insights has a per-metric charge; staging uses task logs and ALB metrics instead.
   setting {
     name  = "containerInsights"
-    value = "disabled"
+    value = var.container_insights ? "enabled" : "disabled"
   }
 
   tags = {
@@ -23,6 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
+  task_role_arn            = local.staging_sms_enabled ? aws_iam_role.staging_api_task[0].arn : null
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -31,7 +32,7 @@ resource "aws_ecs_task_definition" "api" {
     cpu_architecture        = "ARM64"
   }
 
-  container_definitions = jsonencode([
+  container_definitions = jsonencode(concat([
     {
       name      = "api"
       image     = var.api_image
@@ -47,22 +48,76 @@ resource "aws_ecs_task_definition" "api" {
         [
           { name = "NODE_ENV", value = "production" },
           { name = "PORT", value = "3000" },
-          { name = "LOG_LEVEL", value = "info" },
+          # A load test at thousands of requests a second would cost more in log ingestion than in servers.
+          { name = "LOG_LEVEL", value = var.loadtest_mode ? "warn" : "info" },
           # The ALB is one proxy hop: the API takes the client address from the X-Forwarded-For entry the ALB
           # appends, so every rate limit keys on the client, not on the balancer. A hop count, never `true`
           # (that trusts the entry the caller writes). A CDN in front of the ALB would make this 2.
           { name = "TRUST_PROXY", value = "1" },
-          # The API fail-closes parent sessions when Redis is unreachable, so this must point at
-          # the ElastiCache node from elasticache.tf, never localhost.
-          { name = "REDIS_URL", value = "redis://${aws_elasticache_replication_group.main.primary_endpoint_address}:6379" },
         ],
-        var.cors_origin != "" ? [{ name = "CORS_ORIGIN", value = var.cors_origin }] : [],
+        # The API fail-closes parent sessions when Redis is unreachable, so this must point at the ElastiCache
+        # node from elasticache.tf, never localhost. Production's URL carries the AUTH token, so it arrives as
+        # a secrets entry instead (below).
+        var.secrets_out_of_band ? [] : [{ name = "REDIS_URL", value = local.redis_url }],
+        # The API refuses to boot when this is set and DATABASE_URL does not verify the server certificate
+        # (#777): production's URL is written with Prisma's strict form by production-secrets.sh.
+        var.secrets_out_of_band ? [{ name = "DATABASE_TLS_VERIFY", value = "required" }] : [],
+        var.app_public_url != "" ? [{ name = "APP_PUBLIC_URL", value = var.app_public_url }] : [],
+        var.email_provider != "" ? [{ name = "EMAIL_PROVIDER", value = var.email_provider }] : [],
+        var.email_from != "" ? [{ name = "EMAIL_FROM", value = var.email_from }] : [],
+        # Empty cors_origin = the API's permissive default, which it now refuses under NODE_ENV=production
+        # unless told it is deliberate (#765). Production can never get here: its guard requires cors_origin.
+        var.cors_origin != "" ? [{ name = "CORS_ORIGIN", value = var.cors_origin }] : [{ name = "CORS_ALLOW_ANY_ORIGIN", value = "1" }],
         # Roadmap 5.8: count a device's request rate so "idle child phone <= 3 requests per 10 min" can be
         # measured. Staging only — production leaves it unset on purpose (#346 review): the counter keeps a
         # hash per device, and the durable-revocation fix pins this cache to `maxmemory-policy noeviction`, so
         # telemetry that filled memory would make revocation writes fail. Logouts answering 5xx because of a
         # counter is the trade this flag refuses. Staging carries it so #346's reviewer can measure the Flip4.
         var.environment == "staging" ? [{ name = "IDLE_BUDGET_COUNTING", value = "1" }] : [],
+        # #1371 / #1305: Approval 1 ships ON for Wednesday's staging test; production stays off until
+        # final per-document page hashes and release gates clear (Claude 7315706505).
+        var.environment == "staging" ? [{ name = "CONSENT_APPROVAL1_ENABLED", value = "true" }] : [],
+        # #1479 / ADR-0053: 3-before / 3-after context for flagged messages, staging test families only.
+        # Karim cleared it for staging (#1325); check-production-taskdef.mjs forbids it in production.
+        var.environment == "staging" ? [{ name = "SOCIAL_MESSAGE_CONTEXT_ENABLED", value = "true" }] : [],
+        # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
+        # only when the parent consents. Production stays parked until counsel clears it (ADR-0043).
+        var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
+        local.staging_qa_armed || local.staging_sms_enabled ? [
+          { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
+        ] : [],
+        local.staging_qa_armed ? [
+          { name = "OSRA_STAGING_QA_ANALYZER_ENABLED", value = "1" },
+          { name = "OSRA_STAGING_QA_ANALYZER_URL", value = "http://${local.staging_qa_dns}:8000" },
+        ] : [],
+        local.staging_sms_enabled ? [
+          { name = "AWS_REGION", value = var.region },
+          { name = "SMS_PROVIDER", value = "aws" },
+          { name = "SMS_ORIGINATION_IDENTITY", value = var.staging_sms.origination_identity },
+        ] : [],
+        # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
+        local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
+          { name = "STAGING_EMAIL_VERIFICATION_FIXTURE_ENABLED", value = "true" },
+        ] : [],
+        local.staging_qa_pair_text,
+        local.staging_qa_engine,
+        local.staging_qa_armed && try(var.staging_qa_analyzer.allow_android_sources, false) ? [
+          { name = "OSRA_STAGING_QA_ANDROID_SOURCES", value = "1" },
+        ] : [],
+        # APNs (#695). Always the production APNs endpoint: TestFlight and store builds carry
+        # aps-environment=production, and a sandbox token sent there fails with BadDeviceToken. Key and team
+        # ids are not secrets but stay out of the repo; they come from tfvars.
+        local.loadtest_env,
+        # #1398: the API advertises the device hostname (X-OSRA-Device-Host) so phones move their routine
+        # check-ins there; unset = phones keep using the main hostname.
+        local.device_host_enabled ? [{ name = "DEVICE_API_HOST", value = local.device_domain_name }] : [],
+        var.apns_enabled ? [
+          { name = "APNS_KEY_ID", value = var.apns_key_id },
+          { name = "APNS_TEAM_ID", value = var.apns_team_id },
+          { name = "APNS_BUNDLE_ID", value = var.apns_bundle_id },
+          { name = "APNS_DEVICE_BUNDLE_ID", value = var.apns_device_bundle_id },
+          { name = "APNS_ENV", value = "production" },
+        ] : [],
       )
 
       # Secrets are injected from Secrets Manager, never baked into the task definition.
@@ -74,11 +129,32 @@ resource "aws_ecs_task_definition" "api" {
           { name = "DATABASE_URL", valueFrom = data.terraform_remote_state.base.outputs.database_url_secret_arn },
           { name = "JWT_SECRET", valueFrom = data.terraform_remote_state.base.outputs.jwt_secret_arn },
           { name = "VAULT_KEY", valueFrom = data.terraform_remote_state.base.outputs.vault_key_secret_arn },
-          # The seed refuses to run in production without it, and the image must not carry a default.
-          { name = "SEED_DEMO_PASSWORD", valueFrom = data.terraform_remote_state.base.outputs.demo_password_secret_arn },
         ],
+        # Staging's seed needs it. Production never seeds (up.sh migrates only), so its tasks do not get the
+        # demo password at all (Fable's review of #765).
+        var.environment != "production" ? [
+          { name = "SEED_DEMO_PASSWORD", valueFrom = data.terraform_remote_state.base.outputs.demo_password_secret_arn },
+        ] : [],
         var.push_enabled ? [
           { name = "FCM_SERVICE_ACCOUNT_JSON", valueFrom = data.terraform_remote_state.base.outputs.fcm_service_account_secret_arn },
+        ] : [],
+        var.apns_enabled ? [
+          { name = "APNS_KEY_P8", valueFrom = data.terraform_remote_state.base.outputs.apns_key_p8_secret_arn },
+        ] : [],
+        # Production's service credential (#714): a `secrets` entry, never `environment`, so the value is in
+        # no task definition. try(): a staging base from before this change has no such output.
+        var.secrets_out_of_band ? [
+          { name = "REDIS_URL", valueFrom = data.terraform_remote_state.base.outputs.redis_url_secret_arn },
+        ] : [],
+        try(data.terraform_remote_state.base.outputs.internal_hmac_secret_arn, "") != "" ? [
+          { name = "INTERNAL_HMAC_SECRET", valueFrom = data.terraform_remote_state.base.outputs.internal_hmac_secret_arn },
+        ] : [],
+        local.staging_qa_armed ? concat(local.staging_qa_approval, [
+          { name = "OSRA_STAGING_QA_CHILD_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:child_id::" },
+          { name = "OSRA_STAGING_QA_DEVICE_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:device_id::" },
+        ]) : [],
+        local.staging_sms_enabled ? [
+          { name = "OSRA_STAGING_SMS_EMAIL_MIRROR", valueFrom = var.staging_sms.email_mirror_secret_arn },
         ] : [],
       )
 
@@ -93,10 +169,18 @@ resource "aws_ecs_task_definition" "api" {
 
       stopTimeout = 30
     }
-  ])
+  ], local.loadtest_sidecars))
 
   tags = {
     Name = "${local.name_prefix}-api"
+  }
+
+  # APNs with an empty key or team id would start a task whose every iPhone push fails at signing.
+  lifecycle {
+    precondition {
+      condition     = !var.apns_enabled || (var.apns_key_id != "" && var.apns_team_id != "")
+      error_message = "apns_enabled needs apns_key_id and apns_team_id in tfvars."
+    }
   }
 }
 
@@ -112,9 +196,12 @@ resource "aws_lb" "main" {
   # WebSocket clients (parent live view) would be dropped by the 60 s default.
   idle_timeout = 300
 
-  # On-demand staging: `down` must not need a console step.
-  enable_deletion_protection = false
+  # On-demand staging: `down` must not need a console step. Production protects it.
+  enable_deletion_protection = var.alb_deletion_protection
   drop_invalid_header_fields = true
+
+  # No ALB access logs (#782 review): they record the full request line, query string included, and the
+  # WebSocket ticket travels in the query string. WAF logs (query string redacted) cover who called what.
 
   tags = {
     Name = "${local.name_prefix}-alb"
@@ -133,14 +220,18 @@ resource "aws_lb_target_group" "api" {
 
   health_check {
     enabled = true
-    # Liveness endpoint from services/api/src/routes/health.ts (intentionally dependency-free).
-    path                = "/health"
+    # Readiness from services/api/src/routes/health.ts: SELECT 1 through this task's own pool (3 s cap).
+    # 1 Dec 2026 load test: after a 94 s RDS failover every task kept a dead pool for 21 minutes while
+    # /health (liveness) stayed 200. 6 misses x 30 s = 3 minutes: longer than a normal Multi-AZ failover
+    # (60-120 s), so a blip replaces nothing, but a task stuck on dead sockets is replaced. If every task
+    # fails at once (the database itself down), the ALB fails open and keeps routing to all of them.
+    path                = "/health/ready"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30
     timeout             = 5
     healthy_threshold   = 2
-    unhealthy_threshold = 3
+    unhealthy_threshold = 6
   }
 
   tags = {
@@ -214,8 +305,9 @@ resource "aws_ecs_service" "api" {
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.api.arn
 
-  # ADR-0028's minimum: two copies so one task can die without an outage.
-  desired_count = 2
+  # ADR-0028's minimum: two copies so one task can die without an outage. Autoscaling owns the count
+  # afterwards, so a later apply must not reset it (ignore_changes below).
+  desired_count = var.api_min_count
   launch_type   = "FARGATE"
 
   # `up` must fail here rather than print a URL for a service whose tasks are crash-looping.
@@ -245,11 +337,30 @@ resource "aws_ecs_service" "api" {
     container_port   = 3000
   }
 
+  # #1398: the same tasks also serve the device hostname's target group (device_host.tf).
+  dynamic "load_balancer" {
+    for_each = local.device_host_enabled ? [1] : []
+    content {
+      target_group_arn = aws_lb_target_group.devices[0].arn
+      container_name   = "api"
+      container_port   = 3000
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   depends_on = [
     aws_db_instance.main,
     aws_elasticache_replication_group.main,
     aws_lb_listener.http,
+    aws_lb_listener_rule.devices,
     aws_secretsmanager_secret_version.database_url,
+    aws_ecs_service.staging_qa_analyzer,
+    aws_iam_role_policy.staging_qa_api_execution,
+    aws_iam_role_policy.staging_api_sms_and_ses,
+    aws_iam_role_policy.staging_sms_api_execution,
   ]
 
   tags = {
@@ -264,9 +375,9 @@ resource "aws_appautoscaling_target" "ecs" {
   scalable_dimension = "ecs:service:DesiredCount"
   resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.api[0].name}"
 
-  # ADR-0028: minimum two copies; four is enough for staging's expected traffic.
-  min_capacity = 2
-  max_capacity = 4
+  # ADR-0028: minimum two copies; staging tops out at four, production at six (#714).
+  min_capacity = var.api_min_count
+  max_capacity = var.api_max_count
 }
 
 resource "aws_appautoscaling_policy" "cpu" {
@@ -300,11 +411,11 @@ resource "aws_appautoscaling_policy" "requests" {
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
       predefined_metric_type = "ALBRequestCountPerTarget"
-      # Requests per target per minute. 1000 is a staging-sized trigger; production should tune
-      # this from measured per-family traffic (ADR-0028's requests-per-child model).
+      # Requests per target per minute (ADR-0056): a task handled about 70 req/s healthy in the 1 Dec 2026
+      # load test; production targets 2,400 (40 req/s, ~60% of that), staging keeps the cautious 1,000.
       resource_label = "${aws_lb.main.arn_suffix}/${aws_lb_target_group.api.arn_suffix}"
     }
-    target_value       = 1000
+    target_value       = var.api_requests_per_target
     scale_in_cooldown  = 300
     scale_out_cooldown = 60
   }
