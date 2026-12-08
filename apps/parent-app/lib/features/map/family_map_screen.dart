@@ -466,7 +466,7 @@ class _MapBodyState extends ConsumerState<_MapBody> {
                       key: ValueKey('osmPin-${pin.child.id}'),
                       onTap: () => _showChildSheet(context, ref, pin.child, pin.ping),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Material(
                             elevation: 1,

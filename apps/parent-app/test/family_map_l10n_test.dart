@@ -76,7 +76,14 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('osmPin-child-1')), findsOneWidget);
+    final namedPin = find.byKey(const ValueKey('osmPin-child-1'));
+    expect(namedPin, findsOneWidget);
+    final glyph = find.descendant(of: namedPin, matching: find.byIcon(Icons.location_on));
+    // Top-aligning the marker contents moves the tip away from the reported fix.
+    final map = tester.getRect(find.byType(fm.FlutterMap));
+    final glyphBox = tester.getRect(glyph);
+    expect(glyphBox.center.dx, closeTo(map.center.dx, 1));
+    expect(glyphBox.bottom, closeTo(map.center.dy, 1));
     // A fixed-height 72 dp marker overflows when the name and pin are stacked at 200%.
     expect(tester.takeException(), isNull);
     final layer = find.byType(fm.MarkerLayer);
