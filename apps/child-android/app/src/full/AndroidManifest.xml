@@ -18,7 +18,16 @@
     <!-- Issue #1183 (Full build only): best-effort background process kill under Lock; Play stays covered-only. -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
 
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <application>
+        <receiver android:name=".update.FullUpdater$ResultReceiver" android:exported="false" />
+        <!-- Animated permission guide (Full staging only); never exported, plays a bundled asset. -->
+        <activity
+            android:name=".setup.PermissionGuideActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <service
             android:name=".services.NotificationCaptureService"
             android:exported="true"

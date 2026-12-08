@@ -30,6 +30,7 @@ import shutil
 import tarfile
 import tempfile
 import threading
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -60,9 +61,15 @@ MANIFEST_FILES: tuple[str, ...] = (
     "special_tokens_map.json",
 )
 
+SUPPORTED_MODEL_TAGS: tuple[str, ...] = ("v9", "v9b", "v11", "v11b")
+
 DEFAULT_SERVING_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v9-v9b.json"
 # Canonical LF SHA-256 of serving-v9-v9b.json (Windows CRLF copy on PC is 12cccbf4e1700d82...).
 SERVING_CONFIG_SHA256 = "b6ee77c288a403a6cafa8676fd9e4b8aaa1ce692f8e81b54160f69090b33025b"
+
+# Approved v11 per-language rollout config (en/id/ms -> v11, ar/fr -> v9b, tr/ur -> v9; opt-in via OSRA_OWN_MODEL_SERVING_CONFIG).
+SWAP_PREP_V11_CONFIG_PATH = Path(__file__).resolve().parent / "serving-v11-swap-prep.json"
+SWAP_PREP_V11_CONFIG_SHA256 = "2a81438f994ef84c07128c381d1d2c41dd57d57423fe23580093277d83c99d9f"
 
 REGION_DEFAULT = "eu-central-1"
 MAX_REQUEST_BYTES = 8192
@@ -85,6 +92,67 @@ _FRENCH_WORD_RE = re.compile(
     r"\b(?:bonjour|merci|salut|avec|pour|dans|mais|nous|vous|suis|c['’]est|j['’]ai|t['’]es|pas|tr[eè]s|rien|jamais)\b",
     re.IGNORECASE,
 )
+_INDONESIAN_DISTINCTIVE_RE = re.compile(
+    r"\b(?:tidak|bisa|banget|gak|nggak|kamu|gue|udah|sudah|gimana|kenapa|jangan|cuma|buat|dong|sih|aja|kok|karena|tetapi|harus|terima|kasih|bang)\b",
+    re.IGNORECASE,
+)
+_MALAY_DISTINCTIVE_RE = re.compile(
+    r"\b(?:awak|tak|boleh|nak|macam|sahaja|hendak|kerana|selepas|sangat|janganlah|cikgu|kawan|dekat|sebab|tapi|saje|korang|kau)\b",
+    re.IGNORECASE,
+)
+_ENGLISH_WORD_RE = re.compile(
+    r"\b(?:the|and|you|your|are|is|am|was|were|have|has|had|this|that|with|from|they|them|what|when|where|why|how|not|"
+    r"don['’]t|can['’]t|won['’]t|i['’]m|you['’]re|please|hello|hey|thanks|sorry|school|home|meet|send|photo|secret|"
+    r"kill|hurt|stupid|loser|hate|fight|drugs|weed|tonight|today|tomorrow|my|me|we|our|his|her|about|just|like|know|"
+    r"want|need|will|would|could|should|for|but|all|can|out|one|two|see|get|now|come|here|there|good|bad)\b",
+    re.IGNORECASE,
+)
+# #1437: short English abuse ("fuck off", "stfu bitch", "go die") carries none of the function
+# words above, so it fell through to "language not determined" and was never scored. These tokens
+# only choose the calibrated `en` route; they never raise an alert by themselves.
+_ENGLISH_ABUSE_RE = re.compile(
+    r"\b(?:f+u+c*k+\w*|fck\w*|fk|stfu|gtfo|kys|wtf|bitch\w*|whore\w*|cunt\w*|"
+    r"ass|asshole\w*|dumbass\w*|moron\w*|ugly|dead|freak\w*|worthless|pathetic|shut|piss|ya'?ll)\b"
+    # "die" alone is the German/Dutch article ("die Katze"), so it only counts after an English cue.
+    r"|\b(?:go|just|pls|plz|please|u|you|should|gonna)\s+die\b",
+    re.IGNORECASE,
+)
+# Left out on purpose (Codex, osra-security#72): words that are also ordinary words elsewhere,
+# e.g. "dick" (German "thick"), "slut" (Swedish "end"), "retard" (French "delay"), "fat" (Swedish
+# "dish"), "idiot" (German, French, Swedish), "u"/"ur" (Croatian, Swedish). English abuse that
+# uses them still routes through a function word ("you fat slut").
+# #1437: Arabizi (Arabic written in Latin letters, with digits for Arabic sounds: 3=ع, 7=ح, 5=خ,
+# 2=ء, 6=ط, 9=ص) had no route, so every Arabizi message was dropped as undetermined.
+# Digit words: a leading Arabizi digit plus 2+ letters ("3ashan", not the ordinals "2nd"/"3rd"), or
+# a digit between letters in a word of 4+ characters ("athb7ak", "m3ak"; "ps5", "s23",
+# "h2o", "co2", "b2b", "fifa23" never match). A trailing digit after 4+ letters ("bashe3") only
+# supports, because "level5" or "player2" look the same. 8 and 4 are left out ("gr8", "b4").
+_ARABIZI_DIGIT_WORD_RE = re.compile(
+    r"\b(?!(?:2nd|3rd)\b)[235679][a-z]{2,}\b|\b(?=[a-z0-9]{4,}\b)[a-z]+[235679][a-z]+\b",
+    re.IGNORECASE,
+)
+# Strong words are Arabizi only. Supporting particles also occur in French, Indonesian, Malay and
+# Spanish ("il va la", "ya la nanti", "Ana la vio"), so they never route on their own (Neon, #1484
+# 7378602234; Codex, osra-security#72).
+_ARABIZI_STRONG_WORD_RE = re.compile(
+    r"\b(?:enta|inta|enti|inti|wallah|wallahi|walla|yalla|habibi|habibti|shu|sho|eish|"
+    r"mesh|mish|msh|kalb|ibn|ghabi|tafeh|tafih|7mar|7mara|hmar|7ayawan|mo5|mukh|bokra|bukra|"
+    r"madrasa|ra7|raa7|moot|mout|betak|beitak|rasak|nafsak|marra|lak|leh|lesh|leish|kaman|kman|"
+    r"la2|sa7)\b",
+    re.IGNORECASE,
+)
+_ARABIZI_SUPPORTING_WORD_RE = re.compile(
+    r"\b(?:ya|yaa|el|il|w|bas|mara|ma|shi|la|ana)\b|\b[a-z]{4,}[235679]\b", re.IGNORECASE
+)
+_LATIN_LETTERS_RE = re.compile(r"[A-Za-z]")
+
+
+def _looks_like_arabizi(text: str) -> bool:
+    strong = {m.lower() for m in _ARABIZI_DIGIT_WORD_RE.findall(text)}
+    strong |= {m.lower() for m in _ARABIZI_STRONG_WORD_RE.findall(text)}
+    supporting = {m.lower() for m in _ARABIZI_SUPPORTING_WORD_RE.findall(text)}
+    return len(strong) >= 1 and len(strong | supporting) >= 2
+UNCALIBRATED_LANGUAGE_REASON = "uncalibrated: language not determined"
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -98,6 +166,14 @@ class AdapterUnavailable(RuntimeError):
     """
 
 
+class UncertainLanguageError(RuntimeError):
+    """Raised when no supported calibrated language can be determined for unlabelled text."""
+
+    def __init__(self, thresholds_sha256: str) -> None:
+        super().__init__(UNCALIBRATED_LANGUAGE_REASON)
+        self.thresholds_sha256 = thresholds_sha256
+
+
 class OwnModelQaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -107,8 +183,10 @@ class OwnModelQaRequest(BaseModel):
 
 
 class OwnModelQaResponse(BaseModel):
-    """Drop-in superset of `StagingQaResponse` with digest and language audit fields."""
+    """Drop-in superset of `StagingQaResponse` with digest, language, and uncertainty audit fields."""
 
+    status: Literal["scored", "uncertain"] = "scored"
+    reason: str | None = None
     flagged: bool
     severity: Literal["info", "warning", "critical"]
     categories: dict[str, float]
@@ -129,6 +207,14 @@ class ServingConfig:
     max_len: int
     activation: str
     sha256: str
+    hybrid_second_look_langs: frozenset[str] = frozenset()
+
+    @property
+    def active_tags(self) -> tuple[str, ...]:
+        return tuple(sorted(set(self.model_by_lang.values())))
+
+    def languages_for_tag(self, tag: str) -> frozenset[str]:
+        return frozenset(lang for lang, mapped in self.model_by_lang.items() if mapped == tag)
 
 
 @dataclass(frozen=True)
@@ -219,7 +305,7 @@ def load_serving_config(
 
     model_by_lang: dict[str, str] = {}
     for lang, tag in model_by_lang_raw.items():
-        if not isinstance(lang, str) or tag not in ("v9", "v9b"):
+        if not isinstance(lang, str) or tag not in SUPPORTED_MODEL_TAGS:
             raise AdapterUnavailable(f"unsupported model tag for language {lang!r}")
         model_by_lang[lang] = tag
 
@@ -243,6 +329,18 @@ def load_serving_config(
     if set(model_by_lang) != set(thresholds):
         raise AdapterUnavailable("serving config model_by_lang and thresholds languages do not match")
 
+    hybrid_raw = raw.get("hybrid_second_look_langs")
+    hybrid_second_look_langs: frozenset[str] = frozenset()
+    if hybrid_raw is not None:
+        if (
+            not isinstance(hybrid_raw, list)
+            or not all(isinstance(lang, str) for lang in hybrid_raw)
+            or len(set(hybrid_raw)) != len(hybrid_raw)
+            or any(lang not in model_by_lang for lang in hybrid_raw)
+        ):
+            raise AdapterUnavailable("serving config hybrid_second_look_langs must list unique supported languages")
+        hybrid_second_look_langs = frozenset(hybrid_raw)
+
     return ServingConfig(
         model_by_lang=model_by_lang,
         thresholds=thresholds,
@@ -250,14 +348,20 @@ def load_serving_config(
         max_len=max_len,
         activation=activation,
         sha256=actual_sha,
+        hybrid_second_look_langs=hybrid_second_look_langs,
     )
 
 
-def detect_language(text: str) -> str:
+def detect_language(text: str) -> str | None:
     """Deterministic lightweight router when caller omits `lang`.
 
     Routes Arabic (`ar`) and French (`fr`) to `v9b`; Urdu Nastaliq (`ur`), Turkish (`tr`),
-    and Latin-script languages (`en`, `id`, `ms`) route to `v9`.
+    Indonesian (`id`), Malay (`ms`), and English (`en`) to `v9`. Arabizi (Arabic in Latin letters,
+    #1437) routes to `ar`, and short English abuse with no function words routes to `en`.
+    Returns `None` when the language cannot be determined reliably (ambiguous short Latin
+    text or un-disambiguated shared Indonesian/Malay words), so the caller can return an
+    explicit `"uncalibrated: language not determined"` outcome instead of borrowing
+    another language's thresholds.
     """
     if _ARABIC_SCRIPT_RE.search(text):
         if _URDU_ONLY_RE.search(text):
@@ -267,7 +371,47 @@ def detect_language(text: str) -> str:
         return "tr"
     if _FRENCH_DIACRITIC_RE.search(text) or _FRENCH_WORD_RE.search(text):
         return "fr"
-    return "en"
+    id_hits = len(_INDONESIAN_DISTINCTIVE_RE.findall(text))
+    ms_hits = len(_MALAY_DISTINCTIVE_RE.findall(text))
+    if id_hits > ms_hits:
+        return "id"
+    if ms_hits > id_hits:
+        return "ms"
+    if id_hits > 0 and ms_hits > 0:
+        return None
+    if _ENGLISH_WORD_RE.search(text):
+        return "en"
+    if _LATIN_LETTERS_RE.search(text) and _looks_like_arabizi(text):
+        return "ar"
+    if _ENGLISH_ABUSE_RE.search(text):
+        return "en"
+    return None
+
+
+LATIN_FALLBACK_LANGS = ("en", "id", "ms")
+
+
+def _has_latin_letter(text: str) -> bool:
+    """True when the text holds an actual Latin letter (Codex on #1429: a code-point range also
+    catches signs such as the multiplication and division signs)."""
+    return any(ch.isalpha() and unicodedata.name(ch, "").startswith("LATIN ") for ch in text)
+
+
+def strict_latin_fallback(cfg) -> tuple[str, dict[str, float]] | None:
+    """Route undetermined Latin text to `en`'s model with the strictest per-category cut-off.
+
+    The returned language is the ROUTING language (whose model and receipt checks apply), not a
+    detection result; each use is logged as `own model language fallback reason=language_not_determined`.
+
+    Only Latin languages served by the same model tag as `en` contribute, so a cut-off is never
+    applied to a model it was not calibrated for. Returns None when `en` is not served.
+    """
+    if "en" not in cfg.model_by_lang or "en" not in cfg.thresholds:
+        return None
+    tag = cfg.model_by_lang["en"]
+    langs = [lang for lang in LATIN_FALLBACK_LANGS
+             if cfg.model_by_lang.get(lang) == tag and lang in cfg.thresholds]
+    return "en", {label: max(float(cfg.thresholds[lang][label]) for lang in langs) for label in LABELS}
 
 
 def validate_probs(raw_probs: Mapping[str, float]) -> dict[str, float]:
@@ -489,10 +633,18 @@ class OwnModelRegistry:
     def get_config(self) -> ServingConfig:
         with self._lock:
             if self._config is None:
-                cfg_path = Path(
-                    os.environ.get("OSRA_OWN_MODEL_SERVING_CONFIG", str(DEFAULT_SERVING_CONFIG_PATH))
-                )
+                raw_cfg_path = os.environ.get("OSRA_OWN_MODEL_SERVING_CONFIG")
+                if raw_cfg_path:
+                    cfg_path = Path(raw_cfg_path)
+                    if not cfg_path.is_absolute() and not cfg_path.is_file():
+                        cfg_path = Path(__file__).resolve().parent / cfg_path
+                else:
+                    cfg_path = DEFAULT_SERVING_CONFIG_PATH
                 expected_sha = os.environ.get("OSRA_OWN_MODEL_SERVING_CONFIG_SHA256", SERVING_CONFIG_SHA256)
+                if raw_cfg_path and not expected_sha:
+                    raise AdapterUnavailable(
+                        "pinned OSRA_OWN_MODEL_SERVING_CONFIG_SHA256 is required for custom serving config"
+                    )
                 self._config = load_serving_config(cfg_path, expected_sha256=expected_sha or None)
             return self._config
 
@@ -546,6 +698,18 @@ class OwnModelRegistry:
             raise AdapterUnavailable("no text to score")
         cfg = self.get_config()
         resolved_lang = lang if lang is not None else detect_language(text)
+        thresholds = None
+        if resolved_lang is None:
+            # Karim 30 Nov "never drop": undetermined Latin text (slang, Arabizi, short lines) is still
+            # scored. osra-security#72 still holds: it never borrows a lower cut-off, it takes the
+            # strictest cut-off per category across the Latin languages served by the same model.
+            # Codex on #1429: only Latin-letter text falls back. Digits-only, emoji-only and other
+            # scripts (e.g. Cyrillic) keep the explicit uncertain result.
+            fallback = strict_latin_fallback(cfg) if _has_latin_letter(text) else None
+            if fallback is None:
+                raise UncertainLanguageError(cfg.sha256)
+            resolved_lang, thresholds = fallback
+            logger.info("own model language fallback reason=language_not_determined lang=%s strict=1", resolved_lang)
         if resolved_lang not in cfg.model_by_lang or resolved_lang not in cfg.thresholds:
             raise AdapterUnavailable(f"unsupported language {resolved_lang!r}")
         tag = cfg.model_by_lang[resolved_lang]
@@ -557,7 +721,7 @@ class OwnModelRegistry:
         except Exception as exc:
             raise AdapterUnavailable(f"scoring failed: {type(exc).__name__}") from exc
         probs = validate_probs(raw_probs)
-        flagged = apply_thresholds(probs, cfg.thresholds[resolved_lang])
+        flagged = apply_thresholds(probs, thresholds or cfg.thresholds[resolved_lang])
         return resolved_lang, loaded, probs, flagged, cfg.sha256
 
     def loaded_summary(self) -> dict[str, str]:
@@ -649,12 +813,15 @@ def health_own_model() -> dict:
     required = required_preload_tags()
     if required and not all(tag in loaded for tag in required):
         raise HTTPException(status_code=503, detail="model_not_ready")
-    return {
+    payload = {
         "ok": True,
         "thresholds_sha256": cfg.sha256,
         "languages": sorted(cfg.model_by_lang),
         "loaded_models": loaded,
     }
+    if cfg.hybrid_second_look_langs:
+        payload["hybrid_second_look_langs"] = sorted(cfg.hybrid_second_look_langs)
+    return payload
 
 
 def effective_inference_timeout_seconds(env: Mapping[str, str] | None = None) -> float:
@@ -718,6 +885,27 @@ async def analyze_staging_qa_own(request: Request) -> OwnModelQaResponse:
         )
         if expires_at is not None and datetime.now(timezone.utc) >= expires_at:
             raise TimeoutError("staging QA approval expired")
+    except UncertainLanguageError as exc:
+        logger.info(
+            "staging QA own model uncertain count=1 reason=language_not_determined trace_id=%s region=%s latency_ms=%d",
+            trace_id,
+            region,
+            (monotonic() - started) * 1000,
+        )
+        return OwnModelQaResponse(
+            status="uncertain",
+            reason=UNCALIBRATED_LANGUAGE_REASON,
+            flagged=False,
+            severity="info",
+            categories={},
+            flagged_categories=[],
+            model="uncalibrated",
+            region=region,
+            lang="unknown",
+            model_sha256="",
+            thresholds_sha256=exc.thresholds_sha256,
+            trace_id=data.trace_id,
+        )
     except TimeoutError:
         logger.warning(
             "staging QA own model timeout count=1 trace_id=%s region=%s latency_ms=%d",

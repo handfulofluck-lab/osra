@@ -288,6 +288,9 @@ public sealed class RoutineSnapshot
 /// <summary>Normalized rule set the agent enforces locally.</summary>
 public sealed class RuleSetSnapshot
 {
+    /// <summary>#1577: a 24-hour (1440 min) limit or effective allowance means no daily cap.</summary>
+    public const int NoDailyLimitMinutes = 1440;
+
     /// <summary>Daily screen-time budget in minutes.</summary>
     public int DailyLimitMinutes { get; init; }
 

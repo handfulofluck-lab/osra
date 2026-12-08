@@ -114,4 +114,26 @@ class RuleEnginePauseBonusTest {
         // Bonus never lowers the limit: with no usage it stays ALLOWED.
         assertEquals(Decision.ALLOW, engine.evaluate(rs, "com.game", noonSat, bonusMinutes = 30))
     }
+
+    @Test
+    fun `daily budget counts all screen-on time including OSRA Home, launcher, SystemUI and Settings (#1442)`() {
+        // Mutant (#1442, supersedes #1283): excluding OSRA Home, launcher, SystemUI or Settings
+        // turns the screen-on limit check from TIME_LIMIT_REACHED back into ALLOW.
+        val rs = base().copy(
+            screenTime = base().screenTime.copy(dailyLimitMinutes = 180, weekendLimitMinutes = 180),
+        )
+        val noonSat = at(DayOfWeek.SATURDAY, 12)
+        val underLimit = mapOf(
+            com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET to 20,
+            "com.sec.android.app.launcher" to 40,
+            "com.android.settings" to 10,
+            "com.game" to 30,
+        )
+        assertEquals(Decision.ALLOW, engine.evaluate(rs, "com.game", noonSat, underLimit))
+
+        val atLimitWithScreenOn = underLimit + mapOf(
+            com.familyshield.agent.enforcement.EssentialPackages.SCREEN_ON_HOME_BUCKET to 100,
+        )
+        assertEquals(Decision.TIME_LIMIT_REACHED, engine.evaluate(rs, "com.game", noonSat, atLimitWithScreenOn))
+    }
 }

@@ -42,6 +42,7 @@ export const GRANT_KEYS = [
   "full_screen_intent",
   "family_controls",
   "background_refresh",
+  "install_updates",
 ] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
 
@@ -157,6 +158,8 @@ export interface DeviceCapabilitiesV1 {
   groups?: AppGroupReport[];
   /** Windows: the interactive tray supplied this report; it is not a service attestation. */
   source?: "tray";
+  /** ADR-0039: a verified manifest expired or was superseded. Full Android only. */
+  updateStatus?: "update_stale";
 }
 
 /** The largest serialized report the server accepts (A2). */
@@ -178,4 +181,5 @@ export interface DeviceSetup {
   profiles: DeviceProfiles | null;
   /** ADR-0037: the iPhone's app groups as last reported, or null when no report has carried them. */
   groups: AppGroupReport[] | null;
+  updateStatus?: DeviceCapabilitiesV1["updateStatus"];
 }

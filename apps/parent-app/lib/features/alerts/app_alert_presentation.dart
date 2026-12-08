@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
@@ -10,6 +11,48 @@ bool isAccessRequestAlert(Alert alert) {
   final marker = alert.metadata['requestType'];
   if (marker != null) return marker == 'access';
   return alert.title == 'Access requested';
+}
+
+bool isParentDecisionAlert(Alert alert) =>
+    isAccessRequestAlert(alert) || alert.requestedScreenTimeMinutes != null;
+
+/// Formats a server-supplied family-local calendar date (`yyyy-mm-dd`) without client clock maths (#1602).
+String? formatTimeRequestDay(String? isoDay, String localeName) {
+  if (isoDay == null) return null;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(isoDay.trim());
+  if (match == null) return null;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  final parsed = DateTime(year, month, day);
+  if (parsed.year != year || parsed.month != month || parsed.day != day) {
+    return null;
+  }
+  final isArabic = localeName.toLowerCase().startsWith('ar');
+  final resolvedLocale = DateFormat.localeExists(localeName)
+      ? localeName
+      : (isArabic ? 'ar' : 'en');
+  return firstStrongIsolate(
+    normalizeDigits(DateFormat.MMMd(resolvedLocale).format(parsed)),
+  );
+}
+
+String formatTimeRequestTimestamp(
+  BuildContext context,
+  DateTime at, {
+  DateTime? now,
+  bool forceDate = false,
+}) {
+  final local = at.toLocal();
+  final material = MaterialLocalizations.of(context);
+  final time = material.formatTimeOfDay(
+    TimeOfDay.fromDateTime(local),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  final sameDay =
+      !forceDate && DateUtils.isSameDay(local, (now ?? DateTime.now()).toLocal());
+  final label = sameDay ? time : '${material.formatMediumDate(local)} · $time';
+  return firstStrongIsolate(normalizeDigits(label));
 }
 
 String appAlertPackageId(Alert alert) =>
@@ -77,8 +120,19 @@ String appAlertTitle({
   required String? childName,
   required AppAlertIdentity identity,
 }) {
-  final app = isolateAppAlertName(identity);
   final child = _childName(childName, l10n);
+  final minutes = alert.requestedScreenTimeMinutes;
+  if (minutes != null) {
+    if (alert.timeRequestExpired) {
+      final date = formatTimeRequestDay(alert.timeRequestDay, l10n.localeName);
+      if (date != null) {
+        return l10n.timeRequestTitleOnDate(child, minutes, date);
+      }
+      return l10n.homeTimeRequestTitle(child, minutes);
+    }
+    return l10n.timeRequestTitle(child, minutes);
+  }
+  final app = isolateAppAlertName(identity);
   if (isAccessRequestAlert(alert)) return l10n.accessRequestTitle(child, app);
   final appName = alert.metadata['appName']?.toString().trim() ?? '';
   if (appAlertPackageId(alert).isEmpty && appName.isEmpty) {
@@ -92,6 +146,15 @@ String appAlertBody({
   required AppLocalizations l10n,
   required String? childName,
 }) {
+  if (alert.requestedScreenTimeMinutes != null) {
+    if (alert.timeRequestExpired) {
+      final date = formatTimeRequestDay(alert.timeRequestDay, l10n.localeName);
+      return date != null
+          ? l10n.extraScreenTimeForDate(date)
+          : l10n.extraScreenTimeExpired;
+    }
+    return l10n.extraScreenTimeToday;
+  }
   final child = _childName(childName, l10n);
   return isAccessRequestAlert(alert)
       ? l10n.accessRequestBody(child)
