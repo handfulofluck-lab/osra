@@ -3,12 +3,15 @@
 - Play asks, per data type, what is collected, where it goes and whether it can be deleted. The answers now exist
   in the repository with the file and line each rests on, so the person filling the console form can check a row
   by opening a file instead of trusting a summary.
-- The page records the retention windows that already govern the data (`LocationPing` 30 days, raw events 90,
-  rollups 365 — `lib/usageModel.ts`), that social previews are AES-256-GCM at rest (`lib/snippetVault.ts`), that
-  deletion runs through `eraseChildData()` and a password-confirmed public link (`routes/account.ts`), and that
-  `ConsentRecord` is the consent evidence.
-- It also records the **flavour split** that decides the form: SMS and call log are Full-only
-  (`src/full/AndroidManifest.xml:12-17`) because Play's policy has no exception for monitoring apps, and
-  notification access is Full-only too — so the Play build declares neither.
-- **Nobody has signed it.** It is written for review and says so; §4 lists what it cannot settle (processor
-  wording, the `full` build's own declaration, acceptance by review).
+- Refreshed against `main` on 8 Dec 2026: every citation re-checked, stale line numbers and claims corrected
+  (site names are host-only and off by default, only flagged messages are stored, email goes through SES or
+  Resend), and rows added for on-screen chat capture (Play and Full), WhatsApp open-chat capture, notification
+  capture, SMS and call-log rows, WhatsApp calls, searches, blocked-site counts, SOS location, installed apps,
+  diagnostics, push tokens, email verification and parent votes.
+- It records the **flavour split** that decides the form: SMS, call log and notification access are Full-only
+  (`src/full/AndroidManifest.xml`), while the accessibility service, and with it chat-text and search reading, is
+  in both builds.
+- It lists the collections that exist behind a switch that is **off** and refused in production: site names,
+  3-before / 3-after message context and the AI-training opt-in (`TrainingFeedbackSample`).
+- **Nobody has signed it.** It is written for review and says so; the last section lists what it cannot settle
+  (processor wording, the Full build's own declaration, Google SDK disclosures, acceptance by review).
