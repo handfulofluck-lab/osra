@@ -1607,32 +1607,40 @@ class PairingActivity : ComponentActivity() {
             }
             else -> grants.fixIntent(g)?.let { intent ->
                 if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
-                    val outcome = AccessibilitySettingsIntent.launchWithFallback(
-                        primary = intent,
-                        fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
-                            Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        },
-                        launch = { startActivity(it) },
-                    )
-                    outcome.primaryFailure?.let {
-                        android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
-                    }
-                    outcome.fallbackFailure?.let {
-                        android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
-                    }
-                    if (outcome.launched) accessibilitySettingsOpened = true
-                    if (!outcome.launched) {
-                        android.widget.Toast.makeText(
-                            this,
-                            R.string.setup_accessibility_settings_unavailable,
-                            android.widget.Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                    Unit
+                    launchAccessibilitySettings(intent)
                 } else {
                     runCatching { startActivity(intent) }
                 }
             }
+        }
+    }
+
+    /**
+     * #1421 & #1578: Shared launcher for both the onboarding Accessibility step and the paired
+     * status screen's "Open accessibility settings" button so a refused details intent falls back
+     * to the general Accessibility list, logs failures, and shows guidance if both fail.
+     */
+    private fun launchAccessibilitySettings(intent: Intent) {
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = intent,
+            fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
+                Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            launch = { startActivity(it) },
+        )
+        outcome.primaryFailure?.let {
+            android.util.Log.w("PairingActivity", "primary accessibility settings launch failed", it)
+        }
+        outcome.fallbackFailure?.let {
+            android.util.Log.w("PairingActivity", "general accessibility settings launch failed", it)
+        }
+        if (outcome.launched) accessibilitySettingsOpened = true
+        if (!outcome.launched) {
+            android.widget.Toast.makeText(
+                this,
+                R.string.setup_accessibility_settings_unavailable,
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -1863,7 +1871,7 @@ class PairingActivity : ComponentActivity() {
                     Button(this@PairingActivity).apply {
                         text = getString(R.string.status_open_accessibility)
                         setOnClickListener {
-                            grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let { runCatching { startActivity(it) } }
+                            grants.fixIntent(OnboardingPolicy.Grant.ACCESSIBILITY)?.let(::launchAccessibilitySettings)
                         }
                     },
                 )

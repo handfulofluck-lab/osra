@@ -141,7 +141,7 @@ interface ApiService {
      * SignatureInterceptor; the server scores it, stores it as `search:<engine>` and alerts on a concerning one.
      */
     @POST("v1/content/search-event")
-    suspend fun postSearchEvent(@Body event: SearchEventDto): okhttp3.ResponseBody
+    suspend fun postSearchEvent(@Body event: SearchEventDto): retrofit2.Response<okhttp3.ResponseBody>
 }
 
 /** `ack=1` on the command poll: this build acks every command it is given (issue #231). */
