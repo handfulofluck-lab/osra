@@ -2296,7 +2296,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get mfaRequestFailed => 'تعذّر إتمام العملية. حاول مرة أخرى.';
 
   @override
-  String get mfaEnrollError => 'تعذّر إنشاء مفتاح إعداد تطبيق المصادقة. حاول مرة أخرى.';
+  String get mfaEnrollError =>
+      'تعذّر إنشاء مفتاح إعداد تطبيق المصادقة. حاول مرة أخرى.';
 
   @override
   String get mfaNoRecoveryCodes =>
