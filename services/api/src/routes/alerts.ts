@@ -15,7 +15,12 @@ import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocatio
 import { assertProcessingAllowed } from "../lib/consent.js";
 import { cleanByName } from "../lib/actingAdult.js";
 import { notifyDevicesForRequestDecision } from "../lib/ruleSync.js";
-import { resolveTimeRequest, timeDecisionSchema, timeRequestMinutes } from "../lib/timeRequests.js";
+import {
+  resolveTimeRequest,
+  timeDecisionSchema,
+  timeRequestMinutes,
+  withTimeRequestDayState,
+} from "../lib/timeRequests.js";
 import { decryptSnippet } from "../lib/snippetVault.js";
 import {
   extractLinkedSearchEventIds,
@@ -124,8 +129,17 @@ export async function alertsRoutes(app: FastifyInstance) {
     // `guardianPermissions` is null for owners, co-parents and device tokens, so their rows are untouched.
     const perms = await guardianPermissions(req);
     const located = perms !== null && !perms.includes("location") ? alerts.map(withoutAlertLocation) : alerts;
+    // #1602: attach server-owned family-local day + expiry on daily-limit time requests so parent
+    // clients never perform local-clock maths. Only look up the family timezone when needed.
+    const hasTimeRequests = located.some((item) => timeRequestMinutes(item) !== null);
+    const familyTimeZone = hasTimeRequests
+      ? (await prisma.family.findUnique({ where: { id: user.familyId }, select: { timezone: true } }))?.timezone
+      : undefined;
+    const now = hasTimeRequests ? new Date() : undefined;
     // osra-security#123: a search alert's full URL (which can hold the query) never leaves on the list.
-    const items = located.map(withoutSearchUrl);
+    const items = located.map((item) =>
+      withTimeRequestDayState(withoutSearchUrl(item), familyTimeZone, now),
+    );
     return { items, meta: { total, page: query.page, limit: query.limit } };
   });
 
@@ -347,6 +361,12 @@ export async function alertsRoutes(app: FastifyInstance) {
         });
       case "already_resolved":
         return reply.code(409).send({ error: "time_request_already_resolved", resolution: result.resolution });
+      case "expired":
+        return reply.code(409).send({
+          error: "time_request_expired",
+          timeRequestDay: result.timeRequestDay,
+          timeRequestExpired: true,
+        });
       case "resolved":
         return { resolution: result.resolution };
     }
