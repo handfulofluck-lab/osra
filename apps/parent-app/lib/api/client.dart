@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart' show SnackBar, Text;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../app_messenger.dart';
@@ -125,7 +126,7 @@ class ApiClient {
               path: opts.path,
               askOwner: gate.authorise,
               reason: AppCopy.current?.ownerPresenceBody ??
-                  'Unlock to save changes to your family's settings.',
+                  'Unlock to save changes to your family\'s settings.',
             );
           } on OwnerPresenceRequired catch (e) {
             // Speak once, with the short line that matches the answer; never with an identifier
