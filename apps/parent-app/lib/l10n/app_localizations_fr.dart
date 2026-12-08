@@ -621,7 +621,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedLockScreen =>
-      'Le cadenas ne tient pas sur le téléphone de votre enfant : activez le service d’accessibilité de OSRA.';
+      'Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA sur cet appareil.';
 
   @override
   String get commandRefusedWebFilter =>
@@ -633,7 +633,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get commandRefusedUnsupportedCommand =>
-      'Cette commande nécessite un OSRA plus récent sur le téléphone de votre enfant.';
+      'Mettez à jour OSRA sur le téléphone de votre enfant pour utiliser cette commande.';
 
   @override
   String commandRefusedNotSupported(String command, String device) {
@@ -995,10 +995,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get commandRulesUpdated => 'Mise à jour des règles';
 
   @override
-  String get commandConsentGranted => 'Consentement';
+  String get commandConsentGranted => 'Consentement accordé';
 
   @override
-  String get commandConsentRevoked => 'Consentement révoqué';
+  String get commandConsentRevoked => 'Consentement retiré';
 
   @override
   String get statusConfirmed => 'Confirmé par l’appareil';
@@ -2492,7 +2492,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get consentRevokedLabel => 'Retiré';
 
   @override
-  String get consentNotRevoked => 'Toujours valide';
+  String get consentNotRevoked => 'Non retiré';
 
   @override
   String get consentCurrentRecord => 'Consentement actuel';
@@ -2530,7 +2530,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentGrantNote =>
-      'La surveillance s’arrête jusqu’à ce qu’un nouveau dossier de consentement existe. L’octroi du consentement reprend la collecte sur les appareils de cet enfant.';
+      'La surveillance reste arrêtée tant qu’aucun nouveau consentement n’est enregistré. Un nouveau consentement relance la collecte sur les appareils de cet enfant.';
 
   @override
   String consentGrantRegion(String region) {
@@ -2557,7 +2557,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRenewNote =>
-      'Le consentement prend bientôt fin. Le renouvellement continue de surveiller sans interruption.';
+      'Le consentement expire bientôt. Renouvelez-le maintenant pour que la surveillance se poursuive sans interruption.';
 
   @override
   String get consentRegrantNotice =>

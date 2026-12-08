@@ -366,10 +366,10 @@
       }
     }
   },
-  "commandRefusedLockScreen": "Le cadenas ne tient pas sur le téléphone de votre enfant : activez le service d’accessibilité de OSRA.",
+  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA sur cet appareil.",
   "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur le téléphone de votre enfant, donc Internet n’a pas été mis en pause.",
   "commandRefusedWebFilterStart": "La pause Internet ne pouvait pas démarrer sur le téléphone de votre enfant. Ouvrez OSRA là et essayez à nouveau.",
-  "commandRefusedUnsupportedCommand": "Cette commande nécessite un OSRA plus récent sur le téléphone de votre enfant.",
+  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA sur le téléphone de votre enfant pour utiliser cette commande.",
   "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : cette version de téléphone ou d’application ne peut pas le faire, donc rien n’a été envoyé.",
   "@commandRefusedNotSupported": {
     "placeholders": {
@@ -592,8 +592,8 @@
   "commandWindDown": "Wind down",
   "commandLocateNow": "Localiser maintenant",
   "commandRulesUpdated": "Mise à jour des règles",
-  "commandConsentGranted": "Consentement",
-  "commandConsentRevoked": "Consentement révoqué",
+  "commandConsentGranted": "Consentement accordé",
+  "commandConsentRevoked": "Consentement retiré",
   "statusConfirmed": "Confirmé par l’appareil",
   "statusDelivered": "Livré – en attente de confirmation de l’appareil",
   "statusFailed": "Échec sur l’appareil",
@@ -1448,7 +1448,7 @@
   "consentSharingOn": "Activé",
   "consentSharingOff": "Désactivé",
   "consentRevokedLabel": "Retiré",
-  "consentNotRevoked": "Toujours valide",
+  "consentNotRevoked": "Non retiré",
   "consentCurrentRecord": "Consentement actuel",
   "consentHistorySection": "Consentements précédents",
   "consentHistoryGranted": "{method} · accordé le {date}",
@@ -1482,7 +1482,7 @@
   "consentLoadFailed": "Impossible de charger le consentement. Vérifiez votre connexion et réessayez.",
   "consentGrantTitle": "Donner à nouveau votre consentement",
   "consentGrantAction": "Donner votre consentement",
-  "consentGrantNote": "La surveillance s’arrête jusqu’à ce qu’un nouveau dossier de consentement existe. L’octroi du consentement reprend la collecte sur les appareils de cet enfant.",
+  "consentGrantNote": "La surveillance reste arrêtée tant qu’aucun nouveau consentement n’est enregistré. Un nouveau consentement relance la collecte sur les appareils de cet enfant.",
   "consentGrantRegion": "Enregistré dans la région de votre famille ({region}). Le consentement d’une autre région ne permet pas d’activer la surveillance.",
   "@consentGrantRegion": {
     "placeholders": {
@@ -1496,7 +1496,7 @@
   "consentGrantForbidden": "Seule la personne responsable de la famille peut donner son consentement.",
   "consentGrantBusy": "Enregistrement…",
   "consentRenewTitle": "Renouveler le consentement",
-  "consentRenewNote": "Le consentement prend bientôt fin. Le renouvellement continue de surveiller sans interruption.",
+  "consentRenewNote": "Le consentement expire bientôt. Renouvelez-le maintenant pour que la surveillance se poursuive sans interruption.",
   "consentRegrantNotice": "Confirmez la méthode utilisée pour vérifier que vous êtes le parent ou le représentant légal de cet enfant.",
   "consentWithdrawAction": "Retirer le consentement",
   "consentWithdrawOnlyOwner": "Seule la personne responsable de la famille peut retirer le consentement.",
