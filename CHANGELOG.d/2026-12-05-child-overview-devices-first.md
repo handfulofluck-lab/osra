@@ -1,0 +1,2 @@
+### Changed
+- Parent app (iPhone and Android, one Flutter codebase): on a child's page, the Overview tab now opens with the child's devices. The name and birth-year card, the Edit Rules button and the Social monitoring shortcut follow below the devices. The three top-bar icons (Reports, Search safety, Edit rules) are bigger (30 dp glyphs, from 24) and keep their 48 dp touch targets; below 360 dp they still fold into one menu. Karim's feedback on parent build 1881, 5 Dec 2026. Device check on the iPhone and Flip4 is still to come.

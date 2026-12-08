@@ -49,6 +49,19 @@ void main() {
     String day(int i) => DateTime.utc(2026, 9, 1).add(Duration(days: i)).toIso8601String().substring(0, 10);
     return FakeApiClient({
       ...standardRoutes(),
+      // ADR-0043 D6: the sign-up page reads its one consent sentence from the server.
+      'GET /v1/consent-copy': (_) => {
+            'textVersion': 'signup-v1',
+            'purposes': [
+              {
+                'key': 'terms_privacy',
+                'required': true,
+                'text': 'I am an adult and the parent. I accept the OSRA [Terms of Use](https://osratech.com/terms) and I have read the [Privacy Policy](https://osratech.com/privacy).',
+                'textHash': 'sha256',
+                'links': {'terms': 'https://osratech.com/terms', 'privacy': 'https://osratech.com/privacy'},
+              },
+            ],
+          },
       'GET /v1/reports/summary': (_) => {
             'totalAppMinutes': 300,
             'topApps': [
@@ -272,6 +285,42 @@ void main() {
       expect(AppTokens.dark.severityInfo, isNot(AppTokens.light.severityInfo));
     });
 
+    test('light tokens use the brand colours from the UX final (Karim, 28 Nov 2026)', () {
+      // OSRA-UX-Final-Decisions p. ii. Mutant this catches: any token left on the
+      // old indigo/white palette (primary 0xFF3F51B5, surface 0xFFFFFFFF).
+      const t = AppTokens.light;
+      expect(t.primary, const Color(0xFF096A62));
+      expect(t.onSurface, const Color(0xFF153B36));
+      expect(t.surface, const Color(0xFFF4F8F6));
+      expect(t.surfaceVariant, const Color(0xFFFFFFFF), reason: 'white cards on the soft surface');
+      expect(t.urgentTint, const Color(0xFFFBE9ED));
+      expect(t.waitingTint, const Color(0xFFFFF0D2));
+      expect(AppTheme.light.colorScheme.primary, const Color(0xFF096A62));
+      expect(AppTheme.light.scaffoldBackgroundColor, const Color(0xFFF4F8F6));
+    });
+
+    test('brand text pairs and level words on their tints keep 4.5:1', () {
+      for (final entry in {'light': AppTokens.light, 'dark': AppTokens.dark}.entries) {
+        final t = entry.value;
+        final pairs = {
+          'onSurface on surface': (t.onSurface, t.surface),
+          'onSurfaceVariant on surface': (t.onSurfaceVariant, t.surface),
+          'onSurfaceVariant on card': (t.onSurfaceVariant, t.surfaceVariant),
+          'primary on surface': (t.primary, t.surface),
+          'primary on card': (t.primary, t.surfaceVariant),
+          'onPrimary on primary': (t.onPrimary, t.primary),
+          'onPrimaryContainer on primaryContainer': (t.onPrimaryContainer, t.primaryContainer),
+          'Urgent word on urgentTint': (t.danger, t.urgentTint),
+          'Check soon word on waitingTint': (t.warn, t.waitingTint),
+        };
+        for (final pair in pairs.entries) {
+          final ratio = contrastRatio(pair.value.$1, pair.value.$2);
+          expect(ratio, greaterThanOrEqualTo(4.5),
+              reason: '${entry.key}/${pair.key} is ${ratio.toStringAsFixed(2)}:1');
+        }
+      }
+    });
+
     test('severity lookups are case-insensitive and default to info', () {
       for (final tokens in [AppTokens.light, AppTokens.dark]) {
         expect(tokens.severityDot('WARNING'), tokens.severityWarning);
@@ -408,17 +457,29 @@ void main() {
       expect(Theme.of(tester.element(find.byType(LoginScreen))).brightness, Brightness.dark);
 
       final scrollable = find.byType(Scrollable).first;
+      // The page now saves the server before it opens (as Sign in does), so an empty field would stop the
+      // navigation; the fake's base URL is what a dev build accepts.
+      final serverField = find.ancestor(of: find.text('Server'), matching: find.byType(TextField));
+      if (serverField.evaluate().isNotEmpty) {
+        await tester.scrollUntilVisible(serverField.first, -100, scrollable: scrollable);
+        await tester.enterText(serverField.first, 'http://testserver');
+        await tester.pumpAndSettle();
+      }
       await tester.scrollUntilVisible(find.text('Create account'), 100, scrollable: scrollable);
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
+      // ADR-0043 D6: sign-up is its own page now; its fields and consent box render at 320 wide.
       expect(find.text('Family name'), findsOneWidget);
-      expect(find.text('Register'), findsOneWidget);
+      expect(find.byKey(const ValueKey('createAccountButton')), findsOneWidget);
+      expect(find.byType(Checkbox), findsOneWidget);
       final registerExceptions = drainExceptions(tester);
       expect(
         registerExceptions,
         isEmpty,
         reason: registerExceptions.map((e) => e is FlutterError ? e.toStringDeep() : '$e').join('\n'),
       );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('lostAuthenticator')),

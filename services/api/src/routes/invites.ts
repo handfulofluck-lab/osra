@@ -94,6 +94,12 @@ export async function acceptInvite(
   if (parent.email.toLowerCase() !== token.email.toLowerCase()) {
     return { ok: false, status: 403, error: "email_mismatch" };
   }
+  // ADR-0051 §4: accepting a co-parent invitation needs verified mail. Here, in the one path both the JSON
+  // route and the link page call, so neither entry point can skip it. Guardian invitations are unchanged.
+  if (token.role === "co-parent") {
+    const proof = await prisma.parent.findUnique({ where: { id: parent.id }, select: { emailVerifiedAt: true } });
+    if (!proof?.emailVerifiedAt) return { ok: false, status: 403, error: "email_verification_required" };
+  }
 
   const updated = await prisma.parent.update({
     where: { id: parent.id },
@@ -120,6 +126,12 @@ export async function inviteRoutes(app: FastifyInstance) {
     const user = req.user as AuthedUser;
     const { email, role, permissions } = parsed.data;
     const normalizedEmail = email.toLowerCase();
+    // ADR-0051 §4: a co-parent invitation needs the inviting owner's verified mail (every account, legacy
+    // included). Guardian invitations keep their existing rules.
+    if (role === "co-parent") {
+      const inviter = await prisma.parent.findUnique({ where: { id: user.sub }, select: { emailVerifiedAt: true } });
+      if (!inviter?.emailVerifiedAt) return reply.code(403).send({ error: "email_verification_required" });
+    }
 
     const recent = (await prisma.familyInvite.count({
       where: { familyId: user.familyId, createdAt: { gt: new Date(Date.now() - INVITE_WINDOW_MS) } },
