@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OSRA Child Android Full Updater — Indonesian (id-ID) (base main 7a1f683d0) -->
+<resources>
+    <string name="full_update_channel">Pembaruan aplikasi OSRA</string>
+    <string name="full_update_install">OSRA perlu diperbarui. Ketuk untuk memasang.</string>
+    <string name="full_update_permission">OSRA memerlukan izin untuk memasang pembaruannya. Ketuk untuk membuka Pengaturan.</string>
+</resources>
