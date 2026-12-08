@@ -23,6 +23,7 @@ import 'web_filter_p12_screen.dart' show WebFilterP12Screen, p12WebFilterEnabled
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../../widgets/layout_helpers.dart';
+import '../../widgets/time_entry.dart';
 
 const kLegacyWebCategories = ['pornography', 'gambling', 'violence', 'drugs', 'social_media', 'chat']; // legacy extras; the recommended 13 live in kRecommendedCategories (models.dart)
 
@@ -41,6 +42,14 @@ TimeOfDay parseTime(String value, TimeOfDay fallback) {
 }
 
 String formatTime(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// #1613 (Claude, UI/UX Bureau, 22:05 UAE): a time is *shown* in the phone's own clock — 12-hour with
+/// AM/PM where the phone is set that way, 24-hour otherwise — and always with Western digits, because the
+/// Arabic localizations format with Arabic-Indic numerals and the product shows `0–9` everywhere.
+String displayTimeOnPhoneClock(BuildContext context, TimeOfDay t) => normalizeDigits(
+      MaterialLocalizations.of(context)
+          .formatTimeOfDay(t, alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context)),
+    );
 
 /// Rules editor for one child (spec §7.9): Screen time / Web filter /
 /// Apps / Routines. Save PUTs the full RuleSet to /v1/rules/:childId.
@@ -223,7 +232,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     }
   }
 
-  Future<TimeOfDay?> _pickTime(TimeOfDay initial) => showTimePicker(context: context, initialTime: initial);
+  Future<TimeOfDay?> _pickTime(TimeOfDay initial) => showOsraTimeEntry(context, initial: initial);
 
   ({bool fits, double toolbarHeight}) _measureAppBarTitle(
     BuildContext context,
@@ -421,7 +430,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
           child: LabelValueRow(
             label: label,
-            value: value,
+            // Shown in the phone's clock (#1613), stored as the `HH:mm` the server keeps.
+            value: displayTimeOnPhoneClock(context, parseTime(value, const TimeOfDay(hour: 12, minute: 0))),
             labelStyle: Theme.of(context).textTheme.bodyLarge,
             onValueTap: () async {
               final t = await _pickTime(parseTime(value, const TimeOfDay(hour: 12, minute: 0)));
