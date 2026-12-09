@@ -19,6 +19,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/alerts_bulk_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../theme/app_tokens.dart';
 import '../children/child_detail_screen.dart' show AlertTile;
 import '../coach/coach_card_section.dart';
@@ -58,14 +59,14 @@ String formatAlertDetailTime(
   if (localDay == yesterday) {
     return l10n.alertYesterdayAtTime(isolatedClock);
   }
-  final isArabic = localeName.toLowerCase().startsWith('ar');
+  final isRtl = isRtlLanguageCode(localeName);
   final sameYear = localTime.year == refLocal.year;
-  final pattern = isArabic
+  final pattern = isRtl
       ? (sameYear ? 'd MMMM' : 'd MMMM y')
       : (sameYear ? 'd MMM' : 'd MMM y');
   final resolvedLocale = DateFormat.localeExists(localeName)
       ? localeName
-      : (isArabic ? 'ar' : 'en');
+      : (isRtl ? 'ar' : 'en');
   final dateLabel = normalizeDigits(
     DateFormat(pattern, resolvedLocale).format(localTime),
   );

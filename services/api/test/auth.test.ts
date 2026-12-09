@@ -29,7 +29,7 @@ const registerBody = {
   displayName: "Demo Parent",
   familyName: "Demo Family",
   region: "US",
-  // ADR-0043 D3: required — an account may not exist without its acceptance row.
+  // ADR-0059 D3: required — an account may not exist without its acceptance row.
   consents: SIGNUP_CONSENTS,
 };
 

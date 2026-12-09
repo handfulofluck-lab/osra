@@ -233,7 +233,7 @@ check("PUT rules -> 200 with nested shape", putRules.status === 200 && putRules.
 const publishedRules = await rulesPromise;
 check("rules published to Redis child channel", publishedRules?.screenTime?.dailyLimitMinutes === 120);
 
-const overlap = await call("PUT", `/v1/rules/${sam.id}`, { token, body: { ...rulesBody, screenTime: { ...rulesBody.screenTime, bedtimeStart: "09:00", bedtimeEnd: "12:00" } } });
+const overlap = await call("PUT", `/v1/rules/${sam.id}`, { token, body: { ...rulesBody, screenTime: { ...rulesBody.screenTime, bedtimeEnabled: true, schoolHoursEnabled: true, bedtimeStart: "09:00", bedtimeEnd: "12:00" } } }); // #1172: a new family has both routines off, so the deliberate collision turns both on
 check("overlapping bedtime/school window -> 400", overlap.status === 400, `got ${overlap.status}`);
 await call("PUT", `/v1/rules/${sam.id}`, { token, body: rulesBody }); // restore
 
