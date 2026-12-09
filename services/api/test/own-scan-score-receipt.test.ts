@@ -45,4 +45,14 @@ describe("own-model score receipt for every staging scan (Ahmed, 26 Nov)", () =>
   it("answers nothing when the parser rejected the response (mismatched trace)", () => {
     expect(readOwnScanScoreReceipt({ outcomes: { own: quiet } }, receiptFor(quiet, "other-trace"))).toBeUndefined();
   });
+
+  it.each([
+    ["v11", "ms"],
+    ["v11b", "ur"],
+  ] as const)("keeps the quiet score receipt for swap-prep model %s (%s)", (model, language) => {
+    // Mutant: leaving v11/v11b out of ownModels drops quiet score receipts after swap.
+    expect(read({ ...quiet, model, language })).toEqual({
+      modelVersion: model, lang: language, topCategory: "cyberbullying", topScore: 0.4123,
+    });
+  });
 });

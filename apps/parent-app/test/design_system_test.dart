@@ -285,6 +285,42 @@ void main() {
       expect(AppTokens.dark.severityInfo, isNot(AppTokens.light.severityInfo));
     });
 
+    test('light tokens use the brand colours from the UX final (Karim, 28 Nov 2026)', () {
+      // OSRA-UX-Final-Decisions p. ii. Mutant this catches: any token left on the
+      // old indigo/white palette (primary 0xFF3F51B5, surface 0xFFFFFFFF).
+      const t = AppTokens.light;
+      expect(t.primary, const Color(0xFF096A62));
+      expect(t.onSurface, const Color(0xFF153B36));
+      expect(t.surface, const Color(0xFFF4F8F6));
+      expect(t.surfaceVariant, const Color(0xFFFFFFFF), reason: 'white cards on the soft surface');
+      expect(t.urgentTint, const Color(0xFFFBE9ED));
+      expect(t.waitingTint, const Color(0xFFFFF0D2));
+      expect(AppTheme.light.colorScheme.primary, const Color(0xFF096A62));
+      expect(AppTheme.light.scaffoldBackgroundColor, const Color(0xFFF4F8F6));
+    });
+
+    test('brand text pairs and level words on their tints keep 4.5:1', () {
+      for (final entry in {'light': AppTokens.light, 'dark': AppTokens.dark}.entries) {
+        final t = entry.value;
+        final pairs = {
+          'onSurface on surface': (t.onSurface, t.surface),
+          'onSurfaceVariant on surface': (t.onSurfaceVariant, t.surface),
+          'onSurfaceVariant on card': (t.onSurfaceVariant, t.surfaceVariant),
+          'primary on surface': (t.primary, t.surface),
+          'primary on card': (t.primary, t.surfaceVariant),
+          'onPrimary on primary': (t.onPrimary, t.primary),
+          'onPrimaryContainer on primaryContainer': (t.onPrimaryContainer, t.primaryContainer),
+          'Urgent word on urgentTint': (t.danger, t.urgentTint),
+          'Check soon word on waitingTint': (t.warn, t.waitingTint),
+        };
+        for (final pair in pairs.entries) {
+          final ratio = contrastRatio(pair.value.$1, pair.value.$2);
+          expect(ratio, greaterThanOrEqualTo(4.5),
+              reason: '${entry.key}/${pair.key} is ${ratio.toStringAsFixed(2)}:1');
+        }
+      }
+    });
+
     test('severity lookups are case-insensitive and default to info', () {
       for (final tokens in [AppTokens.light, AppTokens.dark]) {
         expect(tokens.severityDot('WARNING'), tokens.severityWarning);

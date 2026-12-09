@@ -9,6 +9,7 @@ import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/locale_provider.dart';
+import '../../providers/notification_levels_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
@@ -31,20 +32,47 @@ final p22SettingsEnabledProvider = Provider<bool>((ref) => kEnableUxP22Settings)
 /// row** (Fix 4: the phone lock is the only app-level unlock).
 ///
 /// Every label here is either an approved key that already existed (`languageLabel`, `appearanceTitle`,
-/// `mfaSettingsTitle`, `mfaRecoveryCodesTitle`, `deleteAccountTitle`) or one of the six the Arabic Language
-/// Bureau signed for this screen at 20:11 UAE.
-class SettingsScreen extends ConsumerStatefulWidget {
+/// `mfaSettingsTitle`, `mfaRecoveryCodesTitle`, `appAboutThisApp`, `deleteAccountTitle`) or one of the six
+/// the Arabic Language Bureau signed for this screen at 20:11 UAE.
+class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   @override
-  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(context.l10n.settingsTitle)),
+      body: const SafeArea(child: SettingsP22Body()),
+    );
+  }
 }
 
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+/// P-22 grouped Settings list body, shared by [SettingsScreen] (`/settings`) and
+/// the P-07 Home Settings tab (U103) so switching to Settings never requires a
+/// second "Settings → Settings" tap.
+class SettingsP22Body extends ConsumerStatefulWidget {
+  final VoidCallback? onSignOut;
+  final bool includePrivacyRow;
+
+  const SettingsP22Body({
+    super.key,
+    this.onSignOut,
+    this.includePrivacyRow = false,
+  });
+
+  @override
+  ConsumerState<SettingsP22Body> createState() => _SettingsP22BodyState();
+}
+
+class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
   bool _signingOutAll = false;
   bool _savingTimeZone = false;
 
   Future<void> _signOut() async {
+    final override = widget.onSignOut;
+    if (override != null) {
+      override();
+      return;
+    }
     await ref.read(authProvider.notifier).logout();
   }
 
@@ -172,12 +200,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  /// "All on" until the parent changes a category, then "Custom". Read from this phone's cached copy only
+  /// (no request from the Settings list); no value until the cache has been read.
+  String? _notificationsValue(AppLocalizations l10n) {
+    final custom = ref.watch(notificationLevelsCustomProvider).valueOrNull;
+    if (custom == null) return null;
+    return custom ? l10n.notifyLevelsSummaryCustom : l10n.notifyLevelsSummaryDefault;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final overview = ref.watch(familyProvider).valueOrNull;
     final twoStepOn = overview?.parent.mfaEnabled ?? false;
+    final allDevices = overview?.devices ?? const [];
+    final bool hasDegraded = allDevices.any((d) {
+      if (!d.hasCapabilityReport) return false;
+      final setup = d.setup!;
+      if (setup.stale) return false;
+      if (setup.missing.isNotEmpty) return true;
+      return setup.features.values
+          .any((state) => state == 'degraded' || state == 'unavailable');
+    });
+    final bool allFreshReady = allDevices.isNotEmpty &&
+        allDevices.every((d) {
+          if (!d.hasCapabilityReport) return false;
+          final setup = d.setup!;
+          if (setup.stale || setup.missing.isNotEmpty || setup.features.isEmpty) {
+            return false;
+          }
+          return !setup.features.values
+              .any((state) => state == 'degraded' || state == 'unavailable');
+        });
+    final String? permissionsValue = hasDegraded
+        ? l10n.phoneSetupStateDegraded
+        : allFreshReady
+            ? l10n.phoneSetupStateReady
+            : null;
 
     // A21: every row carries its current value on the trailing side and wraps under the label at 320 px /
     // 200 %, so a long value never truncates the label it belongs to.
@@ -257,84 +317,109 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsTitle)),
-      body: SafeArea(
-        child: ListView(
-          key: const ValueKey('settingsList'),
-          padding: const EdgeInsets.only(bottom: AppSpace.xl),
-          children: [
-            if (securityCard != null) securityCard,
-            group(l10n.settingsGroupLanguage, [
-              row(
-                key: const ValueKey('settingsRow-language'),
-                label: l10n.languageLabel,
-                icon: Icons.translate,
-                value: _languageValue(l10n, ref.watch(localeProvider)),
-                onTap: () => context.push('/settings/appearance'),
-              ),
-              row(
-                key: const ValueKey('settingsRow-appearance'),
-                label: l10n.appearanceTitle,
-                icon: Icons.palette_outlined,
-                value: _themeValue(l10n, ref.watch(themeModeProvider)),
-                onTap: () => context.push('/settings/appearance'),
-              ),
-              row(
-                key: const ValueKey('settingsRow-timeZone'),
-                label: l10n.settingsTimeZone,
-                icon: Icons.public,
-                value: _timeZoneValue(context, l10n),
-                onTap: _savingTimeZone ? null : _pickTimeZone,
-              ),
-            ]),
-            group(l10n.settingsGroupSecurity, [
-              row(
-                key: const ValueKey('settingsRow-twoStep'),
-                label: l10n.mfaSettingsTitle,
-                value: twoStepOn ? l10n.settingsValueOn : l10n.settingsValueOff,
-                icon: Icons.verified_user_outlined,
-                onTap: () => context.push('/settings/mfa'),
-              ),
-              if (twoStepOn)
-                row(
-                  key: const ValueKey('settingsRow-recoveryCodes'),
-                  label: l10n.mfaRecoveryCodesTitle,
-                  icon: Icons.key_outlined,
-                  onTap: () => context.push('/settings/mfa'),
-                ),
-            ]),
-            group(l10n.settingsGroupAccount, [
-              row(
-                key: const ValueKey('settingsRow-signOut'),
-                label: l10n.settingsSignOut,
-                icon: Icons.logout,
-                onTap: _signOut,
-              ),
-              row(
-                key: const ValueKey('settingsRow-signOutAll'),
-                label: l10n.settingsSignOutAll,
-                icon: Icons.devices_other,
-                onTap: _signingOutAll ? null : _signOutEverywhere,
-              ),
-              row(
-                key: const ValueKey('settingsRow-digest'),
-                label: l10n.digestPrefsTitle,
-                icon: Icons.mail_outline,
-                onTap: () => context.push('/settings/digests'),
-              ),
-              // Delete account is last in Account and in the error colour (A21 rule).
-              row(
-                key: const ValueKey('settingsRow-deleteAccount'),
-                label: l10n.deleteAccountTitle,
-                icon: Icons.delete_outline,
-                danger: true,
-                onTap: () => context.push('/settings/delete-account'),
-              ),
-            ]),
-          ],
-        ),
-      ),
+    return ListView(
+      key: const ValueKey('settingsList'),
+      padding: const EdgeInsets.only(bottom: AppSpace.xl),
+      children: [
+        if (securityCard != null) securityCard,
+        group(l10n.settingsGroupLanguage, [
+          row(
+            key: const ValueKey('settingsRow-language'),
+            label: l10n.languageLabel,
+            icon: Icons.translate,
+            value: _languageValue(l10n, ref.watch(localeProvider)),
+            onTap: () => context.push('/settings/appearance'),
+          ),
+          row(
+            key: const ValueKey('settingsRow-appearance'),
+            label: l10n.appearanceTitle,
+            icon: Icons.palette_outlined,
+            value: _themeValue(l10n, ref.watch(themeModeProvider)),
+            onTap: () => context.push('/settings/appearance'),
+          ),
+          row(
+            key: const ValueKey('settingsRow-timeZone'),
+            label: l10n.settingsTimeZone,
+            icon: Icons.public,
+            value: _timeZoneValue(context, l10n),
+            onTap: _savingTimeZone ? null : _pickTimeZone,
+          ),
+        ]),
+        group(l10n.settingsGroupSecurity, [
+          row(
+            key: const ValueKey('settingsRow-permissions'),
+            label: l10n.familyPermissions,
+            value: permissionsValue,
+            icon: Icons.fact_check_outlined,
+            onTap: () => context.push('/settings/permissions'),
+          ),
+          row(
+            key: const ValueKey('settingsRow-twoStep'),
+            label: l10n.mfaSettingsTitle,
+            value: twoStepOn ? l10n.settingsValueOn : l10n.settingsValueOff,
+            icon: Icons.verified_user_outlined,
+            onTap: () => context.push('/settings/mfa'),
+          ),
+          if (twoStepOn)
+            row(
+              key: const ValueKey('settingsRow-recoveryCodes'),
+              label: l10n.mfaRecoveryCodesTitle,
+              icon: Icons.key_outlined,
+              onTap: () => context.push('/settings/mfa'),
+            ),
+        ]),
+        group(l10n.settingsGroupAccount, [
+          row(
+            key: const ValueKey('settingsRow-about'),
+            label: l10n.appAboutThisApp,
+            icon: Icons.info_outline,
+            onTap: () => context.push('/settings/about'),
+          ),
+          row(
+            key: const ValueKey('settingsRow-signOut'),
+            label: l10n.settingsSignOut,
+            icon: Icons.logout,
+            onTap: _signOut,
+          ),
+          row(
+            key: const ValueKey('settingsRow-signOutAll'),
+            label: l10n.settingsSignOutAll,
+            icon: Icons.devices_other,
+            onTap: _signingOutAll ? null : _signOutEverywhere,
+          ),
+          // Settings > Notifications (Karim, 3 Dec): how this phone tells the parent about each alert kind.
+          // Next to the digest row, the other "how OSRA reaches me" setting, inside an existing group so the
+          // list keeps its three-group shape (P-22).
+          row(
+            key: const ValueKey('settingsRow-notifications'),
+            label: l10n.notifyLevelsRowLabel,
+            icon: Icons.notifications_outlined,
+            value: _notificationsValue(l10n),
+            onTap: () => context.push('/settings/notifications'),
+          ),
+          row(
+            key: const ValueKey('settingsRow-digest'),
+            label: l10n.digestPrefsTitle,
+            icon: Icons.mail_outline,
+            onTap: () => context.push('/settings/digests'),
+          ),
+          if (widget.includePrivacyRow)
+            row(
+              key: const ValueKey('homeSettingsPrivacy'),
+              label: l10n.privacyMenu,
+              icon: Icons.privacy_tip_outlined,
+              onTap: () => context.push('/settings/privacy'),
+            ),
+          // Delete account is last in Account and in the error colour (A21 rule).
+          row(
+            key: const ValueKey('settingsRow-deleteAccount'),
+            label: l10n.deleteAccountTitle,
+            icon: Icons.delete_outline,
+            danger: true,
+            onTap: () => context.push('/settings/delete-account'),
+          ),
+        ]),
+      ],
     );
   }
 }

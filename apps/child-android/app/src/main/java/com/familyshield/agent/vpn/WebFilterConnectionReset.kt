@@ -4,6 +4,7 @@ import android.content.Context
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.enforcement.LockState
+import com.familyshield.agent.network.dto.AppRuleDto
 import com.familyshield.agent.network.dto.WebFilterRuleDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -727,15 +728,70 @@ object WebFilterConnectionReset {
             .toSet()
     }
 
-    fun hasNewWebBlock(before: WebFilterRuleDto?, after: WebFilterRuleDto?): Boolean {
-        if (after == null) return false
-        if ((effectiveBlockedDomains(after) - effectiveBlockedDomains(before)).isNotEmpty()) return true
-        return (normalizedCategories(after) - normalizedCategories(before)).isNotEmpty()
+    fun hasNewWebBlock(
+        before: WebFilterRuleDto?,
+        after: WebFilterRuleDto?,
+        beforeAppRules: List<AppRuleDto> = emptyList(),
+        afterAppRules: List<AppRuleDto> = emptyList(),
+    ): Boolean {
+        if (after == null && afterAppRules.isEmpty()) return false
+        if ((effectiveBlockedDomains(after, afterAppRules) - effectiveBlockedDomains(before, beforeAppRules)).isNotEmpty()) return true
+        return after != null && (normalizedCategories(after) - normalizedCategories(before)).isNotEmpty()
+    }
+
+    /** #1439: true when unblocking an app or removing a domain drops at least one effective blocked domain. */
+    fun hasRemovedBlockedDomains(
+        before: WebFilterRuleDto?,
+        after: WebFilterRuleDto?,
+        beforeAppRules: List<AppRuleDto> = emptyList(),
+        afterAppRules: List<AppRuleDto> = emptyList(),
+    ): Boolean =
+        (effectiveBlockedDomains(before, beforeAppRules) - effectiveBlockedDomains(after, afterAppRules)).isNotEmpty()
+
+    /**
+     * #1439 (Codex 7362373793): lifecycle decision for `ACTION_FLUSH_DNS_CACHE` when a stop may
+     * race with a pending flush intent.
+     */
+    enum class DnsFlushAction { APPLY, IGNORE, STOP_UNESTABLISHED }
+
+    fun decideDnsCacheFlush(
+        targetInstanceId: Long,
+        currentInstanceId: Long,
+        serviceStopping: Boolean,
+        stopRequested: Boolean,
+        activeMode: String?,
+        hadEstablishedTunnel: Boolean,
+        internetPaused: Boolean,
+        consentPaused: Boolean,
+        transientResetActive: Boolean,
+    ): DnsFlushAction {
+        if (targetInstanceId <= 0L || targetInstanceId != currentInstanceId || serviceStopping || stopRequested) {
+            return if (activeMode == null && !hadEstablishedTunnel) {
+                DnsFlushAction.STOP_UNESTABLISHED
+            } else {
+                DnsFlushAction.IGNORE
+            }
+        }
+        return if (
+            activeMode == FilterVpnService.MODE_DNS &&
+            !internetPaused &&
+            !consentPaused &&
+            !transientResetActive
+        ) {
+            DnsFlushAction.APPLY
+        } else {
+            DnsFlushAction.IGNORE
+        }
     }
 
     /** Reset for a new web block or a change to an already applied SafeSearch setting. */
-    fun shouldResetConnections(before: WebFilterRuleDto?, after: WebFilterRuleDto?): Boolean =
-        hasNewWebBlock(before, after) ||
+    fun shouldResetConnections(
+        before: WebFilterRuleDto?,
+        after: WebFilterRuleDto?,
+        beforeAppRules: List<AppRuleDto> = emptyList(),
+        afterAppRules: List<AppRuleDto> = emptyList(),
+    ): Boolean =
+        hasNewWebBlock(before, after, beforeAppRules, afterAppRules) ||
             (before != null && after != null && before.safeSearchEnforced != after.safeSearchEnforced)
 
     suspend fun resetIfNeeded(
@@ -744,8 +800,10 @@ object WebFilterConnectionReset {
         consent: ConsentState,
         before: WebFilterRuleDto?,
         after: WebFilterRuleDto?,
+        beforeAppRules: List<AppRuleDto> = emptyList(),
+        afterAppRules: List<AppRuleDto> = emptyList(),
     ): Boolean {
-        if (!shouldResetConnections(before, after)) return false
+        if (!shouldResetConnections(before, after, beforeAppRules, afterAppRules)) return false
         return resetOpenConnections(context, rules, consent)
     }
 
@@ -758,10 +816,13 @@ object WebFilterConnectionReset {
         return FilterVpnService.awaitConnectionReset(context).acknowledged
     }
 
-    private fun effectiveBlockedDomains(wf: WebFilterRuleDto?): Set<String> {
-        if (wf == null) return emptySet()
-        val allowed = wf.allowedDomains.map(DnsFilterPolicy::normalize).filter { it.isNotEmpty() }
-        return wf.blockedDomains
+    private fun effectiveBlockedDomains(
+        wf: WebFilterRuleDto?,
+        appRules: List<AppRuleDto> = emptyList(),
+    ): Set<String> {
+        val allowed = wf?.allowedDomains.orEmpty().map(DnsFilterPolicy::normalize).filter { it.isNotEmpty() }
+        val rawBlocked = wf?.blockedDomains.orEmpty() + AppDomainBlockPolicy.blockedDomains(appRules)
+        return rawBlocked
             .map(DnsFilterPolicy::normalize)
             .filter { domain -> domain.isNotEmpty() && allowed.none { allow -> DnsFilterPolicy.matches(domain, allow) } }
             .toSet()

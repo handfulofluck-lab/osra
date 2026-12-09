@@ -3,9 +3,12 @@ import { spawnSync } from "node:child_process";
 
 const WORKFLOW = ".github/workflows/parent-app.yml";
 const BUILD_SCRIPT = "scripts/build-parent-staging-apk.sh";
+const DEBUG_APK_PATH = "apps/parent-app/build/app/outputs/flutter-apk/osra-parent-RUN_NUMBER-debug-no-built-in-server.apk";
+const DEBUG_APK_BUILD_PATH = "build/app/outputs/flutter-apk/osra-parent-RUN_NUMBER-debug-no-built-in-server.apk";
+const DEBUG_SIGNER_STEP = "../../scripts/ci-test-signing.sh --verify build/app/outputs/flutter-apk/app-debug.apk";
 
 const uncommented = (text) => text.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
-const steps = (workflow) => uncommented(workflow).split(/^\s*- name:/m).slice(1).map((step) => `- name:${step}`);
+const steps = (workflow) => uncommented(workflow).replace(/\$\{\{\s*github\.run_number\s*\}\}/g, "RUN_NUMBER").split(/^\s*- (?=name:|uses:)/m).slice(1).map((step) => `- ${step}`);
 
 function contractErrors(workflow, script) {
   const errors = [];
@@ -14,8 +17,18 @@ function contractErrors(workflow, script) {
   const invocations = workflowSteps.filter((step) => step.includes("scripts/build-parent-staging-apk.sh"));
   require(invocations.length > 0, "missing_ci_invocation");
   require(invocations.some((step) => /CI_SYNTHETIC:\s*["']?1["']?/.test(step)), "ci_not_synthetic");
+  const commandStep = (command) => workflowSteps.findIndex((step) => step.split(/\r?\n/).some((line) => line.trim() === command));
+  const signerStep = commandStep(`run: ${DEBUG_SIGNER_STEP}`);
+  const copyStep = commandStep(`cp build/app/outputs/flutter-apk/app-debug.apk ${DEBUG_APK_BUILD_PATH}`);
   for (const step of workflowSteps.filter((step) => step.includes("upload-artifact"))) {
-    require(!/parent-app-staging-apk|\.apk(?:\b|["'])/i.test(step), "public_apk_artifact");
+    const uploadPath = step.match(/^\s*path:\s*(.*?)\s*$/m)?.[1];
+    const isGuardedDebug = step.includes("name: parent-app-debug-apk") && uploadPath === DEBUG_APK_PATH;
+    if (isGuardedDebug) {
+      const uploadStep = workflowSteps.indexOf(step);
+      require(signerStep >= 0 && copyStep >= 0 && signerStep < copyStep && copyStep < uploadStep, "debug_apk_signer_guard_missing");
+    } else {
+      require(!/parent-app-staging-apk|\.apk(?:\b|["'])/i.test(step), "public_apk_artifact");
+    }
   }
   const active = uncommented(script);
   require(active.includes("flutter build apk --release"), "missing_apk_build");
@@ -30,13 +43,25 @@ function contractErrors(workflow, script) {
   require(active.includes('if [[ "${CI_SYNTHETIC:-0}" != "1" ]]'), "real_build_guard_not_conditional");
   require(active.includes("unset OSRA_UPLOAD_KEYSTORE"), "inherited_signing_not_cleared");
   require(active.includes("^[0-9A-Fa-f]{64}$"), "missing_exact_digest");
-  require(active.includes("grep -Fxi"), "weak_digest_comparison");
+  require(
+    active.includes("grep -Fxi") || (active.includes("signer_log_has_digest") && active.includes("tolower($NF) == want")),
+    "weak_digest_comparison",
+  );
   require(active.includes('rm -f "$VALUES_XML"'), "missing_freshness_guard");
   require(!active.includes("gh release upload"), "private_upload_in_build_script");
   return errors;
 }
 
 const validWorkflow = `
+      - name: Verify the debug signer before artifacts
+        run: ../../scripts/ci-test-signing.sh --verify build/app/outputs/flutter-apk/app-debug.apk
+      - name: Prepare the labelled debug APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-debug.apk ${DEBUG_APK_BUILD_PATH}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parent-app-debug-apk
+          path: ${DEBUG_APK_PATH}
       - name: Prove staging Parent APK
         env:
           CI_SYNTHETIC: "1"
@@ -61,6 +86,11 @@ package: name='com.osratech.parent' versionCode=
 
 const cases = [
   ["valid contract", validWorkflow, validScript, null],
+  ["debug upload with an additional non-APK file", validWorkflow.replace(`path: ${DEBUG_APK_PATH}`, `path: |\n            ${DEBUG_APK_PATH}\n            apps/parent-app/android/upload.jks`), validScript, "public_apk_artifact"],
+  ["no-op signer proof", validWorkflow.replace("run: ../../scripts/ci-test-signing.sh --verify build/app/outputs/flutter-apk/app-debug.apk", "run: echo \"../../scripts/ci-test-signing.sh --verify build/app/outputs/flutter-apk/app-debug.apk\""), validScript, "debug_apk_signer_guard_missing"],
+  ["labelled upload copied from release instead of debug", validWorkflow.replace("cp build/app/outputs/flutter-apk/app-debug.apk", "cp build/app/outputs/flutter-apk/app-release.apk"), validScript, "debug_apk_signer_guard_missing"],
+  ["debug artifact without its signer proof", validWorkflow.replace("      - name: Verify the debug signer before artifacts\n        run: ../../scripts/ci-test-signing.sh --verify build/app/outputs/flutter-apk/app-debug.apk\n", ""), validScript, "debug_apk_signer_guard_missing"],
+  ["arbitrary additional APK artifact", `${validWorkflow}\n      - uses: actions/upload-artifact@v4\n        with:\n          name: parent-app-release-apk\n          path: apps/parent-app/build/app/outputs/flutter-apk/app-release.apk`, validScript, "public_apk_artifact"],
   ["missing invocation", validWorkflow.replace("scripts/build-parent-staging-apk.sh", "echo no-op"), validScript, "missing_ci_invocation"],
   ["real-only CI inputs", validWorkflow.replace('CI_SYNTHETIC: "1"', 'CI_SYNTHETIC: "0"'), validScript, "ci_not_synthetic"],
   ["commented-out invocation", uncommented(validWorkflow).replace(/^/gm, "# "), validScript, "missing_ci_invocation"],

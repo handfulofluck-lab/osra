@@ -190,6 +190,7 @@ void main() {
       await pumpReports(tester, width: 320, scale: 2.0);
 
       final tile = find.byKey(const ValueKey('blockedDomain-tiktok.com'));
+      await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
       expect(tile, findsOneWidget);
       final widget = tester.widget<ListTile>(tile);
       // Mutant: go back to `trailing: Text(l10n.blockedTimes(...))` at every width — trailing is non-null
@@ -203,7 +204,9 @@ void main() {
       await pumpReports(tester, width: 320, scale: 2.0);
 
       // Same rule as the history rows (condition 2): a host is a name, so it is drawn whole.
-      expect(find.text(ltrIsolateHost('a-very-long-blocked-site.example.co.uk')), findsOneWidget);
+      final host = find.text(ltrIsolateHost('a-very-long-blocked-site.example.co.uk'));
+      await tester.scrollUntilVisible(host, 200, scrollable: find.byType(Scrollable).first);
+      expect(host, findsOneWidget);
     });
 
     testWidgets('on a wide screen at 100 % the count stays a trailing column', (tester) async {

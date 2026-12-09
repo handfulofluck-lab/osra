@@ -1,6 +1,7 @@
 package com.familyshield.agent.enforcement
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +27,7 @@ class BlockActivityAlertMetadataTest {
         assertTrue(metadata.contains("\"reason\" to reason"))
         assertTrue(metadata.contains("\"appName\" to appLabelSnapshot"))
         assertFalse("ordinary blocked attempts must remain non-actionable", alert.contains("requestType"))
+        assertFalse("ordinary blocked attempts must not acquire request identity", alert.contains("requestId"))
     }
 
     @Test
@@ -43,6 +45,35 @@ class BlockActivityAlertMetadataTest {
     }
 
     @Test
+    fun `legacy access path generates one UUID per tap before IO and sends it as requestId`() {
+        // Mutant: omit requestId, generate it inside Dispatchers.IO, or generate a second ID in the payload.
+        val request = activity.substringAfter("private fun requestAccess(")
+            .substringBefore("private fun sendChildRequest(")
+        val generated = request.indexOf("UUID.randomUUID().toString()")
+        val launch = request.indexOf("scope.launch")
+
+        assertTrue("request UUID must be generated before scope.launch", generated >= 0 && launch > generated)
+        assertEquals(1, Regex("UUID\\.randomUUID\\(\\)\\.toString\\(\\)").findAll(request).count())
+        assertTrue(request.contains("val requestId = UUID.randomUUID().toString()"))
+        assertTrue(request.metadata().contains("\"requestId\" to requestId"))
+    }
+
+    @Test
+    fun `C02 access path generates one UUID before IO and only access metadata receives it`() {
+        // Mutant: attach the UUID to requestType=time, move generation into IO, or send payload.metadata unchanged.
+        val request = activity.substringAfter("private fun sendChildRequest(")
+            .substringBefore("private fun openStillOpenTarget(")
+        val generated = request.indexOf("UUID.randomUUID().toString()")
+        val launch = request.indexOf("scope.launch")
+
+        assertTrue("request UUID must be generated before scope.launch", generated >= 0 && launch > generated)
+        assertEquals(1, Regex("UUID\\.randomUUID\\(\\)\\.toString\\(\\)").findAll(request).count())
+        assertTrue(request.contains("payload.metadata[\"requestType\"] == \"access\""))
+        assertTrue(request.contains("\"requestId\" to UUID.randomUUID().toString()"))
+        assertTrue(request.contains("metadata = requestMetadata"))
+    }
+
+    @Test
     fun `each producer snapshots the app label before launching IO work`() {
         val automatic = activity.substringAfter("private fun reportBlockedAttempt(")
             .substringBefore("private fun requestAccess(")
@@ -57,6 +88,26 @@ class BlockActivityAlertMetadataTest {
             assertFalse("AlertDto must not read mutable appLabel inside Dispatchers.IO",
                 producer.contains("\"appName\" to appLabel)") ||
                     producer.contains("\"appName\" to appLabel,"))
+        }
+    }
+
+    @Test
+    fun `onCreate and onNewIntent recheck launch action before reporting a blocked attempt`() {
+        // Mutant: invoking reportBlockedAttempt directly before evaluateLaunchAction() or omitting
+        // FINISH_SILENTLY -> finish() causes a self-finishing relaunch to emit false app_blocked alerts.
+        val onCreateBody = activity.substringAfter("override fun onCreate(")
+            .substringBefore("setContent {")
+        val onNewIntentBody = activity.substringAfter("override fun onNewIntent(")
+            .substringBefore("private fun applyIntent(")
+
+        listOf("onCreate" to onCreateBody, "onNewIntent" to onNewIntentBody).forEach { (name, body) ->
+            val recheck = body.indexOf("when (evaluateLaunchAction())")
+            val report = body.indexOf("reportBlockedAttempt(")
+            assertTrue("$name must evaluateLaunchAction before reportBlockedAttempt", recheck >= 0 && report > recheck)
+            assertTrue("$name must finish silently on FINISH_SILENTLY",
+                body.contains("BlockRecheckPolicy.LaunchAction.FINISH_SILENTLY"))
+            assertTrue("$name must gate reportBlockedAttempt on KEEP_AND_REPORT",
+                body.contains("BlockRecheckPolicy.LaunchAction.KEEP_AND_REPORT"))
         }
     }
 
