@@ -1778,6 +1778,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flagVoteThanks => 'Thanks, noted';
 
   @override
+  String get socialMuteSenderMuted =>
+      'Repeat text message alerts from this sender are muted.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'Alerts for messages matching this one from this sender are muted for 7 days.';
+
+  @override
+  String get socialMuteNone =>
+      'Thanks, your answer was saved. No alerts were muted.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
@@ -4103,6 +4115,28 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String timeRequestTitleOnDate(String child, int minutes, String date) {
+    return '$child asked for $minutes more minutes on $date';
+  }
+
+  @override
+  String extraScreenTimeForDate(String date) {
+    return 'Extra screen time for $date';
+  }
+
+  @override
+  String get extraScreenTimeExpired =>
+      'Extra screen time request from an earlier day';
+
+  @override
+  String timeRequestExpiredOnDate(String date) {
+    return 'Expired — this request was for $date';
+  }
+
+  @override
+  String get timeRequestExpired => 'This request has expired';
+
+  @override
   String timeRequestGrant(String minutes) {
     return '+$minutes min';
   }
@@ -4118,6 +4152,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String timeRequestGrantedByYou(int minutes) {
     return 'You already gave $minutes minutes today';
+  }
+
+  @override
+  String timeRequestGrantedEarlierBy(String actor, int minutes) {
+    return '$actor gave $minutes minutes';
+  }
+
+  @override
+  String timeRequestGrantedEarlierByYou(int minutes) {
+    return 'You gave $minutes minutes';
   }
 
   @override
