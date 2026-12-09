@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,5 +117,45 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.text('Choose time zone'), findsOneWidget);
+  });
+
+  // Codex 7541796490: the save must refresh Settings even if the screen closed while the PATCH was pending.
+  testWidgets('a successful timezone save refreshes a reopened Settings screen', (tester) async {
+    var family = familyWithZone(zone: 'Asia/Dubai', offset: 240);
+    final finished = Completer<Object?>();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/family/me': (_) => family,
+      'PATCH /v1/family/me': (_) => FakeDeferred(finished.future),
+    });
+    final open = ValueNotifier(true);
+    addTearDown(open.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: localizedTestApp(ValueListenableBuilder<bool>(
+        valueListenable: open,
+        builder: (context, visible, child) => visible ? const SettingsScreen() : const Scaffold(),
+      )),
+    ));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('settingsRow-timeZone'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('settingsTimezoneSearch')), 'Riyadh');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Riyadh (GMT+3)'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(api.calls('PATCH', '/v1/family/me').single.body, {'timezone': 'Asia/Riyadh'});
+    open.value = false;
+    await tester.pumpAndSettle();
+    family = familyWithZone(zone: 'Asia/Riyadh', offset: 180);
+    finished.complete({'family': {'timezone': 'Asia/Riyadh', 'timezoneSource': 'parent'}});
+    await flushFakeHttp(tester);
+    open.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('Riyadh (GMT+3)'), findsOneWidget);
+    expect(find.text('Dubai (GMT+4)'), findsNothing);
   });
 }
