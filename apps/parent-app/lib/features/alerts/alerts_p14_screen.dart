@@ -65,6 +65,7 @@ int computeP14BadgeCount(Iterable<Alert> alerts) {
   for (final a in alerts) {
     if (a.acknowledged) continue;
     if (isP14RequestAlert(a)) {
+      if (a.timeRequestExpired) continue;
       count++;
       continue;
     }
@@ -76,19 +77,20 @@ int computeP14BadgeCount(Iterable<Alert> alerts) {
   return count;
 }
 
-/// Sorts alerts descending by [Alert.effectiveTimestamp] (`latestAt` ->
-/// `lastAt` -> `updatedAt` -> `createdAt`) so grouped rows updated in place
-/// move to the top (#1139 / #1222).
+/// Sorts alerts descending by [Alert.effectiveTimestamp] (`lastActivityAt` ->
+/// `latestAt` -> `lastAt` -> `updatedAt` -> `createdAt`) with `id` descending
+/// tie-breaker so grouped rows updated in place stay in exact server order (#1139 / #1222 / #1349).
 @visibleForTesting
 List<Alert> sortP14Alerts(Iterable<Alert> alerts) {
   final sorted = alerts.toList();
   sorted.sort((a, b) {
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
-    if (ta == null && tb == null) return 0;
+    if (ta == null && tb == null) return b.id.compareTo(a.id);
     if (ta == null) return 1;
     if (tb == null) return -1;
-    return tb.compareTo(ta);
+    final byTime = tb.compareTo(ta);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
   });
   return sorted;
 }
@@ -455,7 +457,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     final dayOrder = <String>[];
     for (final a in activeItems) {
       final ts = a.effectiveTimestamp;
-      final day = ts == null ? 'Unknown' : dayKey(ts.toLocal());
+      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
       if (!groups.containsKey(day)) {
         groups[day] = [];
         dayOrder.add(day);
@@ -847,6 +849,7 @@ class _P14AlertRowCard extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final isAppBlocked = alert.category == 'app_blocked';
+    final isChildDeleted = alert.category == 'child_deleted';
 
     String title;
     if (isAppBlocked) {
@@ -864,6 +867,12 @@ class _P14AlertRowCard extends ConsumerWidget {
         l10n: l10n,
         childName: childName,
         identity: identity,
+      );
+    } else if (isChildDeleted) {
+      title = formatChildDeletedAlertTitle(
+        alert,
+        l10n,
+        isEnglish: context.localeName.startsWith('en'),
       );
     } else if (alert.hasSocialCountSummary) {
       final appName = alert.metadata['app']?.toString().trim() ?? '';
@@ -961,7 +970,14 @@ class _P14AlertRowCard extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (childName != null && childName!.trim().isNotEmpty)
+                  if (isChildDeleted)
+                    Icon(
+                      Icons.person_remove,
+                      key: ValueKey('p14-child-deleted-icon-${alert.id}'),
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    )
+                  else if (childName != null && childName!.trim().isNotEmpty)
                     Text(
                       firstStrongIsolate(childName!.trim()),
                       style: theme.textTheme.labelMedium?.copyWith(

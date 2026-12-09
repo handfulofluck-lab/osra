@@ -2,10 +2,10 @@ package com.familyshield.agent.network.dto
 
 /** Wire payloads for social scanning (Feature #2/#17), call/SMS activity (Feature #6) and live activity (Feature #29). */
 
-/** #1305 item 7 (ADR-0051): one redacted before/after context line around a flagged message. */
+/** #1305 item 7 (ADR-0053): one redacted before/after context line around a flagged message. */
 data class SocialContextLineDto(
     val text: String,
-    /** inbound | outbound (from Item 6 verified direction). */
+    /** inbound | outbound | unknown when the source cannot verify direction. */
     val direction: String,
 )
 
@@ -21,7 +21,7 @@ data class SocialScanDto(
     val text: String,
     /** screen | notification (plan 2.6). */
     val source: String = "screen",
-    /** True when chat identity was uncertain; the message is still scanned, never context-joined. */
+    /** Uncertain identity still scans and may join only its own source-scoped context, never a verified chat. */
     val contactUncertain: Boolean = false,
 )
 
@@ -107,7 +107,7 @@ data class SmsActivityPayload(
     val bodyPreview: String,
 )
 
-/** #1305 item 4: one redacted search for POST /v1/content/search-event (`engine` is "youtube" for now). */
+/** #1305 item 4: one redacted search for POST /v1/content/search-event (`engine` is "youtube" or a web engine id such as "google", #1436). */
 data class SearchEventDto(
     val childId: String,
     val deviceId: String,

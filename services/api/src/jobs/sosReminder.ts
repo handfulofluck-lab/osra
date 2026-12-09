@@ -111,7 +111,7 @@ export async function runSosReminderSweep(
     if (row.acknowledged || row.heldDuringSetup) continue;
     const childInfo = (row as { child?: { familyId?: string; displayName?: string | null } | null }).child;
     const familyId = childInfo?.familyId;
-    if (!familyId) continue;
+    if (!familyId || !row.childId) continue;
 
     const currentMeta = readSosDeliveryMetadata(row.metadata);
     const currentSeq = currentMeta?.seq ?? 1;

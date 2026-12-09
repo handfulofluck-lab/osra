@@ -33,6 +33,8 @@ import com.familyshield.agent.data.ConsentPolicy
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.enforcement.LockState
 import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.security.TamperAlertDedupe
+import com.familyshield.agent.security.TamperState
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.network.dto.LocationPingBatchDto
 import com.familyshield.agent.network.dto.LocationPingDto
@@ -93,6 +95,23 @@ class LocationService : Service() {
     private val pingLock = Any()
     private val memoryPings = ArrayList<LocationPingDto>()
     private val accessibilityOffReceiver = AccessibilityOffReceiver()
+    private var locationModeReceiverRegistered = false
+    private val locationModeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == android.location.LocationManager.MODE_CHANGED_ACTION ||
+                action == android.location.LocationManager.PROVIDERS_CHANGED_ACTION
+            ) {
+                com.familyshield.agent.location.LocationOffController.evaluate(
+                    context = applicationContext,
+                    paired = settings.isPairedSync(),
+                    deviceId = settings.deviceIdSync(),
+                    consentPaused = consentState.isPaused(),
+                    launchBlockIfOff = true,
+                )
+            }
+        }
+    }
 
     @Volatile private var intervalMs = STATIONARY_INTERVAL_MS
     @Volatile private var flushLoopStarted = false
@@ -135,6 +154,30 @@ class LocationService : Service() {
         explicitStopRequested = false
         stopRequestedFromCaller = false
         isServiceRunning = true
+        if (!locationModeReceiverRegistered) {
+            val locationFilter = android.content.IntentFilter().apply {
+                addAction(android.location.LocationManager.MODE_CHANGED_ACTION)
+                addAction(android.location.LocationManager.PROVIDERS_CHANGED_ACTION)
+            }
+            runCatching {
+                androidx.core.content.ContextCompat.registerReceiver(
+                    this,
+                    locationModeReceiver,
+                    locationFilter,
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+                )
+                locationModeReceiverRegistered = true
+            }
+        }
+        runCatching {
+            com.familyshield.agent.location.LocationOffController.evaluate(
+                context = applicationContext,
+                paired = settings.isPairedSync(),
+                deviceId = settings.deviceIdSync(),
+                consentPaused = consentState.isPaused(),
+                launchBlockIfOff = true,
+            )
+        }
         com.familyshield.agent.security.UnboundTamperWatch.ensureStarted(applicationContext)
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.armStandingWatchdogIfNeeded(
@@ -176,12 +219,15 @@ class LocationService : Service() {
             // ticks every 15 s so turning the screen on brings the next poll forward.
             // #673: while a lock or a pause is up the interval is 10 s, and the tick is taken after the
             // poll so a state the poll itself set (a `lock` it just dispatched) shortens the next wait.
+            // A pending revocation caps the in-service interval at 65 s so its first answer cannot age
+            // past UnlinkPolicy's stale window while the confirmation worker is delayed.
             serviceScope.launch {
                 var lastPollAtMs: Long? = null
                 while (isActive) {
                     val now = SystemClock.elapsedRealtime()
                     val restricted = LockState.isActive(this@LocationService)
-                    if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted)) {
+                    val revocationPending = commandPoller.revocationPending()
+                    if (IdleCadence.pollDue(lastPollAtMs, now, serverPollMs, isInteractive(), restricted, revocationPending)) {
                         lastPollAtMs = now
                         pollCommandsOnce()
                     }
@@ -216,6 +262,10 @@ class LocationService : Service() {
         val wasExplicitStop = explicitStopRequested || stopRequestedFromCaller
         stopRequestedFromCaller = false
         isServiceRunning = false
+        if (locationModeReceiverRegistered) {
+            runCatching { unregisterReceiver(locationModeReceiver) }
+            locationModeReceiverRegistered = false
+        }
         com.familyshield.agent.security.UnboundTamperWatch.stopIfNoHostRunning()
         runCatching {
             com.familyshield.agent.recovery.ServiceRevivalScheduler.scheduleIfNeeded(
@@ -244,6 +294,11 @@ class LocationService : Service() {
      * service is not an effect the parent can see, so the dispatcher defers this ack to here.
      */
     private suspend fun locateNowOnce(commandId: String?) {
+        if (!isSystemLocationEnabled(this)) {
+            Log.w(TAG, "locate_now: system location services are disabled; acking failed immediately")
+            dispatcher.ackLocateNow(commandId, null, uploaded = false, locationServicesEnabled = false)
+            return
+        }
         val fresh: Location? = try {
             kotlinx.coroutines.withTimeoutOrNull(com.familyshield.agent.commands.LocatePolicy.FRESH_FIX_TIMEOUT_MS) {
                 kotlinx.coroutines.suspendCancellableCoroutine { cont ->
@@ -359,6 +414,9 @@ class LocationService : Service() {
             api.postLocationPings(LocationPingBatchDto(all))
             dropBuffered(mem)
             db.pendingPingDao().clear()
+            // #1357 (M6): the four-hour floor measures from the newest upload, so a running service
+            // keeps the fallback worker quiet instead of letting it fire on a stale timestamp.
+            runCatching { settings.recordLocationFix(System.currentTimeMillis()) }
             true
         } catch (e: CancellationException) {
             throw e // NOTE: never swallow coroutine cancellation
@@ -435,28 +493,39 @@ class LocationService : Service() {
             .setContentText(getString(R.string.notification_location_active))
             .setContentIntent(pendingIntent)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
 
     private fun createNotificationChannel() {
+        val nm = getSystemService(NotificationManager::class.java)
+        // #1454 item 3: Android locks channel importance on first creation, so retire the
+        // noisy high-importance legacy "location" channel and use a silent ongoing channel.
+        runCatching { nm.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel_location),
-            NotificationManager.IMPORTANCE_HIGH,
-        )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            CHANNEL_IMPORTANCE,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(channel)
     }
 
-    /** Drain pending device commands and dispatch them; errors are logged, never thrown. */
+    /** Drain pending device commands and dispatch them; non-cancellation errors are logged, never thrown. */
     private suspend fun pollCommandsOnce() {
         val deviceId = settings.deviceId() ?: return
-        runCatching {
-            val response = api.getCommandsWithCadence(deviceId)
+        try {
+            val response = commandPoller.fetchCommands(deviceId)
             // Issue #465: this poll is the one a paired phone actually runs, so the revoked answer has to
             // reach the shared path or the unlink never fires.
-            if (commandPoller.onPollAnswer(response)) return@runCatching
+            if (commandPoller.onPollAnswer(response)) return
             if (!response.isSuccessful) throw HttpException(response) // keeps the 428 consent path
             // #383: a token the server cleared is re-sent from here, because this poll is the one that
             // runs on a paired phone (the worker skips its own while this service is up).
@@ -464,21 +533,33 @@ class LocationService : Service() {
             // #353: the server says how long to wait. An older server sends nothing: 60 s, as before.
             serverPollMs = IdleCadence.pollAfterMs(response.headers()[IdleCadence.POLL_AFTER_HEADER])
             consentState.onPollStatus(200)
-            for (command in response.body().orEmpty()) {
-                runCatching {
+            val commands = response.body().orEmpty()
+            if (commands.isNotEmpty()) {
+                Log.i(TAG, com.familyshield.agent.commands.CommandLogFormat.fetchLine("location", response.code(), commands.map { it.type }))
+            }
+            com.familyshield.agent.commands.CommandBatchRunner.dispatchAll(
+                commands = commands,
+                dispatchOne = { command ->
                     val data = (command.payload ?: emptyMap()).mapValues { it.value.toString() }
                     // Issue #132: the row id lets a refused locate_now report a `failed` ack.
-                    dispatcher.dispatch(command.type, data, command.id)
-                }.onFailure { Log.w(TAG, "command failed: ${command.type}", it) }
-            }
-        }.onFailure {
+                    dispatcher.dispatchAndAck(command.type, data, command.id, issuedAtIso = command.ts)
+                },
+                onFailure = { command, error ->
+                    Log.w(TAG, com.familyshield.agent.commands.CommandLogFormat.dispatchFailureLine(command.type, error))
+                },
+            )
+        } catch (e: CancellationException) {
+            throw e // #1305 Item 27 review: never swallow coroutine cancellation during poll or inline ack
+        } catch (e: Exception) {
             serverPollMs = IdleCadence.DEFAULT_POLL_MS // no answer to go by: back to 60 s
-            consentState.onPollFailure(it) // ADR-0008 §3: 428 = consent withdrawn, pause collection
+            consentState.onPollFailure(e) // ADR-0008 §3: 428 = consent withdrawn, pause collection
             // Issue #260: a 428 is the *expected* answer while consent is withdrawn, and ConsentState
             // already logs the transition once. Logging the whole HttpException stack every 60 seconds
             // buried the lines that mattered in a phone log that was read during a real investigation.
-            if (ConsentPolicy.httpStatusOf(it) == 428) return@onFailure
-            Log.w(TAG, "command poll failed", it)
+            if (ConsentPolicy.httpStatusOf(e) == 428) return
+            val http = (e as? HttpException)?.code()
+            val detail = if (http != null) "http=$http" else "error=${e.javaClass.simpleName}"
+            Log.w(TAG, "command poll failed $detail")
         }
     }
 
@@ -510,8 +591,28 @@ class LocationService : Service() {
     private suspend fun privateDnsCheckOnce(nowMs: Long) {
         if (!com.familyshield.agent.vpn.VpnState.isEnabled(this)) return
         val mode = android.provider.Settings.Global.getString(contentResolver, "private_dns_mode")
-        if (com.familyshield.agent.setup.OnboardingPolicy.privateDnsOk(mode)) return
-        postTamperOnce(nowMs, TYPE_PRIVATE_DNS, "Web filter bypassed", "Private DNS was set to a provider on this device, which routes around OSRA's web filter")
+        if (com.familyshield.agent.setup.OnboardingPolicy.privateDnsOk(mode)) {
+            TamperState.setPrivateDnsBypassAt(this, 0L)
+            return
+        }
+        val lastAlertMs = settings.tamperAlertTimestamp(TYPE_PRIVATE_DNS)
+        if (!AlertThrottlePolicy.shouldAlert(lastAlertMs, nowMs)) return
+        val eventAtMs = TamperAlertDedupe.resolvePendingEventAtMs(
+            pendingAtMs = TamperState.privateDnsBypassAtMs(this),
+            lastRecordedAlertMs = lastAlertMs,
+            nowMs = nowMs,
+        )
+        if (TamperState.privateDnsBypassAtMs(this) != eventAtMs) {
+            TamperState.setPrivateDnsBypassAt(this, eventAtMs)
+        }
+        val dedupeKey = TamperAlertDedupe.privateDnsBypassKey(settings.deviceId(), eventAtMs)
+        postTamperOnce(
+            nowMs = nowMs,
+            type = TYPE_PRIVATE_DNS,
+            title = "Web filter bypassed",
+            body = "Private DNS was set to a provider on this device, which routes around OSRA's web filter",
+            dedupeKey = dedupeKey,
+        )
     }
 
     /**
@@ -523,27 +624,41 @@ class LocationService : Service() {
      */
     private suspend fun overlayCheckOnce(nowMs: Long) {
         val grantedNow = android.provider.Settings.canDrawOverlays(this)
+        if (grantedNow) TamperState.setOverlayRevokedAt(this, 0L)
         if (!PermissionObservationPolicy.shouldAlertOnObservation(settings.overlayWasGranted(), grantedNow)) {
             settings.recordOverlayGranted(grantedNow)
             return
         }
         // The edge is real. If the type is throttled, record it revoked: this event was already
         // reported inside the window, and leaving it granted would repeat the alert when it expires.
-        if (!AlertThrottlePolicy.shouldAlert(settings.tamperAlertTimestamp(TYPE_OVERLAY_REVOKED), nowMs)) {
+        val lastAlertMs = settings.tamperAlertTimestamp(TYPE_OVERLAY_REVOKED)
+        if (!AlertThrottlePolicy.shouldAlert(lastAlertMs, nowMs)) {
             settings.recordOverlayGranted(false)
             return
         }
         val childId = settings.childId() ?: return
+        val deviceId = settings.deviceId()
+        val eventAtMs = TamperAlertDedupe.resolvePendingEventAtMs(
+            pendingAtMs = TamperState.overlayRevokedAtMs(this),
+            lastRecordedAlertMs = lastAlertMs,
+            nowMs = nowMs,
+        )
+        if (TamperState.overlayRevokedAtMs(this) != eventAtMs) {
+            TamperState.setOverlayRevokedAt(this, eventAtMs)
+        }
         runCatching {
             api.postInternalAlert(
                 AlertDto(
                     childId = childId,
-                    deviceId = settings.deviceId(),
+                    deviceId = deviceId,
                     severity = "critical",
                     category = "tamper",
                     title = "Lock screen permission removed",
                     body = "\"Display over other apps\" was turned off for OSRA; the lock and pause screens cannot be shown until it is re-enabled",
                     metadata = mapOf("type" to TYPE_OVERLAY_REVOKED),
+                    // #1305 Item 30 (Ahmed 7298977662): reuse the persisted revocation instant across
+                    // lost-response retries so the server dedupes onto one alert row.
+                    dedupeKey = TamperAlertDedupe.overlayRevokedKey(deviceId, eventAtMs),
                 ),
             )
         }.onSuccess {
@@ -552,12 +667,27 @@ class LocationService : Service() {
         }
     }
 
-    private suspend fun postTamperOnce(nowMs: Long, type: String, title: String, body: String) {
+    private suspend fun postTamperOnce(
+        nowMs: Long,
+        type: String,
+        title: String,
+        body: String,
+        dedupeKey: String? = null,
+    ) {
         if (!AlertThrottlePolicy.shouldAlert(settings.tamperAlertTimestamp(type), nowMs)) return
         val childId = settings.childId() ?: return
         runCatching {
             api.postInternalAlert(
-                AlertDto(childId = childId, deviceId = settings.deviceId(), severity = "critical", category = "tamper", title = title, body = body, metadata = mapOf("type" to type)),
+                AlertDto(
+                    childId = childId,
+                    deviceId = settings.deviceId(),
+                    severity = "critical",
+                    category = "tamper",
+                    title = title,
+                    body = body,
+                    metadata = mapOf("type" to type),
+                    dedupeKey = dedupeKey,
+                ),
             )
         }.onSuccess { settings.recordTamperAlert(type, nowMs) }
     }
@@ -656,7 +786,15 @@ class LocationService : Service() {
          */
         internal val FLUSH_MUTEX: Mutex = Mutex()
 
-        private const val CHANNEL_ID = "location"
+        /** #1454 item 2: checks whether the system Location switch is turned on. */
+        internal fun isSystemLocationEnabled(context: android.content.Context): Boolean {
+            val lm = context.getSystemService(android.location.LocationManager::class.java) ?: return true
+            return runCatching { androidx.core.location.LocationManagerCompat.isLocationEnabled(lm) }.getOrDefault(true)
+        }
+
+        internal const val CHANNEL_ID = "location_ongoing"
+        internal const val LEGACY_CHANNEL_ID = "location"
+        internal const val CHANNEL_IMPORTANCE = NotificationManager.IMPORTANCE_LOW
         private const val TAG = "LocationService"
         private const val NOTIFICATION_ID = 1001
         private const val STATIONARY_INTERVAL_MS = 5L * 60L * 1000L

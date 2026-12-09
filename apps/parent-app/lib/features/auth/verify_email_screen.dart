@@ -21,7 +21,7 @@ class VerifyEmailScreen extends ConsumerStatefulWidget {
   ConsumerState<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
 }
 
-enum _Note { none, notYet, resent, resendFailed }
+enum _Note { none, notYet, checkFailed, resent, resendFailed }
 
 class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   bool _checking = false;
@@ -33,12 +33,12 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       _checking = true;
       _note = _Note.none;
     });
-    await ref.read(authProvider.notifier).refreshVerification();
+    final checked = await ref.read(authProvider.notifier).refreshVerification();
     if (!mounted) return;
     final stillWaiting = ref.read(authProvider).parent?.needsEmailVerification ?? false;
     setState(() {
       _checking = false;
-      _note = stillWaiting ? _Note.notYet : _Note.none;
+      _note = !checked ? _Note.checkFailed : stillWaiting ? _Note.notYet : _Note.none;
     });
   }
 
@@ -62,6 +62,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     final email = ref.watch(authProvider).parent?.email ?? '';
     final note = switch (_note) {
       _Note.notYet => l10n.verifyEmailNotYet,
+      _Note.checkFailed => l10n.verifyEmailCheckFailed,
       _Note.resent => l10n.verifyEmailResent,
       _Note.resendFailed => l10n.verifyEmailResendFailed,
       _Note.none => null,
@@ -105,7 +106,9 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   note,
                   key: const ValueKey('verifyEmailNote'),
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: _note == _Note.resendFailed ? theme.colorScheme.error : null,
+                    color: _note == _Note.resendFailed || _note == _Note.checkFailed
+                          ? theme.colorScheme.error
+                          : null,
                   ),
                 ),
               ),

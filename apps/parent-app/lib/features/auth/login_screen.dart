@@ -13,6 +13,7 @@ import '../../theme/app_tokens.dart';
 import '../onboarding/onboarding_messages.dart';
 import 'auth_messages.dart';
 import 'create_account_screen.dart';
+import 'forgot_password_screen.dart';
 import 'mfa_recovery_screen.dart';
 import '../../api/phone_mfa_api.dart';
 import '../settings/phone_mfa_messages.dart';
@@ -91,6 +92,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit(Future<void> Function() action) async {
+    // #1173: mark onboarding in progress before auth flips to authenticated so
+    // P-01 Welcome -> /sign-in never fires (and aborts/burns) the notification
+    // permission prompt before the parent finishes first-run setup.
+    if (widget.onboarding) {
+      final onboarding = ref.read(onboardingProvider);
+      if (!onboarding.complete && !onboarding.inProgress) {
+        await ref.read(onboardingProvider.notifier).begin();
+      }
+    }
     await action();
     if (mounted && ref.read(authProvider).isAuthenticated) {
       if (widget.onboarding) {
@@ -286,9 +296,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 if (errorText != null) ...[
                   const SizedBox(height: AppSpace.md),
-                  Text(errorText,
-                      key: const ValueKey('loginError'),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger)),
+                  Semantics(
+                    liveRegion: true,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Icon(
+                            Icons.error_outline,
+                            key: const ValueKey('loginErrorIcon'),
+                            size: 18,
+                            color: tokens.danger,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.xs),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                errorText,
+                                key: const ValueKey('loginError'),
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.danger),
+                              ),
+                              if (showServer && auth.error == 'network_error') ...[
+                                const SizedBox(height: AppSpace.xs),
+                                Text(
+                                  l10n.errorCheckServerAddress,
+                                  key: const ValueKey('loginServerHintError'),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.danger),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
                 const SizedBox(height: AppSpace.lg),
                 FilledButton.icon(
@@ -302,6 +347,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   label: Text(l10n.signIn),
                 ),
                 const SizedBox(height: AppSpace.xs),
+                // #1443: a parent without a password they know (or who forgot it) is never stranded here.
+                TextButton(
+                  key: const ValueKey('forgotPassword'),
+                  onPressed: () async {
+                    // Same rule as Create account: the request must go to the chosen server.
+                    if (await _saveServer() == null) return;
+                    if (!context.mounted) return;
+                    await Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (_) => ForgotPasswordScreen(initialEmail: _email.text.trim()),
+                    ));
+                  },
+                  child: Text(l10n.forgotPasswordLink),
+                ),
                 TextButton(
                   key: const ValueKey('lostAuthenticator'),
                   onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(

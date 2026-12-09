@@ -7,7 +7,17 @@ import { registerParentPushToken, type ParentSessionClaims } from "../lib/sessio
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseParentAccount } from "../lib/accountDeletion.js";
 import { TRAINING_CONSENT_PURPOSE, lockTrainingParent, purgeTrainingFeedbackForParent } from "../lib/trainingFeedback.js";
 import { AUTH_RATE_LIMIT } from "../lib/rateLimits.js";
-import { consentCopyFor } from "../lib/consentCopy.js";
+import {
+  LOCKED_NOTIFICATION_CATEGORIES,
+  NOTIFICATION_CATEGORIES,
+  NOTIFICATION_LEVELS,
+  NotificationLevelsWriteSchema,
+  effectiveLevels,
+  mergeLevels,
+  readOnSince,
+  stampOnSince,
+} from "../lib/notificationLevels.js";
+import { approval1Enabled, consentCopyFor } from "../lib/consentCopy.js";
 import { appPublicUrl, getEmailSender } from "../lib/email/index.js";
 import { emailVerificationEmail } from "../lib/email/templates.js";
 import {
@@ -17,6 +27,8 @@ import {
 } from "../lib/emailVerification.js";
 import {
   AI_IMPROVEMENT_PURPOSE,
+  AUTH_EVENT_AUTHENTICATED_SESSION,
+  REACCEPT_SURFACE,
   TERMS_PURPOSE,
   consentHistory,
   consentWriteFor,
@@ -69,14 +81,17 @@ export async function meRoutes(app: FastifyInstance) {
 
     const link = `${appPublicUrl()}/verify-email?token=${encodeURIComponent(issued.rawToken)}`;
     let delivered = false;
+    let reason = "threw";
     try {
       const sent = await getEmailSender().send(emailVerificationEmail(issued.recipientEmail, { link }));
       delivered = sent.ok;
+      if (!sent.ok) reason = sent.reason;
     } catch {
       delivered = false;
     }
     if (!delivered) {
-      req.log.warn("email verification resend failed; dropping the unsent link");
+      // #1450: masked provider reason, as at registration.
+      req.log.warn({ reason }, "email verification resend failed; dropping the unsent link");
       await dropEmailVerificationLink(user.sub, issued.id).catch(() => {
         req.log.warn("unsent email verification resend cleanup failed");
       });
@@ -94,6 +109,66 @@ export async function meRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "session_revoked" });
     }
     return reply.code(201).send({ id: row.id, platform: row.platform, registeredAt: row.createdAt });
+  });
+
+  /**
+   * Settings > Notifications: this parent's level per alert category (lib/notificationLevels.ts). The
+   * answer always lists every category with its effective level, plus which ones are locked, so the app
+   * draws the screen from the server and never invents a category the server does not raise.
+   */
+  app.get("/notification-levels", { preHandler: requireParent }, async (req, reply) => {
+    const user = req.user as AuthedUser;
+    const parent = await prisma.parent.findUnique({
+      where: { id: user.sub },
+      select: { notificationLevels: true, notificationLevelsOnSince: true, role: true, permissions: true },
+    });
+    if (!parent) return reply.code(404).send({ error: "not_found" });
+    const prefs = await prisma.digestPrefs.findUnique({ where: { familyId: user.familyId } });
+    return {
+      categories: NOTIFICATION_CATEGORIES,
+      levels: effectiveLevels(parent.notificationLevels),
+      // Per category, when it was last turned back on from "in the app only": the Android catch-up skips any
+      // alert created before then, so an alert decided "in the app only" never pops up later (ADR-0058).
+      onSince: readOnSince(parent.notificationLevelsOnSince),
+      locked: LOCKED_NOTIFICATION_CATEGORIES,
+      allowedLevels: NOTIFICATION_LEVELS,
+      // Fable review: the screen must not promise "with sound" when nothing will arrive. The family-wide
+      // digest switch mutes routine pushes for everyone (notify.ts), and a guardian without `alerts` is
+      // never pushed an alert at all (ADR-0014 amendment).
+      familyPushMuted: prefs?.pushEnabled === false,
+      receivesAlerts: parent.role !== "guardian" || (parent.permissions ?? []).includes("alerts"),
+    };
+  });
+
+  /** A partial write: only the named categories change. Locked or unknown categories answer 400. */
+  app.put("/notification-levels", { preHandler: requireParent }, async (req, reply) => {
+    const parsed = NotificationLevelsWriteSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const user = req.user as AuthedUser;
+    // Read and write in one Serializable transaction so two quick toggles on two rows cannot overwrite each
+    // other (a concurrent writer fails and the app reverts that one row and says so).
+    const stored = await prisma.$transaction(async (tx) => {
+      const parent = await tx.parent.findUnique({
+        where: { id: user.sub },
+        select: { notificationLevels: true, notificationLevelsOnSince: true },
+      });
+      if (!parent) return null;
+      const merged = mergeLevels(parent.notificationLevels, parsed.data.levels);
+      const onSince = stampOnSince(parent.notificationLevelsOnSince, parent.notificationLevels, parsed.data.levels, new Date());
+      await tx.parent.update({
+        where: { id: user.sub },
+        data: { notificationLevels: merged, notificationLevelsOnSince: onSince },
+      });
+      return { merged, onSince };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (stored === null) return reply.code(404).send({ error: "not_found" });
+    return {
+      categories: NOTIFICATION_CATEGORIES,
+      levels: effectiveLevels(stored.merged),
+      onSince: stored.onSince,
+      locked: LOCKED_NOTIFICATION_CATEGORIES,
+      allowedLevels: NOTIFICATION_LEVELS,
+    };
   });
 
   /** Called on logout so a shared phone stops receiving the previous parent's alerts. */
@@ -169,6 +244,7 @@ export async function meRoutes(app: FastifyInstance) {
     return {
       requiresAcceptance: !(terms?.granted === true && terms.textVersion === copy.textVersion),
       purposes,
+      ...(copy.approval1 ? { approval1: copy.approval1 } : {}),
     };
   });
 
@@ -191,6 +267,15 @@ export async function meRoutes(app: FastifyInstance) {
     const write = consentWriteFor({ purpose, ...parsed.data });
     if (!write.ok) return reply.code(400).send({ error: write.reason });
     const clientVersion = (req as unknown as { client?: { version?: string } }).client?.version ?? null;
+    const surface = purpose === TERMS_PURPOSE && approval1Enabled() ? REACCEPT_SURFACE : SETTINGS_SURFACE;
+    let region: string | null = null;
+    try {
+      const fam = await prisma.family.findUnique({ where: { id: user.familyId }, select: { region: true } });
+      region = fam?.region ?? null;
+    } catch {
+      region = null;
+    }
+    const recordCtx = { authEvent: AUTH_EVENT_AUTHENTICATED_SESSION, region };
     const { recorded } =
       purpose === TRAINING_CONSENT_PURPOSE && write.action === "withdrawn"
         ? await prisma.$transaction(async (tx) => {
@@ -200,14 +285,24 @@ export async function meRoutes(app: FastifyInstance) {
               { purpose, ...parsed.data },
               write.fields,
               write.action,
-              SETTINGS_SURFACE,
+              surface,
               clientVersion,
               tx,
+              recordCtx,
             );
             await purgeTrainingFeedbackForParent(user.sub, tx);
             return res;
           })
-        : await recordConsent(user.sub, { purpose, ...parsed.data }, write.fields, write.action, SETTINGS_SURFACE, clientVersion);
+        : await recordConsent(
+            user.sub,
+            { purpose, ...parsed.data },
+            write.fields,
+            write.action,
+            surface,
+            clientVersion,
+            prisma,
+            recordCtx,
+          );
     // 201 when a row was appended; 200 when the newest row already said exactly this (Ahmed's N1).
     return reply
       .code(recorded ? 201 : 200)

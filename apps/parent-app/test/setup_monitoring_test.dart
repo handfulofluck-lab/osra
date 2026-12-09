@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:familyshield_parent/features/social/social_screen.dart'
     show kSocialApps;
 import 'package:familyshield_parent/l10n/app_localizations.dart';
@@ -106,7 +108,9 @@ void main() {
       'youtube',
       'telegram',
       'reddit',
-      'messenger'
+      'messenger',
+      'facebook',
+      'facebook_lite'
     ]);
   });
 
@@ -114,7 +118,7 @@ void main() {
       'a new child with no stored X choice preselects installed apps only',
       (tester) async {
     await pump(tester, installedKeys: {'whatsapp', 'youtube'});
-    await tester.tap(find.text('Not on Alex\'s phone (10)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     for (final app in kSocialApps
         .where((app) => !{'whatsapp', 'youtube'}.contains(app.appKey))) {
@@ -140,7 +144,7 @@ void main() {
       installedKeys: {'whatsapp', 'youtube'},
       socialMonitoring: {for (final app in kSocialApps) app.appKey: true},
     );
-    await tester.tap(find.text('Not on Alex\'s phone (10)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -156,6 +160,46 @@ void main() {
           .value,
       isTrue,
     );
+
+    // #1470: a map stored under the 13-key catalog (Facebook Lite absent) is still the uniform
+    // default, so the new app's absence must not become an explicit X choice.
+    await pump(
+      tester,
+      installedKeys: {'whatsapp', 'youtube'},
+      socialMonitoring: {
+        for (final app in kSocialApps)
+          if (app.appKey != 'facebook_lite') app.appKey: true,
+      },
+    );
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isFalse,
+      reason:
+          'the legacy 13-key all-ON default stays uniform after #1470 added the 14th app',
+    );
+
+    // #1470 / Kimi's verification: a sparse `{twitter: true}` is an explicit parental choice, not the
+    // uniform default. It must survive even though X is not installed.
+    await pump(
+      tester,
+      installedKeys: {'whatsapp', 'youtube'},
+      socialMonitoring: {'twitter': true},
+    );
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isTrue,
+      reason: 'a sparse all-true map is the parent\'s explicit X choice, not the server default',
+    );
   });
 
   for (final selectAll in [false, true]) {
@@ -168,7 +212,7 @@ void main() {
         installedKeys: {'whatsapp', 'youtube'},
         deferredRules: rules.future,
       );
-      await tester.tap(find.text('Not on Alex\'s phone (10)'));
+      await tester.tap(find.text('Not on Alex\'s phone (12)'));
       await tester.pumpAndSettle();
       if (selectAll) {
         await tester.tap(find.text('Select all'));
@@ -219,11 +263,11 @@ void main() {
         isTrue);
     expect(
         find.byKey(const ValueKey('setupMonitoring_instagram')), findsNothing);
-    expect(find.text('Not on Alex\'s phone (10)'), findsOneWidget);
+    expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
 
     await tester.tap(find.text('Select all'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Not on Alex\'s phone (10)'));
+    await tester.tap(find.text('Not on Alex\'s phone (12)'));
     await tester.pumpAndSettle();
     for (final app in kSocialApps) {
       final tile = tester.widget<CheckboxListTile>(
@@ -392,7 +436,7 @@ void main() {
         expect(find.textContaining('غير مثبّتة على هاتف'), findsOneWidget);
         expect(find.text('التعليقات والمحادثات'), findsOneWidget);
       } else {
-        expect(find.text('Not on Alex\'s phone (10)'), findsOneWidget);
+        expect(find.text('Not on Alex\'s phone (12)'), findsOneWidget);
         expect(find.text('Comments and chats'), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
@@ -408,5 +452,278 @@ void main() {
     await pump(tester, childId: null);
     expect(
         find.byKey(const ValueKey('setupMonitoringContinue')), findsOneWidget);
+  });
+
+  testWidgets(
+      'when a newly paired phone has not uploaded an app inventory yet, defaults stay ON and can be toggled off (#1156)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+      'GET /v1/devices/dev-1/apps': (_) => {'apps': [], 'version': 1},
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: 'child-1'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('setupMonitoringNotInstalledGroup')),
+        findsNothing);
+    for (final app in kSocialApps) {
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+                find.byKey(ValueKey('setupMonitoring_${app.appKey}')))
+            .value,
+        isTrue,
+        reason: '${app.appKey} must stay ON by default before inventory arrives',
+      );
+    }
+
+    await tester.tap(find.byKey(const ValueKey('setupMonitoring_tiktok')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+    await tester.pumpAndSettle();
+
+    final patches = api.calls('PATCH', '/v1/rules/child-1');
+    expect(patches, hasLength(1));
+    final map =
+        Map<String, dynamic>.from(patches.single.body['socialMonitoring'] as Map);
+    expect(map['tiktok'], isFalse);
+    expect(map['whatsapp'], isTrue);
+  });
+
+  testWidgets(
+      'F1: Continue stays disabled while installed apps are loading or errored so an empty map is never PATCHed (#1591)',
+      (tester) async {
+    // Mutant: leaving Continue enabled while inventory is pending lets a quick tap PATCH all 14 apps = false.
+    final deferredApps = Completer<Object?>();
+    final loadingApi = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+      'GET /v1/devices/dev-1/apps': (_) => FakeDeferred(deferredApps.future),
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(loadingApi)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: 'child-1'),
+      ),
+    ));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final btnLoading = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('setupMonitoringContinue')));
+    expect(btnLoading.onPressed, isNull,
+        reason: 'Continue must stay disabled while inventory is loading');
+    expect(loadingApi.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+
+    // Error state must also keep Continue disabled.
+    final errorApi = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+      'GET /v1/devices/dev-1/apps': (_) => FakeHttpError(500, {'error': 'boom'}),
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(errorApi)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: 'child-1'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final btnError = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('setupMonitoringContinue')));
+    expect(btnError.onPressed, isNull,
+        reason: 'Continue must stay disabled when inventory fails to load');
+    expect(errorApi.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'F2: late rulesProvider arrival when inventory is empty does not overwrite an early non-Twitter opt-out (#1591)',
+      (tester) async {
+    // Mutant: tracking only twitter in _xChoiceInitialized lets late rulesProvider re-tick instagram.
+    final deferredRules = Completer<Object?>();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => FakeDeferred(deferredRules.future),
+      'GET /v1/devices/dev-1/apps': (_) => {'apps': [], 'version': 1},
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: 'child-1'),
+      ),
+    ));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await tester.tap(find.byKey(const ValueKey('setupMonitoring_instagram')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_instagram')))
+          .value,
+      isFalse,
+    );
+
+    deferredRules.complete(ruleSetPayload('child-1', socialMonitoring: {
+      for (final a in kSocialApps) a.appKey: true,
+    }));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_instagram')))
+          .value,
+      isFalse,
+      reason: 'the parent already opted out of Instagram before rules arrived',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'F3: SetupMonitoringScreen(childId: null) resolving persisted childId preselects installed apps only (#1591)',
+      (tester) async {
+    // Mutant: pre-seeding all 14 apps whenever widget.childId == null leaves uninstalled apps ticked.
+    SharedPreferences.setMockInitialValues({
+      kOnboardingCompleteKey: false,
+      kOnboardingStepKey: 'monitoring',
+      kOnboardingChildIdKey: 'child-1',
+    });
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
+      'GET /v1/devices/dev-1/apps': (_) =>
+          installedAppsPayload(apps: socialInventory({'whatsapp'})),
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: null),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_whatsapp')))
+          .value,
+      isTrue,
+    );
+    await tester.tap(find.text('Not on Alex\'s phone (13)'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_instagram')))
+          .value,
+      isFalse,
+      reason: 'uninstalled apps must remain unticked when childId resolves from onboardingProvider',
+    );
+  });
+
+  testWidgets(
+      'empty inventory: unticking X before late stored rules arrive still preserves stored Instagram opt-out (#1591)',
+      (tester) async {
+    // Mutant: sharing _xChoiceInitialized across the no-inventory branch lets
+    // _setSelected('twitter', false) skip stored pre-inventory rules and turn Instagram back ON.
+    final deferredRules = Completer<Object?>();
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => FakeDeferred(deferredRules.future),
+      'GET /v1/devices/dev-1/apps': (_) => {'apps': [], 'version': 1},
+      'PATCH /v1/rules/child-1': (_) => {'ok': true},
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(api)],
+      child: MaterialApp(
+        theme: withFrameFonts(AppTheme.light),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupMonitoringScreen(childId: 'child-1'),
+      ),
+    ));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    await tester.tap(find.byKey(const ValueKey('setupMonitoring_twitter')));
+    await tester.pumpAndSettle();
+
+    deferredRules.complete(ruleSetPayload('child-1', socialMonitoring: {
+      for (final a in kSocialApps) a.appKey: a.appKey != 'instagram',
+    }));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_twitter')))
+          .value,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('setupMonitoring_instagram')))
+          .value,
+      isFalse,
+      reason: 'stored Instagram opt-out must apply even after X was toggled early',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
+    await tester.pumpAndSettle();
+
+    final patches = api.calls('PATCH', '/v1/rules/child-1');
+    expect(patches, hasLength(1));
+    final sm = (patches.single.body as Map)['socialMonitoring'] as Map;
+    expect(sm['twitter'], isFalse);
+    expect(sm['instagram'], isFalse);
+    expect(sm['whatsapp'], isTrue);
+    await tester.pumpWidget(const SizedBox());
   });
 }

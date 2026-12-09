@@ -4,6 +4,7 @@ import android.os.Build
 import android.provider.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +56,118 @@ class AccessibilitySettingsIntentTest {
                 resolvesDetails = resolves,
             )
             assertEquals("resolves=$resolves", Settings.ACTION_ACCESSIBILITY_SETTINGS, choice.action)
+        }
+    }
+
+    @Test
+    fun `a successful details launch never opens the general list`() {
+        val attempts = mutableListOf<String>()
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "details",
+            fallback = "general",
+            launch = { attempts += it },
+        )
+
+        assertTrue(outcome.launched)
+        assertEquals(listOf("details"), attempts)
+        assertNull(outcome.primaryFailure)
+        assertNull(outcome.fallbackFailure)
+    }
+
+    @Test
+    fun `a refused details launch immediately opens the general list`() {
+        val attempts = mutableListOf<String>()
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "details",
+            fallback = "general",
+            launch = {
+                attempts += it
+                if (it == "details") throw SecurityException("OPEN_ACCESSIBILITY_DETAILS_SETTINGS required")
+            },
+        )
+
+        assertTrue(outcome.launched)
+        assertEquals(listOf("details", "general"), attempts)
+        assertTrue(outcome.primaryFailure is SecurityException)
+        assertNull(outcome.fallbackFailure)
+    }
+
+    @Test
+    fun `a failure of both screens is returned instead of swallowed`() {
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "details",
+            fallback = "general",
+            launch = { throw SecurityException("refused $it") },
+        )
+
+        assertFalse(outcome.launched)
+        assertTrue(outcome.primaryFailure is SecurityException)
+        assertTrue(outcome.fallbackFailure is SecurityException)
+    }
+
+    @Test
+    fun `a general-list failure is not retried as a duplicate launch`() {
+        val attempts = mutableListOf<String>()
+        val outcome = AccessibilitySettingsIntent.launchWithFallback(
+            primary = "general",
+            fallback = null,
+            launch = {
+                attempts += it
+                throw SecurityException("refused")
+            },
+        )
+
+        assertFalse(outcome.launched)
+        assertEquals(listOf("general"), attempts)
+        assertNull(outcome.fallbackFailure)
+    }
+
+    @Test
+    fun `only a details launch gets a general-list fallback`() {
+        assertEquals(
+            Settings.ACTION_ACCESSIBILITY_SETTINGS,
+            AccessibilitySettingsIntent.fallbackAction(AccessibilitySettingsIntent.ACTION_DETAILS),
+        )
+        assertNull(AccessibilitySettingsIntent.fallbackAction(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        assertNull(AccessibilitySettingsIntent.fallbackAction(""))
+    }
+
+    @Test
+    fun `Xiaomi Redmi and POCO on API 33+ bypass details screen and open general list (#1578)`() {
+        // #1578: MIUI/HyperOS resolves and accepts ACTION_ACCESSIBILITY_DETAILS_SETTINGS without
+        // throwing, then immediately exits without showing OSRA's toggle.
+        for (oem in listOf("Xiaomi", "xiaomi", "Redmi", "POCO", " POCO ")) {
+            val byMfg = AccessibilitySettingsIntent.chooseAction(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                resolvesDetails = true,
+                manufacturer = oem,
+                brand = "Android",
+            )
+            assertEquals("manufacturer=$oem", Settings.ACTION_ACCESSIBILITY_SETTINGS, byMfg.action)
+            assertFalse("manufacturer=$oem must not pass component extra", byMfg.withComponent)
+
+            val byBrand = AccessibilitySettingsIntent.chooseAction(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                resolvesDetails = true,
+                manufacturer = "Qualcomm",
+                brand = oem,
+            )
+            assertEquals("brand=$oem", Settings.ACTION_ACCESSIBILITY_SETTINGS, byBrand.action)
+            assertFalse("brand=$oem must not pass component extra", byBrand.withComponent)
+        }
+    }
+
+    @Test
+    fun `non-Xiaomi OEMs on API 33+ still choose the direct details screen when resolvable (#1578)`() {
+        for ((mfg, brand) in listOf("Google" to "google", "samsung" to "samsung", "motorola" to "motorola", null to null)) {
+            val choice = AccessibilitySettingsIntent.chooseAction(
+                sdkInt = Build.VERSION_CODES.TIRAMISU,
+                resolvesDetails = true,
+                manufacturer = mfg,
+                brand = brand,
+            )
+            assertEquals("mfg=$mfg brand=$brand", AccessibilitySettingsIntent.ACTION_DETAILS, choice.action)
+            assertTrue("mfg=$mfg brand=$brand", choice.withComponent)
         }
     }
 }

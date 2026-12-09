@@ -115,6 +115,14 @@ object OnboardingPolicy {
             R.string.c05_grant_notification_why,
             R.string.c05_grant_notification_button,
         ),
+        INSTALL_UPDATES(
+            R.string.onboarding_grant_updates_title,
+            R.string.onboarding_grant_updates_why,
+            false,
+            R.string.onboarding_grant_updates_title,
+            R.string.onboarding_grant_updates_why,
+            R.string.onboarding_grant_updates_button,
+        ),
     }
 
     data class Row(val grant: Grant, val granted: Boolean, val required: Boolean = grant.required)
@@ -144,6 +152,7 @@ object OnboardingPolicy {
     ): List<Row> =
         Grant.values()
             .filter { it != Grant.NOTIFICATION_LISTENER || notificationCaptureAvailable }
+            .filter { it != Grant.INSTALL_UPDATES }
             .map { Row(it, granted(it), required = isGrantRequired(it, manufacturer)) }
 
     /** Grants still missing among the required ones; empty means pairing may be called complete. */
@@ -182,7 +191,9 @@ object OnboardingPolicy {
 
     fun agreementRulesSummary(ruleSet: RuleSetDto?): AgreementRulesSummary? {
         if (ruleSet == null) return null
-        val dailyLimit = ruleSet.screenTime.dailyLimitMinutes.takeIf { it > 0 }
+        val dailyLimit = ruleSet.screenTime.dailyLimitMinutes.takeIf {
+            it in 1 until com.familyshield.agent.data.RuleEngine.NO_DAILY_LIMIT_MINUTES
+        }
         val bedtimeStart = ruleSet.screenTime.bedtimeStart.trim().takeIf { it.isNotEmpty() }
         val bedtimeEnd = ruleSet.screenTime.bedtimeEnd.trim().takeIf { it.isNotEmpty() }
         val hasBedtime = bedtimeStart != null && bedtimeEnd != null && bedtimeStart != bedtimeEnd
@@ -247,6 +258,22 @@ object OnboardingPolicy {
      * Samsung and Xiaomi are the two families that silently undo background work; the text tells the
      * parent where the hidden switch is. Null when there is nothing OEM-specific to say.
      */
+    /**
+     * #1568 (Arabic Bureau 7451315703): the Xiaomi chips are localised (EN + AR string resources). Null for
+     * every other maker and grant, where [oemHint]'s English text is still used.
+     */
+    @StringRes
+    fun oemHintRes(grant: Grant, manufacturer: String?): Int? {
+        val m = manufacturer?.trim()?.lowercase() ?: return null
+        if (!(m.contains("xiaomi") || m.contains("redmi") || m.contains("poco"))) return null
+        return when (grant) {
+            Grant.BATTERY -> R.string.oem_hint_xiaomi_battery
+            Grant.OVERLAY -> R.string.oem_hint_xiaomi_overlay
+            Grant.ACCESSIBILITY -> R.string.oem_hint_xiaomi_accessibility
+            else -> null
+        }
+    }
+
     fun oemHint(grant: Grant, manufacturer: String?): String? {
         val m = manufacturer?.trim()?.lowercase() ?: return null
         return when {
@@ -257,7 +284,7 @@ object OnboardingPolicy {
             }
             m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") -> when (grant) {
                 Grant.BATTERY -> "Xiaomi: Settings › Apps › Manage apps › OSRA › Autostart On, and Battery saver → No restrictions."
-                Grant.OVERLAY -> "Xiaomi: Settings › Apps › Manage apps › OSRA › Other permissions › Display pop-up windows while running in the background → Allow."
+                Grant.OVERLAY -> "Xiaomi: Settings › Apps › Manage apps › OSRA › Other permissions › Display pop-up windows while running in the background → Allow, and Show on Lock screen → Allow."
                 Grant.ACCESSIBILITY -> "Xiaomi: MIUI may turn the service off after a reboot unless Autostart is on for OSRA."
                 else -> null
             }

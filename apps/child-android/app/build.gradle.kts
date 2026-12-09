@@ -1,3 +1,5 @@
+import com.android.build.api.variant.BuildConfigField
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -58,6 +60,26 @@ if (anyFullEnv && !hasFullKey) {
     throw GradleException("Full signing is half configured; missing or unusable: ${missing.joinToString()}")
 }
 
+val ciTestKeystore = System.getenv("OSRA_CI_TEST_KEYSTORE")
+val ciTestKeystorePassword = System.getenv("OSRA_CI_TEST_KEYSTORE_PASSWORD")
+val ciTestKeyAlias = System.getenv("OSRA_CI_TEST_KEY_ALIAS")
+val ciTestKeyPassword = System.getenv("OSRA_CI_TEST_KEY_PASSWORD")
+val ciTestKeystoreFile = ciTestKeystore?.let { rootProject.file(it) }
+val hasCiTestKey = !ciTestKeystore.isNullOrBlank() && !ciTestKeystorePassword.isNullOrBlank() &&
+    !ciTestKeyAlias.isNullOrBlank() && !ciTestKeyPassword.isNullOrBlank() &&
+    ciTestKeystoreFile != null && ciTestKeystoreFile.exists()
+val anyCiTestEnv = listOf(ciTestKeystore, ciTestKeystorePassword, ciTestKeyAlias, ciTestKeyPassword)
+    .any { !it.isNullOrBlank() }
+if (anyCiTestEnv && !hasCiTestKey) {
+    val missing = mutableListOf<String>()
+    if (ciTestKeystore.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEYSTORE")
+    if (ciTestKeystorePassword.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEYSTORE_PASSWORD")
+    if (ciTestKeyAlias.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEY_ALIAS")
+    if (ciTestKeyPassword.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEY_PASSWORD")
+    if (missing.isEmpty()) missing.add("a keystore file at ${ciTestKeystoreFile?.absolutePath ?: "?"} (not found)")
+    throw GradleException("CI test signing is half configured; missing or unusable: ${missing.joinToString()}")
+}
+
 // #409 / #408's sibling: a **signed** release must not ship without Firebase config. Without the file the
 // Google Services plugin above is not applied, so there are no `google_app_id`/`gcm_defaultSenderId`
 // resources, `getToken()` returns nothing and no push token can register - silently, with no error. The
@@ -86,6 +108,11 @@ if ((hasReleaseKey || hasFullKey) && !file("google-services.json").exists()) {
             "Add app/google-services.json (the child agent's layout), or build a debug variant.",
     )
 }
+
+// These are public verification keys. The staging release URL and trust root are
+// compiled exclusively into staging Full builds. An ordinary build has no update feed.
+val updateChannel = System.getenv("OSRA_FULL_UPDATE_CHANNEL").orEmpty()
+require(updateChannel in setOf("", "production", "staging")) { "Invalid OSRA_FULL_UPDATE_CHANNEL" }
 
 android {
     namespace = "com.familyshield.agent"
@@ -116,6 +143,10 @@ android {
         // Debug builds may opt in via OSRA_SOCIAL_MESSAGE_CONTEXT=true / -Posra.socialMessageContext=true;
         // release builds below hard-pin false unless API_BASE explicitly targets staging.
         buildConfigField("boolean", "SOCIAL_MESSAGE_CONTEXT_ENABLED", "false")
+        // Animated permission guides (Karim 4 Dec 2026): OFF everywhere except Full debug and the Full
+        // staging channel (test families). The Play build has no guide activity at all.
+        buildConfigField("boolean", "PERMISSION_GUIDE_ENABLED", "false")
+        buildConfigField("boolean", "STAGING_UPDATE_ROUTING", "false")
     }
     signingConfigs {
         // ADR-0039 D2: `fullRelease` reads only the OSRA_FULL_* variables, so the Play upload key is never
@@ -134,6 +165,14 @@ android {
                 storePassword = releaseKeystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
+            }
+        }
+        create("ciTest") {
+            if (hasCiTestKey) {
+                storeFile = ciTestKeystoreFile
+                storePassword = ciTestKeystorePassword
+                keyAlias = ciTestKeyAlias
+                keyPassword = ciTestKeyPassword
             }
         }
     }
@@ -159,7 +198,8 @@ android {
             // build type wins over the flavour's in AGP, so setting one here silently gave Full the store's
             // key (or the debug key) while the flavour block looked correct — caught by Claude on #659 in the
             // `signingReport`, and proved there: with OSRA_FULL_* set, `fullRelease` still resolved to debug.
-            // Nothing may set `signingConfig` on a build type again; the flavours own it.
+            // Release never sets `signingConfig` on a build type; the flavours own it. Only debug has
+            // the #1418 CI-test override, which does not read either release key.
             // G4 of the customer guide: the server a store build pairs against, so it never asks a child to
             // type an address the parent's screen cannot show. Read from the same repository variable the
             // parent app uses (`OSRA_API_BASE`), or `-Posra.apiBase=` locally. Checked here rather than only
@@ -178,6 +218,14 @@ android {
             if (pairApiBase.isNotEmpty() && Regex("[^A-Za-z0-9:/._~-]").containsMatchIn(pairApiBase)) {
                 throw GradleException("OSRA_API_BASE may only contain letters, digits and :/._~- (got '$pairApiBase')")
             }
+            val requiredUpdateApiBase = when (updateChannel) {
+                "staging" -> "https://api.staging.osratech.com"
+                "production" -> "https://api.osratech.com"
+                else -> null
+            }
+            if (requiredUpdateApiBase != null && pairApiBase.removeSuffix("/") != requiredUpdateApiBase) {
+                throw GradleException("The $updateChannel Full update channel requires OSRA_API_BASE=$requiredUpdateApiBase")
+            }
             buildConfigField("String", "API_BASE", "\"$pairApiBase\"")
             // #1305 item 7 / ADR-0053 (Ahmed #1325 note): a production release APK cannot enable
             // message context even if OSRA_SOCIAL_MESSAGE_CONTEXT=true is set in the environment.
@@ -194,6 +242,7 @@ android {
             )
         }
         debug {
+            signingConfig = if (hasCiTestKey) signingConfigs.getByName("ciTest") else signingConfigs.getByName("debug")
             // The debug build keeps cleartext (LAN / 10.0.2.2 dev servers) via src/debug/res/xml/network_security_config.xml.
             val socialContextDebug = (
                 System.getenv("OSRA_SOCIAL_MESSAGE_CONTEXT")
@@ -251,6 +300,48 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "full")) { variant ->
+        val channel = if (variant.buildType == "release") updateChannel else ""
+        fun field(name: String, value: String) {
+            variant.buildConfigFields.put(name, BuildConfigField("String", "\"$value\"", null))
+        }
+        fun setting(expectedChannel: String, suffix: String, pattern: Regex) {
+            val name = "FULL_UPDATE_$suffix"
+            val value = if (channel == expectedChannel) {
+                System.getenv("OSRA_$name").orEmpty().also {
+                    require(pattern.matches(it)) { "Missing or malformed OSRA_$name for the $channel Full update channel" }
+                }
+            } else ""
+            field(name, value)
+        }
+
+        val manifestKey = Regex("[0-9A-Fa-f]{64}")
+        field("FULL_UPDATE_CHANNEL", channel)
+        variant.buildConfigFields.put(
+            "STAGING_UPDATE_ROUTING",
+            BuildConfigField("boolean", (channel == "staging").toString(), null),
+        )
+        variant.buildConfigFields.put(
+            "PERMISSION_GUIDE_ENABLED",
+            BuildConfigField("boolean", (channel == "staging" || variant.buildType == "debug").toString(), null),
+        )
+        setting("production", "M1", manifestKey)
+        setting("production", "M2", manifestKey)
+        setting("staging", "STAGING_KEY", manifestKey)
+        setting("staging", "STAGING_KEY_ID", Regex("s[0-9]+"))
+        setting(
+            "staging",
+            "STAGING_RELEASE",
+            Regex("https://github[.]com/handfulofluck-lab/osra/releases/download/staging-child-latest"),
+        )
+        setting("staging", "STAGING_ASSET_HOST", Regex("release-assets[.]githubusercontent[.]com"))
+        field("FULL_UPDATE_STAGING_TEST_APK", if (channel == "staging") {
+            "https://github.com/handfulofluck-lab/osra/releases/download/staging-child-test/osra-child-full-staging-test.apk"
+        } else "")
+    }
+}
+
 kapt {
     // Required by Hilt: rewrites error types (e.g. @error.NonExistentClass stubs) during kapt.
     correctErrorTypes = true
@@ -298,6 +389,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    "fullImplementation"("com.google.crypto.tink:tink-android:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     // Roadmap 3.2: QR pairing. CameraX is Apache-2.0. The ML Kit barcode model is bundled (its
@@ -329,6 +421,12 @@ dependencies {
 // #440 review: PairingStringsTest and ResetCodeStringsTest read src/main/res/values*/strings.xml from
 // disk, so the resource files were not inputs of the test task and an edited translation left it
 // UP-TO-DATE locally. Declaring the directory makes Gradle rerun the tests when a string changes.
+// #1538 review: ReflectiveMoshiKeepRulesTest reads proguard-rules.pro and every flavour's sources from
+// disk, so an edited keep rule (or a new adapter in another flavour) must rerun it, not leave it UP-TO-DATE.
 tasks.withType<Test>().configureEach {
     inputs.dir("src/main/res").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("proguard-rules.pro").withPathSensitivity(PathSensitivity.RELATIVE)
+    listOf("main", "full", "play", "debug", "release").map { "src/$it/java" }.map { file(it) }.filter { it.isDirectory }.forEach {
+        inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
 }

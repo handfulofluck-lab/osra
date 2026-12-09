@@ -15,13 +15,14 @@ const kPairingPendingKey = 'pairing_pending';
 /// [none] means the wizard has never been started (a fresh install, or a
 /// signed-in account that predates it). [welcome] and [signIn] are the
 /// unauthenticated half; the rest need a session.
-enum OnboardingStep { none, welcome, signIn, addChild, pair, done }
+enum OnboardingStep { none, welcome, signIn, addChild, pair, monitoring, done }
 
 OnboardingStep onboardingStepFromName(String? name) => switch (name) {
       'welcome' => OnboardingStep.welcome,
       'sign_in' => OnboardingStep.signIn,
       'add_child' => OnboardingStep.addChild,
       'pair' => OnboardingStep.pair,
+      'monitoring' => OnboardingStep.monitoring,
       'done' => OnboardingStep.done,
       _ => OnboardingStep.none,
     };
@@ -31,6 +32,7 @@ String onboardingStepName(OnboardingStep step) => switch (step) {
       OnboardingStep.signIn => 'sign_in',
       OnboardingStep.addChild => 'add_child',
       OnboardingStep.pair => 'pair',
+      OnboardingStep.monitoring => 'monitoring',
       OnboardingStep.done => 'done',
       OnboardingStep.none => 'none',
     };
@@ -155,8 +157,13 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   /// Back from pairing to the child step.
   Future<void> backToChild() => _update(step: OnboardingStep.addChild);
 
-  /// A device for [childId] is paired; the flow can finish honestly.
-  Future<void> pairingFinished() =>
+  /// A device for [childId] is paired; advance to monitored-app selection
+  /// (Play decision 14 A, #1156) before the hand-over screen.
+  Future<void> pairingFinished({String? childId}) =>
+      _update(step: OnboardingStep.monitoring, pairingPending: false, childId: childId);
+
+  /// The parent finished choosing monitored apps; advance to the hand-over screen.
+  Future<void> monitoringFinished() =>
       _update(step: OnboardingStep.done, pairingPending: false);
 
   /// The parent chose to pair later. The flow completes, but the dashboard
@@ -164,8 +171,11 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   Future<void> pairingSkipped({String? childId}) =>
       _update(step: OnboardingStep.done, pairingPending: true, childId: childId);
 
-  /// Back from the done step to pairing.
+  /// Back from monitoring (or skipped-pairing done) to pairing.
   Future<void> backToPairing() => _update(step: OnboardingStep.pair);
+
+  /// Back from the done step to monitored-app selection.
+  Future<void> backToMonitoring() => _update(step: OnboardingStep.monitoring);
 
   /// The wizard is over; normal routing takes over from the next build.
   Future<void> completeSetup() =>

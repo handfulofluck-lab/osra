@@ -15,6 +15,7 @@ import '../push/fcm_push_token_source.dart';
 import '../push/notification_permission_service.dart'
     show notificationPermissionPlatformProvider;
 import 'server_provider.dart';
+import 'notification_levels_provider.dart' show clearCachedNotificationLevels;
 
 /// Injectable [ApiClient] source; overridden in tests with a fake.
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
@@ -212,9 +213,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  /// Re-reads /v1/family/me so a parent who just tapped the emailed link sees the banner go and the family
-  /// come back, without signing out.
-  Future<void> refreshVerification() => bootstrap();
+  /// Re-reads the family from the confirmation screen; a temporary failure can be retried.
+  Future<bool> refreshVerification() => _restoreSession(confirmationSession: state);
 
   /// Runs an auth call, persists the returned token, then loads /v1/family/me.
   Future<void> _authenticate(Future<Response<dynamic>> Function() call) async {
@@ -230,7 +230,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await _storage.write(key: 'jwt', value: token);
       final refresh = data['refreshToken'] as String?;
       if (refresh != null) await _storage.write(key: 'refresh', value: refresh);
-      await bootstrap();
+      await bootstrap(silentOn401: false);
     } on DioException catch (e) {
       // ADR-0052: an SMS-only account answers the password with a texted code to enter, not a failure.
       final body = e.response?.data;
@@ -328,45 +328,70 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Loads GET /v1/family/me with the stored token; clears it on 401.
-  Future<void> bootstrap() async {
+  ///
+  /// When [silentOn401] is true (startup restore of a stale stored session, #763),
+  /// a 401 clears the stale tokens quietly and returns to the plain sign-in screen
+  /// with no red error message.
+  Future<void> bootstrap({bool silentOn401 = true}) async {
+    await _restoreSession(silentOn401: silentOn401);
+  }
+
+  Future<bool> _restoreSession({AuthState? confirmationSession, bool silentOn401 = false}) async {
+    bool superseded() =>
+        _disposed || (confirmationSession != null && (_loggingOut || !identical(state, confirmationSession)));
     try {
       await _applyServerUrl();
     } catch (_) {
       // A broken server-URL read must not leave the app on the startup frame.
-      _setState(const AuthState());
-      return;
+      if (!superseded() && confirmationSession == null) _setState(const AuthState());
+      return false;
     }
     String? token;
     try {
       token = await _storage.read(key: 'jwt');
     } catch (_) {
-      token = null; // secure storage unavailable (e.g. tests) — stay logged out
+      if (!superseded() && confirmationSession == null) _setState(const AuthState());
+      return false;
     }
+    if (superseded()) return false;
     if (token == null) {
       _setState(const AuthState());
-      return;
+      return false;
     }
     try {
       final res = await _api.raw.get('/v1/family/me');
       final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
+      if (superseded()) return false;
       _loggingOut = false;
       _setState(AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family));
       // #1173: Notification permission prompting and token registration are
       // coordinated by NotificationPermissionController once the parent is
       // signed in and past first-run family setup (never during onboarding or
       // cold start before sign-in), and re-checked on AppLifecycleState.resumed.
+      return true;
     } on DioException catch (e) {
+      if (superseded()) return false;
+      final error = _errorMessage(e);
       if (e.response?.statusCode == 401) {
         try {
           await _storage.delete(key: 'jwt');
+          // A shared phone must not inherit the previous parent's notification choices (Fable review).
+          await clearCachedNotificationLevels();
           await _storage.delete(key: 'refresh');
         } catch (_) {}
+        if (!superseded()) {
+          _setState(silentOn401 ? const AuthState() : AuthState(error: error));
+        }
+      } else if (confirmationSession == null) {
+        _setState(AuthState(error: error));
       }
-      _setState(AuthState(error: _errorMessage(e)));
     } catch (e) {
       logParentError(e);
-      _setState(const AuthState(error: 'unexpected_error'));
+      if (!superseded() && confirmationSession == null) {
+        _setState(const AuthState(error: 'unexpected_error'));
+      }
     }
+    return false;
   }
 
   /// Deletes the stored tokens and resets to the logged-out state.
@@ -389,6 +414,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } catch (_) {}
       try {
         await _storage.delete(key: 'jwt');
+        // A shared phone must not inherit the previous parent's notification choices (Fable review).
+        await clearCachedNotificationLevels();
         await _storage.delete(key: 'refresh');
       } catch (_) {}
       _setState(const AuthState());
@@ -425,6 +452,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
     try {
       await _storage.delete(key: 'jwt');
+      // A shared phone must not inherit the previous parent's notification choices (Fable review).
+      await clearCachedNotificationLevels();
       await _storage.delete(key: 'refresh');
     } catch (_) {}
     _setState(const AuthState());
@@ -434,6 +463,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   static String _errorMessage(DioException e) {
     logParentError(e);
     if (isNetworkDioError(e)) return 'network_error';
+    final status = e.response?.statusCode;
+    if (status == 429) return 'too_many_attempts';
+    if (status != null && status >= 500) return 'server_unavailable';
     final data = e.response?.data;
     if (data is Map) {
       final err = data['error'];

@@ -133,6 +133,10 @@ open class TamperGuardActivity : ComponentActivity() {
                 if (intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false)) {
                     openManagementScreen(this)
                 }
+                // #1304 (Ahmed on #1305): a parent who unlocked a Settings screen is often looking for the way to
+                // remove OSRA. One line tells them where it is, instead of uninstalling inside the grace window.
+                SettingsGuardPostUnlockHint.messageRes(reason, intent.getBooleanExtra(EXTRA_MANAGE_SPACE, false))
+                    ?.let { android.widget.Toast.makeText(applicationContext, it, android.widget.Toast.LENGTH_LONG).show() }
                 setResult(RESULT_OK)
                 finish()
             } else {
@@ -306,6 +310,7 @@ open class TamperGuardActivity : ComponentActivity() {
     }
 
     private fun goHome() {
+        if (guardGate) GuardGateState.lastDismissedHomeMs = System.currentTimeMillis()
         setResult(RESULT_CANCELED)
         startActivity(
             android.content.Intent(android.content.Intent.ACTION_MAIN)
@@ -457,4 +462,18 @@ class TamperGuardTaskActivity : TamperGuardActivity() {
         }
         super.onCreate(savedInstanceState)
     }
+}
+
+/**
+ * #1304: which line, if any, follows a correct parent PIN. Only the Settings guard gets the "where to remove OSRA"
+ * hint: Re-pair, Remove and Ring are already the action the parent asked for, and the App-info route opens the
+ * management screen itself.
+ */
+object SettingsGuardPostUnlockHint {
+    fun messageRes(reason: String, manageSpace: Boolean): Int? =
+        if (reason == TamperGuardActivity.REASON_SETTINGS && !manageSpace) {
+            com.familyshield.agent.R.string.pin_gate_settings_unlocked_hint
+        } else {
+            null
+        }
 }

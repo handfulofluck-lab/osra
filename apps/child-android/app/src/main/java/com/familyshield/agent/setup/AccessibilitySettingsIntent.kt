@@ -8,9 +8,8 @@ import android.provider.Settings
  * "Downloaded apps" and then OSRA on their own. On Android 13+ `ACTION_ACCESSIBILITY_DETAILS_SETTINGS` goes
  * straight to our own service's switch.
  *
- * Only the *choice* lives here, as plain data: the JVM unit suite has no `Intent` (the android.jar stub throws),
- * and the behaviour worth a row is "which screen, on which API level, when an OEM skin does not implement the
- * details activity". [GrantChecks] turns the choice into an Intent.
+ * Intent selection and fallback control flow live here as plain data, so the JVM suite needs no Android `Intent`.
+ * [GrantChecks] builds the primary Intent and [PairingActivity] adapts that choice and its fallback for the device.
  */
 object AccessibilitySettingsIntent {
 
@@ -32,15 +31,56 @@ object AccessibilitySettingsIntent {
     data class Choice(val action: String, val withComponent: Boolean)
 
     /**
-     * The details screen when the platform has it (API 33+) *and* something on this device resolves it; the
-     * general list otherwise. The resolvability check is the OEM-skin guard: MIUI/HyperOS and some OnePlus builds
-     * ship Settings without the details activity, and an unresolvable intent would strand the parent with a dead
-     * button.
+     * The details screen when the platform has it (API 33+), something on this device resolves it, *and* the
+     * OEM is not Xiaomi/Redmi/POCO (MIUI/HyperOS).
+     *
+     * #1578: On MIUI/HyperOS Android 13+, Settings registers and accepts `ACTION_ACCESSIBILITY_DETAILS_SETTINGS`
+     * without throwing, then immediately finishes without showing OSRA's toggle, leaving the parent back on
+     * `PairingActivity` with nothing opened. Routing Xiaomi-family devices directly to the general Accessibility
+     * list avoids that silent no-op while preserving one-tap details navigation on stock/Samsung Android 13+.
+     *
+     * Resolvability still does not prove that non-MIUI OEMs will permit the start, so [PairingActivity] also
+     * wraps both the onboarding row and the status-screen button in [launchWithFallback].
      */
-    fun chooseAction(sdkInt: Int = Build.VERSION.SDK_INT, resolvesDetails: Boolean): Choice =
-        if (sdkInt >= Build.VERSION_CODES.TIRAMISU && resolvesDetails) {
+    fun chooseAction(
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        resolvesDetails: Boolean,
+        manufacturer: String? = Build.MANUFACTURER,
+        brand: String? = Build.BRAND,
+    ): Choice =
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU &&
+            resolvesDetails &&
+            !MiuiBackgroundPopupPolicy.isXiaomiFamily(manufacturer) &&
+            !MiuiBackgroundPopupPolicy.isXiaomiFamily(brand)
+        ) {
             Choice(ACTION_DETAILS, withComponent = true)
         } else {
             Choice(Settings.ACTION_ACCESSIBILITY_SETTINGS, withComponent = false)
         }
+
+    fun fallbackAction(action: String): String? =
+        if (action == ACTION_DETAILS) Settings.ACTION_ACCESSIBILITY_SETTINGS else null
+
+    data class LaunchOutcome(
+        val launched: Boolean,
+        val primaryFailure: Exception?,
+        val fallbackFailure: Exception?,
+    )
+
+    fun <T> launchWithFallback(primary: T, fallback: T?, launch: (T) -> Unit): LaunchOutcome {
+        try {
+            launch(primary)
+            return LaunchOutcome(launched = true, primaryFailure = null, fallbackFailure = null)
+        } catch (primaryFailure: Exception) {
+            if (fallback == null) {
+                return LaunchOutcome(launched = false, primaryFailure = primaryFailure, fallbackFailure = null)
+            }
+            try {
+                launch(fallback)
+                return LaunchOutcome(launched = true, primaryFailure = primaryFailure, fallbackFailure = null)
+            } catch (fallbackFailure: Exception) {
+                return LaunchOutcome(launched = false, primaryFailure = primaryFailure, fallbackFailure = fallbackFailure)
+            }
+        }
+    }
 }

@@ -34,8 +34,15 @@ export async function runBlockedAttemptSummarySweep(
       category: { in: [...BLOCKED_GROUP_CATEGORIES] },
       createdAt: { gte: new Date(nowMs - LOOKBACK_MS) },
       heldDuringSetup: false,
+      // #1433: an answered access request is not waiting for anything. A summary that stamped it
+      // unacknowledged again put the card back on Home, where a parent could re-answer a decision
+      // they had already taken. Filtered here and guarded again below.
+      accessRequestResolution: { is: null },
     },
-    include: { child: { select: { familyId: true, displayName: true } } },
+    include: {
+      child: { select: { familyId: true, displayName: true } },
+      accessRequestResolution: { select: { alertId: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
   if (!Array.isArray(rows)) return { checked: 0, pushed: [] };
@@ -46,8 +53,10 @@ export async function runBlockedAttemptSummarySweep(
   const pushed: BlockedSummaryPushed[] = [];
 
   for (const row of rows) {
+    // Belt and braces with the `where` above: an answered request is never summarised.
+    if (row.accessRequestResolution) continue;
     const familyId = row.child?.familyId;
-    if (!familyId) continue;
+    if (!familyId || !row.childId) continue;
     const rawMeta = (row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
       ? row.metadata
       : {}) as Record<string, unknown>;
@@ -82,8 +91,12 @@ export async function runBlockedAttemptSummarySweep(
       ...(willPush ? nextPushDelivery(rawMeta, nowIso) : { summaryGroupedInto: groupPush!.alertId }),
     };
     // Compare-and-set on the count: an attempt that lands during the sweep keeps its summary for the next tick.
+    // #1433 (Codex, 23:04): the answer can also land in that window. The read filtered answered rows out,
+    // but a parent who answers between this read and this write would still have the alert reset to unread
+    // and a summary pushed about a decision already taken — so the write re-checks the same condition and
+    // a lost race simply skips this row.
     const res = await prisma.alert.updateMany({
-      where: { id: row.id, attemptCount: row.attemptCount },
+      where: { id: row.id, attemptCount: row.attemptCount, accessRequestResolution: { is: null } },
       data: { acknowledged: false, metadata: nextMetadata as Prisma.InputJsonValue },
     });
     if (res.count !== 1) continue;

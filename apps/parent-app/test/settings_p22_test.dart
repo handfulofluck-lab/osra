@@ -56,6 +56,7 @@ void main() {
       'settingsRow-twoStep',
       'settingsRow-signOut',
       'settingsRow-signOutAll',
+      'settingsRow-notifications',
       'settingsRow-digest',
       'settingsRow-deleteAccount',
     ]) {
@@ -115,7 +116,10 @@ void main() {
 
   testWidgets('sign out of all devices asks first, and cancel touches nothing', (tester) async {
     await pump(tester);
-    await tester.tap(find.byKey(const ValueKey('settingsRow-signOutAll')));
+    final signOutAllRow = find.byKey(const ValueKey('settingsRow-signOutAll'));
+    await tester.ensureVisible(signOutAllRow);
+    await tester.pumpAndSettle();
+    await tester.tap(signOutAllRow);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settingsSignOutAllDialog')), findsOneWidget);
     expect(find.text('Sign out everywhere'), findsOneWidget);

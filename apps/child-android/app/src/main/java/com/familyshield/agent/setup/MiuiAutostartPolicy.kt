@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 
 /** Classification of Xiaomi/MIUI Autostart AppOp (`10008`). */
 enum class MiuiAutostartState {
@@ -62,6 +63,20 @@ data class BatteryStepEvaluation(
 )
 
 /**
+ * #1541: Distinct presentation stages for `Grant.BATTERY` on Xiaomi/MIUI so the screen progresses
+ * from Autostart -> Battery saver ("No restrictions") -> one-tap "Done, both are on" instead of
+ * reading like a repeat ask.
+ */
+enum class BatteryStepUiPhase {
+    /** Standard Android or MIUI stage 1 (Autostart not yet granted). */
+    PRIMARY,
+    /** MIUI stage 2: Autostart is on; next tap opens MIUI Battery saver ("No restrictions"). */
+    MIUI_BATTERY_SAVER_NEXT,
+    /** MIUI stage 3: Autostart is on and Battery saver was opened; one-tap confirm finishes the step. */
+    MIUI_CONFIRM_DONE,
+}
+
+/**
  * Single-read launch plan for `Grant.BATTERY` tying the launched route to one evaluation of OS state.
  * [miuiOemBatteryComponent] is non-null only when an explicit MIUI OEM battery-saver activity resolved
  * as [primaryIntent] (never when only the generic Android `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
@@ -84,7 +99,10 @@ object MiuiAutostartPolicy {
 
     const val MODE_ALLOWED: Int = AppOpsManager.MODE_ALLOWED
 
+    private const val TAG = "MiuiAutostartPolicy"
     private const val PREFS = "osra_miui_autostart_confirm_v1"
+    @Volatile
+    private var lastLoggedEvaluation: String? = null
     private const val KEY_PARENT_CONFIRMED = "parent_confirmed"
     private const val KEY_AUTOSTART_ATTESTED_AT_MS = "autostart_attested_at_ms"
     private const val KEY_BATTERY_SAVER_OPENED = "battery_saver_opened"
@@ -243,6 +261,71 @@ object MiuiAutostartPolicy {
         batterySaverConfirmed = batterySaverConfirmed,
     ).shouldOfferConfirmation
 
+    /**
+     * #1423 (Ahmed suggestion 2): once the parent has already opened and returned from the MIUI
+     * battery-saver screen (`OPEN_BATTERY_SAVER`) and `shouldOfferConfirmation` is true, promote
+     * the confirm button to the primary action and demote reopening Settings to the secondary one
+     * so the battery step never looks like an endless loop.
+     */
+    fun shouldPromoteConfirmButton(evaluation: BatteryStepEvaluation): Boolean =
+        evaluation.shouldOfferConfirmation && evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER
+
+    /**
+     * #1541: Maps an evaluation to its MIUI UI stage while keeping the #1423 Autostart-first order
+     * intact (`OPEN_MIUI_AUTOSTART` -> `OPEN_BATTERY_SAVER` -> promoted one-tap confirm).
+     */
+    fun uiPhase(manufacturer: String?, evaluation: BatteryStepEvaluation): BatteryStepUiPhase = when {
+        !isXiaomiFamily(manufacturer) -> BatteryStepUiPhase.PRIMARY
+        shouldPromoteConfirmButton(evaluation) -> BatteryStepUiPhase.MIUI_CONFIRM_DONE
+        !evaluation.isGranted && evaluation.nextStep == NextBatteryStep.OPEN_BATTERY_SAVER ->
+            BatteryStepUiPhase.MIUI_BATTERY_SAVER_NEXT
+        else -> BatteryStepUiPhase.PRIMARY
+    }
+
+    /**
+     * #1423 (Ahmed suggestion 3): one concise diagnostic line per evaluation state naming every
+     * unsatisfied condition so a phone log shows immediately why `Grant.BATTERY` stayed open.
+     */
+    fun formatEvaluationLog(
+        manufacturer: String?,
+        ignoringBatteryOptimizations: Boolean,
+        op10008Mode: Int?,
+        autostartConfirmed: Boolean,
+        batterySaverOpened: Boolean,
+        batterySaverConfirmed: Boolean,
+        evaluation: BatteryStepEvaluation,
+    ): String {
+        val autostartState = classifyState(manufacturer, op10008Mode)
+        val missing = buildList {
+            if (isXiaomiFamily(manufacturer)) {
+                when (autostartState) {
+                    MiuiAutostartState.DENIED -> add("autostart_denied")
+                    MiuiAutostartState.UNREADABLE -> if (!autostartConfirmed) add("autostart_unconfirmed")
+                    MiuiAutostartState.ALLOWED -> Unit
+                }
+                if (!ignoringBatteryOptimizations) {
+                    add("ignoring_battery_false")
+                    if (!batterySaverOpened) add("miui_battery_saver_not_opened")
+                    if (!batterySaverConfirmed) add("miui_battery_saver_unconfirmed")
+                }
+            } else if (!ignoringBatteryOptimizations) {
+                add("ignoring_battery_false")
+            }
+        }
+        return "battery_step granted=${evaluation.isGranted} next=${evaluation.nextStep} " +
+            "autostart=$autostartState ignoringBattery=$ignoringBatteryOptimizations " +
+            "autostartConfirmed=$autostartConfirmed saverOpened=$batterySaverOpened " +
+            "saverConfirmed=$batterySaverConfirmed offerConfirm=${evaluation.shouldOfferConfirmation} " +
+            "promoteConfirm=${shouldPromoteConfirmButton(evaluation)} source=${evaluation.grantSource} " +
+            "missing=${if (missing.isEmpty()) "none" else missing.joinToString(",")}"
+    }
+
+    private fun logEvaluationIfChanged(line: String) {
+        if (lastLoggedEvaluation == line) return
+        lastLoggedEvaluation = line
+        runCatching { Log.i(TAG, line) }
+    }
+
     /** Allow-list of explicit MIUI OEM battery-saver activities that qualify as launch provenance. */
     val ALLOWED_MIUI_OEM_BATTERY_COMPONENTS: Set<String> = setOf(
         "com.miui.powerkeeper/com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
@@ -306,6 +389,7 @@ object MiuiAutostartPolicy {
             .putBoolean(KEY_BATTERY_SAVER_OPENED, true)
             .putString(KEY_BATTERY_SAVER_OPENED_COMPONENT, oemComponent)
             .apply()
+        runCatching { Log.i(TAG, "battery_step miui_battery_saver_opened component=$oemComponent") }
     }
 
     /**
@@ -319,17 +403,22 @@ object MiuiAutostartPolicy {
         val op10008 = MiuiBackgroundPopupPolicy.checkOpMode(context, OP_AUTO_START)
         val state = classifyState(Build.MANUFACTURER, op10008)
         val editor = prefs(context).edit()
+        var recorded: String = "none"
         if (state == MiuiAutostartState.UNREADABLE && !isParentConfirmed(context)) {
             editor.putBoolean(KEY_PARENT_CONFIRMED, true)
             editor.putLong(KEY_AUTOSTART_ATTESTED_AT_MS, nowMs)
+            recorded = "autostart"
         } else if (isGranted(context) && hasBatterySaverBeenOpened(context)) {
             editor.putBoolean(KEY_BATTERY_SAVER_CONFIRMED, true)
             editor.putLong(KEY_BATTERY_SAVER_ATTESTED_AT_MS, nowMs)
+            recorded = "battery_saver"
         }
         editor.apply()
+        runCatching { Log.i(TAG, "battery_step parent_confirmed kind=$recorded") }
     }
 
     fun clearParentConfirmation(context: Context) {
+        lastLoggedEvaluation = null
         prefs(context).edit()
             .remove(KEY_PARENT_CONFIRMED)
             .remove(KEY_AUTOSTART_ATTESTED_AT_MS)
@@ -350,20 +439,41 @@ object MiuiAutostartPolicy {
         )
     }
 
+    fun evaluateForDevice(context: Context): BatteryStepEvaluation {
+        val ignoringBattery = context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+        return evaluateForDevice(context, ignoringBattery)
+    }
+
     fun evaluateForDevice(context: Context, ignoringBatteryOptimizations: Boolean): BatteryStepEvaluation {
         val op10008 = if (isXiaomiFamily(Build.MANUFACTURER)) {
             MiuiBackgroundPopupPolicy.checkOpMode(context, OP_AUTO_START)
         } else {
             null
         }
-        return evaluateBatteryStep(
+        val autostartConfirmed = isParentConfirmed(context)
+        val batterySaverOpened = hasBatterySaverBeenOpened(context)
+        val batterySaverConfirmed = isBatterySaverConfirmed(context)
+        val evaluation = evaluateBatteryStep(
             manufacturer = Build.MANUFACTURER,
             ignoringBatteryOptimizations = ignoringBatteryOptimizations,
             op10008Mode = op10008,
-            autostartConfirmed = isParentConfirmed(context),
-            batterySaverOpened = hasBatterySaverBeenOpened(context),
-            batterySaverConfirmed = isBatterySaverConfirmed(context),
+            autostartConfirmed = autostartConfirmed,
+            batterySaverOpened = batterySaverOpened,
+            batterySaverConfirmed = batterySaverConfirmed,
         )
+        logEvaluationIfChanged(
+            formatEvaluationLog(
+                manufacturer = Build.MANUFACTURER,
+                ignoringBatteryOptimizations = ignoringBatteryOptimizations,
+                op10008Mode = op10008,
+                autostartConfirmed = autostartConfirmed,
+                batterySaverOpened = batterySaverOpened,
+                batterySaverConfirmed = batterySaverConfirmed,
+                evaluation = evaluation,
+            ),
+        )
+        return evaluation
     }
 
     fun isFullBatteryStepGranted(context: Context, ignoringBatteryOptimizations: Boolean): Boolean =

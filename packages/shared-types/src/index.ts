@@ -23,6 +23,8 @@ export interface Device { id: UUID; childId: UUID; platform: Platform; model: st
   setupCompletedAt?: ISODate; }
 export interface RuleSet { id: UUID; childId: UUID; screenTime: ScreenTimeRule;
   webFilter: WebFilterRule; appRules: AppRule[]; routines: Routine[]; updatedAt: ISODate;
+  /** F7: device view only. Family adults' display names (owner first, max 4); empty = "your parents". */
+  adultNames?: string[];
   /** ADR-0037 PR B3: iPhone app groups the parent blocks, by the id the phone reported. */
   appGroupRules?: AppGroupRule[]; }
 /** ADR-0037 PR B3: a rule on an iPhone app group (`DeviceSetup.groups`). Only `block` for now; limits are PR C. */
@@ -55,9 +57,16 @@ export const ALERT_BODY_KEYS = [
   "alertBodySetupCompleted",
   "alertBodySetupIncomplete",
   "alertBodyDataCleared",
+  "alertBodyAppUninstalled",
+  "alertBodyProtectionRemovedForUninstall",
+  "alertBodyChildDeleted",
+  "alertBodyRingChildDismissed",
+  "alertBodyRingPinStopped",
+  "alertBodyRingParentStopped",
+  "alertBodyRingTimedOut",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
-export type AlertBodyParams = Record<string, string | number>;
+export type AlertBodyParams = Record<string, string | number | boolean>;
 
 export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   severity: "info"|"warning"|"critical";

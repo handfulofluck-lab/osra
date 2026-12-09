@@ -37,25 +37,26 @@ class LockEnforcementPolicyTest {
     private val facts = FakeFacts(system = oemSystem)
 
     @Test
-    fun `locking modes are locked and paused only - legacy paused_internet is retired (#1240 B2)`() {
+    fun `locking mode is locked only - legacy paused and paused_internet are retired (#1240 B2, #1454 item 5)`() {
         assertTrue(LockEnforcementPolicy.isLockingMode("locked"))
-        assertTrue(LockEnforcementPolicy.isLockingMode("paused"))
+        assertFalse(LockEnforcementPolicy.isLockingMode("paused"))
         assertFalse(LockEnforcementPolicy.isLockingMode("paused_internet"))
         assertTrue(LockEnforcementPolicy.isLegacyOverlayMode("paused_internet"))
+        assertTrue(LockEnforcementPolicy.isLegacyOverlayMode("paused"))
         assertFalse(LockEnforcementPolicy.isLegacyOverlayMode("locked"))
         assertEquals(LockState.MODE_NONE, LockEnforcementPolicy.normalizeStoredMode("paused_internet"))
+        assertEquals(LockState.MODE_NONE, LockEnforcementPolicy.normalizeStoredMode("paused"))
         assertEquals("locked", LockEnforcementPolicy.normalizeStoredMode("locked"))
-        assertEquals("paused", LockEnforcementPolicy.normalizeStoredMode("paused"))
         assertFalse(LockEnforcementPolicy.isLockingMode("none"))
         assertFalse(LockEnforcementPolicy.isLockingMode("unlock"))
         assertFalse(LockEnforcementPolicy.isLockingMode(null))
     }
 
     @Test
-    fun `re-raises over the launcher, recents, settings and other apps while locked but never for retired paused_internet`() {
+    fun `re-raises over the launcher, recents, settings and other apps while locked but never for retired pause modes`() {
         for (pkg in listOf("com.sec.android.app.launcher", "com.android.settings", "com.whatsapp", "com.google.android.youtube")) {
             assertTrue(pkg, LockEnforcementPolicy.shouldReraise("locked", pkg, own, facts))
-            assertTrue(pkg, LockEnforcementPolicy.shouldReraise("paused", pkg, own, facts))
+            assertFalse(pkg, LockEnforcementPolicy.shouldReraise("paused", pkg, own, facts))
             assertFalse(pkg, LockEnforcementPolicy.shouldReraise("paused_internet", pkg, own, facts))
         }
     }
@@ -170,10 +171,6 @@ class LockEnforcementPolicyTest {
         assertTrue(
             "PairingActivity (single-package) must trigger lock reraise",
             LockEnforcementPolicy.shouldReraise("locked", prodOwn, prodOwn, facts, ownWindowClass = pairingClass),
-        )
-        assertTrue(
-            "PairingActivity (paused, single-package) must trigger lock reraise",
-            LockEnforcementPolicy.shouldReraise("paused", prodOwn, prodOwn, facts, ownWindowClass = pairingClass),
         )
         assertTrue(
             "PairingActivity (WindowSnapshot) must trigger lock reraise",
@@ -502,6 +499,30 @@ class LockEnforcementPolicyTest {
         )
     }
 
+    @Test
+    fun `late accessibility binding catches up the post-PIN lock check after setup`() {
+        val serviceFile = java.io.File("src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+            .takeIf { it.isFile }
+            ?: java.io.File("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
+        val src = serviceFile.readText()
+            .replace(Regex("/\\*.*?\\*/"), "")
+            .replace(Regex("(?m)//.*$"), "")
+        val connected = src.substringAfter("override fun onServiceConnected()")
+            .substringBefore("override fun onUnbind(")
+        val runningAt = connected.indexOf("isRunning = true")
+        val callsAt = connected.indexOf("calls.onConnected()")
+        val rulesAt = connected.indexOf("rules.addRulesChangedListener")
+        val catchUpAt = connected.indexOf("onUserPresentLockCheck()")
+
+        assertTrue("service must be marked running before the catch-up", runningAt >= 0 && runningAt < catchUpAt)
+        assertTrue("call/media setup must precede the catch-up", callsAt >= 0 && callsAt < catchUpAt)
+        assertTrue("rule listener setup must precede the catch-up", rulesAt >= 0 && rulesAt < catchUpAt)
+
+        val userPresentFn = src.substringAfter("private fun onUserPresentLockCheck()")
+            .substringBefore("private fun enforceLockState(")
+        assertTrue("the catch-up must retain the keyguard guard", userPresentFn.contains("isKeyguardLocked"))
+    }
+
     /**
      * osra-security#95/#97 L4: LockEmergencyDialPolicy chooses the OS emergency dialer when a
      * handler resolves and falls back to Intent.ACTION_DIAL otherwise, using only the public-SDK
@@ -545,10 +566,10 @@ class LockEnforcementPolicyTest {
         assertTrue(
             "LockActivity must wire onEmergencyCall and onCallParent into OverlayScreen",
             lockSrc.contains("onEmergencyCall = ::openEmergencyDialer") &&
-                lockSrc.contains("onCallParent = ::openDialer"),
+                lockSrc.contains("onCallParent = ::openCallParent"),
         )
         val openEmergencyFn = lockSrc.substringAfter("private fun openEmergencyDialer()")
-            .substringBefore("private fun openDialer()")
+            .substringBefore("private fun openCallParent()")
         assertTrue(
             "openEmergencyDialer must use LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION and fall back to openDialer()",
             openEmergencyFn.contains("LockEmergencyDialPolicy.EMERGENCY_DIALER_ACTION") &&
@@ -579,7 +600,7 @@ class LockEnforcementPolicyTest {
                 afterAlwaysAllowed.contains("R.string.lock_emergency_call") &&
                 afterAlwaysAllowed.contains("onClick = onCallParent") &&
                 afterAlwaysAllowed.contains("R.string.c02_call_parent") &&
-                afterAlwaysAllowed.contains("R.string.c02_emergency_note"),
+                afterAlwaysAllowed.contains("R.string.lock_emergency_note"),
         )
         assertTrue(
             "LockActivity must load real launcher icons via PackageManager.getApplicationIcon and render them in AllowedAppIconTile (#1305 item 1)",
@@ -596,7 +617,7 @@ class LockEnforcementPolicyTest {
             openAllowedFn.contains("allowedAppsState.value.none { it.packageId == packageId }") &&
                 openAllowedFn.contains("packageManager.getLaunchIntentForPackage(packageId)"),
         )
-        for (key in listOf("lock_emergency_call", "c02_call_parent", "c02_emergency_note")) {
+        for (key in listOf("lock_emergency_call", "c02_call_parent", "c02_emergency_note", "lock_emergency_note")) {
             assertTrue("EN strings missing $key", enStrings.contains("name=\"$key\""))
             assertTrue("AR strings missing $key", arStrings.contains("name=\"$key\""))
         }

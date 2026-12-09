@@ -77,7 +77,7 @@ class PauseInternetAndLockAllowlist1183Test {
             LockEnforcementPolicy.shouldReraise("locked", eduApp, own, facts, allowed),
         )
         assertFalse(
-            "always-allowed app must stay open under Pause (single-package form)",
+            "retired pause mode must not raise overlay",
             LockEnforcementPolicy.shouldReraise("paused", phoneApp, own, facts, allowed),
         )
         assertTrue(
@@ -130,6 +130,76 @@ class PauseInternetAndLockAllowlist1183Test {
         assertFalse(
             "emergency dialer stays uncovered even if another window is visible",
             LockEnforcementPolicy.shouldReraise("locked", emergencyWithGame, own, facts, allowed),
+        )
+    }
+
+    @Test
+    fun `framework starting window does not relock an allowed app before activation`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(eduApp),
+            ),
+        )
+
+        assertFalse(
+            "an allowed target and a framework starting window must not re-raise Lock",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                setOf(eduApp),
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
+    fun `framework starting window does not relock an emergency target before activation`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(dialer),
+            ),
+        )
+
+        assertFalse(
+            "an emergency target and a framework starting window must not re-raise Lock",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
+        )
+    }
+
+    @Test
+    fun `framework starting window does not shield a blocked target`() {
+        val snapshot = WindowSnapshot(
+            activePackage = own,
+            windows = listOf(
+                VisibleWindow(own),
+                VisibleWindow(EssentialPackages.FRAMEWORK_PACKAGE),
+                VisibleWindow(gameApp),
+            ),
+        )
+
+        assertTrue(
+            "a blocked target must still raise Lock during the same transition",
+            LockEnforcementPolicy.shouldReraise(
+                "locked",
+                snapshot,
+                own,
+                facts,
+                ownWindowClass = LockEnforcementPolicy.LOCK_ACTIVITY_CLASS,
+            ),
         )
     }
 
