@@ -6,9 +6,19 @@ possible in Windows and macOS."*
 
 This file is the contract for every screen of the parent app and of OSRA Kids on every platform. It says what a
 screen holds, how a control behaves and what the words are. `tokens.json` beside it holds every colour, radius and
-type size. `reference/` holds the same six screens drawn in both themes.
+type size. `reference/screens.html` draws six screens in both themes.
 
-| Reference | Light (Calm) | Dark (Control room) |
+**What is the reference.** `reference/screens.html`, read with `tokens.json`, is the reference for every screen:
+the HTML for placement and the tokens for colour. Open it in a browser (`?theme=dark` for dark) to read exact sizes.
+It draws each screen in English on a 390 px wide frame. All names and figures in it are invented demo data.
+
+**The PNG frames are historical.** The twelve images below were rendered from an earlier version of
+`screens.html`, at 390 CSS px and 2× (780 px wide), in English. They show the palette from before the brand-colour
+updates on `main` (#1305, #1315): the light page is `#F1F5F4`, not `#F4F8F6`, and the dark primary `#7FD6CB` does
+not appear. They are kept as history only. Do not take a colour from them, and where they differ from the HTML,
+the HTML wins.
+
+| Historical frame | Light (Calm) | Dark (Control room) |
 |---|---|---|
 | Parent home | `reference/light-home.png` | `reference/dark-home.png` |
 | Map | `reference/light-map.png` | `reference/dark-map.png` |
@@ -16,9 +26,6 @@ type size. `reference/` holds the same six screens drawn in both themes.
 | Rule sheet (daily limit by day) | `reference/light-limit.png` | `reference/dark-limit.png` |
 | OSRA Kids home | `reference/light-kids.png` | `reference/dark-kids.png` |
 | OSRA Kids block screen | `reference/light-block.png` | `reference/dark-block.png` |
-
-`reference/screens.html` is the source of those images. Open it in a browser (`?theme=dark` for dark) to read exact
-sizes. All names and figures in it are invented demo data.
 
 ## 1. Principles
 
@@ -287,7 +294,11 @@ it is today.
 
 A screen is done when:
 
-1. It matches its reference image in both themes at 360, 390 and 430 px wide, in English and Arabic.
+1. In both themes, its placement matches the 390 px English reference in `reference/screens.html`, and its colours
+   match `tokens.json` (not the historical PNG frames). The 390 px reference defines placement only; there are no
+   separate references for other widths or for Arabic. Each platform demonstrates, with screenshots in both themes,
+   that the screen adapts at 360 and 430 px wide and in Arabic (right to left, mirrored, as in section 5): nothing
+   is clipped or overlaps, and nothing moves or disappears except by the width change or the mirror.
 2. Its colours come from the token layer; no screen names a colour.
 3. The tap counts in 3.10 hold for the paths it touches.
 4. A golden or screenshot test pins it in both themes.

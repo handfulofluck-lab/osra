@@ -48,8 +48,9 @@ same language on iOS and Android, and as far as possible on Windows and macOS.
    reached the phone.
 8. **OSRA Kids is a product surface**: time left, what is next, a way to ask, and what parents can see. Technical
    detail moves to a hidden diagnostics page.
-9. **A screen is accepted against its reference image in both themes, in English and Arabic**, and the redesign is
-   accepted by the task test in section 8 of the design language.
+9. **A screen is accepted against its reference in both themes**: placement against the 390 px English reference
+   (`reference/screens.html`), colour against `tokens.json`, with each platform showing the screen's adaptation at
+   360 and 430 px and in Arabic. The redesign is accepted by the task test in section 8 of the design language.
 
 ## Why not the alternatives
 
