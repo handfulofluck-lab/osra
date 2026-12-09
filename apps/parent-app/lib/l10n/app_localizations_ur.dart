@@ -1,0 +1,5331 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Urdu (`ur`).
+class AppLocalizationsUr extends AppLocalizations {
+  AppLocalizationsUr([String locale = 'ur']) : super(locale);
+
+  @override
+  String get appName => 'OSRA';
+
+  @override
+  String get deleteAccountTitle => 'اکاؤنٹ حذف کریں';
+
+  @override
+  String get deleteAccountFamilyWarning =>
+      'اس سے آپ کا پورا خاندان حذف ہو جائے گا: ہر بچہ، ہر ڈیوائس اور دیگر تمام والدین۔ اسے واپس نہیں لیا جا سکتا۔';
+
+  @override
+  String get deleteAccountSelfWarning =>
+      'اس سے آپ کا اکاؤنٹ حذف ہو جائے گا اور آپ سائن آؤٹ ہو جائیں گے۔ خاندان اور بچے برقرار رہیں گے۔';
+
+  @override
+  String get deleteAccountFamilyStopsTitle => 'کیا حذف کیا جائے گا';
+
+  @override
+  String get deleteAccountFamilyStopsData =>
+      'ہر بچے کا ڈیٹا: مقام کی تاریخ، ایپ اور ویب سرگرمی، اور چیٹ اسکینز۔';
+
+  @override
+  String get deleteAccountFamilyStopsDevices =>
+      'ہر جڑی ہوئی ڈیوائس کا رابطہ ختم ہو جائے گا اور ایجنٹ نگرانی بند کر دے گا۔';
+
+  @override
+  String get deleteAccountFamilyStopsParents =>
+      'آپ کے سمیت تمام والدین کے اکاؤنٹس۔';
+
+  @override
+  String get deleteAccountSelfStopsTitle => 'کیا حذف کیا جائے گا';
+
+  @override
+  String get deleteAccountSelfStopsAccount =>
+      'آپ کا اکاؤنٹ اور سائن ان۔ خاندان آپ کے بغیر کام کرتا رہے گا۔';
+
+  @override
+  String get deleteAccountSelfStopsFamilyKept =>
+      'بچے خاندان کے باقی افراد کی نگرانی میں رہیں گے۔';
+
+  @override
+  String deleteAccountTypeEmail(String email) {
+    return 'تصدیق کے لیے اپنا ای میل لکھیں: $email';
+  }
+
+  @override
+  String get deleteAccountTypeHint => 'حذف کرنے کے بعد واپسی ممکن نہیں۔';
+
+  @override
+  String get deleteAccountSubmit => 'اکاؤنٹ حذف کریں';
+
+  @override
+  String get deleteAccountBusy => 'حذف کیا جا رہا ہے…';
+
+  @override
+  String get deleteAccountPasswordRequired =>
+      'اپنا پاس ورڈ درج کریں۔ صرف کوڈ سے اکاؤنٹ حذف نہیں ہو سکتا۔';
+
+  @override
+  String get deleteAccountReauthFailed =>
+      'یہ پاس ورڈ یا کوڈ قبول نہیں کیا گیا۔ کچھ بھی حذف نہیں ہوا۔';
+
+  @override
+  String get deleteAccountMfaReenroll =>
+      'آپ کے اکاؤنٹ کے لیے دو مرحلہ توثیق درکار ہے، لیکن کوئی توثیقی ایپ سیٹ اپ نہیں ہے۔ پہلے ایک سیٹ اپ کریں۔';
+
+  @override
+  String get deleteAccountConsentHeld =>
+      'آپ کے پاس کسی دوسرے خاندان کے بچے کی رضامندی کا ریکارڈ موجود ہے، اس لیے یہ اکاؤنٹ ابھی حذف نہیں کیا جا سکتا۔';
+
+  @override
+  String get deleteAccountOnlyOwner =>
+      'صرف خاندان کا مالک ہی خاندان حذف کر سکتا ہے۔';
+
+  @override
+  String get deleteAccountOwnerMustUseFamily =>
+      'یہ اکاؤنٹ خاندان کا مالک ہے، اس لیے اس کے بجائے خاندان حذف کرنے کا اختیار استعمال کریں۔';
+
+  @override
+  String get deleteAccountLoadFailed =>
+      'آپ کا خاندان لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get deleteAccountFailed =>
+      'آپ کا اکاؤنٹ حذف نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get cancel => 'منسوخ کریں';
+
+  @override
+  String get save => 'محفوظ کریں';
+
+  @override
+  String get add => 'شامل کریں';
+
+  @override
+  String get continueLabel => 'جاری رکھیں';
+
+  @override
+  String get close => 'بند کریں';
+
+  @override
+  String get tryAgain => 'دوبارہ کوشش کریں';
+
+  @override
+  String get retry => 'دوبارہ کوشش کریں';
+
+  @override
+  String get dismiss => 'بند کریں';
+
+  @override
+  String get system => 'سسٹم';
+
+  @override
+  String get light => 'ہلکا';
+
+  @override
+  String get dark => 'گہرا';
+
+  @override
+  String get english => 'انگریزی';
+
+  @override
+  String get arabic => 'العربية';
+
+  @override
+  String get unknown => 'نامعلوم';
+
+  @override
+  String get never => 'کبھی نہیں';
+
+  @override
+  String get timeUnknown => 'وقت نامعلوم';
+
+  @override
+  String get saving => 'محفوظ کیا جا رہا ہے…';
+
+  @override
+  String minutesShort(int minutes) {
+    return '$minutes منٹ';
+  }
+
+  @override
+  String get appTagline => 'OSRA — آپ کے خاندان کے لیے والدین کی نگرانی';
+
+  @override
+  String get serverLabel => 'سرور';
+
+  @override
+  String get serverHint => 'http://host:port';
+
+  @override
+  String serverShown(String url) {
+    return 'سرور: $url';
+  }
+
+  @override
+  String get invalidServer =>
+      'درست سرور درج کریں، مثلاً http://192.168.1.5:3000';
+
+  @override
+  String get emailLabel => 'ای میل';
+
+  @override
+  String get passwordLabel => 'پاس ورڈ';
+
+  @override
+  String get mfaCodeLabel => 'توثیقی کوڈ';
+
+  @override
+  String get mfaCodeHelper =>
+      'صرف اس صورت میں جب آپ کے اکاؤنٹ پر دو مرحلہ توثیق آن ہو۔';
+
+  @override
+  String get signIn => 'سائن ان کریں';
+
+  @override
+  String get createAccount => 'اکاؤنٹ بنائیں';
+
+  @override
+  String get consentRequired =>
+      'اکاؤنٹ بنانے کے لیے براہِ کرم اس باکس پر نشان لگائیں۔';
+
+  @override
+  String get familyNameLabel => 'خاندان کا نام';
+
+  @override
+  String get yourNameLabel => 'آپ کا نام';
+
+  @override
+  String get regionLabel => 'خطہ';
+
+  @override
+  String get regionUS => 'ریاستہائے متحدہ امریکہ';
+
+  @override
+  String get regionEU => 'یورپی یونین';
+
+  @override
+  String get regionUK => 'برطانیہ';
+
+  @override
+  String get regionOther => 'دیگر';
+
+  @override
+  String get register => 'رجسٹر کریں';
+
+  @override
+  String get registerFieldsHint =>
+      'اوپر دیا گیا ای میل اور پاس ورڈ استعمال ہوگا۔ پاس ورڈ کم از کم 12 حروف کا ہونا چاہیے۔';
+
+  @override
+  String get registerPasswordTooShort =>
+      'پاس ورڈ بہت چھوٹا ہے۔ کم از کم 12 حروف استعمال کریں۔';
+
+  @override
+  String get registerNamesRequired => 'اپنا نام اور خاندان کا نام درج کریں۔';
+
+  @override
+  String get registerEmailTaken =>
+      'اس ای میل کے ساتھ پہلے سے اکاؤنٹ موجود ہے۔ سائن ان کریں یا کوئی دوسرا ای میل استعمال کریں۔';
+
+  @override
+  String get authEmailInvalid => 'درست ای میل ایڈریس درج کریں۔';
+
+  @override
+  String get authFieldsInvalid =>
+      'کچھ تفصیلات قبول نہیں کی گئیں۔ فارم چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get familyMapTooltip => 'خاندان کا نقشہ';
+
+  @override
+  String get alertsTooltip => 'الرٹس';
+
+  @override
+  String get familyMembersMenu => 'خاندان کے افراد';
+
+  @override
+  String get appearanceMenu => 'ظاہری شکل';
+
+  @override
+  String get digestPreferencesMenu => 'خلاصہ کی ترجیحات';
+
+  @override
+  String get settingsTitle => 'ترتیبات';
+
+  @override
+  String get settingsGroupLanguage => 'زبان اور ظاہری شکل';
+
+  @override
+  String get settingsGroupSecurity => 'سیکیورٹی';
+
+  @override
+  String get settingsGroupAccount => 'اکاؤنٹ';
+
+  @override
+  String get settingsSignOut => 'سائن آؤٹ کریں';
+
+  @override
+  String get settingsSignOutAll => 'تمام ڈیوائسز سے سائن آؤٹ کریں';
+
+  @override
+  String get settingsValueOn => 'آن';
+
+  @override
+  String get settingsValueOff => 'آف';
+
+  @override
+  String get settingsSignOutAllTitle => 'تمام ڈیوائسز سے سائن آؤٹ کریں؟';
+
+  @override
+  String get settingsSignOutAllBody =>
+      'آپ کو اس ڈیوائس سمیت ہر اس ڈیوائس پر دوبارہ سائن ان کرنا ہوگا جہاں آپ کا اکاؤنٹ استعمال ہو رہا ہے۔';
+
+  @override
+  String get settingsSignOutAllConfirm => 'ہر جگہ سے سائن آؤٹ کریں';
+
+  @override
+  String get settingsSecurityCardTitle => 'اپنے اکاؤنٹ کی حفاظت مکمل کریں';
+
+  @override
+  String get settingsSecurityCardLine => 'دو مرحلہ توثیق آف ہے';
+
+  @override
+  String get settingsSecurityCardButton => 'آن کریں';
+
+  @override
+  String get settingsTimeZone => 'ٹائم زون';
+
+  @override
+  String get signOutTooltip => 'سائن آؤٹ کریں';
+
+  @override
+  String get familyLoadFailed =>
+      'آپ کا خاندان لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get noChildrenYet =>
+      'ابھی کوئی بچہ شامل نہیں — \"بچہ شامل کریں\" پر ٹیپ کریں';
+
+  @override
+  String get addChild => 'بچہ شامل کریں';
+
+  @override
+  String get statusOnline => 'آن لائن';
+
+  @override
+  String get statusOffline => 'آف لائن';
+
+  @override
+  String get noLocationYet => 'ابھی کوئی مقام نہیں';
+
+  @override
+  String get screenTime => 'اسکرین ٹائم';
+
+  @override
+  String screenTimeValue(int minutes, int limit) {
+    String _temp0 = intl.Intl.pluralLogic(
+      limit,
+      locale: localeName,
+      other: '$limit منٹ',
+      zero: '— منٹ',
+    );
+    return '$minutes / $_temp0';
+  }
+
+  @override
+  String liveActivityToday(String app, int minutes) {
+    return '$app · آج $minutes منٹ';
+  }
+
+  @override
+  String wellbeingScore(int score) {
+    return 'ڈیجیٹل فلاح $score/100';
+  }
+
+  @override
+  String get wellbeingUsage => 'استعمال';
+
+  @override
+  String get wellbeingSocial => 'سماجی';
+
+  @override
+  String get wellbeingSafety => 'تحفظ';
+
+  @override
+  String get paused => 'موقوف';
+
+  @override
+  String get internet => 'انٹرنیٹ';
+
+  @override
+  String pauseInternetTitle(String name) {
+    return '$name کا انٹرنیٹ روکیں؟';
+  }
+
+  @override
+  String resumeInternetTitle(String name) {
+    return '$name کا انٹرنیٹ بحال کریں؟';
+  }
+
+  @override
+  String get pauseInternetBody => 'تعلیمی ایپس کام کرتی رہیں گی۔';
+
+  @override
+  String get resumeInternetBody =>
+      'تمام ایپس اور ویب سائٹس دوبارہ کام کریں گی۔';
+
+  @override
+  String get pause => 'روکیں';
+
+  @override
+  String get resume => 'بحال کریں';
+
+  @override
+  String get internetChangeFailed =>
+      'انٹرنیٹ رسائی تبدیل نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get parentalConsent => 'والدین کی رضامندی';
+
+  @override
+  String get childDetails => 'بچے کی تفصیلات';
+
+  @override
+  String get consentNotice =>
+      'بچہ شامل کرنے سے پہلے ہمیں تصدیق کرنی ہوگی کہ آپ اس کے والدین یا سرپرست ہیں۔';
+
+  @override
+  String get consentMethodLabel => 'رضامندی کا طریقہ';
+
+  @override
+  String get consentMethodSmsPlus => 'ٹیکسٹ میسج اور تصدیق';
+
+  @override
+  String get consentMethodKba => 'معلومات پر مبنی سوالات';
+
+  @override
+  String get consentMethodFaceMatch => 'چہرے کی مطابقت';
+
+  @override
+  String get consentMethodCreditCard => 'کریڈٹ کارڈ';
+
+  @override
+  String get jurisdictionLabel => 'آپ کا خاندان کہاں رہتا ہے؟';
+
+  @override
+  String get childNameLabel => 'بچے کا نام';
+
+  @override
+  String get birthYearLabel => 'پیدائش کا سال';
+
+  @override
+  String get childFallback => 'بچہ';
+
+  @override
+  String get tabOverview => 'جائزہ';
+
+  @override
+  String get tabApps => 'ایپس';
+
+  @override
+  String get tabSocial => 'سماجی';
+
+  @override
+  String get tabLocation => 'مقام';
+
+  @override
+  String get tabAlerts => 'الرٹس';
+
+  @override
+  String get reportsTooltip => 'رپورٹس';
+
+  @override
+  String get searchSafetyTooltip => 'تلاش اور ویب تحفظ';
+
+  @override
+  String get editRules => 'قواعد ترمیم کریں';
+
+  @override
+  String bornYear(int year) {
+    return 'پیدائش $year';
+  }
+
+  @override
+  String get socialMonitoringTitle => 'سماجی نگرانی';
+
+  @override
+  String get devices => 'ڈیوائسز';
+
+  @override
+  String get pairADevice => 'ڈیوائس جوڑیں';
+
+  @override
+  String get noDevicesRegistered => 'کوئی ڈیوائس رجسٹرڈ نہیں';
+
+  @override
+  String get removeDevice => 'ڈیوائس ہٹائیں';
+
+  @override
+  String removeDeviceConfirmTitle(String device) {
+    return '$device ہٹائیں؟';
+  }
+
+  @override
+  String get removeDeviceConfirmBody =>
+      'اس فون کا تحفظ رک جائے گا۔ اسے دوبارہ استعمال کرنے کے لیے آپ کو دوبارہ جوڑنا ہوگا۔';
+
+  @override
+  String removeDeviceSuccess(String device) {
+    return '$device ہٹا دی گئی۔';
+  }
+
+  @override
+  String get removeDeviceFailed =>
+      'ڈیوائس ہٹائی نہیں جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String lastSeenLabel(String time) {
+    return 'آخری بار دیکھا گیا: $time';
+  }
+
+  @override
+  String get deliveryStatus => 'ترسیل کی صورتحال';
+
+  @override
+  String get ring => 'گھنٹی بجائیں';
+
+  @override
+  String get lock => 'لاک';
+
+  @override
+  String get unlock => 'لاک کھولیں';
+
+  @override
+  String get pauseNet => 'نیٹ روکیں';
+
+  @override
+  String get resumeNet => 'نیٹ بحال کریں';
+
+  @override
+  String get checkingCommandDelivery => 'کمانڈ کی ترسیل چیک کی جا رہی ہے…';
+
+  @override
+  String get commandDeliveryUnavailable => 'کمانڈ کی ترسیل دستیاب نہیں';
+
+  @override
+  String get noCommandsYet => 'ابھی کوئی کمانڈ نہیں';
+
+  @override
+  String latestCommand(String type, String status, String time) {
+    return 'تازہ ترین: $type · $status · $time';
+  }
+
+  @override
+  String get bonusTime => 'اضافی وقت';
+
+  @override
+  String get extraScreenTimeToday => 'صرف آج کے لیے اضافی اسکرین ٹائم';
+
+  @override
+  String bonusGranted(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'آج +$minutes اضافی منٹ دیے گئے',
+      one: 'آج +1 اضافی منٹ دیا گیا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bonusFailed =>
+      'اضافی وقت شامل نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get windDown => 'سونے کی تیاری';
+
+  @override
+  String get windDownBody =>
+      'ڈیوائس سونے کے وقت کا نرم پیغام دکھائے گی، پھر لاک ہو جائے گی۔';
+
+  @override
+  String get windDownSubtitle => 'نرم تنبیہ، پھر اسکرین لاک ہو جائے گی';
+
+  @override
+  String windDownConfirm(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'ڈیوائس کی اسکرین $minutes منٹ میں لاک ہو جائے گی',
+      one: 'ڈیوائس کی اسکرین 1 منٹ میں لاک ہو جائے گی',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get windDownFailed =>
+      'سونے کی تیاری شروع نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String commandQueued(String command, String device) {
+    return '$device کے لیے $command قطار میں ہے — ڈیوائس نے ابھی تصدیق نہیں کی۔';
+  }
+
+  @override
+  String netQueued(String action, String device) {
+    return '$device کے لیے $action قطار میں ہے — ڈیوائس نے ابھی تصدیق نہیں کی۔';
+  }
+
+  @override
+  String get commandFailed =>
+      'کمانڈ نہیں بھیجی جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String commandErrorForbidden(String command, String device) {
+    return 'آپ کو $device پر $command بھیجنے کی اجازت نہیں ہے۔ خاندان کا مالک آپ کو رسائی دے سکتا ہے۔';
+  }
+
+  @override
+  String commandErrorRateLimited(String command, String device) {
+    return '$command کو $device پر نہیں بھیجا گیا: اس وقت بہت زیادہ درخواستیں ہیں۔ ایک منٹ بعد دوبارہ کوشش کریں۔';
+  }
+
+  @override
+  String commandErrorConsentWithdrawn(String command, String device) {
+    return '$command کو $device پر نہیں بھیجا گیا: اس بچے کے لیے کوئی فعال رضامندی موجود نہیں، اس لیے نگرانی موقوف ہے۔ وجہ جاننے کے لیے بچے کے صفحے پر والدین کی رضامندی کھولیں۔';
+  }
+
+  @override
+  String commandErrorJurisdictionMismatch(String command, String device) {
+    return '$command کو $device پر نہیں بھیجا گیا: اس بچے کی رضامندی آپ کے خاندان کے خطے کے بجائے کسی اور خطے کے لیے دی گئی تھی، اس لیے نگرانی موقوف ہے۔ تفصیلات کے لیے بچے کے صفحے پر والدین کی رضامندی کھولیں۔';
+  }
+
+  @override
+  String commandRefusedBackgroundLocation(String command, String device) {
+    return '$command کو $device پر نہیں بھیجا گیا: فون میں مقام کی \"ہر وقت اجازت دیں\" کی اجازت نہیں دی گئی، اس لیے مقام کی تلاش اور محفوظ علاقہ الرٹس اس تک نہیں پہنچ سکتے۔ اپنے بچے سے کہیں کہ OSRA کھول کر یہ اجازت دے۔';
+  }
+
+  @override
+  String commandRefusedLocationPermission(String command, String device) {
+    return '$command کو $device پر نہیں بھیجا گیا: فون میں مقام کی اجازت نہیں ہے۔ اپنے بچے سے کہیں کہ OSRA کھول کر مقام کی اجازت دے۔';
+  }
+
+  @override
+  String get commandRefusedLockScreen =>
+      'آپ کے بچے کے فون پر لاک برقرار نہیں رہ سکتا: وہاں OSRA کی رسائی کی سہولت آن کریں۔';
+
+  @override
+  String get commandRefusedWebFilter =>
+      'آپ کے بچے کے فون پر ویب فلٹر سیٹ اپ نہیں ہے، اس لیے انٹرنیٹ نہیں روکا گیا۔';
+
+  @override
+  String get commandRefusedWebFilterStart =>
+      'آپ کے بچے کے فون پر انٹرنیٹ روکنے کا عمل شروع نہیں ہو سکا۔ وہاں OSRA کھولیں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get commandRefusedUnsupportedCommand =>
+      'اس کمانڈ کے لیے آپ کے بچے کے فون پر OSRA کا نیا ورژن درکار ہے۔';
+
+  @override
+  String commandRefusedNotSupported(String command, String device) {
+    return '$command، $device پر دستیاب نہیں ہے: یہ فون یا ایپ ورژن اسے نہیں چلا سکتا، اس لیے کچھ نہیں بھیجا گیا۔';
+  }
+
+  @override
+  String get commandRefusedInvalidPayload =>
+      'فون نے اس کمانڈ کی ترتیبات مسترد کر دیں۔';
+
+  @override
+  String get rulesBehindHint => 'فون نے ابھی یہ تبدیلی وصول نہیں کی۔';
+
+  @override
+  String get rulesWaitingFirstApply => 'فون پر قواعد لاگو ہونے کا انتظار ہے۔';
+
+  @override
+  String get rulesLoadFailed =>
+      'قواعد لوڈ نہیں ہو سکے۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get noPerAppRules => 'فی ایپ کوئی قواعد نہیں';
+
+  @override
+  String get appActionBlock => 'بلاک کریں';
+
+  @override
+  String get appActionTimeLimit => 'وقت کی حد';
+
+  @override
+  String get appActionAllow => 'اجازت دیں';
+
+  @override
+  String get locationLoadFailed =>
+      'مقام لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get noLocationReported => 'ابھی کوئی مقام موصول نہیں ہوا';
+
+  @override
+  String accuracyLabel(int meters, String time) {
+    return 'درستگی ±$meters میٹر · $time';
+  }
+
+  @override
+  String accuracyShort(int meters) {
+    return '±$meters میٹر';
+  }
+
+  @override
+  String get mapPreview => 'نقشے کا پیش منظر';
+
+  @override
+  String get locationHistoryLoadFailed =>
+      'مقام کی تاریخ لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get noLocationHistoryToday => 'آج کے لیے مقام کی کوئی تاریخ نہیں';
+
+  @override
+  String get todaysRoute => 'آج کا راستہ';
+
+  @override
+  String get back15Tooltip => '15 منٹ پیچھے';
+
+  @override
+  String get forward15Tooltip => '15 منٹ آگے';
+
+  @override
+  String get accuracyUnknown => 'درستگی نامعلوم';
+
+  @override
+  String get readPermissionRequired =>
+      'خاندان کا مالک آپ کو اس تک رسائی دے سکتا ہے۔';
+
+  @override
+  String get readErrorConsentMissing =>
+      'یہ تبدیلی محفوظ نہیں ہوئی: اس بچے کے لیے کوئی فعال رضامندی موجود نہیں، اس لیے نگرانی موقوف ہے۔ وجہ جاننے کے لیے بچے کے صفحے پر والدین کی رضامندی کھولیں۔';
+
+  @override
+  String get readErrorConsentRegion =>
+      'یہ تبدیلی محفوظ نہیں ہوئی: اس بچے کی رضامندی آپ کے خاندان کے خطے کے بجائے کسی اور خطے کے لیے دی گئی تھی۔ تفصیلات کے لیے بچے کے صفحے پر والدین کی رضامندی کھولیں۔';
+
+  @override
+  String addChildConsentRegion(String region) {
+    return 'رضامندی کا خطہ آپ کے خاندان کے خطے ($region) سے مماثل ہونا چاہیے۔ $region منتخب کریں اور دوبارہ کوشش کریں۔';
+  }
+
+  @override
+  String get p04WhatWeCollect => 'ہم کیا جمع کرتے ہیں';
+
+  @override
+  String get p04GuardianConfirm =>
+      'میں اس بچے کا والد، والدہ یا قانونی سرپرست ہوں۔';
+
+  @override
+  String get p04GuardianRequired =>
+      'اس بات کی تصدیق کے لیے باکس پر نشان لگائیں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+
+  @override
+  String get p04AgeLabel => 'عمر';
+
+  @override
+  String p04AgeRange(String min, String max) {
+    return '$min سے $max تک کی عمر درج کریں۔';
+  }
+
+  @override
+  String get p04AddTitle => 'بچہ شامل کریں';
+
+  @override
+  String get familyDone => 'مکمل';
+
+  @override
+  String get familyMembersTitle => 'خاندان کے افراد';
+
+  @override
+  String get familyParentsHeading => 'والدین';
+
+  @override
+  String get familyNoParents => 'کوئی والدین نہیں ملے';
+
+  @override
+  String get familyInviteMember => 'فرد کو مدعو کریں';
+
+  @override
+  String get familyPendingInvites => 'زیر التواء دعوت نامے';
+
+  @override
+  String get familyInvitesLoadFailed =>
+      'دعوت نامے لوڈ نہیں ہو سکے۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get familyNoPendingInvites => 'کوئی زیر التواء دعوت نامہ نہیں';
+
+  @override
+  String get familyRevokeInvite => 'دعوت نامہ منسوخ کریں';
+
+  @override
+  String familyInviteRevoked(String email) {
+    return '$email کو بھیجا گیا دعوت نامہ منسوخ کر دیا گیا';
+  }
+
+  @override
+  String get familyRevokeFailed =>
+      'دعوت نامہ منسوخ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get familyEnterEmail => 'ای میل ایڈریس درج کریں';
+
+  @override
+  String get familyInviteSent => 'دعوت نامہ بھیج دیا گیا';
+
+  @override
+  String get familyEmailLabel => 'ای میل';
+
+  @override
+  String get familyRoleLabel => 'کردار';
+
+  @override
+  String get familyRoleCoParent => 'شریک والدین';
+
+  @override
+  String get familyRoleGuardian => 'سرپرست';
+
+  @override
+  String get familyPermissions => 'اجازتیں';
+
+  @override
+  String get listSeparator => '، ';
+
+  @override
+  String familyInviteSentTo(String email) {
+    return '$email کو دعوت نامہ بھیج دیا گیا۔';
+  }
+
+  @override
+  String get familyTokenExplanation =>
+      '(ٹیسٹ بلڈ: یہ ٹوکن شیئر کریں — مدعو والدین رجسٹر کر کے اس کے ساتھ accept درخواست بھیجیں)';
+
+  @override
+  String get familySendInvite => 'دعوت نامہ بھیجیں';
+
+  @override
+  String get familyCopyToken => 'ٹوکن کاپی کریں';
+
+  @override
+  String get familyTokenCopied => 'ٹوکن کاپی ہو گیا';
+
+  @override
+  String get familyPermRules => 'قواعد';
+
+  @override
+  String get familyPermLocation => 'مقام';
+
+  @override
+  String get familyPermAlerts => 'الرٹس';
+
+  @override
+  String get familyPermSocial => 'سماجی';
+
+  @override
+  String get familyMapTitle => 'خاندان کا نقشہ';
+
+  @override
+  String get familyMapAddGeofence => 'محفوظ علاقہ شامل کریں';
+
+  @override
+  String familyMapLastUpdate(String time) {
+    return 'آخری اپ ڈیٹ: $time';
+  }
+
+  @override
+  String get familyMapLastUpdateUnknown => 'نامعلوم';
+
+  @override
+  String familyMapBattery(int pct) {
+    return 'بیٹری: $pct%';
+  }
+
+  @override
+  String get familyMapRing => 'ڈیوائس پر گھنٹی بجائیں';
+
+  @override
+  String get familyMapLock => 'ڈیوائس لاک کریں';
+
+  @override
+  String familyMapRingQueued(String model) {
+    return '$model کے لیے گھنٹی کی کمانڈ قطار میں ہے — ڈیوائس نے ابھی تصدیق نہیں کی۔';
+  }
+
+  @override
+  String familyMapLockQueued(String model) {
+    return '$model کے لیے لاک کی کمانڈ قطار میں ہے — ڈیوائس نے ابھی تصدیق نہیں کی۔';
+  }
+
+  @override
+  String get familyMapCommandFailed =>
+      'کمانڈ نہیں بھیجی جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get familyMapNoChildren => 'دکھانے کے لیے کوئی بچہ نہیں';
+
+  @override
+  String get familyMapEnterLabel => 'نام درج کریں';
+
+  @override
+  String familyMapGeofenceAdded(String name) {
+    return 'محفوظ علاقہ \"$name\" شامل کر دیا گیا';
+  }
+
+  @override
+  String get familyMapChild => 'بچہ';
+
+  @override
+  String get familyMapLabelField => 'نام (مثلاً اسکول)';
+
+  @override
+  String familyMapRadius(int meters) {
+    return 'دائرہ: $meters میٹر';
+  }
+
+  @override
+  String familyMapMeters(int meters) {
+    return '$meters میٹر';
+  }
+
+  @override
+  String get familyMapCreate => 'بنائیں';
+
+  @override
+  String get alertsLoadFailed =>
+      'الرٹس لوڈ نہیں ہو سکے۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get noRecentAlerts => 'کوئی حالیہ الرٹ نہیں';
+
+  @override
+  String get acknowledgeTooltip => 'توثیق کریں';
+
+  @override
+  String ageRating(String rating) {
+    return 'عمر کی درجہ بندی: $rating';
+  }
+
+  @override
+  String get risks => 'خطرات';
+
+  @override
+  String get saferAlternatives => 'محفوظ متبادل';
+
+  @override
+  String get noInsightsYet => 'اس ایپ کے لیے ابھی کوئی معلومات نہیں';
+
+  @override
+  String get insightsLoadFailed =>
+      'ایپ کی معلومات لوڈ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get commandLock => 'لاک کریں';
+
+  @override
+  String get commandUnlock => 'لاک کھولیں';
+
+  @override
+  String get commandRing => 'گھنٹی بجائیں';
+
+  @override
+  String get commandStopRing => 'گھنٹی بند کریں';
+
+  @override
+  String get commandClearSos => 'SOS ختم کریں';
+
+  @override
+  String get commandPauseDevice => 'ڈیوائس موقوف کریں';
+
+  @override
+  String get commandResumeDevice => 'ڈیوائس بحال کریں';
+
+  @override
+  String get commandPausingDevice => 'موقوف کیا جا رہا ہے…';
+
+  @override
+  String get commandResumingDevice => 'بحال کیا جا رہا ہے…';
+
+  @override
+  String get commandPauseInternet => 'انٹرنیٹ روکیں';
+
+  @override
+  String get commandResumeInternet => 'انٹرنیٹ بحال کریں';
+
+  @override
+  String get scopeThisDevice => 'یہ ڈیوائس';
+
+  @override
+  String get scopeAllDevices => 'تمام جڑی ہوئی ڈیوائسز';
+
+  @override
+  String get deviceControlPending => 'اس ڈیوائس کا انتظار ہے';
+
+  @override
+  String get deviceControlFailed => 'یہ ڈیوائس تبدیلی لاگو نہیں کر سکی';
+
+  @override
+  String get commandBonusTime => 'اضافی وقت';
+
+  @override
+  String get commandWindDown => 'سونے کی تیاری';
+
+  @override
+  String get commandLocateNow => 'ابھی مقام معلوم کریں';
+
+  @override
+  String get commandRulesUpdated => 'قواعد کی اپ ڈیٹ';
+
+  @override
+  String get commandConsentGranted => 'رضامندی دے دی گئی';
+
+  @override
+  String get commandConsentRevoked => 'رضامندی واپس لے لی گئی';
+
+  @override
+  String get statusConfirmed => 'ڈیوائس نے تصدیق کر دی';
+
+  @override
+  String get statusDelivered => 'پہنچ گیا — ڈیوائس کی تصدیق کا انتظار ہے';
+
+  @override
+  String get statusFailed => 'ڈیوائس پر ناکام رہا';
+
+  @override
+  String get statusExpired => 'پہنچنے سے پہلے میعاد ختم ہو گئی';
+
+  @override
+  String get statusPending => 'زیرِ التوا — ڈیوائس کا انتظار ہے';
+
+  @override
+  String get alertsTitle => 'الرٹس';
+
+  @override
+  String get noAlertsYet => 'ابھی کوئی الرٹ نہیں ہے';
+
+  @override
+  String get alertsMarkAllRead => 'سب کو پڑھا ہوا نشان زد کریں';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return '$name کے تمام الرٹس کو پڑھا ہوا نشان زد کریں';
+  }
+
+  @override
+  String get alertsDismissAll => 'سب ہٹائیں';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return '$name کے تمام الرٹس ہٹائیں';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count الرٹس پڑھے ہوئے نشان زد ہو گئے',
+      one: '1 الرٹ پڑھا ہوا نشان زد ہو گیا',
+      zero: 'کوئی الرٹ پڑھا ہوا نشان زد نہیں ہوا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count الرٹس ہٹا دیے گئے',
+      one: '1 الرٹ ہٹا دیا گیا',
+      zero: 'کوئی الرٹ نہیں ہٹایا گیا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get loadMore => 'مزید لوڈ کریں';
+
+  @override
+  String get acknowledgeFailed =>
+      'الرٹ ہٹایا نہیں جا سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String categoryLabel(String category) {
+    return 'زمرہ: $category';
+  }
+
+  @override
+  String severityLabel(String severity) {
+    return 'شدت: $severity';
+  }
+
+  @override
+  String timeLabel(String time) {
+    return 'وقت: $time';
+  }
+
+  @override
+  String get allowAction => 'اجازت دیں';
+
+  @override
+  String get blockThisApp => 'اس ایپ کو بلاک کریں';
+
+  @override
+  String get allowedSnack => 'اجازت دے دی گئی';
+
+  @override
+  String get appBlockedSnack => 'ایپ بلاک کر دی گئی';
+
+  @override
+  String get blockFailed =>
+      'ایپ بلاک نہیں کی جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get severityCritical => 'شدید';
+
+  @override
+  String get severityWarning => 'انتباہ';
+
+  @override
+  String get severityInfo => 'معلومات';
+
+  @override
+  String get alertCategoryWebThreat => 'بلاک شدہ ویب سائٹ';
+
+  @override
+  String get alertCategoryAppBlocked => 'بلاک شدہ ایپ';
+
+  @override
+  String get alertCategoryScreenTime => 'اسکرین ٹائم';
+
+  @override
+  String get alertCategoryGeofence => 'مقامات';
+
+  @override
+  String get alertCategorySos => 'SOS';
+
+  @override
+  String get alertCategoryAiConcern => 'تشویشناک مواد';
+
+  @override
+  String get alertCategoryCyberbullying => 'ہراسانی';
+
+  @override
+  String get alertCategorySelfHarm => 'خود کو نقصان پہنچانا';
+
+  @override
+  String get alertCategoryGrooming => 'آن لائن ورغلانا';
+
+  @override
+  String get alertCategoryTamper => 'تحفظ';
+
+  @override
+  String get alertCategoryVpnDetected => 'VPN';
+
+  @override
+  String get alertCategoryInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+
+  @override
+  String get alertCategoryUnknownContact => 'نامعلوم رابطہ';
+
+  @override
+  String get tabScreenTime => 'اسکرین ٹائم';
+
+  @override
+  String get tabWebFilter => 'ویب فلٹر';
+
+  @override
+  String get tabRoutines => 'روٹینز';
+
+  @override
+  String dailyLimit(int minutes) {
+    return 'روزانہ حد: $minutes منٹ';
+  }
+
+  @override
+  String weekendLimit(int minutes) {
+    return 'ویک اینڈ کی حد: $minutes منٹ';
+  }
+
+  @override
+  String get bedtime => 'سونے کا وقت';
+
+  @override
+  String get starts => 'شروع';
+
+  @override
+  String get ends => 'اختتام';
+
+  @override
+  String get schoolHours => 'اسکول کے اوقات';
+
+  @override
+  String blockedNowBy(String reason, String time) {
+    return '$reason کی وجہ سے ابھی بلاک ہے ($time تک)';
+  }
+
+  @override
+  String get weekdayMon => 'پیر';
+
+  @override
+  String get weekdayTue => 'منگل';
+
+  @override
+  String get weekdayWed => 'بدھ';
+
+  @override
+  String get weekdayThu => 'جمعرات';
+
+  @override
+  String get weekdayFri => 'جمعہ';
+
+  @override
+  String get weekdaySat => 'ہفتہ';
+
+  @override
+  String get weekdaySun => 'اتوار';
+
+  @override
+  String get recommendedProtection => 'تجویز کردہ تحفظ';
+
+  @override
+  String get recommendedProtectionSubtitle =>
+      'تمام 13 تجویز کردہ زمرے بلاک کریں';
+
+  @override
+  String get disablingRecommended =>
+      'تجویز کردہ زمروں کو بند کرنے سے تحفظ کم ہو جاتا ہے۔ کیا آپ جاری رکھنا چاہتے ہیں؟';
+
+  @override
+  String get blockedCategories => 'بلاک شدہ زمرے';
+
+  @override
+  String get categoryPornography => 'فحش مواد';
+
+  @override
+  String get categoryGambling => 'جوا';
+
+  @override
+  String get categoryDrugs => 'منشیات';
+
+  @override
+  String get categoryViolence => 'تشدد';
+
+  @override
+  String get categoryWeapons => 'ہتھیار';
+
+  @override
+  String get categoryHate => 'نفرت انگیز کلام';
+
+  @override
+  String get categorySelfHarm => 'خود کو نقصان پہنچانا';
+
+  @override
+  String get categoryDating => 'ڈیٹنگ';
+
+  @override
+  String get categorySocialMediaNsfw => 'غیر مناسب سوشل میڈیا';
+
+  @override
+  String get categoryChatRandom => 'بے ترتیب چیٹ';
+
+  @override
+  String get categoryProxiesVpn => 'پراکسیز اور VPN';
+
+  @override
+  String get categoryWarez => 'پائریسی';
+
+  @override
+  String get categoryAiChatbots => 'AI چیٹ بوٹس';
+
+  @override
+  String get categorySocialMedia => 'سوشل میڈیا';
+
+  @override
+  String get categoryChat => 'چیٹ';
+
+  @override
+  String get allowedDomainsLabel => 'اجازت یافتہ ڈومینز (کوما سے الگ)';
+
+  @override
+  String get blockedDomainsLabel => 'بلاک شدہ ڈومینز (کوما سے الگ)';
+
+  @override
+  String get enforceSafeSearch => 'محفوظ تلاش لازمی کریں';
+
+  @override
+  String get youtubeRestrictedMode => 'YouTube محدود موڈ';
+
+  @override
+  String get youtubeRestrictedDesc =>
+      'زیادہ تر بالغ ویڈیوز کو چھپاتا ہے۔ YouTube کا اپنا فلٹر کچھ ویڈیوز چھوڑ دیتا ہے، اس لیے یقینی تحفظ کے لیے YouTube کو بلاک کریں یا ایپس میں وقت کی حد مقرر کریں۔';
+
+  @override
+  String get strict => 'سخت';
+
+  @override
+  String get moderate => 'معتدل';
+
+  @override
+  String get off => 'بند';
+
+  @override
+  String get alwaysAllowed => 'ہمیشہ اجازت یافتہ';
+
+  @override
+  String get alwaysAllowedDesc =>
+      'یہ ایپس سونے کے وقت، اسکول کے اوقات، وقفے اور روٹینز کے دوران کھلی رہتی ہیں۔';
+
+  @override
+  String get addPaymentApp => 'ادائیگی کی ایپ شامل کریں';
+
+  @override
+  String get bedtimeBlocksPayments =>
+      'سونے کا وقت ادائیگی کی ایپس جیسے Samsung Pay یا Google Wallet کو بھی بلاک کر دیتا ہے۔ اگر آپ کے خاندان کو رات میں کسی کی ضرورت ہو تو اسے نیچے «ہمیشہ اجازت یافتہ» میں شامل کریں۔';
+
+  @override
+  String get noAlwaysAllowedApps => 'ابھی کوئی ہمیشہ اجازت یافتہ ایپ نہیں ہے';
+
+  @override
+  String get addApp => 'ایپ شامل کریں';
+
+  @override
+  String get addAppRule => 'ایپ کا قاعدہ شامل کریں';
+
+  @override
+  String get chooseInstalledApp => 'بچے کی ایپس میں سے منتخب کریں';
+
+  @override
+  String get installedAppsTitle => 'انسٹال شدہ ایپس';
+
+  @override
+  String get searchApps => 'ایپس تلاش کریں';
+
+  @override
+  String get showSystemApps => 'سسٹم ایپس دکھائیں';
+
+  @override
+  String get alreadyRuled => 'قاعدہ پہلے سے موجود ہے';
+
+  @override
+  String get essentialAppRow =>
+      'ہمیشہ اجازت یافتہ (کالز اور تحفظ کے لیے ضروری)';
+
+  @override
+  String get installedAppsEmpty => 'ابھی تک کوئی ایپ رپورٹ نہیں ہوئی';
+
+  @override
+  String get installedAppsEmptyHint =>
+      'یہ فہرست بچے کی ڈیوائس کے اگلے چیک ان کے بعد ظاہر ہوگی (زیادہ سے زیادہ 15 منٹ میں)۔';
+
+  @override
+  String get appPickerIosEmptyTitle => 'ابھی کوئی ایپ منتخب نہیں کی گئی';
+
+  @override
+  String appPickerIosEmptyBody(Object child) {
+    return '$child کے iPhone پر OSRA کھولیں اور وہ ایپس منتخب کریں جنہیں آپ منظم کرنا چاہتے ہیں۔ وہ یہاں ظاہر ہوں گی۔';
+  }
+
+  @override
+  String get installedAppsNoMatch =>
+      'آپ کی تلاش سے کوئی ایپ مطابقت نہیں رکھتی۔';
+
+  @override
+  String get installedAppsLoadFailed =>
+      'انسٹال شدہ ایپس لوڈ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get appNoLongerInstalled => 'ایپ اب انسٹال نہیں ہے';
+
+  @override
+  String get appNoLongerInstalledRemove => 'ایپ اب انسٹال نہیں ہے۔ ہٹائیں';
+
+  @override
+  String get appNamePending => 'نام ابھی دستیاب نہیں ہے';
+
+  @override
+  String get appNamePendingRemove => 'نام ابھی دستیاب نہیں ہے۔ ہٹائیں';
+
+  @override
+  String installedAppsTruncated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'پہلی $count ایپس دکھائی جا رہی ہیں۔',
+      one: 'پہلی 1 ایپ دکھائی جا رہی ہے۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get addAlwaysAllowedTitle => 'ہمیشہ اجازت یافتہ ایپ شامل کریں';
+
+  @override
+  String get appNameLabel => 'ایپ کا نام';
+
+  @override
+  String get packageIdLabel => 'پیکیج ID (مثلاً com.example.app)';
+
+  @override
+  String get limitPerDayLabel => 'حد (منٹ/دن)';
+
+  @override
+  String get addRoutine => 'روٹین شامل کریں';
+
+  @override
+  String get editRoutine => 'روٹین میں ترمیم کریں';
+
+  @override
+  String get nameLabel => 'نام';
+
+  @override
+  String startTimeButton(String time) {
+    return 'شروع $time';
+  }
+
+  @override
+  String endTimeButton(String time) {
+    return 'اختتام $time';
+  }
+
+  @override
+  String get blockedAppsLabel => 'بلاک شدہ ایپس (کوما سے الگ)';
+
+  @override
+  String get allowedAppsLabel => 'اجازت یافتہ ایپس (کوما سے الگ)';
+
+  @override
+  String get rulesSaved => 'قواعد محفوظ ہو گئے';
+
+  @override
+  String get reportsTitle => 'رپورٹس';
+
+  @override
+  String get screenTimeWebHistoryTooltip => 'اسکرین ٹائم اور ویب ہسٹری';
+
+  @override
+  String get sevenDays => '7 دن';
+
+  @override
+  String get thirtyDays => '30 دن';
+
+  @override
+  String get reportLoadFailed =>
+      'رپورٹ لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String noActivityDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'گزشتہ $days دنوں میں کوئی سرگرمی ریکارڈ نہیں ہوئی',
+      one: 'گزشتہ 1 دن میں کوئی سرگرمی ریکارڈ نہیں ہوئی',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get appUsage => 'ایپ کا استعمال';
+
+  @override
+  String totalAverage(int total, int avg) {
+    return 'کل $total منٹ · اوسط $avg منٹ/دن';
+  }
+
+  @override
+  String chartLegendRow(String app, int minutes) {
+    return '$app: $minutes منٹ';
+  }
+
+  @override
+  String get noAppUsage => 'ایپ کا کوئی استعمال ریکارڈ نہیں ہوا';
+
+  @override
+  String get noPerAppBreakdown => 'ہر ایپ کا الگ استعمال دستیاب نہیں ہے';
+
+  @override
+  String get webSection => 'ویب';
+
+  @override
+  String urlVisits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ویب سائٹ وزٹس',
+      one: '1 ویب سائٹ وزٹ',
+      zero: 'ویب سائٹ کا کوئی وزٹ نہیں',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noBlockedDomains => 'کوئی بلاک شدہ ڈومین نہیں';
+
+  @override
+  String blockedTimes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count بار بلاک ہوا',
+      one: '1 بار بلاک ہوا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get safeSearchForced => 'YouTube تلاش پر محفوظ تلاش لازمی ہے';
+
+  @override
+  String get restrictedModeNote =>
+      'محدود موڈ کے لیے بچے کے کمپیوٹر پر HTTPS معائنہ درکار ہے (گائیڈ دیکھیں)';
+
+  @override
+  String get socialAndCommunication => 'سوشل اور مواصلات';
+
+  @override
+  String socialConcerns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count سماجی خدشات',
+      one: '1 سماجی خدشہ',
+      zero: 'کوئی سماجی خدشہ نہیں',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String callsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count کالز',
+      one: '1 کال',
+      zero: 'کوئی کال نہیں',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String smsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count SMS',
+      one: '1 SMS',
+      zero: 'کوئی SMS نہیں',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get screenTimeWebTitle => 'اسکرین ٹائم اور ویب';
+
+  @override
+  String daysShort(int days) {
+    return '$days دن';
+  }
+
+  @override
+  String get couldNotLoadScreenTime =>
+      'اسکرین ٹائم لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String noScreenTimeData(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'گزشتہ $days دنوں کا کوئی اسکرین ٹائم ڈیٹا نہیں ہے',
+      one: 'گزشتہ 1 دن کا کوئی اسکرین ٹائم ڈیٹا نہیں ہے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noScreenTimeRecorded(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'گزشتہ $days دنوں میں کوئی اسکرین ٹائم ریکارڈ نہیں ہوا',
+      one: 'گزشتہ 1 دن میں کوئی اسکرین ٹائم ریکارڈ نہیں ہوا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String totalOverDays(int total, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count دنوں',
+      one: '1 دن',
+    );
+    return 'کل $total منٹ، $_temp0 میں';
+  }
+
+  @override
+  String fewerDaysReturned(int returned, int requested) {
+    return 'درخواست کردہ $requested دنوں میں سے صرف $returned دن کا ڈیٹا موصول ہوا؛ یہی دن دکھائے جا رہے ہیں۔';
+  }
+
+  @override
+  String get dayByDay => 'روزانہ کے حساب سے';
+
+  @override
+  String get browsingHistory => 'براؤزنگ ہسٹری';
+
+  @override
+  String get blockedOnly => 'صرف بلاک شدہ';
+
+  @override
+  String get showLabel => 'دکھائیں';
+
+  @override
+  String get couldNotLoadBrowsing =>
+      'براؤزنگ ہسٹری لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String noBlockedSites(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'گزشتہ $days دنوں میں کوئی ویب سائٹ بلاک نہیں ہوئی',
+      one: 'گزشتہ 1 دن میں کوئی ویب سائٹ بلاک نہیں ہوئی',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noBrowsingHistory(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'گزشتہ $days دنوں کی کوئی براؤزنگ ہسٹری نہیں ہے',
+      one: 'گزشتہ 1 دن کی کوئی براؤزنگ ہسٹری نہیں ہے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String showingLatestVisits(int limit) {
+    return 'تازہ ترین $limit وزٹس دکھائے جا رہے ہیں — مزید دیکھنے کے لیے حد بڑھائیں۔';
+  }
+
+  @override
+  String get blocked => 'بلاک شدہ';
+
+  @override
+  String get allowed => 'اجازت یافتہ';
+
+  @override
+  String dayTooltip(String date, int minutes) {
+    return '$date: $minutes منٹ';
+  }
+
+  @override
+  String get scanQr => 'بچے کی OSRA ایپ سے یہ QR کوڈ اسکین کریں۔';
+
+  @override
+  String get typeSixDigit =>
+      'اگر کیمرا اسکین نہ کر سکے تو نیچے دیا گیا 6 ہندسوں کا کوڈ بچے کی ڈیوائس پر درج کریں۔';
+
+  @override
+  String get codeExpired => 'کوڈ کی میعاد ختم ہو گئی';
+
+  @override
+  String get generateNewCode =>
+      'جوڑنے کا عمل جاری رکھنے کے لیے نیا کوڈ بنائیں۔';
+
+  @override
+  String pairingQrSemantics(String code) {
+    return '$code کے لیے جوڑنے کا QR کوڈ';
+  }
+
+  @override
+  String expiresIn(String time) {
+    return '$time میں میعاد ختم ہوگی';
+  }
+
+  @override
+  String get regenerate => 'دوبارہ بنائیں';
+
+  @override
+  String get copyCode => 'کوڈ کاپی کریں';
+
+  @override
+  String get codeCopied => 'کوڈ کاپی ہو گیا';
+
+  @override
+  String codeWorksOnce(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other:
+          'یہ کوڈ صرف ایک بار کام کرتا ہے اور $minutes منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
+      one:
+          'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pairCodeError =>
+      'سرور نے قابلِ استعمال جوڑنے کا کوڈ نہیں بھیجا۔ «دوبارہ بنائیں» آزمائیں۔';
+
+  @override
+  String get pairCreateError =>
+      'جوڑنے کا کوڈ نہیں بنایا جا سکا۔ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get pairConsentError =>
+      'جوڑنے کا کوڈ بنانے سے پہلے سرور کو اس بچے کے لیے والدین کی رضامندی درکار ہے۔ واپس جائیں اور بچے کو دوبارہ شامل کریں، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get pairClaimTitle => 'ایک ڈیوائس شامل ہونے کی درخواست کر رہی ہے';
+
+  @override
+  String pairClaimBody(String device) {
+    return '$device کے ساتھ جڑنے کی درخواست ہے۔ صرف تب اجازت دیں جب یہ فون آپ کے سامنے موجود ہو۔';
+  }
+
+  @override
+  String get pairClaimDeny => 'مسترد کریں';
+
+  @override
+  String get pairClaimAllowed =>
+      'اجازت دے دی گئی۔ فون جڑنے کا عمل مکمل کر رہا ہے…';
+
+  @override
+  String pairClaimPaired(String device) {
+    return '$device جڑ گیا ہے۔';
+  }
+
+  @override
+  String get pairClaimDenied =>
+      'انکار کر دیا گیا۔ فون جوڑنے کے لیے نیا کوڈ بنائیں۔';
+
+  @override
+  String get pairClaimError => 'یہ عمل مکمل نہیں ہو سکا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get pairClaimDataCleared =>
+      'اس فون پر OSRA کا ڈیٹا صاف کر دیا گیا تھا، اس لیے اس کا تحفظ ختم ہو گیا۔ صرف تب اجازت دیں جب آپ کو اس کی توقع تھی۔';
+
+  @override
+  String get appearanceTitle => 'ظاہری شکل';
+
+  @override
+  String get themeLabel => 'تھیم';
+
+  @override
+  String get appearanceDesc =>
+      'سسٹم اس ڈیوائس کی پیروی کرتا ہے۔ لائٹ یا ڈارک صرف OSRA کے لیے اسے تبدیل کر دیتا ہے۔';
+
+  @override
+  String followingDevice(String mode) {
+    return 'ڈیوائس کی پیروی جاری ہے (فی الحال $mode)۔';
+  }
+
+  @override
+  String get lightAlwaysOn => 'لائٹ تھیم ہمیشہ فعال ہے۔';
+
+  @override
+  String get darkAlwaysOn => 'ڈارک تھیم ہمیشہ فعال ہے۔';
+
+  @override
+  String get languageLabel => 'زبان';
+
+  @override
+  String get languageDesc =>
+      'سسٹم اس ڈیوائس کی پیروی کرتا ہے۔ انگریزی یا عربی صرف OSRA کے لیے اسے تبدیل کر دیتی ہے۔';
+
+  @override
+  String followingLanguage(String language) {
+    return 'ڈیوائس کی پیروی جاری ہے (فی الحال $language)۔';
+  }
+
+  @override
+  String get englishAlwaysOn => 'انگریزی ہمیشہ فعال ہے۔';
+
+  @override
+  String get arabicAlwaysOn => 'عربی ہمیشہ فعال ہے۔';
+
+  @override
+  String get monitoring => 'نگرانی';
+
+  @override
+  String get monitoringSaved => 'نگرانی محفوظ ہو گئی';
+
+  @override
+  String get saveFailed =>
+      'تبدیلیاں محفوظ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get saveFailedServer =>
+      'آپ کی تبدیلیاں محفوظ نہیں ہو سکیں۔ آپ کی تبدیلیاں اب بھی یہاں موجود ہیں — دوبارہ کوشش کریں۔';
+
+  @override
+  String get saveMonitoring => 'نگرانی محفوظ کریں';
+
+  @override
+  String get concerns => 'خدشات';
+
+  @override
+  String get flagVoteQuestion => 'کیا OSRA نے اسے نشان زد کر کے درست کیا؟';
+
+  @override
+  String get flagVoteConcerning => 'تشویشناک';
+
+  @override
+  String get flagVoteNotConcerning => 'تشویشناک نہیں';
+
+  @override
+  String get flagVoteHelp =>
+      'آپ کا جواب OSRA کو پیغامات بہتر طریقے سے جانچنے میں مدد دیتا ہے۔';
+
+  @override
+  String get ownerPresenceBody =>
+      'اپنے خاندان کی سیٹنگز میں تبدیلیاں محفوظ کرنے کے لیے فون کا لاک کھولیں۔';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'کوئی تبدیلی نہیں کی گئی۔ محفوظ کرنے کے لیے اپنی شناخت کی تصدیق کریں۔';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'پہلے اسکرین لاک سیٹ کریں';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'آپ کے خاندان کی سیٹنگز کو محفوظ رکھنے کے لیے، OSRA اس فون کا لاک کھولنے کے بعد ہی تبدیلیاں محفوظ کرتا ہے۔ سیٹنگز میں PIN، پیٹرن، فنگر پرنٹ یا فیس ان لاک شامل کریں، پھر واپس آئیں۔';
+
+  @override
+  String get flagVoteThanks => 'شکریہ، نوٹ کر لیا گیا';
+
+  @override
+  String get socialMuteSenderMuted =>
+      'اس بھیجنے والے کے بار بار آنے والے متنی پیغامات کی اطلاعیں خاموش کر دی گئی ہیں۔';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'اس بھیجنے والے کے اس سے ملتے جلتے پیغامات کی اطلاعیں 7 دن کے لیے خاموش کر دی گئی ہیں۔';
+
+  @override
+  String get socialMuteNone =>
+      'شکریہ، آپ کا جواب محفوظ ہو گیا ہے۔ کوئی اطلاع خاموش نہیں کی گئی۔';
+
+  @override
+  String flagVoteBy(String name, String vote) {
+    return '$name: $vote';
+  }
+
+  @override
+  String get flagVoteA11yConcerning => 'تشویشناک نشان زد کریں';
+
+  @override
+  String get flagVoteA11yNotConcerning => 'غیر تشویشناک نشان زد کریں';
+
+  @override
+  String get flagVoteClear => 'رائے ہٹائیں';
+
+  @override
+  String get flagVoteCleared => 'رائے ہٹا دی گئی';
+
+  @override
+  String get flagVoteA11yClear => 'اس پیغام پر اپنی رائے ہٹائیں';
+
+  @override
+  String get vaultTrustCopy =>
+      'اقتباسات انکرپٹ شدہ کنکشن کے ذریعے منتقل ہوتے ہیں اور OSRA کے سرورز پر انکرپٹ شدہ حالت میں محفوظ رہتے ہیں۔';
+
+  @override
+  String get noConcernsDetected => 'کوئی خدشہ نہیں ملا';
+
+  @override
+  String get unknownContact => 'نامعلوم رابطہ';
+
+  @override
+  String get unknownApp => 'نامعلوم ایپ';
+
+  @override
+  String get noPreviewAvailable => 'کوئی پیش منظر دستیاب نہیں';
+
+  @override
+  String get viewInDecryptionVault => 'ڈکرپشن والٹ میں دیکھیں';
+
+  @override
+  String get socialMessage => 'سوشل پیغام';
+
+  @override
+  String get callsAndTexts => 'فون کالز اور پیغامات';
+
+  @override
+  String get iosNoCallMonitoring =>
+      'iOS فون کالز یا ٹیکسٹ پیغامات کی نگرانی کی سہولت نہیں دیتا۔';
+
+  @override
+  String get noCallsOrTexts => 'ابھی تک کوئی فون کال یا پیغام نہیں';
+
+  @override
+  String get activityLockRow => 'ڈیوائس لاک ہے';
+
+  @override
+  String activityLockRowDetail(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'لاک اسکرین $count بار ظاہر ہوئی',
+      one: 'لاک اسکرین 1 بار ظاہر ہوئی',
+      zero: 'لاک اسکرین ظاہر نہیں ہوئی',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get unknownNumber => 'نامعلوم نمبر';
+
+  @override
+  String get trustedContacts => 'قابلِ اعتماد رابطے';
+
+  @override
+  String get trustedContactsDesc =>
+      'یہاں موجود نمبرز پر کبھی سماجی خدشات ظاہر نہیں ہوتے۔';
+
+  @override
+  String get phoneNumberLabel => 'فون نمبر';
+
+  @override
+  String get saveAllowlist => 'اجازت کی فہرست محفوظ کریں';
+
+  @override
+  String get allowlistSaved => 'اجازت کی فہرست محفوظ ہو گئی';
+
+  @override
+  String get relativeJustNow => 'ابھی';
+
+  @override
+  String relativeMinutesAgo(int count) {
+    return '$count منٹ پہلے';
+  }
+
+  @override
+  String relativeHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count گھنٹے پہلے',
+      one: '1 گھنٹہ پہلے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertChildLabel(String name) {
+    return 'بچہ: $name';
+  }
+
+  @override
+  String relativeOverHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count گھنٹوں سے زیادہ پہلے',
+      one: '1 گھنٹے سے زیادہ پہلے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String relativeDaysAgo(int count) {
+    return '$count دن پہلے';
+  }
+
+  @override
+  String get decryptedVaultContent => 'ڈکرپٹ شدہ والٹ کا مواد';
+
+  @override
+  String get encryptedFamilyVault => 'انکرپٹ شدہ خاندانی والٹ';
+
+  @override
+  String get vaultEncryptionDesc =>
+      'AES-256-GCM انکرپشن سے محفوظ۔ صرف تصدیق شدہ سرپرستوں کے لیے درخواست پر ڈکرپٹ کیا جاتا ہے۔';
+
+  @override
+  String get decryptedContent => 'ڈکرپٹ شدہ مواد';
+
+  @override
+  String get copy => 'کاپی کریں';
+
+  @override
+  String get contentCopied => 'مواد کلپ بورڈ پر کاپی ہو گیا';
+
+  @override
+  String get noPreviewContent => 'کوئی پیش منظر مواد دستیاب نہیں';
+
+  @override
+  String get detectedConcernTypes => 'پائے گئے خدشات کی اقسام';
+
+  @override
+  String get commandDeliveryTitle => 'کمانڈ کی ترسیل';
+
+  @override
+  String get couldNotLoadChild => 'اس بچے کا ڈیٹا لوڈ نہیں ہو سکا';
+
+  @override
+  String get noDevicesForChild => 'اس بچے کے لیے کوئی ڈیوائس رجسٹرڈ نہیں ہے';
+
+  @override
+  String get deliveryExplanation =>
+      'کمانڈ کی تصدیق صرف تب ہوتی ہے جب بچے کی ڈیوائس جواب بھیجے۔ «پہنچ گیا» کا مطلب ہے کہ ڈیوائس نے اسے وصول کر لیا ہے؛ ابھی اس کے چلنے کی تصدیق نہیں ہوئی۔';
+
+  @override
+  String get couldNotLoadCommandHistory =>
+      'کمانڈ ہسٹری لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String createdEvent(String time) {
+    return 'بنایا گیا $time';
+  }
+
+  @override
+  String deliveredEvent(String time) {
+    return 'پہنچ گیا $time';
+  }
+
+  @override
+  String confirmedEvent(String time) {
+    return 'تصدیق ہو گئی $time';
+  }
+
+  @override
+  String get mfaMenu => 'دو مرحلہ توثیق';
+
+  @override
+  String get mfaSettingsTitle => 'دو مرحلہ توثیق';
+
+  @override
+  String get mfaStatusOn => 'فعال';
+
+  @override
+  String get mfaStatusOff => 'بند';
+
+  @override
+  String get mfaSettingsStatusOn => 'دو مرحلہ توثیق فعال ہے۔';
+
+  @override
+  String get mfaSettingsStatusOff => 'دو مرحلہ توثیق بند ہے۔';
+
+  @override
+  String get mfaSettingsExplanation =>
+      'اس کے فعال ہونے پر سائن ان کرنے کے لیے آپ کے پاس ورڈ کے ساتھ آپ کی توثیق کار ایپ کے کوڈ کی بھی ضرورت ہوتی ہے۔';
+
+  @override
+  String get mfaSetupAuthenticator => 'توثیق کار سیٹ اپ کریں';
+
+  @override
+  String get mfaReplaceAuthenticator => 'توثیق کار تبدیل کریں';
+
+  @override
+  String get mfaRecoveryCodesTitle => 'ریکوری کوڈز';
+
+  @override
+  String get mfaRecoveryCodesExplanation =>
+      'دس ایک بار استعمال ہونے والے کوڈز۔ اگر آپ کی توثیق کار ایپ کھو جائے تو ہر کوڈ سے آپ ایک بار سائن ان کر سکتے ہیں۔';
+
+  @override
+  String get mfaRegenerateCodes => 'نئے ریکوری کوڈز بنائیں';
+
+  @override
+  String get mfaRegenerateWarning =>
+      'نئے کوڈز بنانے سے پرانے کوڈز تبدیل ہو جاتے ہیں۔ پرانے کوڈز فوراً کام کرنا بند کر دیتے ہیں۔';
+
+  @override
+  String get mfaSessionNotice =>
+      'دو مرحلہ توثیق فعال ہونے پر آپ کا سیشن ختم ہو گیا۔ اپنے نئے توثیق کار کے ساتھ دوبارہ سائن ان کریں۔';
+
+  @override
+  String get forgotPasswordLink => 'پاس ورڈ بھول گئے؟';
+
+  @override
+  String get forgotPasswordTitle => 'اپنا پاس ورڈ ری سیٹ کریں';
+
+  @override
+  String get forgotPasswordIntro =>
+      'اپنے اکاؤنٹ کا ای میل درج کریں۔ ہم آپ کو نیا پاس ورڈ منتخب کرنے کے لیے ایک لنک بھیجیں گے۔ یہ لنک 15 منٹ تک کارآمد رہتا ہے۔';
+
+  @override
+  String get forgotPasswordSubmit => 'لنک بھیجیں';
+
+  @override
+  String get forgotPasswordSent =>
+      'اگر اس ای میل پر کوئی اکاؤنٹ موجود ہے تو نیا پاس ورڈ منتخب کرنے کا لنک بھیجا جا رہا ہے۔ اپنا ان باکس اور اسپام فولڈر چیک کریں۔';
+
+  @override
+  String get forgotPasswordBackToSignIn => 'سائن ان پر واپس جائیں';
+
+  @override
+  String get forgotPasswordEmailRequired => 'اپنا ای میل درج کریں۔';
+
+  @override
+  String get forgotPasswordInvalidEmail =>
+      'ای میل ایڈریس چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get forgotPasswordUnavailable =>
+      'ہم ابھی لنک نہیں بھیج سکے۔ ایک منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get forgotPasswordNetwork =>
+      'OSRA سے رابطہ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaEnabledOtherDevicesSignedOut =>
+      'دو مرحلہ توثیق فعال ہے۔ آپ کی دیگر ڈیوائسز سے سائن آؤٹ کر دیا گیا ہے۔';
+
+  @override
+  String get mfaReauthTitle => 'اپنی شناخت کی تصدیق کریں';
+
+  @override
+  String get mfaReauthExplanation =>
+      'اپنا پاس ورڈ یا موجودہ توثیق کار کوڈ درج کریں۔';
+
+  @override
+  String get mfaReauthCode => 'توثیق کار کوڈ';
+
+  @override
+  String get mfaReauthRequired =>
+      'اپنا پاس ورڈ یا موجودہ توثیق کار کوڈ درج کریں۔';
+
+  @override
+  String get mfaReauthFailed => 'یہ پاس ورڈ یا کوڈ قبول نہیں کیا گیا۔';
+
+  @override
+  String get mfaEnrollTitle => 'دو مرحلہ توثیق سیٹ اپ کریں';
+
+  @override
+  String get mfaEnrollIntro =>
+      'اس کوڈ کو کسی توثیق کار ایپ سے اسکین کریں، پھر دکھایا گیا 6 ہندسوں کا کوڈ درج کریں۔';
+
+  @override
+  String get mfaEnrollManual => 'اسکین نہیں ہو رہا؟ ایپ میں یہ کلید درج کریں:';
+
+  @override
+  String get mfaSecretCopied => 'کلید کاپی ہو گئی';
+
+  @override
+  String get mfaSecretSemantics => 'توثیق کار سیٹ اپ کلید';
+
+  @override
+  String get mfaEnrollAfterRecovery =>
+      'اس اکاؤنٹ کے لیے نیا توثیق کار سیٹ اپ کریں۔ جب تک آپ اس کی تصدیق نہیں کرتے، دو مرحلہ توثیق بند رہے گی۔';
+
+  @override
+  String get mfaCodeFieldLabel => '6 ہندسوں کا کوڈ';
+
+  @override
+  String get mfaVerify => 'دو مرحلہ توثیق فعال کریں';
+
+  @override
+  String get mfaVerifying => 'جانچ جاری ہے…';
+
+  @override
+  String get mfaInvalidCode =>
+      'یہ کوڈ قبول نہیں کیا گیا۔ اپنے فون کا وقت چیک کریں اور اگلا کوڈ آزمائیں۔';
+
+  @override
+  String get mfaNotEnrolled =>
+      'سیٹ اپ دوبارہ شروع کریں — ابھی کوئی توثیق کار رجسٹر نہیں ہے۔';
+
+  @override
+  String get mfaSessionError =>
+      'آپ کا سیشن ختم ہو گیا۔ دوبارہ سائن ان کریں اور پھر کوشش کریں۔';
+
+  @override
+  String get mfaRecoveryExpired =>
+      'بازیافت کا یہ سیشن ختم ہو گیا ہے۔ بازیافت دوبارہ شروع کریں۔';
+
+  @override
+  String get mfaTooManyAttempts =>
+      'بہت زیادہ کوششیں ہو گئیں۔ ایک منٹ انتظار کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaNetworkError =>
+      'OSRA سے رابطہ نہیں ہو سکا۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaRequestFailed => 'یہ عمل کامیاب نہیں ہوا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaEnrollError => 'توثیق کار کلید نہیں بن سکی۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaNoRecoveryCodes =>
+      'سرور نے بازیافتی کوڈز نہیں بھیجے۔ اس اسکرین سے نکلنے سے پہلے دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaCodesTitle => 'اپنے بازیافتی کوڈز محفوظ کریں';
+
+  @override
+  String get mfaCodesIntro =>
+      'یہ 10 کوڈز دوبارہ نہیں دکھائے جائیں گے۔ انہیں لکھ لیں یا کسی محفوظ جگہ پر کاپی کر لیں۔';
+
+  @override
+  String get mfaCopyAllCodes => 'تمام کوڈز کاپی کریں';
+
+  @override
+  String get mfaCodesCopied => 'بازیافتی کوڈز کاپی ہو گئے';
+
+  @override
+  String get mfaCodesSavedCheckbox => 'میں نے یہ کوڈز محفوظ کر لیے ہیں';
+
+  @override
+  String get mfaCodesConfirm => 'میں نے یہ کوڈز محفوظ کر لیے ہیں';
+
+  @override
+  String get mfaCodesLeaveTitle => 'محفوظ کیے بغیر باہر نکلیں؟';
+
+  @override
+  String get mfaCodesLeaveBody =>
+      'یہ کوڈز دوبارہ نہیں دکھائے جا سکتے۔ اگر آپ ابھی نکل جاتے ہیں تو آپ کو ترتیبات سے نیا سیٹ بنانا ہوگا۔';
+
+  @override
+  String get mfaCodesStay => 'یہیں رہیں';
+
+  @override
+  String get mfaCodesLeave => 'بہر حال نکلیں';
+
+  @override
+  String mfaCodesIssuedAt(String date) {
+    return '$date کو بنایا گیا';
+  }
+
+  @override
+  String mfaRecoveryCodeSemantics(int index) {
+    return 'بازیافتی کوڈ $index';
+  }
+
+  @override
+  String get mfaRecoveryLink => 'کیا توثیق کار کھو گیا؟';
+
+  @override
+  String get mfaRecoveryTitle => 'اپنا اکاؤنٹ بازیافت کریں';
+
+  @override
+  String get mfaRecoveryIntro =>
+      'اس اکاؤنٹ کا ای میل، پاس ورڈ اور ایک غیر استعمال شدہ بازیافتی کوڈ درج کریں۔ اس سے دو مرحلہ توثیق بند ہو جائے گی تاکہ آپ اسے دوبارہ سیٹ اپ کر سکیں۔';
+
+  @override
+  String get mfaRecoveryCodeLabel => 'بازیافتی کوڈ';
+
+  @override
+  String get mfaRecoveryCodeHint => 'XXXX-XXXX-XXXX-XXXX';
+
+  @override
+  String get mfaRecoverySubmit => 'اکاؤنٹ بازیافت کریں';
+
+  @override
+  String get mfaRecoveryInvalid => 'ای میل، پاس ورڈ یا بازیافتی کوڈ غلط ہے۔';
+
+  @override
+  String get mfaRecoveryNoToken =>
+      'سرور نے بازیافت کا سیشن فراہم نہیں کیا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaFieldsRequired => 'ای میل، پاس ورڈ اور بازیافتی کوڈ درج کریں۔';
+
+  @override
+  String get onboardingWelcomeTitle => 'OSRA میں خوش آمدید';
+
+  @override
+  String get onboardingWelcomeBody =>
+      '3 آسان مراحل میں اپنے بچے کے لیے تحفظ سیٹ اپ کریں۔ اس میں تقریباً 5 منٹ لگتے ہیں۔';
+
+  @override
+  String get onboardingGetStarted => 'شروع کریں';
+
+  @override
+  String get onboardingSignInTitle => 'سائن ان کریں یا اکاؤنٹ بنائیں';
+
+  @override
+  String get onboardingSignInBody =>
+      'یہ اکاؤنٹ آپ کے بچے کے تحفظ کو کنٹرول کرتا ہے۔ نیچے سائن ان کریں یا اپنا خاندانی اکاؤنٹ بنائیں۔';
+
+  @override
+  String get onboardingWrongPassword =>
+      'ای میل یا پاس ورڈ غلط ہے۔ چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get onboardingInvalidMfaCode =>
+      'یہ توثیقی کوڈ قبول نہیں کیا گیا۔ کوڈ چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get onboardingNoNetwork =>
+      'OSRA سے رابطہ نہیں ہو سکا۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get onboardingChildTitle => 'اپنا بچہ شامل کریں';
+
+  @override
+  String get onboardingChildIntro =>
+      'اپنے بچے کا نام اور پیدائش کا سال درج کریں۔ منتخب کریں کہ آپ نے والدین کی رضامندی کیسے دی — بچہ شامل کرنے سے پہلے سرور کو رضامندی درکار ہے۔';
+
+  @override
+  String get onboardingChildNameRequired => 'اپنے بچے کا نام درج کریں۔';
+
+  @override
+  String get onboardingBirthYearInvalid =>
+      '1900 اور اس سال کے درمیان پیدائش کا سال درج کریں۔';
+
+  @override
+  String get onboardingAddChildContinue => 'بچہ شامل کریں اور جاری رکھیں';
+
+  @override
+  String get onboardingChildPrivacy =>
+      'آپ کے بچے کا نام اور پیدائش کا سال آپ کے خاندان کے سرور پر محفوظ ہوتے ہیں۔ یہ صرف تحفظ اور رپورٹس کے لیے استعمال ہوتے ہیں۔';
+
+  @override
+  String get onboardingExistingChildren =>
+      'آپ کے اکاؤنٹ میں بچے پہلے سے شامل ہیں۔ ڈیوائس جوڑنے کے لیے جاری رکھیں۔';
+
+  @override
+  String get onboardingConsentRequired =>
+      'سرور کو اس بچے کے لیے والدین کی رضامندی درکار ہے۔ رضامندی کی تفصیلات چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get onboardingOwnerOnly =>
+      'صرف خاندان کا مالک ہی بچہ شامل کر سکتا ہے۔ مالک کے اکاؤنٹ سے سائن ان کریں یا مالک سے اس بچے کو شامل کرنے کا کہیں۔';
+
+  @override
+  String get onboardingChildInvalid =>
+      'سرور اس بچے کو شامل نہیں کر سکا۔ نام اور پیدائش کا سال چیک کریں، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get onboardingChildFailed =>
+      'آپ کا بچہ شامل نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get onboardingLeaveTitle => 'سائن ان پر واپس جائیں؟';
+
+  @override
+  String get onboardingLeaveBody =>
+      'آپ سائن آؤٹ ہو جائیں گے۔ جو کچھ آپ پہلے شامل کر چکے ہیں وہ آپ کے اکاؤنٹ میں محفوظ رہے گا۔';
+
+  @override
+  String get onboardingLeaveStay => 'یہیں رہیں';
+
+  @override
+  String get onboardingLeaveConfirm => 'سائن آؤٹ کریں';
+
+  @override
+  String get onboardingPairTitle => 'ان کی ڈیوائس جوڑیں';
+
+  @override
+  String onboardingPairIntro(String childName) {
+    return '$childName کے فون پر OSRA کھولیں اور کوڈ کے ساتھ جوڑیں منتخب کریں۔';
+  }
+
+  @override
+  String get onboardingPairSteps =>
+      'یہ QR کوڈ اسکین کریں، یا اگر کیمرا اسکین نہ کر سکے تو نیچے دیے گئے 6 ہندسے ٹائپ کریں۔ فون پکڑنے والے شخص کو اپنا پاس ورڈ دینے کی ضرورت نہیں ہے۔';
+
+  @override
+  String get onboardingPairConfirm => 'میرے بچے نے جوڑنے کا عمل مکمل کر لیا';
+
+  @override
+  String get onboardingPairWaiting =>
+      'ابھی نہیں جڑا۔ اپنے بچے سے کہیں کہ اپنے فون پر عمل مکمل کرے، پھر دوبارہ ٹیپ کریں۔';
+
+  @override
+  String get onboardingPairCheckFailed =>
+      'ابھی جوڑنے کی کیفیت چیک نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ ٹیپ کریں۔';
+
+  @override
+  String get onboardingPairLater => 'بعد میں سیٹ اپ کریں';
+
+  @override
+  String get onboardingPairLaterNote =>
+      'جب بھی فون تیار ہو آپ ڈیش بورڈ سے جوڑ سکتے ہیں۔ تحفظ جوڑنے کے بعد شروع ہوتا ہے۔';
+
+  @override
+  String pairingCodeSemantics(String code) {
+    return 'جوڑنے کا کوڈ $code';
+  }
+
+  @override
+  String get onboardingDoneStepTitle => 'سیٹ اپ';
+
+  @override
+  String get onboardingDoneTitle => 'سب کچھ تیار ہے';
+
+  @override
+  String get onboardingDoneBody =>
+      'آپ کا بچہ شامل ہو گیا ہے اور ان کی ڈیوائس جڑ گئی ہے۔ ان کی صورتحال دیکھنے کے لیے ڈیش بورڈ کھولیں۔';
+
+  @override
+  String get onboardingDonePendingTitle => 'ایک مرحلہ باقی ہے';
+
+  @override
+  String get onboardingDonePendingBody =>
+      'آپ کا بچہ شامل ہو گیا ہے، لیکن ان کا فون ابھی نہیں جڑا۔ آپ اسے کسی بھی وقت ڈیش بورڈ سے جوڑ سکتے ہیں۔';
+
+  @override
+  String get onboardingGoToDashboard => 'ڈیش بورڈ پر جائیں';
+
+  @override
+  String p06ProgressTitle(String childName) {
+    return '$childName کی ڈیوائس کا سیٹ اپ مکمل کریں';
+  }
+
+  @override
+  String p06ProgressCount(String confirmed, String total) {
+    return '$total میں سے $confirmed کی تصدیق ہو گئی';
+  }
+
+  @override
+  String get p06ConfirmedOnPhone => 'تصدیق شدہ';
+
+  @override
+  String get p06WaitingForPhone => 'انتظار میں';
+
+  @override
+  String get p06ShowMeHow => 'طریقہ دکھائیں';
+
+  @override
+  String p06GuideTitle(String childName) {
+    return '$childName کی ڈیوائس پر یہ مراحل مکمل کریں';
+  }
+
+  @override
+  String p06GuideBody(String childName) {
+    return '$childName کی ڈیوائس پر OSRA کھولیں اور وہاں ہر آئٹم کی اجازت دیں۔ جیسے جیسے ہر آئٹم کی تصدیق ہوگی یہ اسکرین خودکار طور پر اپ ڈیٹ ہو جائے گی۔';
+  }
+
+  @override
+  String get p06BatteryWarning =>
+      'بیٹری بچانے کے لیے یہ فون OSRA کو روک سکتا ہے۔ OSRA کو پس منظر میں چلنے کی اجازت دیں۔';
+
+  @override
+  String p06AdminWarning(String childName) {
+    return 'اس کمپیوٹر پر $childName کا اکاؤنٹ ایڈمنسٹریٹر ہے، اس لیے وہ OSRA کو بند کر سکتا ہے۔ مکمل تحفظ کے لیے معیاری اکاؤنٹ استعمال کریں۔';
+  }
+
+  @override
+  String get p06NotYetIphone => 'iPhone پر ابھی دستیاب نہیں ہے';
+
+  @override
+  String get onboardingFinishSetupTitle => 'سیٹ اپ مکمل کریں';
+
+  @override
+  String onboardingFinishSetupBody(String childName) {
+    return 'تحفظ شروع کرنے کے لیے $childName کا فون جوڑیں۔';
+  }
+
+  @override
+  String get onboardingPairNow => 'ابھی جوڑیں';
+
+  @override
+  String get consentRecordSummary => 'طریقہ، تاریخیں اور واپسی';
+
+  @override
+  String consentStatusSubtitle(String childName) {
+    return '$childName کے لیے سرور پر کیا ریکارڈ موجود ہے۔';
+  }
+
+  @override
+  String get consentStateActive => 'فعال';
+
+  @override
+  String get consentStateExpiring => 'جلد ختم ہو رہی ہے';
+
+  @override
+  String get consentStateExpired => 'مدت ختم';
+
+  @override
+  String get consentStateRevoked => 'واپس لی گئی';
+
+  @override
+  String get consentStateMismatch => 'غلط علاقہ';
+
+  @override
+  String get consentStateNone => 'رضامندی کا کوئی ریکارڈ نہیں';
+
+  @override
+  String get consentStateActiveDetail =>
+      'اس ریکارڈ کے تحت نگرانی اور ڈیٹا اکٹھا کرنے کی اجازت ہے۔';
+
+  @override
+  String consentStateExpiringDetail(String date) {
+    return 'اس ریکارڈ کی مدت $date کو ختم ہو رہی ہے۔ اگر رضامندی دوبارہ نہ دی گئی تو اس تاریخ کے بعد ڈیٹا اکٹھا کرنا اور الرٹس بند ہو جائیں گے۔';
+  }
+
+  @override
+  String consentStateExpiredDetail(String date) {
+    return 'اس ریکارڈ کی مدت $date کو ختم ہو گئی۔ دوبارہ رضامندی دینے تک نگرانی اور ڈیٹا اکٹھا کرنا بند ہے۔';
+  }
+
+  @override
+  String consentStateRevokedDetail(String date) {
+    return 'رضامندی $date کو واپس لی گئی۔ دوبارہ رضامندی دینے تک نگرانی اور ڈیٹا اکٹھا کرنا بند ہے۔';
+  }
+
+  @override
+  String consentStateMismatchDetail(String record, String family) {
+    return 'ریکارڈ کا قانونی دائرہ اختیار ($record) آپ کے خاندانی علاقے ($family) سے مطابقت نہیں رکھتا، اس لیے یہ نگرانی کی اجازت نہیں دے سکتا۔';
+  }
+
+  @override
+  String get consentStateNoneDetail =>
+      'اس بچے کے لیے والدین کی رضامندی کا کوئی ریکارڈ موجود نہیں۔ نگرانی اور ڈیٹا اکٹھا کرنے کے لیے فعال ریکارڈ ضروری ہے۔';
+
+  @override
+  String get consentJurisdictionLabel => 'دائرہ اختیار';
+
+  @override
+  String get consentGrantedLabel => 'منظوری کی تاریخ';
+
+  @override
+  String get consentExpiryLabel => 'اختتام کی تاریخ';
+
+  @override
+  String get consentNoExpiry => 'کوئی اختتامی تاریخ نہیں';
+
+  @override
+  String get consentThirdPartyLabel => 'فریق ثالث کے ساتھ اشتراک';
+
+  @override
+  String get consentSharingOn => 'چالو';
+
+  @override
+  String get consentSharingOff => 'بند';
+
+  @override
+  String get consentRevokedLabel => 'واپسی کی تاریخ';
+
+  @override
+  String get consentNotRevoked => 'واپس نہیں لی گئی';
+
+  @override
+  String get consentCurrentRecord => 'موجودہ ریکارڈ';
+
+  @override
+  String get consentHistorySection => 'سابقہ ریکارڈز';
+
+  @override
+  String consentHistoryGranted(String method, String date) {
+    return '$method · $date کو دی گئی';
+  }
+
+  @override
+  String consentHistoryRevoked(String date) {
+    return '$date کو واپس لی گئی';
+  }
+
+  @override
+  String consentHistoryExpired(String date) {
+    return '$date کو مدت ختم';
+  }
+
+  @override
+  String get consentHistoryActive => 'فعال';
+
+  @override
+  String get consentLoadFailed =>
+      'رضامندی کا ریکارڈ لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get consentGrantTitle => 'دوبارہ رضامندی دیں';
+
+  @override
+  String get consentGrantAction => 'رضامندی دیں';
+
+  @override
+  String get consentGrantNote =>
+      'نیا رضامندی ریکارڈ بننے تک نگرانی بند رہتی ہے۔ دوبارہ رضامندی دینے سے اس بچے کی ڈیوائسز پر ڈیٹا اکٹھا کرنا پھر شروع ہو جاتا ہے۔';
+
+  @override
+  String consentGrantRegion(String region) {
+    return 'آپ کے خاندان کے علاقے ($region) کے ساتھ ریکارڈ کیا گیا۔ کسی دوسرے علاقے کا ریکارڈ نگرانی کی اجازت نہیں دے سکتا۔';
+  }
+
+  @override
+  String get consentGrantDone =>
+      'رضامندی ریکارڈ ہو گئی۔ اس بچے کی ڈیوائسز پر نگرانی دوبارہ شروع ہو گئی ہے۔';
+
+  @override
+  String get consentGrantFailed =>
+      'رضامندی ریکارڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get consentGrantForbidden =>
+      'صرف خاندان کا مالک ہی رضامندی دے سکتا ہے۔';
+
+  @override
+  String get consentGrantBusy => 'محفوظ ہو رہا ہے…';
+
+  @override
+  String get consentRenewTitle => 'رضامندی کی تجدید کریں';
+
+  @override
+  String get consentRenewNote =>
+      'رضامندی جلد ختم ہو رہی ہے۔ ابھی تجدید کرنے سے نگرانی بغیر کسی وقفے کے جاری رہتی ہے۔';
+
+  @override
+  String get consentRegrantNotice =>
+      'تصدیق کریں کہ آپ نے یہ کیسے جانچا کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+
+  @override
+  String get consentWithdrawAction => 'رضامندی واپس لیں';
+
+  @override
+  String get consentWithdrawOnlyOwner =>
+      'صرف خاندان کا مالک ہی رضامندی واپس لے سکتا ہے۔';
+
+  @override
+  String get consentWithdrawUnavailable =>
+      'واپس لینے کے لیے رضامندی کا کوئی فعال ریکارڈ موجود نہیں ہے۔';
+
+  @override
+  String get consentWithdrawNote =>
+      'رضامندی واپس لینے سے نگرانی رک جاتی ہے۔ اس سے پہلے سے اکٹھا کیا گیا ڈیٹا حذف نہیں ہوتا۔';
+
+  @override
+  String get consentRevokeTitle => 'رضامندی واپس لیں؟';
+
+  @override
+  String consentRevokeWarning(String childName) {
+    return 'اس سے $childName کی نگرانی بند ہو جائے گی۔ ڈیوائس جڑی رہے گی، اور بعد میں دوبارہ رضامندی دی جا سکتی ہے۔';
+  }
+
+  @override
+  String get consentRevokeStopsTitle => 'کیا فوری طور پر بند ہوتا ہے';
+
+  @override
+  String get consentRevokeStopsCollection =>
+      'نیا ڈیٹا اکٹھا کرنا بند ہو جاتا ہے: مقام، ایپ اور ویب سرگرمی، اور چیٹ اسکینز۔';
+
+  @override
+  String get consentRevokeStopsAlerts =>
+      'تحفظ کے الرٹس بند ہو جاتے ہیں، بشمول SOS، اسکرین ٹائم اور بلاک کردہ سائٹس کے الرٹس۔';
+
+  @override
+  String get consentRevokeStopsRules =>
+      'ہر ڈیوائس پر نگرانی رک جاتی ہے۔ محفوظ کردہ اصول باقی رہتے ہیں، لیکن دوبارہ رضامندی دینے تک نافذ نہیں ہوتے۔';
+
+  @override
+  String get consentRevokeKeepsSafe =>
+      'رضامندی واپس لینے کے دوران بھی اپنے بچے کی ڈیوائس کو ان لاک کرنا اور دوبارہ شروع کرنا کام کرتا رہتا ہے۔';
+
+  @override
+  String get consentRevokeDataTitle =>
+      'پہلے سے اکٹھے کیے گئے ڈیٹا کا کیا ہوتا ہے';
+
+  @override
+  String get consentRevokeDataRetained =>
+      'ابھی کچھ بھی حذف یا گمنام نہیں کیا جاتا۔ پہلے سے اکٹھی کی گئی رپورٹس، الرٹس اور مقام کی تاریخ آپ کے خاندانی اکاؤنٹ میں رہتی ہے۔';
+
+  @override
+  String get consentRevokeDataRetention =>
+      'مقام کا خام ڈیٹا بطورِ ڈیفالٹ 30 دن بعد اور ایپ، ویب اور چیٹ کا خام ڈیٹا 90 دن بعد خودکار طور پر حذف ہو جاتا ہے۔\n\nاستعمال کے خلاصے 365 دن تک رکھے جاتے ہیں۔ الرٹس بچے کا ڈیٹا مٹانے تک محفوظ رہتے ہیں۔';
+
+  @override
+  String get consentRevokeDataErase =>
+      'اپنے بچے کی پروفائل حذف کرنا ایک الگ عمل ہے جو ان کا تمام ڈیٹا فوری طور پر ہٹا دیتا ہے۔ یہ رضامندی واپس لینے کا حصہ نہیں ہے۔';
+
+  @override
+  String consentRevokeTypePrompt(String childName) {
+    return 'تصدیق کے لیے $childName ٹائپ کریں';
+  }
+
+  @override
+  String get consentRevokeTypeHint => 'نام کا مطابقت رکھنا ضروری ہے۔';
+
+  @override
+  String consentRevokeMismatch(String childName) {
+    return 'یہ $childName سے مطابقت نہیں رکھتا۔';
+  }
+
+  @override
+  String get consentRevokeSubmit => 'ابھی رضامندی واپس لیں';
+
+  @override
+  String get consentRevokeCancel => 'رضامندی برقرار رکھیں';
+
+  @override
+  String get consentRevokeBusy => 'واپس لی جا رہی ہے…';
+
+  @override
+  String get consentRevokeFailed =>
+      'رضامندی واپس نہیں لی جا سکی۔ کچھ بھی تبدیل نہیں ہوا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get consentRevokeForbidden =>
+      'صرف خاندان کا مالک ہی رضامندی واپس لے سکتا ہے۔ کچھ بھی تبدیل نہیں ہوا۔';
+
+  @override
+  String get consentRevokeDone => 'رضامندی واپس لے لی گئی۔ نگرانی موقوف ہے۔';
+
+  @override
+  String get consentRevokeNoActive =>
+      'رضامندی کا کوئی فعال ریکارڈ نہیں تھا۔ کچھ تبدیل نہیں ہوا۔';
+
+  @override
+  String consentRevokeDevices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ڈیوائسز کے لیے توقف کا سگنل قطار میں ہے۔',
+      one: '1 ڈیوائس کے لیے توقف کا سگنل قطار میں ہے۔',
+      zero: 'کوئی ڈیوائس منسلک نہیں تھی۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get consentChildNameMissing =>
+      'آپ کے بچے کا نام لوڈ نہیں ہو سکا۔ واپس جائیں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get refresh => 'تازہ کریں';
+
+  @override
+  String get searchSafetyTitle => 'تلاش کا تحفظ';
+
+  @override
+  String get searchSafetyLoadFailed =>
+      'تلاش کی سرگرمی لوڈ نہیں ہو سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get searchSafetyEmptyTitle => 'کوئی نشان زدہ تلاش نہیں ملی';
+
+  @override
+  String get searchSafetyEmptyBody =>
+      'تمام معاون براؤزرز اور ایپس میں محفوظ تلاش کا نفاذ اور مواد کی جانچ فعال ہے۔';
+
+  @override
+  String get searchSafetyVaultNotice =>
+      'تلاش کی عبارات کا تحفظ کے خدشات کے لیے تجزیہ کیا جاتا ہے۔ زیادہ سنگین نتائج انکرپٹڈ خاندانی والٹ میں محفوظ ہوتے ہیں۔';
+
+  @override
+  String searchSafetyFlaggedCount(int count) {
+    return 'نشان زدہ تلاشیں ($count)';
+  }
+
+  @override
+  String get searchSafetyEngineFallback => 'تلاش';
+
+  @override
+  String get searchSafetyEmptyQuery => '(خالی تلاش)';
+
+  @override
+  String get searchSafetyViewVault => 'والٹ کی تفصیلات دیکھیں';
+
+  @override
+  String searchSafetyVaultTitle(String query) {
+    return 'تلاش: \"$query\"';
+  }
+
+  @override
+  String get digestPrefsTitle => 'خلاصے کی ترجیحات';
+
+  @override
+  String get digestPrefsLoadFailed =>
+      'خلاصے کی ترتیبات لوڈ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get digestPrefsDailyTitle => 'روزانہ ای میل خلاصہ';
+
+  @override
+  String get digestPrefsDailyBody => 'ہر شام ایک مختصر خلاصہ';
+
+  @override
+  String get digestPrefsWeeklyTitle => 'ہفتہ وار ای میل خلاصہ';
+
+  @override
+  String get digestPrefsWeeklyBody => 'ہفتے میں ایک بار تفصیلی خلاصہ';
+
+  @override
+  String get digestPrefsPushTitle => 'فوری اطلاعات';
+
+  @override
+  String get digestPrefsPushBody => 'اہم الرٹس بطور فوری اطلاعات';
+
+  @override
+  String get digestPrefsEmailsLabel => 'خلاصے کے ای میلز';
+
+  @override
+  String get digestPrefsEmailsHelper => 'خلاصہ بھیجنے کے لیے';
+
+  @override
+  String get digestPrefsAddEmail => 'ای میل شامل کریں';
+
+  @override
+  String get digestPrefsConfirmationSent =>
+      'تصدیق بھیج دی گئی — تصدیق ہونے تک اس پتے پر کوئی خلاصہ نہیں آئے گا';
+
+  @override
+  String get digestPrefsNotSent =>
+      'بھیجا نہیں گیا۔ دوبارہ کوشش کے لیے پھر محفوظ کریں۔';
+
+  @override
+  String get digestPrefsConfirmationLimited =>
+      'ابھی نہیں بھیجا گیا: بہت سی تصدیقات زیرِ التوا ہیں۔ کل دوبارہ کوشش کریں۔';
+
+  @override
+  String get digestPrefsTimezoneTitle =>
+      'خلاصے کا ٹائم زون (مقامی ارسال کا وقت)';
+
+  @override
+  String get digestPrefsTimezoneLabel => 'ٹائم زون';
+
+  @override
+  String get digestPrefsTimezoneLoading => 'لوڈ ہو رہا ہے…';
+
+  @override
+  String get digestPrefsSendHour =>
+      'خلاصہ آپ کے مقامی ٹائم زون کے مطابق نیچے دکھائے گئے وقت پر بھیجا جاتا ہے۔';
+
+  @override
+  String get digestPrefsSavingSuffix => 'محفوظ ہو رہا ہے…';
+
+  @override
+  String get digestPrefsSaving => 'محفوظ ہو رہا ہے…';
+
+  @override
+  String get digestPrefsSave => 'ترجیحات محفوظ کریں';
+
+  @override
+  String get digestPrefsRendering => 'تیار ہو رہا ہے…';
+
+  @override
+  String get digestPrefsSendNow => 'ابھی آزمائشی خلاصہ بھیجیں';
+
+  @override
+  String get digestPrefsSaved => 'خلاصے کی ترجیحات محفوظ ہو گئیں';
+
+  @override
+  String get digestPrefsSaveFailed =>
+      'خلاصے کی ترتیبات محفوظ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String digestPrefsTimezoneSet(String zone) {
+    return 'خلاصے کا ٹائم زون $zone پر سیٹ ہو گیا';
+  }
+
+  @override
+  String get digestPrefsTimezoneFailed =>
+      'ٹائم زون اپ ڈیٹ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get digestPrefsTestTitle => 'آزمائشی خلاصہ';
+
+  @override
+  String get digestPrefsClose => 'بند کریں';
+
+  @override
+  String get digestPrefsSendFailed =>
+      'آزمائشی خلاصہ نہیں بھیجا جا سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get digestPrefsNoDigests => 'کوئی خلاصہ تیار نہیں ہوا';
+
+  @override
+  String get digestPrefsChildFallback => 'بچہ';
+
+  @override
+  String get mfaResetTitle => 'دو مرحلہ توثیق ری سیٹ کریں';
+
+  @override
+  String get mfaResetIntro =>
+      'یہ صرف تب استعمال کریں جب آپ اپنا توثیق کار اور تمام بازیافتی کوڈز کھو چکے ہوں۔ آپ کو اکاؤنٹ کا پاس ورڈ، اس اکاؤنٹ کے ای میل تک رسائی، اور ان میں سے کسی ایک کی ضرورت ہوگی: آپ کے بچے کے فون پر دکھایا گیا کوڈ، یا کسی دوسرے مالک یا شریک والدین کی اپنی ایپ سے منظوری۔ اس کے بعد دو مرحلہ توثیق ری سیٹ ہونے سے پہلے 72 گھنٹے انتظار کرنا ہوگا۔';
+
+  @override
+  String get mfaResetSubmit => 'ری سیٹ کی درخواست کریں';
+
+  @override
+  String get mfaResetFieldsRequired => 'اپنا ای میل اور پاس ورڈ درج کریں۔';
+
+  @override
+  String get mfaResetInvalidCredentials => 'ای میل یا پاس ورڈ غلط ہے۔';
+
+  @override
+  String get mfaResetMfaNotEnabled =>
+      'اس اکاؤنٹ پر دو مرحلہ توثیق بند ہے، اس لیے ری سیٹ کرنے کے لیے کچھ نہیں ہے۔ اپنے پاس ورڈ سے سائن ان کریں۔';
+
+  @override
+  String get mfaResetNoWitness =>
+      'اس اکاؤنٹ کا کوئی خاندانی گواہ نہیں ہے: نہ کوئی جڑی ہوئی بچے کی ڈیوائس اور نہ کوئی دوسرا مالک یا شریک والدین۔ اس کے بغیر دو مرحلہ توثیق ری سیٹ نہیں ہو سکتی۔ اگر بچے کا فون اب جڑا ہوا نہیں ہے تو آپ کسی دوسرے ای میل ایڈریس سے نیا اکاؤنٹ بنا سکتے ہیں۔';
+
+  @override
+  String get mfaResetAlreadyPending =>
+      'اس اکاؤنٹ کا ری سیٹ پہلے سے 72 گھنٹے کے انتظار میں ہے اور اسے تبدیل نہیں کیا جا سکتا۔ اسی کو مکمل کریں، یا اس کے ای میل میں موجود لنک سے منسوخ کریں۔';
+
+  @override
+  String get mfaResetLimitReached =>
+      'آپ 30 دن میں زیادہ سے زیادہ 3 ری سیٹ کی درخواست کر سکتے ہیں۔ یہ اکاؤنٹ فی الحال تمام درخواستیں استعمال کر چکا ہے۔';
+
+  @override
+  String get mfaResetLinkExpired =>
+      'اس لنک کی مدت ختم ہو چکی ہے یا یہ پہلے ہی استعمال ہو چکا ہے۔';
+
+  @override
+  String get mfaResetEntry =>
+      'کوئی بازیافتی کوڈ باقی نہیں؟ ری سیٹ کی درخواست کریں';
+
+  @override
+  String get mfaResetSettingsEntry => 'توثیق کار اور بازیافتی کوڈز کھو گئے؟';
+
+  @override
+  String get mfaResetSetupNote =>
+      'اگر آپ توثیق کار اور یہ تمام کوڈز کھو دیں تو آپ صرف خاندانی گواہ کے ذریعے ہی واپس رسائی حاصل کر سکتے ہیں: کوئی جڑی ہوئی بچے کی ڈیوائس یا دوسرا مالک یا شریک والدین۔';
+
+  @override
+  String get mfaResetWaitingTitle => 'ری سیٹ جاری ہے';
+
+  @override
+  String get mfaResetStageMailboxTitle => 'اپنا ای میل چیک کریں';
+
+  @override
+  String get mfaResetStageMailboxBody =>
+      'اس اکاؤنٹ کے ای میل پر بھیجا گیا ری سیٹ لنک 30 منٹ کے اندر کھولیں۔ لنک کھولنے سے آپ کے بچے کے فون پر 8 ہندسوں کا کوڈ ظاہر ہوگا۔ اگر اس کے بجائے دوسرے والدین منظوری دیں گے تو انہیں اپنی ایپ سے منظوری دینی ہوگی۔';
+
+  @override
+  String mfaResetMailboxExpires(String time) {
+    return 'یہ لنک $time تک کارآمد ہے۔';
+  }
+
+  @override
+  String mfaResetMailboxLinkGrace(String time) {
+    return 'لنک کی مدت $time پر ختم ہو گئی۔ اگر آپ نے اسے اس سے پہلے کھولا تھا تو ابھی کوڈ درج کریں: لنک کھلنے کے بعد یہ 10 منٹ تک کارآمد رہتا ہے۔';
+  }
+
+  @override
+  String get mfaResetCancelHint =>
+      'اس درخواست کو روکنے کے لیے اس سے متعلق کسی بھی ای میل میں منسوخی کا لنک کھولیں۔ اپنے توثیق کار سے سائن ان کرنے پر بھی یہ منسوخ ہو جاتی ہے۔';
+
+  @override
+  String get mfaResetStageWitnessTitle => 'اپنے بچے کے فون سے کوڈ درج کریں';
+
+  @override
+  String get mfaResetStageWitnessBody =>
+      'کوڈ 8 ہندسوں کا ہے اور 10 منٹ تک کارآمد ہے۔';
+
+  @override
+  String mfaResetCodeExpires(String time) {
+    return 'یہ کوڈ $time تک کارآمد ہے۔';
+  }
+
+  @override
+  String mfaResetAwaitingCoParent(String time) {
+    return 'آپ کے خاندان کے دوسرے والدین کی $time تک منظوری کا انتظار ہے۔';
+  }
+
+  @override
+  String get mfaResetHaveCode => 'میرے پاس کوڈ ہے';
+
+  @override
+  String get mfaResetEnterCode => 'کوڈ درج کریں';
+
+  @override
+  String get mfaResetStageWindowTitle => '72 گھنٹے کا انتظار شروع ہو گیا ہے';
+
+  @override
+  String get mfaResetStageWindowBody =>
+      'جب تک اس سے پہلے درخواست منسوخ نہ کی جائے، انتظار ختم ہونے پر دو مرحلہ توثیق ری سیٹ ہو جائے گی۔';
+
+  @override
+  String mfaResetWindowEndsAt(String time) {
+    return 'انتظار $time پر ختم ہوگا۔';
+  }
+
+  @override
+  String get mfaResetWindowDue =>
+      'انتظار ختم ہو گیا ہے۔ آپ اب ری سیٹ مکمل کر سکتے ہیں۔';
+
+  @override
+  String get mfaResetDeadlinePassed =>
+      'اس لنک یا کوڈ کی مدت ختم ہو گئی ہے۔ نئی درخواست اس کی جگہ لے لیتی ہے۔';
+
+  @override
+  String get mfaResetFinish => 'ری سیٹ مکمل کریں';
+
+  @override
+  String get mfaResetCancelKeep => 'انتظار جاری رکھیں';
+
+  @override
+  String get mfaResetRequestNotFound => 'یہ درخواست اب موجود نہیں ہے۔';
+
+  @override
+  String get mfaResetRequestNotOpen =>
+      'یہ درخواست اب کھلی نہیں ہے۔ شروع سے دوبارہ آغاز کریں۔';
+
+  @override
+  String get mfaResetRequestExpired =>
+      'اس درخواست کی مدت ختم ہو گئی ہے۔ شروع سے دوبارہ آغاز کریں۔';
+
+  @override
+  String get mfaResetRequestCompleted => 'یہ درخواست پہلے ہی مکمل ہو چکی ہے۔';
+
+  @override
+  String get mfaResetRequestCancelled => 'یہ درخواست منسوخ کر دی گئی تھی۔';
+
+  @override
+  String get mfaResetWitnessRequired => 'گواہ کا مرحلہ ابھی مکمل نہیں ہوا۔';
+
+  @override
+  String get mfaResetWindowOpen =>
+      'انتظار ابھی ختم نہیں ہوا۔ کچھ تبدیل نہیں ہوا۔';
+
+  @override
+  String get mfaResetWitnessDispatchFailed =>
+      'آپ کے بچے کے فون پر کوڈ نہیں بھیجا جا سکا۔ تھوڑی دیر بعد دوبارہ ری سیٹ کی درخواست کریں۔';
+
+  @override
+  String get mfaResetUnavailable =>
+      'ری سیٹ سروس ابھی دستیاب نہیں ہے۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get mfaResetFinishTitle => 'ری سیٹ مکمل کریں';
+
+  @override
+  String get mfaResetFinishBody =>
+      'اس اکاؤنٹ کا ای میل اور پاس ورڈ درج کریں۔ دو مرحلہ توثیق ہٹا دی جائے گی اور آپ نیا توثیق کار سیٹ اپ کریں گے۔';
+
+  @override
+  String get mfaResetFinishSubmit => 'دو مرحلہ توثیق ری سیٹ کریں';
+
+  @override
+  String get mfaResetWitnessTitle => 'ری سیٹ کوڈ درج کریں';
+
+  @override
+  String get mfaResetWitnessIntro =>
+      'اپنے بچے کے فون پر نظر آنے والا 8 ہندسوں کا کوڈ ٹائپ کریں۔ یہ 10 منٹ تک کارآمد ہے، اور 5 غلط کوڈز سے یہ درخواست ختم ہو جائے گی۔';
+
+  @override
+  String get mfaResetWitnessLabel => '8 ہندسوں کا کوڈ';
+
+  @override
+  String get mfaResetWitnessSubmit => 'کوڈ چیک کریں';
+
+  @override
+  String get mfaResetWitnessEnterCode => '8 ہندسوں کا کوڈ درج کریں۔';
+
+  @override
+  String get mfaResetWitnessInvalid =>
+      'یہ کوڈ قبول نہیں ہوا یا اس کی مدت ختم ہو گئی ہے۔ اپنے بچے کے فون پر کوڈ چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String mfaResetWitnessAttemptsLeft(int count) {
+    return 'یہ کوڈ قبول نہیں کیا گیا۔ باقی کوششیں: $count۔';
+  }
+
+  @override
+  String get mfaResetWitnessTooMany =>
+      'بہت زیادہ غلط کوڈز۔ یہ درخواست ختم ہو گئی ہے؛ شروع سے دوبارہ آغاز کریں۔';
+
+  @override
+  String get mfaResetApproveTitle => 'ری سیٹ درخواست منظور کریں';
+
+  @override
+  String get mfaResetApproveIntro =>
+      'آپ کے خاندان کے دوسرے والدین نے اپنا توثیق کار اور بازیافتی کوڈز کھونے کے بعد دو مرحلہ توثیق ری سیٹ کرنے کی درخواست کی ہے۔ منظوری دینے سے 72 گھنٹے کا انتظار شروع ہوگا۔ انتظار کے دوران ان والدین کے سائن ان کرنے سے درخواست منسوخ ہو جائے گی۔';
+
+  @override
+  String get mfaResetApproveAction => 'منظور کریں';
+
+  @override
+  String get mfaResetDeclineAction => 'انکار کریں';
+
+  @override
+  String get mfaResetDeclineTitle => 'اس درخواست سے انکار کریں؟';
+
+  @override
+  String get mfaResetDeclineBody =>
+      'ری سیٹ نہیں ہوگا اور دو مرحلہ توثیق جوں کی توں رہے گی۔';
+
+  @override
+  String get mfaResetDeclineConfirm => 'درخواست سے انکار کریں';
+
+  @override
+  String get mfaResetApproved =>
+      'منظور ہو گئی۔ 72 گھنٹے کا انتظار شروع ہو گیا ہے۔';
+
+  @override
+  String get mfaResetDeclined => 'انکار کر دیا گیا۔ درخواست منسوخ ہو گئی۔';
+
+  @override
+  String get mfaResetApproveRole =>
+      'صرف مالک یا شریک والدین ہی ری سیٹ درخواست منظور کر سکتے ہیں یا اس سے انکار کر سکتے ہیں۔';
+
+  @override
+  String get mfaResetApproveForbidden =>
+      'آپ اس درخواست کی منظوری یا انکار نہیں کر سکتے۔';
+
+  @override
+  String get mfaResetApproveNeedsId =>
+      'اس درخواست سے متعلق اطلاع کے ذریعے یہ اسکرین کھولیں۔';
+
+  @override
+  String mfaResetApproveIntroNamed(String name, String role) {
+    return '$name ($role) نے اپنی تصدیقی ایپ اور بازیابی کوڈز گم ہونے کے بعد دو مرحلہ توثیق ری سیٹ کرنے کی درخواست کی ہے۔ منظوری دینے سے 72 گھنٹے کا انتظار شروع ہو جائے گا۔ اس دوران $name کے سائن ان کرنے پر درخواست منسوخ ہو جائے گی۔';
+  }
+
+  @override
+  String get mfaResetApproveAlready =>
+      'اس درخواست کے لیے گواہ کی تصدیق پہلے ہی مکمل ہو چکی ہے۔ 72 گھنٹے کا انتظار جاری ہے؛ آپ اسے منسوخ کرنے کے لیے اب بھی انکار کر سکتے ہیں۔';
+
+  @override
+  String get mfaResetRoleOwner => 'مالک';
+
+  @override
+  String get mfaResetRoleCoParent => 'شریک والدین';
+
+  @override
+  String get mfaResetRoleGuardian => 'سرپرست';
+
+  @override
+  String get mfaResetRoleFamilyMember => 'خاندان کا رکن';
+
+  @override
+  String get mfaResetPendingSectionTitle =>
+      'آپ کی منظوری کی منتظر ری سیٹ درخواستیں';
+
+  @override
+  String mfaResetPendingBanner(String name, String role) {
+    return '$name ($role) نے اپنی دو مرحلہ توثیق ری سیٹ کرنے کی درخواست کی ہے۔';
+  }
+
+  @override
+  String get mfaResetPendingReview => 'جائزہ لیں';
+
+  @override
+  String mfaResetPendingMore(int count) {
+    return 'اور $count مزید';
+  }
+
+  @override
+  String mfaResetPendingAlreadyWaiting(String role) {
+    return '$role — گواہ کا مرحلہ مکمل، 72 گھنٹے کا انتظار جاری ہے';
+  }
+
+  @override
+  String get mfaResetResumeTitle => 'اپنا ری سیٹ جاری رکھیں';
+
+  @override
+  String get mfaResetResumeBody =>
+      'اس فون سے کی گئی ایک ری سیٹ درخواست ابھی تک ریکارڈ میں موجود ہے۔ اس کی صورتحال دیکھنے کے لیے اپنے اکاؤنٹ کا پاس ورڈ درج کریں۔ پاس ورڈ صرف اس جانچ کے لیے استعمال ہوتا ہے اور محفوظ نہیں کیا جاتا۔';
+
+  @override
+  String get mfaResetResumePasswordRequired =>
+      'جاری رکھنے کے لیے اپنا پاس ورڈ درج کریں۔';
+
+  @override
+  String get mfaResetResumeSubmit => 'جاری رکھیں';
+
+  @override
+  String get mfaResetResumeNone =>
+      'اس فون پر کوئی محفوظ شدہ ری سیٹ درخواست موجود نہیں ہے۔';
+
+  @override
+  String get mfaResetStartNewRequest => 'نئی درخواست شروع کریں';
+
+  @override
+  String get mfaResetTerminalTitle => 'یہ ری سیٹ درخواست ختم ہو گئی ہے';
+
+  @override
+  String get mfaResetTerminalSigninCancelled =>
+      'کامیاب سائن ان ہونے پر ری سیٹ درخواست منسوخ ہو جاتی ہے، اس لیے کوئی تبدیلی نہیں کی گئی۔ اگر آپ کو اب بھی دو مرحلہ توثیق ری سیٹ کرنی ہے تو نئی درخواست شروع کریں۔';
+
+  @override
+  String get mfaResetTerminalCancelled =>
+      'یہ درخواست منسوخ کر دی گئی تھی، اس لیے کوئی تبدیلی نہیں کی گئی۔ اگر آپ کو اب بھی دو مرحلہ توثیق ری سیٹ کرنی ہے تو نئی درخواست شروع کریں۔';
+
+  @override
+  String get mfaResetTerminalExpired =>
+      'مکمل ہونے سے پہلے ہی اس درخواست کی میعاد ختم ہو گئی، اس لیے کوئی تبدیلی نہیں کی گئی۔ جب آپ تیار ہوں تو نئی درخواست شروع کریں۔';
+
+  @override
+  String get mfaResetTerminalTooManyAttempts =>
+      'پانچ غلط کوڈز درج ہونے پر یہ درخواست ختم ہو گئی، اس لیے کوئی تبدیلی نہیں کی گئی۔ جس بچے کے فون پر کوڈ دکھائی دے رہا ہے اسے اپنے ساتھ رکھیں، پھر نئی درخواست شروع کریں۔';
+
+  @override
+  String get mfaResetTerminalCompleted =>
+      'یہ ری سیٹ مکمل ہو گیا ہے۔ اپنی نئی تصدیقی ایپ کے ساتھ سائن ان کریں؛ اگر آپ نے ابھی اسے سیٹ اپ نہیں کیا تو پہلے وہ مکمل کریں۔';
+
+  @override
+  String get mfaResetTerminalNotFound =>
+      'یہ درخواست اب موجود نہیں ہے، اس لیے کوئی تبدیلی نہیں کی گئی۔ شروع سے دوبارہ آغاز کریں۔';
+
+  @override
+  String get mfaResetTerminalUnknown =>
+      'یہ درخواست جاری نہیں رہ سکتی اور کوئی تبدیلی نہیں کی گئی۔ نئی درخواست شروع کریں۔';
+
+  @override
+  String get mfaResetStageWitnessTitleResumed => 'گواہ کے مرحلے کا انتظار ہے';
+
+  @override
+  String get mfaResetStageWitnessBodyResumed =>
+      'اگر آپ کے بچے کے فون پر 8 ہندسوں کا کوڈ دکھائی دے رہا ہے تو اسے نیچے درج کریں۔ اگر اس کے بجائے کوئی دوسرا مالک یا شریک والدین منظوری دے رہے ہیں تو انہیں اپنی ایپ سے ایسا کرنا ہوگا؛ اس کے بعد یہ درخواست آگے بڑھے گی۔';
+
+  @override
+  String get digestPrefsSendHourLabel => 'بھیجنے کا وقت';
+
+  @override
+  String get alertTitleSos => 'SOS دبایا گیا';
+
+  @override
+  String get alertTitleBlockedSite => 'بلاک شدہ سائٹ کھولنے کی کوشش';
+
+  @override
+  String blockedSiteDomainLine(String domain) {
+    return 'سائٹ: $domain';
+  }
+
+  @override
+  String get blockedSiteNamesNotCollected =>
+      'سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔';
+
+  @override
+  String get alertTitleDailyLimit => 'روزانہ حد مکمل ہو گئی';
+
+  @override
+  String get alertTitleAppBlocked => 'ایپ بلاک کر دی گئی';
+
+  @override
+  String get alertTitleGeofence => 'مقام کا الرٹ';
+
+  @override
+  String get alertTitleAiConcern => 'تشویشناک مواد';
+
+  @override
+  String get alertTitleCyberbullying => 'ممکنہ آن لائن ہراسانی';
+
+  @override
+  String get alertTitleSelfHarm => 'خود کو نقصان پہنچانے کا ممکنہ خطرہ';
+
+  @override
+  String get alertTitleGrooming => 'ممکنہ آن لائن ورغلانا';
+
+  @override
+  String get alertTitleTamper => 'تحفظ کے ساتھ چھیڑ چھاڑ';
+
+  @override
+  String get alertTitleBlockBypass => 'ایک ایپ نے بلاک کو بائی پاس کر دیا';
+
+  @override
+  String get alertCallBypassNote =>
+      'کال ایپ بلاک تھی، لیکن اس کی کال بلاک اسکرین کے پیچھے جاری رہی۔ OSRA کسی دوسری ایپ کی کال ختم نہیں کر سکتا، اس لیے کال ختم ہونے تک اسکرین بلاک رہتی ہے۔';
+
+  @override
+  String get alertTitleDataCleared => 'ایک فون پر OSRA کا ڈیٹا صاف کر دیا گیا';
+
+  @override
+  String get alertTitleAppUninstalled => 'OSRA کو اَن انسٹال کر دیا گیا';
+
+  @override
+  String get alertTitleProtectionRemovedForUninstall =>
+      'OSRA تحفظ بند کر دیا گیا';
+
+  @override
+  String get alertTitleVpnDetected => 'VPN کا پتا چلا';
+
+  @override
+  String get alertTitleInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
+
+  @override
+  String get alertTitleUnknownContact => 'نامعلوم رابطہ';
+
+  @override
+  String get alertTitleGeneric => 'الرٹ';
+
+  @override
+  String get alertPushBodyGeneric =>
+      'تفصیلات دیکھنے کے لیے OSRA کھولیں۔\nہر وقت آپ کے خاندان کا تحفظ۔';
+
+  @override
+  String alertSosWhereMinutes(int n, String coords) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'آخری مقام: $coords، $n منٹ پہلے',
+      one: 'آخری مقام: $coords، 1 منٹ پہلے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertSosWhereHours(int n, String coords) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'آخری مقام: $coords، $n گھنٹوں سے زیادہ پہلے',
+      one: 'آخری مقام: $coords، 1 گھنٹے سے زیادہ پہلے',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertSosLocationMinutes(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔',
+      one: '1 منٹ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertSosLocationHours(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n گھنٹوں سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔',
+      one: '1 گھنٹے سے زیادہ پہلے کا مقام۔ نقشے پر دیکھنے کے لیے ٹیپ کریں۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertLocationAccuracy(int m) {
+    return 'تقریباً $m میٹر تک درست';
+  }
+
+  @override
+  String get alertCopyCoordinates => 'کوآرڈینیٹس کاپی کریں';
+
+  @override
+  String get alertCoordinatesCopied => 'کوآرڈینیٹس کاپی ہو گئے';
+
+  @override
+  String get alertOpenInMaps => 'Maps میں کھولیں';
+
+  @override
+  String get alertShowOnMap => 'نقشے پر دکھائیں';
+
+  @override
+  String get riskSelfHarm => 'خود کو نقصان پہنچانا';
+
+  @override
+  String get riskSubstanceUse => 'منشیات کا استعمال';
+
+  @override
+  String get riskSubstanceAbuse => 'منشیات کا غلط استعمال';
+
+  @override
+  String get riskAdultContent => 'بالغوں کے لیے مواد';
+
+  @override
+  String get riskSexualContent => 'غیر اخلاقی مواد';
+
+  @override
+  String get riskCyberbullying => 'آن لائن ہراسانی';
+
+  @override
+  String get riskGrooming => 'آن لائن ورغلانا';
+
+  @override
+  String get riskViolence => 'تشدد';
+
+  @override
+  String get riskHateSpeech => 'نفرت انگیز کلام';
+
+  @override
+  String get riskAiConcern => 'تشویشناک مواد';
+
+  @override
+  String get riskLateNight => 'رات گئے';
+
+  @override
+  String get phoneSetupOtherSpaceClone =>
+      'اس فون میں ایک اور محفوظ اسپیس موجود ہے جو کلون ایپس (ایک ہی ایپ کی ایک سے زیادہ کاپیاں) چلا سکتا ہے۔ جب تک اسے فون کی ترتیبات میں بند نہ کیا جائے، OSRA اس کی نگرانی نہیں کر سکے گا۔';
+
+  @override
+  String get phoneSetupOtherSpaceWork => 'اس فون میں ورک پروفائل موجود ہے۔';
+
+  @override
+  String get phoneSetupOtherSpaceOther =>
+      'اس فون میں ایک اور اسپیس موجود ہے۔ ہو سکتا ہے OSRA اس کے اندر موجود ایپس تک نہ پہنچ سکے۔';
+
+  @override
+  String get phoneSetupTitle => 'فون کا سیٹ اپ';
+
+  @override
+  String get phoneSetupNeverReported =>
+      'اس فون نے ابھی تک اپنی صلاحیتوں کی رپورٹ نہیں بھیجی۔';
+
+  @override
+  String phoneSetupReported(Object age) {
+    return 'رپورٹ: $age';
+  }
+
+  @override
+  String phoneSetupStale(Object age) {
+    return 'آخری رپورٹ $age — ہو سکتا ہے فون ابھی تک اپ ڈیٹ نہ ہوا ہو۔';
+  }
+
+  @override
+  String get phoneSetupFixList => 'فون پر کیا درست کرنا ہے';
+
+  @override
+  String get phoneSetupNothingMissing =>
+      'اس فون کو درکار تمام اجازتیں موجود ہیں۔';
+
+  @override
+  String phoneSetupOtherSpaces(Object count) {
+    return 'اس فون پر دیگر اسپیسز: $count';
+  }
+
+  @override
+  String get phoneSetupFeatureLockScreen => 'لاک اسکرین';
+
+  @override
+  String get phoneSetupFeaturePauseScreen => 'موقوف اسکرین';
+
+  @override
+  String get phoneSetupFeatureAppBlocking => 'ایپ بلاکنگ';
+
+  @override
+  String get phoneSetupFeatureScreenTime => 'اسکرین ٹائم';
+
+  @override
+  String get phoneSetupFeatureWebFilter => 'ویب فلٹر';
+
+  @override
+  String get phoneSetupFeaturePauseInternet => 'انٹرنیٹ روکیں';
+
+  @override
+  String get phoneSetupFeatureLocation => 'مقام';
+
+  @override
+  String get phoneSetupFeatureUninstallGuard => 'اَن انسٹال سے تحفظ';
+
+  @override
+  String get phoneSetupFeatureNotificationScan => 'اطلاعات کا اسکین';
+
+  @override
+  String get phoneSetupFeatureCallSmsLog => 'کالز اور پیغامات';
+
+  @override
+  String get phoneSetupFeatureChildAccountAdmin => 'معیاری اکاؤنٹ';
+
+  @override
+  String get phoneSetupStateReady => 'تیار';
+
+  @override
+  String get phoneSetupStateDegraded => 'محدود';
+
+  @override
+  String get phoneSetupStateUnavailable => 'دستیاب نہیں';
+
+  @override
+  String get phoneSetupStateNotSupported => 'اس ورژن میں شامل نہیں';
+
+  @override
+  String get grantAccessibility => 'رسائی کی سہولت';
+
+  @override
+  String get grantUsageAccess => 'استعمال تک رسائی';
+
+  @override
+  String get grantOverlay => 'دیگر ایپس کے اوپر دکھائیں';
+
+  @override
+  String get grantDeviceAdmin => 'ڈیوائس ایڈمن';
+
+  @override
+  String get grantWebFilter => 'ویب فلٹر';
+
+  @override
+  String get grantLocation => 'مقام (ہر وقت اجازت دیں)';
+
+  @override
+  String get grantPrivateDns => 'نجی DNS';
+
+  @override
+  String get grantBattery => 'بیٹری: بغیر پابندی';
+
+  @override
+  String get grantUsbDebugging => 'USB ڈیبگنگ بند';
+
+  @override
+  String get grantInstallUpdates =>
+      'OSRA کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت دیں';
+
+  @override
+  String get phoneSetupUpdateStale =>
+      'یہ فون OSRA کی تازہ ترین اپ ڈیٹ کی جانچ نہیں کر سکا۔';
+
+  @override
+  String get grantNotificationListener => 'اطلاعات تک رسائی';
+
+  @override
+  String get grantFullScreenIntent => 'فل اسکرین الرٹس';
+
+  @override
+  String get grantFamilyControls => 'اسکرین ٹائم (Family Controls)';
+
+  @override
+  String get grantBackgroundRefresh => 'بیک گراؤنڈ ایپ ریفریش';
+
+  @override
+  String get appGroupsTitle => 'اس iPhone پر ایپ گروپس';
+
+  @override
+  String get appsTabAndroidHeading => 'Android ایپس';
+
+  @override
+  String get appsTabIphoneHeading => 'iPhone ایپس';
+
+  @override
+  String get appGroupsEditorNote =>
+      'iPhone ایپس کا انتظام «ایپس» ٹیب سے کریں۔ اس اسکرین کے اصول صرف Android ایپس پر لاگو ہوتے ہیں۔';
+
+  @override
+  String get appGroupsBlockOnlyAdds =>
+      'اس سوئچ کو بند کرنے سے خود iPhone پر لگایا گیا بلاک ختم نہیں ہوتا۔';
+
+  @override
+  String appGroupsCounts(Object apps, Object categories, Object sites) {
+    return 'ایپس $apps · زمرے $categories · ویب سائٹس $sites';
+  }
+
+  @override
+  String get appGroupsBlock => 'بلاک کریں';
+
+  @override
+  String get appGroupsSaveFailed =>
+      'تبدیلی محفوظ نہیں ہو سکی۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get setupMonitoringTitle => 'OSRA آپ کے لیے کن ایپس کی نگرانی کرے؟';
+
+  @override
+  String get setupMonitoringAppBarTitle => 'سوشل ایپس';
+
+  @override
+  String get setupMonitoringIntro =>
+      'OSRA ان ایپس میں موجود پیغامات کو آن لائن ہراسانی، آن لائن ورغلانے یا خود کو نقصان پہنچانے کی علامات کے لیے جانچتا ہے اور کچھ ملنے پر آپ کو مطلع کرتا ہے۔ اپنی مطلوبہ ایپس منتخب کریں؛ آپ اسے کسی بھی وقت اصولوں میں تبدیل کر سکتے ہیں۔';
+
+  @override
+  String get setupMonitoringConsent =>
+      'نشان زدہ پیغام کا اقتباس 90 دن اور الرٹ 12 ماہ تک محفوظ رکھا جاتا ہے۔ جن ایپس کو آپ منتخب نہ کریں ان سے کچھ نہیں پڑھا جاتا۔';
+
+  @override
+  String get setupMonitoringContinue => 'جاری رکھیں';
+
+  @override
+  String get appRuleHiddenOnIphone =>
+      'iPhone پر OSRA اسکرین دکھانے کے بجائے یہ ایپ چھپا دی جاتی ہے۔';
+
+  @override
+  String get alertTitleRing => 'فون کی گھنٹی';
+
+  @override
+  String alertBodyRingChildDismissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'فون پر گھنٹی کا الرٹ $countString بار بند کیا گیا۔ یہ اب بھی بج رہی ہے۔',
+      one: 'فون پر گھنٹی کا الرٹ بند کر دیا گیا تھا۔ یہ دوبارہ بج رہی ہے۔',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertBodyRingPinStopped =>
+      'والدین کے PIN سے فون پر گھنٹی بند کر دی گئی۔';
+
+  @override
+  String get alertBodyRingParentStopped =>
+      'والدین میں سے کسی نے OSRA ایپ سے گھنٹی بند کر دی۔';
+
+  @override
+  String get alertBodyRingTimedOut => '5 منٹ بعد گھنٹی خود بخود بند ہو گئی۔';
+
+  @override
+  String get alertBodyRingAfterRestart =>
+      'فون دوبارہ شروع ہونے کے بعد گھنٹی بند ہو گئی۔';
+
+  @override
+  String get commandRefusedRingUnsupportedOs =>
+      'یہ iPhone ابھی نہیں بج سکتا۔ اس کے لیے iOS 26 یا نیا ورژن درکار ہے۔';
+
+  @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return '$device پر گھنٹی نہیں بجی: اس ڈیوائس پر گھنٹی بند ہے۔ اپنے بچے سے کہیں کہ وہاں OSRA کھولے اور ترتیبات میں گھنٹی آن کرے۔';
+  }
+
+  @override
+  String get webSiteNamesOnlyNote =>
+      'ان سائٹس اور آن لائن خدمات کے نام جن سے یہ فون جڑا، نہ کہ کھولے گئے صفحات۔ 90 دن تک محفوظ رہتے ہیں۔';
+
+  @override
+  String webSiteVisits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count بار وزٹ کیا گیا',
+      one: '1 بار وزٹ کیا گیا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String webSiteSeenRange(String first, String last) {
+    return '$first سے $last تک';
+  }
+
+  @override
+  String webSitesSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count سائٹس وزٹ کی گئیں',
+      one: '1 سائٹ وزٹ کی گئی',
+      zero: 'کوئی سائٹ وزٹ نہیں کی گئی',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get showPassword => 'پاس ورڈ دکھائیں';
+
+  @override
+  String get hidePassword => 'پاس ورڈ چھپائیں';
+
+  @override
+  String get passwordMinHint => 'کم از کم 12 حروف۔';
+
+  @override
+  String get familyNameHelper =>
+      'جن دیگر والدین کو آپ مدعو کریں گے انہیں یہ نام دکھائی دے گا۔';
+
+  @override
+  String get errorNoConnection =>
+      'OSRA سے رابطہ نہیں ہو سکا۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorCheckServerAddress =>
+      'اگر آپ نے سرور کا پتا سیٹ کیا ہے تو اسے بھی چیک کریں۔';
+
+  @override
+  String get errorServerUnavailable =>
+      'OSRA اس وقت جواب نہیں دے رہا۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get errorSomethingWentWrong => 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get authSignInFailed => 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get authMfaReenrollRequired =>
+      'دو مرحلہ توثیق ری سیٹ ہو گئی تھی لیکن مکمل نہیں ہوئی۔ اگر سیٹ اپ اسکرین ابھی کھلی ہے تو \"تصدیقی ایپ گم ہو گئی؟\" کھولیں؛ ورنہ سپورٹ سے رابطہ کریں۔';
+
+  @override
+  String get familyInviteFailed =>
+      'دعوت نہیں بھیجی جا سکی۔ ای میل چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get digestPrefsTimezonePickerTitle => 'ٹائم زون منتخب کریں';
+
+  @override
+  String get digestPrefsTimezoneSearchHint =>
+      'شہر یا فرق تلاش کریں (مثلاً دبئی، +4)';
+
+  @override
+  String get digestPrefsTimezoneEmpty => 'کوئی مماثل ٹائم زون نہیں ملا';
+
+  @override
+  String get alertDeviceRestartedTitle => 'ڈیوائس دوبارہ شروع ہوئی';
+
+  @override
+  String get alertCategoryDeviceRestarted => 'ڈیوائس ری اسٹارٹ';
+
+  @override
+  String alertAtTime(String time) {
+    return 'بوقت $time';
+  }
+
+  @override
+  String alertYesterdayAtTime(String time) {
+    return 'کل بوقت $time';
+  }
+
+  @override
+  String alertOnDateAtTime(String date, String time) {
+    return '$date، بوقت $time';
+  }
+
+  @override
+  String alertDetailSent(String when) {
+    return 'ارسال: $when';
+  }
+
+  @override
+  String alertDeviceRestartedBodyMinutes(
+      String device, String when, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes منٹ بعد',
+      one: '1 منٹ بعد',
+      zero: 'ایک منٹ سے کم وقت میں',
+    );
+    return '$device $when دوبارہ شروع ہوا اور $_temp0 واپس آ گیا۔';
+  }
+
+  @override
+  String alertDeviceRestartedBodyHours(String device, String when, int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours گھنٹے',
+      one: '1 گھنٹے',
+    );
+    return '$device $when دوبارہ شروع ہوا اور تقریباً $_temp0 بعد واپس آ گیا۔';
+  }
+
+  @override
+  String get alertTitleSocialConcern => 'سوشل تحفظ کا الرٹ';
+
+  @override
+  String get alertTitleGamingChat => 'گیمنگ چیٹ کا الرٹ';
+
+  @override
+  String get alertCategorySocialConcern => 'سوشل تحفظ';
+
+  @override
+  String get alertCategoryGamingChat => 'گیمنگ چیٹ';
+
+  @override
+  String socialAlertFlaggedInApp(String app) {
+    return '$app میں جائزے کے لیے نشان زد';
+  }
+
+  @override
+  String get socialAlertOpenActivity => 'سوشل سرگرمی کھولیں';
+
+  @override
+  String get socialAlertPreviewNoPermissionTitle =>
+      'آپ کے اکاؤنٹ کے لیے پیش نظارہ دستیاب نہیں';
+
+  @override
+  String get socialAlertPreviewNoPermissionBody =>
+      'انکرپٹڈ پیش نظارہ دیکھنے کے لیے خاندان کے مالک سے سوشل رسائی فعال کرنے کو کہیں۔ الرٹ کی تفصیلات اور گفتگو کی رہنمائی یہاں دستیاب رہیں گی۔';
+
+  @override
+  String get socialAlertPreviewExpiredTitle => 'پیش نظارہ اب دستیاب نہیں';
+
+  @override
+  String get socialAlertPreviewExpiredBody =>
+      'اس الرٹ کا انکرپٹڈ پیش نظارہ ختم ہو چکا ہے یا محفوظ نہیں کیا گیا تھا۔ الرٹ کی تفصیلات اور گفتگو کی رہنمائی یہاں محفوظ رہیں گی۔';
+
+  @override
+  String get socialAlertUnavailableTitle => 'الرٹ دستیاب نہیں';
+
+  @override
+  String get socialAlertUnavailableBody =>
+      'یہ الرٹ نہیں مل سکا۔ حالیہ سرگرمی کا جائزہ لینے کے لیے الرٹس کھولیں۔';
+
+  @override
+  String get socialAlertViewAll => 'تمام الرٹس';
+
+  @override
+  String get locationUpdatedJustNow => 'ابھی ابھی اپ ڈیٹ ہوا';
+
+  @override
+  String locationUpdatedMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count منٹ پہلے اپ ڈیٹ ہوا',
+      one: '1 منٹ پہلے اپ ڈیٹ ہوا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String locationUpdatedHours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count گھنٹے پہلے اپ ڈیٹ ہوا',
+      one: '1 گھنٹہ پہلے اپ ڈیٹ ہوا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String locationUpdatedDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count دن پہلے اپ ڈیٹ ہوا',
+      one: '1 دن پہلے اپ ڈیٹ ہوا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get locationUpdatedUnknown => 'اپ ڈیٹ کا وقت نامعلوم';
+
+  @override
+  String get locationFindingAddress => 'پتا تلاش کیا جا رہا ہے…';
+
+  @override
+  String get locationAddressUnavailable => 'پتا دستیاب نہیں';
+
+  @override
+  String locationMapSemantics(String name) {
+    return 'نقشہ جو دکھاتا ہے کہ $name کہاں ہے';
+  }
+
+  @override
+  String get locationRecentre => 'تازہ ترین مقام پر مرکوز کریں';
+
+  @override
+  String get undo => 'واپس کریں';
+
+  @override
+  String hoursShort(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours گھنٹے',
+      one: '1 گھنٹہ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get appStateAllowed => 'اجازت ہے';
+
+  @override
+  String get appStateBlocked => 'بلاک شدہ';
+
+  @override
+  String appStateLimit(String limit) {
+    return 'روزانہ حد $limit';
+  }
+
+  @override
+  String appAllowedSnack(String app) {
+    return '$app کی اجازت دے دی گئی';
+  }
+
+  @override
+  String appLimitSnack(String app, String limit) {
+    return '$app کی روزانہ حد $limit مقرر کی گئی';
+  }
+
+  @override
+  String appsFilterAll(int count) {
+    return 'سب ($count)';
+  }
+
+  @override
+  String appsFilterBlocked(int count) {
+    return 'بلاک شدہ ($count)';
+  }
+
+  @override
+  String appsFilterLimited(int count) {
+    return 'وقت کی حدود ($count)';
+  }
+
+  @override
+  String get appsNoMatch => 'کوئی ایپ مماثل نہیں';
+
+  @override
+  String get appsSentToPhone => 'فون پر بھیج دیا گیا';
+
+  @override
+  String get appsNotYetOnIphone => 'ابھی iPhone پر دستیاب نہیں';
+
+  @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'ایپ کی تفصیلات $child کے iPhone پر رہتی ہیں';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple ایپس کی فہرست یا استعمال کے منٹ دوسری ایپس کے ساتھ شیئر نہیں کرتا۔ آپ اب بھی $child کے iPhone سے ایپس بلاک کر سکتے ہیں اور حدود مقرر کر سکتے ہیں۔';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'یہ کیسے کام کرتا ہے';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'اسکرین ٹائم: $child کے iPhone پر دکھایا جاتا ہے';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'iPhone پر ایپ کنٹرول کیسے کام کرتا ہے';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child کے iPhone پر OSRA کھولیں اور ان ایپس کے گروپ بنائیں جنہیں آپ منظم کرنا چاہتے ہیں۔';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'ہر ایپ گروپ آپ کے فون پر OSRA میں ظاہر ہوتا ہے تاکہ آپ اسے کسی بھی وقت بلاک یا اجازت دے سکیں۔';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'فی ایپ استعمال کے منٹ دیکھنے کے لیے $child کے iPhone پر Settings > Screen Time کھولیں۔';
+  }
+
+  @override
+  String get appAboutThisApp => 'اس ایپ کے بارے میں';
+
+  @override
+  String appBlockedNamedSnack(String app) {
+    return '$app بلاک کر دی گئی';
+  }
+
+  @override
+  String get socialCheckMessagesIn => 'ان میں پیغامات جانچیں';
+
+  @override
+  String socialNotOnChildPhone(String child, int count) {
+    return '$child کے فون پر نہیں ($count)';
+  }
+
+  @override
+  String get socialChecking => 'جانچ جاری ہے';
+
+  @override
+  String get socialOff => 'بند';
+
+  @override
+  String get socialCommentsAndChats => 'تبصرے اور چیٹس';
+
+  @override
+  String socialSearchedRow(String query) {
+    return 'تلاش کیا: “$query”';
+  }
+
+  @override
+  String get socialNewAppsBanner =>
+      'اب آپ YouTube، Telegram، Reddit اور Messenger بھی منتخب کر سکتے ہیں۔';
+
+  @override
+  String get socialPrivacyLine =>
+      'OSRA صرف تشویشناک پیغامات کی نشاندہی کرتا ہے۔ یہ کبھی آپ کو ہر چیٹ نہیں دکھاتا۔';
+
+  @override
+  String get selectAll => 'سب منتخب کریں';
+
+  @override
+  String socialAlertCountTitle(int count, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app پر $count تشویشناک پیغامات',
+      one: '$app پر 1 تشویشناک پیغام',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertFromContactOnly(String contact) {
+    return '$contact کی طرف سے';
+  }
+
+  @override
+  String socialAlertLatestAt(String time) {
+    return 'تازہ ترین $time';
+  }
+
+  @override
+  String get socialAlertUnknownContact => 'ایک نامعلوم رابطہ';
+
+  @override
+  String socialAlertMorePush(int count, String child, String app) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$app پر $child کے لیے $count مزید تشویشناک پیغامات',
+      one: '$app پر $child کے لیے 1 مزید تشویشناک پیغام',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialAlertNewSince(int count) {
+    return '+$count نئے';
+  }
+
+  @override
+  String phoneSetupStepsLeftThisPhone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مراحل',
+      one: '1 مرحلہ',
+    );
+    return 'اس فون کا سیٹ اپ: $_temp0 باقی';
+  }
+
+  @override
+  String get phoneSetupProtected => 'یہ فون محفوظ ہے۔';
+
+  @override
+  String phoneSetupStepsLeft(String childName, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مراحل',
+      one: '1 مرحلہ',
+    );
+    return '$childName کے فون کا سیٹ اپ: $_temp0 باقی';
+  }
+
+  @override
+  String get alertTitleSetupComplete => 'فون محفوظ ہے';
+
+  @override
+  String get alertTitleSetupIncomplete => 'فون کے سیٹ اپ پر توجہ درکار ہے';
+
+  @override
+  String alertBodySetupCompleted(String childName) {
+    return '$childName کا فون محفوظ ہے۔';
+  }
+
+  @override
+  String alertBodySetupIncomplete(String childName, int count, String steps) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'کے $count مراحل باقی ہیں',
+      one: 'کا 1 مرحلہ باقی ہے',
+    );
+    return '30 منٹ بعد بھی $childName کے فون کے سیٹ اپ $_temp0$steps۔';
+  }
+
+  @override
+  String alertBodySetupIncompleteGeneric(String childName) {
+    return '30 منٹ بعد بھی $childName کے فون کا سیٹ اپ نامکمل ہے۔';
+  }
+
+  @override
+  String alertBodyDataCleared(String model) {
+    return '$model پر OSRA دوبارہ انسٹال کیا گیا۔ دوبارہ جوڑنے تک اس کا تحفظ بند تھا۔';
+  }
+
+  @override
+  String alertBodyAppUninstalled(String childName, String model) {
+    return '$childName کے $model سے OSRA اَن انسٹال کر دیا گیا۔';
+  }
+
+  @override
+  String get alertBodyProtectionRemovedForUninstall =>
+      'آپ کے بچے کی ڈیوائس پر OSRA کا تحفظ بند کرنے کے لیے والدین کا PIN استعمال کیا گیا، چنانچہ اب ایپ کو اَن انسٹال کیا جا سکتا ہے۔ اگر یہ آپ یا کسی دوسرے والدین نے نہیں کیا تو ڈیوائس چیک کریں۔';
+
+  @override
+  String accessRequestTitle(String child, String app) {
+    return '$child نے $app استعمال کرنے کی اجازت مانگی ہے';
+  }
+
+  @override
+  String accessRequestBlockedTitle(String app, String child) {
+    return '$child کے فون پر $app کو بلاک کر دیا گیا';
+  }
+
+  @override
+  String accessRequestBody(String child) {
+    return '$child نے بلاک اسکرین پر \"رسائی کی درخواست کریں\" پر ٹیپ کیا۔';
+  }
+
+  @override
+  String accessRequestBlockedBody(String child) {
+    return '$child نے اسے کھولنے کی کوشش کی۔ آپ کو کچھ کرنے کی ضرورت نہیں۔';
+  }
+
+  @override
+  String get accessRequestAllow => 'اجازت دیں';
+
+  @override
+  String get accessRequestAllowing => 'اجازت دی جا رہی ہے…';
+
+  @override
+  String get accessRequestKeepBlocked => 'بلاک رکھیں';
+
+  @override
+  String accessRequestDisclosure(String app) {
+    return 'اب سے $app کی اجازت ہوگی۔ سونے کا وقت، اسکول کا وقت اور توقف اب بھی لاگو رہیں گے۔';
+  }
+
+  @override
+  String accessRequestAllowFailed(String app) {
+    return '$app کی اجازت نہیں دی جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+  }
+
+  @override
+  String accessRequestReadOnly(String owner) {
+    return 'صرف $owner اس درخواست کا جواب دے سکتے ہیں۔ ان سے OSRA کھولنے کو کہیں۔';
+  }
+
+  @override
+  String accessRequestAllowedBy(String actor, String app, String timeSuffix) {
+    return '$actor نے $app کی اجازت دی$timeSuffix';
+  }
+
+  @override
+  String accessRequestKeptBlockedBy(
+      String actor, String app, String timeSuffix) {
+    return '$actor نے $app کو بلاک رکھا$timeSuffix';
+  }
+
+  @override
+  String accessRequestAllowedByYou(String app, String timeSuffix) {
+    return 'آپ نے $app کی اجازت دی$timeSuffix';
+  }
+
+  @override
+  String accessRequestKeptBlockedByYou(String app, String timeSuffix) {
+    return 'آپ نے $app کو بلاک رکھا$timeSuffix';
+  }
+
+  @override
+  String get accessRequestHandled => 'اس درخواست پر کارروائی ہو چکی ہے';
+
+  @override
+  String accessRequestAllowedSnack(String app) {
+    return 'آپ نے $app کی اجازت دی';
+  }
+
+  @override
+  String accessRequestKeptBlockedSnack(String app) {
+    return 'آپ نے $app کو بلاک رکھا';
+  }
+
+  @override
+  String accessRequestAllowLabel(String app) {
+    return '$app کی اجازت دیں';
+  }
+
+  @override
+  String accessRequestKeepBlockedLabel(String app) {
+    return '$app کو بلاک رکھیں';
+  }
+
+  @override
+  String get alertsOffBannerBody =>
+      'الرٹس بند ہیں۔ آپ کو فوری پیغامات کی اطلاع نہیں ملے گی۔';
+
+  @override
+  String get alertsOffTurnOnAction => 'الرٹس آن کریں';
+
+  @override
+  String pairP05Title(String child) {
+    return '$child کا فون جوڑیں';
+  }
+
+  @override
+  String get pairP05TitleGeneric => 'اپنے بچے کا فون جوڑیں';
+
+  @override
+  String pairP05Subtitle(String child) {
+    return '$child کے فون پر OSRA Kids انسٹال کریں، پھر اسے اسکین کریں۔';
+  }
+
+  @override
+  String get pairP05SubtitleGeneric =>
+      'بچے کے فون پر OSRA Kids انسٹال کریں، پھر اسے اسکین کریں۔';
+
+  @override
+  String get pairP05OrTypeCode => 'یا یہ کوڈ درج کریں';
+
+  @override
+  String pairP05ValidFor(String time) {
+    return '$time تک کارآمد';
+  }
+
+  @override
+  String get pairP05CodeExpired => 'کوڈ کی میعاد ختم ہو گئی';
+
+  @override
+  String get pairP05NewCode => 'نیا کوڈ';
+
+  @override
+  String pairP05WaitingFor(String child) {
+    return '$child کے فون کا انتظار ہے…';
+  }
+
+  @override
+  String get pairP05WaitingGeneric => 'بچے کے فون کا انتظار ہے…';
+
+  @override
+  String get pairP05ConfirmDeviceTitle => 'اس ڈیوائس کی تصدیق کریں؟';
+
+  @override
+  String pairP05ConfirmDeviceBody(String model) {
+    return '$model جڑنا چاہتا ہے۔ اسے لنک کرنے کے لیے تصدیق کریں۔';
+  }
+
+  @override
+  String get pairP05ConfirmLink => 'تصدیق کریں اور لنک کریں';
+
+  @override
+  String get pairP05Decline => 'انکار کریں';
+
+  @override
+  String get pairP05Connected => 'فون جڑ گیا۔';
+
+  @override
+  String get pairP05SendInstallLink => 'انسٹال لنک بھیجیں';
+
+  @override
+  String get pairP05InstallLinkCopied =>
+      'شیئر کرنے کے لیے انسٹال لنک کاپی ہو گیا۔';
+
+  @override
+  String get pairP05SkipForNow => 'ابھی کے لیے چھوڑیں';
+
+  @override
+  String timeRequestTitle(String child, int minutes) {
+    return '$child نے آج $minutes مزید منٹ مانگے ہیں';
+  }
+
+  @override
+  String timeRequestTitleOnDate(String child, int minutes, String date) {
+    return '$child نے $date کو $minutes مزید منٹ مانگے';
+  }
+
+  @override
+  String extraScreenTimeForDate(String date) {
+    return '$date کے لیے اضافی اسکرین ٹائم';
+  }
+
+  @override
+  String get extraScreenTimeExpired => 'پچھلے دن کی اضافی اسکرین ٹائم درخواست';
+
+  @override
+  String timeRequestExpiredOnDate(String date) {
+    return 'مدت ختم — یہ درخواست $date کے لیے تھی';
+  }
+
+  @override
+  String get timeRequestExpired => 'اس درخواست کی مدت ختم ہو گئی ہے';
+
+  @override
+  String timeRequestGrant(String minutes) {
+    return '+$minutes منٹ';
+  }
+
+  @override
+  String get timeRequestDecline => 'آج نہیں';
+
+  @override
+  String timeRequestGrantedBy(String actor, int minutes) {
+    return '$actor نے آج پہلے ہی $minutes منٹ دے دیے ہیں';
+  }
+
+  @override
+  String timeRequestGrantedByYou(int minutes) {
+    return 'آپ نے آج پہلے ہی $minutes منٹ دے دیے ہیں';
+  }
+
+  @override
+  String timeRequestGrantedEarlierBy(String actor, int minutes) {
+    return '$actor نے $minutes منٹ دیے';
+  }
+
+  @override
+  String timeRequestGrantedEarlierByYou(int minutes) {
+    return 'آپ نے $minutes منٹ دیے';
+  }
+
+  @override
+  String timeRequestDeclinedBy(String actor) {
+    return '$actor نے پہلے ہی اس درخواست سے انکار کر دیا ہے';
+  }
+
+  @override
+  String get timeRequestDeclinedByYou =>
+      'آپ نے پہلے ہی اس درخواست سے انکار کر دیا ہے';
+
+  @override
+  String timeRequestDecidedAt(String time) {
+    return 'فیصلہ: $time';
+  }
+
+  @override
+  String homeTimeRequestGrantedSnack(String child, int minutes) {
+    return '$child کو $minutes مزید منٹ دیے گئے';
+  }
+
+  @override
+  String homeTimeRequestDeclinedSnack(String child) {
+    return '$child کی درخواست مسترد کر دی گئی';
+  }
+
+  @override
+  String get p15CanBeWrong => 'ممکنہ تشویش — خودکار جانچ غلط ہو سکتی ہے۔';
+
+  @override
+  String get p15PreviewLoadFailed =>
+      'پیش نظارہ لوڈ نہیں ہو سکا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get p15ActionsHeader => 'آپ کیا کر سکتے ہیں';
+
+  @override
+  String p15TalkWithChild(String child) {
+    return '$child سے بات کریں';
+  }
+
+  @override
+  String p15HelpChildBlockContact(String child, String contact) {
+    return '$contact کو بلاک کرنے میں $child کی مدد کریں';
+  }
+
+  @override
+  String p15HelpBlockGuideBody(String child, String app, String contact) {
+    return '$child کے ساتھ بیٹھیں اور مل کر $app کھولیں تاکہ $contact کو بلاک اور ان کے پیغامات میوٹ کیے جا سکیں۔';
+  }
+
+  @override
+  String get p15AdjustLimits => 'اسکرین ٹائم اور سونے کا وقت ایڈجسٹ کریں';
+
+  @override
+  String get p15ReviewAppRules => 'ایپ کے اصولوں کا جائزہ لیں';
+
+  @override
+  String get p15IphoneNotYet => 'ابھی iPhone پر دستیاب نہیں';
+
+  @override
+  String get p14SegmentRequests => 'درخواستیں';
+
+  @override
+  String get p14LevelUrgent => 'فوری';
+
+  @override
+  String get p14LevelCheckSoon => 'جلد دیکھیں';
+
+  @override
+  String get p14LevelInfo => 'معلومات';
+
+  @override
+  String get p14FilterAll => 'سب';
+
+  @override
+  String get p14NoRequestsYet => 'ابھی کوئی درخواست نہیں';
+
+  @override
+  String p14GroupedCount(int count, String time) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count بار · آخری $time',
+      one: '1 بار · آخری $time',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get p12NotBlockingYet => 'ابھی بلاکنگ فعال نہیں';
+
+  @override
+  String get p12IphoneBlockedSitesOnly =>
+      'iPhone پر آپ کی بلاک کردہ سائٹس Safari اور دیگر براؤزرز میں بلاک رہتی ہیں۔ زمرے اور محفوظ تلاش ابھی iPhone پر دستیاب نہیں ہیں۔';
+
+  @override
+  String get p12AllowSite => 'سائٹ کی اجازت دیں';
+
+  @override
+  String get p12RecentlyBlocked => 'حال ہی میں بلاک کردہ';
+
+  @override
+  String get p12BlockSiteTitle => 'سائٹ بلاک کریں';
+
+  @override
+  String get p12AllowSiteTitle => 'سائٹ کی اجازت دیں';
+
+  @override
+  String get privacyMenu => 'رازداری اور ڈیٹا';
+
+  @override
+  String get privacyTitle => 'رازداری اور ڈیٹا';
+
+  @override
+  String get privacyKeptHeader =>
+      'محفوظ رکھا جاتا ہے، پھر خودکار حذف ہو جاتا ہے';
+
+  @override
+  String get privacyFullDetails => 'مکمل تفصیلات';
+
+  @override
+  String get privacyRowExcerpts => 'نشان زد پیغامات کے حصے';
+
+  @override
+  String get privacyRowAlerts => 'الرٹس';
+
+  @override
+  String get privacyRowLocation => 'مقام کی تاریخ';
+
+  @override
+  String get privacyRowStoredIn => 'ذخیرہ کرنے کا مقام';
+
+  @override
+  String get privacyStorageFrankfurt => 'یورپی یونین (فرینکفرٹ، جرمنی)';
+
+  @override
+  String get privacyStorageStockholm => 'یورپی یونین (اسٹاک ہوم، سویڈن)';
+
+  @override
+  String get privacyStorageIreland => 'یورپی یونین (آئرلینڈ)';
+
+  @override
+  String privacyDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count دن',
+      one: '1 دن',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String privacyMonths(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ماہ',
+      one: '1 ماہ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get privacyWhoCanSee => 'ڈیٹا کون دیکھ سکتا ہے';
+
+  @override
+  String get privacyWhoCanSeeDesc =>
+      'خاندان کے بالغ افراد اور ہر فرد کیا دیکھ سکتا ہے';
+
+  @override
+  String get privacyManage => 'انتظام کریں';
+
+  @override
+  String get privacyCopyTitle => 'اپنے خاندان کے ڈیٹا کی کاپی حاصل کریں';
+
+  @override
+  String get privacyCopyDesc =>
+      'اپنے سائن ان ای میل سے ہمیں ای میل کریں۔ ہم 1 ماہ کے اندر جواب دیتے ہیں۔';
+
+  @override
+  String get privacyCopyAction => 'ای میل کریں';
+
+  @override
+  String get privacyConsentTitle => 'ہر بچے کے لیے رضامندی';
+
+  @override
+  String get privacyConsentDesc => 'ہر بچے کی رضامندی کا جائزہ لیں یا واپس لیں';
+
+  @override
+  String get privacyOpen => 'کھولیں';
+
+  @override
+  String get privacyChooseChild => 'بچہ منتخب کریں';
+
+  @override
+  String get privacyNoChildren => 'ابھی کوئی بچہ شامل نہیں کیا گیا۔';
+
+  @override
+  String get privacyDeleteFamilyTitle => 'خاندانی اکاؤنٹ حذف کریں';
+
+  @override
+  String get privacyDeleteFamilyDesc =>
+      'پورا خاندان اور ہر بچے کا ڈیٹا فوری طور پر حذف ہو جاتا ہے۔ اس کے لیے آپ کا پاس ورڈ درکار ہے۔';
+
+  @override
+  String get privacyDeleteSelfTitle => 'میرا اکاؤنٹ حذف کریں';
+
+  @override
+  String get privacyDeleteSelfDesc =>
+      'صرف آپ کا اکاؤنٹ حذف ہوگا۔ خاندان بدستور موجود رہے گا۔';
+
+  @override
+  String get privacyDeleteAction => 'حذف کریں…';
+
+  @override
+  String get privacyLoadFailed =>
+      'محفوظ ڈیٹا کی تفصیلات لوڈ نہیں ہو سکیں۔ انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get privacyLoadFailedServer =>
+      'ابھی یہ لوڈ نہیں ہو سکا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get privacyRetry => 'دوبارہ کوشش کریں';
+
+  @override
+  String get homeTabHome => 'ہوم';
+
+  @override
+  String get homeTabFamily => 'والدین';
+
+  @override
+  String get homeTabSettings => 'ترتیبات';
+
+  @override
+  String get homeFilterAll => 'سب';
+
+  @override
+  String get homeNeedsYou => 'توجہ درکار';
+
+  @override
+  String homeSafetyAlertsToReview(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'جائزے کے لیے $count حفاظتی الرٹس',
+      one: 'جائزے کے لیے 1 حفاظتی الرٹ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeDurationHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String homeTimeLeft(String duration) {
+    return '$duration باقی';
+  }
+
+  @override
+  String homeOfLimit(String limit) {
+    return '$limit میں سے';
+  }
+
+  @override
+  String get homeSeenJustNow => 'ابھی آن لائن دیکھا گیا';
+
+  @override
+  String homeSeenAgo(String duration) {
+    return '$duration پہلے دیکھا گیا';
+  }
+
+  @override
+  String homeOfflineFor(String duration) {
+    return '$duration سے آف لائن';
+  }
+
+  @override
+  String get homeStateAtSchool => 'اسکول میں';
+
+  @override
+  String get homeStateBedtime => 'سونے کا وقت';
+
+  @override
+  String get homeStateFreeTime => 'فارغ وقت';
+
+  @override
+  String get homeStateHomework => 'ہوم ورک';
+
+  @override
+  String get homeStatePaused => 'موقوف';
+
+  @override
+  String homeBatteryPct(String pct) {
+    return 'بیٹری $pct';
+  }
+
+  @override
+  String get homeBonusPlus15 => '+15 منٹ';
+
+  @override
+  String get homeBonusPlus30 => '+30 منٹ';
+
+  @override
+  String get homeBonusPlus1h => '+1 گھنٹہ';
+
+  @override
+  String get homeBonusPlus2h => '+2 گھنٹے';
+
+  @override
+  String get homeBonusRestOfToday => 'آج کا باقی دن';
+
+  @override
+  String get homeBonusRestOfTodayGranted =>
+      'آج کے باقی دن کے لیے کوئی حد نہیں۔';
+
+  @override
+  String get homePauseInternet => 'انٹرنیٹ روکیں';
+
+  @override
+  String get homeResumeInternet => 'انٹرنیٹ بحال کریں';
+
+  @override
+  String get homeLockAllDevices => 'لاک کریں';
+
+  @override
+  String get homeUnlockAllDevices => 'ان لاک کریں';
+
+  @override
+  String get homeNotYetAvailable => 'ابھی دستیاب نہیں';
+
+  @override
+  String get homeNotYetOnIphone => 'ابھی iPhone پر دستیاب نہیں';
+
+  @override
+  String get homeIosExtraTimeNotYet =>
+      'اضافی وقت ابھی iPhone پر دستیاب نہیں ہے۔';
+
+  @override
+  String get homeIosAutoLiftNote =>
+      'iPhone پر لاک اور انٹرنیٹ روکنا 24 گھنٹے بعد خود بخود ختم ہو جاتے ہیں۔ زیادہ دیر کے لیے دوبارہ لاک کریں۔';
+
+  @override
+  String get homeKeepBlocked => 'بلاک رکھیں';
+
+  @override
+  String get homeNotToday => 'آج نہیں';
+
+  @override
+  String homeTimeRequestTitle(String child, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$child نے $minutes مزید منٹ اسکرین ٹائم مانگا',
+      one: '$child نے 1 مزید منٹ اسکرین ٹائم مانگا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeAccessRequestTitle(String child, String app) {
+    return '$child نے $app کھولنے کی اجازت مانگی';
+  }
+
+  @override
+  String get homeSentToPhone => 'فون پر بھیج دیا گیا';
+
+  @override
+  String homeSendingBonusSnack(String duration) {
+    return 'آج کے لیے $duration شامل کیا جا رہا ہے';
+  }
+
+  @override
+  String get homeExampleBadge => 'مثال';
+
+  @override
+  String get p01WelcomeSubtitle => 'آپ کے خاندان کے ڈیجیٹل دن کی واضح جھلک۔';
+
+  @override
+  String get p01ExampleBadge => 'مثال';
+
+  @override
+  String get p01NoAdsLine =>
+      'کوئی اشتہار نہیں۔ آپ کے خاندان کا ڈیٹا کبھی فروخت نہیں کیا جاتا۔';
+
+  @override
+  String get p01PreviewScreenTimeValue => '1 گھنٹہ 20 منٹ باقی';
+
+  @override
+  String get p01PreviewBedtimeValue => '21:30 تا 07:00';
+
+  @override
+  String get p01PreviewAppsValue => '2 بلاک شدہ';
+
+  @override
+  String get p01PreviewLocationValue => 'اسکول میں';
+
+  @override
+  String appsFilterAllowed(Object count) {
+    return 'اجازت یافتہ ($count)';
+  }
+
+  @override
+  String appsLimitSheetTitle(Object app) {
+    return '$app کے لیے روزانہ حد';
+  }
+
+  @override
+  String get appsNoLimit => 'کوئی حد نہیں';
+
+  @override
+  String get appsIphoneNoAppList =>
+      'iPhone ابھی اپنی ایپس کی فہرست نہیں بھیجتا۔';
+
+  @override
+  String get p14DayToday => 'آج';
+
+  @override
+  String get p14DayYesterday => 'کل';
+
+  @override
+  String get locationP13AllChildren => 'سب';
+
+  @override
+  String get locationP13Refresh => 'ریفریش کریں';
+
+  @override
+  String get locationP13Refreshing => 'جانچ جاری ہے…';
+
+  @override
+  String get locationP13Directions => 'سمتیں';
+
+  @override
+  String get locationP13EarlierToday => 'آج پہلے';
+
+  @override
+  String get locationP13EarlierTodayEmpty =>
+      'آج اس سے پہلے کوئی مقام ریکارڈ نہیں ہوا۔';
+
+  @override
+  String get locationP13SavedPlacesTitle => 'محفوظ مقامات';
+
+  @override
+  String get locationP13AddPlace => 'مقام شامل کریں';
+
+  @override
+  String get locationP13AlertsEnterLeave => 'آمد اور روانگی کے الرٹس';
+
+  @override
+  String get locationP13AlertsEnterOnly => 'آمد کا الرٹ';
+
+  @override
+  String get locationP13AlertsLeaveOnly => 'روانگی کا الرٹ';
+
+  @override
+  String get locationP13AlertsOff => 'الرٹس بند';
+
+  @override
+  String get locationP13NoLocationYet => 'ابھی تک کوئی مقام موصول نہیں ہوا۔';
+
+  @override
+  String get locationP13RingNotYetOnIphone => 'ابھی iPhone پر دستیاب نہیں';
+
+  @override
+  String locationP13RadiusMeters(String meters) {
+    return '$meters میٹر دائرہ';
+  }
+
+  @override
+  String hoursMinutesShort(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours گھنٹے',
+      one: '1 گھنٹہ',
+    );
+    return '$_temp0 $minutes منٹ';
+  }
+
+  @override
+  String get insightsLimitRingsTitle => 'آج کی حدود';
+
+  @override
+  String get insightsDailyBudgetLabel => 'روزانہ حد';
+
+  @override
+  String get insightsNoDailyLimit => 'کوئی روزانہ حد نہیں';
+
+  @override
+  String insightsBonusIncluded(String minutes) {
+    return '+$minutes اضافی';
+  }
+
+  @override
+  String insightsRingUsedOfLimit(String used, String limit) {
+    return '$limit میں سے $used';
+  }
+
+  @override
+  String insightsRingOverLimit(String minutes) {
+    return 'حد سے $minutes زیادہ';
+  }
+
+  @override
+  String insightsRingLeft(String minutes) {
+    return '$minutes باقی';
+  }
+
+  @override
+  String get insightsCategoriesTitle => 'زمرے کے لحاظ سے وقت';
+
+  @override
+  String get insightsAllCategories => 'سب';
+
+  @override
+  String get insightsCategorySocial => 'سوشل میڈیا';
+
+  @override
+  String get insightsCategoryVideo => 'ویڈیو اور آڈیو';
+
+  @override
+  String get insightsCategoryGames => 'گیمز';
+
+  @override
+  String get insightsCategoryBrowsing => 'براؤزنگ';
+
+  @override
+  String get insightsCategoryLearning => 'سیکھنا';
+
+  @override
+  String get insightsCategoryCommunication => 'پیغام رسانی';
+
+  @override
+  String get insightsCategoryOther => 'دیگر';
+
+  @override
+  String get insightsAppsTitle => 'ایپس';
+
+  @override
+  String get insightsSortTime => 'وقت کے لحاظ سے';
+
+  @override
+  String get insightsSortCategory => 'زمرے کے لحاظ سے';
+
+  @override
+  String get insightsTrendTitle => 'روزانہ رجحان';
+
+  @override
+  String get insightsTrendLimitLine => 'روزانہ حد';
+
+  @override
+  String insightsTrendPeakAndAvg(String peak, String avg) {
+    return 'زیادہ سے زیادہ $peak · روزانہ اوسط $avg';
+  }
+
+  @override
+  String get insightsTimelineTitle => 'سرگرمی کی ٹائم لائن';
+
+  @override
+  String get insightsTimelineEmpty => 'اس مدت میں کوئی حالیہ سرگرمی نہیں';
+
+  @override
+  String insightsTimelineShowAll(int count) {
+    return 'سب دکھائیں ($count)';
+  }
+
+  @override
+  String get insightsTimelineShowLess => 'کم دکھائیں';
+
+  @override
+  String get insightsTimelineBlockedSite => 'بلاک کردہ سائٹ';
+
+  @override
+  String get insightsTimelineVisitedSite => 'وزٹ کردہ سائٹ';
+
+  @override
+  String get insightsTimelineSocialConcern => 'جائزے کے لیے پیغام';
+
+  @override
+  String get insightsTimelineCall => 'فون کال';
+
+  @override
+  String get insightsTimelineSms => 'ٹیکسٹ پیغام';
+
+  @override
+  String get insightsTimelineLocked => 'ڈیوائس لاک ہے';
+
+  @override
+  String insightsSharePercent(int pct) {
+    return '$pct%';
+  }
+
+  @override
+  String get registerCheckInbox =>
+      'جاری رکھنے کے لیے اپنا ای میل ان باکس چیک کریں۔';
+
+  @override
+  String get verifyEmailTitle => 'اپنے ای میل کی تصدیق کریں';
+
+  @override
+  String verifyEmailBody(String email) {
+    return 'ہم نے $email پر ایک لنک بھیجا ہے۔ OSRA کا سیٹ اپ مکمل کرنے کے لیے اسے کھولیں۔ آپ اسے کسی بھی ڈیوائس پر کھول سکتے ہیں۔';
+  }
+
+  @override
+  String get verifyEmailCheckButton => 'میں نے تصدیق کر دی ہے';
+
+  @override
+  String get verifyEmailNotYet =>
+      'ابھی تصدیق نہیں ہوئی۔ پہلے ای میل میں موجود لنک کھولیں، پھر دوبارہ کوشش کریں۔';
+
+  @override
+  String get verifyEmailCheckFailed =>
+      'ای میل کی تصدیق چیک نہیں ہو سکی۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get verifyEmailResend => 'نیا لنک بھیجیں';
+
+  @override
+  String get verifyEmailResent =>
+      'اگر ای میل موصول نہیں ہوئی تو نیا لنک راستے میں ہے۔ اپنا اسپام فولڈر بھی چیک کریں۔';
+
+  @override
+  String get verifyEmailResendFailed =>
+      'لنک بھیجا نہیں جا سکا۔ انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get phoneSectionTitle => 'SMS کوڈز';
+
+  @override
+  String get phoneSectionBody =>
+      'ٹیکسٹ پیغام کے ذریعے 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے تصدیقی ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ طلب کرے گا۔';
+
+  @override
+  String get phoneStatusNone => 'کوئی فون نمبر شامل نہیں';
+
+  @override
+  String phoneStatusVerified(String masked) {
+    return '$masked پر ختم ہونے والا فون نمبر';
+  }
+
+  @override
+  String get smsStatusOn => 'SMS کوڈز آن ہیں';
+
+  @override
+  String get smsStatusOff => 'SMS کوڈز بند ہیں';
+
+  @override
+  String get phoneAddButton => 'فون نمبر شامل کریں';
+
+  @override
+  String get phoneChangeButton => 'فون نمبر تبدیل کریں';
+
+  @override
+  String get smsTurnOnButton => 'SMS کوڈز آن کریں';
+
+  @override
+  String get smsTurnOffButton => 'SMS کوڈز بند کریں';
+
+  @override
+  String get smsSignOutNote =>
+      'کوڈز آن یا بند کرنے یا نمبر تبدیل کرنے سے آپ اس ڈیوائس سمیت تمام ڈیوائسز سے سائن آؤٹ ہو جائیں گے۔';
+
+  @override
+  String get phoneStatusLoadFailed =>
+      'آپ کے فون کی ترتیبات لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔';
+
+  @override
+  String get phoneVerifyTitle => 'اپنے فون نمبر کی تصدیق کریں';
+
+  @override
+  String get phoneChangeTitle => 'اپنا فون نمبر تبدیل کریں';
+
+  @override
+  String phoneNumberHelper(String example) {
+    return 'ملک کا کوڈ شامل کریں، مثلاً $example۔';
+  }
+
+  @override
+  String get phoneSendCode => 'کوڈ بھیجیں';
+
+  @override
+  String phoneCodeSent(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے نمبر پر 6 ہندسوں کا کوڈ بھیجا ہے۔';
+  }
+
+  @override
+  String get phoneCodeLabel => 'کوڈ';
+
+  @override
+  String get phoneConfirmButton => 'تصدیق کریں';
+
+  @override
+  String get phoneResend => 'نیا کوڈ بھیجیں';
+
+  @override
+  String phoneVerifiedDone(String masked) {
+    return '$masked پر ختم ہونے والے نمبر کی تصدیق ہو گئی ہے۔';
+  }
+
+  @override
+  String get smsLoginTitle => 'ٹیکسٹ پیغام سے کوڈ درج کریں';
+
+  @override
+  String smsLoginBody(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے فون پر 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔';
+  }
+
+  @override
+  String get smsLoginVerify => 'تصدیق کریں اور سائن ان کریں';
+
+  @override
+  String get smsLoginCantGetCode => 'کوڈ نہیں ملا؟ ریکوری کوڈ استعمال کریں';
+
+  @override
+  String get smsLoginStartOver => 'دوبارہ شروع کریں';
+
+  @override
+  String get securitySignedOutNotice =>
+      'آپ کی سائن ان ترتیبات تبدیل ہو گئیں، اس لیے آپ کو تمام ڈیوائسز سے سائن آؤٹ کر دیا گیا۔ دوبارہ سائن ان کریں۔';
+
+  @override
+  String phoneErrInvalidNumber(String example) {
+    return 'ملک کے کوڈ کے ساتھ پورا نمبر درج کریں، مثلاً $example۔';
+  }
+
+  @override
+  String get phoneErrCountry =>
+      'اس ملک کے نمبروں کے لیے SMS کوڈز ابھی دستیاب نہیں ہیں۔';
+
+  @override
+  String get phoneErrAuthenticatorNeeded =>
+      'اپنی شناخت کی تصدیق کے لیے تصدیقی ایپ سے موجودہ کوڈ درج کریں۔';
+
+  @override
+  String get phoneErrCooldown =>
+      'ہم نے ابھی کوڈ بھیجا ہے۔ نیا کوڈ مانگنے سے پہلے 1 منٹ انتظار کریں۔';
+
+  @override
+  String get phoneErrDailyLimit =>
+      'آپ آج بہت زیادہ کوڈز مانگ چکے ہیں۔ کل دوبارہ کوشش کریں یا ریکوری کوڈ استعمال کریں۔';
+
+  @override
+  String get phoneErrSmsUnavailable =>
+      'ہم ابھی ٹیکسٹ پیغامات نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get phoneErrSmsDisabled => 'SMS کوڈز فی الحال بند ہیں۔';
+
+  @override
+  String get phoneErrDeliveryFailed =>
+      'اس نمبر پر ٹیکسٹ پیغام نہیں بھیجا جا سکا۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get phoneErrWrongCode =>
+      'یہ کوڈ درست نہیں ہے۔ ٹیکسٹ پیغام چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get phoneErrExpired =>
+      'اس کوڈ کی مدت ختم ہو چکی ہے۔ نیا کوڈ طلب کریں۔';
+
+  @override
+  String get phoneErrTooManyWrong =>
+      'بہت زیادہ غلط کوڈز درج کیے گئے۔ نیا کوڈ مانگیں یا ریکوری کوڈ استعمال کریں۔';
+
+  @override
+  String get phoneErrNotVerified =>
+      'پہلے فون نمبر شامل کریں اور اس کی تصدیق کریں۔';
+
+  @override
+  String get smsErrUnavailableAtLogin =>
+      'ہم آپ کے فون پر کوڈ نہیں بھیج سکے۔ ریکوری کوڈ استعمال کریں یا دو مرحلہ توثیق ری سیٹ کریں۔';
+
+  @override
+  String get smsErrUseAuthenticator =>
+      'سائن ان کرنے کے لیے اپنی تصدیقی ایپ کا کوڈ استعمال کریں۔';
+
+  @override
+  String get socialContextBeforeLabel => 'پہلے کے پیغامات';
+
+  @override
+  String get socialContextFlaggedLabel => 'نشان زد پیغام';
+
+  @override
+  String get socialContextAfterLabel => 'بعد کے پیغامات';
+
+  @override
+  String get socialContextDirectionInbound => 'موصول شدہ';
+
+  @override
+  String get socialContextDirectionOutbound => 'بھیجا گیا';
+
+  @override
+  String get chatNameUncertainTitle => 'چیٹ کا نام یقینی نہیں';
+
+  @override
+  String get chatNameUncertainBody =>
+      'ہم یقین سے نہیں بتا سکے کہ یہ پیغام کس چیٹ سے آیا ہے۔ اگر یہ پیغام پریشان کن ہے تو اپنے بچے سے بات کریں اور ساتھ مل کر اس کا فون دیکھیں۔';
+
+  @override
+  String get chatNameUncertainButton => 'ٹھیک ہے';
+
+  @override
+  String deleteChildButton(String child) {
+    return '$child کو OSRA سے ہٹائیں';
+  }
+
+  @override
+  String deleteChildTitle(String child) {
+    return '$child کو ہٹائیں؟';
+  }
+
+  @override
+  String deleteChildBody(String child) {
+    return 'اس سے $child کے اصول، الرٹس، سرگرمی اور مقام کی تاریخ مستقل طور پر حذف ہو جائے گی اور ان کے فونز کا رابطہ ختم ہو جائے گا۔ وہ فونز محفوظ نہیں رہیں گے۔ یہ عمل واپس نہیں ہو سکتا۔';
+  }
+
+  @override
+  String get deleteChildConfirm => 'مستقل طور پر ہٹائیں';
+
+  @override
+  String get deleteChildWrongProof =>
+      'پاس ورڈ یا کوڈ درست نہیں ہے۔ کچھ بھی ہٹایا نہیں گیا۔';
+
+  @override
+  String get deleteChildRateLimited =>
+      'بہت زیادہ کوششیں ہو چکی ہیں۔ چند منٹ انتظار کریں اور دوبارہ کوشش کریں۔ کچھ بھی ہٹایا نہیں گیا۔';
+
+  @override
+  String deleteChildFailed(String child) {
+    return 'ہم تصدیق نہیں کر سکے کہ $child کو ہٹایا گیا یا نہیں۔ دوبارہ کوشش کرنے سے پہلے اپنے خاندان کی فہرست چیک کریں۔';
+  }
+
+  @override
+  String deleteChildDone(String child) {
+    return '$child کو ہٹا دیا گیا ہے۔ ان کے فونز اب محفوظ نہیں ہیں۔';
+  }
+
+  @override
+  String get alertCategoryChildDeleted => 'بچہ ہٹایا گیا';
+
+  @override
+  String alertTitleChildDeleted(String child) {
+    return '$child کو ہٹا دیا گیا';
+  }
+
+  @override
+  String alertBodyChildDeleted(String who, String child) {
+    return '$who نے $child کو OSRA پر آپ کے خاندان سے ہٹا دیا۔ $child کا ڈیٹا حذف ہو گیا ہے اور ان کے فونز اب محفوظ نہیں ہیں۔ اگر یہ غلطی سے ہوا تو $who دوبارہ $child کو شامل کر کے فونز جوڑ سکتے ہیں۔';
+  }
+
+  @override
+  String get alertTitleLocationDisabled => 'مقام بند کر دیا گیا';
+
+  @override
+  String get alertBodyLocationDisabled =>
+      'اس ڈیوائس پر مقام کی خدمات بند کر دی گئی ہیں۔ جب تک مقام دوبارہ آن نہ کیا جائے دیگر ایپس بلاک رہیں گی۔';
+
+  @override
+  String get alertTitleLocationRestored => 'مقام دوبارہ آن ہو گیا';
+
+  @override
+  String get alertBodyLocationRestored =>
+      'اس ڈیوائس پر مقام دوبارہ آن ہو گیا ہے۔ معمول کا استعمال بحال ہو گیا ہے۔';
+
+  @override
+  String commandRefusedLocationServicesDisabled(String command, String device) {
+    return '$command نہیں چل سکا کیونکہ $device پر مقام بند ہے۔ فون کی ترتیبات میں مقام آن کریں اور دوبارہ کوشش کریں۔';
+  }
+
+  @override
+  String get homeAddPhoneTitle => 'اپنا فون نمبر شامل کریں';
+
+  @override
+  String get homeAddPhoneBody =>
+      'ایک تصدیق شدہ فون نمبر شامل کریں تاکہ آپ کا بچہ \"والدین کو کال کریں\" پر ٹیپ کر کے آپ سے رابطہ کر سکے۔';
+
+  @override
+  String get alertMarkReviewed => 'جائزہ مکمل نشان زد کریں';
+
+  @override
+  String get alertMarkAllReviewed => 'سب کا جائزہ مکمل نشان زد کریں';
+
+  @override
+  String get alertReviewed => 'جائزہ مکمل';
+
+  @override
+  String durationMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes منٹ',
+      one: '1 منٹ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours گھنٹے',
+      one: '1 گھنٹہ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String durationHoursMinutes(int hours, int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours گھنٹے',
+      one: '1 گھنٹہ',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes منٹ',
+      one: '1 منٹ',
+    );
+    return '$_temp0 اور $_temp1';
+  }
+
+  @override
+  String dailyLimitDuration(String duration) {
+    return 'روزانہ حد: $duration';
+  }
+
+  @override
+  String weekendLimitDuration(String duration) {
+    return 'ویک اینڈ کی حد: $duration';
+  }
+
+  @override
+  String screenTimeTodayBadge(String day, String limitName, String duration) {
+    return 'آج ($day): $limitName، $duration';
+  }
+
+  @override
+  String screenTimeDaysRange(String firstDay, String lastDay) {
+    return '$firstDay تا $lastDay';
+  }
+
+  @override
+  String screenTimeNotTodayNote(String days, String otherLimit) {
+    return 'یہ حد $days کے لیے لاگو ہے۔ آج $otherLimit لاگو ہے۔';
+  }
+
+  @override
+  String get screenTimeAlsoChangeToday => 'آج کی حد بھی تبدیل کریں';
+
+  @override
+  String screenTimeTodayChanged(String duration) {
+    return 'آج کی حد اب $duration ہے۔';
+  }
+
+  @override
+  String get screenTimeTodayChip => 'آج';
+
+  @override
+  String get screenTimeLimitDaily => 'روزانہ حد';
+
+  @override
+  String get screenTimeLimitWeekend => 'ویک اینڈ کی حد';
+
+  @override
+  String alertBodySearchFlagged(String engine) {
+    return '$engine پر ایک تشویشناک تلاش کی گئی۔';
+  }
+
+  @override
+  String get searchAlertSearchedLabel => 'تلاش کیا گیا';
+
+  @override
+  String searchAlertMoreSearches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'اس دوران $count مزید تلاشیں',
+      one: 'اس دوران 1 مزید تلاش',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get searchAlertWordsUnavailable =>
+      'تلاش کے الفاظ اب والٹ میں دستیاب نہیں ہیں۔';
+
+  @override
+  String scheduleOverlapSchool(String days) {
+    return 'یہ $days کو اسکول کے اوقات سے متصادم ہے۔ ان میں سے ایک تبدیل کریں۔';
+  }
+
+  @override
+  String get weekdayAllDays => 'تمام دن';
+
+  @override
+  String get notifyLevelsTitle => 'اطلاعات';
+
+  @override
+  String get notifyLevelsRowLabel => 'الرٹ کی اطلاعات';
+
+  @override
+  String get notifyLevelsIntro =>
+      'منتخب کریں کہ یہ فون آپ کو ہر قسم کے الرٹ کے بارے میں کیسے مطلع کرے۔ آپ جو بھی منتخب کریں، ہر الرٹ پھر بھی الرٹس میں محفوظ رہتا ہے۔';
+
+  @override
+  String get notifyLevelsGroupSafety => 'تحفظ';
+
+  @override
+  String get notifyLevelsGroupActivity => 'سرگرمی';
+
+  @override
+  String get notifyLevelAlert => 'آواز';
+
+  @override
+  String get notifyLevelQuiet => 'خاموش';
+
+  @override
+  String get notifyLevelAlertHint => 'آواز کے ساتھ، لاک اسکرین پر';
+
+  @override
+  String get notifyLevelQuietHint => 'بغیر آواز کے؛ پھر بھی آپ کی اطلاعات میں';
+
+  @override
+  String get notifyLevelAppOnlyHint =>
+      'کوئی اطلاع نہیں۔ صرف الرٹس میں دکھایا جائے گا';
+
+  @override
+  String get notifyLevelLocked => 'آپ کے بچے کی حفاظت کے لیے ہمیشہ آن';
+
+  @override
+  String notifyLevelsOffConfirmTitle(String category) {
+    return '$category کی اطلاعات بند کریں؟';
+  }
+
+  @override
+  String get notifyLevelsOffConfirmBody =>
+      'آپ کو ان الرٹس کی کوئی اطلاع نہیں ملے گی۔ یہ پھر بھی الرٹس میں نظر آتے رہیں گے۔';
+
+  @override
+  String get notifyLevelsOffConfirm => 'بند کریں';
+
+  @override
+  String get notifyLevelsLoadFailed =>
+      'اطلاعات کی ترتیبات لوڈ نہیں ہو سکیں۔ انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get notifyLevelsSummaryDefault => 'سب آن';
+
+  @override
+  String get notifyLevelsSummaryCustom => 'حسب ضرورت';
+
+  @override
+  String notifyLevelsQuietConfirmTitle(String category) {
+    return '$category کو خاموش کریں؟';
+  }
+
+  @override
+  String get notifyLevelsQuietConfirmBody =>
+      'یہ الرٹس بغیر آواز کے آئیں گے، اس لیے ممکن ہے آپ فوری طور پر نہ دیکھ سکیں۔ یہ پھر بھی الرٹس میں نظر آتے رہیں گے۔';
+
+  @override
+  String get notifyLevelsQuietConfirm => 'خاموش کریں';
+
+  @override
+  String get notifyLevelsFamilyMuted =>
+      'خلاصہ کی ترجیحات میں پورے خاندان کے لیے پُش اطلاعات بند ہیں۔ دوبارہ آن کرنے تک اس فون پر صرف SOS اور تحفظ کے الرٹس موصول ہوں گے۔';
+
+  @override
+  String get notifyLevelsNoAlertAccess =>
+      'اس خاندان میں آپ کے کردار میں الرٹس شامل نہیں ہیں، اس لیے اس فون پر الرٹ کی اطلاعات نہیں آتیں۔ خاندان کا مالک اسے تبدیل کر سکتا ہے۔';
+}

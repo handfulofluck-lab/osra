@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
+import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../theme/app_tokens.dart';
 
 /// Karim's 22 Nov test: the child card showed raw coordinates and the child profile showed a grey
@@ -63,7 +64,9 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   String? name;
   try {
     final marks = await ref.read(placemarkLookupProvider)(q.lat, q.lng, Locale(q.languageCode));
-    if (marks.isNotEmpty) name = formatPlacemark(marks.first, separator: q.languageCode == 'ar' ? '، ' : ', ');
+    if (marks.isNotEmpty) {
+      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ');
+    }
   } catch (_) {
     name = null;
   }
@@ -196,7 +199,15 @@ class PlaceSummaryLine extends StatelessWidget {
 class ChildLocationCard extends ConsumerWidget {
   final LocationPing ping;
   final String childName;
-  const ChildLocationCard({super.key, required this.ping, required this.childName});
+
+  /// Incremented by the parent screen (e.g. "Locate now") to re-enable follow and re-centre the map.
+  final int followRequest;
+  const ChildLocationCard({
+    super.key,
+    required this.ping,
+    required this.childName,
+    this.followRequest = 0,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -208,7 +219,14 @@ class ChildLocationCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AspectRatio(aspectRatio: 4 / 3, child: ChildLocationMap(ping: ping, childName: childName)),
+          AspectRatio(
+            aspectRatio: 4 / 3,
+            child: ChildLocationMap(
+              ping: ping,
+              childName: childName,
+              followRequest: followRequest,
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.all(AppSpace.lg),
             child: Column(
@@ -256,7 +274,15 @@ Future<void> openInMaps(LocationPing ping, TargetPlatform platform) async {
 class ChildLocationMap extends StatefulWidget {
   final LocationPing ping;
   final String childName;
-  const ChildLocationMap({super.key, required this.ping, required this.childName});
+
+  /// Incrementing this counter re-enables follow mode and re-centres immediately on [ping] (#1529).
+  final int followRequest;
+  const ChildLocationMap({
+    super.key,
+    required this.ping,
+    required this.childName,
+    this.followRequest = 0,
+  });
 
   /// Zoom so the accuracy circle stays readable: street level for a precise fix, wider for a rough one.
   static double zoomFor(double accuracyM) {
@@ -281,6 +307,11 @@ class _ChildLocationMapState extends State<ChildLocationMap> {
   @override
   void didUpdateWidget(ChildLocationMap old) {
     super.didUpdateWidget(old);
+    if (widget.followRequest != old.followRequest) {
+      _following = true;
+      _recentre();
+      return;
+    }
     final moved = old.ping.lat != ping.lat || old.ping.lng != ping.lng || old.ping.accuracyM != ping.accuracyM;
     if (moved && _following) _recentre();
   }

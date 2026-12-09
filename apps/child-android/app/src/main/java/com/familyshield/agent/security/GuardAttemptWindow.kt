@@ -65,6 +65,7 @@ object GuardAttemptWindow {
     fun label(screen: String): String = when (screen) {
         "deactivate_admin" -> "device admin"
         "uninstall" -> "uninstall"
+        "launcher_uninstall" -> "uninstall from the home screen"
         "app_info" -> "app info"
         "private_dns" -> "private DNS"
         "space_setup" -> "second space setup"

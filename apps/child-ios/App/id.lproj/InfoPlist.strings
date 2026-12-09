@@ -1,0 +1,6 @@
+/* Home-screen name (Karim, 11 Nov). Keep in step with App/Info.plist. */
+"CFBundleDisplayName" = "OSRA Kids";
+/* Location permission prompts (5.5 PR E). Keep in step with App/Info.plist. */
+"NSLocationWhenInUseUsageDescription" = "OSRA membagikan lokasi perangkat ini kepada orang tuamu agar mereka dapat melihatnya di peta dan menerima peringatan untuk tempat yang mereka atur.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "OSRA membagikan lokasi perangkat ini kepada orang tuamu saat berpindah cukup jauh, meskipun aplikasi ditutup, agar peta dan peringatan tempat mereka tetap berfungsi.";
+"NSAlarmKitUsageDescription" = "OSRA Kids membunyikan ponsel ini dengan keras saat orang tuamu membunyikannya, bahkan dalam mode Hening, mode Fokus, atau saat volume diturunkan.";

@@ -12,7 +12,12 @@ import '../../theme/app_tokens.dart';
 /// or warning icon/colour) so the state reads as a platform rule, not a fault.
 class IphoneAppDetailsCard extends StatelessWidget {
   final String childName;
-  const IphoneAppDetailsCard({super.key, required this.childName});
+  final bool showNotYetNote;
+  const IphoneAppDetailsCard({
+    super.key,
+    required this.childName,
+    this.showNotYetNote = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +56,23 @@ class IphoneAppDetailsCard extends StatelessWidget {
               l10n.iphoneAppDetailsBody(isolatedChild),
               style: theme.textTheme.bodySmall,
             ),
+            if (showNotYetNote) ...[
+              // P-09 (Fix 8): keep the approved "Not yet available on iPhone" line visible on Apps tab.
+              const SizedBox(height: AppSpace.sm),
+              Row(
+                key: const ValueKey('appsTabIphoneNotYet'),
+                children: [
+                  Icon(Icons.schedule, size: 16, color: colors.onSurfaceVariant),
+                  const SizedBox(width: AppSpace.xs),
+                  Flexible(
+                    child: Text(
+                      l10n.appsNotYetOnIphone,
+                      style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: AppSpace.md),
             FilledButton.tonal(
               key: const ValueKey('iphoneHowItWorksButton'),

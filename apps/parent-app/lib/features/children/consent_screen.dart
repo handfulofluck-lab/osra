@@ -93,7 +93,13 @@ class ConsentScreen extends ConsumerWidget {
             }
           },
           child: ListView(
-            padding: const EdgeInsets.all(AppSpace.lg),
+            // #1427: keep the trailing Withdraw consent card above Android's 3-button nav bar.
+            padding: EdgeInsetsDirectional.fromSTEB(
+              AppSpace.lg,
+              AppSpace.lg,
+              AppSpace.lg,
+              AppSpace.lg + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               if (child != null)
                 Text(
@@ -775,7 +781,13 @@ class _ConsentRevokeScreenState extends ConsumerState<ConsentRevokeScreen> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.all(AppSpace.lg),
+              // #1427: keep destructive withdraw/cancel buttons above Android's 3-button nav bar.
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppSpace.lg,
+                AppSpace.lg,
+                AppSpace.lg,
+                AppSpace.lg + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 Card(
                   color: context.tokens.surfaceVariant,

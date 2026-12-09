@@ -178,7 +178,7 @@ void main() {
       expect(find.byKey(const ValueKey('iphoneScreenTime-child-1')), findsOneWidget);
       expect(find.text('Screen time: shown on \u2068Omar\u2069\'s iPhone'), findsOneWidget);
       expect(find.byKey(const ValueKey('iphoneDailyLimit-child-1')), findsOneWidget);
-      expect(find.text('Limit 2 h a day'), findsOneWidget);
+      expect(find.text('Limit 2 hours a day'), findsOneWidget);
       expect(find.byIcon(Icons.phone_iphone), findsOneWidget);
 
       // Mutant: keeping the numeric bar alongside the iPhone copy would leave `0 / 120 min` or
@@ -209,7 +209,7 @@ void main() {
       expect(find.byKey(const ValueKey('childProfileIphoneScreenTime')), findsOneWidget);
       expect(find.text('Screen time: shown on \u2068Omar\u2069\'s iPhone'), findsOneWidget);
       expect(find.byKey(const ValueKey('childProfileDailyLimit')), findsOneWidget);
-      expect(find.text('Limit 2 h a day'), findsOneWidget);
+      expect(find.text('Limit 2 hours a day'), findsOneWidget);
 
       final card = tester.widget<Card>(cardFinder);
       final colors = Theme.of(tester.element(cardFinder)).colorScheme;
@@ -454,7 +454,7 @@ void main() {
       expect(find.byKey(const ValueKey('iphoneScreenTime-child-1')), findsOneWidget);
       expect(find.text('Screen time: shown on \u2068Omar\u2069\'s iPhone'), findsOneWidget);
       expect(find.byKey(const ValueKey('iphoneDailyLimit-child-1')), findsOneWidget);
-      expect(find.text('Limit 2 h a day'), findsOneWidget);
+      expect(find.text('Limit 2 hours a day'), findsOneWidget);
 
       expect(find.byKey(const ValueKey('iphoneScreenTime-child-2')), findsNothing);
       expect(find.text('45 / 120 min'), findsOneWidget);

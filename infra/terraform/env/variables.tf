@@ -17,8 +17,8 @@ variable "environment" {
 
   # A misspelling ("prod") would otherwise skip the production guard entirely (Fable, #765 re-review).
   validation {
-    condition     = contains(["staging", "production"], var.environment)
-    error_message = "environment must be exactly staging or production."
+    condition     = contains(["staging", "production", "loadtest"], var.environment)
+    error_message = "environment must be exactly staging, production or loadtest (the throw-away load-test stack, loadtest.sh)."
   }
 }
 
@@ -283,8 +283,19 @@ variable "api_min_count" {
   }
 }
 
+variable "api_requests_per_target" {
+  description = "Autoscaling target in load-balancer requests per API task per minute (ADR-0056). 1000 in staging; production sets 2400 (40 req/s, about 60% of a task's measured healthy throughput)."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.api_requests_per_target >= 100 && var.api_requests_per_target <= 6000
+    error_message = "api_requests_per_target must be between 100 and 6000 requests per task per minute."
+  }
+}
+
 variable "api_max_count" {
-  description = "Autoscaling ceiling for API tasks: 4 in staging, 6 in production."
+  description = "Autoscaling ceiling for API tasks: 4 in staging; production sizes it from expected peak (ADR-0056), 20 at launch."
   type        = number
   default     = 4
 
@@ -307,7 +318,13 @@ variable "alb_deletion_protection" {
 }
 
 variable "waf_enabled" {
-  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Off in staging."
+  description = "Attach a WAFv2 web ACL to the ALB: AWS managed Common, KnownBadInputs and IP-reputation rules plus a per-IP rate rule. Production requires it; staging turns it on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
+  type        = bool
+  default     = false
+}
+
+variable "device_hostname_enabled" {
+  description = "Serve routine child-device check-ins on devices.<api domain>, a second ALB without WAF that forwards only those routes (#1398). Needs release mode (certificate + DNS)."
   type        = bool
   default     = false
 }
@@ -374,7 +391,7 @@ variable "email_from" {
 }
 
 variable "audit_logs_enabled" {
-  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging leaves them off."
+  description = "VPC flow logs, WAF logs (credentials and query strings redacted) and PostgreSQL log export, each kept exactly 90 days (#766 item 2); ALB access logs stay off because the WebSocket ticket is in the query string. Production MUST be true; staging turns them on in terraform.tfvars (2 Dec 2026). Default off so other stacks (load test) stay unchanged."
   type        = bool
   default     = false
 }
@@ -420,6 +437,8 @@ variable "staging_qa_analyzer" {
     allow_android_sources     = optional(bool, false)
     own_model_task_size       = optional(bool, false)
     engine                    = optional(string, "bedrock")
+    # #1319 Task 6: lets a staging QA parent mark their own email verified (API refuses outside staging scope).
+    email_verification_fixture = optional(bool, false)
   })
   default  = null
   nullable = true
@@ -457,5 +476,30 @@ variable "staging_qa_analyzer" {
       ])
     )
     error_message = "QA prompt, approval, and pairing must use separate full Secrets Manager references in the pinned Stockholm staging account."
+  }
+}
+
+variable "staging_sms" {
+  description = "Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3). Refused outside Stockholm staging."
+  type = object({
+    origination_identity    = string
+    email_mirror_secret_arn = string
+  })
+  default  = null
+  nullable = true
+
+  validation {
+    condition = var.staging_sms == null ? true : (
+      var.environment == "staging" &&
+      var.region == "eu-north-1" &&
+      var.assume_role_arn == "" &&
+      length(var.allowed_account_ids) == 1 &&
+      can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity)) &&
+      startswith(
+        var.staging_sms.email_mirror_secret_arn,
+        "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-email-mirror-",
+      )
+    )
+    error_message = "staging_sms requires Stockholm staging, a pinned account, a simulator phone-* origination identity, and the full osra-staging/sms-email-mirror-* Secrets Manager ARN."
   }
 }

@@ -13,6 +13,7 @@ describe("private provider receipts", () => {
   it("retains Stockholm on the staged own-model outcome and parent alert attribution", () => {
     const outcome = readProviderAnalysis({ ...both, region: "eu-north-1", mode: "own", outcomes: { own } }, "own", trace);
     expect(outcome.providers.own).toMatchObject({ status: "scored", region: "eu-north-1" });
+    expect(outcome.providers.own).not.toHaveProperty("language");
     expect(flaggedProviders(outcome.providers).own).toEqual(outcome.providers.own);
   });
 
@@ -55,5 +56,22 @@ describe("private provider receipts", () => {
     expect(readProviderAnalysis({ ...both, mode: "own", outcomes: { own: data } }, "own", trace).providers).toEqual({
       own: { status: "scored", model: "v9+v9b", flagged: true, flagged_categories: ["self_harm"], categories: { self_harm: 0.36 } },
     });
+  });
+
+  it.each(["v11", "v11b"] as const)("accepts approved v11 swap-prep model identifier %s", (model) => {
+    // Mutant: dropping v11 or v11b from ownModels discards valid v11/v11b staging receipts.
+    const data = { ...own, model, language: model === "v11" ? "ms" : "ur" };
+    const result = readProviderAnalysis({ ...both, region: "eu-north-1", mode: "own", outcomes: { own: data } }, "own", trace);
+    expect(result.providers.own).toEqual({
+      status: "scored", region: "eu-north-1", model, flagged: true, flagged_categories: ["self_harm"], categories: { self_harm: 0.36 },
+    });
+  });
+
+  it.each(["v10", "v12"] as const)("rejects unapproved model version %s", (model) => {
+    // Mutant: relaxing ownModels to accept arbitrary version prefixes lets unapproved checkpoints pass.
+    const data = { ...own, model };
+    const result = readProviderAnalysis({ ...both, mode: "own", outcomes: { own: data } }, "own", trace);
+    expect(result.providers.own).toEqual(unavailable);
+    expect(result.verdict).toBeNull();
   });
 });
