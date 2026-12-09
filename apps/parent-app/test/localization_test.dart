@@ -615,7 +615,13 @@ void main() {
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      // The Bureau's longer switch titles (#857) push the row further down at 320x568, so scroll to it
+      // instead of dragging a fixed distance; the ListView builds lazily.
+      await tester.scrollUntilVisible(
+        find.text('لم يُرسَل بعد: هناك تأكيدات كثيرة بانتظار الردّ. حاول مرة أخرى غدًا.'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       expect(
         find.text('لم يُرسَل بعد: هناك تأكيدات كثيرة بانتظار الردّ. حاول مرة أخرى غدًا.'),
