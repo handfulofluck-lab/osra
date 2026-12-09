@@ -3440,6 +3440,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get grantFullScreenIntent => 'Tam ekran uyarıları';
 
   @override
+  String get grantMiuiPopup => 'Arka planda açılır pencereler';
+
+  @override
   String get grantFamilyControls => 'Ekran Süresi (Family Controls)';
 
   @override

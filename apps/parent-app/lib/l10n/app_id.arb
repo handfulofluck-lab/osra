@@ -928,6 +928,7 @@
   "phoneSetupUpdateStale": "Ponsel ini tidak dapat memeriksa pembaruan OSRA terbaru.",
   "grantNotificationListener": "Akses notifikasi",
   "grantFullScreenIntent": "Peringatan layar penuh",
+  "grantMiuiPopup": "Jendela pop-up di latar belakang",
   "grantFamilyControls": "Durasi layar (Family Controls)",
   "grantBackgroundRefresh": "Segarkan aplikasi di latar belakang",
   "appGroupsTitle": "Grup aplikasi di iPhone ini",

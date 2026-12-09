@@ -3447,6 +3447,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get grantFullScreenIntent => 'Amaran skrin penuh';
 
   @override
+  String get grantMiuiPopup => 'Tetingkap timbul di latar belakang';
+
+  @override
   String get grantFamilyControls => 'Masa Skrin (Kawalan Keluarga)';
 
   @override

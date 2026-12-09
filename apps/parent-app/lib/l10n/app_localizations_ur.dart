@@ -3454,6 +3454,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get grantFullScreenIntent => 'فل اسکرین الرٹس';
 
   @override
+  String get grantMiuiPopup => 'پسِ منظر میں پاپ اپ ونڈوز';
+
+  @override
   String get grantFamilyControls => 'اسکرین ٹائم (Family Controls)';
 
   @override

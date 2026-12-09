@@ -1945,6 +1945,7 @@
   "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA.",
   "grantNotificationListener": "Accès aux notifications",
   "grantFullScreenIntent": "Alertes plein écran",
+  "grantMiuiPopup": "Fenêtres pop-up en arrière-plan",
   "grantFamilyControls": "Temps d’écran (contrôle parental)",
   "grantBackgroundRefresh": "Actualisation en arrière-plan",
   "appGroupsTitle": "Groupes d’applications sur cet iPhone",

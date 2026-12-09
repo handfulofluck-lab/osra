@@ -928,6 +928,7 @@
   "phoneSetupUpdateStale": "Bu telefon en son OSRA güncellemesini denetleyemedi.",
   "grantNotificationListener": "Bildirim erişimi",
   "grantFullScreenIntent": "Tam ekran uyarıları",
+  "grantMiuiPopup": "Arka planda açılır pencereler",
   "grantFamilyControls": "Ekran Süresi (Family Controls)",
   "grantBackgroundRefresh": "Arka planda uygulama yenileme",
   "appGroupsTitle": "Bu iPhone'daki uygulama grupları",
