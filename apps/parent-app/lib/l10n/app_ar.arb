@@ -1205,7 +1205,14 @@
   "appRuleHiddenOnIphone": "على هواتف آيفون، يُخفى هذا التطبيق بدلًا من عرض شاشة الحظر.",
   "alertTitleRing": "رنين الهاتف",
   "alertBodyRingChildDismissed": "{count, plural, =1{أُغلق تنبيه الرنين على الهاتف. عاد الهاتف إلى الرنين.} =2{أُغلق تنبيه الرنين على الهاتف مرتين. ما زال الهاتف يرنّ.} few{أُغلق تنبيه الرنين على الهاتف {count} مرات. ما زال الهاتف يرنّ.} many{أُغلق تنبيه الرنين على الهاتف {count} مرة. ما زال الهاتف يرنّ.} other{أُغلق تنبيه الرنين على الهاتف {count} مرة. ما زال الهاتف يرنّ.}}",
-  "@alertBodyRingChildDismissed": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "@alertBodyRingChildDismissed": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "alertBodyRingPinStopped": "أُوقف الرنين على الهاتف برمز PIN للوالدين.",
   "alertBodyRingParentStopped": "أوقف أحد الوالدين الرنين من تطبيق الوالدين.",
   "alertBodyRingTimedOut": "انتهى الرنين تلقائيًا بعد 5 دقائق.",
@@ -1922,5 +1929,37 @@
   "notifyLevelsQuietConfirmBody": "ستصلك هذه التنبيهات دون صوت، وقد لا تُلاحَظ فورًا. وستظل تظهر في قسم التنبيهات.",
   "notifyLevelsQuietConfirm": "كتم الصوت",
   "notifyLevelsFamilyMuted": "الإشعارات الفورية متوقفة للعائلة كلها في «تفضيلات الملخّص». لن تصل إلى هذا الهاتف إلا تنبيهات الاستغاثة والحماية حتى يُعاد تفعيلها.",
-  "notifyLevelsNoAlertAccess": "دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك."
+  "notifyLevelsNoAlertAccess": "دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.",
+  "alertTitleAgentUpdated": "تم تحديث تطبيق أسرة للأطفال على أحد الهواتف",
+  "alertTitleDeviceSilent": "توقّف أحد الهواتف عن إرسال حالته",
+  "alertTitleProtectionOff": "تم إيقاف حماية تطبيق أسرة للأطفال",
+  "alertTitleAdminRemoved": "تم إيقاف الحماية من إلغاء التثبيت",
+  "alertTitleRemovalAttempt": "محاولة لإزالة الحماية",
+  "alertTitlePinLocked": "محاولات خاطئة كثيرة لإدخال رمز الوالدين",
+  "alertTitleFilterOff": "انقطع اتصال تصفية الويب",
+  "alertTitleFilterBypassed": "تم تجاوز تصفية الويب",
+  "alertTitleOverlayRevoked": "تم سحب إذن شاشة الحظر",
+  "alertBodyDeviceRestarted": "أُعيد تشغيل {model}.",
+  "alertBodyWebThreat": "حاول طفلك فتح موقع محظور.",
+  "alertBodyAppBlocked": "حاول طفلك فتح تطبيق محظور.",
+  "alertBodyScreenTimeExceeded": "وصل طفلك إلى الحد اليومي لوقت الشاشة.",
+  "alertBodyGeofenceGeneric": "تغيّر موقع طفلك بالقرب من مكان محفوظ.",
+  "alertBodySos": "أرسل طفلك تنبيه استغاثة. افتح تطبيق أسرة للاطمئنان عليه.",
+  "alertBodyAiConcern": "تم رصد محتوى مقلق. افتح تطبيق أسرة لمراجعته.",
+  "alertBodyCyberbullying": "تم رصد احتمال تنمّر إلكتروني. افتح تطبيق أسرة لمراجعته.",
+  "alertBodySelfHarm": "تم رصد احتمال خطر إيذاء النفس. افتح تطبيق أسرة لمراجعته.",
+  "alertBodyGrooming": "تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.",
+  "alertBodyTamper": "تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.",
+  "alertBodyAgentUpdated": "تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.",
+  "alertBodyDeviceReplaced": "حلّ جهاز {newModel} المقترن حديثًا محل تسجيل {replacedModel} السابق وأُلغي وصوله. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.",
+  "alertBodyVpnDetected": "تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.",
+  "alertBodyInstallRequest": "طلب طفلك الإذن لتثبيت تطبيق.",
+  "alertBodyUnknownContact": "تواصل شخص غير معروف مع طفلك.",
+  "alertBodyRingGeneric": "يوجد تحديث بخصوص رنين الهاتف.",
+  "alertBodyGeneric": "افتح تطبيق أسرة لمراجعة هذا التنبيه.",
+  "alertBodyDeviceSilent": "لم يُرسِل {model} أي تحديث منذ {minutes} دقيقة.",
+  "alertBodyGeofenceEnter": "دخل طفلك {label}.",
+  "alertBodyGeofenceExit": "غادر طفلك {label}.",
+  "alertBodySocialConcern": "تم رصد تنبيه أمان في {app}.",
+  "alertBodyYouTubeFlagged": "تمت مشاهدة فيديو مقلق على يوتيوب."
 }

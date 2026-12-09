@@ -5590,4 +5590,123 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.';
+
+  @override
+  String get alertTitleAgentUpdated =>
+      'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف';
+
+  @override
+  String get alertTitleDeviceSilent => 'توقّف أحد الهواتف عن إرسال حالته';
+
+  @override
+  String get alertTitleProtectionOff => 'تم إيقاف حماية تطبيق أسرة للأطفال';
+
+  @override
+  String get alertTitleAdminRemoved => 'تم إيقاف الحماية من إلغاء التثبيت';
+
+  @override
+  String get alertTitleRemovalAttempt => 'محاولة لإزالة الحماية';
+
+  @override
+  String get alertTitlePinLocked => 'محاولات خاطئة كثيرة لإدخال رمز الوالدين';
+
+  @override
+  String get alertTitleFilterOff => 'انقطع اتصال تصفية الويب';
+
+  @override
+  String get alertTitleFilterBypassed => 'تم تجاوز تصفية الويب';
+
+  @override
+  String get alertTitleOverlayRevoked => 'تم سحب إذن شاشة الحظر';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return 'أُعيد تشغيل $model.';
+  }
+
+  @override
+  String get alertBodyWebThreat => 'حاول طفلك فتح موقع محظور.';
+
+  @override
+  String get alertBodyAppBlocked => 'حاول طفلك فتح تطبيق محظور.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'وصل طفلك إلى الحد اليومي لوقت الشاشة.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'تغيّر موقع طفلك بالقرب من مكان محفوظ.';
+
+  @override
+  String get alertBodySos =>
+      'أرسل طفلك تنبيه استغاثة. افتح تطبيق أسرة للاطمئنان عليه.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'تم رصد محتوى مقلق. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'تم رصد احتمال تنمّر إلكتروني. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'تم رصد احتمال خطر إيذاء النفس. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyGrooming =>
+      'تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyTamper =>
+      'تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.';
+
+  @override
+  String get alertBodyAgentUpdated =>
+      'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'حلّ جهاز $newModel المقترن حديثًا محل تسجيل $replacedModel السابق وأُلغي وصوله. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.';
+
+  @override
+  String get alertBodyInstallRequest => 'طلب طفلك الإذن لتثبيت تطبيق.';
+
+  @override
+  String get alertBodyUnknownContact => 'تواصل شخص غير معروف مع طفلك.';
+
+  @override
+  String get alertBodyRingGeneric => 'يوجد تحديث بخصوص رنين الهاتف.';
+
+  @override
+  String get alertBodyGeneric => 'افتح تطبيق أسرة لمراجعة هذا التنبيه.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return 'لم يُرسِل $model أي تحديث منذ $minutes دقيقة.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'دخل طفلك $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'غادر طفلك $label.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return 'تم رصد تنبيه أمان في $app.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged => 'تمت مشاهدة فيديو مقلق على يوتيوب.';
 }
