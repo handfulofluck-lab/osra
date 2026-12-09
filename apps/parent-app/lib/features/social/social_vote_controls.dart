@@ -81,14 +81,42 @@ class _SocialVoteControlsState extends ConsumerState<SocialVoteControls> {
       return;
     }
     _setEditing(false);
-    unawaited(controller.vote(verdict));
+    unawaited(_castAndConfirm(verdict, controller));
+  }
+
+  /// #1531: the confirmation names what the vote did, so it waits for the response that carries
+  /// the outcome. A failed save shows nothing — the existing retry path already tells the parent
+  /// the vote did not land, and a "thanks" there would claim a mute that does not exist.
+  Future<void> _castAndConfirm(
+    String verdict,
+    SocialVoteController controller,
+  ) async {
+    // Bind the confirmation to the vote that started it: the event id and the controller revision are
+    // captured before awaiting, and a superseding vote moves the revision, so the older response can
+    // never show a line for a vote the parent has already replaced (Codex review, 19:32).
+    final eventId = widget.eventId;
+    final pending = controller.vote(verdict);
+    final revision = controller.revision;
+    await pending;
+    if (!mounted || widget.eventId != eventId) return;
+    if (controller.revision != revision) return;
+    final vote = ref.read(socialVoteProvider(eventId));
+    if (vote.needsRetry || vote.isUnavailable) return;
     final l10n = context.l10n;
+    final line = switch (vote.muteKind) {
+      'sender_muted' => l10n.socialMuteSenderMuted,
+      'template_suppressed' => l10n.socialMuteTemplateSuppressed,
+      // #1531 Arabic Bureau 8 Dec: no_mute is the server's default case and must say that nothing
+      // was muted, not reuse the generic thanks.
+      'no_mute' => l10n.socialMuteNone,
+      _ => l10n.flagVoteThanks,
+    };
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         duration: const Duration(seconds: 4),
         persist: false,
-        content: Text(l10n.flagVoteThanks),
+        content: Text(line),
         action: SnackBarAction(
           label: l10n.undo,
           onPressed: () => unawaited(controller.undo()),

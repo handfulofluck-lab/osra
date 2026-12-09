@@ -2972,6 +2972,24 @@ abstract class AppLocalizations {
   /// **'Thanks, noted'**
   String get flagVoteThanks;
 
+  /// No description provided for @socialMuteSenderMuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat text message alerts from this sender are muted.'**
+  String get socialMuteSenderMuted;
+
+  /// No description provided for @socialMuteTemplateSuppressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts for messages matching this one from this sender are muted for 7 days.'**
+  String get socialMuteTemplateSuppressed;
+
+  /// No description provided for @socialMuteNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks, your answer was saved. No alerts were muted.'**
+  String get socialMuteNone;
+
   /// No description provided for @flagVoteBy.
   ///
   /// In en, this message translates to:
@@ -6586,6 +6604,36 @@ abstract class AppLocalizations {
   /// **'{child} asked for {minutes} more minutes today'**
   String timeRequestTitle(String child, int minutes);
 
+  /// Historical extra-time request title in Alerts using the server-supplied family-local date (#1602).
+  ///
+  /// In en, this message translates to:
+  /// **'{child} asked for {minutes} more minutes on {date}'**
+  String timeRequestTitleOnDate(String child, int minutes, String date);
+
+  /// Body subtitle for a prior-day extra-time request using the server-supplied family-local date (#1602).
+  ///
+  /// In en, this message translates to:
+  /// **'Extra screen time for {date}'**
+  String extraScreenTimeForDate(String date);
+
+  /// No description provided for @extraScreenTimeExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra screen time request from an earlier day'**
+  String get extraScreenTimeExpired;
+
+  /// Shown in place of Grant/Decline when an unresolved extra-time request's family day has passed (#1602).
+  ///
+  /// In en, this message translates to:
+  /// **'Expired — this request was for {date}'**
+  String timeRequestExpiredOnDate(String date);
+
+  /// No description provided for @timeRequestExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This request has expired'**
+  String get timeRequestExpired;
+
   /// No description provided for @timeRequestGrant.
   ///
   /// In en, this message translates to:
@@ -6609,6 +6657,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You already gave {minutes} minutes today'**
   String timeRequestGrantedByYou(int minutes);
+
+  /// Receipt text for an answered extra-time request from an earlier family day (#1602).
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} gave {minutes} minutes'**
+  String timeRequestGrantedEarlierBy(String actor, int minutes);
+
+  /// Receipt text for an answered extra-time request decided by this parent on an earlier family day (#1602).
+  ///
+  /// In en, this message translates to:
+  /// **'You gave {minutes} minutes'**
+  String timeRequestGrantedEarlierByYou(int minutes);
 
   /// No description provided for @timeRequestDeclinedBy.
   ///
