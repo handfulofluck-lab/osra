@@ -62,12 +62,14 @@ object BatteryExemptionWatch {
     }
 
     /**
-     * Whether this evaluation should be written back as a positive observation.
+     * Whether this evaluation may write the stored flags at all.
      *
-     * Only a `true` read is evidence. A `false` read is deliberately not evidence either way, because on MIUI it
-     * is also the signature of a *valid* parent-attested grant.
+     * Only a `HELD` verdict does: it is the one outcome where every input was readable and the OS answered
+     * `true`. Anything else — including a genuine `true` read next to an unreadable reporting flag — leaves both
+     * flags untouched, so `UNKNOWN` really means "nothing happened" (Codex, #1639 readback, fourth case).
      */
-    fun recordsObservation(androidExemptNow: Boolean?): Boolean = androidExemptNow == true
+    fun authorizesWrites(verdict: BatteryExemptionVerdict): Boolean =
+        verdict == BatteryExemptionVerdict.HELD
 
     /**
      * Whether a DROPPED verdict should stay suppressed on the next evaluation. Cleared when Android reports the

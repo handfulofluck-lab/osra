@@ -58,7 +58,7 @@ class BatteryExemptionWatchTest {
             alreadyReported = false,
         )
         assertEquals(BatteryExemptionVerdict.UNKNOWN, verdict)
-        assertFalse(BatteryExemptionWatch.recordsObservation(androidExemptNow = null))
+        assertFalse(BatteryExemptionWatch.authorizesWrites(verdict))
         assertFalse(BatteryExemptionWatch.marksDropReported(verdict))
     }
 
@@ -77,10 +77,18 @@ class BatteryExemptionWatchTest {
     }
 
     @Test
-    fun onlyAPositiveReadIsEvidence() {
-        // A false read is also the signature of a valid MIUI grant, so it can never be stored as an observation.
-        assertTrue(BatteryExemptionWatch.recordsObservation(androidExemptNow = true))
-        assertFalse(BatteryExemptionWatch.recordsObservation(androidExemptNow = false))
+    fun onlyAFullyKnownHeldVerdictMayWriteTheStoredFlags() {
+        // A false read is also the signature of a valid MIUI grant, and an unknown read is not evidence either.
+        // The fourth readback case: Android true beside an unreadable flag is UNKNOWN, and UNKNOWN must not write.
+        assertTrue(BatteryExemptionWatch.authorizesWrites(BatteryExemptionVerdict.HELD))
+        for (v in listOf(BatteryExemptionVerdict.DROPPED, BatteryExemptionVerdict.ALREADY_REPORTED,
+                         BatteryExemptionVerdict.UNCONFIRMED, BatteryExemptionVerdict.UNKNOWN)) {
+            assertFalse(v.name, BatteryExemptionWatch.authorizesWrites(v))
+        }
+        assertEquals(
+            BatteryExemptionVerdict.UNKNOWN,
+            BatteryExemptionWatch.evaluate(observedExemptBefore = false, androidExemptNow = true, alreadyReported = null),
+        )
     }
 
     @Test

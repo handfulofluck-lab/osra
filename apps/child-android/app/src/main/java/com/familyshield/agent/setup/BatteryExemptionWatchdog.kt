@@ -62,7 +62,7 @@ object BatteryExemptionWatchdog {
 
         val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, reported)
 
-        if (BatteryExemptionWatch.recordsObservation(androidExemptNow)) {
+        if (BatteryExemptionWatch.authorizesWrites(verdict)) {
             runCatching { settings.setBatteryExemptObserved() }
             // A fresh positive read ends the suppression: the next drop is a new drop.
             runCatching { settings.clearBatteryDropReported() }
