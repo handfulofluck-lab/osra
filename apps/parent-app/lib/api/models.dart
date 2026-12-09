@@ -66,12 +66,19 @@ class Family {
   /// has no zone set (`timezoneSource = default`); the app then reads windows on its own clock.
   final int? utcOffsetMinutes;
 
+  /// #1211: the family's IANA zone and where it came from (`default`, `parent` or a device fill).
+  /// Null while the server omits them; P-22 then keeps the offset-only label.
+  final String? timezone;
+  final String? timezoneSource;
+
   const Family(
       {required this.id,
       required this.name,
       required this.region,
       this.createdAt,
-      this.utcOffsetMinutes});
+      this.utcOffsetMinutes,
+      this.timezone,
+      this.timezoneSource});
 
   factory Family.fromJson(Map<String, dynamic> json) => Family(
         id: _str(json['id']),
@@ -79,6 +86,8 @@ class Family {
         region: _str(json['region'], 'US'),
         createdAt: DateTime.tryParse(_str(json['createdAt'])),
         utcOffsetMinutes: _intOrNull(json['utcOffsetMinutes']),
+        timezone: _strOrNull(json['timezone']),
+        timezoneSource: _strOrNull(json['timezoneSource']),
       );
 }
 
@@ -460,6 +469,13 @@ class ScreenTimeRule {
   final int weekendLimitMinutes;
   final String bedtimeStart;
   final String bedtimeEnd;
+
+  /// #1172: Bedtime applies only when on. Missing from the server means on (rules saved before the switch).
+  final bool bedtimeEnabled;
+
+  /// #1172: School-hours blocking applies only when on; [schoolDays] still split the daily limits either way.
+  /// Missing from the server means on (rules saved before the switch).
+  final bool schoolHoursEnabled;
   final String schoolStart;
   final String schoolEnd;
   final List<int> schoolDays;
@@ -469,6 +485,8 @@ class ScreenTimeRule {
     this.weekendLimitMinutes = 240,
     this.bedtimeStart = '21:00',
     this.bedtimeEnd = '07:00',
+    this.bedtimeEnabled = true,
+    this.schoolHoursEnabled = true,
     this.schoolStart = '08:00',
     this.schoolEnd = '15:00',
     this.schoolDays = const [1, 2, 3, 4, 5],
@@ -487,6 +505,8 @@ class ScreenTimeRule {
       weekendLimitMinutes: _int(json['weekendLimitMinutes'], 240),
       bedtimeStart: _str(json['bedtimeStart'], '21:00'),
       bedtimeEnd: _str(json['bedtimeEnd'], '07:00'),
+      bedtimeEnabled: json['bedtimeEnabled'] != false,
+      schoolHoursEnabled: json['schoolHoursEnabled'] != false,
       schoolStart: _str(school['start'], '08:00'),
       schoolEnd: _str(school['end'], '15:00'),
       schoolDays: hasSchoolDays ? days : const [1, 2, 3, 4, 5],
@@ -498,6 +518,8 @@ class ScreenTimeRule {
         'weekendLimitMinutes': weekendLimitMinutes,
         'bedtimeStart': bedtimeStart,
         'bedtimeEnd': bedtimeEnd,
+        'bedtimeEnabled': bedtimeEnabled,
+        'schoolHoursEnabled': schoolHoursEnabled,
         'schoolHours': {
           'start': schoolStart,
           'end': schoolEnd,
@@ -1370,6 +1392,7 @@ class TimeRequestResolution {
     final grantedMinutes = switch (json['action']) {
       'grant' when minutes == 15 => 15,
       'grant' when minutes == 30 => 30,
+      'grant' when minutes == 60 => 60,
       'decline' when minutes == null => null,
       _ => -1,
     };
@@ -1434,6 +1457,10 @@ class Alert {
   final int attemptCount;
   final TimeRequestResolution? timeRequestResolution;
   final AccessRequestResolution? accessRequestResolution;
+  /// Server-computed family-local calendar day (`yyyy-mm-dd`) for daily-limit time requests (#1602).
+  final String? timeRequestDay;
+  /// Server-computed expiry flag (`true` once the request's family-local day has passed, #1602).
+  final bool timeRequestExpired;
 
   const Alert({
     required this.id,
@@ -1451,6 +1478,8 @@ class Alert {
     this.attemptCount = 1,
     this.timeRequestResolution,
     this.accessRequestResolution,
+    this.timeRequestDay,
+    this.timeRequestExpired = false,
   });
 
   factory Alert.fromJson(Map<String, dynamic> json) => Alert(
@@ -1473,6 +1502,8 @@ class Alert {
             TimeRequestResolution.fromJson(json['timeRequestResolution']),
         accessRequestResolution:
             AccessRequestResolution.fromJson(json['accessRequestResolution']),
+        timeRequestDay: _strOrNull(json['timeRequestDay']),
+        timeRequestExpired: _bool(json['timeRequestExpired']),
       );
 
   Alert copyWith({
@@ -1482,6 +1513,8 @@ class Alert {
     bool? acknowledged,
     TimeRequestResolution? timeRequestResolution,
     AccessRequestResolution? accessRequestResolution,
+    String? timeRequestDay,
+    bool? timeRequestExpired,
   }) =>
       Alert(
         id: id,
@@ -1501,6 +1534,8 @@ class Alert {
             timeRequestResolution ?? this.timeRequestResolution,
         accessRequestResolution:
             accessRequestResolution ?? this.accessRequestResolution,
+        timeRequestDay: timeRequestDay ?? this.timeRequestDay,
+        timeRequestExpired: timeRequestExpired ?? this.timeRequestExpired,
       );
 
   int? get requestedScreenTimeMinutes {
@@ -1512,6 +1547,7 @@ class Alert {
     return switch (metadata['minutes']) {
       15 || '15' => 15,
       30 || '30' => 30,
+      60 || '60' => 60,
       _ => null,
     };
   }

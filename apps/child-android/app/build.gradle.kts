@@ -187,6 +187,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // #1148 (Karim's rule): fail Android Lint on any hardcoded user-visible XML string (run in CI for Play + Full).
+    lint {
+        checkOnly += "HardcodedText"
+        error += "HardcodedText"
+        abortOnError = true
+    }
     buildTypes {
         release {
             // Plan 1.8: shrunk and obfuscated; the keep rules in proguard-rules.pro cover Moshi's
