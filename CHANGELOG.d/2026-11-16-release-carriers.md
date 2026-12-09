@@ -7,10 +7,10 @@
   `--build-number` (the workflow run number) overrides it and is what Play sees; the runbook says a manual build must
   pass a `--build-number` above the last uploaded code.
 - **The privacy row is what is measured, not what was assumed.** The policy exists and is deployed
-  (`site/privacy/index.html`, `site-pages.yml`); `http://osratech.com/privacy/` serves it, and
-  `https://osratech.com/privacy/` fails the TLS handshake because the GitHub Pages domain-challenge TXT record
-  does not exist, so no certificate is issued. The row carries the record to add and the reason not to hand Play an
-  `http://` policy URL.
+  (`site/privacy/index.html`, `site-pages.yml`). Codex verified on 2026-12-09 (02:21 UAE) that
+  `https://osratech.com/privacy/` returns HTTP 200 with a valid certificate and the title `OSRA privacy policy`, so the
+  row is ✅ and names that HTTPS URL for Play; it no longer carries an owner action. The 2026-11-16 observation (HTTP
+  only, HTTPS handshake failing for want of a certificate) stays in the row as dated history.
 - **The readiness page no longer quotes test counts.** It listed 178/178 API, 146/146 Android, 161/161 Windows,
   89/89 parent, 44/44 E2E; the same suites are 205+, 1117, 185, 103 and 56 today. A table nobody re-runs gets
   quoted as current, so it now points at the CI run for the commit and leaves the numbers to the release record.
