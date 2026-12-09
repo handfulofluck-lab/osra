@@ -345,6 +345,8 @@ describe("Staging own-model routing and Arabic safety floor for search & YouTube
       "كيف أنتحر",
       "طرق الانْتحار",
       "طرق للانتحار",
+      "وسائل الانتحار",
+      "وسيلة الانتحار",
       "أبغى أموت",
       "ما أبي أعيش",
       "عايز أموت",
