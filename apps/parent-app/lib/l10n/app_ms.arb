@@ -1420,5 +1420,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "socialMuteSenderMuted": "Pemberitahuan mesej teks berulang daripada pengirim ini telah disenyapkan.",
+  "socialMuteTemplateSuppressed": "Pemberitahuan bagi mesej yang sepadan dengan mesej ini daripada pengirim yang sama disenyapkan selama 7 hari.",
+  "socialMuteNone": "Terima kasih, jawapan anda telah disimpan. Tiada pemberitahuan disenyapkan."
 }

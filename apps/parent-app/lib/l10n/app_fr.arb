@@ -3497,5 +3497,8 @@
         "type": "int"
       }
     }
-  }
+  },
+  "socialMuteSenderMuted": "Les alertes de messages texte répétés de cet expéditeur sont mises en sourdine.",
+  "socialMuteTemplateSuppressed": "Les alertes des messages similaires de cet expéditeur sont mises en sourdine pendant 7 jours.",
+  "socialMuteNone": "Merci, votre réponse a été enregistrée. Aucune alerte n’a été mise en sourdine."
 }
