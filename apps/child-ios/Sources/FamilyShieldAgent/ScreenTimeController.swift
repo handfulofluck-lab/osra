@@ -77,7 +77,10 @@ public final class ScreenTimeController {
         store.shield.applications = apps.isEmpty ? nil : apps
         store.shield.applicationCategories = categories.isEmpty ? nil : .specific(categories, except: ownTokens)
         store.shield.webDomains = sites.isEmpty ? nil : sites
-        store.shield.webDomainCategories = categories.isEmpty ? nil : .specific(categories, except: ownTokens)
+        // A web-domain category shield covers web domains, not installed apps, so the application
+        // exception above does not belong here — passing it would not even typecheck, and none of
+        // OSRA's apps is a web domain.
+        store.shield.webDomainCategories = categories.isEmpty ? nil : .specific(categories, except: [])
     }
 
     /// Applies the web filter: `blockedDomains` feed the web-content filter policy while
