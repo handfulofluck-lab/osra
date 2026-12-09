@@ -63,6 +63,20 @@ class BatteryExemptionWatchTest {
     }
 
     @Test
+    fun anUnreadableBaselineOrFlagAlsoKeepsTheQuestionOpen() {
+        // Codex, #1639 readback: the same collapse to `false` happened at the stored-flag reads. An unreadable
+        // baseline or reporting flag must not fabricate a drop either.
+        assertEquals(
+            BatteryExemptionVerdict.UNKNOWN,
+            BatteryExemptionWatch.evaluate(observedExemptBefore = null, androidExemptNow = false, alreadyReported = false),
+        )
+        assertEquals(
+            BatteryExemptionVerdict.UNKNOWN,
+            BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = false, alreadyReported = null),
+        )
+    }
+
+    @Test
     fun onlyAPositiveReadIsEvidence() {
         // A false read is also the signature of a valid MIUI grant, so it can never be stored as an observation.
         assertTrue(BatteryExemptionWatch.recordsObservation(androidExemptNow = true))

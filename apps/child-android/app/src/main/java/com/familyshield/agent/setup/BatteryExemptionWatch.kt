@@ -46,11 +46,15 @@ object BatteryExemptionWatch {
      * @param alreadyReported whether this drop has already been reported since the last positive observation.
      */
     fun evaluate(
-        observedExemptBefore: Boolean,
+        observedExemptBefore: Boolean?,
         androidExemptNow: Boolean?,
-        alreadyReported: Boolean,
+        alreadyReported: Boolean?,
     ): BatteryExemptionVerdict = when {
-        androidExemptNow == null -> BatteryExemptionVerdict.UNKNOWN
+        // Any unreadable input keeps the question open. Codex's #1639 readbacks found three ways this collapsed
+        // to `false` — a thrown PowerManager call, a missing service, an unreadable stored flag — and each one
+        // turned "we do not know" into "the exemption is gone".
+        observedExemptBefore == null || androidExemptNow == null || alreadyReported == null ->
+            BatteryExemptionVerdict.UNKNOWN
         androidExemptNow -> BatteryExemptionVerdict.HELD
         !observedExemptBefore -> BatteryExemptionVerdict.UNCONFIRMED
         alreadyReported -> BatteryExemptionVerdict.ALREADY_REPORTED

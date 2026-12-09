@@ -55,8 +55,10 @@ object BatteryExemptionWatchdog {
         // as `false` made a broken PowerManager read look like a drop and consume the reporting flag
         // (Codex, #1639 readback).
         val androidExemptNow = runCatching { ignoringOptimizations(context) }.getOrNull()
-        val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrDefault(false)
-        val reported = runCatching { settings.batteryDropReported() }.getOrDefault(false)
+        // Both reads are nullable on purpose: an unreadable persisted flag must not be read as "never observed"
+        // or "not reported yet", because either would fabricate a drop.
+        val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrNull()
+        val reported = runCatching { settings.batteryDropReported() }.getOrNull()
 
         val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, reported)
 
@@ -73,7 +75,8 @@ object BatteryExemptionWatchdog {
         return verdict
     }
 
-    private fun ignoringOptimizations(context: Context): Boolean =
+    /** @return the OS answer, or `null` when the service is missing — an absent service is not a lost exemption. */
+    private fun ignoringOptimizations(context: Context): Boolean? =
         context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+            ?.isIgnoringBatteryOptimizations(context.packageName)
 }
