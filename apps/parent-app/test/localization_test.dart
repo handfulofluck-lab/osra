@@ -683,8 +683,10 @@ void main() {
       expect(ar.appearanceDesc, 'يتبع هذا الجهاز إعدادات النظام. يُطبَّق الوضع الفاتح أو الداكن على تطبيق أسرة فقط.');
     });
 
+    // Updated in #1635 from the pre-#1148 2-language ("English or Arabic") wording
+    // to match the 7-language selector (subject to Arabic Language Bureau sign-off).
     test('languageDesc', () {
-      expect(ar.languageDesc, 'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.');
+      expect(ar.languageDesc, 'يتبع خيار النظام إعدادات هذا الجهاز. اختيار لغة محددة يُطبَّق على تطبيق أسرة فقط.');
     });
 
     test('onboardingWelcomeTitle', () {
