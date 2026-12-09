@@ -113,13 +113,26 @@ class InstallCatchUpPolicyTest {
     }
 
     @Test
-    fun `the cursor advances to the highest sequence and never rewinds`() {
-        assertEquals(7L, InstallCatchUpPolicy.nextSequence(null, listOf(3L, 7L, 5L)))
-        assertEquals(9L, InstallCatchUpPolicy.nextSequence(7L, listOf(9L)))
+    fun `the cursor follows the reported sequence and holds on a quiet tick`() {
+        assertEquals(7L, InstallCatchUpPolicy.nextSequence(null, 7L))
+        assertEquals(9L, InstallCatchUpPolicy.nextSequence(7L, 9L))
         // A quiet tick keeps the cursor: rewinding would re-scan events already consumed.
-        assertEquals(7L, InstallCatchUpPolicy.nextSequence(7L, emptyList()))
-        assertNull(InstallCatchUpPolicy.nextSequence(null, emptyList()))
-        // An out-of-order report cannot move the cursor backwards.
-        assertEquals(7L, InstallCatchUpPolicy.nextSequence(7L, listOf(4L)))
+        assertEquals(7L, InstallCatchUpPolicy.nextSequence(7L, null))
+        assertNull(InstallCatchUpPolicy.nextSequence(null, null))
+    }
+
+    @Test
+    fun `a lower sequence after a reboot is adopted, not ignored`() {
+        // The platform counter is not documented as boot-stable. Keeping the stored high cursor would
+        // suppress every install until the counter caught up; the seed rule still protects the parent.
+        assertEquals(4L, InstallCatchUpPolicy.nextSequence(7L, 4L))
+    }
+
+    @Test
+    fun `the cursor advances only when every needed alert was delivered`() {
+        assertTrue(InstallCatchUpPolicy.cursorMayAdvance(emptyList()))
+        assertTrue(InstallCatchUpPolicy.cursorMayAdvance(listOf(true, true)))
+        // One failed POST holds the cursor so the feed reports the package again next tick.
+        assertFalse(InstallCatchUpPolicy.cursorMayAdvance(listOf(true, false)))
     }
 }

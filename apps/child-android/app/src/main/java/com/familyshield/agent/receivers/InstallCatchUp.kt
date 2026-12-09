@@ -45,9 +45,11 @@ class InstallCatchUp(
         val candidates = changed?.packageNames.orEmpty()
 
         val childId = settings.childId()
+        val delivered = mutableListOf<Boolean>()
         if (childId != null) {
-            for (packageId in candidates) {
-                alertIfInstalledSince(
+            // `distinct` because the same package can appear once per event in the feed.
+            for (packageId in candidates.distinct()) {
+                delivered += alertIfInstalledSince(
                     packageId = packageId,
                     previousScanAt = previousScanAt,
                     childId = childId,
@@ -56,17 +58,25 @@ class InstallCatchUp(
             }
         }
 
-        // The cursor advances even when there is no child yet, so pairing later does not replay history.
-        settings.recordInstallScan(now, InstallCatchUpPolicy.nextSequence(previousSeq, listOfNotNull(reported)))
+        // #1638 (Codex): the cursor advances only when every alert in this tick was posted. Advancing past
+        // a failed POST would mean the feed never reports that package again — the receiver records its
+        // throttle timestamp on success for the same reason. A held cursor re-reads the same window next
+        // tick; the packages that did succeed are silent under the 24 h throttle.
+        if (InstallCatchUpPolicy.cursorMayAdvance(delivered)) {
+            settings.recordInstallScan(now, InstallCatchUpPolicy.nextSequence(previousSeq, reported))
+        } else {
+            Log.w(TAG, "install catch-up held the cursor after a failed post; retrying next tick")
+        }
     }
 
+    /** Returns false only when the alert was needed and the POST failed; true for every other outcome. */
     private suspend fun alertIfInstalledSince(
         packageId: String,
         previousScanAt: Long?,
         childId: String,
         now: Long,
-    ) {
-        val info = packageFacts(packageId) ?: return
+    ): Boolean {
+        val info = packageFacts(packageId) ?: return true
         val lastAlert = settings.installAlertTimestamp(packageId)
         if (!InstallCatchUpPolicy.shouldAlert(
                 packageId = packageId,
@@ -77,7 +87,7 @@ class InstallCatchUp(
                 nowMs = now,
             )
         ) {
-            return
+            return true
         }
         val appInfo = info.applicationInfo
         val appName = if (appInfo != null) {
@@ -85,7 +95,7 @@ class InstallCatchUp(
         } else {
             packageId
         }
-        runCatching {
+        return runCatching {
             api.postInternalAlert(
                 AlertDto(
                     childId = childId,
@@ -97,12 +107,17 @@ class InstallCatchUp(
                     metadata = mapOf("packageId" to packageId, "appName" to appName),
                 ),
             )
-        }.onSuccess {
-            // Same rule as the receiver: the timestamp is recorded only on success, so a failed POST retries.
-            settings.recordInstallAlert(packageId, now)
-        }.onFailure {
-            Log.w(TAG, "install catch-up alert failed for $packageId")
-        }
+        }.fold(
+            onSuccess = {
+                // Same rule as the receiver: the timestamp is recorded only on success, so a failed POST retries.
+                settings.recordInstallAlert(packageId, now)
+                true
+            },
+            onFailure = {
+                Log.w(TAG, "install catch-up alert failed for $packageId")
+                false
+            },
+        )
     }
 
     @Suppress("DEPRECATION") // flag-based getPackageInfo is deprecated at 33 but valid ≥26
