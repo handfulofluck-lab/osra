@@ -24,6 +24,12 @@ enum class BatteryExemptionVerdict {
     ALREADY_REPORTED,
 
     /**
+     * The Android status could not be read at all (the `PowerManager` call threw). Nothing is known, so nothing
+     * is recorded and nothing is reported: an unreadable state is not a lost exemption (Codex, #1639 readback).
+     */
+    UNKNOWN,
+
+    /**
      * Android reports none now and we never observed one. This is the ordinary MIUI family whose battery step
      * is parent-attested in PowerKeeper, so the app stays quiet and leaves the existing health report alone
      * (Codex, #1636, case A).
@@ -35,14 +41,16 @@ object BatteryExemptionWatch {
 
     /**
      * @param observedExemptBefore whether Android has ever reported `true` for this install.
-     * @param androidExemptNow the current `PowerManager.isIgnoringBatteryOptimizations` read.
+     * @param androidExemptNow the current `PowerManager.isIgnoringBatteryOptimizations` read, or `null` when the
+     * read threw and the answer is unknown.
      * @param alreadyReported whether this drop has already been reported since the last positive observation.
      */
     fun evaluate(
         observedExemptBefore: Boolean,
-        androidExemptNow: Boolean,
+        androidExemptNow: Boolean?,
         alreadyReported: Boolean,
     ): BatteryExemptionVerdict = when {
+        androidExemptNow == null -> BatteryExemptionVerdict.UNKNOWN
         androidExemptNow -> BatteryExemptionVerdict.HELD
         !observedExemptBefore -> BatteryExemptionVerdict.UNCONFIRMED
         alreadyReported -> BatteryExemptionVerdict.ALREADY_REPORTED
@@ -55,7 +63,7 @@ object BatteryExemptionWatch {
      * Only a `true` read is evidence. A `false` read is deliberately not evidence either way, because on MIUI it
      * is also the signature of a *valid* parent-attested grant.
      */
-    fun recordsObservation(androidExemptNow: Boolean): Boolean = androidExemptNow
+    fun recordsObservation(androidExemptNow: Boolean?): Boolean = androidExemptNow == true
 
     /**
      * Whether a DROPPED verdict should stay suppressed on the next evaluation. Cleared when Android reports the

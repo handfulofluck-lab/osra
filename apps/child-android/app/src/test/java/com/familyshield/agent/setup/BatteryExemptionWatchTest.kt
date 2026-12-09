@@ -48,6 +48,21 @@ class BatteryExemptionWatchTest {
     }
 
     @Test
+    fun anUnreadableStatusKeepsTheQuestionOpenAndChangesNothing() {
+        // Codex, #1639 readback: a `PowerManager` throw is not a lost exemption. The verdict must not become
+        // DROPPED, and neither stored flag may move — otherwise a broken read consumes the one report the real
+        // drop would need.
+        val verdict = BatteryExemptionWatch.evaluate(
+            observedExemptBefore = true,
+            androidExemptNow = null,
+            alreadyReported = false,
+        )
+        assertEquals(BatteryExemptionVerdict.UNKNOWN, verdict)
+        assertFalse(BatteryExemptionWatch.recordsObservation(androidExemptNow = null))
+        assertFalse(BatteryExemptionWatch.marksDropReported(verdict))
+    }
+
+    @Test
     fun onlyAPositiveReadIsEvidence() {
         // A false read is also the signature of a valid MIUI grant, so it can never be stored as an observation.
         assertTrue(BatteryExemptionWatch.recordsObservation(androidExemptNow = true))

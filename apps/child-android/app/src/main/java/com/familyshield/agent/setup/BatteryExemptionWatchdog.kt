@@ -51,7 +51,10 @@ object BatteryExemptionWatchdog {
         settings: AgentSettings,
         reason: String,
     ): BatteryExemptionVerdict {
-        val androidExemptNow = runCatching { ignoringOptimizations(context) }.getOrDefault(false)
+        // `getOrNull`, not `getOrDefault(false)`: an unreadable status is not a lost exemption. Treating a throw
+        // as `false` made a broken PowerManager read look like a drop and consume the reporting flag
+        // (Codex, #1639 readback).
+        val androidExemptNow = runCatching { ignoringOptimizations(context) }.getOrNull()
         val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrDefault(false)
         val reported = runCatching { settings.batteryDropReported() }.getOrDefault(false)
 
