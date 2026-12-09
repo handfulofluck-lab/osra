@@ -267,3 +267,65 @@ def test_cpu_v11_undetermined_latin_text_end_to_end(monkeypatch, score, flagged)
     assert result["model"] == "v11"
     assert result["language"] == "en"
     assert (result["flagged_categories"] == ["cyberbullying"]) is flagged
+
+
+@pytest.mark.parametrize("case", ["r14b_en", "r14b_ur", "missing_r14b_pin", "wrong_lang_for_r14b"])
+def test_cpu_r14b_enforces_active_pins_and_language_map(monkeypatch, tmp_path, case):
+    # Mutant: omitting "r14b" from ENDPOINTS / MODEL_NAMES_TO_TAG breaks score_cpu with ValueError or KeyError.
+    import asyncio
+    import hashlib
+    import json
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+    import own_model_service as svc
+
+    raw_cfg = json.loads(svc.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
+    for lang in ("en", "id", "tr", "ur"):
+        raw_cfg["model_by_lang"][lang] = "r14b"
+    cfg_path = tmp_path / "serving-r14b.json"
+    cfg_bytes = (json.dumps(raw_cfg, indent=1) + "\n").encode("utf-8")
+    cfg_path.write_bytes(cfg_bytes)
+    cfg = svc.load_serving_config(cfg_path, expected_sha256=hashlib.sha256(cfg_bytes).hexdigest())
+
+    pins = {"r14b": "d" * 64, "v11": "c" * 64, "v9b": "b" * 64}
+    for tag, digest in pins.items():
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_MODEL_SHA256", digest)
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag.upper()}_THRESHOLDS_SHA256", cfg.sha256)
+    if case == "missing_r14b_pin":
+        monkeypatch.delenv("OSRA_STAGING_QA_R14B_MODEL_SHA256")
+
+    lang = {"r14b_en": "en", "r14b_ur": "ur", "missing_r14b_pin": "en", "wrong_lang_for_r14b": "ar"}[case]
+    stub_app = FastAPI()
+
+    @stub_app.post("/analyze/staging-qa/own")
+    async def classify(body: dict):
+        scores = {label: 0.1 for label in own.LABELS}
+        scores["safe"] = 0.9
+        return {
+            "trace_id": body["trace_id"],
+            "model": "osra-own-r14b",
+            "lang": lang,
+            "region": "eu-north-1",
+            "model_sha256": pins["r14b"],
+            "thresholds_sha256": cfg.sha256,
+            "flagged": False,
+            "severity": "info",
+            "categories": scores,
+            "flagged_categories": [],
+        }
+
+    stub_reg = SimpleNamespace(get_config=lambda: cfg)
+    monkeypatch.setattr(svc, "own_model_app", stub_app)
+    monkeypatch.setattr(svc, "get_registry", lambda: stub_reg)
+
+    coro = own.score_cpu(
+        "synthetic fixture", str(uuid4()), datetime.now(timezone.utc) + timedelta(minutes=2), monotonic() + 5, "eu-north-1"
+    )
+    if case in ("missing_r14b_pin", "wrong_lang_for_r14b"):
+        with pytest.raises(ValueError):
+            asyncio.run(coro)
+    else:
+        result = asyncio.run(coro)
+        assert result["model"] == "r14b"
+        assert result["language"] == lang
+        assert result["flagged_categories"] == []

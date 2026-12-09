@@ -58,8 +58,8 @@ describe("private provider receipts", () => {
     });
   });
 
-  it.each(["v11", "v11b"] as const)("accepts approved v11 swap-prep model identifier %s", (model) => {
-    // Mutant: dropping v11 or v11b from ownModels discards valid v11/v11b staging receipts.
+  it.each(["v11", "v11b", "r14b"] as const)("accepts approved swap-prep/r14b model identifier %s", (model) => {
+    // Mutant: dropping v11, v11b, or r14b from ownModels discards valid staging receipts.
     const data = { ...own, model, language: model === "v11" ? "ms" : "ur" };
     const result = readProviderAnalysis({ ...both, region: "eu-north-1", mode: "own", outcomes: { own: data } }, "own", trace);
     expect(result.providers.own).toEqual({
@@ -67,7 +67,7 @@ describe("private provider receipts", () => {
     });
   });
 
-  it.each(["v10", "v12"] as const)("rejects unapproved model version %s", (model) => {
+  it.each(["v10", "v12", "r14a"] as const)("rejects unapproved model version %s", (model) => {
     // Mutant: relaxing ownModels to accept arbitrary version prefixes lets unapproved checkpoints pass.
     const data = { ...own, model };
     const result = readProviderAnalysis({ ...both, mode: "own", outcomes: { own: data } }, "own", trace);

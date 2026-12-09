@@ -80,7 +80,7 @@ class ScoredOutcome(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     status: Literal["scored"] = "scored"
-    model: Literal["openai.gpt-oss-20b-1:0", "v9", "v9b", "v9+v9b", "v11", "v11b"]
+    model: Literal["openai.gpt-oss-20b-1:0", "v9", "v9b", "v9+v9b", "v11", "v11b", "r14b"]
     language: Literal["en", "id", "ms", "tr", "ur", "ar", "fr", "uncertain"] | None = None
     flagged: bool
     severity: Literal["info", "warning", "critical"]

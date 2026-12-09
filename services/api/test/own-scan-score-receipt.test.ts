@@ -49,8 +49,10 @@ describe("own-model score receipt for every staging scan (Ahmed, 26 Nov)", () =>
   it.each([
     ["v11", "ms"],
     ["v11b", "ur"],
-  ] as const)("keeps the quiet score receipt for swap-prep model %s (%s)", (model, language) => {
-    // Mutant: leaving v11/v11b out of ownModels drops quiet score receipts after swap.
+    ["r14b", "en"],
+    ["r14b", "ur"],
+  ] as const)("keeps the quiet score receipt for swap-prep/r14b model %s (%s)", (model, language) => {
+    // Mutant: leaving v11/v11b/r14b out of ownModels drops quiet score receipts after swap.
     expect(read({ ...quiet, model, language })).toEqual({
       modelVersion: model, lang: language, topCategory: "cyberbullying", topScore: 0.4123,
     });
