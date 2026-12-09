@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.PowerManager
 import android.util.Log
 import com.familyshield.agent.data.AgentSettings
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Issue #1636: the only place the battery exemption is checked after setup.
@@ -24,13 +26,31 @@ object BatteryExemptionWatchdog {
     private const val TAG = "BatteryExemption"
 
     /**
+     * Both receivers run in this process, and a restart and an update can arrive in the same second. The
+     * read-then-write below is not atomic against a concurrent caller, so without this the two events could
+     * both read `battery_drop_reported = false` and both report the drop — the double alert Codex's case B
+     * exists to prevent. Serialising the whole evaluation, not just the write, is what makes the second caller
+     * observe the first caller's report.
+     */
+    private val evaluation = Mutex()
+
+    /**
      * Evaluates and persists. Returns the verdict so the caller can decide whether to act on it, and so a test
      * can assert the wiring without a device.
      *
      * Safe to call from a receiver: every step is `runCatching`-guarded, because a receiver that throws costs
      * the next boot its protection (the rule `BootReceiver` already states for its own steps).
      */
-    suspend fun check(context: Context, settings: AgentSettings, reason: String): BatteryExemptionVerdict {
+    suspend fun check(context: Context, settings: AgentSettings, reason: String): BatteryExemptionVerdict =
+        evaluation.withLock {
+            evaluateAndRecord(context, settings, reason)
+        }
+
+    private suspend fun evaluateAndRecord(
+        context: Context,
+        settings: AgentSettings,
+        reason: String,
+    ): BatteryExemptionVerdict {
         val androidExemptNow = runCatching { ignoringOptimizations(context) }.getOrDefault(false)
         val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrDefault(false)
         val reported = runCatching { settings.batteryDropReported() }.getOrDefault(false)
