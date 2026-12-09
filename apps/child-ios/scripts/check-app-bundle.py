@@ -169,7 +169,7 @@ def check_display_name(app):
         ok(f"app: CFBundleDisplayName = {name}")
     else:
         fail(f"app: CFBundleDisplayName = {name!r}, expected {DISPLAY_NAME!r}")
-    for lang in ("en", "ar"):
+    for lang in LANGUAGES:
         strings = os.path.join(app, f"{lang}.lproj", "InfoPlist.strings")
         if not os.path.isfile(strings):
             fail(f"app: no {lang}.lproj/InfoPlist.strings")
@@ -220,7 +220,7 @@ def check_location(app):
         fail(f"app: UIBackgroundModes has 'location' ({modes}); significant-change monitoring needs none")
     else:
         ok(f"app: UIBackgroundModes = {modes}, no 'location'")
-    for lang in ("en", "ar"):
+    for lang in LANGUAGES:
         strings = os.path.join(app, f"{lang}.lproj", "InfoPlist.strings")
         if not os.path.isfile(strings):
             fail(f"app: no {lang}.lproj/InfoPlist.strings")
@@ -295,7 +295,7 @@ def check_principal_sources():
             fail(f"{folder}: no `class {cls}:` in its own Swift files")
 
 
-LANGUAGES = ["en", "ar"]
+LANGUAGES = ["en", "ar", "tr", "ur", "id", "ms", "fr"]
 
 # Source folder -> the bundle it builds, for the localization check (#654).
 LOCALIZED_SOURCES = {"App": "app", **EXTENSION_SOURCES}

@@ -59,6 +59,9 @@ describe("rules routes", () => {
         ...validRuleSet.screenTime,
         bedtimeStart: "09:00",
         bedtimeEnd: "10:00", // overlaps school hours 08:00-15:00
+        // #1172: with no rules row both routines read off, so they are switched on to collide.
+        bedtimeEnabled: true,
+        schoolHoursEnabled: true,
       },
     };
     const res = await app.inject({
@@ -290,6 +293,9 @@ describe("rules routes", () => {
       weekendLimitMinutes: 240,
       bedtimeStart: "20:30",
       bedtimeEnd: "06:30",
+      // #1172: a row from before the columns reads Bedtime and School hours on.
+      bedtimeEnabled: true,
+      schoolHoursEnabled: true,
       schoolHours: { start: "08:30", end: "14:30", days: [1, 3, 5] },
     });
     expect(body.webFilter).toEqual({
@@ -484,7 +490,13 @@ describe("rules routes", () => {
   it("still rejects a PATCH that changes windows into an overlap (400)", async () => {
     const app = await buildApp(rulesRoutes, "/v1/rules");
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
-    prismaMock.ruleSet.findUnique.mockResolvedValue(null); // defaults: no overlap
+    // #1172: new-child defaults have School hours off, so this uses an existing child with School hours on.
+    prismaMock.ruleSet.findUnique.mockResolvedValue({
+      id: "rs-1", childId: CHILD_ID, dailyLimitMinutes: 180, weekendLimitMinutes: 300,
+      bedtimeStart: "21:00", bedtimeEnd: "07:00", schoolHoursStart: "08:00", schoolHoursEnd: "15:00",
+      schoolDays: [1, 2, 3, 4, 5], blockedCategories: [], allowedDomains: [], blockedDomains: [],
+      safeSearchEnforced: true, appRules: [], routines: [],
+    });
 
     const res = await app.inject({
       method: "PATCH",

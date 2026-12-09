@@ -485,6 +485,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                             weekendLimitMinutes: _draft.screenTime.weekendLimitMinutes,
                             bedtimeStart: _draft.screenTime.bedtimeStart,
                             bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
+                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
                             schoolStart: _draft.screenTime.schoolStart,
                             schoolEnd: _draft.screenTime.schoolEnd,
                             schoolDays: _draft.screenTime.schoolDays,
@@ -494,6 +496,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                             weekendLimitMinutes: value,
                             bedtimeStart: _draft.screenTime.bedtimeStart,
                             bedtimeEnd: _draft.screenTime.bedtimeEnd,
+                            bedtimeEnabled: _draft.screenTime.bedtimeEnabled,
+                            schoolHoursEnabled: _draft.screenTime.schoolHoursEnabled,
                             schoolStart: _draft.screenTime.schoolStart,
                             schoolEnd: _draft.screenTime.schoolEnd,
                             schoolDays: _draft.screenTime.schoolDays,
@@ -623,13 +627,13 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 kind: ScreenTimeLimitKind.daily,
                 minutes: st.dailyLimitMinutes,
                 days: st.schoolDays,
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: v, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
               );
               final weekendCard = limitColumn(
                 kind: ScreenTimeLimitKind.weekend,
                 minutes: st.weekendLimitMinutes,
                 days: otherLimitDays(st.schoolDays),
-                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+                onChanged: (v) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: v, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
               );
               if (stack) {
                 return Column(
@@ -687,13 +691,30 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
           );
         }),
         const Divider(height: AppSpace.xxl),
-        Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
-        timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        timeTile(l10n.ends, st.bedtimeEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: formatTime(t), schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        // #1172: Bedtime has an off switch, and a new child starts with it off. The times stay, so turning it
+        // back on restores them.
+        SwitchListTile(
+          key: const ValueKey('bedtimeEnabledSwitch'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.bedtime, style: Theme.of(context).textTheme.titleMedium),
+          value: st.bedtimeEnabled,
+          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: on, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+        ),
+        if (st.bedtimeEnabled) timeTile(l10n.starts, st.bedtimeStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: formatTime(t), bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        if (st.bedtimeEnabled) timeTile(l10n.ends, st.bedtimeEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: formatTime(t), bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
         const Divider(height: AppSpace.xxl),
-        Text(l10n.schoolHours, style: Theme.of(context).textTheme.titleMedium),
-        timeTile(l10n.starts, st.schoolStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: formatTime(t), schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
-        timeTile(l10n.ends, st.schoolEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: formatTime(t), schoolDays: s.schoolDays))),
+        // #1172: School-hours blocking has an off switch too, and a new child starts with it off. The times
+        // stay, so turning it back on restores them. The day chips stay visible either way: they are the
+        // family's school days, which also say which daily limit covers which days (#1552, above).
+        SwitchListTile(
+          key: const ValueKey('schoolHoursEnabledSwitch'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.schoolHours, style: Theme.of(context).textTheme.titleMedium),
+          value: st.schoolHoursEnabled,
+          onChanged: (on) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: on, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: s.schoolDays)),
+        ),
+        if (st.schoolHoursEnabled) timeTile(l10n.starts, st.schoolStart, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: formatTime(t), schoolEnd: s.schoolEnd, schoolDays: s.schoolDays))),
+        if (st.schoolHoursEnabled) timeTile(l10n.ends, st.schoolEnd, (t) => update((s) => ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: formatTime(t), schoolDays: s.schoolDays))),
         const SizedBox(height: AppSpace.sm),
         Wrap(
           spacing: AppSpace.sm,
@@ -705,7 +726,7 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                 onSelected: (sel) => update((s) {
                   final days = {...s.schoolDays};
                   sel ? days.add(i) : days.remove(i);
-                  return ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: days.toList()..sort());
+                  return ScreenTimeRule(dailyLimitMinutes: s.dailyLimitMinutes, weekendLimitMinutes: s.weekendLimitMinutes, bedtimeStart: s.bedtimeStart, bedtimeEnd: s.bedtimeEnd, bedtimeEnabled: s.bedtimeEnabled, schoolHoursEnabled: s.schoolHoursEnabled, schoolStart: s.schoolStart, schoolEnd: s.schoolEnd, schoolDays: days.toList()..sort());
                 }),
               ),
           ],
