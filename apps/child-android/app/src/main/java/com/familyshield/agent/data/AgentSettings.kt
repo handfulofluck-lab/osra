@@ -465,6 +465,25 @@ class AgentSettings @Inject constructor(
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
     }
 
+    /**
+     * #1066 A: when the install change feed was last consumed, or null before the first scan. The null
+     * is what makes the first run a seed rather than a page-full of alerts for apps already installed.
+     */
+    suspend fun installScanAtMs(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_AT))?.toLongOrNull()
+
+    /** #1066 A: the `PackageManager` change sequence consumed so far, or null before the first scan. */
+    suspend fun installScanSequence(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))?.toLongOrNull()
+
+    /** #1066 A: records one consumed install-feed tick. The sequence is kept when the feed reported none. */
+    suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?) {
+        store.edit { prefs ->
+            prefs[stringPreferencesKey(KEY_INSTALL_SCAN_AT)] = scanAtMs.toString()
+            if (sequence != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_SEQ)] = sequence.toString()
+        }
+    }
+
     /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
     suspend fun lastLocationFixMs(): Long? =
         read(stringPreferencesKey(KEY_LAST_LOCATION_FIX_AT))?.toLongOrNull()
@@ -754,6 +773,8 @@ class AgentSettings @Inject constructor(
         private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
         /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
         private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
+        private const val KEY_INSTALL_SCAN_AT = "install_scan_at" // #1066 A
+        private const val KEY_INSTALL_SCAN_SEQ = "install_scan_seq" // #1066 A
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
