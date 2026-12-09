@@ -774,6 +774,117 @@ run "armed_v11_swap_prep_renders_four_checkpoint_pins_and_config_override" {
   }
 }
 
+run "v11b_slot_serving_r14b_reads_and_preloads_the_override_key" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9_sha256         = sha256("archive-nine")
+      v9b_sha256        = sha256("archive-nine-b")
+      v11_sha256        = sha256("archive-eleven")
+      v11b_sha256       = sha256("archive-r14b")
+      allow_read        = true
+      v9_model_sha256   = sha256("weights-nine")
+      v9b_model_sha256  = sha256("weights-nine-b")
+      v11_model_sha256  = sha256("weights-eleven")
+      v11b_model_sha256 = sha256("weights-r14b")
+      thresholds_sha256 = sha256("thresholds")
+      s3_keys = {
+        v11b = "own-model/r14b.tar.gz"
+      }
+    }
+    staging_qa_analyzer = {
+      armed                     = true
+      allow_synthetic_pair_text = true
+      engine                    = "own"
+      image_digest              = "sha256:${sha256("qa-image")}"
+      frankfurt_vpc_cidr        = format("%d.%d.%d.%d/%d", 10, 40, 0, 0, 24)
+      prompt_secret_arn         = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-prompt", 0)
+      approval_secret_arn       = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-approval", 0)
+      pairing_secret_arn        = format("arn:aws:secretsmanager:eu-north-1:%012d:secret:test-pairing", 0)
+    }
+  }
+
+  override_resource {
+    target          = aws_vpc_endpoint.staging_qa_bedrock[0]
+    override_during = plan
+
+    values = {
+      id = "vpce-test"
+      dns_entry = [{
+        dns_name       = "vpce-0123456789abcdef0-osratest.bedrock-runtime.eu-central-1.vpce.amazonaws.com"
+        hosted_zone_id = "ZTEST"
+      }]
+    }
+  }
+
+  override_resource {
+    target          = aws_iam_role.staging_qa_analyzer_task[0]
+    override_during = plan
+
+    values = {
+      arn = "arn:aws:iam::000000000000:role/test-analyzer-task"
+    }
+  }
+
+  # Mutant: ignoring s3_keys leaves the v11b slot on own-model/v11b.tar.gz and breaks both checks.
+  assert {
+    condition = alltrue([
+      for pair in [
+        ["OSRA_OWN_MODEL_V11_S3_KEY", "own-model/v11.tar.gz"],
+        ["OSRA_OWN_MODEL_V11B_S3_KEY", "own-model/r14b.tar.gz"],
+        ["OSRA_OWN_MODEL_V11B_ARCHIVE_SHA256", sha256("archive-r14b")],
+        ["OSRA_STAGING_QA_V11B_MODEL_SHA256", sha256("weights-r14b")],
+        ["OSRA_OWN_MODEL_PRELOAD_TAGS", "v11,v11b,v9,v9b"],
+      ] : one([for item in jsondecode(aws_ecs_task_definition.staging_qa_analyzer[0].container_definitions)[0].environment : item.value if item.name == pair[0]]) == pair[1]
+    ])
+    error_message = "A slot with an s3_keys override must load its archive from the override key."
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_iam_role_policy.staging_model_archive_read[0].policy).Statement[0].Resource) == toset([
+      for key in ["v9", "v9b", "v11", "r14b"] : "${local.staging_model_bucket_arn}/own-model/${key}.tar.gz"
+    ])
+    error_message = "The analyzer read policy must follow the s3_keys override and drop the unused default key."
+  }
+}
+
+run "s3_keys_override_for_an_unpinned_slot_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256 = sha256("archive-nine-b")
+      s3_keys = {
+        v11b = "own-model/r14b.tar.gz"
+      }
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
+run "s3_keys_override_outside_own_model_fails_plan" {
+  command = plan
+
+  variables {
+    api_image           = "example/api:test"
+    allowed_account_ids = [format("%012d", 0)]
+    staging_qa_model_archives = {
+      v9b_sha256 = sha256("archive-nine-b")
+      s3_keys = {
+        v9b = "other/v9b.tar.gz"
+      }
+    }
+  }
+
+  expect_failures = [var.staging_qa_model_archives]
+}
+
 run "v11_swap_prep_rejects_unpinned_serving_config" {
   command = plan
 
