@@ -24,7 +24,8 @@ object AdultsNameFormatter {
     fun format(
         names: List<String>,
         fallback: String,
-        isArabic: Boolean,
+        joinTwo: (String, String) -> String,
+        joinThree: (String, String, String) -> String,
     ): String {
         val clean = names
             .asSequence()
@@ -36,13 +37,20 @@ object AdultsNameFormatter {
         return when (clean.size) {
             0 -> fallback
             1 -> clean[0]
-            2 -> if (isArabic) "${clean[0]} و${clean[1]}" else "${clean[0]} and ${clean[1]}"
-            3 -> if (isArabic) {
-                "${clean[0]} و${clean[1]} و${clean[2]}"
-            } else {
-                "${clean[0]}, ${clean[1]} and ${clean[2]}"
-            }
+            2 -> joinTwo(clean[0], clean[1])
+            3 -> joinThree(clean[0], clean[1], clean[2])
             else -> fallback
         }
     }
+
+    fun format(
+        names: List<String>,
+        fallback: String,
+        isArabic: Boolean,
+    ): String = format(
+        names = names,
+        fallback = fallback,
+        joinTwo = { a, b -> if (isArabic) "$a و$b" else "$a and $b" },
+        joinThree = { a, b, c -> if (isArabic) "$a و$b و$c" else "$a, $b and $c" },
+    )
 }
