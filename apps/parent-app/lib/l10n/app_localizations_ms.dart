@@ -464,6 +464,42 @@ class AppLocalizationsMs extends AppLocalizations {
   String get noDevicesRegistered => 'Tiada peranti didaftarkan';
 
   @override
+  String get renameDevice => 'Tukar nama peranti';
+
+  @override
+  String get renameDeviceTitle => 'Tukar nama peranti';
+
+  @override
+  String get deviceNameLabel => 'Nama peranti';
+
+  @override
+  String get deviceNameHint => 'cth. Telefon sekolah';
+
+  @override
+  String get deviceNameHelper =>
+      'Hanya anda dan ibu bapa bersama dapat melihat nama ini.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Gunakan nama model ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Masukkan nama untuk peranti ini.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'Gunakan sehingga $max aksara.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Nama peranti ditukar';
+
+  @override
+  String get renameDeviceFailed =>
+      'Tidak dapat menukar nama peranti. Semak sambungan internet anda dan cuba lagi.';
+
+  @override
   String get removeDevice => 'Alih keluar peranti';
 
   @override

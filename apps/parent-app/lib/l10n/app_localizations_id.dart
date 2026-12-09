@@ -464,6 +464,42 @@ class AppLocalizationsId extends AppLocalizations {
   String get noDevicesRegistered => 'Belum ada perangkat terdaftar';
 
   @override
+  String get renameDevice => 'Ganti nama perangkat';
+
+  @override
+  String get renameDeviceTitle => 'Ganti nama perangkat';
+
+  @override
+  String get deviceNameLabel => 'Nama perangkat';
+
+  @override
+  String get deviceNameHint => 'mis. Ponsel sekolah';
+
+  @override
+  String get deviceNameHelper =>
+      'Hanya Anda dan orang tua pendamping yang melihat nama ini.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Gunakan nama model ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Masukkan nama untuk perangkat ini.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'Gunakan maksimal $max karakter.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Nama perangkat diperbarui';
+
+  @override
+  String get renameDeviceFailed =>
+      'Tidak dapat mengganti nama perangkat. Periksa koneksi internet Anda lalu coba lagi.';
+
+  @override
   String get removeDevice => 'Hapus perangkat';
 
   @override
