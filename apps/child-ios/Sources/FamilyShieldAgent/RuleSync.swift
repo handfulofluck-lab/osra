@@ -256,12 +256,23 @@ public enum ShieldPolicy: Equatable {
     /// reachable under `.all(except:)` can only be confirmed on a signed device (5.1).
     public static let essentialApps = ["com.apple.mobilephone"]
 
+    /// The OSRA apps that no shield may cover: Kids, so a child who force-quit can still reopen it and let the
+    /// parent's Unlock through, and Parent, so a guardian holding the phone can act even while a limit or a
+    /// bedtime shield is on (osra#1627, osra-security#133). Built in, not left to a rule to remember.
+    public static let osraApps = ["com.osratech.child", "com.osratech.parent"]
+
+    /// The exemption list every `.all(except:)` shield writes: the parent's lists, the built-in apps, then any
+    /// store-specific extras. One function so a new store cannot forget the built-ins again.
+    public static func exemptions(alwaysAllowed: [String], allowed: [String], extra: [String] = []) -> [String] {
+        unique(alwaysAllowed + allowed + essentialApps + osraApps + extra)
+    }
+
     /// The decision for `activity` (`bedtime.<id>` or `routine.<index>`) starting on `weekday`
     /// (Foundation numbering, 1=Sun..7=Sat). An overnight routine is judged by the day it started on,
     /// which is the day `intervalDidStart` runs.
     public static func decide(activity: String, weekday: Int, alwaysAllowed: [String], allowed: [String],
                               routines: [RuleStore.RoutineSchedule]) -> ShieldPolicy {
-        let everywhere = alwaysAllowed + allowed + essentialApps
+        let everywhere = alwaysAllowed + allowed + essentialApps + osraApps
         if activity.hasPrefix("bedtime.") { return .allExcept(unique(everywhere)) }
         let parts = activity.split(separator: ".")
         guard parts.count == 2, parts[0] == "routine", let index = Int(parts[1]), routines.indices.contains(index)

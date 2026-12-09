@@ -181,16 +181,40 @@ final class RuleSyncTests: XCTestCase {
                             allowed: ["com.example.allowed"], routines: [homework, lateReading])
     }
 
-    func testBedtimeShieldsEverythingExceptTheAllowedAppsAndThePhone() {
+    func testBedtimeShieldsEverythingExceptTheAllowedAppsThePhoneAndOSRA() {
         // Android's RuleEngine step 5: bedtime blocks every app that is not allowed. Not the blocked list,
-        // which is shielded all day anyway.
+        // which is shielded all day anyway. osra#1627: both OSRA apps stay openable, built in rather than
+        // left to a rule to list them (osra-security#133).
         XCTAssertEqual(decide("bedtime.bedtime", weekday: 4),
-                       .allExcept(["com.example.always", "com.example.allowed", "com.apple.mobilephone"]))
+                       .allExcept(["com.example.always", "com.example.allowed", "com.apple.mobilephone",
+                                   "com.osratech.child", "com.osratech.parent"]))
     }
 
     func testAnAllowListRoutineShieldsEverythingElse() {
         XCTAssertEqual(decide("routine.1", weekday: 6),
-                       .allExcept(["com.example.always", "com.example.allowed", "com.apple.mobilephone", "com.example.reader"]))
+                       .allExcept(["com.example.always", "com.example.allowed", "com.apple.mobilephone",
+                                   "com.osratech.child", "com.osratech.parent", "com.example.reader"]))
+    }
+
+    func testEveryAllExceptPolicyCarriesBothOSRAApps() {
+        // The invariant osra-security#133 asked for: no store may build an "everything except" shield that
+        // leaves out the recovery app or the parent app. Walks every activity the policy can produce.
+        let activities = ["bedtime.bedtime", "routine.0", "routine.1"]
+        for activity in activities {
+            for weekday in 1...7 {
+                if case let .allExcept(ids) = decide(activity, weekday: weekday) {
+                    XCTAssertTrue(ids.contains("com.osratech.child"), "\(activity) day \(weekday) omitted Kids")
+                    XCTAssertTrue(ids.contains("com.osratech.parent"), "\(activity) day \(weekday) omitted Parent")
+                }
+            }
+        }
+    }
+
+    func testTheExemptionListIsTheOneEveryStoreShouldWrite() {
+        // DailyScreenTime and the command stores both call this, so the three stores cannot drift apart.
+        XCTAssertEqual(ShieldPolicy.exemptions(alwaysAllowed: ["com.example.always"], allowed: ["com.example.allowed"]),
+                       ["com.example.always", "com.example.allowed", "com.apple.mobilephone",
+                        "com.osratech.child", "com.osratech.parent"])
     }
 
     func testABlockListRoutineShieldsOnlyItsApps() {
@@ -214,7 +238,8 @@ final class RuleSyncTests: XCTestCase {
         RuleStore.save(try JSONDecoder().decode(RuleSet.self, from: Data(rulesJSON.utf8)))
         XCTAssertEqual(ShieldPolicy.current(activity: "routine.0", weekday: 2), .only(["com.example.game"]))
         XCTAssertEqual(ShieldPolicy.current(activity: "bedtime.bedtime", weekday: 2),
-                       .allExcept(["com.apple.mobilephone", "com.example.allowed"]), "duplicates collapse")
+                       .allExcept(["com.apple.mobilephone", "com.example.allowed",
+                                   "com.osratech.child", "com.osratech.parent"]), "duplicates collapse")
     }
 
     // MARK: - Registering and stopping activities
