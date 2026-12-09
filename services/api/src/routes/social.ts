@@ -1,13 +1,28 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { recordFlaggedSocialAlert } from "../lib/socialAlertWindow.js";
+import { recordFlaggedSocialAlert, socialContactKey } from "../lib/socialAlertWindow.js";
+import { applyVoteMute, findActiveMute, mayMute, muteKindForVote, templateHash, undoVoteMutes } from "../lib/senderMute.js";
+import {
+  decryptSocialContext,
+  encryptSocialContext,
+  isSocialMonitoringAppEnabled,
+  issueContextReceipt,
+  isWithinPostContextWindow,
+  mergeSocialContext,
+  SocialContextUploadSchema,
+  socialMessageContextEnabled,
+  verifyContextReceipt,
+} from "../lib/socialMessageContext.js";
 import { writeSocialEventFeedback } from "../lib/socialFeedback.js";
+import { deleteTrainingFeedbackForVote, lockTrainingParent, syncTrainingFeedbackSample } from "../lib/trainingFeedback.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
 import { checkActiveConsent } from "../lib/consent.js";
 import { requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
+import { publishFamilyEvent } from "../realtime/gateway.js";
 import { failedProviders, flaggedProviders, readProviderAnalysis, readOwnScanScoreReceipt, readProviderModelSnapshot, type OwnScanScoreReceipt, type ProviderReceipts } from "../lib/stagingProviderOutcomes.js";
 import { reserveStagingAiCall } from "../lib/stagingAiQuota.js";
 import { STAGING_QA_MODEL, STAGING_QA_REGION, stagingAiAllChildrenEnabled, stagingQaDeadline, stagingQaModel, stagingQaModelEnabled, type StagingQaModel } from "../lib/stagingQaModel.js";
@@ -21,8 +36,10 @@ const ScanSchema = z.object({
   // empty all mean "unknown contact" now.
   contact: z.string().nullish().transform((v) => v ?? ""),
   text: z.string().min(1),
-  /** Plan 2.6: where the agent captured the text — screen (accessibility) or notification. */
-  source: z.enum(["screen", "notification"]).optional(),
+  /** Plan 2.6 + #1435: where the agent captured the text — screen (accessibility), notification, or sms (full flavor CommsLogger). */
+  source: z.enum(["screen", "notification", "sms"]).optional(),
+  /** Uncertain identity never suppresses scanning; it permits only isolated source-scoped context, never verified-chat joining. */
+  contactUncertain: z.boolean().optional().default(false),
 });
 
 /**
@@ -34,9 +51,19 @@ export const SCAN_BATCH_MAX = 6;
 
 const ScanBatchSchema = z.object({ items: z.array(z.unknown()).min(1).max(SCAN_BATCH_MAX) });
 
+const MAX_EVENT_IDS_QUERY = 25;
+
 const EventsQuerySchema = z.object({
   childId: z.string().min(1),
   eventId: z.string().min(1).optional(),
+  eventIds: z
+    .string()
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean))
+    .refine((ids) => ids.length >= 1 && ids.length <= MAX_EVENT_IDS_QUERY, {
+      message: `eventIds must contain between 1 and ${MAX_EVENT_IDS_QUERY} non-empty IDs`,
+    })
+    .transform((ids) => [...new Set(ids)])
+    .optional(),
   app: z.string().optional(),
   severity: z.enum(["info", "warning", "critical"]).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(50),
@@ -222,7 +249,16 @@ type ScanDevice = { id: string; childId: string } | null | undefined;
 
 /** One item's outcome. `status` and `body` keep the single-item response exactly as it was. */
 type ScanItemResult =
-  | { ok: true; flagged: boolean; severity: Severity; concernTypes: string[] }
+  | {
+      ok: true;
+      flagged: boolean;
+      severity: Severity;
+      concernTypes: string[];
+      /** #1305 item 7: opaque, device-bound receipt issued ONLY for accepted concerning verdicts in staging. */
+      contextReceipt?: string;
+      /** #1531: the parent muted this sender, so the event was stored and no alert was raised. */
+      muted?: boolean;
+    }
   | { ok: false; reason: string; status: number; body?: Record<string, unknown> };
 
 /** `yyyy-mm-dd` in the family's own zone; the unit a monthly cost figure is summed from. */
@@ -279,7 +315,12 @@ async function recordScanUsage(
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain } = parsed.data;
+  const isSmsApp = appName.trim().toLowerCase() === "sms";
+  const isSmsSource = source === "sms";
+  if (isSmsApp !== isSmsSource) {
+    return { ok: false, reason: "invalid_sms_source", status: 400 };
+  }
 
   if (device) {
     if (device.childId !== childId) return { ok: false, reason: "cross_child_forbidden", status: 400 };
@@ -289,11 +330,12 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // The family's zone rides the lookup the route already does, so the day key costs no second query.
   const allChildren = stagingAiAllChildrenEnabled();
   const crossAppQa = allChildren || (stagingQaModelEnabled() && process.env.OSRA_STAGING_QA_ANDROID_SOURCES === "1");
+  const contextEnabled = socialMessageContextEnabled();
   const child = await prisma.child.findUnique({
     where: { id: childId },
     include: {
       family: { select: { timezone: true, ...(allChildren && { region: true }) } },
-      ruleSet: crossAppQa && { select: { socialMonitoring: true } },
+      ruleSet: (crossAppQa || contextEnabled || isSmsApp) && { select: { socialMonitoring: true } },
     },
   });
   if (!child) return { ok: false, reason: "child_not_found", status: 404 };
@@ -303,6 +345,11 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   if (!consent.active) {
     const reason = consent.reason ?? "parental_consent_required";
     return { ok: false, reason, status: 428, body: { error: reason, childId } };
+  }
+  // osra-security#113 (#1435): enforce the effective SMS monitoring switch at the scan boundary
+  // (single and batch) before any analyzer, localKeywordCheck, usage counter, vault write, or alert.
+  if (isSmsApp && !isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, "sms")) {
+    return { ok: false, reason: "social_monitoring_disabled", status: 403 };
   }
 
   const childAge = typeof (child as { birthYear?: number }).birthYear === "number"
@@ -375,8 +422,12 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     childId,
     app: appName,
     contact,
+    contactUncertain,
     severity: verdict.severity,
     previewCipher,
+    // #1531: only a flagged event can be voted on, so only it needs the keyed template; an unflagged
+    // message must not leave a guessable fingerprint behind (S1, Ahmed 5 Dec).
+    templateHash: verdict.flagged ? templateHash(childId, text) : "",
     concernTypes: verdict.concernTypes,
     modelVersion: model?.modelVersion ?? null,
     lang: model?.lang ?? null,
@@ -394,6 +445,27 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // Issue #1029: 10-minute alert window per (child, app, salted contact hash). Repeat flagged
   // messages update the existing alert in place (running count + latestAt), higher severity
   // bypasses immediately, and a window-close sweep sends one summary push if the count rose.
+  // #1531 (ruling 5 Dec): a sender the parent muted does not raise another alert. The SocialEvent above
+  // is already stored, so training and insights are unaffected; SOS and critical self-harm/grooming/sexual
+  // never reach here as muted (`mayMute`).
+  const mutedBy = mayMute(verdict.severity, verdict.concernTypes)
+    ? await findActiveMute({
+        childId,
+        senderKey: socialContactKey(childId, contact, process.env, contactUncertain),
+        app: appName,
+        templateHash: templateHash(childId, text),
+      })
+    : null;
+  if (mutedBy) {
+    return {
+      ok: true,
+      flagged: true,
+      severity: verdict.severity,
+      concernTypes: verdict.concernTypes,
+      muted: true,
+    };
+  }
+
   const category = GAMING_APPS.has(appName.toLowerCase()) ? "gaming_chat" : "social_concern";
   const attribution = ai.providers && flaggedProviders(ai.providers);
   const alertOutcome = await recordFlaggedSocialAlert({
@@ -404,6 +476,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     deviceId,
     appName,
     contact,
+    contactUncertain,
     category,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,
@@ -412,7 +485,20 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const alertId = alertOutcome.alertId;
   const throttled = alertOutcome.throttled;
   if (qaProof) log?.info({ ...qaProof, socialEventId: event?.id, alertId, throttled, bypassed: alertOutcome.bypassed, flaggedCount: alertOutcome.flaggedCount }, "staging QA scan resolved");
-  return { ok: true, flagged: true, severity: verdict.severity, concernTypes: verdict.concernTypes };
+  const boundDeviceId = device?.id;
+  const contextReceipt = contextEnabled &&
+      isSocialMonitoringAppEnabled(child.ruleSet?.socialMonitoring, appName) &&
+      event?.id &&
+      boundDeviceId
+    ? issueContextReceipt({ eventId: event.id, childId, deviceId: boundDeviceId })
+    : undefined;
+  return {
+    ok: true,
+    flagged: true,
+    severity: verdict.severity,
+    concernTypes: verdict.concernTypes,
+    ...(contextReceipt ? { contextReceipt } : {}),
+  };
 }
 
 type FeedbackView = {
@@ -476,7 +562,190 @@ export async function socialRoutes(app: FastifyInstance) {
     if (!single.ok) {
       return reply.code(single.status).send(single.body ?? { error: single.reason });
     }
-    return { flagged: single.flagged, severity: single.severity, concernTypes: single.concernTypes };
+    return {
+      flagged: single.flagged,
+      severity: single.severity,
+      concernTypes: single.concernTypes,
+      ...(single.contextReceipt ? { contextReceipt: single.contextReceipt } : {}),
+    };
+  });
+
+  /**
+   * #1305 item 7 (ADR-0053, Codex 7254047937): attach bounded 3-before / 3-after encrypted
+   * conversation context ONLY with an opaque, device-bound `contextReceipt` issued by `/scan`
+   * for an accepted concerning verdict. Updates the existing alert with counts-only metadata
+   * (zero message text) and publishes a silent realtime refresh.
+   */
+  app.post("/context", async (req, reply) => {
+    const rawBody = (req as { rawBody?: string }).rawBody;
+    const auth = await authenticateInternalRequest(
+      rawBody,
+      req.headers["x-familyshield-signature"],
+      req.headers as Record<string, string | string[] | undefined>,
+    );
+    if (!auth.valid) {
+      return reply.code(401).send({ error: "invalid_signature", reason: auth.reason });
+    }
+    if (!socialMessageContextEnabled()) {
+      return reply.code(403).send({ error: "message_context_disabled" });
+    }
+    if (!auth.device) {
+      return reply.code(403).send({ error: "device_auth_required" });
+    }
+    const parsed = SocialContextUploadSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
+    const { deviceId, receipt, before, after } = parsed.data;
+
+    if (deviceId !== auth.device.id) {
+      return reply.code(400).send({ error: "device_mismatch" });
+    }
+
+    const verified = verifyContextReceipt(receipt);
+    if (!verified.ok) {
+      return reply.code(verified.reason === "context_receipt_expired" ? 409 : 403).send({ error: verified.reason });
+    }
+    const { eventId, childId, deviceId: receiptDeviceId } = verified.claims;
+    if (receiptDeviceId !== auth.device.id || childId !== auth.device.childId) {
+      return reply.code(403).send({ error: "context_receipt_device_mismatch" });
+    }
+
+    type LockedChildRow = {
+      id: string;
+      familyId: string | null;
+      region: string | null;
+    };
+    type LockedSocialEventRow = {
+      id: string;
+      childId: string;
+      app: string;
+      contextCipher: string | null;
+      createdAt: Date | string;
+    };
+    type TxOutcome =
+      | { status: 404; error: "social_event_not_found" }
+      | { status: 403; error: "cross_child_forbidden" | "social_monitoring_disabled" }
+      | { status: 409; error: "context_window_closed" }
+      | { status: 428; error: string; childId: string }
+      | { status: 200; eventId: string; childId: string; familyId: string | null; merged: { before: unknown[]; after: unknown[] } };
+
+    // Lock the Child row first (shared boundary with consent withdrawal and ruleset updates), then
+    // lock the SocialEvent row (serializing concurrent before-sweep / after-line uploads without
+    // deadlock risk). Recheck active consent and per-app socialMonitoring inside the transaction
+    // so a queued write becomes a complete no-op if withdrawal or app opt-out wins.
+    const txOutcome: TxOutcome = await prisma.$transaction(async (tx) => {
+      const childRows = await tx.$queryRaw<LockedChildRow[]>`
+        SELECT c."id", c."familyId", f."region"
+        FROM "Child" c
+        LEFT JOIN "Family" f ON f."id" = c."familyId"
+        WHERE c."id" = ${childId}
+        FOR UPDATE OF c
+      `;
+      const lockedChild = Array.isArray(childRows) ? childRows[0] : undefined;
+      if (!lockedChild) return { status: 404, error: "social_event_not_found" };
+
+      const lockedRows = await tx.$queryRaw<LockedSocialEventRow[]>`
+        SELECT se."id", se."childId", se."app", se."contextCipher", se."createdAt"
+        FROM "SocialEvent" se
+        WHERE se."id" = ${eventId}
+        FOR UPDATE OF se
+      `;
+      const event = Array.isArray(lockedRows) ? lockedRows[0] : undefined;
+      if (!event) return { status: 404, error: "social_event_not_found" };
+      if (event.childId !== childId) return { status: 403, error: "cross_child_forbidden" };
+
+      const consent = await checkActiveConsent(childId, lockedChild.region ?? undefined, tx);
+      if (!consent.active) {
+        return { status: 428, error: consent.reason ?? "parental_consent_required", childId };
+      }
+
+      const ruleSet = await tx.ruleSet.findUnique({
+        where: { childId },
+        select: { socialMonitoring: true },
+      });
+      if (!isSocialMonitoringAppEnabled(ruleSet?.socialMonitoring, event.app)) {
+        return { status: 403, error: "social_monitoring_disabled" };
+      }
+
+      if (!isWithinPostContextWindow(event.createdAt)) {
+        return { status: 409, error: "context_window_closed" };
+      }
+
+      const existing = decryptSocialContext(event.contextCipher);
+      const merged = mergeSocialContext(existing, { before, after });
+      const contextCipher = encryptSocialContext(merged);
+      await tx.socialEvent.update({
+        where: { id: event.id },
+        data: { contextCipher },
+      });
+      return { status: 200, eventId: event.id, childId: event.childId, familyId: lockedChild.familyId, merged };
+    });
+
+    if (txOutcome.status !== 200) {
+      if (txOutcome.status === 428) {
+        return reply.code(428).send({ error: txOutcome.error, childId: txOutcome.childId });
+      }
+      return reply.code(txOutcome.status).send({ error: txOutcome.error });
+    }
+    const { merged, familyId } = txOutcome;
+
+    // Update the existing linked Alert with counts-only metadata (NEVER message text) and notify
+    // open Parent app views via realtime without firing another push notification.
+    let alertUpdated = false;
+    const candidateAlerts = await prisma.alert.findMany({
+      where: { childId: txOutcome.childId, category: { in: ["social_concern", "gaming_chat"] } },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    });
+    const linked = (Array.isArray(candidateAlerts) ? candidateAlerts : []).find((a) => {
+      const m = a.metadata && typeof a.metadata === "object" && !Array.isArray(a.metadata)
+        ? (a.metadata as Record<string, unknown>)
+        : null;
+      const groupedIds = Array.isArray(m?.sourceEventIds) ? m.sourceEventIds : [];
+      return (
+        m?.primarySocialEventId === txOutcome.eventId ||
+        m?.latestSourceEventId === txOutcome.eventId ||
+        groupedIds.includes(txOutcome.eventId)
+      );
+    });
+    if (linked) {
+      const existingMeta = linked.metadata && typeof linked.metadata === "object" && !Array.isArray(linked.metadata)
+        ? (linked.metadata as Record<string, unknown>)
+        : {};
+      const nextMeta: Record<string, unknown> = {
+        ...existingMeta,
+        contextBeforeCount: merged.before.length,
+        contextAfterCount: merged.after.length,
+        contextUpdatedAt: new Date().toISOString(),
+      };
+      const updatedAlert = await prisma.alert.update({
+        where: { id: linked.id },
+        data: { metadata: nextMeta as Prisma.InputJsonValue },
+      });
+      alertUpdated = true;
+      if (familyId) {
+        await publishFamilyEvent(familyId, {
+          type: "alert",
+          payload: {
+            id: updatedAlert?.id ?? linked.id,
+            childId: txOutcome.childId,
+            category: updatedAlert?.category ?? linked.category,
+            severity: updatedAlert?.severity ?? linked.severity,
+            title: updatedAlert?.title ?? linked.title,
+            body: updatedAlert?.body ?? linked.body,
+            metadata: nextMeta,
+            createdAt: updatedAlert?.createdAt ?? linked.createdAt,
+            updated: true,
+          },
+        }).catch(() => {});
+      }
+    }
+
+    return {
+      ok: true,
+      alertUpdated,
+      beforeCount: merged.before.length,
+      afterCount: merged.after.length,
+    };
   });
 
   const feedbackFamilyGuard = requireFamily({ model: "socialEvent" });
@@ -488,6 +757,13 @@ export async function socialRoutes(app: FastifyInstance) {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: {
       id: string;
+      childId?: string;
+      app?: string;
+      contact?: string;
+      contactUncertain?: boolean;
+      templateHash?: string;
+      previewCipher?: string;
+      concernTypes?: string[];
       severity: string;
       modelVersion: string | null;
       lang: string | null;
@@ -495,34 +771,97 @@ export async function socialRoutes(app: FastifyInstance) {
       topScore: number | null;
       cutoff: number | null;
       path: string | null;
+      child?: { id?: string; familyId?: string; birthYear?: number | null } | null;
     } }).socialEvent;
     const where = { socialEventId_parentId: { socialEventId: event.id, parentId } };
     const existing = await prisma.socialEventFeedback.findUnique({ where });
-    if (existing?.verdict === parsed.data.verdict) {
-      return { feedback: feedbackView(existing), latestFeedback: await latestFeedback(event.id) };
+    const verdictUnchanged = existing?.verdict === parsed.data.verdict;
+    const parent = verdictUnchanged
+      ? null
+      : await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true, familyId: true } });
+    const feedbackRow = verdictUnchanged
+      ? existing!
+      : await writeSocialEventFeedback({
+          socialEventId: event.id,
+          parentId,
+          parentName: parent?.displayName ?? "",
+          verdict: parsed.data.verdict,
+          modelVersion: event.modelVersion,
+          lang: event.lang,
+          topCategory: event.topCategory,
+          topScore: event.topScore,
+          cutoff: event.cutoff,
+          path: event.path,
+          severity: event.severity,
+        });
+    const childId = event.childId ?? event.child?.id;
+    const familyId = event.child?.familyId ?? parent?.familyId ?? (req.user as { familyId?: string }).familyId;
+    // #1531: the vote is also the mute control. "Not concerning" mutes per the ruling (business sender
+    // until undone, a person's template for seven days); "Concerning" removes what it muted, which is the
+    // undo path the parent reaches from the alert.
+    //
+    // The response reports what the vote actually applied, so the parent can be told the truth (#1531
+    // follow-up, Claude 6 Dec): a business sender is "sender_muted", a person's template is
+    // "template_suppressed", and a vote that wrote no mute is "no_mute". A "Concerning" vote is the undo,
+    // not a mute, so it returns null rather than inventing a fourth kind. The default is set by verdict
+    // before the sender guard: an event with no sender label still wrote nothing and must say so.
+    let mute: { kind: "sender_muted" | "template_suppressed" | "no_mute" } | null =
+      parsed.data.verdict === "not_concerning" ? { kind: "no_mute" } : null;
+    if (childId && familyId && event.contact) {
+      // The ingest key includes the uncertain flag; deriving it without it wrote a mute nothing ever
+      // looked up (Ahmed S1 note 1), so the vote uses the event's own flag.
+      const senderKey = socialContactKey(childId, event.contact, process.env, event.contactUncertain === true);
+      if (parsed.data.verdict === "not_concerning") {
+        if (mayMute(event.severity, event.concernTypes ?? [])) {
+          // Only the authenticated SMS source may create a permanent sender mute (osra-security#121).
+          const kind = muteKindForVote(event.app ?? "", event.contact);
+          const applied = await applyVoteMute({
+            familyId,
+            childId,
+            senderKey,
+            kind,
+            app: event.app ?? "",
+            templateHash: event.templateHash ?? "",
+          });
+          // A personal mute with no usable template applies nothing, so it must not claim to have muted.
+          if (applied) mute = { kind: kind === "business" ? "sender_muted" : "template_suppressed" };
+        }
+      } else {
+        await undoVoteMutes({ childId, senderKey, app: event.app ?? "" });
+      }
     }
-    const parent = await prisma.parent.findUnique({ where: { id: parentId }, select: { displayName: true } });
-    const parentName = parent?.displayName ?? "";
-    const created = await writeSocialEventFeedback({
-      socialEventId: event.id,
-      parentId,
-      parentName,
-      verdict: parsed.data.verdict,
-      modelVersion: event.modelVersion,
-      lang: event.lang,
-      topCategory: event.topCategory,
-      topScore: event.topScore,
-      cutoff: event.cutoff,
-      path: event.path,
-      severity: event.severity,
-    });
-    return { feedback: feedbackView(created), latestFeedback: await latestFeedback(event.id) };
+    if (childId && familyId && event.previewCipher) {
+      await syncTrainingFeedbackSample({
+        socialEventId: event.id,
+        parentId,
+        childId,
+        familyId,
+        verdict: parsed.data.verdict,
+        previewCipher: event.previewCipher,
+        app: event.app ?? "",
+        concernTypes: event.concernTypes ?? [],
+        modelVersion: event.modelVersion,
+        lang: event.lang,
+        topCategory: event.topCategory,
+        topScore: event.topScore,
+        cutoff: event.cutoff,
+        path: event.path,
+        severity: event.severity,
+        childBirthYear: event.child?.birthYear,
+        resetExportedBatch: !verdictUnchanged,
+      });
+    }
+    return { feedback: feedbackView(feedbackRow), latestFeedback: await latestFeedback(event.id), mute };
   });
 
   app.delete("/events/:id/feedback", { preHandler: [requireParent, feedbackWriteGuard, feedbackFamilyGuard] }, async (req) => {
     const parentId = (req.user as { sub: string }).sub;
     const event = (req as unknown as { socialEvent: { id: string } }).socialEvent;
-    await prisma.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
+    await prisma.$transaction(async (tx) => {
+      if (!(await lockTrainingParent(parentId, tx))) throw new Error("parent_not_found");
+      await tx.socialEventFeedback.deleteMany({ where: { socialEventId: event.id, parentId } });
+      await deleteTrainingFeedbackForVote(event.id, parentId, tx);
+    });
     return { feedback: null, latestFeedback: await latestFeedback(event.id) };
   });
 
@@ -540,7 +879,7 @@ export async function socialRoutes(app: FastifyInstance) {
     const rows = await prisma.socialEvent.findMany({
       where: {
         childId: q.childId,
-        ...(q.eventId ? { id: q.eventId } : {}),
+        ...(q.eventId ? { id: q.eventId } : q.eventIds ? { id: { in: q.eventIds } } : {}),
         ...(q.app ? { app: q.app } : {}),
         ...(q.severity ? { severity: q.severity } : {}),
       },
@@ -548,17 +887,23 @@ export async function socialRoutes(app: FastifyInstance) {
       take: q.limit,
       include: { feedback: { orderBy: { lastChangedAt: "desc" } } },
     });
-    const items = rows.map((row) => ({
-      id: row.id,
-      app: row.app,
-      contact: row.contact,
-      severity: row.severity,
-      preview: decryptSnippet(row.previewCipher),
-      concernTypes: row.concernTypes,
-      createdAt: row.createdAt,
-      latestFeedback: row.feedback?.[0] ? feedbackView(row.feedback[0]) : null,
-      ownFeedback: row.feedback?.find((vote) => vote.parentId === parentId) ? feedbackView(row.feedback.find((vote) => vote.parentId === parentId)!) : null,
-    }));
+    const items = rows.map((row) => {
+      const context = decryptSocialContext((row as { contextCipher?: string | null }).contextCipher);
+      return {
+        id: row.id,
+        app: row.app,
+        contact: row.contact,
+        contactUncertain: row.contactUncertain ?? false,
+        severity: row.severity,
+        preview: decryptSnippet(row.previewCipher),
+        ...(context.before.length > 0 ? { contextBefore: context.before } : {}),
+        ...(context.after.length > 0 ? { contextAfter: context.after } : {}),
+        concernTypes: row.concernTypes,
+        createdAt: row.createdAt,
+        latestFeedback: row.feedback?.[0] ? feedbackView(row.feedback[0]) : null,
+        ownFeedback: row.feedback?.find((vote) => vote.parentId === parentId) ? feedbackView(row.feedback.find((vote) => vote.parentId === parentId)!) : null,
+      };
+    });
     return { items };
   });
 }

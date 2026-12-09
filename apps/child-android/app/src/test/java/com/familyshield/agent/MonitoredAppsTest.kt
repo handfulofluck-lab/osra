@@ -33,6 +33,16 @@ class MonitoredAppsTest {
         assertEquals("telegram", MonitoredApps.appKeyFor("org.telegram.messenger"))
         assertEquals("reddit", MonitoredApps.appKeyFor("com.reddit.frontpage"))
         assertEquals("messenger", MonitoredApps.appKeyFor("com.facebook.orca"))
+        // #1358: Facebook is the 13th monitored app; #1470 adds Facebook Lite as its own 14th key.
+        assertEquals("facebook", MonitoredApps.appKeyFor("com.facebook.katana"))
+        assertEquals("facebook_lite", MonitoredApps.appKeyFor("com.facebook.lite"))
+    }
+
+    @Test
+    fun `the monitored set is fourteen apps and includes facebook and facebook lite`() {
+        assertEquals(14, MonitoredApps.APP_KEYS.size)
+        assertEquals(true, MonitoredApps.APP_KEYS.contains("facebook"))
+        assertEquals(true, MonitoredApps.APP_KEYS.contains("facebook_lite"))
     }
 
     @Test
@@ -40,5 +50,11 @@ class MonitoredAppsTest {
         assertNull(MonitoredApps.appKeyFor("com.android.settings"))
         assertNull(MonitoredApps.appKeyFor("com.familyshield.agent"))
         assertNull(MonitoredApps.appKeyFor("com.whatsapp2")) // not a prefix match
+    }
+
+    @Test
+    fun `SMS context scope maps to the sms rule without changing the 14 app registry`() {
+        assertEquals("sms", MonitoredApps.appKeyFor("sms"))
+        assertEquals(14, MonitoredApps.APP_KEYS.size)
     }
 }

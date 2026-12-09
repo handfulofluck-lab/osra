@@ -25,6 +25,7 @@ String commandRefusalText(
   return switch (reason) {
     'background_location_missing' => l10n.commandRefusedBackgroundLocation(type, deviceModel),
     'location_permission_missing' => l10n.commandRefusedLocationPermission(type, deviceModel),
+    'location_services_disabled' => l10n.commandRefusedLocationServicesDisabled(type, deviceModel),
     'lock_screen_unavailable' => l10n.commandRefusedLockScreen,
     'web_filter_not_set_up' => l10n.commandRefusedWebFilter,
     // #234: the filter is consented and prepared but the sinkhole never came up, which is a different
@@ -37,6 +38,8 @@ String commandRefusalText(
     // detail and history already render here; the server-side up-front refusal arrives with
     // ADR-0034 PRs 2–3, and the map branch below is ready for it.
     'not_supported' => l10n.commandRefusedNotSupported(type, deviceModel),
+    'unsupported_os' => l10n.commandRefusedRingUnsupportedOs,
+    'alarm_permission_denied' => l10n.commandRefusedRingAlarmPermission(deviceModel),
     'invalid_payload' => l10n.commandRefusedInvalidPayload,
     _ => l10n.commandFailed,
   };

@@ -81,8 +81,18 @@ class FakeApiClient extends ApiClient {
       }
       final result = route(record);
       if (result is FakeDeferred) {
-        result.result.then((data) =>
-            handler.resolve(Response(requestOptions: options, data: data)));
+        result.result.then((data) {
+          // A deferred FakeHttpError answers late as the same error (osra-security#106 delayed-failure test).
+          if (data is FakeHttpError) {
+            handler.reject(DioException(
+              requestOptions: options,
+              response: Response(requestOptions: options, statusCode: data.status, data: data.body),
+              type: DioExceptionType.badResponse,
+            ));
+          } else {
+            handler.resolve(Response(requestOptions: options, data: data));
+          }
+        });
         return;
       }
       if (result is FakeHttpError) {

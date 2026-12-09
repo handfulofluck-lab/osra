@@ -55,9 +55,16 @@ export const ALERT_BODY_KEYS = [
   "alertBodySetupCompleted",
   "alertBodySetupIncomplete",
   "alertBodyDataCleared",
+  "alertBodyAppUninstalled",
+  "alertBodyProtectionRemovedForUninstall",
+  "alertBodyChildDeleted",
+  "alertBodyRingChildDismissed",
+  "alertBodyRingPinStopped",
+  "alertBodyRingParentStopped",
+  "alertBodyRingTimedOut",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
-export type AlertBodyParams = Record<string, string | number>;
+export type AlertBodyParams = Record<string, string | number | boolean>;
 
 export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   severity: "info"|"warning"|"critical";
@@ -66,7 +73,7 @@ export interface Alert { id: UUID; childId: UUID; deviceId?: UUID;
   title: string; body: string; metadata: Record<string, unknown>;
   createdAt: ISODate; acknowledged: boolean; }
 export interface ConsentRecord { id: UUID; childId: UUID; parentId: UUID;
-  method: "sms_plus"|"kba"|"face_match"|"credit_card"; jurisdiction: string;
+  method: "sms_plus"|"kba"|"face_match"|"credit_card"|"checkbox_attestation"; jurisdiction: string;
   grantedAt: ISODate; expiresAt?: ISODate; revokedAt?: ISODate; thirdPartySharing: boolean; }
 
 export * from "./world-class.js";

@@ -103,6 +103,7 @@ data class ChildHomeCopy(
     val requestsGoesToLine: String,
     val request15Label: String,
     val request30Label: String,
+    val request60Label: String = "",
     val requestsDisabledLine: String,
     val requestFailedLine: String = "",
     val messagesHeaderTitle: String,
@@ -110,6 +111,13 @@ data class ChildHomeCopy(
     val allDecisions: List<ChildDecisionItemUi>,
     val transparencyLines: List<String>,
     val openDeviceSetupLabel: String,
+    /**
+     * #1304: the parent's own row on the Today tab ("Parent settings", "Re-pair or remove protection (parent PIN)").
+     * It opens the same device-setup screen as [openDeviceSetupLabel]; every action there asks for the parent PIN.
+     * Empty hides the row.
+     */
+    val parentSettingsTitle: String = "",
+    val parentSettingsSubtitle: String = "",
     val activityItems: List<ChildActivityItemUi>,
     val activityEmptyLine: String,
     val dialogCloseLabel: String,
@@ -185,6 +193,7 @@ fun ChildHomeScreen(
                             onOpenTransparency = { showTransparencyDialog = true },
                             onOpenActivity = { showActivityDialog = true },
                             onSendSos = onSendSos,
+                            onOpenParentSettings = onOpenDeviceSetup,
                         )
                         ChildHomeTab.REQUESTS -> RequestsTabContent(
                             copy = copy,
@@ -368,6 +377,7 @@ private fun TodayTabContent(
     onOpenTransparency: () -> Unit,
     onOpenActivity: () -> Unit,
     onSendSos: () -> Unit,
+    onOpenParentSettings: () -> Unit = {},
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
@@ -645,6 +655,21 @@ private fun TodayTabContent(
                 actionLabel = copy.openLabel,
                 onClick = onOpenActivity,
             )
+            // #1304 (Ahmed, 28 Nov): the parent needs a place to find "Remove protection" in the final UX. This row
+            // opens device setup, where Re-pair and Remove protection each ask for the parent PIN first.
+            if (copy.parentSettingsTitle.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = spaces.lg),
+                    color = palette.line,
+                    thickness = 1.dp,
+                )
+                NavigationListRow(
+                    title = copy.parentSettingsTitle,
+                    subtitle = copy.parentSettingsSubtitle,
+                    actionLabel = copy.openLabel,
+                    onClick = onOpenParentSettings,
+                )
+            }
         }
     }
 
@@ -729,7 +754,7 @@ private fun RequestsTabContent(
                         color = palette.warn,
                     )
                 }
-                // G2/G3 (Karim 17:02 + Codex 17:37): 15 or 30 min of daily screen time only (no 60 min, no per-app scope, no note).
+                // #1577 (Karim 6 Dec): 15 min, 30 min, or 1 h of daily screen time (no per-app scope, no note).
                 val enabled = !copy.pendingIsWaiting && requestSendState != TimeRequestSendState.SENDING
                 if (compact) {
                     Column(
@@ -750,26 +775,49 @@ private fun RequestsTabContent(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onRequestMoreTime(30) },
                         )
+                        if (copy.request60Label.isNotBlank()) {
+                            TimeOptionButton(
+                                label = copy.request60Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onRequestMoreTime(60) },
+                            )
+                        }
                     }
                 } else {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                        verticalArrangement = Arrangement.spacedBy(spaces.sm),
                     ) {
-                        TimeOptionButton(
-                            label = copy.request15Label,
-                            enabled = enabled,
-                            shape = controlShape,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onRequestMoreTime(15) },
-                        )
-                        TimeOptionButton(
-                            label = copy.request30Label,
-                            enabled = enabled,
-                            shape = controlShape,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onRequestMoreTime(30) },
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spaces.sm),
+                        ) {
+                            TimeOptionButton(
+                                label = copy.request15Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onRequestMoreTime(15) },
+                            )
+                            TimeOptionButton(
+                                label = copy.request30Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onRequestMoreTime(30) },
+                            )
+                        }
+                        if (copy.request60Label.isNotBlank()) {
+                            TimeOptionButton(
+                                label = copy.request60Label,
+                                enabled = enabled,
+                                shape = controlShape,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onRequestMoreTime(60) },
+                            )
+                        }
                     }
                 }
             }

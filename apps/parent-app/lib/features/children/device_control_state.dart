@@ -13,8 +13,18 @@ import '../../api/models.dart';
 /// delivery state, while these name the device the parent is looking at (Bureau, 604 `7116638057`).
 enum DeviceControlLine { none, pending, failed }
 
-/// The command types the line follows: the ones sent to one handset, never the family-wide internet control.
-const Set<String> perDeviceCommandTypes = {'pause', 'resume', 'lock', 'unlock', 'ring', 'stop_ring'};
+/// The command types the line follows: the ones sent to one handset. The internet pair joined this set
+/// when #1317 removed the child-wide control from the device card — it is a per-device command now.
+const Set<String> perDeviceCommandTypes = {
+  'pause',
+  'resume',
+  'lock',
+  'unlock',
+  'ring',
+  'stop_ring',
+  'pause_internet',
+  'resume_internet',
+};
 
 /// Reads the newest per-device command out of the history and says which line, if any, the card shows.
 ///
