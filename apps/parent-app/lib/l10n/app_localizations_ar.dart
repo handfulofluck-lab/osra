@@ -1928,6 +1928,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
 
   @override
+  String get socialMuteSenderMuted =>
+      'تم كتم تنبيهات الرسائل النصية المتكررة من هذا المرسل.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'تم كتم تنبيهات الرسائل المطابقة لهذه الرسالة من هذا المرسل لمدة 7 أيام.';
+
+  @override
+  String get socialMuteNone => 'شكرًا، سُجّلت إجابتك. لم يُكتم أي تنبيه.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }
