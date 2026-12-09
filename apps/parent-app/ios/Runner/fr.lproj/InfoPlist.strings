@@ -1,1 +1,2 @@
 "NSLocationWhenInUseUsageDescription" = "OSRA n’utilise pas votre position. La carte familiale affiche uniquement la position du téléphone de votre enfant.";
+"NSFaceIDUsageDescription" = "OSRA utilise Face ID pour confirmer votre identité avant de modifier les paramètres de votre famille.";

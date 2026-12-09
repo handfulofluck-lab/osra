@@ -1786,6 +1786,21 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız, OSRA\'nın mesajları daha iyi incelemesine yardımcı olur.';
 
   @override
+  String get ownerPresenceBody =>
+      'Ailenizin ayarlarındaki değişiklikleri kaydetmek için telefonun kilidini açın.';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'Hiçbir şey değiştirilmedi. Kaydetmek için kimliğinizi doğrulayın.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'Önce bir ekran kilidi ayarlayın';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'Ailenizin ayarlarını güvende tutmak için OSRA değişiklikleri yalnızca bu telefonun kilidini açtıktan sonra kaydeder. Ayarlar\'dan bir PIN, desen, parmak izi veya yüz tanıma ekleyin, ardından geri dönün.';
+
+  @override
   String get flagVoteThanks => 'Teşekkürler, kaydedildi';
 
   @override

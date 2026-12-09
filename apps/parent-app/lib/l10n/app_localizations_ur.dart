@@ -1792,6 +1792,21 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا جواب OSRA کو پیغامات بہتر طریقے سے جانچنے میں مدد دیتا ہے۔';
 
   @override
+  String get ownerPresenceBody =>
+      'اپنے خاندان کی سیٹنگز میں تبدیلیاں محفوظ کرنے کے لیے فون کا لاک کھولیں۔';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'کوئی تبدیلی نہیں کی گئی۔ محفوظ کرنے کے لیے اپنی شناخت کی تصدیق کریں۔';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'پہلے اسکرین لاک سیٹ کریں';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'آپ کے خاندان کی سیٹنگز کو محفوظ رکھنے کے لیے، OSRA اس فون کا لاک کھولنے کے بعد ہی تبدیلیاں محفوظ کرتا ہے۔ سیٹنگز میں PIN، پیٹرن، فنگر پرنٹ یا فیس ان لاک شامل کریں، پھر واپس آئیں۔';
+
+  @override
   String get flagVoteThanks => 'شکریہ، نوٹ کر لیا گیا';
 
   @override
