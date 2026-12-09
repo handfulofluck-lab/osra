@@ -1754,6 +1754,11 @@ class AppLocalizationsId extends AppLocalizations {
   String get arabicAlwaysOn => 'Bahasa Arab selalu aktif.';
 
   @override
+  String languageAlwaysOn(String name) {
+    return '$name selalu aktif.';
+  }
+
+  @override
   String get monitoring => 'Pemantauan';
 
   @override

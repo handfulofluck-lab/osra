@@ -468,6 +468,7 @@
   "followingLanguage": "Mengikuti perangkat (saat ini {language}).",
   "englishAlwaysOn": "Bahasa Inggris selalu aktif.",
   "arabicAlwaysOn": "Bahasa Arab selalu aktif.",
+  "languageAlwaysOn": "{name} selalu aktif.",
   "monitoring": "Pemantauan",
   "monitoringSaved": "Pemantauan disimpan",
   "saveFailed": "Tidak dapat menyimpan perubahan. Periksa koneksi Anda dan coba lagi.",

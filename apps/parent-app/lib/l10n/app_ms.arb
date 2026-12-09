@@ -468,6 +468,7 @@
   "followingLanguage": "Mengikut peranti (kini {language}).",
   "englishAlwaysOn": "Bahasa Inggeris sentiasa diaktifkan.",
   "arabicAlwaysOn": "Bahasa Arab sentiasa diaktifkan.",
+  "languageAlwaysOn": "{name} sentiasa diaktifkan.",
   "monitoring": "Pemantauan",
   "monitoringSaved": "Pemantauan disimpan",
   "saveFailed": "Tidak dapat menyimpan perubahan. Semak sambungan anda dan cuba lagi.",

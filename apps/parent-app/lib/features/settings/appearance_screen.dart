@@ -185,7 +185,7 @@ class AppearanceScreen extends ConsumerWidget {
               'en' => l10n.englishAlwaysOn,
               'ar' => l10n.arabicAlwaysOn,
               final String code when kSupportedLanguageCodes.contains(code) =>
-                languageAutonym(code),
+                l10n.languageAlwaysOn(languageAutonym(code)),
               _ => l10n.followingLanguage(deviceLanguage),
             },
             style: text.bodySmall?.copyWith(color: tokens.onSurfaceVariant),

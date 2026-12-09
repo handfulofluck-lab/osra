@@ -468,6 +468,7 @@
   "followingLanguage": "ڈیوائس کی پیروی جاری ہے (فی الحال {language})۔",
   "englishAlwaysOn": "انگریزی ہمیشہ فعال ہے۔",
   "arabicAlwaysOn": "عربی ہمیشہ فعال ہے۔",
+  "languageAlwaysOn": "{name} ہمیشہ فعال ہے۔",
   "monitoring": "نگرانی",
   "monitoringSaved": "نگرانی محفوظ ہو گئی",
   "saveFailed": "تبدیلیاں محفوظ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",

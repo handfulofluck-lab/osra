@@ -1892,6 +1892,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get arabicAlwaysOn => 'اللغة العربية مفعّلة دائمًا.';
 
   @override
+  String languageAlwaysOn(String name) {
+    return 'لغة $name مفعّلة دائمًا.';
+  }
+
+  @override
   String get monitoring => 'المراقبة';
 
   @override

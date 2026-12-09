@@ -468,6 +468,7 @@
   "followingLanguage": "Cihaz ayarı izleniyor (şu an {language}).",
   "englishAlwaysOn": "İngilizce her zaman açık.",
   "arabicAlwaysOn": "Arapça her zaman açık.",
+  "languageAlwaysOn": "{name} her zaman açık.",
   "monitoring": "İzleme",
   "monitoringSaved": "İzleme kaydedildi",
   "saveFailed": "Değişiklikler kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.",

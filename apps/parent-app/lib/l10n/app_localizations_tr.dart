@@ -1753,6 +1753,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get arabicAlwaysOn => 'Arapça her zaman açık.';
 
   @override
+  String languageAlwaysOn(String name) {
+    return '$name her zaman açık.';
+  }
+
+  @override
   String get monitoring => 'İzleme';
 
   @override

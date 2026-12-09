@@ -1065,6 +1065,7 @@
   },
   "englishAlwaysOn": "L’anglais est toujours activé.",
   "arabicAlwaysOn": "L’arabe est toujours activé.",
+  "languageAlwaysOn": "La langue {name} est toujours activée.",
   "monitoring": "Suivi",
   "monitoringSaved": "Suivi enregistré",
   "saveFailed": "Impossible d’enregistrer les modifications. Vérifiez votre connexion et réessayez.",

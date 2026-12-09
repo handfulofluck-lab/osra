@@ -1753,6 +1753,11 @@ class AppLocalizationsMs extends AppLocalizations {
   String get arabicAlwaysOn => 'Bahasa Arab sentiasa diaktifkan.';
 
   @override
+  String languageAlwaysOn(String name) {
+    return '$name sentiasa diaktifkan.';
+  }
+
+  @override
   String get monitoring => 'Pemantauan';
 
   @override

@@ -2916,6 +2916,12 @@ abstract class AppLocalizations {
   /// **'Arabic is always on.'**
   String get arabicAlwaysOn;
 
+  /// No description provided for @languageAlwaysOn.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is always on.'**
+  String languageAlwaysOn(String name);
+
   /// No description provided for @monitoring.
   ///
   /// In en, this message translates to:
