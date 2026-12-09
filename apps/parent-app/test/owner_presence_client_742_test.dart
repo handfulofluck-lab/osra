@@ -6,6 +6,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/api/client.dart';
+import 'package:familyshield_parent/app_messenger.dart';
+import 'package:familyshield_parent/l10n/app_copy.dart';
+import 'package:familyshield_parent/l10n/app_localizations_en.dart';
 import 'package:familyshield_parent/core/owner_presence.dart';
 
 /// Answers requests from a callback instead of a socket. Dio still runs its interceptor chain, which is
@@ -49,6 +52,9 @@ void main() {
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({'jwt': 'token-1'});
+    // #742: the prompt reason now comes from the catalogue only — no literal in code — so a test that
+    // expects an approved request to go through must install one, exactly as `app.dart` does.
+    AppCopy.set(AppLocalizationsEn());
   });
 
   ApiClient gated(OwnerPresence answer, _FakeAdapter adapter) {

@@ -119,14 +119,20 @@ class ApiClient {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (opts, handler) async {
         final gate = ownerPresence;
-        if (gate != null) {
+        if (gate != null && OwnerPresencePolicy.requiresPresence(opts.method, opts.path)) {
+          // #742, no-text-in-code (Karim's rule): the prompt reason comes from the catalogue. If the
+          // catalogue is not available there is no sentence to show, so the request is refused rather
+          // than prompted in English — the gate fails closed and no user-facing string lives in code.
+          final reason = AppCopy.current?.ownerPresenceBody;
           try {
+            if (reason == null || reason.isEmpty) {
+              throw const OwnerPresenceRequired(OwnerPresence.unavailable);
+            }
             await guardRiskyAction(
               method: opts.method,
               path: opts.path,
               askOwner: gate.authorise,
-              reason: AppCopy.current?.ownerPresenceBody ??
-                  'Unlock to save changes to your family\'s settings.',
+              reason: reason,
             );
           } on OwnerPresenceRequired catch (e) {
             // Speak once, with the short line that matches the answer; never with an identifier
