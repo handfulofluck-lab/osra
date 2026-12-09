@@ -2305,18 +2305,20 @@ class PairingActivity : ComponentActivity() {
         val storedDecisions = com.familyshield.agent.ui.home.ChildHomeStore.decisions(this)
         // G5 (#1191 B1): sum only today's accepted bonus_time grants; never read ruleSet.bonusMinutesToday.
         val bonusMinutes = com.familyshield.agent.ui.home.ChildHomePolicy.bonusMinutesForToday(storedDecisions, now)
-        val isArabic = resources.configuration.locales[0]?.language == "ar"
-
         val adultNames = ruleSet?.adultNames.orEmpty()
+        val joinTwo: (String, String) -> String = { a, b -> getString(R.string.adults_join_two, a, b) }
+        val joinThree: (String, String, String) -> String = { a, b, c -> getString(R.string.adults_join_three, a, b, c) }
         val adultsSpeaking = com.familyshield.agent.ui.home.AdultsNameFormatter.format(
             names = adultNames,
             fallback = getString(R.string.c01_adults_fallback_speaking),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
         val adultsAddressing = com.familyshield.agent.ui.home.AdultsNameFormatter.format(
             names = adultNames,
             fallback = getString(R.string.c01_adults_fallback_addressing),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
 
         val budget = com.familyshield.agent.ui.home.ChildHomePolicy.timeBudget(

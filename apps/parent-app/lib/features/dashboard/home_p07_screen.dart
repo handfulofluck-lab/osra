@@ -219,14 +219,18 @@ String resolveHomeChildStateLabel({
       return firstStrongIsolate(routine.name.trim());
     }
   }
-  if (_inClockWindow(
-    mins,
-    rules.screenTime.bedtimeStart,
-    rules.screenTime.bedtimeEnd,
-  )) {
+  // #1172: a Bedtime or School hours switched off holds nothing shut on the child's device, so the
+  // home tile does not name it either.
+  if (rules.screenTime.bedtimeEnabled &&
+      _inClockWindow(
+        mins,
+        rules.screenTime.bedtimeStart,
+        rules.screenTime.bedtimeEnd,
+      )) {
     return l10n.homeStateBedtime;
   }
-  if (rules.screenTime.schoolDays.contains(day) &&
+  if (rules.screenTime.schoolHoursEnabled &&
+      rules.screenTime.schoolDays.contains(day) &&
       _inClockWindow(
         mins,
         rules.screenTime.schoolStart,
@@ -556,8 +560,15 @@ String _homeTimeRequestSnackText(
   Alert answered,
 ) {
   final receipt = answered.timeRequestResolution;
+  if (receipt == null && answered.timeRequestExpired) {
+    return timeRequestExpiredText(l10n, answered);
+  }
   if (receipt == null || receipt.decidedByViewer != true) {
-    return timeRequestReceiptText(l10n, receipt);
+    return timeRequestReceiptText(
+      l10n,
+      receipt,
+      expired: answered.timeRequestExpired,
+    );
   }
   final name = overview.children
           .where((c) => c.id == answered.childId)
@@ -653,6 +664,7 @@ class _NeedsYouSection extends ConsumerWidget {
         if (_isRequestAlert(a) &&
             a.accessRequestResolution == null &&
             a.timeRequestResolution == null &&
+            !a.timeRequestExpired &&
             !answeredRequestIds.contains(a.id) &&
             seenRequestIds.add(a.id))
           a,
