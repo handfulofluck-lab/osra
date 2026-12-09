@@ -317,7 +317,7 @@ void main() {
     expect(rules.firstWhere((r) => r['packageId'] == 'com.whatsapp'),
         {'packageId': 'com.whatsapp', 'appName': 'WhatsApp', 'action': 'time_limit', 'dailyLimitMinutes': 60});
     expect(
-      find.descendant(of: find.byKey(const ValueKey('appRow-com.whatsapp')), matching: find.text('Limit 1 h a day')),
+      find.descendant(of: find.byKey(const ValueKey('appRow-com.whatsapp')), matching: find.text('Limit 1 hour a day')),
       findsOneWidget,
     );
     expect(wordSelected(tester, 'time_limit', 'com.whatsapp'), isTrue);
@@ -396,7 +396,7 @@ void main() {
 
   test('limits read as minutes below an hour and as hours above', () {
     final en = lookupAppLocalizations(const Locale('en'));
-    expect([for (final m in kAppLimitChoices) formatAppLimit(en, m)], ['15 min', '30 min', '1 h', '2 h']);
+    expect([for (final m in kAppLimitChoices) formatAppLimit(en, m)], ['15 minutes', '30 minutes', '1 hour', '2 hours']);
     // Arabic Language Bureau (#1008): full plurals, never «س».
     final ar = lookupAppLocalizations(const Locale('ar'));
     expect([for (final m in kAppLimitChoices) formatAppLimit(ar, m)], ['15 دقيقة', '30 دقيقة', 'ساعة واحدة', 'ساعتان']);

@@ -1,3 +1,3 @@
 - **Onboarding system Back navigation (#1169):**
-  - Wrapped `SetupChildScreen`, `SetupPairScreen`, `SetupMonitoringScreen`, and `SetupDoneScreen` in `PopScope(canPop: false, ...)` so pressing Android system Back never calls `SystemNavigator.pop` to close the app.
-  - From `/setup/pair`, `/setup/monitoring`, and `/setup/done`, system Back returns to the previous onboarding step; from `/setup/child`, a signed-in parent who already has children completes onboarding and returns directly to Home (`/`).
+  - Wrapped `SetupPairScreen`, `SetupMonitoringScreen`, and `SetupDoneScreen` in `PopScope(canPop: false, ...)` so pressing Android system Back never calls `SystemNavigator.pop` to close the app.
+  - System Back now matches each step's AppBar Back button (`/setup/pair` → `/setup/child`; `/setup/monitoring` → `/setup/pair`, guarded while saving; `/setup/done` → `/setup/monitoring?childId=...` when paired or `/setup/pair` when pairing was skipped), while `/setup/child` preserves `#1363`/`#1365` (inert Back + explicit Sign out).

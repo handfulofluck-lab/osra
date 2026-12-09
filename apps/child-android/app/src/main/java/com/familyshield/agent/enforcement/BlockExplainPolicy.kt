@@ -74,8 +74,8 @@ object BlockExplainPolicy {
     private const val PDI: Char = '\u2069'
     private const val MAX_STILL_OPEN_APPS = 3
 
-    /** G2/G3 (Claude 17:28 + Codex 17:37): only 15 or 30 minutes are emitted for daily-limit time requests. */
-    val ALLOWED_TIME_REQUEST_MINUTES: Set<Int> = setOf(15, 30)
+    /** #1577 (Karim 6 Dec): 15, 30, or 60 minutes (+1 h) are emitted for daily-limit time requests. */
+    val ALLOWED_TIME_REQUEST_MINUTES: Set<Int> = setOf(15, 30, 60)
 
     private val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
@@ -105,6 +105,7 @@ object BlockExplainPolicy {
         fallbackWindow: WindowReason?,
         declaresVpnService: Boolean = false,
         ownPackage: String = EssentialPackages.OWN_PACKAGE,
+        totalMinutesOverride: Int? = null,
     ): BlockExplanation {
         val stillOpen = ruleSet?.alwaysAllowedApps
             .orEmpty()
@@ -138,21 +139,22 @@ object BlockExplainPolicy {
 
         val screenTime = ruleSet.screenTime
         val effectiveDailyLimit = effectiveDailyLimit(ruleSet, local, bonusMinutes)
-        val totalUsed = minutesUsedToday.values.sum()
+        val totalUsed = totalMinutesOverride ?: EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
 
         val explicitAllow = appRule?.action == "allow"
-        // RuleEngine.evaluateWithReason: an explicit parent "allow" short-circuits the global daily limit,
-        // so an allowed app held only by a routine returns when the routine ends (Codex #1188, 27 Nov).
-        val dailyLimitReached = !explicitAllow && effectiveDailyLimit > 0 && totalUsed >= effectiveDailyLimit
+        // Issue #1444: per-app "allow" (including apps approved from a child access request)
+        // overrides ONLY default category/VPN protection; daily limit, bedtime, and school hours
+        // still apply (only alwaysAllowedApps in step 0 bypasses global limits and schedules).
+        val dailyLimitReached = effectiveDailyLimit > 0 && totalUsed >= effectiveDailyLimit
         val explicitBlock = appRule?.action == "block"
         val defaultProtected = !explicitAllow && (blocklist.containsKey(packageId) || declaresVpnService)
 
         val bedtimeEnabled = isWindowEnabled(screenTime.bedtimeStart, screenTime.bedtimeEnd)
-        val bedtimeActive = !explicitAllow && bedtimeEnabled &&
+        val bedtimeActive = bedtimeEnabled &&
             engine.inWindow(time, screenTime.bedtimeStart, screenTime.bedtimeEnd)
         val schoolEnabled = screenTime.schoolHours.days.isNotEmpty() &&
             isWindowEnabled(screenTime.schoolHours.start, screenTime.schoolHours.end)
-        val schoolActive = !explicitAllow && schoolEnabled &&
+        val schoolActive = schoolEnabled &&
             day in screenTime.schoolHours.days &&
             engine.inWindow(time, screenTime.schoolHours.start, screenTime.schoolHours.end)
 
@@ -288,11 +290,13 @@ object BlockExplainPolicy {
         now: ZonedDateTime,
         minutesUsedToday: Map<String, Int>,
         bonusMinutes: Int,
+        totalMinutesOverride: Int? = null,
     ): ChildRulesSummary {
+        val dailyUsed = totalMinutesOverride ?: EssentialPackages.sumDailyBudgetMinutes(minutesUsedToday)
         if (ruleSet == null) {
             return ChildRulesSummary(
                 dailyLimitMinutes = null,
-                dailyUsedMinutes = minutesUsedToday.values.sum(),
+                dailyUsedMinutes = dailyUsed,
                 bedtimeWindow = null,
                 schoolWindow = null,
                 routineNames = emptyList(),
@@ -313,7 +317,7 @@ object BlockExplainPolicy {
         }
         return ChildRulesSummary(
             dailyLimitMinutes = limit,
-            dailyUsedMinutes = minutesUsedToday.values.sum(),
+            dailyUsedMinutes = dailyUsed,
             bedtimeWindow = bedtime,
             schoolWindow = school,
             routineNames = ruleSet.routines.mapNotNull { it.name.trim().takeIf(String::isNotEmpty) },
@@ -359,16 +363,8 @@ object BlockExplainPolicy {
         )
     }
 
-    private fun effectiveDailyLimit(ruleSet: RuleSetDto, local: LocalDateTime, bonusMinutes: Int): Int {
-        val st = ruleSet.screenTime
-        if (st.dailyLimitMinutes <= 0) return 0
-        val base = if (isWeekend(local) && st.weekendLimitMinutes > 0) {
-            st.weekendLimitMinutes
-        } else {
-            st.dailyLimitMinutes
-        }
-        return base + bonusMinutes.coerceAtLeast(0)
-    }
+    private fun effectiveDailyLimit(ruleSet: RuleSetDto, local: LocalDateTime, bonusMinutes: Int): Int =
+        RuleEngine.effectiveDailyLimitMinutes(ruleSet.screenTime, local, bonusMinutes) ?: 0
 
     private fun effectiveAppLimit(
         appRule: com.familyshield.agent.network.dto.AppRuleDto,
@@ -423,12 +419,12 @@ object BlockExplainPolicy {
                     nextEndDateTime(candidate, routine.endTime)?.let { coveringEnds += it }
                 }
             }
-            if (!explicitAllow && bedtimeEnabled &&
+            if (bedtimeEnabled &&
                 engine.inWindow(time, screenTime.bedtimeStart, screenTime.bedtimeEnd)
             ) {
                 nextEndDateTime(candidate, screenTime.bedtimeEnd)?.let { coveringEnds += it }
             }
-            if (!explicitAllow && schoolEnabled &&
+            if (schoolEnabled &&
                 day in screenTime.schoolHours.days &&
                 engine.inWindow(time, screenTime.schoolHours.start, screenTime.schoolHours.end)
             ) {

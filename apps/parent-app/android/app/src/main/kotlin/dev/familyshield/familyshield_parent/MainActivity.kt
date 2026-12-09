@@ -8,11 +8,12 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+// #742: local_auth needs a FragmentActivity for BiometricPrompt.
+class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "dev.familyshield.parent/notifications"
         private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
@@ -52,7 +53,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (pendingPermissionResult != null) {
-            result.success(false)
+            result.success(null)
             return
         }
         pendingPermissionResult = result
@@ -72,10 +73,30 @@ class MainActivity : FlutterActivity() {
         if (requestCode != REQ_POST_NOTIFICATIONS) return
         val callback = pendingPermissionResult ?: return
         pendingPermissionResult = null
-        val granted = grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+        if (grantResults.isEmpty()) {
+            // Android passes an empty array when the permission dialog is interrupted
+            // before the parent answers; report null so Dart does not burn the one-time flag (#1173).
+            callback.success(null)
+            return
+        }
+        val granted = grantResults[0] == PackageManager.PERMISSION_GRANTED &&
             NotificationManagerCompat.from(this).areNotificationsEnabled()
         callback.success(granted)
+    }
+
+    override fun onDestroy() {
+        val callback = pendingPermissionResult
+        pendingPermissionResult = null
+        if (callback != null) {
+            try {
+                // Unblock any serialized Dart permission wait if the FlutterEngine
+                // outlives this Activity instance (#1173).
+                callback.success(null)
+            } catch (_: Exception) {
+                // Ignore if the FlutterEngine binary messenger is already torn down.
+            }
+        }
+        super.onDestroy()
     }
 
     private fun openNotificationSettings(result: MethodChannel.Result) {

@@ -1,13 +1,11 @@
 import 'dart:async';
 
-import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/onboarding/setup_child_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_done_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.dart';
 import 'package:familyshield_parent/features/onboarding/setup_pair_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
-import 'package:familyshield_parent/providers/family_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -20,14 +18,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_api_client.dart';
 
-/// #1169 regression tests:
-/// Pressing Android system Back (`handlePopRoute()`) from any onboarding route for a
-/// signed-in parent who already has children navigates to the previous onboarding step
-/// or Home (`/`), and NEVER triggers `SystemNavigator.pop`.
+/// #1169 regression tests (post-#1363 / #1365):
+/// Pressing Android system Back (`handlePopRoute()`) from any onboarding route
+/// navigates to the previous onboarding step (or stays inert on `/setup/child`
+/// per #1363/#1365), and NEVER triggers `SystemNavigator.pop`.
 ///
-/// Mutant: removing `PopScope(canPop: false, ...)` from any of `SetupChildScreen`,
-/// `SetupPairScreen`, `SetupMonitoringScreen`, or `SetupDoneScreen` causes
-/// `SystemNavigator.pop` to be called (`systemPopCount > 0`) and fails the test.
+/// Mutant: removing `PopScope(canPop: false, ...)` from any of `SetupPairScreen`,
+/// `SetupMonitoringScreen`, or `SetupDoneScreen` causes `SystemNavigator.pop` to
+/// be called (`systemPopCount > 0`) and fails the corresponding test below.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -39,6 +37,8 @@ void main() {
     SharedPreferences.setMockInitialValues({
       kOnboardingCompleteKey: false,
       kOnboardingStepKey: 'add_child',
+      kOnboardingChildIdKey: 'child-1',
+      kPairingPendingKey: false,
     });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -58,12 +58,6 @@ void main() {
         initialLocation: initialLocation,
         routes: [
           GoRoute(
-            path: '/',
-            builder: (_, __) => const Scaffold(
-              body: Center(child: Text('HOME_SENTINEL', key: ValueKey('homeSentinel'))),
-            ),
-          ),
-          GoRoute(
             path: '/setup/child',
             builder: (_, __) => const SetupChildScreen(),
           ),
@@ -79,12 +73,14 @@ void main() {
           ),
           GoRoute(
             path: '/setup/done',
-            builder: (_, __) => const SetupDoneScreen(),
+            builder: (_, __) => const SetupDoneScreen(
+              liveRefreshInterval: Duration.zero,
+            ),
           ),
         ],
       );
 
-  FakeApiClient existingChildApi() => FakeApiClient({
+  FakeApiClient onboardingApi() => FakeApiClient({
         ...standardRoutes(),
         'POST /v1/devices/pair/start': (_) => {
               'code': '123456',
@@ -97,12 +93,13 @@ void main() {
 
   Future<void> pumpAt(
     WidgetTester tester,
-    GoRouter router,
-  ) async {
+    GoRouter router, {
+    FakeApiClient? api,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          apiClientProvider.overrideWithValue(existingChildApi()),
+          apiClientProvider.overrideWithValue(api ?? onboardingApi()),
         ],
         child: MaterialApp.router(
           theme: AppTheme.light,
@@ -116,23 +113,7 @@ void main() {
   }
 
   testWidgets(
-    '#1169: system Back from /setup/child (signed-in parent with existing children) goes to Home, never SystemNavigator.pop',
-    (tester) async {
-      final router = buildTestRouter(initialLocation: '/setup/child');
-      await pumpAt(tester, router);
-
-      expect(find.byKey(const ValueKey('onboardingExistingContinue')), findsOneWidget);
-
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-
-      expect(systemPopCount, 0);
-      expect(find.byKey(const ValueKey('homeSentinel')), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    '#1169: system Back from /setup/pair goes to /setup/child, then Back again goes to Home (never SystemNavigator.pop)',
+    '#1169: system Back from /setup/pair goes to /setup/child, then Back stays inert per #1363 (never SystemNavigator.pop)',
     (tester) async {
       final router = buildTestRouter(initialLocation: '/setup/pair');
       await pumpAt(tester, router);
@@ -141,18 +122,21 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(systemPopCount, 0);
-      expect(find.byKey(const ValueKey('onboardingExistingContinue')), findsOneWidget);
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/setup/child');
+      expect(find.byType(SetupChildScreen), findsOneWidget);
 
+      // Second system Back on /setup/child: inert per #1363/#1365 (no exit, no sign-out dialog).
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
       expect(systemPopCount, 0);
-      expect(find.byKey(const ValueKey('homeSentinel')), findsOneWidget);
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/setup/child');
+      expect(find.byType(AlertDialog), findsNothing);
     },
   );
 
   testWidgets(
-    '#1169: system Back from /setup/monitoring and /setup/done goes to /setup/pair, never SystemNavigator.pop',
+    '#1169: system Back from /setup/monitoring goes to /setup/pair, never SystemNavigator.pop',
     (tester) async {
       final router = buildTestRouter(initialLocation: '/setup/monitoring?childId=child-1');
       await pumpAt(tester, router);
@@ -162,141 +146,80 @@ void main() {
 
       expect(systemPopCount, 0);
       expect(router.routerDelegate.currentConfiguration.uri.path, '/setup/pair');
+      expect(find.byType(SetupPairScreen), findsOneWidget);
+    },
+  );
 
-      router.go('/setup/done');
+  testWidgets(
+    '#1169: system Back from /setup/done (paired) goes to /setup/monitoring with childId, never SystemNavigator.pop',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'done',
+        kOnboardingChildIdKey: 'child-1',
+        kPairingPendingKey: false,
+      });
+      final router = buildTestRouter(initialLocation: '/setup/done');
+      await pumpAt(tester, router);
+
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+
+      expect(systemPopCount, 0);
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/setup/monitoring');
+      expect(
+        router.routerDelegate.currentConfiguration.uri.queryParameters['childId'],
+        'child-1',
+      );
+      expect(find.byType(SetupMonitoringScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '#1169: system Back from /setup/done (pairingPending=true) goes to /setup/pair, never SystemNavigator.pop',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'done',
+        kOnboardingChildIdKey: 'child-1',
+        kPairingPendingKey: true,
+      });
+      final router = buildTestRouter(initialLocation: '/setup/done');
+      await pumpAt(tester, router);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
       expect(systemPopCount, 0);
       expect(router.routerDelegate.currentConfiguration.uri.path, '/setup/pair');
+      expect(find.byType(SetupPairScreen), findsOneWidget);
     },
   );
 
   testWidgets(
-    '#1169 (review): system Back during pending family lookup awaits response and goes Home when children exist',
+    '#1169: system Back on /setup/monitoring is ignored while saving rules (never pops or leaves mid-PATCH)',
     (tester) async {
-      final completer = Completer<FamilyOverview>();
-      final api = FakeApiClient(standardRoutes());
-      final router = buildTestRouter(initialLocation: '/setup/child');
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            apiClientProvider.overrideWithValue(api),
-            familyProvider.overrideWith((ref) => completer.future),
-          ],
-          child: MaterialApp.router(
-            theme: AppTheme.light,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            routerConfig: router,
-          ),
-        ),
-      );
+      final saveCompleter = Completer<Object?>();
+      final api = FakeApiClient({
+        ...standardRoutes(),
+        'PATCH /v1/rules/child-1': (_) => FakeDeferred(saveCompleter.future),
+      });
+      final router = buildTestRouter(initialLocation: '/setup/monitoring?childId=child-1');
+      await pumpAt(tester, router, api: api);
+
+      await tester.tap(find.byKey(const ValueKey('setupMonitoringContinue')));
       await tester.pump();
 
-      // Press system Back while familyProvider is still loading: must NOT show sign-out dialog.
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(systemPopCount, 0);
-      expect(find.byType(AlertDialog), findsNothing);
-
-      // Complete the deferred lookup with existing children -> navigates to Home.
-      completer.complete(FamilyOverview.fromJson(familyMeTwoChildren()));
-      await tester.pumpAndSettle();
-
-      expect(systemPopCount, 0);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byKey(const ValueKey('homeSentinel')), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    '#1169 (review): system Back on failed family lookup keeps retry screen and never signs out or closes app',
-    (tester) async {
-      final api = FakeApiClient(standardRoutes());
-      final router = buildTestRouter(initialLocation: '/setup/child');
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            apiClientProvider.overrideWithValue(api),
-            familyProvider.overrideWith(
-              (ref) => Future<FamilyOverview>.error(Exception('offline')),
-            ),
-          ],
-          child: MaterialApp.router(
-            theme: AppTheme.light,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            routerConfig: router,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-
-      expect(systemPopCount, 0);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byKey(const ValueKey('homeSentinel')), findsNothing);
-    },
-  );
-
-  testWidgets(
-    '#1169 (review): repeated system Back during pending empty-family lookup opens only one leave dialog',
-    (tester) async {
-      final completer = Completer<FamilyOverview>();
-      final api = FakeApiClient(standardRoutes());
-      final router = buildTestRouter(initialLocation: '/setup/child');
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            apiClientProvider.overrideWithValue(api),
-            familyProvider.overrideWith((ref) => completer.future),
-          ],
-          child: MaterialApp.router(
-            theme: AppTheme.light,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            routerConfig: router,
-          ),
-        ),
-      );
-      await tester.pump();
-
-      // Press system Back twice while familyProvider is still loading.
-      await tester.binding.handlePopRoute();
       await tester.binding.handlePopRoute();
       await tester.pump();
 
-      completer.complete(
-        FamilyOverview.fromJson({
-          ...familyMeTwoChildren(),
-          'children': <Map<String, dynamic>>[],
-          'devices': <Map<String, dynamic>>[],
-        }),
-      );
+      expect(systemPopCount, 0);
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/setup/monitoring');
+
+      saveCompleter.complete({'ok': true});
       await tester.pumpAndSettle();
 
-      expect(systemPopCount, 0);
-      expect(find.byType(AlertDialog), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    '#1169 (UI/UX Bureau): AppBar Back on /setup/child with existing children goes Home, never sign-out dialog',
-    (tester) async {
-      final router = buildTestRouter(initialLocation: '/setup/child');
-      await pumpAt(tester, router);
-
-      await tester.tap(find.byType(BackButton));
-      await tester.pumpAndSettle();
-
-      expect(systemPopCount, 0);
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byKey(const ValueKey('homeSentinel')), findsOneWidget);
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/setup/done');
     },
   );
 }

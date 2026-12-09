@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/core/limit_duration.dart';
 import 'package:familyshield_parent/features/alerts/alerts_screen.dart';
 import 'package:familyshield_parent/features/auth/login_screen.dart';
 import 'package:familyshield_parent/features/children/child_detail_screen.dart';
@@ -21,6 +22,7 @@ import 'package:familyshield_parent/features/onboarding/setup_monitoring_screen.
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/features/rules/rules_editor_screen.dart';
 import 'package:familyshield_parent/features/settings/appearance_screen.dart';
+import 'package:familyshield_parent/features/settings/permissions_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
@@ -744,12 +746,11 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'SetupChildScreen [${_caseLabel(matrix)}]');
       });
 
-      /// #874 (Arabic Language Bureau's frame at `49488d7e`): at AR 320 / 200 % the *selected* value of
-      /// the consent-method field was cut — «رسالة نصية مع تأكيد» read as «رسالة نصية». Cause:
-      /// `DropdownButtonFormField.isDense` defaults to true, which caps the inner box at
-      /// kMinInteractiveDimension (48 px) while the wrapped label needs 96. The label must be laid out
-      /// whole, not ellipsised and not clipped vertically.
-      testWidgets('SetupChildScreen consent method label [${_caseLabel(matrix)}]', (tester) async {
+      /// F2 (#1305, Ahmed's #1318 review): the consent-method picker is gone from this screen, and the
+      /// guardian checkbox is the attestation. Its label inherits the #874 rule: at AR 320 / 200 % the
+      /// text must lay out whole — not ellipsised, not clipped vertically — and the old picker must not
+      /// come back.
+      testWidgets('SetupChildScreen guardian checkbox label [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
         final api = FakeApiClient({
           ...standardRoutes(
@@ -762,7 +763,10 @@ void main() {
         });
         await pumpMatrix(tester, const SetupChildScreen(), matrix: matrix, api: api);
 
-        final label = find.text(l10n.consentMethodSmsPlus);
+        expect(find.byKey(const ValueKey('onboardingConsentMethod')), findsNothing,
+            reason: 'the method picker belongs to the re-grant dialog, not to adding a child');
+
+        final label = find.text(l10n.p04GuardianConfirm);
         if (label.evaluate().isEmpty) {
           await tester.scrollUntilVisible(
             label,
@@ -773,7 +777,7 @@ void main() {
           );
           await tester.pumpAndSettle();
         }
-        expectTextNotClipped(tester, label, reason: 'consent method selected value (#874)');
+        expectTextNotClipped(tester, label, reason: 'guardian checkbox label (#1318 review)');
       });
 
       testWidgets('PairingQrScreen onboardingPairDone [${_caseLabel(matrix)}]', (tester) async {
@@ -1019,15 +1023,15 @@ void main() {
           expect(sliderFinder, findsNWidgets(2));
           final dailySlider = tester.widget<Slider>(sliderFinder.at(0));
           final weekendSlider = tester.widget<Slider>(sliderFinder.at(1));
-          expect(dailySlider.semanticFormatterCallback?.call(120), l10n.minutesShort(120));
-          expect(weekendSlider.semanticFormatterCallback?.call(240), l10n.minutesShort(240));
+          expect(dailySlider.semanticFormatterCallback?.call(120), formatLimitDuration(l10n, 120));
+          expect(weekendSlider.semanticFormatterCallback?.call(240), formatLimitDuration(l10n, 240));
           expect(
             firstNonEmptySemanticValue(tester.getSemantics(sliderFinder.at(0))),
-            l10n.minutesShort(120),
+            formatLimitDuration(l10n, 120),
           );
           expect(
             firstNonEmptySemanticValue(tester.getSemantics(sliderFinder.at(1))),
-            l10n.minutesShort(240),
+            formatLimitDuration(l10n, 240),
           );
 
           // Scroll to timeTile rows (Bedtime / School hours Starts & Ends).
@@ -1183,31 +1187,8 @@ void main() {
             )
             .first;
 
-        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
-        await tester.scrollUntilVisible(setupSection, 150, scrollable: verticalScrollable);
-        await tester.pumpAndSettle();
-
-        final wrapFinder = find.descendant(
-          of: setupSection,
-          matching: find.byType(Wrap),
-        );
-        expect(wrapFinder, findsOneWidget);
-        final pillContainers = find.descendant(
-          of: wrapFinder,
-          matching: find.byType(Container),
-        );
-        expect(pillContainers, findsWidgets);
-        final viewportWidth = matrix.size.width;
-        for (final element in pillContainers.evaluate()) {
-          final box = element.renderObject! as RenderBox;
-          final rect = box.localToGlobal(Offset.zero) & box.size;
-          expect(rect.left, greaterThanOrEqualTo(-0.5));
-          expect(
-            rect.right,
-            lessThanOrEqualTo(viewportWidth + 0.5),
-            reason: 'PhoneSetupSection pill clipped trailing edge (${rect.right} > $viewportWidth)',
-          );
-        }
+        // M4 (#1305): PhoneSetupSection moved off the device card into Settings > Permissions.
+        expect(find.byKey(const ValueKey('phoneSetupSection')), findsNothing);
 
         // Scroll to the second device card to verify iPhone 18 label.
         await tester.scrollUntilVisible(
@@ -1234,6 +1215,41 @@ void main() {
         expect(titleText.maxLines, 2);
 
         expectNoOverflow(tester, contextLabel: 'ChildDetailScreen [${_caseLabel(matrix)}]');
+      });
+
+      testWidgets('PermissionsScreen PhoneSetupSection pills [${_caseLabel(matrix)}]', (tester) async {
+        await pumpMatrix(
+          tester,
+          const PermissionsScreen(),
+          matrix: matrix,
+          api: childDetailApi(),
+        );
+
+        final setupSection = find.byKey(const ValueKey('phoneSetupSection'));
+        expect(setupSection, findsOneWidget);
+        final wrapFinder = find.descendant(
+          of: setupSection,
+          matching: find.byType(Wrap),
+        );
+        expect(wrapFinder, findsOneWidget);
+        final pillContainers = find.descendant(
+          of: wrapFinder,
+          matching: find.byType(Container),
+        );
+        expect(pillContainers, findsWidgets);
+        final viewportWidth = matrix.size.width;
+        for (final element in pillContainers.evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final rect = box.localToGlobal(Offset.zero) & box.size;
+          expect(rect.left, greaterThanOrEqualTo(-0.5));
+          expect(
+            rect.right,
+            lessThanOrEqualTo(viewportWidth + 0.5),
+            reason: 'PhoneSetupSection pill clipped trailing edge (${rect.right} > $viewportWidth)',
+          );
+        }
+
+        expectNoOverflow(tester, contextLabel: 'PermissionsScreen [${_caseLabel(matrix)}]');
       });
     }
 
@@ -1526,16 +1542,18 @@ void main() {
         expectNoOverflow(tester, contextLabel: 'B4 RulesEditor tabs [${_caseLabel(matrix)}]');
       });
 
-      testWidgets('B1 SetupChild leave & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
+      testWidgets('B1 SetupChild sign-out & RulesEditor disable-recommended confirm dialogs [${_caseLabel(matrix)}]', (tester) async {
         final l10n = lookupAppLocalizations(matrix.locale);
-        // SetupChild leave confirm dialog (empty family: #1170 UI/UX Bureau parity).
+        // SetupChild: Back is inert (#1363), and the confirm dialog it used to open now belongs to the
+        // explicit Sign out action (#1365). At 3.1x the dialog must still scroll and keep its confirm
+        // button on screen. Mutant: drop `scrollable: true` from the dialog and this fails at 3.1x.
         await pumpMatrix(
           tester,
           const SetupChildScreen(),
           matrix: matrix,
-          api: bureauApi(locale: matrix.locale, childCount: 0),
+          api: bureauApi(locale: matrix.locale),
         );
-        await tester.tap(find.byType(BackButton));
+        await tester.tap(find.byKey(const ValueKey('onboardingSignOut')));
         await tester.pumpAndSettle();
         final leaveDialog = find.byType(AlertDialog);
         expect(leaveDialog, findsOneWidget);
@@ -1544,7 +1562,7 @@ void main() {
           tester.getRect(find.widgetWithText(FilledButton, l10n.onboardingLeaveConfirm)).bottom,
           lessThanOrEqualTo(matrix.size.height),
         );
-        expectNoOverflow(tester, contextLabel: 'B1 SetupChild leave dialog [${_caseLabel(matrix)}]');
+        expectNoOverflow(tester, contextLabel: 'B1 SetupChild sign-out dialog [${_caseLabel(matrix)}]');
         await tester.tap(find.widgetWithText(TextButton, l10n.onboardingLeaveStay));
         await tester.pumpAndSettle();
 

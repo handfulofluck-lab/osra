@@ -19,6 +19,7 @@ import '../../api/permission_errors.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/command_messages.dart';
 import 'child_location_view.dart';
+import 'location_p13_screen.dart';
 
 /// Marker hue per device status.
 double _statusHue(String status) => switch (status) {
@@ -94,6 +95,11 @@ class FamilyMapScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // #1179 P-13 Location behind switch (old FamilyMapScreen stays as fallback;
+    // SOS-focused map opens keep legacy focus behavior unless P-13 is off).
+    if (focus == null && ref.watch(p13LocationEnabledProvider)) {
+      return const LocationP13Screen();
+    }
     ref.watch(wsProvider); // keep the live channel subscribed while on this screen
     final family = ref.watch(familyProvider);
     final overview = family.valueOrNull;
@@ -170,7 +176,15 @@ class ChildMapSheet extends ConsumerWidget {
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.notifications_off_outlined),
                   label: Text(context.l10n.commandStopRing),
-                  onPressed: device == null ? null : () => _sendCommand(context, ref, device!, 'stop_ring'),
+                  onPressed: device == null
+                      ? null
+                      : () async {
+                          final target = device!;
+                          final ringId = await ringStopTarget(ref, target.id);
+                          if (!context.mounted) return;
+                          await _sendCommand(context, ref, target, 'stop_ring',
+                              ringId: ringId);
+                        },
                 ),
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.lock),
@@ -185,7 +199,13 @@ class ChildMapSheet extends ConsumerWidget {
     );
   }
 
-  Future<void> _sendCommand(BuildContext context, WidgetRef ref, Device device, String command) async {
+  Future<void> _sendCommand(
+    BuildContext context,
+    WidgetRef ref,
+    Device device,
+    String command, {
+    String? ringId,
+  }) async {
     // Issue #221 / ADR-0034 decision 3: the server answers a command it will not queue with
     // `{status: "failed", reason}`. The map used to report "queued" for those, so a parent whose
     // ring or lock was refused up front was told it had been sent. Both refusals now read the same
@@ -194,16 +214,28 @@ class ChildMapSheet extends ConsumerWidget {
     // the guard is shared with child detail — tapping Ring here and then there is still one ring.
     if (!beginCommandSend(device.id, command)) return;
     try {
-      await _postCommand(context, ref, device, command);
+      await _postCommand(context, ref, device, command, ringId: ringId);
     } finally {
       endCommandSend(device.id, command);
     }
   }
 
-  Future<void> _postCommand(BuildContext context, WidgetRef ref, Device device, String command) async {
+  Future<void> _postCommand(
+    BuildContext context,
+    WidgetRef ref,
+    Device device,
+    String command, {
+    String? ringId,
+  }) async {
     final l10n = context.l10n;
     try {
-      final response = await ref.read(apiClientProvider).raw.post('/v1/devices/${device.id}/command', data: {'command': command});
+      final response = await ref.read(apiClientProvider).raw.post(
+        '/v1/devices/${device.id}/command',
+        data: {
+          'command': command,
+          if (ringId != null) 'payload': {'ringId': ringId},
+        },
+      );
       ref.invalidate(deviceCommandHistoryProvider(device.id));
       if (!context.mounted) return;
       final body = response.data;

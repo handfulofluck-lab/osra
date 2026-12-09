@@ -1,0 +1,96 @@
+# Load test: simulated families against a throw-away copy of the backend
+
+Plan, targets and cost: the load-test plan of 27 Nov 2026 (project files, `testing/load-test/`). Karim approved
+**Sunday 29 Nov only, cap US$50**: tiers T1 (1,000 families) and T2 (10,000 families) and the T2 scenarios.
+
+**Never point this at staging or production.** `family-mix.js` refuses any `*.osratech.com` address, and
+`infra/terraform/loadtest.sh` refuses before Sat 28 Nov 17:30 UAE, refuses any account but staging, and refuses to run
+next to a staging `terraform.tfvars`.
+
+## What is where
+
+| Path | What |
+|---|---|
+| `infra/terraform/loadtest.sh` | `up` / `seed N` / `run SCENARIO FAMILIES GENERATORS [REF]` / `down` for the load-test stack |
+| `infra/terraform/env/loadtest.tf` | Everything gated on `loadtest_mode`: API scope + raised per-address limit + AI stub sidecar + warn logs, the k6 task, the NAT-only ALB rule. Production's guard refuses it |
+| `infra/terraform/{base,env}/loadtest.tfvars.example`, `backend/loadtest-*.hcl` | Own base and env, own state keys (`loadtest/...`), staging account, production-like sizes |
+| `services/api/scripts/loadtest-seed.ts` | Writes N synthetic families straight into Postgres (refuses outside the load-test stack) |
+| `services/api/src/lib/rateLimits.ts` | `RATE_LIMIT_GLOBAL_MAX`, honoured only with `OSRA_DEPLOYMENT_SCOPE=loadtest` |
+| `loadtest/ai-stub/server.mjs` | `/analyze` stand-in: fixed safe verdict after 300 ms, no model, no spend |
+| `loadtest/k6/family-mix.js` | Scenarios: `smoke`, `steady`, `push_outage`, `storm`, `parent_rush`, `signup`, `sockets` |
+| `loadtest/k6/lib/` | `ids.js` (the id rule shared with the seed), `calls.js` (the request mix), `auth.js` (tokens and device signatures minted in k6) |
+| `loadtest/smoke/` | Node versions of one pass of the mix and of the parent-rush WebSocket check, to try everything locally first |
+
+## Synthetic families
+
+Family `i` has ids `0000000K-1000-4000-8000-<hex12(i*16+sub)>` (K = 1 family, 2 parent, 3 child, 4 device). Even
+families have 2 parents and 3 devices, odd ones 1 parent and 2 devices (1.5 and 2.5 on average). Device tokens and parent
+tokens are minted from the load-test stack's own `JWT_SECRET` with the API's claims; device HMAC secrets are
+`HMAC(JWT_SECRET, "lt-device:" + deviceId)`. No credentials file exists. Names are `LT Family 000042`, e-mails end in
+`.invalid`, there are no push tokens, and nothing is real.
+
+## Runner inside AWS (no operator PC needed)
+
+Added 30 Nov 2026 after day 2 died at the seed step on an STS timeout from the operator PC's network. The plan runs as
+one ECS task in the load-test stack (`loadtest/runner/run-plan.sh`), next to a deadline-guard task
+(`loadtest/runner/guard.sh`), both wired in `infra/terraform/env/loadtest_runner.tf`:
+
+1. Put `loadtest_deadline_utc` (UTC) in `env/loadtest.tfvars`, then `loadtest.sh up -auto-approve` (re-run it if the PC
+   drops: Terraform picks up where it stopped).
+2. `loadtest.sh start "<plan>"` starts the guard, then the runner, and returns. From here nothing depends on the PC:
+   the runner starts the seed task and the k6 generators, waits for them, and logs progress, exit codes and per-step
+   CloudWatch numbers (ALB p95/p99 and 5xx, API and RDS CPU, task counts) to its log stream.
+3. `loadtest.sh status` shows the runner's progress from any machine with the profile; `loadtest.sh results DIR`
+   copies every runner, guard, k6 and seed log stream out of the log group.
+4. At `loadtest_deadline_utc` the guard pins the API's autoscaling at 0, sets its desired count to 0, stops every other
+   task and stops the database, whether or not anyone is connected and even if the runner has died. The runner itself
+   skips steps within 5 minutes of the deadline and stops k6 tasks still running at it.
+5. `loadtest.sh down -auto-approve` copies the logs to `loadtest-results/` first, then destroys everything.
+
+Both are ECS tasks because the account's guard policy lets `osra-loadtest-*` roles be passed to ECS tasks only, and
+the organisation's SCP denies EventBridge Scheduler and S3 bucket creation to the deployer (checked 1 Dec 2026).
+
+Plan steps: `indexes`, `seed:N`, `run:SCENARIO:FAMILIES:GENERATORS[:K=V,K=V]` (K=V become k6 `-e`; `BG=1` leaves it
+running), `sleep:SECONDS`, `failover` (forced Multi-AZ DB failover, chaos B), `wait` (collect the background run),
+`redeploy` (force a new API deployment and wait). Failover drill: `run:steady:10000:3:DURATION=20m,BG=1 sleep:300 failover wait redeploy`.
+
+The runner's role may only start, watch and stop this cluster's api and k6 tasks, pass the stack's execution role to
+ECS, read the stack's log group and metrics, redeploy the API service and fail over the stack's database. The guard's
+role may only scale the API service to 0, list and stop this cluster's tasks, and stop the database.
+
+## Local try-out (no AWS)
+
+```bash
+# Postgres 16 + Redis on localhost, schema migrated, API built (pnpm --filter @familyshield/api run build)
+export DATABASE_URL=postgresql://postgres@localhost:5432/osra JWT_SECRET=<any> VAULT_KEY=$(openssl rand -base64 32)
+OSRA_DEPLOYMENT_SCOPE=loadtest LOADTEST_SEED_CONFIRM=synthetic-only LOADTEST_FAMILIES=200 \
+  pnpm --filter @familyshield/api exec tsx scripts/loadtest-seed.ts
+node loadtest/ai-stub/server.mjs &
+OSRA_DEPLOYMENT_SCOPE=loadtest RATE_LIMIT_GLOBAL_MAX=1000000 AI_ENGINE_URL=http://localhost:8000 REDIS_URL=redis://localhost:6379 \
+  node services/api/dist/server.js &
+API=http://localhost:3000 node loadtest/smoke/node-smoke.mjs   # every call in the mix, expect all 2xx
+API=http://localhost:3000 node loadtest/smoke/ws-smoke.mjs     # pause -> phone acks -> other parent's frame
+k6 run -e BASE_URL=http://localhost:3000 -e FAMILIES=200 -e SCENARIO=smoke -e DURATION=1m loadtest/k6/family-mix.js
+```
+
+## Sunday run (UAE times)
+
+| Time | Step | Who |
+|---|---|---|
+| 10:00 | `loadtest.sh up -auto-approve` from a separate worktree (about 25 min: RDS Multi-AZ) | Codex |
+| 10:30 | `loadtest.sh seed 10000` | Claude |
+| 10:45 | `run smoke 1000 1`, then `run steady 1000 1` (T1, 150 req/s) | Claude |
+| 11:30 | `run steady 10000 2` (T2, 1,500 req/s) | Claude |
+| 12:15 | `run push_outage 10000 3`, `run storm 10000 2`, `run parent_rush 10000 2`, `run signup 10000 2`, `run sockets 10000 1` | Claude |
+| 14:30 | If a tier failed: step one size up (API count, RDS class), re-run that tier only, note the step | Claude + Codex |
+| by 17:00 | Stop. `loadtest.sh down -auto-approve`; confirm nothing named `osra-loadtest-*` is left | Codex, Claude checks |
+| 20:00 | Report to Karim | Claude |
+
+Stop at once and tear down if the Budget alert fires (US$40 = 80% of the cap) or anything named `osra-staging-*`
+changes.
+
+## Pass / fail
+
+k6 thresholds: 5xx under 0.1%, device p95 < 300 ms and p99 < 1 s, parent p95 < 500 ms, parent action to the other
+parent's WebSocket frame p95 < 2 s. From CloudWatch at the target: API CPU < 60%, RDS CPU < 60%, DB connections < 80%
+of max, Valkey CPU < 50%, autoscaling within 3 minutes of a ramp.

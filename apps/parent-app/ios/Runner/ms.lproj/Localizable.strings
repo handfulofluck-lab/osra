@@ -1,0 +1,4 @@
+/* Parent alert push (#410). The server sends these keys and no text, so the child's name
+   and the alert detail never leave our infrastructure for Apple to process. */
+"PUSH_ALERT_TITLE" = "Amaran OSRA";
+"PUSH_ALERT_BODY" = "Buka OSRA untuk melihat butirannya.\nMelindungi keluarga anda sepanjang masa.";
