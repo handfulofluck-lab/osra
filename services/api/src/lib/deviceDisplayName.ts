@@ -8,10 +8,11 @@
 export const MAX_DEVICE_DISPLAY_NAME_LENGTH = 30;
 
 /**
- * Reject ASCII/C1 control characters (including CR/LF/TAB) and explicit Unicode bidi override/isolate
- * formatting characters that can spoof alert headers or UI text.
+ * Reject ASCII/C1 control characters (including CR/LF/TAB), explicit Unicode bidi override/isolate
+ * and direction-mark characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), and
+ * zero-width spoof spaces (U+200B, U+FEFF) while preserving ZWJ (U+200D) for emoji graphemes.
  */
-const DISALLOWED_DISPLAY_NAME_CHARS = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/;
+const DISALLOWED_DISPLAY_NAME_CHARS = /[\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
 
 export type DeviceNameValidationResult =
   | { ok: true; value: string | null }

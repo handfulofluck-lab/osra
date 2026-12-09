@@ -59,6 +59,12 @@ describe("deviceDisplayName helper (#1574)", () => {
     });
     expect(validateDeviceDisplayName("Line1\nLine2", "Pixel 7a")).toEqual({ ok: false, code: "invalid_chars" });
     expect(validateDeviceDisplayName("Spoof\u202Ename", "Pixel 7a")).toEqual({ ok: false, code: "invalid_chars" });
+    expect(validateDeviceDisplayName("Mark\u200Ename", "Pixel 7a")).toEqual({ ok: false, code: "invalid_chars" });
+    expect(validateDeviceDisplayName("Mark\u200Fname", "Pixel 7a")).toEqual({ ok: false, code: "invalid_chars" });
+    expect(validateDeviceDisplayName("Mark\u061Cname", "Pixel 7a")).toEqual({ ok: false, code: "invalid_chars" });
+    expect(validateDeviceDisplayName("Zero\u200Bwidth", "Pixel 7a")).toEqual({ ok: false, code: "invalid_chars" });
+    expect(validateDeviceDisplayName("Bom\uFEFFname", "Pixel 7a")).toEqual({ ok: false, code: "invalid_chars" });
+    expect(validateDeviceDisplayName("Family 👨‍👩‍👧", "Pixel 7a")).toEqual({ ok: true, value: "Family 👨‍👩‍👧" });
   });
 });
 
