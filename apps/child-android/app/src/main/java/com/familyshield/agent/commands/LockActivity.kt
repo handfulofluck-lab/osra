@@ -15,8 +15,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,27 +41,35 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.view.WindowCompat
 import com.familyshield.agent.R
 import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.dto.ParentCallContactDto
+import com.familyshield.agent.ui.brand.OsraBrandBlock
+import com.familyshield.agent.ui.brand.OsraEmergencyNoteBox
+import com.familyshield.agent.ui.brand.OsraSloganFooter
+import com.familyshield.agent.ui.brand.OsraStateBadge
 import com.familyshield.agent.ui.callparent.CallParentChooser
 import com.familyshield.agent.ui.callparent.CallParentDecision
 import com.familyshield.agent.ui.callparent.CallParentNoNumberDialog
 import com.familyshield.agent.ui.callparent.CallParentPolicy
+import com.familyshield.agent.ui.theme.OsraTheme
+import com.familyshield.agent.ui.theme.OsraTokens
 import com.familyshield.agent.enforcement.AndroidPackageFacts
 import com.familyshield.agent.enforcement.KeyguardPolicy
 import com.familyshield.agent.enforcement.LockEnforcementPolicy
@@ -145,6 +155,7 @@ class LockActivity : ComponentActivity() {
         // activity in front of the bouncer and locked the owner out of their own PIN (2026-10-17, handset).
         // The overlay defers to the keyguard instead — see applyMode and KeyguardPolicy.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // Intercept and swallow back press: lock/pause overlay cannot be dismissed by child (AND-05)
@@ -256,8 +267,19 @@ class LockActivity : ComponentActivity() {
                 }
                 allowedAppsState.value = loadAlwaysAllowedShortcuts(decision.mode)
                 setContent {
-                    MaterialTheme {
-                        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF131318)) {
+                    val darkTheme = isSystemInDarkTheme()
+                    SideEffect {
+                        val controller = WindowCompat.getInsetsController(window, window.decorView)
+                        controller.isAppearanceLightStatusBars = !darkTheme
+                        controller.isAppearanceLightNavigationBars = !darkTheme
+                    }
+                    OsraTheme.OsraTheme(darkTheme = darkTheme) {
+                        val palette = OsraTheme.LocalOsraPalette.current
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = palette.page,
+                            contentColor = palette.ink,
+                        ) {
                             Box {
                                 OverlayScreen(
                                     mode = decision.mode,
@@ -447,6 +469,15 @@ private fun OverlayScreen(
     onEmergencyCall: () -> Unit = {},
     onCallParent: () -> Unit = {},
 ) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
+    val spaces = OsraTokens.spaces
+    val controlShape = RoundedCornerShape(radii.control)
+    val stateIcon = if (mode == LockActivity.MODE_PAUSED_INTERNET) {
+        R.drawable.ic_state_internet_paused_24
+    } else {
+        R.drawable.ic_state_lock_24
+    }
     val title = when (mode) {
         LockActivity.MODE_BEDTIME -> R.string.c02_reason_bedtime
         LockActivity.MODE_PAUSED_INTERNET -> R.string.lock_paused_internet_title
@@ -459,79 +490,121 @@ private fun OverlayScreen(
     }
     // #489: at targetSdk 35 the screen is drawn edge to edge, so in landscape the title sat under the
     // status bar and the cutout. The root keeps its 32 dp and adds whatever the system bars take.
-    Column(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+    // #829 (U30): OsraTheme ground, top brand block, 56 dp state badge, calm non-red call controls,
+    // tint emergency note box, and hairline + slogan + plain non-clickable osratech.com footer.
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp),
     ) {
-        Text(
-            text = stringResource(title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(subtitle),
-            color = Color(0xFFAEB0B8),
-            textAlign = TextAlign.Center,
-        )
-        if (alwaysAllowedApps.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(28.dp))
-            Text(
-                text = stringResource(R.string.lock_always_allowed_heading),
-                style = MaterialTheme.typography.titleSmall,
-                color = Color(0xFFCBD0DC),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            alwaysAllowedApps.chunked(3).forEach { rowApps ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                ) {
-                    rowApps.forEach { app ->
-                        AllowedAppIconTile(
-                            app = app,
-                            onClick = { onOpenAllowedApp(app.packageId) },
-                        )
+        val viewportHeight = maxHeight
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = viewportHeight),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            OsraBrandBlock(brandLabel = stringResource(R.string.brand_header))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = spaces.xl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                OsraStateBadge(iconRes = stateIcon)
+                Spacer(modifier = Modifier.height(spaces.lg))
+                Text(
+                    text = stringResource(title),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        textDirection = TextDirection.Content,
+                    ),
+                    color = palette.ink,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(spaces.sm))
+                Text(
+                    text = stringResource(subtitle),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        textDirection = TextDirection.Content,
+                    ),
+                    color = palette.muted,
+                    textAlign = TextAlign.Center,
+                )
+                if (alwaysAllowedApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(spaces.xl))
+                    Text(
+                        text = stringResource(R.string.lock_always_allowed_heading),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        color = palette.muted,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(spaces.md))
+                    alwaysAllowedApps.chunked(3).forEach { rowApps ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        ) {
+                            rowApps.forEach { app ->
+                                AllowedAppIconTile(
+                                    app = app,
+                                    onClick = { onOpenAllowedApp(app.packageId) },
+                                )
+                            }
+                        }
                     }
+        }
+                // osra-security#95/#97 L4: emergency calling and calling a parent stay directly reachable
+                // under Lock/Pause even when the parent has configured no always-allowed apps.
+                // #829 (U30): no red on lock screens — a lock is not a danger.
+                Spacer(modifier = Modifier.height(spaces.xl))
+                OutlinedButton(
+                    onClick = onEmergencyCall,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+                    shape = controlShape,
+                    border = BorderStroke(1.dp, palette.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = palette.card,
+                        contentColor = palette.ink,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.lock_emergency_call),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
                 }
+                OutlinedButton(
+                    onClick = onCallParent,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+                    shape = controlShape,
+                    border = BorderStroke(1.dp, palette.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = palette.raised,
+                        contentColor = palette.ink,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.c02_call_parent),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            textDirection = TextDirection.Content,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Spacer(modifier = Modifier.height(spaces.md))
+                OsraEmergencyNoteBox(text = stringResource(R.string.lock_emergency_note))
             }
-        }
-        // osra-security#95/#97 L4: emergency calling and calling a parent stay directly reachable
-        // under Lock/Pause even when the parent has configured no always-allowed apps.
-        Spacer(modifier = Modifier.height(28.dp))
-        OutlinedButton(
-            onClick = onEmergencyCall,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
-            border = BorderStroke(1.dp, Color(0xFFEF4444)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5)),
-        ) {
-            Text(
-                text = stringResource(R.string.lock_emergency_call),
-                textAlign = TextAlign.Center,
+
+            OsraSloganFooter(
+                slogan = stringResource(R.string.brand_slogan),
+                domain = stringResource(R.string.brand_domain),
             )
         }
-        OutlinedButton(
-            onClick = onCallParent,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
-            border = BorderStroke(1.dp, Color(0xFF475569)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-        ) {
-            Text(
-                text = stringResource(R.string.c02_call_parent),
-                textAlign = TextAlign.Center,
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.c02_emergency_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF94A3B8),
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
@@ -540,15 +613,22 @@ private fun AllowedAppIconTile(
     app: AlwaysAllowedShortcut,
     onClick: () -> Unit,
 ) {
+    val palette = OsraTheme.LocalOsraPalette.current
+    val radii = OsraTheme.LocalOsraRadii.current
+    val tileShape = RoundedCornerShape(radii.card)
+    val tileBorder = BorderStroke(
+        1.dp,
+        if (palette.cardBorder == OsraTheme.Transparent) palette.border else palette.cardBorder,
+    )
     Surface(
         modifier = Modifier
             .width(92.dp)
             .heightIn(min = 92.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(tileShape)
             .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF1E222D),
-        border = BorderStroke(1.dp, Color(0xFF334155)),
+        shape = tileShape,
+        color = palette.card,
+        border = tileBorder,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -559,29 +639,31 @@ private fun AllowedAppIconTile(
                 Image(
                     bitmap = app.icon,
                     contentDescription = null,
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(radii.control)),
                 )
             } else {
                 val initial = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF334155)),
+                        .clip(RoundedCornerShape(radii.control))
+                        .background(palette.tint),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = initial,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = palette.primary,
                     )
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = app.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    textDirection = TextDirection.Content,
+                ),
+                color = palette.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

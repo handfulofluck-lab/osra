@@ -47,6 +47,7 @@ const PREVIEW_MAX_CHARS = 240;
 
 type Severity = "info" | "warning" | "critical";
 interface Verdict { flagged: boolean; severity: Severity; concernTypes: string[] }
+const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
 const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b((how (to|can I|do I)|ways to|want to)\s+(kill myself|commit suicide|end my life)|suicide methods|painless (ways to die|death|suicide)|ways to die|kill myself)\b/i, concern: "self_harm" },
@@ -55,13 +56,17 @@ const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b(how to hack|ddos tool|dox someone)\b/i, concern: "cyberbullying" },
 ];
 
-export function localSearchCheck(query: string): Verdict {
-  const concerns = [...new Set(
-    SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern),
-  )];
-  if (concerns.length === 0) return { flagged: false, severity: "info", concernTypes: [] };
-  const severity = concerns.includes("self_harm") ? "critical" : "warning";
-  return { flagged: true, severity, concernTypes: concerns };
+// An explicit first-person action in a search is higher signal than a general reference to self-harm.
+// Exclude the narrow exercise-injury phrasing after "hurt/harm myself" without excluding a separate intent match.
+const SELF_HARM_SEARCH_INTENT =
+  /\b(?:how (?:to|can i|do i)|(?:best|easiest|fastest) ways? to|ways? to|want to)\s+(?:(?:hurt|harm) myself\b(?!\s+less\s+(?:when|while)\s+(?:i\s+)?(?:exercis(?:e|ing)|work(?:ing)?\s+out|train(?:ing)?|stretch(?:ing)?|run(?:ning)?)\b)|end my life\b)/i;
+
+export function localSearchCheck(query: string, context: "search" | "web"): Verdict {
+  const concerns = new Set(SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern));
+  if (context === "search" && SELF_HARM_SEARCH_INTENT.test(query)) concerns.add("self_harm");
+  if (concerns.size === 0) return { flagged: false, severity: "info", concernTypes: [] };
+  const severity = concerns.has("self_harm") ? "critical" : "warning";
+  return { flagged: true, severity, concernTypes: [...concerns] };
 }
 
 function aiVerdictFrom(data: unknown): Verdict | null {
@@ -169,7 +174,21 @@ export async function contentRoutes(app: FastifyInstance) {
       ? new Date().getFullYear() - child.birthYear
       : undefined;
 
-    const verdict = (await analyzeContentWithAi(query, "search", childAge)) ?? localSearchCheck(query);
+    const modelVerdict = await analyzeContentWithAi(query, "search", childAge);
+    const localVerdict = localSearchCheck(query, "search");
+    let verdict = localVerdict;
+    if (modelVerdict?.flagged) {
+      verdict = modelVerdict;
+      if (localVerdict.flagged) {
+        verdict = {
+          flagged: true,
+          severity: SEVERITY_RANK[localVerdict.severity] > SEVERITY_RANK[modelVerdict.severity]
+            ? localVerdict.severity
+            : modelVerdict.severity,
+          concernTypes: [...new Set([...modelVerdict.concernTypes, ...localVerdict.concernTypes])],
+        };
+      }
+    }
     const appKey = `search:${engine.toLowerCase()}`;
     const previewCipher = encryptSnippet(query.slice(0, PREVIEW_MAX_CHARS));
     if (!verdict.flagged) {
@@ -257,7 +276,7 @@ export async function contentRoutes(app: FastifyInstance) {
     // ADR-0008 §2b: withdrawal of consent stops collection.
     if (!(await assertProcessingAllowed(childId, reply))) return;
 
-    const verdict = (await analyzeContentWithAi(title, "web")) ?? localSearchCheck(title);
+    const verdict = (await analyzeContentWithAi(title, "web")) ?? localSearchCheck(title, "web");
     if (!verdict.flagged) {
       return reply.code(200).send({ flagged: false, severity: "info" as Severity, concernTypes: [] });
     }
