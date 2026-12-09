@@ -184,9 +184,12 @@ class _SettingsP22BodyState extends ConsumerState<SettingsP22Body> {
 
   Future<void> _saveTimeZone(String id) async {
     setState(() => _savingTimeZone = true);
+    // Captured before the await: if the parent leaves Settings while the save is in flight, this widget's
+    // `ref` is gone, but the app-scoped family state must still refresh to the accepted zone (Codex, #1313).
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await ref.read(apiClientProvider).raw.patch('/v1/family/me', data: {'timezone': id});
-      ref.invalidate(familyProvider);
+      await container.read(apiClientProvider).raw.patch('/v1/family/me', data: {'timezone': id});
+      container.invalidate(familyProvider);
     } catch (e) {
       if (mounted) {
         showErrorSnackBar(
