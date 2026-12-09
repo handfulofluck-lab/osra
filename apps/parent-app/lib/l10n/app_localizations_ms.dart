@@ -1789,6 +1789,18 @@ class AppLocalizationsMs extends AppLocalizations {
   String get flagVoteThanks => 'Terima kasih, diambil maklum';
 
   @override
+  String get socialMuteSenderMuted =>
+      'Pemberitahuan mesej teks berulang daripada pengirim ini telah disenyapkan.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'Pemberitahuan bagi mesej yang sepadan dengan mesej ini daripada pengirim yang sama disenyapkan selama 7 hari.';
+
+  @override
+  String get socialMuteNone =>
+      'Terima kasih, jawapan anda telah disimpan. Tiada pemberitahuan disenyapkan.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }

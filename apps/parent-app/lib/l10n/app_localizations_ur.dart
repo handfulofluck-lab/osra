@@ -1795,6 +1795,18 @@ class AppLocalizationsUr extends AppLocalizations {
   String get flagVoteThanks => 'شکریہ، نوٹ کر لیا گیا';
 
   @override
+  String get socialMuteSenderMuted =>
+      'اس بھیجنے والے کے بار بار آنے والے متنی پیغامات کی اطلاعیں خاموش کر دی گئی ہیں۔';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'اس بھیجنے والے کے اس سے ملتے جلتے پیغامات کی اطلاعیں 7 دن کے لیے خاموش کر دی گئی ہیں۔';
+
+  @override
+  String get socialMuteNone =>
+      'شکریہ، آپ کا جواب محفوظ ہو گیا ہے۔ کوئی اطلاع خاموش نہیں کی گئی۔';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }

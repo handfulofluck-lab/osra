@@ -1789,6 +1789,18 @@ class AppLocalizationsTr extends AppLocalizations {
   String get flagVoteThanks => 'Teşekkürler, kaydedildi';
 
   @override
+  String get socialMuteSenderMuted =>
+      'Bu göndericiden gelen yinelenen kısa mesaj bildirimleri sessize alındı.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'Bu göndericiden gelen ve bu mesajla eşleşen mesajların bildirimleri 7 gün boyunca sessize alındı.';
+
+  @override
+  String get socialMuteNone =>
+      'Teşekkürler, yanıtınız kaydedildi. Hiçbir bildirim sessize alınmadı.';
+
+  @override
   String flagVoteBy(String name, String vote) {
     return '$name: $vote';
   }

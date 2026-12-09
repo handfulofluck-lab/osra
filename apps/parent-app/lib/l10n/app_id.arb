@@ -1420,5 +1420,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "socialMuteSenderMuted": "Notifikasi pesan teks berulang dari pengirim ini telah dibisukan.",
+  "socialMuteTemplateSuppressed": "Notifikasi pesan dari pengirim ini yang serupa dengan pesan ini dibisukan selama 7 hari.",
+  "socialMuteNone": "Terima kasih, jawaban Anda telah disimpan. Tidak ada notifikasi yang dibisukan."
 }
