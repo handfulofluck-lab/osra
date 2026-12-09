@@ -62,7 +62,7 @@ class LockForceClosePolicyTest {
 
     @Test
     fun `strictly Lock-only — Pause internet, Pause device, and Unlock never close apps or pause media`() {
-        for (mode in listOf(LockActivity.MODE_PAUSED_INTERNET, LockActivity.MODE_PAUSED, LockActivity.MODE_UNLOCK, null)) {
+        for (mode in listOf(LockActivity.MODE_PAUSED_INTERNET, LockActivity.MODE_DISMISS, LockActivity.MODE_UNLOCK, null)) {
             val plan = LockForceClosePolicy.plan(
                 enabled = true,
                 mode = mode,
