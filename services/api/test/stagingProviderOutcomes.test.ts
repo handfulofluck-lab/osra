@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flaggedProviders, readProviderAnalysis } from "../src/lib/stagingProviderOutcomes.js";
+import { flaggedProviders, readOwnScanScoreReceipt, readProviderAnalysis, readProviderModelSnapshot } from "../src/lib/stagingProviderOutcomes.js";
 
 const trace = "fixture-trace";
 const scores = { cyberbullying: 0, self_harm: 0.36, grooming: 0, violence: 0, sexual_content: 0, substance_use: 0, hate_speech: 0 };
@@ -73,5 +73,78 @@ describe("private provider receipts", () => {
     const result = readProviderAnalysis({ ...both, mode: "own", outcomes: { own: data } }, "own", trace);
     expect(result.providers.own).toEqual(unavailable);
     expect(result.verdict).toBeNull();
+  });
+
+  it("accepts a French hybrid second-look bedrock receipt in own mode with honest regions and path", () => {
+    // Mutants: rejecting outcomes.bedrock in own mode when hybrid_second_look=true, mis-stamping
+    // Frankfurt Bedrock as eu-north-1, or reporting path='own' instead of 'hybrid_second_look' breaks this.
+    const frQuietOwn = {
+      status: "scored", model: "v9b", flagged: false, severity: "info",
+      categories: { cyberbullying: 0.12, self_harm: 0, grooming: 0.28, violence: 0, sexual_content: 0, substance_use: 0, hate_speech: 0 },
+      flagged_categories: [], language: "fr",
+    };
+    const frBedrock = {
+      status: "scored", model: "openai.gpt-oss-20b-1:0", flagged: true, severity: "critical",
+      categories: { cyberbullying: 0, self_harm: 0, grooming: 0.91, violence: 0, sexual_content: 0, substance_use: 0, hate_speech: 0, safe: 0.09 },
+      flagged_categories: ["grooming"],
+    };
+    const envelope = {
+      trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
+      outcomes: { own: frQuietOwn, bedrock: frBedrock },
+    };
+    const result = readProviderAnalysis(envelope, "own", trace);
+    expect(result.verdict).toEqual({ flagged: true, severity: "critical", concernTypes: ["grooming"] });
+    expect(result.providers.own).toEqual({
+      status: "scored", region: "eu-north-1", model: "v9b", flagged: false, flagged_categories: [], categories: {},
+    });
+    expect(result.providers.bedrock).toEqual({
+      status: "scored", region: "eu-central-1", model: "openai.gpt-oss-20b-1:0",
+      flagged: true, flagged_categories: ["grooming"], categories: { grooming: 0.91 },
+    });
+    expect(readProviderModelSnapshot(envelope, result.providers.own, result.providers.bedrock)).toEqual({
+      modelVersion: "v9b", lang: "fr", topCategory: "grooming", topScore: 0.91, cutoff: null, path: "hybrid_second_look",
+    });
+    expect(readOwnScanScoreReceipt(envelope, result.providers.own)).toEqual({
+      modelVersion: "v9b", lang: "fr", topCategory: "grooming", topScore: 0.28,
+    });
+  });
+
+  it("rejects bedrock in own mode without hybrid_second_look=true or for non-French own language", () => {
+    // Mutants: allowing arbitrary bedrock injection in own mode or non-French languages breaks this.
+    const frOwn = { ...own, model: "v9b", language: "fr" };
+    const noFlag = readProviderAnalysis({ trace_id: trace, region: "eu-north-1", mode: "own", outcomes: { own: frOwn, bedrock } }, "own", trace);
+    expect(noFlag.verdict).toBeNull();
+    expect(noFlag.providers).toEqual({ own: unavailable });
+
+    const nonFrench = readProviderAnalysis({
+      trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
+      outcomes: { own, bedrock },
+    }, "own", trace);
+    expect(nonFrench.verdict).toBeNull();
+    expect(nonFrench.providers).toEqual({ own: unavailable });
+  });
+
+  it("preserves surviving peer in French hybrid second look when one provider is unavailable", () => {
+    // Mutant: dropping own when bedrock times out, or dropping bedrock when own is unavailable.
+    const frOwn = { ...own, model: "v9b", language: "fr" };
+    const bedrockDown = {
+      trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
+      outcomes: { own: frOwn, bedrock: { status: "unavailable", reason: "timeout" } },
+    };
+    const r1 = readProviderAnalysis(bedrockDown, "own", trace);
+    expect(r1.verdict).toEqual({ flagged: true, severity: "warning", concernTypes: ["self_harm"] });
+    expect(r1.providers.bedrock).toEqual({ status: "unavailable", reason: "timeout" });
+    expect(readProviderModelSnapshot(bedrockDown, r1.providers.own, r1.providers.bedrock)?.path).toBe("own");
+
+    const ownDown = {
+      trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
+      outcomes: { own: unavailable, bedrock },
+    };
+    const r2 = readProviderAnalysis(ownDown, "own", trace);
+    expect(r2.verdict).toEqual({ flagged: true, severity: "warning", concernTypes: ["self_harm"] });
+    expect(r2.providers.bedrock).toMatchObject({ status: "scored", region: "eu-central-1" });
+    expect(readProviderModelSnapshot(ownDown, r2.providers.own, r2.providers.bedrock)).toEqual({
+      modelVersion: "openai.gpt-oss-20b-1:0", lang: "fr", topCategory: "self_harm", topScore: 0.36, cutoff: null, path: "hybrid_second_look",
+    });
   });
 });

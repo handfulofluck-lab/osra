@@ -230,7 +230,7 @@ async function analyzeStagingFixture(text: string, qa: StagingQaModel, batchDead
       if (qa.allChildren && scored?.region !== "eu-north-1") return failure(true, "unavailable");
       const analysis = readProviderAnalysis(scored, providerMode, qa.traceId);
       return {
-        ...analysis, attempted: true, model: readProviderModelSnapshot(scored, analysis.providers.own),
+        ...analysis, attempted: true, model: readProviderModelSnapshot(scored, analysis.providers.own, analysis.providers.bedrock),
         ownScore: readOwnScanScoreReceipt(scored, analysis.providers.own),
       };
     }

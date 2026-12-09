@@ -32,7 +32,7 @@ K31-Mac's independent rescore (`#1305` `7326864985`) matched all 24 comparisons 
 | `id` | **`v11`** | No | Approved staging rollout; independent rescore PASS (`65.73%/11.73%` Test D, `94.29%/8.57%` Bureau) |
 | `ms` | **`v11`** | No | Approved staging rollout; independent rescore PASS (`58.16%/8.82%` Test D, `92.14%/11.43%` Bureau) |
 | `ar` | `v9b` | No | Stays on `v9b` |
-| `fr` | `v9b` | **Yes (`hybrid_second_look_langs: ["fr"]`)** | Stays on `v9b` paired with Frankfurt GPT OSS (`openai.gpt-oss-20b-1:0`) when `OSRA_STAGING_QA_ENGINE=both` |
+| `fr` | `v9b` | **Yes (`hybrid_second_look_langs: ["fr"]`)** | Stays on `v9b` paired with Frankfurt GPT OSS (`openai.gpt-oss-20b-1:0`) via `requires_hybrid_second_look` when `OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED=1` (or in `OSRA_STAGING_QA_ENGINE=both` windows) |
 | `tr` | `v9` | No | Stays on `v9` |
 | `ur` | `v9` | No | Stays on `v9` |
 
@@ -40,9 +40,10 @@ K31-Mac's independent rescore (`#1305` `7326864985`) matched all 24 comparisons 
 
 ### ADR-0046 Boundary Preserved
 
-- `OSRA_STAGING_QA_ENGINE=own` and Stockholm consented staging mode (`OSRA_STAGING_AI_ALL_CHILDREN=1`) **never** call Bedrock.
-- `hybrid_second_look_langs` (`["fr"]`) is declarative metadata validated by `own_model_service.load_serving_config()`, exposed on `/health/own-model`, and queryable via `staging_qa.requires_hybrid_second_look(lang, config)`.
-- French hybrid scoring runs GPT OSS (`openai.gpt-oss-20b-1:0`) strictly in approved `both` windows with the pinned Frankfurt Bedrock VPC endpoint.
+- By default (`OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED` unset or `0`), `OSRA_STAGING_QA_ENGINE=own` and Stockholm consented staging mode (`OSRA_STAGING_AI_ALL_CHILDREN=1`) **never** call Bedrock.
+- `hybrid_second_look_langs` (`["fr"]`) is validated by `own_model_service.load_serving_config()`, exposed on `/health/own-model`, and wired into `staging_qa._provider_receipts()` via `staging_qa.requires_hybrid_second_look(lang, config)` behind the explicit default-off opt-in `OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED=1`.
+- When opted in (`OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED=1` in `OSRA_STAGING_QA_ENGINE=own` with a serving config listing `"fr"` in `hybrid_second_look_langs`), only French (`fr`) invokes Frankfurt GPT OSS (`openai.gpt-oss-20b-1:0`) through the pinned Frankfurt Bedrock VPC endpoint (`MAX_INFERENCE_SECONDS` = 2 s cap), returning independent `own` (`eu-north-1`) and `bedrock` (`eu-central-1`) per-provider receipts on the same `trace_id` with `hybrid_second_look: true` (`SocialEvent.path = "hybrid_second_look"`). Non-French languages (`en`, `ar`, `id`, `ms`, `tr`, `ur`) never invoke Bedrock.
+- Enabling `OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED=1` on consented staging (`OSRA_STAGING_AI_ALL_CHILDREN=1`) requires both API and AI-engine rollout plus architecture/security sign-off against ADR-0046.
 
 ## 3. Staging Rollout Inputs (AWS Operator Only — Claude or Codex)
 

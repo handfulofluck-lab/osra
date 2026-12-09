@@ -6,7 +6,7 @@ type Severity = "info" | "warning" | "critical";
 type Reason = "timeout" | "unavailable";
 type Receipt = { status: "unavailable"; reason: Reason } | {
   status: "scored";
-  region?: "eu-north-1";
+  region?: "eu-north-1" | "eu-central-1";
   model: string;
   flagged: boolean;
   flagged_categories: string[];
@@ -28,6 +28,7 @@ export type ProviderModelSnapshot = {
 
 const harmful = ["cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech"];
 const languages = new Set(["en", "id", "ms", "tr", "ur", "ar", "fr", "uncertain"]);
+const hybridSecondLookLanguages = new Set(["fr"]);
 const ownModels = new Set(["v9", "v9b", "v9+v9b", "v11", "v11b"]);
 const selected = (mode: ProviderMode): Provider[] => mode === "both" ? ["bedrock", "own"] : [mode];
 const unavailable = (reason: Reason = "unavailable"): Receipt => ({ status: "unavailable", reason });
@@ -74,18 +75,26 @@ export function readProviderAnalysis(data: unknown, mode: ProviderMode, traceId:
   const stockholmOwn = mode === "own" && data.region === "eu-north-1";
   if (data.region !== STAGING_QA_REGION && !stockholmOwn) return failedProviders(mode, "unavailable");
   const outcomes = data.outcomes;
-  if (Object.keys(outcomes).length !== names.length || !names.every((name) => Object.hasOwn(outcomes, name))) {
+  const rawOwn = outcomes.own;
+  const hybridOwnEligible = record(rawOwn) && (
+    rawOwn.status === "unavailable" ||
+    (typeof rawOwn.language === "string" && hybridSecondLookLanguages.has(rawOwn.language))
+  );
+  const hybridSecondLook = mode === "own" && data.hybrid_second_look === true &&
+    Object.hasOwn(outcomes, "bedrock") && hybridOwnEligible;
+  const expectedNames: Provider[] = hybridSecondLook ? ["own", "bedrock"] : names;
+  if (Object.keys(outcomes).length !== expectedNames.length || !expectedNames.every((name) => Object.hasOwn(outcomes, name))) {
     return failedProviders(mode, "unavailable");
   }
   const providers: ProviderReceipts = {};
   const concerns = new Set<string>();
   let anyScored = false;
   let severity: Severity = "info";
-  for (const name of names) {
+  for (const name of expectedNames) {
     const outcome = readOutcome(name, outcomes[name]);
     providers[name] = outcome.receipt;
     if (outcome.receipt.status !== "scored") continue;
-    if (stockholmOwn) outcome.receipt.region = "eu-north-1";
+    if (stockholmOwn) outcome.receipt.region = name === "own" ? "eu-north-1" : STAGING_QA_REGION;
     anyScored = true;
     if (outcome.severity === "critical" || severity === "info") severity = outcome.severity;
     for (const category of outcome.receipt.flagged_categories) concerns.add(category);
@@ -93,18 +102,38 @@ export function readProviderAnalysis(data: unknown, mode: ProviderMode, traceId:
   return { providers, verdict: anyScored ? { flagged: concerns.size > 0, severity, concernTypes: [...concerns] } : null };
 }
 
-export function readProviderModelSnapshot(data: unknown, receipt: ProviderReceipts["own"]): ProviderModelSnapshot | undefined {
-  if (receipt?.status !== "scored" || !record(data) || !record(data.outcomes) || !record(data.outcomes.own)) return undefined;
-  const raw = data.outcomes.own;
-  const top = Object.entries(receipt.categories).sort((a, b) => b[1] - a[1])[0];
-  return {
-    modelVersion: receipt.model,
-    lang: typeof raw.language === "string" && languages.has(raw.language) ? raw.language : null,
-    topCategory: top?.[0] ?? null,
-    topScore: top?.[1] ?? null,
-    cutoff: typeof raw.cutoff === "number" && Number.isFinite(raw.cutoff) ? raw.cutoff : null,
-    path: receipt.model === "v9+v9b" ? "hybrid_second_look" : "own",
-  };
+export function readProviderModelSnapshot(
+  data: unknown,
+  receipt: ProviderReceipts["own"],
+  bedrock?: ProviderReceipts["bedrock"],
+): ProviderModelSnapshot | undefined {
+  const hybridScored = record(data) && data.hybrid_second_look === true && bedrock?.status === "scored";
+  if (receipt?.status === "scored" && record(data) && record(data.outcomes) && record(data.outcomes.own)) {
+    const raw = data.outcomes.own;
+    const ownTop = Object.entries(receipt.categories).sort((a, b) => b[1] - a[1])[0];
+    const bedrockTop = hybridScored ? Object.entries(bedrock.categories).sort((a, b) => b[1] - a[1])[0] : undefined;
+    const top = ownTop ?? bedrockTop;
+    return {
+      modelVersion: receipt.model,
+      lang: typeof raw.language === "string" && languages.has(raw.language) ? raw.language : null,
+      topCategory: top?.[0] ?? null,
+      topScore: top?.[1] ?? null,
+      cutoff: typeof raw.cutoff === "number" && Number.isFinite(raw.cutoff) ? raw.cutoff : null,
+      path: receipt.model === "v9+v9b" || hybridScored ? "hybrid_second_look" : "own",
+    };
+  }
+  if (hybridScored) {
+    const top = Object.entries(bedrock.categories).sort((a, b) => b[1] - a[1])[0];
+    return {
+      modelVersion: bedrock.model,
+      lang: "fr",
+      topCategory: top?.[0] ?? null,
+      topScore: top?.[1] ?? null,
+      cutoff: null,
+      path: "hybrid_second_look",
+    };
+  }
+  return undefined;
 }
 
 export function flaggedProviders(receipts: ProviderReceipts): ProviderReceipts {
