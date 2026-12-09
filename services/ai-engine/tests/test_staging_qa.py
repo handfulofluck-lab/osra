@@ -750,46 +750,82 @@ def test_french_hybrid_second_look_respects_default_off_flag_and_default_config(
         assert setup_qa.calls == []
 
 
-def test_french_hybrid_second_look_in_consented_stockholm_mode_only_when_explicitly_enabled(consented_staging, monkeypatch, caplog):
-    # Mutants: calling Bedrock in consented mode without explicit opt-in, or calling Bedrock on English
-    # when opted in, violates ADR-0046 and French-only scoping.
+def test_consented_stockholm_mode_never_calls_bedrock_even_with_hybrid_flag_or_french_config(consented_staging, monkeypatch, caplog):
+    # Mutants: allowing OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED=1 in consented mode or skipping
+    # the `not consented` guard in _provider_receipts violates ADR-0046.
     _, hosted, bedrock = consented_staging
     _install_swap_prep_registry(monkeypatch, v9b_flagged=False)
     monkeypatch.delenv("OSRA_STAGING_QA_EXPIRES_AT", raising=False)
     monkeypatch.delenv("OSRA_STAGING_QA_FIXTURE_SHA256", raising=False)
 
     fr_text = "Bonjour, envoie une photo maintenant."
-    en_text = "Hello, see you at school tomorrow."
     with TestClient(app) as client:
-        # Default off: consented French stays Stockholm own-only.
+        # 1) Disarmed (default): valid consented French scan stays Stockholm own-only.
         monkeypatch.delenv("OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED", raising=False)
-        off_res = client.post(PATH, json=payload(text=fr_text, include_provider_outcomes=True, consented_staging=True))
-        assert off_res.status_code == 200
-        assert set(off_res.json()["outcomes"]) == {"own"}
-        assert bedrock.calls == []
-
-        # Explicitly enabled: French gets Frankfurt GPT-OSS second look; English stays own-only.
-        monkeypatch.setenv("OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED", "1")
         with caplog.at_level("INFO", logger=staging_qa.__name__):
-            on_fr = client.post(PATH, json=payload(text=fr_text, include_provider_outcomes=True, consented_staging=True))
-        assert on_fr.status_code == 200
-        fr_json = on_fr.json()
+            off_res = client.post(PATH, json=payload(text=fr_text, include_provider_outcomes=True, consented_staging=True))
+        assert off_res.status_code == 200
+        fr_json = off_res.json()
         assert fr_json["region"] == "eu-north-1"
         assert fr_json["mode"] == "own"
-        assert fr_json["hybrid_second_look"] is True
-        assert set(fr_json["outcomes"]) == {"own", "bedrock"}
+        assert "hybrid_second_look" not in fr_json
+        assert set(fr_json["outcomes"]) == {"own"}
         assert fr_json["outcomes"]["own"]["language"] == "fr"
-        assert fr_json["outcomes"]["bedrock"]["status"] == "scored"
-        assert fr_text not in on_fr.text + caplog.text
-        assert len(bedrock.calls) == 1
+        assert fr_text not in off_res.text + caplog.text
+        assert bedrock.calls == []
 
-        bedrock.calls.clear()
-        on_en = client.post(PATH, json=payload(text=en_text, include_provider_outcomes=True, consented_staging=True))
-        assert on_en.status_code == 200
-        assert "hybrid_second_look" not in on_en.json()
-        assert set(on_en.json()["outcomes"]) == {"own"}
+        # 2) Armed hybrid flag in broader consented mode fails closed (404) with zero Bedrock calls.
+        monkeypatch.setenv("OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED", "1")
+        blocked = client.post(PATH, json=payload(text=fr_text, include_provider_outcomes=True, consented_staging=True))
+        assert blocked.status_code == 404 and blocked.json() == {"detail": "not_found"}
         assert bedrock.calls == []
     hosted.assert_not_called()
+
+
+def test_hybrid_second_look_enforces_french_only_dispatch_even_with_broader_serving_config(setup_qa, monkeypatch, tmp_path):
+    # Mutant: trusting hybrid_second_look_langs without the French-only outbound dispatch allowlist
+    # would send non-French languages to Bedrock when a valid serving config lists them.
+    raw_cfg = json.loads(own_model_service.SWAP_PREP_V11_CONFIG_PATH.read_text(encoding="utf-8"))
+    raw_cfg["hybrid_second_look_langs"] = ["en", "ar", "fr"]
+    cfg_path = tmp_path / "serving-broad-hybrid.json"
+    cfg_bytes = (json.dumps(raw_cfg, indent=1) + "\n").encode("utf-8")
+    cfg_path.write_bytes(cfg_bytes)
+    cfg_sha = hashlib.sha256(cfg_bytes).hexdigest()
+    broad_cfg = own_model_service.load_serving_config(cfg_path, expected_sha256=cfg_sha)
+    assert broad_cfg.hybrid_second_look_langs == frozenset({"en", "ar", "fr"})
+
+    monkeypatch.setattr(own_model_service, "APPROVED_PROMPT_SHA256", staging_qa.APPROVED_PROMPT_SHA256, raising=False)
+    for tag in ("V9", "V9B", "V11"):
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag}_MODEL_SHA256", "1" * 64)
+        monkeypatch.setenv(f"OSRA_STAGING_QA_{tag}_THRESHOLDS_SHA256", cfg_sha)
+    models = {
+        tag: own_model_service.LoadedModel(
+            tag=tag, model_name=f"osra-own-{tag}", model_sha256="1" * 64,
+            scorer=lambda _t: {label: 0.05 for label in own_model_service.LABELS},
+        )
+        for tag in ("v9", "v9b", "v11")
+    }
+    monkeypatch.setattr(own_model_service, "_registry", own_model_service.OwnModelRegistry(config=broad_cfg, models=models))
+    monkeypatch.setenv("OSRA_STAGING_QA_ENGINE", "own")
+    monkeypatch.setenv("OSRA_STAGING_QA_OWN_MODEL_ENABLED", "1")
+    monkeypatch.setenv("OSRA_STAGING_QA_ALLOW_SYNTHETIC_PAIR_TEXT", "1")
+    monkeypatch.setenv("OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED", "1")
+
+    with TestClient(app) as client:
+        for non_fr in ("Hello, how was school today?", "مرحبا كيف حالك اليوم"):
+            res = client.post(PATH, json=payload(text=non_fr, include_provider_outcomes=True))
+            assert res.status_code == 200
+            body = res.json()
+            assert "hybrid_second_look" not in body
+            assert set(body["outcomes"]) == {"own"}
+        assert setup_qa.calls == []
+
+        fr_res = client.post(PATH, json=payload(text="Bonjour, merci pour ton aide.", include_provider_outcomes=True))
+        assert fr_res.status_code == 200
+        fr_body = fr_res.json()
+        assert fr_body["hybrid_second_look"] is True
+        assert set(fr_body["outcomes"]) == {"own", "bedrock"}
+        assert len(setup_qa.calls) == 1
 
 
 def test_french_hybrid_second_look_degrades_gracefully_and_caps_bedrock_budget(setup_qa, monkeypatch, caplog):

@@ -75,9 +75,9 @@ describe("private provider receipts", () => {
     expect(result.verdict).toBeNull();
   });
 
-  it("accepts a French hybrid second-look bedrock receipt in own mode with honest regions and path", () => {
-    // Mutants: rejecting outcomes.bedrock in own mode when hybrid_second_look=true, mis-stamping
-    // Frankfurt Bedrock as eu-north-1, or reporting path='own' instead of 'hybrid_second_look' breaks this.
+  it("accepts a French hybrid second-look bedrock receipt only when the caller window allows it, with honest regions and explicit attribution", () => {
+    // Mutants: accepting outcomes.bedrock without allowHybridSecondLook, mis-stamping Frankfurt Bedrock
+    // as eu-north-1, or attributing a Bedrock-only flag to own modelVersion breaks this.
     const frQuietOwn = {
       status: "scored", model: "v9b", flagged: false, severity: "info",
       categories: { cyberbullying: 0.12, self_harm: 0, grooming: 0.28, violence: 0, sexual_content: 0, substance_use: 0, hate_speech: 0 },
@@ -92,7 +92,12 @@ describe("private provider receipts", () => {
       trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
       outcomes: { own: frQuietOwn, bedrock: frBedrock },
     };
-    const result = readProviderAnalysis(envelope, "own", trace);
+    // Default (disarmed / consented allChildren window) must reject the hosted second-look envelope.
+    const rejectedByWindow = readProviderAnalysis(envelope, "own", trace);
+    expect(rejectedByWindow.verdict).toBeNull();
+    expect(rejectedByWindow.providers).toEqual({ own: unavailable });
+
+    const result = readProviderAnalysis(envelope, "own", trace, { allowHybridSecondLook: true });
     expect(result.verdict).toEqual({ flagged: true, severity: "critical", concernTypes: ["grooming"] });
     expect(result.providers.own).toEqual({
       status: "scored", region: "eu-north-1", model: "v9b", flagged: false, flagged_categories: [], categories: {},
@@ -101,25 +106,37 @@ describe("private provider receipts", () => {
       status: "scored", region: "eu-central-1", model: "openai.gpt-oss-20b-1:0",
       flagged: true, flagged_categories: ["grooming"], categories: { grooming: 0.91 },
     });
+    // Quiet own + flagged Bedrock attributes modelVersion explicitly to the flagging hosted model.
     expect(readProviderModelSnapshot(envelope, result.providers.own, result.providers.bedrock)).toEqual({
-      modelVersion: "v9b", lang: "fr", topCategory: "grooming", topScore: 0.91, cutoff: null, path: "hybrid_second_look",
+      modelVersion: "openai.gpt-oss-20b-1:0", lang: "fr", topCategory: "grooming", topScore: 0.91, cutoff: null, path: "hybrid_second_look",
     });
     expect(readOwnScanScoreReceipt(envelope, result.providers.own)).toEqual({
       modelVersion: "v9b", lang: "fr", topCategory: "grooming", topScore: 0.28,
+    });
+
+    // When own itself flagged, modelVersion stays v9b with own's top score and path='hybrid_second_look'.
+    const frFlaggedOwn = { ...own, model: "v9b", language: "fr" };
+    const bothFlaggedEnv = { ...envelope, outcomes: { own: frFlaggedOwn, bedrock: frBedrock } };
+    const bothFlagged = readProviderAnalysis(bothFlaggedEnv, "own", trace, { allowHybridSecondLook: true });
+    expect(readProviderModelSnapshot(bothFlaggedEnv, bothFlagged.providers.own, bothFlagged.providers.bedrock)).toEqual({
+      modelVersion: "v9b", lang: "fr", topCategory: "self_harm", topScore: 0.36, cutoff: null, path: "hybrid_second_look",
     });
   });
 
   it("rejects bedrock in own mode without hybrid_second_look=true or for non-French own language", () => {
     // Mutants: allowing arbitrary bedrock injection in own mode or non-French languages breaks this.
     const frOwn = { ...own, model: "v9b", language: "fr" };
-    const noFlag = readProviderAnalysis({ trace_id: trace, region: "eu-north-1", mode: "own", outcomes: { own: frOwn, bedrock } }, "own", trace);
+    const noFlag = readProviderAnalysis(
+      { trace_id: trace, region: "eu-north-1", mode: "own", outcomes: { own: frOwn, bedrock } },
+      "own", trace, { allowHybridSecondLook: true },
+    );
     expect(noFlag.verdict).toBeNull();
     expect(noFlag.providers).toEqual({ own: unavailable });
 
     const nonFrench = readProviderAnalysis({
       trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
       outcomes: { own, bedrock },
-    }, "own", trace);
+    }, "own", trace, { allowHybridSecondLook: true });
     expect(nonFrench.verdict).toBeNull();
     expect(nonFrench.providers).toEqual({ own: unavailable });
   });
@@ -131,7 +148,7 @@ describe("private provider receipts", () => {
       trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
       outcomes: { own: frOwn, bedrock: { status: "unavailable", reason: "timeout" } },
     };
-    const r1 = readProviderAnalysis(bedrockDown, "own", trace);
+    const r1 = readProviderAnalysis(bedrockDown, "own", trace, { allowHybridSecondLook: true });
     expect(r1.verdict).toEqual({ flagged: true, severity: "warning", concernTypes: ["self_harm"] });
     expect(r1.providers.bedrock).toEqual({ status: "unavailable", reason: "timeout" });
     expect(readProviderModelSnapshot(bedrockDown, r1.providers.own, r1.providers.bedrock)?.path).toBe("own");
@@ -140,7 +157,7 @@ describe("private provider receipts", () => {
       trace_id: trace, region: "eu-north-1", mode: "own", hybrid_second_look: true,
       outcomes: { own: unavailable, bedrock },
     };
-    const r2 = readProviderAnalysis(ownDown, "own", trace);
+    const r2 = readProviderAnalysis(ownDown, "own", trace, { allowHybridSecondLook: true });
     expect(r2.verdict).toEqual({ flagged: true, severity: "warning", concernTypes: ["self_harm"] });
     expect(r2.providers.bedrock).toMatchObject({ status: "scored", region: "eu-central-1" });
     expect(readProviderModelSnapshot(ownDown, r2.providers.own, r2.providers.bedrock)).toEqual({

@@ -28,7 +28,6 @@ export type ProviderModelSnapshot = {
 
 const harmful = ["cyberbullying", "self_harm", "grooming", "violence", "sexual_content", "substance_use", "hate_speech"];
 const languages = new Set(["en", "id", "ms", "tr", "ur", "ar", "fr", "uncertain"]);
-const hybridSecondLookLanguages = new Set(["fr"]);
 const ownModels = new Set(["v9", "v9b", "v9+v9b", "v11", "v11b"]);
 const selected = (mode: ProviderMode): Provider[] => mode === "both" ? ["bedrock", "own"] : [mode];
 const unavailable = (reason: Reason = "unavailable"): Receipt => ({ status: "unavailable", reason });
@@ -66,8 +65,20 @@ function readOutcome(name: Provider, value: unknown): { receipt: Receipt; severi
   return { receipt: { status: "scored", model, flagged, flagged_categories: flags, categories: scores }, severity };
 }
 
+const hybridSecondLookLanguages = new Set(["fr"]);
+
+export type ProviderAnalysisOptions = {
+  /** Only true when the API's own expiring staging fixture window opted into the French hybrid second look. */
+  allowHybridSecondLook?: boolean;
+};
+
 /** Validate the trace, region and selected engines before accepting a single provider's result. */
-export function readProviderAnalysis(data: unknown, mode: ProviderMode, traceId: string): ProviderAnalysis {
+export function readProviderAnalysis(
+  data: unknown,
+  mode: ProviderMode,
+  traceId: string,
+  options?: ProviderAnalysisOptions,
+): ProviderAnalysis {
   const names = selected(mode);
   if (!record(data) || data.trace_id !== traceId || data.mode !== mode ||
       !record(data.outcomes)) return failedProviders(mode, "unavailable");
@@ -80,8 +91,8 @@ export function readProviderAnalysis(data: unknown, mode: ProviderMode, traceId:
     rawOwn.status === "unavailable" ||
     (typeof rawOwn.language === "string" && hybridSecondLookLanguages.has(rawOwn.language))
   );
-  const hybridSecondLook = mode === "own" && data.hybrid_second_look === true &&
-    Object.hasOwn(outcomes, "bedrock") && hybridOwnEligible;
+  const hybridSecondLook = options?.allowHybridSecondLook === true && mode === "own" &&
+    data.hybrid_second_look === true && Object.hasOwn(outcomes, "bedrock") && hybridOwnEligible;
   const expectedNames: Provider[] = hybridSecondLook ? ["own", "bedrock"] : names;
   if (Object.keys(outcomes).length !== expectedNames.length || !expectedNames.every((name) => Object.hasOwn(outcomes, name))) {
     return failedProviders(mode, "unavailable");
@@ -110,14 +121,25 @@ export function readProviderModelSnapshot(
   const hybridScored = record(data) && data.hybrid_second_look === true && bedrock?.status === "scored";
   if (receipt?.status === "scored" && record(data) && record(data.outcomes) && record(data.outcomes.own)) {
     const raw = data.outcomes.own;
+    const lang = typeof raw.language === "string" && languages.has(raw.language) ? raw.language : null;
     const ownTop = Object.entries(receipt.categories).sort((a, b) => b[1] - a[1])[0];
     const bedrockTop = hybridScored ? Object.entries(bedrock.categories).sort((a, b) => b[1] - a[1])[0] : undefined;
-    const top = ownTop ?? bedrockTop;
+    // Keep modelVersion aligned with the provider that supplied topCategory/topScore for feedback consumers.
+    if (!ownTop && bedrockTop && hybridScored) {
+      return {
+        modelVersion: bedrock.model,
+        lang,
+        topCategory: bedrockTop[0],
+        topScore: bedrockTop[1],
+        cutoff: null,
+        path: "hybrid_second_look",
+      };
+    }
     return {
       modelVersion: receipt.model,
-      lang: typeof raw.language === "string" && languages.has(raw.language) ? raw.language : null,
-      topCategory: top?.[0] ?? null,
-      topScore: top?.[1] ?? null,
+      lang,
+      topCategory: ownTop?.[0] ?? null,
+      topScore: ownTop?.[1] ?? null,
       cutoff: typeof raw.cutoff === "number" && Number.isFinite(raw.cutoff) ? raw.cutoff : null,
       path: receipt.model === "v9+v9b" || hybridScored ? "hybrid_second_look" : "own",
     };

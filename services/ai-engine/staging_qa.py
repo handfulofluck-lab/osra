@@ -106,6 +106,9 @@ class UnavailableOutcome(BaseModel):
     reason: Literal["timeout", "unavailable"]
 
 
+HYBRID_SECOND_LOOK_DISPATCH_LANGS: frozenset[str] = frozenset({"fr"})
+
+
 class ProviderResponse(BaseModel):
     trace_id: UUID4
     mode: Literal["bedrock", "own", "both"]
@@ -123,7 +126,8 @@ def _hybrid_second_look_enabled() -> bool:
 
 
 def _should_run_hybrid_second_look(lang: str | None) -> bool:
-    if not lang:
+    # Enforce the French-only outbound dispatch boundary in code even if a serving config lists extra languages.
+    if lang not in HYBRID_SECOND_LOOK_DISPATCH_LANGS:
         return False
     try:
         return requires_hybrid_second_look(lang)
@@ -137,10 +141,13 @@ def _test_approval() -> tuple[datetime | None, set[str] | None, str]:
         or os.environ.get("OSRA_STAGING_QA_ANALYZER_ENABLED") != "1"
     ):
         raise HTTPException(status_code=404, detail="not_found")
-    _hybrid_second_look_enabled()
+    hybrid_enabled = _hybrid_second_look_enabled()
     # Deployment injects the exact approved bytes from the private task configuration.
     system_prompt = os.environ.get("OSRA_STAGING_QA_SYSTEM_PROMPT", "")
     if consented_staging_scoring(APPROVED_PROMPT_SHA256):
+        # ADR-0046 keeps broader consented staging strictly on the Stockholm own model.
+        if hybrid_enabled:
+            raise HTTPException(status_code=404, detail="not_found")
         # Consent, opt-in and quota checks belong to the staging API, the private service's only caller.
         return None, None, system_prompt
     try:
@@ -282,7 +289,7 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
     results = await collect_provider_results(selected, deadline=deadline)
 
     hybrid_second_look: bool | None = None
-    if mode == "own" and _hybrid_second_look_enabled():
+    if mode == "own" and not consented and _hybrid_second_look_enabled():
         own_result = results.get("own")
         if own_result is not None and own_result.verdict is not None:
             resolved_lang = own_result.verdict.language
