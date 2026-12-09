@@ -279,6 +279,82 @@ describe("#1172 routines start off", () => {
     await app.close();
   });
 
+  /**
+   * #1172 review (Codex, 7533423647): an older parent app saves its whole ruleset, including the saved times,
+   * without the switches. The overlap check and a first insert must use the switches in force: the stored ones,
+   * or off for a child with no rules row yet.
+   */
+  function legacyOverlappingPut() {
+    return {
+      screenTime: {
+        dailyLimitMinutes: 120, // the unrelated limit the parent changed
+        weekendLimitMinutes: 300,
+        bedtimeStart: "09:00",
+        bedtimeEnd: "10:00", // meets School hours 08:00-15:00 Mon-Fri
+        schoolHours: { start: "08:00", end: "15:00", days: [1, 2, 3, 4, 5] },
+      },
+      webFilter: { blockedCategories: [], allowedDomains: [], blockedDomains: [], safeSearchEnforced: true },
+      appRules: [],
+      routines: [],
+    };
+  }
+
+  it.each([
+    ["Bedtime", { bedtimeEnabled: false, schoolHoursEnabled: true }],
+    ["School hours", { bedtimeEnabled: true, schoolHoursEnabled: false }],
+  ])("a legacy PUT with overlapping saved times saves when %s is off in the stored row", async (_name, stored) => {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.ruleSet.findUnique.mockResolvedValue(row({ bedtimeStart: "09:00", bedtimeEnd: "10:00", ...stored }));
+    upsertEcho();
+    const res = await app.inject({
+      method: "PUT", url: `/v1/rules/${CHILD_ID}`, headers: authHeader(app), payload: legacyOverlappingPut(),
+    });
+    expect(res.statusCode).toBe(200);
+    const call = prismaMock.ruleSet.upsert.mock.calls.at(-1)?.[0];
+    expect(call.update.dailyLimitMinutes).toBe(120);
+    // The omitted switches are not written over the stored ones.
+    expect(call.update).not.toHaveProperty("bedtimeEnabled");
+    expect(call.update).not.toHaveProperty("schoolHoursEnabled");
+    await app.close();
+  });
+
+  it("a legacy PUT with overlapping saved times is still refused when both stored routines are on", async () => {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.ruleSet.findUnique.mockResolvedValue(
+      row({ bedtimeStart: "09:00", bedtimeEnd: "10:00", bedtimeEnabled: true, schoolHoursEnabled: true }),
+    );
+    upsertEcho();
+    const res = await app.inject({
+      method: "PUT", url: `/v1/rules/${CHILD_ID}`, headers: authHeader(app), payload: legacyOverlappingPut(),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("schedule_overlap");
+    expect(prismaMock.ruleSet.upsert).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("a legacy PUT for a child with no rules row inserts both routines off, as the no-row read shows", async () => {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+    upsertEcho();
+    const res = await app.inject({
+      method: "PUT", url: `/v1/rules/${CHILD_ID}`, headers: authHeader(app), payload: legacyOverlappingPut(),
+    });
+    // Off routines cannot collide, so the overlapping saved times are accepted too.
+    expect(res.statusCode).toBe(200);
+    const call = prismaMock.ruleSet.upsert.mock.calls.at(-1)?.[0];
+    expect(call.create.bedtimeEnabled).toBe(false);
+    expect(call.create.schoolHoursEnabled).toBe(false);
+    expect(call.update).not.toHaveProperty("bedtimeEnabled");
+    expect(call.update).not.toHaveProperty("schoolHoursEnabled");
+    expect(res.json().screenTime.bedtimeEnabled).toBe(false);
+    expect(res.json().screenTime.schoolHoursEnabled).toBe(false);
+    await app.close();
+  });
+
   it("a Bedtime that is off never collides with School hours", async () => {
     const app = await buildApp(rulesRoutes, "/v1/rules");
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });

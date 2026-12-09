@@ -200,6 +200,25 @@ function overlapError(data: z.infer<typeof RuleSetInputSchema>): ScheduleOverlap
   };
 }
 
+/**
+ * #1172 review (Codex, 7533423647): the switches a full save leaves in force. An older parent app sends a full
+ * ruleset without them, so each one is the request's value, else the stored row's, else (no row yet) the same
+ * off default the read path shows for a new child. Overlap is checked against these, and an insert writes them.
+ */
+function withEffectiveSwitches(
+  data: z.infer<typeof RuleSetInputSchema>,
+  stored: { bedtimeEnabled: boolean; schoolHoursEnabled: boolean },
+): z.infer<typeof RuleSetInputSchema> {
+  return {
+    ...data,
+    screenTime: {
+      ...data.screenTime,
+      bedtimeEnabled: data.screenTime.bedtimeEnabled ?? stored.bedtimeEnabled,
+      schoolHoursEnabled: data.screenTime.schoolHoursEnabled ?? stored.schoolHoursEnabled,
+    },
+  };
+}
+
 export async function rulesRoutes(app: FastifyInstance) {
   /** Return the child's ruleset (nested API shape), or defaults when none exists. */
   app.get("/:childId", { preHandler: requireFamily({ param: "childId", model: "child", deviceAccess: "own-child" }) }, async (req, reply) => {
@@ -220,8 +239,6 @@ export async function rulesRoutes(app: FastifyInstance) {
   app.put("/:childId", { preHandler: [requireParent, requirePermission("rules"), requireFamily({ param: "childId", model: "child" }), requireConsent({ param: "childId" })] }, async (req, reply) => {
     const parsed = RuleSetInputSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.flatten() });
-    const overlap = overlapError(parsed.data);
-    if (overlap) return reply.code(400).send(overlap);
     const { childId } = req.params as { childId: string };
     const { sub: parentId, familyId } = req.user as { sub: string; familyId: string };
     // Issue #475: the bump is part of the write statement, so a saved ruleset and its version cannot
@@ -233,14 +250,22 @@ export async function rulesRoutes(app: FastifyInstance) {
       const previous = existing
         ? toApiRuleSet(existing as unknown as Record<string, unknown>)
         : { childId, ...DEFAULT_RULESET };
+      // #1172: read the stored switches under the lock before checking overlap, so a legacy save that omits
+      // them is checked against the routines actually in force.
+      const effective = withEffectiveSwitches(parsed.data, previous.screenTime);
+      const overlap = overlapError(effective);
+      if (overlap) return { ok: false as const, body: overlap };
       const row = await tx.ruleSet.upsert({
         where: { childId },
-        create: toRow(parsed.data, childId),
+        // A new row gets the effective switches (the request's, else off as the no-row read shows); an update
+        // writes only the switches the request sent, so an omitted one keeps its stored value.
+        create: toRow(effective, childId),
         update: { ...toRow(parsed.data, childId), rulesVersion: { increment: 1 } },
       });
       const resolvedAlerts = await reconcileAccessRequests(tx, { childId, parentId, previous, next: parsed.data });
-      return { row, resolvedAlerts };
+      return { ok: true as const, row, resolvedAlerts };
     });
+    if (!outcome.ok) return reply.code(400).send(outcome.body);
     const api = toApiRuleSet(outcome.row as unknown as Record<string, unknown>);
     await publishJson(`child:${childId}:rules`, await filterAgentRules(childId, api));
     await notifyDevices(childId, await actingAdultName(req), (outcome.row as { rulesVersion?: unknown }).rulesVersion);

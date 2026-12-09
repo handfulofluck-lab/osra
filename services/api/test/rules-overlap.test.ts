@@ -33,6 +33,11 @@ function payload(days: number[]) {
   };
 }
 
+/** #1172: Bedtime and School hours both switched on, so the times can collide. */
+function routinesOn(input: ReturnType<typeof payload>) {
+  return { ...input, screenTime: { ...input.screenTime, bedtimeEnabled: true, schoolHoursEnabled: true } };
+}
+
 function expectedOverlap(days: number[]) {
   return {
     error: "schedule_overlap",
@@ -51,7 +56,8 @@ describe("bedtime and school-hours overlap", () => {
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
 
     const res = await app.inject({
-      method: "PUT", url: `/v1/rules/${CHILD_ID}`, headers: authHeader(app), payload: payload([6, 7]),
+      // #1172: no rules row means both routines read off, so the switches are sent on to make a real collision.
+      method: "PUT", url: `/v1/rules/${CHILD_ID}`, headers: authHeader(app), payload: routinesOn(payload([6, 7])),
     });
 
     expect(res.statusCode).toBe(400);
@@ -84,7 +90,8 @@ describe("bedtime and school-hours overlap", () => {
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
 
     const res = await app.inject({
-      method: "PUT", url: `/v1/rules/${CHILD_ID}`, headers: authHeader(app), payload: payload([1, 2, 3, 4, 5]),
+      // #1172: both switches sent on, as above.
+      method: "PUT", url: `/v1/rules/${CHILD_ID}`, headers: authHeader(app), payload: routinesOn(payload([1, 2, 3, 4, 5])),
     });
 
     expect(res.statusCode).toBe(400);

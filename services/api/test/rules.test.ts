@@ -59,6 +59,9 @@ describe("rules routes", () => {
         ...validRuleSet.screenTime,
         bedtimeStart: "09:00",
         bedtimeEnd: "10:00", // overlaps school hours 08:00-15:00
+        // #1172: with no rules row both routines read off, so they are switched on to collide.
+        bedtimeEnabled: true,
+        schoolHoursEnabled: true,
       },
     };
     const res = await app.inject({
