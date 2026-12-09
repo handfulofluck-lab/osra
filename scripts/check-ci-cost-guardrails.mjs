@@ -7,12 +7,8 @@
  *
  * Real checks (repository):
  *   1. `ios-ci.yml` push carries `branches: [main]`.
- *   2. `ios-ci.yml` push and pull_request path lists are exactly the five required patterns (child-ios,
- *      this workflow file, and the three API contract files). `apps/parent-app/ios/**` was the sixth and
- *      was removed in #1620: a two-line parent `Info.plist` edit ran the child agent's 31-minute build and
- *      the 11-minute live-API job on every push — about 42 macOS minutes that the change cannot break, and
- *      one of them went red on a 503. The parent's own iOS build and `ios-scope` gate stay in
- *      `parent-app.yml`, which already triggers on `apps/parent-app/**`.
+ *   2. `ios-ci.yml` push and pull_request path lists are exactly the six required patterns (child-ios,
+ *      parent-app iOS, this workflow file, and the three API contract files).
  *   3. seven schedules are weekly — exactly one cron per file, so a re-added daily next to the weekly
  *      fails: `ios-ci.yml` Monday 01:23, and the six build suites Monday 02:11.
  *   4. all nine PR-suite workflows keep a real `concurrency.cancel-in-progress: true` key; a
@@ -31,6 +27,7 @@ const IOS = ".github/workflows/ios-ci.yml";
 
 const IOS_REQUIRED_PATHS = [
   "apps/child-ios/**",
+  "apps/parent-app/ios/**",
   ".github/workflows/ios-ci.yml",
   "services/api/src/routes/devices.ts",
   "services/api/src/routes/alerts.ts",
@@ -180,12 +177,11 @@ function selftest() {
   };
 
   // Static path semantics — the point of the iOS path list: a non-contract API file must NOT trigger
-  // iOS CI, while the child-ios tree and the three contract files must — and the parent iOS tree must not
-  // (#1620: it is built by parent-app.yml, not by this suite).
+  // iOS CI, while the child-ios tree, the parent iOS tree and the three contract files must.
   const iosGlobs = IOS_REQUIRED_PATHS;
   expect("a non-contract API file matches no iOS path", !covered("services/api/src/routes/family.ts", iosGlobs));
   expect("the child-ios tree matches an iOS path", covered("apps/child-ios/scripts/live-api.mjs", iosGlobs));
-  expect("the parent iOS tree matches no iOS path", !covered("apps/parent-app/ios/Runner.xcodeproj/project.pbxproj", iosGlobs));
+  expect("the parent iOS tree matches an iOS path", covered("apps/parent-app/ios/Runner.xcodeproj/project.pbxproj", iosGlobs));
   expect("the devices contract file matches", covered("services/api/src/routes/devices.ts", iosGlobs));
   expect("the alerts contract file matches", covered("services/api/src/routes/alerts.ts", iosGlobs));
   expect("the internalAuth contract file matches", covered("services/api/src/lib/internalAuth.ts", iosGlobs));
@@ -227,11 +223,8 @@ function selftest() {
   const noBranch = good(); noBranch.set(IOS, withCancel(ios(false)));
   expect("a missing push branches: [main] fails", check(read(noBranch)).some((p) => p.includes("branches: [main]")));
 
-  const wrongPaths = good(); wrongPaths.set(IOS, withCancel(ios(true, IOS_REQUIRED_PATHS.slice(0, 4))));
+  const wrongPaths = good(); wrongPaths.set(IOS, withCancel(ios(true, IOS_REQUIRED_PATHS.slice(0, 5))));
   expect("a missing iOS path fails", check(read(wrongPaths)).some((p) => p.includes("exact required set")));
-
-  const parentIos = good(); parentIos.set(IOS, withCancel(ios(true, [...IOS_REQUIRED_PATHS, "apps/parent-app/ios/**"])));
-  expect("re-adding the parent iOS tree fails (#1620)", check(read(parentIos)).some((p) => p.includes("exact required set")));
 
   const wrongCron = good(); wrongCron.set(".github/workflows/api.yml", withCancel(suite("11 2 * * *")));
   expect("a daily schedule fails", check(read(wrongCron)).some((p) => p.includes("weekly Monday 02:11")));
