@@ -91,8 +91,19 @@ export async function runBlockedAttemptSummarySweep(
       ...(willPush ? nextPushDelivery(rawMeta, nowIso) : { summaryGroupedInto: groupPush!.alertId }),
     };
     // Compare-and-set on the count: an attempt that lands during the sweep keeps its summary for the next tick.
+    // #1433 (Codex, 23:04): the answer can also land in that window. The read filtered answered rows out,
+    // but a parent who answers between this read and this write would still have the alert reset to unread
+    // and a summary pushed about a decision already taken — so the write re-checks the same condition and
+    // a lost race simply skips this row.
+    const isAppAccessRequest =
+      row.category === "app_blocked" &&
+      (rawMeta.requestType === "access" ||
+        (rawMeta.requestType == null && row.title === "Access requested"));
     const res = await prisma.alert.updateMany({
-      where: { id: row.id, attemptCount: row.attemptCount },
+      where: {
+        id: row.id, attemptCount: row.attemptCount, accessRequestResolution: { is: null },
+        ...(isAppAccessRequest ? { acknowledged: false } : {}),
+      },
       data: { acknowledged: false, metadata: nextMetadata as Prisma.InputJsonValue },
     });
     if (res.count !== 1) continue;
