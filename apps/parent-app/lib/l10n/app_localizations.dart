@@ -2976,6 +2976,30 @@ abstract class AppLocalizations {
   /// **'Your answer helps OSRA check messages better.'**
   String get flagVoteHelp;
 
+  /// No description provided for @ownerPresenceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock to save changes to your family\'s settings.'**
+  String get ownerPresenceBody;
+
+  /// No description provided for @ownerPresenceCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed. Confirm it\'s you to save.'**
+  String get ownerPresenceCancelled;
+
+  /// No description provided for @ownerPresenceNoLockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a screen lock first'**
+  String get ownerPresenceNoLockTitle;
+
+  /// No description provided for @ownerPresenceNoLockBody.
+  ///
+  /// In en, this message translates to:
+  /// **'To keep your family\'s settings safe, OSRA only saves changes after you unlock this phone. Add a PIN, pattern, fingerprint or face unlock in Settings, then come back.'**
+  String get ownerPresenceNoLockBody;
+
   /// No description provided for @flagVoteThanks.
   ///
   /// In en, this message translates to:

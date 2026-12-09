@@ -1808,6 +1808,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Votre réponse aide OSRA à mieux vérifier les messages.';
 
   @override
+  String get ownerPresenceBody =>
+      'Déverrouillez votre téléphone pour enregistrer les modifications des paramètres de votre famille.';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'Aucune modification n’a été apportée. Confirmez votre identité pour enregistrer.';
+
+  @override
+  String get ownerPresenceNoLockTitle =>
+      'Définissez d’abord un verrouillage d’écran';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'Pour protéger les paramètres de votre famille, OSRA n’enregistre les modifications qu’après le déverrouillage de ce téléphone. Ajoutez un code PIN, un schéma, une empreinte digitale ou la reconnaissance faciale dans Paramètres, puis revenez ici.';
+
+  @override
   String get flagVoteThanks => 'Merci, noté';
 
   @override

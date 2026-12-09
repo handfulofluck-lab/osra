@@ -1786,6 +1786,21 @@ class AppLocalizationsMs extends AppLocalizations {
       'Jawapan anda membantu OSRA menyemak mesej dengan lebih baik.';
 
   @override
+  String get ownerPresenceBody =>
+      'Buka kunci telefon untuk menyimpan perubahan pada tetapan keluarga anda.';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'Tiada apa-apa yang diubah. Sahkan identiti anda untuk menyimpan.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'Tetapkan kunci skrin dahulu';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'Untuk memastikan tetapan keluarga anda selamat, OSRA hanya menyimpan perubahan selepas anda membuka kunci telefon ini. Tambah PIN, corak, cap jari atau buka kunci wajah dalam Tetapan, kemudian kembali semula.';
+
+  @override
   String get flagVoteThanks => 'Terima kasih, diambil maklum';
 
   @override
