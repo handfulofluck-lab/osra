@@ -115,7 +115,7 @@ public sealed class TrayServerWorker : BackgroundService, ITrayCommandSink
                         foreach (var message in pending) slot.Enqueue(message);
                     }
                     _slots.Add(session.SessionId, slot);
-                    slot.Start(stoppingToken);
+                    _ = slot.RunAsync(stoppingToken);
                 }
                 catch (Exception ex)
                 {
