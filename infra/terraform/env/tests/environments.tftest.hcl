@@ -207,6 +207,15 @@ run "staging_defaults_are_unchanged" {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 1 && aws_cloudwatch_metric_alarm.redis_memory[0].alarm_name == "osra-staging-redis-memory-70"
     error_message = "staging's Redis memory alarm must keep its name"
   }
+  # Mutant this catches: engine = "redis" or family = "redis7" back in elasticache.tf (Karim 2026-12-07: all Valkey).
+  assert {
+    condition     = aws_elasticache_replication_group.main.engine == "valkey" && aws_elasticache_parameter_group.cache.family == "valkey8" && aws_elasticache_parameter_group.cache.name == "osra-staging-valkey"
+    error_message = "the cache must run Valkey 8 (Karim 2026-12-07)"
+  }
+  assert {
+    condition     = one([for p in aws_elasticache_parameter_group.cache.parameter : p.value if p.name == "maxmemory-policy"]) == "noeviction"
+    error_message = "the Valkey parameter group must keep maxmemory-policy = noeviction (ADR-0032)"
+  }
   assert {
     condition     = aws_appautoscaling_target.ecs[0].min_capacity == 2 && aws_appautoscaling_target.ecs[0].max_capacity == 4
     error_message = "staging autoscaling changed"
@@ -1007,6 +1016,10 @@ run "production_settings" {
   assert {
     condition     = local.redis_url == "rediss://cache.example.internal:6379"
     error_message = "production must hand the API a rediss:// URL"
+  }
+  assert {
+    condition     = aws_elasticache_replication_group.main.engine == "valkey" && aws_elasticache_parameter_group.cache.name == "osra-production-valkey"
+    error_message = "production's cache must run Valkey 8 on its own parameter group"
   }
   assert {
     condition     = length(aws_cloudwatch_metric_alarm.redis_memory) == 2 && length(aws_cloudwatch_metric_alarm.this) == 8
