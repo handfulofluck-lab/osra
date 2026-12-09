@@ -1761,7 +1761,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      '« Système » suit le réglage de cet appareil. L’anglais ou l’arabe le remplace uniquement pour OSRA.';
+      '« Système » suit le réglage de cet appareil. Le choix d’une langue le remplace uniquement pour OSRA.';
 
   @override
   String followingLanguage(String language) {

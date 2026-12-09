@@ -1054,7 +1054,7 @@
   "lightAlwaysOn": "Le thème clair est toujours activé.",
   "darkAlwaysOn": "Le thème sombre est toujours activé.",
   "languageLabel": "Langue",
-  "languageDesc": "« Système » suit le réglage de cet appareil. L’anglais ou l’arabe le remplace uniquement pour OSRA.",
+  "languageDesc": "« Système » suit le réglage de cet appareil. Le choix d’une langue le remplace uniquement pour OSRA.",
   "followingLanguage": "Suit le réglage de l’appareil (actuellement {language}).",
   "@followingLanguage": {
     "placeholders": {

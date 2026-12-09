@@ -2895,7 +2895,7 @@ abstract class AppLocalizations {
   /// No description provided for @languageDesc.
   ///
   /// In en, this message translates to:
-  /// **'System follows this device. English or Arabic overrides it for OSRA only.'**
+  /// **'System follows this device. Choosing a language overrides it for OSRA only.'**
   String get languageDesc;
 
   /// No description provided for @followingLanguage.

@@ -464,7 +464,7 @@
   "lightAlwaysOn": "Tema cerah sentiasa diaktifkan.",
   "darkAlwaysOn": "Tema gelap sentiasa diaktifkan.",
   "languageLabel": "Bahasa",
-  "languageDesc": "Sistem mengikut peranti ini. Bahasa Inggeris atau Bahasa Arab menggantikannya untuk OSRA sahaja.",
+  "languageDesc": "Sistem mengikut peranti ini. Pilihan bahasa menggantikannya untuk OSRA sahaja.",
   "followingLanguage": "Mengikut peranti (kini {language}).",
   "englishAlwaysOn": "Bahasa Inggeris sentiasa diaktifkan.",
   "arabicAlwaysOn": "Bahasa Arab sentiasa diaktifkan.",

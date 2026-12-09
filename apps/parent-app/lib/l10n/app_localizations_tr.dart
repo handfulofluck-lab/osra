@@ -1739,7 +1739,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'Sistem, bu cihazı izler. İngilizce veya Arapça seçimi yalnızca OSRA için bunu geçersiz kılar.';
+      'Sistem, bu cihazı izler. Dil seçimi yalnızca OSRA için bunu geçersiz kılar.';
 
   @override
   String followingLanguage(String language) {

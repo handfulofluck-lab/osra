@@ -1739,7 +1739,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'Sistem mengikut peranti ini. Bahasa Inggeris atau Bahasa Arab menggantikannya untuk OSRA sahaja.';
+      'Sistem mengikut peranti ini. Pilihan bahasa menggantikannya untuk OSRA sahaja.';
 
   @override
   String followingLanguage(String language) {

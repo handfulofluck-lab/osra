@@ -1878,7 +1878,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'يتبع هذا الجهاز إعدادات النظام. تُطبَّق اللغة الإنجليزية أو العربية على تطبيق أسرة فقط.';
+      'يتبع خيار النظام إعدادات هذا الجهاز. اختيار لغة محددة يُطبَّق على تطبيق أسرة فقط.';
 
   @override
   String followingLanguage(String language) {

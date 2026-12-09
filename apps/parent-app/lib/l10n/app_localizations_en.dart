@@ -1729,7 +1729,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'System follows this device. English or Arabic overrides it for OSRA only.';
+      'System follows this device. Choosing a language overrides it for OSRA only.';
 
   @override
   String followingLanguage(String language) {

@@ -1740,7 +1740,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'Sistem mengikuti perangkat ini. Bahasa Inggris atau Arab hanya berlaku untuk OSRA.';
+      'Sistem mengikuti perangkat ini. Pilihan bahasa hanya berlaku untuk OSRA.';
 
   @override
   String followingLanguage(String language) {

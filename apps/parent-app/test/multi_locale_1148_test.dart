@@ -380,6 +380,28 @@ void main() {
       expect(prefs.getString(kAppLocaleKey), 'fr');
     });
 
+    test('languageDesc across all 7 locales does not claim only English or Arabic can override System', () {
+      // Mutant: reverting languageDesc in any locale to the pre-#1148 2-language copy fails this test.
+      const forbiddenTwoLanguagePhrases = <String, String>{
+        'en': 'English or Arabic',
+        'ar': 'الإنجليزية أو العربية',
+        'fr': 'anglais ou',
+        'id': 'Bahasa Inggris atau Arab',
+        'ms': 'Bahasa Inggeris atau Bahasa Arab',
+        'tr': 'İngilizce veya Arapça',
+        'ur': 'انگریزی یا عربی',
+      };
+      for (final code in expectedLocales) {
+        final l10n = lookupAppLocalizations(Locale(code));
+        expect(l10n.languageDesc.trim(), isNotEmpty, reason: '$code languageDesc empty');
+        expect(
+          l10n.languageDesc.toLowerCase(),
+          isNot(contains(forbiddenTwoLanguagePhrases[code]!.toLowerCase())),
+          reason: '$code languageDesc still contradicts the 7-language dropdown',
+        );
+      }
+    });
+
     testWidgets('LoginScreen renders cleanly across all 7 locales with expected directionality', (tester) async {
       tester.view.physicalSize = const Size(360, 740);
       tester.view.devicePixelRatio = 1.0;

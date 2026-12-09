@@ -1745,7 +1745,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get languageDesc =>
-      'سسٹم اس ڈیوائس کی پیروی کرتا ہے۔ انگریزی یا عربی صرف OSRA کے لیے اسے تبدیل کر دیتی ہے۔';
+      'سسٹم اس ڈیوائس کی پیروی کرتا ہے۔ زبان کا انتخاب صرف OSRA کے لیے اسے تبدیل کر دیتا ہے۔';
 
   @override
   String followingLanguage(String language) {

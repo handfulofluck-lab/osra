@@ -464,7 +464,7 @@
   "lightAlwaysOn": "Açık tema her zaman açık.",
   "darkAlwaysOn": "Koyu tema her zaman açık.",
   "languageLabel": "Dil",
-  "languageDesc": "Sistem, bu cihazı izler. İngilizce veya Arapça seçimi yalnızca OSRA için bunu geçersiz kılar.",
+  "languageDesc": "Sistem, bu cihazı izler. Dil seçimi yalnızca OSRA için bunu geçersiz kılar.",
   "followingLanguage": "Cihaz ayarı izleniyor (şu an {language}).",
   "englishAlwaysOn": "İngilizce her zaman açık.",
   "arabicAlwaysOn": "Arapça her zaman açık.",
