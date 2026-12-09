@@ -79,9 +79,12 @@ class InstallCatchUp(
         ) {
             return
         }
-        val appName = runCatching {
-            context.packageManager.getApplicationLabel(info.applicationInfo).toString()
-        }.getOrDefault(packageId)
+        val appInfo = info.applicationInfo
+        val appName = if (appInfo != null) {
+            runCatching { context.packageManager.getApplicationLabel(appInfo).toString() }.getOrDefault(packageId)
+        } else {
+            packageId
+        }
         runCatching {
             api.postInternalAlert(
                 AlertDto(
