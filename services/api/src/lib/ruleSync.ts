@@ -107,11 +107,39 @@ export async function agentAdultNames(familyId: string): Promise<string[]> {
 }
 
 /**
+ * #1172: what an agent receives for a Bedtime the parent switched off. The times are blanked, because every
+ * agent build already ignores a bedtime it cannot parse (Android `parseHhMm`, Windows `TryTime`, iOS
+ * `parseHHMM`), so an older build that has never heard of `bedtimeEnabled` stops enforcing it too. The parent
+ * keeps the stored times, so switching Bedtime back on restores them.
+ */
+export function agentBedtime<T extends Record<string, unknown>>(ruleSet: T): T {
+  const st = ruleSet.screenTime as Record<string, unknown> | undefined;
+  if (!st || st.bedtimeEnabled !== false) return ruleSet;
+  return { ...ruleSet, screenTime: { ...st, bedtimeStart: "", bedtimeEnd: "" } };
+}
+
+/**
+ * #1172: what an agent receives for School hours the parent switched off: no school days. Every agent build
+ * already reads an empty day list as "no school window" (Android `RuleEngine` tests the day first; iOS and
+ * Windows do not schedule School hours at all), so an older build that has never heard of
+ * `schoolHoursEnabled` stops blocking too. The agents' daily limits do not read the school days (they split
+ * on Saturday/Sunday), so nothing else changes on the child's device. The parent keeps the stored days, which
+ * the limits editor reads.
+ */
+export function agentSchoolHours<T extends Record<string, unknown>>(ruleSet: T): T {
+  const st = ruleSet.screenTime as Record<string, unknown> | undefined;
+  if (!st || st.schoolHoursEnabled !== false) return ruleSet;
+  const school = (st.schoolHours as Record<string, unknown> | undefined) ?? {};
+  return { ...ruleSet, screenTime: { ...st, schoolHours: { ...school, days: [] } } };
+}
+
+/**
  * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
  * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
  * Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered.
  */
-export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, ruleSet: T): Promise<T> {
+export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, input: T): Promise<T> {
+  const ruleSet = agentSchoolHours(agentBedtime(input));
   const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
   const parents = child ? await prisma.parent.findMany({
     where: { familyId: child.familyId },
@@ -163,6 +191,9 @@ export function toApiRuleSet(row: Record<string, unknown>) {
       weekendLimitMinutes: row.weekendLimitMinutes,
       bedtimeStart: row.bedtimeStart,
       bedtimeEnd: row.bedtimeEnd,
+      // #1172: rows from before the column read true, the migration's default.
+      bedtimeEnabled: (row.bedtimeEnabled as boolean | undefined) ?? true,
+      schoolHoursEnabled: (row.schoolHoursEnabled as boolean | undefined) ?? true,
       schoolHours: {
         start: row.schoolHoursStart,
         end: row.schoolHoursEnd,

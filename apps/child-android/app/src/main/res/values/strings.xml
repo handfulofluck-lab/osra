@@ -565,4 +565,8 @@
     <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
     <string name="call_parent_no_number_title">No parent phone number yet</string>
     <string name="call_parent_no_number_body">Ask a parent to add their phone number in the OSRA parent app so you can call them from here. Emergency calls always work.</string>
+
+    <!-- #1148: Localized conjunctions joining 2 or 3 adult/parent names (each wrapped in FSI/PDI). -->
+    <string name="adults_join_two">%1$s and %2$s</string>
+    <string name="adults_join_three">%1$s, %2$s and %3$s</string>
 </resources>

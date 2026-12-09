@@ -219,14 +219,18 @@ String resolveHomeChildStateLabel({
       return firstStrongIsolate(routine.name.trim());
     }
   }
-  if (_inClockWindow(
-    mins,
-    rules.screenTime.bedtimeStart,
-    rules.screenTime.bedtimeEnd,
-  )) {
+  // #1172: a Bedtime or School hours switched off holds nothing shut on the child's device, so the
+  // home tile does not name it either.
+  if (rules.screenTime.bedtimeEnabled &&
+      _inClockWindow(
+        mins,
+        rules.screenTime.bedtimeStart,
+        rules.screenTime.bedtimeEnd,
+      )) {
     return l10n.homeStateBedtime;
   }
-  if (rules.screenTime.schoolDays.contains(day) &&
+  if (rules.screenTime.schoolHoursEnabled &&
+      rules.screenTime.schoolDays.contains(day) &&
       _inClockWindow(
         mins,
         rules.screenTime.schoolStart,
