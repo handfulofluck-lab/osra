@@ -10,6 +10,12 @@
   roles), ADR-0033 (production message scoring), ADR-0038 (design language). Privacy policy and terms
   (#649). The own-model training design (AI plan, "training" section).
 
+**Note on numbering.** This decision was drafted and implemented as ADR-0043, and `main` later took 0043 for
+"Bounded Mac infrastructure metadata access", so it is filed as 0059. References in the tree now cite ADR-0059,
+except where a file cannot or should not change: the header comment of migration
+`0036_parent_consent_events/migration.sql` says "ADR-0043 D2" for historical reasons (Prisma checksums applied
+migrations, so the file is never edited), and it means this ADR.
+
 ## Amendment 2026-11-16 (21:05 UAE): counsel's final advice
 
 Counsel's advice arrived in the publication pack of 16 Nov (`legal/2026-11-16-publication-pack/`, document 09,
@@ -20,8 +26,12 @@ items A1, A2 and A8/C19). It overrides this ADR wherever they differ:
    add to OSRA. I accept the OSRA [Terms of Use](https://osratech.com/terms) and I have read the
    [Privacy Policy](https://osratech.com/privacy)."
    The Arabic and other languages translate exactly this English (Language Bureaus).
-2. **The marketing box is removed entirely** (A8, C19: no marketing or advertising use). There is no
-   `marketing_email` purpose, no marketing switch, no unsubscribe flow and no marketing row in Settings.
+2. **The marketing box is removed entirely** (A8, C19: no marketing or advertising use). Marketing is never
+   offered: there is no marketing box, no marketing switch, no unsubscribe flow and no marketing row in Settings.
+   The purpose key `marketing_email` still exists in the API (`KNOWN_PURPOSES` in
+   `services/api/src/lib/parentConsent.ts`) only so that it can be refused: a grant of `marketing_email` (or
+   `marketingEmail: true` at sign-up) is rejected with a clear `consent_purpose_not_offered` error instead of an
+   unknown-purpose one, and the tests keep it parked.
 3. **The training box stays off and is not shown in any build** (A2) until its evidence items (E9, E10) and
    counsel's clearances (C11, C04) exist. Training is not offered. The server keeps refusing
    `aiImprovement: true`; the purpose key, the switch `CONSENT_AI_IMPROVEMENT_VISIBLE` (off) and the D5

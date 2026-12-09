@@ -312,7 +312,7 @@ export async function createFamily({ baseUrl, tokenFile, log = console.error }) 
   let token;
   let familyId;
   try {
-    // ADR-0043 D3 (#846 part A step 2): `POST /v1/auth/register` now requires the acceptance block, so the
+    // ADR-0059 D3 (#846 part A step 2): `POST /v1/auth/register` now requires the acceptance block, so the
     // runner reads the copy the server serves and sends the version it was given. Ticking the box for a
     // throwaway test family is deliberate — the runner's only legal entity is a scenario account it deletes
     // again in the same run, and hard-coding the version here would silently break the day the wording moves.

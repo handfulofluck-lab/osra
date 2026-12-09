@@ -340,7 +340,7 @@ describe("§4 coverage guard: no table escapes the deletion by being forgotten",
     expect(scoped.length).toBeGreaterThan(15); // the parse found the schema, not an empty file
     // A parent-scoped table is also a decided table: G2 checks it against the parent maps, and a row that
     // is explicitly deleted with its parent has not "been forgotten" by this guard. `parentConsentEvent`
-    // (#846 step 2, ADR-0043 D2) is the first model whose only scope is `parentId`, which is why this set
+    // (#846 step 2, ADR-0059 D2) is the first model whose only scope is `parentId`, which is why this set
     // was missing it — the guard still requires every model to appear in one of the four maps.
     const decided = new Set<string>([...CHILD_SCOPED_DELETE_ORDER, ...Object.keys(FAMILY_SCOPED_DELETES), ...Object.keys(PARENT_SCOPED_DELETES), ...Object.keys(KEPT_ON_DELETION)]);
     expect(scoped.filter((name) => !decided.has(name))).toEqual([]);
