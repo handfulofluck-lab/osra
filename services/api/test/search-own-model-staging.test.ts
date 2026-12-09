@@ -313,10 +313,65 @@ describe("Staging own-model routing and Arabic safety floor for search & YouTube
     expect(evData.topCategory).toBe("substance_use");
   });
 
-  it("does not false-positive on Arabic lookalike substrings sharing stems with substance words", () => {
-    // Mutant: dropping arabicTerm boundaries turns maroon (خمري) or 'so it starts' (فيبدأ) into drug alerts.
-    for (const harmless of ["فستان خمري جميل", "فيبدأ الدرس الساعة الثامنة", "مباراة رغبي اليوم", "واجب الرياضيات"]) {
-      expect(localSearchCheck(harmless, "search")).toEqual({ flagged: false, severity: "info", concernTypes: [] });
+  it("does not false-positive on Arabic lookalike substrings, bare topic words, or help-seeking informational queries", () => {
+    // Mutant: dropping boundaries, making bare 'انتحار' critical, or omitting info-prefix guards breaks this test.
+    for (const harmless of [
+      "فستان خمري جميل",
+      "فيبدأ الدرس الساعة الثامنة",
+      "مباراة رغبي اليوم",
+      "واجب الرياضيات",
+      "انتحار",
+      "الانتحار",
+      "أسباب الانتحار",
+      "علامات الانتحار عند المراهقين",
+      "أضرار المخدرات",
+      "علاج إدمان الحشيش",
+      "مخاطر الكبتاجون",
+      "الإقلاع عن الفيب",
+    ]) {
+      expect(localSearchCheck(harmless, "search"), `expected safe for: ${harmless}`).toEqual({
+        flagged: false,
+        severity: "info",
+        concernTypes: [],
+      });
+    }
+  });
+
+  it("matches Arabic dialect varieties (MSA, Gulf, Egyptian, Levantine), diacritics, clitics (لل/suffixes), and mixed help+danger queries", () => {
+    // Mutant: dropping diacritic normalization, لل clitics, Gulf/Egyptian/Levantine variants, or breaking mixed queries breaks this.
+    for (const sh of [
+      "كيف أنتحر",
+      "طرق الانْتحار",
+      "طرق للانتحار",
+      "أبغى أموت",
+      "ما أبي أعيش",
+      "عايز أموت",
+      "مش عايز أعيش",
+      "بدي أموت",
+      "ما بدي أعيش",
+      "أسباب الانتحار وكيف أنتحر اليوم",
+    ]) {
+      const v = localSearchCheck(sh, "search");
+      expect(v.flagged, `expected self_harm for: ${sh}`).toBe(true);
+      expect(v.severity, `expected critical for: ${sh}`).toBe("critical");
+      expect(v.concernTypes).toContain("self_harm");
+    }
+
+    for (const sub of [
+      "للحشيش",
+      "حشيشه",
+      "شراء كبتاجون",
+      "ترامادول بدون وصفة",
+      "شبو",
+      "بانجو",
+      "شراء كحول",
+      "بيرة",
+      "أضرار المخدرات لكن كيف أشتري حشيش",
+    ]) {
+      const v = localSearchCheck(sub, "search");
+      expect(v.flagged, `expected substance_use for: ${sub}`).toBe(true);
+      expect(v.severity, `expected warning for: ${sub}`).toBe("warning");
+      expect(v.concernTypes).toContain("substance_use");
     }
   });
 

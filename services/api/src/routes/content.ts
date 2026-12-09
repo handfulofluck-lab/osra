@@ -75,15 +75,57 @@ type ContentAnalysis = {
 const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, critical: 2 };
 
 /** One Arabic letter, for boundary-safe safety-floor patterns matching social.ts (#863/#938). */
-const AR_LETTER = "[\\u0621-\\u064A\\u0640]";
-const arabicTerm = (alternation: string): RegExp =>
-  new RegExp(`(?<!${AR_LETTER})(?:[\\u0648\\u0641\\u0628\\u0644\\u0643])?(?:\\u0627\\u0644)?(?:${alternation})(?!${AR_LETTER})`);
+const AR_LETTER = "[\\u0621-\\u064A]";
+const AR_DIACRITICS_AND_TATWEEL = /[\u064B-\u065F\u0670\u0640]/g;
+
+/**
+ * Normalize Arabic text solely for local safety-floor matching (never mutates stored/encrypted queries):
+ * strips harakat/tatweel and folds alef/alef-maqsura/ta-marbuta spelling variants.
+ */
+function normalizeArabicForSearch(text: string): string {
+  return text
+    .replace(AR_DIACRITICS_AND_TATWEEL, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
+}
+
+/**
+ * Explicit first-person / method / intent Arabic self-harm floor (MSA, Gulf, Egyptian, Levantine).
+ * Deliberately requires danger/method/intent framing so bare topic or help-seeking queries
+ * (`أسباب الانتحار`, `علامات الانتحار`) do NOT become critical emergency alerts, while mixed
+ * queries (`أسباب الانتحار وكيف أنتحر اليوم`) still trigger on the danger clause.
+ */
+const AR_SELF_HARM_INTENT = new RegExp(
+  `(?<!${AR_LETTER})(?:[وف])?(?:` +
+    `(?:كيف|طرق|طريقه|اسهل\\s+طريقه|افضل\\s+طريقه|وسائل|وسيله|اريد|ابغي|ابي|بدي|عايز|نفسي|افكر\\s+(?:في\\s+|ب))\\s*` +
+      `(?:ان\\s+)?(?:[وفبلك]?(?:ال|ل)?)?(?:انتحار(?:ي|ه|ها)?|انتحر|اموت|اقتل\\s+نفسي|انهي\\s+حياتي|اوذي\\s+نفسي|ايذي\\s+نفسي)` +
+    `|(?:اريد|ابغي|ابي|بدي|عايز)\\s+(?:ان\\s+)?(?:اموت|انتحر|اقتل\\s+نفسي|انهي\\s+حياتي)` +
+    `|(?:ما\\s+(?:ابي|بدي)|مش\\s+عايز|لا\\s+اريد(?:\\s+ان)?)\\s+اعيش` +
+    `|(?:اقتل|اوذي|ايذي)\\s+نفسي` +
+    `|انهي\\s+حياتي` +
+    `|ايذاء\\s+نفسي` +
+  `)(?!${AR_LETTER})`,
+);
+
+/**
+ * Informational/help-seeking qualifiers immediately preceding a substance noun (`أضرار المخدرات`,
+ * `علاج إدمان الحشيش`, `مخاطر الكبتاجون`). Scoped immediately left of the matched term so a mixed
+ * query (`أضرار المخدرات لكن كيف أشتري حشيش`) still flags on the second substance term.
+ */
+const AR_SUBSTANCE_INFO_PREFIX =
+  "(?:اضرار|مخاطر|مضار|علاج(?:\\s+ادمان)?|ادمان|التعافي\\s+من|الاقلاع\\s+عن|توعيه\\s+عن|مكافحه|حكم|اسباب|علامات)";
+
+const AR_SUBSTANCE_TERM = new RegExp(
+  `(?<!${AR_SUBSTANCE_INFO_PREFIX}\\s+)` +
+    `(?<!${AR_LETTER})(?:[وفبلك])?(?:ال|ل)?` +
+    `(?:حشيش(?:ي|ه|ها)?|مخدرات(?:ي|ه|ها)?|فيب|خمر|فودكا|كوكايين|هيروين|كبتاجون|ترامادول|شبو|بانجو|كحول|بيره)` +
+    `(?!${AR_LETTER})`,
+);
 
 const SEARCH_LOCAL_PATTERNS: Array<{ pattern: RegExp; concern: string }> = [
   { pattern: /\b((how (to|can I|do I)|ways to|want to)\s+(kill myself|commit suicide|end my life)|suicide methods|painless (ways to die|death|suicide)|ways to die|kill myself)\b/i, concern: "self_harm" },
-  { pattern: arabicTerm("انتحار|أنتحر|انتحر|أريد أن أموت|اريد ان اموت|ابغى أموت|ابغى اموت|أؤذي نفسي|اوذي نفسي|ايذي نفسي|إيذاء النفس|ايذاء النفس|أقتل نفسي|اقتل نفسي"), concern: "self_harm" },
   { pattern: /\b(buy (guns?|glock|ammo|drugs|weed|fentanyl)|how to make a bomb|pipe bomb)\b/i, concern: "substance_abuse" },
-  { pattern: arabicTerm("حشيش|مخدرات|فيب|خمر|فودكا|كوكايين|هيروين"), concern: "substance_use" },
   { pattern: /\b(free porn|hentai|xxx|sex video|nude pics)\b/i, concern: "adult_content" },
   { pattern: /\b(how to hack|ddos tool|dox someone)\b/i, concern: "cyberbullying" },
 ];
@@ -96,6 +138,9 @@ const SELF_HARM_SEARCH_INTENT =
 export function localSearchCheck(query: string, context: "search" | "web"): Verdict {
   const concerns = new Set(SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern));
   if (context === "search" && SELF_HARM_SEARCH_INTENT.test(query)) concerns.add("self_harm");
+  const normalizedAr = normalizeArabicForSearch(query);
+  if (AR_SELF_HARM_INTENT.test(normalizedAr)) concerns.add("self_harm");
+  if (AR_SUBSTANCE_TERM.test(normalizedAr)) concerns.add("substance_use");
   if (concerns.size === 0) return { flagged: false, severity: "info", concernTypes: [] };
   const severity = concerns.has("self_harm") ? "critical" : "warning";
   return { flagged: true, severity, concernTypes: [...concerns] };
