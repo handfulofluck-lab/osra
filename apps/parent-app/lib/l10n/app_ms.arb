@@ -1365,63 +1365,14 @@
   "notifyLevelsQuietConfirm": "Jadikan senyap",
   "notifyLevelsFamilyMuted": "Pemberitahuan tolak dimatikan untuk seluruh keluarga dalam Keutamaan ringkasan. Hanya amaran SOS dan perlindungan sampai ke telefon ini sehingga ia dihidupkan semula.",
   "notifyLevelsNoAlertAccess": "Peranan anda dalam keluarga ini tidak merangkumi amaran, jadi telefon ini tidak menerima pemberitahuan amaran. Pemilik keluarga boleh menukarnya.",
-  "extraScreenTimeExpired": "Permintaan masa skrin tambahan dari hari sebelumnya",
-  "extraScreenTimeForDate": "Masa skrin tambahan untuk {date}",
-  "@extraScreenTimeForDate": {
-    "description": "Body subtitle for a prior-day extra-time request using the server-supplied family-local date (#1602).",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "timeRequestExpired": "Permintaan ini telah tamat tempoh",
-  "timeRequestExpiredOnDate": "Tamat tempoh — permintaan ini untuk {date}",
-  "@timeRequestExpiredOnDate": {
-    "description": "Shown in place of Grant/Decline when an unresolved extra-time request's family day has passed (#1602).",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "timeRequestGrantedEarlierBy": "{actor} telah memberi {minutes} minit",
-  "@timeRequestGrantedEarlierBy": {
-    "description": "Receipt text for an answered extra-time request from an earlier family day (#1602).",
-    "placeholders": {
-      "actor": {
-        "type": "String"
-      },
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "timeRequestGrantedEarlierByYou": "Anda telah memberi {minutes} minit",
-  "@timeRequestGrantedEarlierByYou": {
-    "description": "Receipt text for an answered extra-time request decided by this parent on an earlier family day (#1602).",
-    "placeholders": {
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
+  "socialMuteSenderMuted": "Amaran mesej teks berulang daripada pengirim ini disenyapkan.",
+  "socialMuteTemplateSuppressed": "Amaran untuk mesej serupa daripada pengirim ini disenyapkan selama 7 hari.",
+  "socialMuteNone": "Terima kasih, jawapan anda telah disimpan. Tiada amaran disenyapkan.",
   "timeRequestTitleOnDate": "{child} meminta tambahan {minutes} minit pada {date}",
-  "@timeRequestTitleOnDate": {
-    "description": "Historical extra-time request title in Alerts using the server-supplied family-local date (#1602).",
-    "placeholders": {
-      "child": {
-        "type": "String"
-      },
-      "minutes": {
-        "type": "int"
-      },
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "socialMuteSenderMuted": "Pemberitahuan mesej teks berulang daripada pengirim ini telah disenyapkan.",
-  "socialMuteTemplateSuppressed": "Pemberitahuan bagi mesej yang sepadan dengan mesej ini daripada pengirim yang sama disenyapkan selama 7 hari.",
-  "socialMuteNone": "Terima kasih, jawapan anda telah disimpan. Tiada pemberitahuan disenyapkan."
+  "extraScreenTimeForDate": "Masa skrin tambahan untuk {date}",
+  "extraScreenTimeExpired": "Permintaan masa skrin tambahan dari hari sebelumnya",
+  "timeRequestExpiredOnDate": "Tamat tempoh — permintaan ini untuk {date}",
+  "timeRequestExpired": "Permintaan ini telah tamat tempoh",
+  "timeRequestGrantedEarlierBy": "{actor} memberikan {minutes} minit",
+  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} minit"
 }

@@ -1790,15 +1790,15 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get socialMuteSenderMuted =>
-      'Pemberitahuan mesej teks berulang daripada pengirim ini telah disenyapkan.';
+      'Amaran mesej teks berulang daripada pengirim ini disenyapkan.';
 
   @override
   String get socialMuteTemplateSuppressed =>
-      'Pemberitahuan bagi mesej yang sepadan dengan mesej ini daripada pengirim yang sama disenyapkan selama 7 hari.';
+      'Amaran untuk mesej serupa daripada pengirim ini disenyapkan selama 7 hari.';
 
   @override
   String get socialMuteNone =>
-      'Terima kasih, jawapan anda telah disimpan. Tiada pemberitahuan disenyapkan.';
+      'Terima kasih, jawapan anda telah disimpan. Tiada amaran disenyapkan.';
 
   @override
   String flagVoteBy(String name, String vote) {
@@ -4184,12 +4184,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String timeRequestGrantedEarlierBy(String actor, int minutes) {
-    return '$actor telah memberi $minutes minit';
+    return '$actor memberikan $minutes minit';
   }
 
   @override
   String timeRequestGrantedEarlierByYou(int minutes) {
-    return 'Anda telah memberi $minutes minit';
+    return 'Anda memberikan $minutes minit';
   }
 
   @override

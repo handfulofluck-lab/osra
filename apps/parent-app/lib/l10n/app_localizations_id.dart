@@ -1791,15 +1791,15 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get socialMuteSenderMuted =>
-      'Notifikasi pesan teks berulang dari pengirim ini telah dibisukan.';
+      'Peringatan pesan teks berulang dari pengirim ini dibisukan.';
 
   @override
   String get socialMuteTemplateSuppressed =>
-      'Notifikasi pesan dari pengirim ini yang serupa dengan pesan ini dibisukan selama 7 hari.';
+      'Peringatan untuk pesan serupa dari pengirim ini dibisukan selama 7 hari.';
 
   @override
   String get socialMuteNone =>
-      'Terima kasih, jawaban Anda telah disimpan. Tidak ada notifikasi yang dibisukan.';
+      'Terima kasih, jawaban Anda telah disimpan. Tidak ada peringatan yang dibisukan.';
 
   @override
   String flagVoteBy(String name, String vote) {
@@ -4149,12 +4149,12 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String extraScreenTimeForDate(String date) {
-    return 'Waktu layar tambahan untuk $date';
+    return 'Durasi layar tambahan untuk $date';
   }
 
   @override
   String get extraScreenTimeExpired =>
-      'Permintaan waktu layar tambahan dari hari sebelumnya';
+      'Permintaan durasi layar tambahan dari hari sebelumnya';
 
   @override
   String timeRequestExpiredOnDate(String date) {
