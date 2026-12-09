@@ -78,8 +78,11 @@ function installPrisma() {
     rows.push(row);
     return row;
   });
-  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number }; data: Partial<Row> }) => {
-    const row = rows.find((r) => r.id === where.id && r.attemptCount === where.attemptCount);
+  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number; accessRequestResolution?: { is: null } }; data: Partial<Row> }) => {
+    const row = rows.find((r) =>
+      r.id === where.id &&
+      r.attemptCount === where.attemptCount &&
+      !(where.accessRequestResolution?.is === null && r.accessRequestResolution));
     if (!row) return { count: 0 };
     Object.assign(row, data);
     return { count: 1 };
@@ -157,6 +160,34 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     // Untouched: no pushedCount, no push delivery fields, the summary stays pending for a row that is not answered.
     expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
     expect(rows[0].accessRequestResolution).toEqual({ alertId: rows[0].id });
+  });
+
+  it("#1433 an answer that lands after the sweep's read still wins: no un-acknowledge, no summary", async () => {
+    // Codex (23:04): the read filters answered rows, but the parent can answer between the read and the
+    // write. The write re-checks the same condition, so a lost race skips the row instead of putting the
+    // card back on Home and pushing a summary about a decision already taken.
+    for (const m of [0, 1, 2, 3, 4]) await attempt("app_blocked", m);
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
+    const pushesBefore = pushes.length;
+
+    // The answer arrives while the sweep is in flight: after the read, before the write.
+    const a = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const read = a.findMany.getMockImplementation()!;
+    a.findMany.mockImplementationOnce(async (args: unknown) => {
+      const readRows = await read(args);
+      rows[0].accessRequestResolution = { alertId: rows[0].id };
+      rows[0].acknowledged = true;
+      return readRows;
+    });
+
+    nowMs = at(12).getTime();
+    const run = await runBlockedAttemptSummarySweep(at(12), env);
+
+    expect(run.pushed).toHaveLength(0);
+    expect(pushes).toHaveLength(pushesBefore);
+    expect(rows[0].acknowledged).toBe(true);
+    // Nothing was written: the summary stays pending with the counts it had at the read.
+    expect(rows[0].metadata.blockGroup).toMatchObject({ pushedCount: 3, summaryPending: true });
   });
 
   it("Ahmed's row: two blocked-site attempts 10 minutes apart are two alerts, the second one pushed", async () => {
