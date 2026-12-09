@@ -1378,5 +1378,6 @@
   "timeRequestExpiredOnDate": "Kedaluwarsa — permintaan ini untuk {date}",
   "timeRequestExpired": "Permintaan ini telah kedaluwarsa",
   "timeRequestGrantedEarlierBy": "{actor} memberikan {minutes} menit",
-  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} menit"
+  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} menit",
+  "alertModelProviderOwn": "OSRA"
 }

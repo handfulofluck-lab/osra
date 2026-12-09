@@ -1378,5 +1378,6 @@
   "timeRequestExpiredOnDate": "Tamat tempoh — permintaan ini untuk {date}",
   "timeRequestExpired": "Permintaan ini telah tamat tempoh",
   "timeRequestGrantedEarlierBy": "{actor} memberikan {minutes} minit",
-  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} minit"
+  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} minit",
+  "alertModelProviderOwn": "OSRA"
 }

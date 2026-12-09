@@ -1954,6 +1954,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get noPreviewContent => 'Tidak ada konten pratinjau tersedia';
 
   @override
+  String get alertModelProviderOwn => 'OSRA';
+
+  @override
   String get detectedConcernTypes =>
       'Jenis hal mengkhawatirkan yang terdeteksi';
 

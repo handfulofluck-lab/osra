@@ -1953,6 +1953,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get noPreviewContent => 'Tiada kandungan pratonton tersedia';
 
   @override
+  String get alertModelProviderOwn => 'OSRA';
+
+  @override
   String get detectedConcernTypes => 'Jenis isu yang dikesan';
 
   @override
