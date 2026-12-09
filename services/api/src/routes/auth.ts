@@ -98,7 +98,7 @@ const RegisterSchema = z.object({
   region: z.enum(["US", "EU", "UK", "OTHER"]),
   // ADR-0020: optional, additive; existing clients send nothing and nothing changes.
   timezone: z.string().max(64).optional(),
-  // ADR-0043 D3: the one required choice at sign-up, with the version of the wording that was shown. It is
+  // ADR-0059 D3: the one required choice at sign-up, with the version of the wording that was shown. It is
   // required from here on: no account may exist without its acceptance row, so a client that sends nothing
   // is refused rather than quietly creating an unaccepted account.
   consents: z.object({
@@ -107,7 +107,7 @@ const RegisterSchema = z.object({
     locale: z.string().min(2).max(16),
     // Parked by counsel's amendment (A2/A8). Accepted as fields so a caller that sends `true` gets a named
     // refusal instead of a silent drop — a stored row for text nobody was shown would be a false proof.
-    // `aiImprovement` (ADR-0043 box 2) is offered while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1):
+    // `aiImprovement` (ADR-0059 box 2) is offered while `CONSENT_AI_IMPROVEMENT_VISIBLE=true` (#1305 F1):
     // `true` then records a second row; `marketingEmail` stays parked.
     aiImprovement: z.boolean().optional(),
     marketingEmail: z.boolean().optional(),
@@ -307,7 +307,7 @@ export async function authRoutes(app: FastifyInstance) {
     const { email: rawEmail, password, displayName, familyName, region, timezone } = parsed.data;
     const email = rawEmail.trim().toLowerCase();
 
-    // ADR-0043 D3: the text and its hash come from the copy the server serves, never from the request.
+    // ADR-0059 D3: the text and its hash come from the copy the server serves, never from the request.
     const consent = consentEventFor(parsed.data.consents);
     if (!consent.ok) return reply.code(400).send({ error: consent.reason });
     const clientVersion = (req as unknown as { client?: { version?: string } }).client?.version ?? null;

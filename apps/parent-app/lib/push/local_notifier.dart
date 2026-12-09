@@ -69,7 +69,7 @@ class VisibleAlert {
       body = RestartAlertText.tryFormat(
             alert,
             l10n: l10n,
-            localeName: isEnglish ? 'en' : 'ar',
+            localeName: l10n.localeName,
             now: now,
           ) ??
           l10n.alertPushBodyGeneric;

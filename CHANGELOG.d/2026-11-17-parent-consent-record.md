@@ -9,7 +9,7 @@
   `400 consent_text_outdated`, and either parked purpose (training, marketing) sent as `true` with
   `400 consent_purpose_not_offered` — nobody was shown that text, so a stored row would be a false proof.
 - The hash and the document version come from the copy table `GET /v1/consent-copy` serves, never from the
-  request; `currentConsents(parentId)` is the only reader of the table (ADR-0043 D2).
+  request; `currentConsents(parentId)` is the only reader of the table (ADR-0059 D2).
 - **Old builds are refused at sign-up.** A client that sends no `consents` gets a 400. That is intended —
   no account may exist without its acceptance row — so the iPhone and Flip4 test builds have to be rebuilt
   from `main` before anyone new signs up on them.

@@ -39,7 +39,7 @@ describe("#1295 explicit request reply projection and wake", () => {
     prismaMock.alert.findMany.mockResolvedValue([]);
 
     const emptyProjected = await filterAgentRules(CHILD_ID, { childId: CHILD_ID });
-    expect(emptyProjected).toEqual({ childId: CHILD_ID, parentCall: { contacts: [] } });
+    expect(emptyProjected).toEqual({ childId: CHILD_ID, parentCall: { contacts: [] }, adultNames: [] });
     expect(emptyProjected).not.toHaveProperty("recentRequestDecisions");
 
     prismaMock.alert.findMany.mockResolvedValue([

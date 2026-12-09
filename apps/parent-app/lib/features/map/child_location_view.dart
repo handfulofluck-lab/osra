@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../api/models.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/clock_provider.dart';
+import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../../theme/app_tokens.dart';
 
 /// Karim's 22 Nov test: the child card showed raw coordinates and the child profile showed a grey
@@ -63,7 +64,9 @@ final placeNameProvider = FutureProvider.autoDispose.family<String?, PlaceQuery>
   String? name;
   try {
     final marks = await ref.read(placemarkLookupProvider)(q.lat, q.lng, Locale(q.languageCode));
-    if (marks.isNotEmpty) name = formatPlacemark(marks.first, separator: q.languageCode == 'ar' ? '، ' : ', ');
+    if (marks.isNotEmpty) {
+      name = formatPlacemark(marks.first, separator: isRtlLanguageCode(q.languageCode) ? '، ' : ', ');
+    }
   } catch (_) {
     name = null;
   }

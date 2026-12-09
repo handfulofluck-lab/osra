@@ -1,12 +1,21 @@
 import { DEFAULT_BLOCKED_CATEGORIES } from "@familyshield/shared-types";
 
-/** Default ruleset applied to every new child (Feature #1); categories come from shared-types. */
+/**
+ * Default ruleset applied to every new child (Feature #1); categories come from shared-types.
+ *
+ * #1172: no routine runs until a parent turns it on. Bedtime and School hours are both saved off; their times
+ * stay as the suggestion the switch turns on. The school days stay Mon-Fri, because the parent app's limits
+ * editor reads them to say which daily limit covers which days (#1552), the same weekday/weekend split the
+ * agents apply.
+ */
 export const DEFAULT_RULESET = {
   screenTime: {
     dailyLimitMinutes: 180,
     weekendLimitMinutes: 300,
     bedtimeStart: "21:00",
     bedtimeEnd: "07:00",
+    bedtimeEnabled: false,
+    schoolHoursEnabled: false,
     schoolHours: { start: "08:00", end: "15:00", days: [1, 2, 3, 4, 5] },
   },
   webFilter: {
@@ -47,6 +56,8 @@ export function defaultRuleSetRow(childId: string) {
     weekendLimitMinutes: DEFAULT_RULESET.screenTime.weekendLimitMinutes,
     bedtimeStart: DEFAULT_RULESET.screenTime.bedtimeStart,
     bedtimeEnd: DEFAULT_RULESET.screenTime.bedtimeEnd,
+    bedtimeEnabled: DEFAULT_RULESET.screenTime.bedtimeEnabled,
+    schoolHoursEnabled: DEFAULT_RULESET.screenTime.schoolHoursEnabled,
     schoolHoursStart: DEFAULT_RULESET.screenTime.schoolHours.start,
     schoolHoursEnd: DEFAULT_RULESET.screenTime.schoolHours.end,
     schoolDays: DEFAULT_RULESET.screenTime.schoolHours.days,
