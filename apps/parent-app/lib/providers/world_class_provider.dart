@@ -18,6 +18,26 @@ final reportSummaryProvider = FutureProvider.autoDispose.family<ReportSummary, R
   return ReportSummary.fromJson(Map<String, dynamic>.from(res.data as Map));
 });
 
+/// Insights v2 aggregate for one child and day range (#1305 item 14,
+/// `GET /v1/reports/insights?childId&days=`).
+///
+/// Returns `null` only on HTTP 404 (older server during rolling deploy or legacy
+/// widget tests mocking only `/v1/reports/summary`), allowing [ReportsScreen] to
+/// fall back cleanly to [reportSummaryProvider]. Real 5xx/network errors rethrow.
+final childInsightsProvider = FutureProvider.autoDispose.family<ChildInsightsV2?, ReportQuery>((ref, query) async {
+  final api = ref.watch(apiClientProvider);
+  try {
+    final res = await api.raw.get('/v1/reports/insights', queryParameters: {
+      'childId': query.childId,
+      'days': query.days,
+    });
+    return ChildInsightsV2.fromJson(Map<String, dynamic>.from(res.data as Map));
+  } on DioException catch (e) {
+    if (e.response?.statusCode == 404) return null;
+    rethrow;
+  }
+});
+
 /// Composite key for [usageReportProvider]: child + requested day window.
 typedef UsageQuery = ({String childId, int days});
 

@@ -1,0 +1,3508 @@
+{
+  "@@locale": "fr",
+  "appName": "OSRA",
+  "deleteAccountTitle": "Supprimer le compte",
+  "deleteAccountFamilyWarning": "Cela supprime toute votre famille : chaque enfant, chaque appareil et tous les autres parents. Cette action est irréversible.",
+  "deleteAccountSelfWarning": "Cela supprime votre compte et vous déconnecte. La famille et ses enfants restent.",
+  "deleteAccountFamilyStopsTitle": "Ce qui est supprimé",
+  "deleteAccountFamilyStopsData": "Données de chaque enfant : historique de localisation, activité sur les applications et le Web et analyses de chat.",
+  "deleteAccountFamilyStopsDevices": "Chaque appareil associé est dissocié et l’agent cesse la surveillance.",
+  "deleteAccountFamilyStopsParents": "Le compte de tous les parents, y compris le vôtre.",
+  "deleteAccountSelfStopsTitle": "Ce qui est supprimé",
+  "deleteAccountSelfStopsAccount": "Votre compte et vos identifiants de connexion. La famille continue de fonctionner sans vous.",
+  "deleteAccountSelfStopsFamilyKept": "Les enfants restent surveillés par le reste de la famille.",
+  "deleteAccountTypeEmail": "Saisissez votre adresse e-mail pour confirmer : {email}",
+  "@deleteAccountTypeEmail": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteAccountTypeHint": "La suppression est irréversible.",
+  "deleteAccountSubmit": "Supprimer le compte",
+  "deleteAccountBusy": "Suppression…",
+  "deleteAccountPasswordRequired": "Entrez votre mot de passe. Un code seul ne peut pas supprimer un compte.",
+  "deleteAccountReauthFailed": "Ce mot de passe ou code n’a pas été accepté. Rien n’a été supprimé.",
+  "deleteAccountMfaReenroll": "Votre compte nécessite la vérification en deux étapes, mais aucune application d’authentification n’est configurée. Configurez-en une d’abord.",
+  "deleteAccountConsentHeld": "Vous détenez des preuves de consentement pour un enfant d’une autre famille ; ce compte ne peut donc pas encore être supprimé.",
+  "deleteAccountOnlyOwner": "Seul le propriétaire de la famille peut supprimer la famille.",
+  "deleteAccountOwnerMustUseFamily": "Ce compte est propriétaire de la famille, alors utilisez plutôt la suppression de la famille.",
+  "deleteAccountLoadFailed": "Impossible de charger votre famille. Vérifiez votre connexion et réessayez.",
+  "deleteAccountFailed": "Impossible de supprimer votre compte. Vérifiez votre connexion et réessayez.",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "add": "Ajouter",
+  "continueLabel": "Poursuivre",
+  "close": "Fermer",
+  "tryAgain": "Réessayer",
+  "retry": "Réessayer",
+  "dismiss": "Ignorer",
+  "system": "Système",
+  "light": "Clair",
+  "dark": "Sombre",
+  "english": "Anglais",
+  "arabic": "العربية",
+  "unknown": "Inconnu",
+  "never": "jamais",
+  "timeUnknown": "Heure inconnue",
+  "saving": "Enregistrement…",
+  "minutesShort": "{minutes} min",
+  "@minutesShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "appTagline": "OSRA — contrôle parental pour votre famille",
+  "serverLabel": "Serveur",
+  "serverHint": "http://host:port",
+  "serverShown": "Serveur : {url}",
+  "@serverShown": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidServer": "Saisissez une adresse de serveur valide, par exemple http://serveur.exemple:3000.",
+  "emailLabel": "Adresse électronique",
+  "passwordLabel": "Mot de passe",
+  "mfaCodeLabel": "Code d’authentification",
+  "mfaCodeHelper": "Seulement si la vérification en deux étapes est activée pour votre compte.",
+  "signIn": "Se connecter",
+  "createAccount": "Créer un compte",
+  "consentRequired": "Pour créer un compte, veuillez cocher cette case.",
+  "familyNameLabel": "Nom de la famille",
+  "yourNameLabel": "Votre nom",
+  "regionLabel": "Région",
+  "regionUS": "États-Unis",
+  "regionEU": "Union européenne",
+  "regionUK": "Royaume-Uni",
+  "regionOther": "Autre",
+  "register": "S’inscrire",
+  "registerFieldsHint": "Utilise l’e-mail et le mot de passe ci-dessus. Le mot de passe nécessite au moins 12 caractères.",
+  "registerPasswordTooShort": "Le mot de passe est trop court. Utilisez au moins 12 caractères.",
+  "registerNamesRequired": "Entrez votre nom et un nom de famille.",
+  "registerEmailTaken": "Un compte avec cet e-mail existe déjà. Connectez-vous ou utilisez un autre e-mail.",
+  "authEmailInvalid": "Saisissez une adresse e-mail valide.",
+  "authFieldsInvalid": "Certaines informations n’ont pas été acceptées. Vérifiez le formulaire et réessayez.",
+  "familyMapTooltip": "Carte familiale",
+  "alertsTooltip": "Alertes",
+  "familyMembersMenu": "Membres de la famille",
+  "appearanceMenu": "Apparence",
+  "digestPreferencesMenu": "Préférences du résumé",
+  "settingsTitle": "Paramètres",
+  "settingsGroupLanguage": "Langue et apparence",
+  "settingsGroupSecurity": "Sécurité",
+  "settingsGroupAccount": "Compte",
+  "settingsSignOut": "Se déconnecter",
+  "settingsSignOutAll": "Déconnexion de tous les appareils",
+  "settingsValueOn": "Activé",
+  "settingsValueOff": "Désactivé",
+  "settingsSignOutAllTitle": "Se déconnecter de tous les appareils ?",
+  "settingsSignOutAllBody": "Vous devrez vous connecter à nouveau sur chaque appareil qui utilise votre compte, y compris celui-ci.",
+  "settingsSignOutAllConfirm": "Se déconnecter partout",
+  "settingsSecurityCardTitle": "Terminer la sécurisation de votre compte",
+  "settingsSecurityCardLine": "La vérification en deux étapes est désactivée",
+  "settingsSecurityCardButton": "Activer",
+  "settingsTimeZone": "Fuseau horaire",
+  "signOutTooltip": "Se déconnecter",
+  "familyLoadFailed": "Impossible de charger votre famille. Vérifiez votre connexion et réessayez.",
+  "noChildrenYet": "Pas encore d’enfants — appuyez sur « Ajouter un enfant »",
+  "addChild": "Ajouter un enfant",
+  "statusOnline": "en ligne",
+  "statusOffline": "hors ligne",
+  "noLocationYet": "Aucune position pour le moment",
+  "screenTime": "Temps d’écran",
+  "screenTimeValue": "{minutes} / {limit, plural, =0{— min} other{{limit} min}}",
+  "@screenTimeValue": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "liveActivityToday": "{app} · {minutes} min aujourd’hui",
+  "@liveActivityToday": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "wellbeingScore": "Bien-être {score}/100",
+  "@wellbeingScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "wellbeingUsage": "utilisation",
+  "wellbeingSocial": "social",
+  "wellbeingSafety": "sécurité",
+  "paused": "En pause",
+  "internet": "Internet",
+  "pauseInternetTitle": "Suspendre l’accès à Internet pour {name} ?",
+  "@pauseInternetTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "resumeInternetTitle": "Rétablir l’accès à Internet pour {name} ?",
+  "@resumeInternetTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pauseInternetBody": "Les apps éducatives restent accessibles.",
+  "resumeInternetBody": "Toutes les apps et tous les sites sont à nouveau accessibles.",
+  "pause": "Mettre en pause",
+  "resume": "Reprendre",
+  "internetChangeFailed": "Impossible de changer l’accès à Internet. Vérifiez votre connexion et réessayez.",
+  "parentalConsent": "Consentement parental",
+  "childDetails": "Détails de l’enfant",
+  "consentNotice": "Avant d’ajouter un enfant, nous devons confirmer que vous êtes son parent ou son représentant légal.",
+  "consentMethodLabel": "Mode de vérification du consentement",
+  "consentMethodSmsPlus": "SMS suivi d’une confirmation",
+  "consentMethodKba": "Questions de vérification d’identité",
+  "consentMethodFaceMatch": "Comparaison des visages",
+  "consentMethodCreditCard": "Carte bancaire",
+  "jurisdictionLabel": "Où vit votre famille ?",
+  "childNameLabel": "Nom de l’enfant",
+  "birthYearLabel": "Année de naissance",
+  "childFallback": "Enfant",
+  "tabOverview": "Aperçu général",
+  "tabApps": "Apps",
+  "tabSocial": "Social",
+  "tabLocation": "Position",
+  "tabAlerts": "Alertes",
+  "reportsTooltip": "Rapports",
+  "searchSafetyTooltip": "Recherche & sécurité web",
+  "editRules": "Modifier les règles",
+  "bornYear": "Né(e) en {year}",
+  "@bornYear": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "socialMonitoringTitle": "Suivi social",
+  "devices": "Appareils",
+  "pairADevice": "Associer un appareil",
+  "noDevicesRegistered": "Aucun appareil enregistré",
+  "removeDevice": "Retirer l’appareil",
+  "removeDeviceConfirmTitle": "Retirer {device} ?",
+  "@removeDeviceConfirmTitle": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceConfirmBody": "Ce téléphone ne sera plus protégé. Pour l’utiliser à nouveau, vous devrez l’associer de nouveau.",
+  "removeDeviceSuccess": "{device} a été supprimé.",
+  "@removeDeviceSuccess": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceFailed": "Impossible de supprimer l’appareil. Vérifiez votre connexion et réessayez.",
+  "lastSeenLabel": "Dernière activité : {time}",
+  "@lastSeenLabel": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "deliveryStatus": "État de transmission",
+  "ring": "Faire sonner",
+  "lock": "Verrouiller",
+  "unlock": "Déverrouiller",
+  "pauseNet": "Suspendre Internet",
+  "resumeNet": "Rétablir Internet",
+  "checkingCommandDelivery": "Vérification de la transmission des commandes…",
+  "commandDeliveryUnavailable": "Suivi de transmission des commandes indisponible",
+  "noCommandsYet": "Pas encore de commandes",
+  "latestCommand": "Dernière : {type} · {status} · {time}",
+  "@latestCommand": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "bonusTime": "Temps bonus",
+  "extraScreenTimeToday": "Temps d’écran supplémentaire aujourd’hui seulement",
+  "bonusGranted": "{minutes, plural, =1{+1 minute accordée aujourd’hui} other{+{minutes} minutes accordées aujourd’hui}}",
+  "@bonusGranted": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "bonusFailed": "Impossible d’ajouter du temps bonus. Vérifiez votre connexion et réessayez.",
+  "windDown": "Retour au calme",
+  "windDownBody": "L’appareil affiche un rappel avant le coucher, puis se verrouille.",
+  "windDownSubtitle": "Rappel discret, puis l’écran se verrouille",
+  "windDownConfirm": "{minutes, plural, =1{L’écran se verrouillera dans 1 minute sur l’appareil} other{L’écran se verrouillera dans {minutes} minutes sur l’appareil}}",
+  "@windDownConfirm": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "windDownFailed": "Impossible de démarrer le retour au calme. Vérifiez votre connexion et réessayez.",
+  "commandQueued": "{command} en file d’attente pour {device} — l’appareil ne l’a pas encore confirmé.",
+  "@commandQueued": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "netQueued": "{action} en file d’attente pour {device} — l’appareil ne l’a pas encore confirmé.",
+  "@netQueued": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "commandFailed": "Impossible d’envoyer la commande. Vérifiez votre connexion et réessayez.",
+  "commandErrorForbidden": "Vous n’avez pas l’autorisation d’envoyer {command} à {device}. Le propriétaire de la famille peut vous donner accès.",
+  "@commandErrorForbidden": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "commandErrorRateLimited": "{command} n’a pas été envoyé à {device} : trop de demandes pour le moment. Essayez à nouveau dans une minute.",
+  "@commandErrorRateLimited": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "commandErrorConsentWithdrawn": "{command} n’a pas été envoyé à {device} : cet enfant n’a pas de consentement actif, donc la surveillance est suspendue. Ouvrez Consentement parental sur la page de l’enfant pour voir pourquoi.",
+  "commandErrorJurisdictionMismatch": "{command} n’a pas été envoyé à {device} : le consentement de cet enfant a été donné pour une région différente de celle de votre famille ; la surveillance est donc suspendue. Ouvrez Consentement parental sur la page de l’enfant pour plus de détails.",
+  "@commandErrorConsentWithdrawn": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "@commandErrorJurisdictionMismatch": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "commandRefusedBackgroundLocation": "{command} n’a pas été envoyé à {device} : l’autorisation de localisation « Toujours autoriser » n’est pas accordée sur le téléphone ; la localisation et les alertes de zone géographique ne peuvent donc pas fonctionner. Demandez à votre enfant d’ouvrir OSRA et de l’accorder.",
+  "@commandRefusedBackgroundLocation": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "commandRefusedLocationPermission": "{command} n’a pas été envoyé à {device} : le téléphone n’a pas d’autorisation de localisation. Demandez à votre enfant d’ouvrir OSRA et d’accorder l’accès à la localisation.",
+  "@commandRefusedLocationPermission": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "commandRefusedLockScreen": "Le verrouillage ne peut pas rester actif sur le téléphone de votre enfant. Activez le service d’accessibilité d’OSRA sur cet appareil.",
+  "commandRefusedWebFilter": "Le filtre Web n’est pas configuré sur le téléphone de votre enfant ; l’accès à Internet n’a donc pas été suspendu.",
+  "commandRefusedWebFilterStart": "La suspension de l’accès à Internet n’a pas pu démarrer sur le téléphone de votre enfant. Ouvrez OSRA sur cet appareil et réessayez.",
+  "commandRefusedUnsupportedCommand": "Mettez à jour OSRA sur le téléphone de votre enfant pour utiliser cette commande.",
+  "commandRefusedNotSupported": "{command} n’est pas disponible sur {device} : ce téléphone ou cette version de l’application ne le prend pas en charge ; rien n’a donc été envoyé.",
+  "@commandRefusedNotSupported": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "commandRefusedInvalidPayload": "Le téléphone a rejeté les paramètres de cette commande.",
+  "rulesBehindHint": "Le téléphone n’a pas encore pris en compte cette modification.",
+  "rulesWaitingFirstApply": "En attente de l’application des règles par le téléphone.",
+  "rulesLoadFailed": "Impossible de charger les règles. Vérifiez votre connexion et réessayez.",
+  "noPerAppRules": "Pas de règles par application",
+  "appActionBlock": "Bloquer",
+  "appActionTimeLimit": "Limite de temps",
+  "appActionAllow": "Autoriser",
+  "locationLoadFailed": "Impossible de charger la position. Vérifiez votre connexion et réessayez.",
+  "noLocationReported": "Aucune position transmise pour le moment",
+  "accuracyLabel": "Précision ±{meters} m · {time}",
+  "@accuracyLabel": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "accuracyShort": "±{meters} m",
+  "@accuracyShort": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "mapPreview": "Aperçu de la carte",
+  "locationHistoryLoadFailed": "Impossible de charger l’historique de localisation. Vérifiez votre connexion et réessayez.",
+  "noLocationHistoryToday": "Pas d’historique de localisation pour aujourd’hui",
+  "todaysRoute": "Trajet du jour",
+  "back15Tooltip": "Reculer de 15 min",
+  "forward15Tooltip": "Avancer de 15 min",
+  "accuracyUnknown": "Précision inconnue",
+  "readPermissionRequired": "Le propriétaire de votre famille peut vous donner accès à cela.",
+  "readErrorConsentMissing": "Cette modification n’a pas été enregistrée : cet enfant n’a pas de consentement actif, donc la surveillance est suspendue. Ouvrez le consentement parental sur la page de l’enfant pour voir pourquoi.",
+  "readErrorConsentRegion": "Cette modification n’a pas été enregistrée : le consentement de cet enfant a été donné pour une région différente de celle de votre famille. Ouvrez Consentement parental sur la page de l’enfant pour plus de détails.",
+  "@readErrorConsentMissing": {},
+  "@readErrorConsentRegion": {},
+  "addChildConsentRegion": "La région de consentement doit correspondre à la région de votre famille ({region}). Choisissez {region} et réessayez.",
+  "@addChildConsentRegion": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "p04WhatWeCollect": "Ce que nous collectons",
+  "p04GuardianConfirm": "Je suis le parent ou le tuteur légal de cet enfant.",
+  "p04GuardianRequired": "Cochez la case pour confirmer que vous êtes le parent ou le tuteur de cet enfant.",
+  "p04AgeLabel": "Âge",
+  "p04AgeRange": "Entrez un âge de {min} à {max}.",
+  "@p04AgeRange": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "p04AddTitle": "Ajouter un enfant",
+  "familyDone": "Terminé",
+  "familyMembersTitle": "Membres de la famille",
+  "familyParentsHeading": "Parents",
+  "familyNoParents": "Aucun parent trouvé",
+  "familyInviteMember": "Inviter un membre",
+  "familyPendingInvites": "Invitations en attente",
+  "familyInvitesLoadFailed": "Impossible de charger les invitations. Vérifiez votre connexion et réessayez.",
+  "familyNoPendingInvites": "Aucune invitation en attente",
+  "familyRevokeInvite": "Révoquer l’invitation",
+  "familyInviteRevoked": "Invitation envoyée à {email} révoquée",
+  "@familyInviteRevoked": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "familyRevokeFailed": "Impossible de révoquer l’invitation. Vérifiez votre connexion et réessayez.",
+  "familyEnterEmail": "Saisissez une adresse e-mail",
+  "familyInviteSent": "Invitation envoyée",
+  "familyEmailLabel": "Adresse électronique",
+  "familyRoleLabel": "Rôle",
+  "familyRoleCoParent": "Coparent",
+  "familyRoleGuardian": "Tuteur",
+  "familyPermissions": "Autorisations",
+  "listSeparator": ", ",
+  "@listSeparator": {
+    "description": "Joins the items of a short inline list, such as an invite's permissions. Arabic uses the Arabic comma."
+  },
+  "familyInviteSentTo": "Invitation envoyée à {email}.",
+  "@familyInviteSentTo": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "familyTokenExplanation": "(version de test : partagez ce jeton — le parent invité s’inscrit, puis envoie une requête POST d’acceptation avec ce jeton)",
+  "familySendInvite": "Envoyer une invitation",
+  "familyCopyToken": "Copier le jeton",
+  "familyTokenCopied": "Jeton copié",
+  "familyPermRules": "Règles",
+  "familyPermLocation": "Localisation",
+  "familyPermAlerts": "Alertes",
+  "familyPermSocial": "Social",
+  "familyMapTitle": "Carte familiale",
+  "familyMapAddGeofence": "Ajouter une zone géographique",
+  "familyMapLastUpdate": "Dernière mise à jour : {time}",
+  "@familyMapLastUpdate": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "familyMapLastUpdateUnknown": "inconnue",
+  "familyMapBattery": "Batterie : {pct} %",
+  "@familyMapBattery": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "familyMapRing": "Faire sonner le téléphone",
+  "familyMapLock": "Verrouiller l’appareil",
+  "familyMapRingQueued": "Sonnerie en file d’attente pour {model} — l’appareil ne l’a pas encore confirmé.",
+  "@familyMapRingQueued": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "familyMapLockQueued": "Verrouillage en file d’attente pour {model} — l’appareil ne l’a pas encore confirmé.",
+  "@familyMapLockQueued": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "familyMapCommandFailed": "Impossible d’envoyer la commande. Vérifiez votre connexion et réessayez.",
+  "familyMapNoChildren": "Aucun enfant à afficher",
+  "familyMapEnterLabel": "Saisissez un libellé",
+  "familyMapGeofenceAdded": "Zone géographique « {name} » ajoutée",
+  "@familyMapGeofenceAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "familyMapChild": "Enfant",
+  "familyMapLabelField": "Libellé (p. ex. École)",
+  "familyMapRadius": "Rayon : {meters} m",
+  "@familyMapRadius": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "familyMapMeters": "{meters} m",
+  "@familyMapMeters": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "familyMapCreate": "Créer",
+  "alertsLoadFailed": "Impossible de charger les alertes. Vérifiez votre connexion et réessayez.",
+  "noRecentAlerts": "Aucune alerte récente",
+  "acknowledgeTooltip": "Marquer comme lu",
+  "ageRating": "Classification par âge : {rating}",
+  "@ageRating": {
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      }
+    }
+  },
+  "risks": "Risques",
+  "saferAlternatives": "Des alternatives plus sûres",
+  "noInsightsYet": "Pas encore d’informations pour cette application",
+  "insightsLoadFailed": "Impossible de charger les informations de l’application. Vérifiez votre connexion et réessayez.",
+  "commandLock": "Verrouiller",
+  "commandUnlock": "Déverrouiller",
+  "commandRing": "Faire sonner",
+  "commandStopRing": "Arrêter la sonnerie",
+  "commandClearSos": "Annuler l’alerte SOS",
+  "commandPauseDevice": "Mettre l’appareil en pause",
+  "commandResumeDevice": "Réactiver l’appareil",
+  "commandPausingDevice": "Mise en pause…",
+  "commandResumingDevice": "Reprise...",
+  "commandPauseInternet": "Suspendre l’accès à Internet",
+  "commandResumeInternet": "Rétablir l’accès à Internet",
+  "scopeThisDevice": "Cet appareil",
+  "scopeAllDevices": "Tous les appareils associés",
+  "deviceControlPending": "En attente de cet appareil",
+  "deviceControlFailed": "Cet appareil n’a pas pu appliquer la modification",
+  "commandBonusTime": "Temps bonus",
+  "commandWindDown": "Retour au calme",
+  "commandLocateNow": "Localiser maintenant",
+  "commandRulesUpdated": "Mise à jour des règles",
+  "commandConsentGranted": "Consentement accordé",
+  "commandConsentRevoked": "Consentement retiré",
+  "statusConfirmed": "Confirmé par l’appareil",
+  "statusDelivered": "Transmis — en attente de confirmation de l’appareil",
+  "statusFailed": "Échec sur l’appareil",
+  "statusExpired": "Expiré avant transmission",
+  "statusPending": "En cours — en attente de l’appareil",
+  "alertsTitle": "Alertes",
+  "noAlertsYet": "Pas encore d’alertes",
+  "alertsMarkAllRead": "Marquer tout comme lu",
+  "alertsMarkAllReadFor": "Tout marquer comme lu pour {name}",
+  "@alertsMarkAllReadFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsDismissAll": "Tout ignorer",
+  "alertsDismissAllFor": "Tout ignorer pour {name}",
+  "@alertsDismissAllFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsMarkedRead": "{count, plural, =0{Aucune alerte marquée comme lue} =1{1 alerte marquée comme lue} other{{count} alertes marquées comme lues}}",
+  "@alertsMarkedRead": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "alertsDismissed": "{count, plural, =0{Aucune alerte ignorée} =1{1 alerte ignorée} other{{count} alertes ignorées}}",
+  "@alertsDismissed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "loadMore": "Charger plus",
+  "acknowledgeFailed": "Impossible d’ignorer l’alerte. Vérifiez votre connexion et réessayez.",
+  "categoryLabel": "Catégorie: {category}",
+  "@categoryLabel": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "severityLabel": "Gravité : {severity}",
+  "@severityLabel": {
+    "placeholders": {
+      "severity": {
+        "type": "String"
+      }
+    }
+  },
+  "timeLabel": "Heure: {time}",
+  "@timeLabel": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "allowAction": "Autoriser",
+  "blockThisApp": "Bloquer cette application",
+  "allowedSnack": "Autorisé",
+  "appBlockedSnack": "App bloquée",
+  "blockFailed": "Impossible de bloquer l’application. Vérifiez votre connexion et réessayez.",
+  "severityCritical": "Critique",
+  "severityWarning": "Avertissement",
+  "severityInfo": "Info",
+  "alertCategoryWebThreat": "Site bloqué",
+  "alertCategoryAppBlocked": "Application bloquée",
+  "alertCategoryScreenTime": "Temps d’écran",
+  "alertCategoryGeofence": "Lieux",
+  "alertCategorySos": "SOS",
+  "alertCategoryAiConcern": "Contenu préoccupant",
+  "alertCategoryCyberbullying": "Harcèlement",
+  "alertCategorySelfHarm": "Automutilation",
+  "alertCategoryGrooming": "Sollicitation à des fins sexuelles",
+  "alertCategoryTamper": "Protection",
+  "alertCategoryVpnDetected": "VPN",
+  "alertCategoryInstallRequest": "Demande d’installation d’application",
+  "alertCategoryUnknownContact": "Contact inconnu",
+  "tabScreenTime": "Temps d’écran",
+  "tabWebFilter": "Filtre Web",
+  "tabRoutines": "Routines",
+  "dailyLimit": "Limite quotidienne : {minutes} min",
+  "@dailyLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "weekendLimit": "Limite du week-end: {minutes} min",
+  "@weekendLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "bedtime": "Heure du coucher",
+  "starts": "Début",
+  "ends": "Fin",
+  "schoolHours": "Heures d’école",
+  "blockedNowBy": "Bloqué maintenant par {reason} (jusqu’à {time})",
+  "@blockedNowBy": {
+    "description": "#456: why an app the parent allowed is refused right now. {reason} is a localised window name (School hours, Bedtime) or the family's own routine name.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "weekdayMon": "Lun",
+  "weekdayTue": "Mar",
+  "weekdayWed": "Mer",
+  "weekdayThu": "Jeu",
+  "weekdayFri": "Ven",
+  "weekdaySat": "Sam",
+  "weekdaySun": "Dim",
+  "recommendedProtection": "Protection recommandée",
+  "recommendedProtectionSubtitle": "Bloquer les 13 catégories recommandées",
+  "disablingRecommended": "La désactivation des catégories recommandées réduit la protection. Continuer?",
+  "blockedCategories": "Catégories bloquées",
+  "categoryPornography": "Pornographie",
+  "categoryGambling": "Jeux d’argent",
+  "categoryDrugs": "Drogues",
+  "categoryViolence": "Violence",
+  "categoryWeapons": "Armes",
+  "categoryHate": "Discours de haine",
+  "categorySelfHarm": "Automutilation",
+  "categoryDating": "Rencontres",
+  "categorySocialMediaNsfw": "Réseaux sociaux pour adultes",
+  "categoryChatRandom": "Discussion aléatoire",
+  "categoryProxiesVpn": "Proxys et VPN",
+  "categoryWarez": "Piratage",
+  "categoryAiChatbots": "Chatbots IA",
+  "categorySocialMedia": "Réseaux sociaux",
+  "categoryChat": "Chat",
+  "allowedDomainsLabel": "Domaines autorisés (séparés par des virgules)",
+  "blockedDomainsLabel": "Domaines bloqués (séparés par des virgules)",
+  "enforceSafeSearch": "Appliquer SafeSearch",
+  "youtubeRestrictedMode": "Mode restreint YouTube",
+  "youtubeRestrictedDesc": "Masque la plupart des vidéos pour adultes. Le filtre de YouTube en laisse passer certaines : pour plus de sécurité, bloquez YouTube ou fixez une limite d’utilisation dans Applications.",
+  "strict": "Strict",
+  "moderate": "Modéré",
+  "off": "Désactivé",
+  "alwaysAllowed": "Toujours autorisé",
+  "alwaysAllowedDesc": "Ces applications restent accessibles pendant l’heure du coucher, les heures d’école, les pauses et les routines.",
+  "addPaymentApp": "Ajouter une application de paiement",
+  "bedtimeBlocksPayments": "L’heure du coucher bloque aussi les applications de paiement comme Samsung Pay ou Google Wallet. Si votre famille en a besoin la nuit, ajoutez-la à « Toujours autorisé » ci-dessous.",
+  "@bedtimeBlocksPayments": {
+    "description": "#172: the decision is that OS payment surfaces stay blocked during bedtime (ADR-0035). This is the sentence that makes the decision visible, beside the control that fixes it."
+  },
+  "noAlwaysAllowedApps": "Aucune application toujours autorisée pour le moment",
+  "addApp": "Ajouter une application",
+  "addAppRule": "Ajouter une règle d’application",
+  "chooseInstalledApp": "Choisir parmi les applications de l’enfant",
+  "installedAppsTitle": "Applications installées",
+  "searchApps": "Rechercher des applications",
+  "showSystemApps": "Afficher les applications système",
+  "alreadyRuled": "Règle déjà définie",
+  "essentialAppRow": "Toujours autorisé (nécessaire pour les appels et la sécurité)",
+  "installedAppsEmpty": "Aucune application transmise pour le moment",
+  "installedAppsEmptyHint": "La liste apparaîtra après la prochaine synchronisation de l’appareil enfant (jusqu’à 15 minutes).",
+  "appPickerIosEmptyTitle": "Aucune app choisie pour le moment",
+  "appPickerIosEmptyBody": "Ouvrez OSRA sur l’iPhone de {child} et choisissez les applications que vous souhaitez gérer. Elles apparaîtront ici.",
+  "installedAppsNoMatch": "Aucune app ne correspond à votre recherche.",
+  "installedAppsLoadFailed": "Impossible de charger les applications installées. Vérifiez votre connexion et réessayez.",
+  "appNoLongerInstalled": "L’application n’est plus installée",
+  "appNoLongerInstalledRemove": "L’application n’est plus installée. Supprimer",
+  "appNamePending": "Nom pas encore disponible",
+  "appNamePendingRemove": "Nom pas encore disponible. Supprimer",
+  "installedAppsTruncated": "Affichage des {count} premières applications.",
+  "@installedAppsTruncated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addAlwaysAllowedTitle": "Ajouter une application toujours autorisée",
+  "appNameLabel": "Nom de l’application",
+  "packageIdLabel": "Identifiant du package (par ex. com.example.app)",
+  "limitPerDayLabel": "Limite (minutes/jour)",
+  "addRoutine": "Ajouter une routine",
+  "editRoutine": "Modifier la routine",
+  "nameLabel": "Nom",
+  "startTimeButton": "Début {time}",
+  "@startTimeButton": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "endTimeButton": "Fin {time}",
+  "@endTimeButton": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "blockedAppsLabel": "Applications bloquées (séparées par des virgules)",
+  "allowedAppsLabel": "Applications autorisées (séparées par des virgules)",
+  "rulesSaved": "Règles sauvegardées",
+  "reportsTitle": "Rapports",
+  "screenTimeWebHistoryTooltip": "Temps d’écran et historique Web",
+  "sevenDays": "7 jours",
+  "thirtyDays": "30 jours",
+  "reportLoadFailed": "Impossible de charger le rapport. Vérifiez votre connexion et réessayez.",
+  "noActivityDays": "{days, plural, =1{Aucune activité enregistrée au cours de la dernière journée} other{Aucune activité enregistrée au cours des {days} derniers jours}}",
+  "@noActivityDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "appUsage": "Utilisation des applications",
+  "totalAverage": "{total} min au total · {avg} min/jour en moyenne",
+  "chartLegendRow": "{app}: {minutes} min",
+  "@chartLegendRow": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@totalAverage": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "avg": {
+        "type": "int"
+      }
+    }
+  },
+  "noAppUsage": "Aucune utilisation d’application enregistrée",
+  "noPerAppBreakdown": "L’utilisation par application est indisponible",
+  "webSection": "Web",
+  "urlVisits": "{count, plural, =0{Aucune visite} =1{1 visite} other{{count} visites}}",
+  "@urlVisits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noBlockedDomains": "Aucun domaine bloqué",
+  "blockedTimes": "{count, plural, =1{bloqué 1 fois} other{bloqué {count} fois}}",
+  "@blockedTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "safeSearchForced": "SafeSearch est imposé pour la recherche YouTube",
+  "restrictedModeNote": "Le mode restreint nécessite une inspection HTTPS sur le PC enfant (voir guide)",
+  "socialAndCommunication": "Réseaux sociaux et communication",
+  "socialConcerns": "{count, plural, =0{Aucun message préoccupant} =1{1 message préoccupant} other{{count} messages préoccupants}}",
+  "@socialConcerns": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "callsCount": "{count, plural, =0{Aucun appel} =1{1 appel} other{{count} appels}}",
+  "@callsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smsCount": "{count, plural, =0{Aucun SMS} =1{1 SMS} other{{count} SMS}}",
+  "@smsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screenTimeWebTitle": "Temps d’écran & web",
+  "daysShort": "{days} j",
+  "@daysShort": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "couldNotLoadScreenTime": "Impossible de charger le temps d’écran. Vérifiez votre connexion et réessayez.",
+  "noScreenTimeData": "{days, plural, =1{Aucune donnée de temps d’écran au cours de la dernière journée} other{Aucune donnée de temps d’écran au cours des {days} derniers jours}}",
+  "@noScreenTimeData": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "noScreenTimeRecorded": "{days, plural, =1{Aucun temps d’écran enregistré au cours de la dernière journée} other{Aucun temps d’écran enregistré au cours des {days} derniers jours}}",
+  "@noScreenTimeRecorded": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "totalOverDays": "{total} min au total sur {count, plural, =1{1 jour} other{{count} jours}}",
+  "@totalOverDays": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fewerDaysReturned": "Seuls {returned} des {requested} jours demandés ont été reçus ; ils sont affichés tels quels.",
+  "@fewerDaysReturned": {
+    "placeholders": {
+      "returned": {
+        "type": "int"
+      },
+      "requested": {
+        "type": "int"
+      }
+    }
+  },
+  "dayByDay": "Jour par jour",
+  "browsingHistory": "Historique de navigation",
+  "blockedOnly": "Bloqué uniquement",
+  "showLabel": "Afficher",
+  "couldNotLoadBrowsing": "Impossible de charger l’historique de navigation. Vérifiez votre connexion et réessayez.",
+  "noBlockedSites": "{days, plural, =1{Aucun site bloqué au cours de la dernière journée} other{Aucun site bloqué au cours des {days} derniers jours}}",
+  "@noBlockedSites": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "noBrowsingHistory": "{days, plural, =1{Aucun historique au cours de la dernière journée} other{Aucun historique au cours des {days} derniers jours}}",
+  "@noBrowsingHistory": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "showingLatestVisits": "Affichage des {limit} dernières visites — augmentez la limite pour en voir plus.",
+  "@showingLatestVisits": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "blocked": "Bloqué",
+  "allowed": "Autorisé",
+  "dayTooltip": "{date}: {minutes} min",
+  "@dayTooltip": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "scanQr": "Scannez ce code QR avec l’app OSRA Kids.",
+  "typeSixDigit": "Si l’appareil photo ne peut pas le scanner, tapez le code à 6 chiffres ci-dessous sur l’appareil enfant.",
+  "codeExpired": "Code expiré",
+  "generateNewCode": "Générez un nouveau code pour poursuivre l’association.",
+  "pairingQrSemantics": "Code QR d’association pour {code}",
+  "@pairingQrSemantics": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "expiresIn": "Expire dans {time}",
+  "@expiresIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "regenerate": "Régénérer",
+  "copyCode": "Copier le code",
+  "codeCopied": "Code copié",
+  "codeWorksOnce": "{minutes, plural, =1{Le code est à usage unique et expire dans 1 minute.} other{Le code est à usage unique et expire dans {minutes} minutes.}}",
+  "@codeWorksOnce": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "pairCodeError": "Le serveur n’a pas renvoyé de code d’association utilisable. Essayez « Régénérer ».",
+  "pairCreateError": "Impossible de créer un code d’association. Vérifiez la connexion et réessayez.",
+  "pairConsentError": "Le serveur a besoin du consentement parental pour cet enfant avant de pouvoir créer un code d’association. Revenez en arrière et ajoutez l’enfant à nouveau, puis réessayez.",
+  "pairClaimTitle": "Un appareil demande à rejoindre votre famille",
+  "pairClaimBody": "{device} demande à être associé. Autorisez-le uniquement s’il s’agit du téléphone devant vous.",
+  "@pairClaimBody": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pairClaimDeny": "Refuser",
+  "pairClaimAllowed": "Autorisé. Le téléphone termine l’association…",
+  "pairClaimPaired": "{device} est associé.",
+  "@pairClaimPaired": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "pairClaimDenied": "Refusé. Générez un nouveau code pour associer un téléphone.",
+  "pairClaimError": "L’opération a échoué. Réessayez.",
+  "pairClaimDataCleared": "Les données d’OSRA ont été effacées sur ce téléphone, qui a donc perdu sa protection. Autorisez-le uniquement si vous vous y attendiez.",
+  "appearanceTitle": "Apparence",
+  "themeLabel": "Thème",
+  "appearanceDesc": "« Système » suit le réglage de cet appareil. « Clair » ou « Sombre » le remplace uniquement pour OSRA.",
+  "followingDevice": "Suit le réglage de l’appareil (actuellement {mode}).",
+  "@followingDevice": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "lightAlwaysOn": "Le thème clair est toujours activé.",
+  "darkAlwaysOn": "Le thème sombre est toujours activé.",
+  "languageLabel": "Langue",
+  "languageDesc": "« Système » suit le réglage de cet appareil. L’anglais ou l’arabe le remplace uniquement pour OSRA.",
+  "followingLanguage": "Suit le réglage de l’appareil (actuellement {language}).",
+  "@followingLanguage": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "englishAlwaysOn": "L’anglais est toujours activé.",
+  "arabicAlwaysOn": "L’arabe est toujours activé.",
+  "monitoring": "Suivi",
+  "monitoringSaved": "Suivi enregistré",
+  "saveFailed": "Impossible d’enregistrer les modifications. Vérifiez votre connexion et réessayez.",
+  "saveFailedServer": "Impossible d’enregistrer vos modifications. Elles sont toujours là — réessayez.",
+  "saveMonitoring": "Enregistrer le suivi",
+  "concerns": "Préoccupations",
+  "flagVoteQuestion": "OSRA a-t-il eu raison de signaler cela ?",
+  "flagVoteConcerning": "Préoccupant",
+  "flagVoteNotConcerning": "Non préoccupant",
+  "flagVoteHelp": "Votre réponse aide OSRA à mieux vérifier les messages.",
+  "ownerPresenceBody": "Déverrouillez votre téléphone pour enregistrer les modifications des paramètres de votre famille.",
+  "ownerPresenceCancelled": "Aucune modification n’a été apportée. Confirmez votre identité pour enregistrer.",
+  "ownerPresenceNoLockTitle": "Définissez d’abord un verrouillage d’écran",
+  "ownerPresenceNoLockBody": "Pour protéger les paramètres de votre famille, OSRA n’enregistre les modifications qu’après le déverrouillage de ce téléphone. Ajoutez un code PIN, un schéma, une empreinte digitale ou la reconnaissance faciale dans Paramètres, puis revenez ici.",
+  "flagVoteThanks": "Merci, noté",
+  "flagVoteBy": "{name}: {vote}",
+  "@flagVoteBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "vote": {
+        "type": "String"
+      }
+    }
+  },
+  "flagVoteA11yConcerning": "Marquer comme préoccupant",
+  "flagVoteA11yNotConcerning": "Marquer comme non préoccupant",
+  "flagVoteClear": "Effacer le vote",
+  "flagVoteCleared": "Vote effacé",
+  "flagVoteA11yClear": "Effacer votre vote sur ce message",
+  "vaultTrustCopy": "Les extraits transitent par une connexion chiffrée et sont stockés sous forme chiffrée sur les serveurs d’OSRA.",
+  "noConcernsDetected": "Aucun problème détecté",
+  "unknownContact": "Contact inconnu",
+  "unknownApp": "App inconnue",
+  "noPreviewAvailable": "Aucun aperçu disponible",
+  "viewInDecryptionVault": "Voir dans le coffre-fort de déchiffrement",
+  "socialMessage": "Message de réseau social",
+  "callsAndTexts": "Appels & SMS",
+  "iosNoCallMonitoring": "iOS ne prend pas en charge le suivi des appels téléphoniques ni des SMS.",
+  "noCallsOrTexts": "Pas encore d’appels téléphoniques ni de SMS",
+  "activityLockRow": "Appareil verrouillé",
+  "activityLockRowDetail": "{count, plural, =0{L’écran de verrouillage ne s’est pas affiché} =1{L’écran de verrouillage s’est affiché une fois} other{L’écran de verrouillage s’est affiché {count} fois}}",
+  "@activityLockRowDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unknownNumber": "Numéro inconnu",
+  "trustedContacts": "Contacts de confiance",
+  "trustedContactsDesc": "Les numéros ajoutés ici ne déclenchent jamais d’alerte sur les messages.",
+  "phoneNumberLabel": "Numéro de téléphone",
+  "saveAllowlist": "Enregistrer la liste d’autorisation",
+  "allowlistSaved": "Liste d’autorisation enregistrée",
+  "relativeJustNow": "à l’instant",
+  "relativeMinutesAgo": "il y a {count} min",
+  "@relativeMinutesAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relativeHoursAgo": "il y a {count} h",
+  "@relativeHoursAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "alertChildLabel": "Enfant: {name}",
+  "@alertChildLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "relativeOverHoursAgo": "il y a plus de {count} h",
+  "@relativeOverHoursAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "relativeDaysAgo": "il y a {count} j",
+  "@relativeDaysAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "decryptedVaultContent": "Contenu déchiffré du coffre-fort",
+  "encryptedFamilyVault": "Coffre-fort familial chiffré",
+  "vaultEncryptionDesc": "Protégé par le chiffrement AES-256-GCM. Déchiffré à la demande pour les tuteurs authentifiés uniquement.",
+  "decryptedContent": "Contenu déchiffré",
+  "copy": "Copier",
+  "contentCopied": "Contenu copié dans le presse-papiers",
+  "noPreviewContent": "Aucun contenu de prévisualisation disponible",
+  "detectedConcernTypes": "Types de préoccupation détectés",
+  "commandDeliveryTitle": "Commandes",
+  "couldNotLoadChild": "Impossible de charger cet enfant",
+  "noDevicesForChild": "Aucun appareil enregistré pour cet enfant",
+  "deliveryExplanation": "Une commande n’est confirmée que lorsque l’appareil enfant envoie une confirmation. « Transmis » signifie que l’appareil l’a récupérée, mais n’a pas encore confirmé son exécution.",
+  "couldNotLoadCommandHistory": "Impossible de charger l’historique des commandes. Vérifiez votre connexion et réessayez.",
+  "createdEvent": "Créé {time}",
+  "@createdEvent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "deliveredEvent": "Transmis {time}",
+  "@deliveredEvent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "confirmedEvent": "Confirmé {time}",
+  "@confirmedEvent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaMenu": "Vérification en deux étapes",
+  "mfaSettingsTitle": "Vérification en deux étapes",
+  "mfaStatusOn": "Activée",
+  "mfaStatusOff": "Désactivée",
+  "mfaSettingsStatusOn": "La vérification en deux étapes est activée.",
+  "mfaSettingsStatusOff": "La vérification en deux étapes est désactivée.",
+  "mfaSettingsExplanation": "Lorsqu’elle est activée, la connexion nécessite un code de votre application d’authentification en plus de votre mot de passe.",
+  "mfaSetupAuthenticator": "Configurer l’authentificateur",
+  "mfaReplaceAuthenticator": "Remplacer l’authentificateur",
+  "mfaRecoveryCodesTitle": "Codes de récupération",
+  "mfaRecoveryCodesExplanation": "Dix codes à usage unique. Chacun vous permet de vous connecter une fois si vous perdez votre authentificateur.",
+  "mfaRegenerateCodes": "Générer de nouveaux codes de récupération",
+  "mfaRegenerateWarning": "La génération de nouveaux codes remplace les anciens. Les anciens codes cessent de fonctionner immédiatement.",
+  "mfaSessionNotice": "Votre session s’est terminée lorsque la vérification en deux étapes a été activée. Connectez-vous à nouveau avec votre nouvel authentificateur.",
+  "forgotPasswordLink": "Mot de passe oublié?",
+  "forgotPasswordTitle": "Réinitialiser votre mot de passe",
+  "forgotPasswordIntro": "Entrez l’adresse e-mail associée à votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe. Le lien fonctionne pendant 15 minutes.",
+  "forgotPasswordSubmit": "Envoyer le lien",
+  "forgotPasswordSent": "Si un compte utilise cet e-mail, un lien pour choisir un nouveau mot de passe est en route. Vérifiez votre boîte de réception et votre dossier spam.",
+  "forgotPasswordBackToSignIn": "Retour à la connexion",
+  "forgotPasswordEmailRequired": "Entrez votre email.",
+  "forgotPasswordInvalidEmail": "Vérifiez l’adresse e-mail et réessayez.",
+  "forgotPasswordUnavailable": "Nous n’avons pas pu envoyer le lien pour le moment. Essayez à nouveau dans une minute.",
+  "forgotPasswordNetwork": "Impossible d’atteindre OSRA. Vérifiez votre connexion et réessayez.",
+  "mfaEnabledOtherDevicesSignedOut": "La vérification en deux étapes est activée. Vos autres appareils ont été déconnectés.",
+  "mfaReauthTitle": "Confirmez que c’est vous",
+  "mfaReauthExplanation": "Entrez votre mot de passe ou un code d’authentification actuel.",
+  "mfaReauthCode": "Code d’authentification",
+  "mfaReauthRequired": "Entrez votre mot de passe ou un code d’authentification actuel.",
+  "mfaReauthFailed": "Ce mot de passe ou code n’a pas été accepté.",
+  "mfaEnrollTitle": "Configurer la vérification en deux étapes",
+  "mfaEnrollIntro": "Scannez ce code avec une application d’authentification, puis entrez le code à six chiffres qu’elle affiche.",
+  "mfaEnrollManual": "Impossible de scanner ? Entrez cette clé dans l’application :",
+  "mfaSecretCopied": "Clé copiée",
+  "mfaSecretSemantics": "Clé de configuration de l’authentificateur",
+  "mfaEnrollAfterRecovery": "Configurez un nouvel authentificateur pour ce compte. Tant que vous ne le vérifiez pas, la vérification en deux étapes reste désactivée.",
+  "mfaCodeFieldLabel": "Code à six chiffres",
+  "mfaVerify": "Activer la vérification en deux étapes",
+  "mfaVerifying": "Vérification...",
+  "mfaInvalidCode": "Ce code n’a pas été accepté. Vérifiez l’horloge de votre téléphone et essayez le code suivant.",
+  "mfaNotEnrolled": "Recommencez la configuration — aucun authentificateur n’est encore configuré.",
+  "mfaSessionError": "Votre session est terminée. Connectez-vous à nouveau et réessayez.",
+  "mfaRecoveryExpired": "Cette session de récupération est terminée. Recommencez la récupération.",
+  "mfaTooManyAttempts": "Trop de tentatives. Attendez une minute et réessayez.",
+  "mfaNetworkError": "Impossible d’atteindre OSRA. Vérifiez votre connexion Internet et réessayez.",
+  "mfaRequestFailed": "Cela n’a pas fonctionné. Réessayez.",
+  "mfaEnrollError": "Impossible de créer une clé d’authentification. Réessayez.",
+  "mfaNoRecoveryCodes": "Le serveur n’a pas retourné les codes de récupération. Réessayez avant de quitter cet écran.",
+  "mfaCodesTitle": "Sauvegardez vos codes de récupération",
+  "mfaCodesIntro": "Ces dix codes ne seront plus affichés. Écrivez-les ou copiez-les dans un endroit sûr.",
+  "mfaCopyAllCodes": "Copier tous les codes",
+  "mfaCodesCopied": "Codes de récupération copiés",
+  "mfaCodesSavedCheckbox": "J’ai gardé ces codes",
+  "mfaCodesConfirm": "J’ai gardé ces codes",
+  "mfaCodesLeaveTitle": "Quitter sans enregistrer ?",
+  "mfaCodesLeaveBody": "Ces codes ne pourront plus être affichés. Si vous quittez maintenant, vous devrez générer de nouveaux codes dans les paramètres.",
+  "mfaCodesStay": "Rester",
+  "mfaCodesLeave": "Quitter quand même",
+  "mfaCodesIssuedAt": "Créés le {date}",
+  "@mfaCodesIssuedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaRecoveryCodeSemantics": "Code de récupération {index}",
+  "@mfaRecoveryCodeSemantics": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "mfaRecoveryLink": "Vous avez perdu votre authentificateur ?",
+  "mfaRecoveryTitle": "Récupérer votre compte",
+  "mfaRecoveryIntro": "Entrez l’adresse e-mail, le mot de passe et un code de récupération inutilisé pour ce compte. Cela désactive la vérification en deux étapes afin que vous puissiez la configurer à nouveau.",
+  "mfaRecoveryCodeLabel": "Code de récupération",
+  "mfaRecoveryCodeHint": "XXXX-XXXX-XXXX-XXXX",
+  "mfaRecoverySubmit": "Récupérer le compte",
+  "mfaRecoveryInvalid": "L’adresse e-mail, le mot de passe ou le code de récupération est incorrect.",
+  "mfaRecoveryNoToken": "Le serveur n’a pas retourné de session de récupération. Réessayez.",
+  "mfaFieldsRequired": "Saisissez l’adresse e-mail, le mot de passe et le code de récupération.",
+  "onboardingWelcomeTitle": "Bienvenue sur OSRA",
+  "onboardingWelcomeBody": "Mettez en place une protection pour votre enfant en trois petites étapes. Cela prend environ cinq minutes.",
+  "onboardingGetStarted": "Commencer",
+  "onboardingSignInTitle": "Se connecter ou créer un compte",
+  "onboardingSignInBody": "Ce compte contrôle la protection de votre enfant. Connectez-vous ou créez votre compte familial ci-dessous.",
+  "onboardingWrongPassword": "L’e-mail ou le mot de passe est incorrect. Vérifiez-le et réessayez.",
+  "onboardingInvalidMfaCode": "Ce code d’authentification n’a pas été accepté. Vérifiez le code et réessayez.",
+  "onboardingNoNetwork": "Impossible d’atteindre OSRA. Vérifiez votre connexion Internet et réessayez.",
+  "onboardingChildTitle": "Ajoutez votre enfant",
+  "onboardingChildIntro": "Entrez le nom et l’année de naissance de votre enfant. Choisissez comment vous avez donné le consentement parental - le serveur nécessite le consentement avant qu’un enfant puisse être ajouté.",
+  "onboardingChildNameRequired": "Entrez le nom de votre enfant.",
+  "onboardingBirthYearInvalid": "Entrez une année de naissance entre 1900 et cette année.",
+  "onboardingAddChildContinue": "Ajouter l’enfant et continuer",
+  "onboardingChildPrivacy": "Le nom et l’année de naissance de votre enfant sont stockés sur le serveur de votre famille. Ils ne sont utilisés que pour la protection et les rapports.",
+  "onboardingExistingChildren": "Votre compte comprend déjà des enfants. Continuez pour associer un appareil.",
+  "onboardingConsentRequired": "Le consentement parental est nécessaire pour cet enfant. Vérifiez les informations de consentement et réessayez.",
+  "onboardingOwnerOnly": "Seul le propriétaire de la famille peut ajouter un enfant. Connectez-vous avec le compte propriétaire ou demandez au propriétaire d’ajouter cet enfant.",
+  "onboardingChildInvalid": "Le serveur n’a pas pu ajouter cet enfant. Vérifiez le nom et l’année de naissance, puis réessayez.",
+  "onboardingChildFailed": "Impossible d’ajouter votre enfant. Vérifiez votre connexion et réessayez.",
+  "onboardingLeaveTitle": "Revenir à l’écran de connexion ?",
+  "onboardingLeaveBody": "Vous serez déconnecté. Tout ce que vous avez déjà ajouté reste sur votre compte.",
+  "onboardingLeaveStay": "Rester",
+  "onboardingLeaveConfirm": "Se déconnecter",
+  "onboardingPairTitle": "Associer son appareil",
+  "onboardingPairIntro": "Ouvrez OSRA sur le téléphone de {childName} et choisissez Associer avec un code.",
+  "@onboardingPairIntro": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingPairSteps": "Scannez ce code QR, ou tapez les six chiffres ci-dessous si l’appareil photo ne peut pas le scanner. Vous n’avez pas besoin de donner votre mot de passe à la personne qui tient le téléphone.",
+  "onboardingPairConfirm": "Mon enfant a terminé l’association",
+  "onboardingPairWaiting": "Appareil non associé pour le moment. Demandez à votre enfant de terminer sur son téléphone, puis appuyez à nouveau.",
+  "onboardingPairCheckFailed": "Impossible de vérifier l’association pour le moment. Vérifiez votre connexion et appuyez à nouveau.",
+  "onboardingPairLater": "Configurer plus tard",
+  "onboardingPairLaterNote": "Vous pouvez associer l’appareil depuis le tableau de bord dès que le téléphone est prêt. La protection commence après l’association.",
+  "pairingCodeSemantics": "Code d’association {code}",
+  "@pairingCodeSemantics": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingDoneStepTitle": "Configuration",
+  "onboardingDoneTitle": "Tout est prêt",
+  "onboardingDoneBody": "Votre enfant est ajouté et son appareil est associé. Ouvrez le tableau de bord pour voir son état.",
+  "onboardingDonePendingTitle": "Plus qu’une étape",
+  "onboardingDonePendingBody": "Votre enfant est ajouté, mais son téléphone n’est pas encore associé. Vous pouvez l’associer à tout moment depuis le tableau de bord.",
+  "onboardingGoToDashboard": "Aller au tableau de bord",
+  "p06ProgressTitle": "Terminer la configuration de l’appareil de {childName}",
+  "@p06ProgressTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ProgressCount": "{confirmed} sur {total} confirmés",
+  "@p06ProgressCount": {
+    "placeholders": {
+      "confirmed": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "p06ConfirmedOnPhone": "Confirmé",
+  "p06WaitingForPhone": "En attente",
+  "p06ShowMeHow": "Montrez-moi comment",
+  "p06GuideTitle": "Terminez ces étapes sur l’appareil de {childName}",
+  "@p06GuideTitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06GuideBody": "Ouvrez OSRA sur l’appareil de {childName} et autorisez chaque élément. Cet écran se met à jour automatiquement à mesure que chacun est confirmé.",
+  "@p06GuideBody": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06BatteryWarning": "Ce téléphone peut arrêter OSRA pour économiser la batterie. Autorisez OSRA à fonctionner en arrière-plan.",
+  "p06AdminWarning": "Le compte de {childName} sur cet ordinateur est un compte administrateur et peut donc désactiver OSRA. Utilisez un compte standard pour une protection complète.",
+  "@p06AdminWarning": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "p06NotYetIphone": "Pas encore disponible sur iPhone",
+  "onboardingFinishSetupTitle": "Terminer la configuration",
+  "onboardingFinishSetupBody": "Associez le téléphone de {childName} pour activer la protection.",
+  "@onboardingFinishSetupBody": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingPairNow": "Associer maintenant",
+  "consentRecordSummary": "Méthode, dates et retrait",
+  "consentStatusSubtitle": "Ce que le serveur a enregistré pour {childName}.",
+  "@consentStatusSubtitle": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "consentStateActive": "Actif",
+  "consentStateExpiring": "Expire bientôt",
+  "consentStateExpired": "Expiré",
+  "consentStateRevoked": "Retiré",
+  "consentStateMismatch": "Région différente",
+  "consentStateNone": "Aucun consentement enregistré",
+  "consentStateActiveDetail": "Ce consentement autorise la surveillance et la collecte de données.",
+  "consentStateExpiringDetail": "Ce consentement expire le {date}. Après cette date, la collecte et les alertes s’arrêtent, sauf si vous donnez à nouveau votre consentement.",
+  "@consentStateExpiringDetail": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "consentStateExpiredDetail": "Ce consentement a expiré le {date}. La surveillance et la collecte restent arrêtées jusqu’à ce que vous donniez à nouveau votre consentement.",
+  "@consentStateExpiredDetail": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "consentStateRevokedDetail": "Le consentement a été retiré le {date}. La surveillance et la collecte restent arrêtées jusqu’à ce que vous donniez à nouveau votre consentement.",
+  "@consentStateRevokedDetail": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "consentStateMismatchDetail": "La juridiction du consentement ({record}) diffère de celle de votre famille ({family}). Ce consentement ne permet pas d’activer la surveillance.",
+  "@consentStateMismatchDetail": {
+    "placeholders": {
+      "record": {
+        "type": "String"
+      },
+      "family": {
+        "type": "String"
+      }
+    }
+  },
+  "consentStateNoneDetail": "Aucun consentement parental n’est enregistré pour cet enfant. Un consentement actif est nécessaire pour surveiller l’appareil et collecter des données.",
+  "consentJurisdictionLabel": "Juridiction",
+  "consentGrantedLabel": "Accordé",
+  "consentExpiryLabel": "Expire le",
+  "consentNoExpiry": "Sans date d’expiration",
+  "consentThirdPartyLabel": "Partage avec des tiers",
+  "consentSharingOn": "Activé",
+  "consentSharingOff": "Désactivé",
+  "consentRevokedLabel": "Retiré",
+  "consentNotRevoked": "Non retiré",
+  "consentCurrentRecord": "Consentement actuel",
+  "consentHistorySection": "Consentements précédents",
+  "consentHistoryGranted": "{method} · accordé le {date}",
+  "@consentHistoryGranted": {
+    "placeholders": {
+      "method": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "consentHistoryRevoked": "retiré le {date}",
+  "@consentHistoryRevoked": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "consentHistoryExpired": "expiré le {date}",
+  "@consentHistoryExpired": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "consentHistoryActive": "actif",
+  "consentLoadFailed": "Impossible de charger le consentement. Vérifiez votre connexion et réessayez.",
+  "consentGrantTitle": "Donner à nouveau votre consentement",
+  "consentGrantAction": "Donner votre consentement",
+  "consentGrantNote": "La surveillance reste arrêtée tant qu’aucun nouveau consentement n’est enregistré. Un nouveau consentement relance la collecte sur les appareils de cet enfant.",
+  "consentGrantRegion": "Enregistré dans la région de votre famille ({region}). Le consentement d’une autre région ne permet pas d’activer la surveillance.",
+  "@consentGrantRegion": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "consentGrantDone": "Consentement enregistré. La surveillance reprend sur les appareils de cet enfant.",
+  "consentGrantFailed": "Le consentement n’a pas été enregistré. Vérifiez votre connexion et réessayez.",
+  "consentGrantForbidden": "Seule la personne responsable de la famille peut donner son consentement.",
+  "consentGrantBusy": "Enregistrement…",
+  "consentRenewTitle": "Renouveler le consentement",
+  "consentRenewNote": "Le consentement expire bientôt. Renouvelez-le maintenant pour que la surveillance se poursuive sans interruption.",
+  "consentRegrantNotice": "Confirmez la méthode utilisée pour vérifier que vous êtes le parent ou le représentant légal de cet enfant.",
+  "consentWithdrawAction": "Retirer le consentement",
+  "consentWithdrawOnlyOwner": "Seule la personne responsable de la famille peut retirer le consentement.",
+  "consentWithdrawUnavailable": "Il n’y a aucun consentement actif à retirer.",
+  "consentWithdrawNote": "Le retrait du consentement arrête la surveillance. Il ne supprime pas les données qui ont déjà été collectées.",
+  "consentRevokeTitle": "Retirer le consentement ?",
+  "consentRevokeWarning": "La surveillance de {childName} s’arrêtera. L’appareil restera associé et vous pourrez donner à nouveau votre consentement plus tard.",
+  "@consentRevokeWarning": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "consentRevokeStopsTitle": "Ce qui s’arrête immédiatement",
+  "consentRevokeStopsCollection": "La collecte de nouvelles données s’arrête : localisation, activité dans les apps et sur le web, et analyse des conversations.",
+  "consentRevokeStopsAlerts": "Les alertes de sécurité s’arrêtent, y compris les SOS, les alertes de temps d’écran et celles des sites bloqués.",
+  "consentRevokeStopsRules": "La surveillance est mise en pause sur chaque appareil. Les règles enregistrées restent, mais ne sont pas appliquées tant que le consentement n’est pas à nouveau accordé.",
+  "consentRevokeKeepsSafe": "Vous pouvez toujours déverrouiller l’appareil de votre enfant et mettre fin à la pause après avoir retiré votre consentement.",
+  "consentRevokeDataTitle": "Qu’advient-il des données déjà collectées",
+  "consentRevokeDataRetained": "Rien n’est supprimé ni anonymisé pour le moment. Les rapports, les alertes et l’historique de localisation déjà collectés restent dans votre compte familial.",
+  "consentRevokeDataRetention": "Les données de localisation brutes sont supprimées automatiquement après 30 jours par défaut ; les données brutes d’applications, de navigation Web et de conversations après 90 jours.\n\nLes résumés d’utilisation sont conservés pendant 365 jours. Les alertes sont conservées jusqu’à ce que les données de l’enfant soient effacées.",
+  "consentRevokeDataErase": "La suppression du profil de votre enfant est une action distincte qui supprime toutes ses données immédiatement. Cela ne fait pas partie du retrait du consentement.",
+  "consentRevokeTypePrompt": "Tapez {childName} pour confirmer",
+  "@consentRevokeTypePrompt": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "consentRevokeTypeHint": "Le nom doit correspondre.",
+  "consentRevokeMismatch": "Cela ne correspond pas à {childName}.",
+  "@consentRevokeMismatch": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "consentRevokeSubmit": "Retirer le consentement maintenant",
+  "consentRevokeCancel": "Conserver le consentement",
+  "consentRevokeBusy": "Retrait en cours…",
+  "consentRevokeFailed": "Impossible de retirer votre consentement. Rien n’a été changé. Vérifiez votre connexion et réessayez.",
+  "consentRevokeForbidden": "Seule la personne responsable de la famille peut retirer le consentement. Rien n’a été changé.",
+  "consentRevokeDone": "Consentement retiré. La surveillance est suspendue.",
+  "consentRevokeNoActive": "Il n’y avait aucun consentement actif. Rien n’a changé.",
+  "consentRevokeDevices": "{count, plural, =0{Aucun appareil n’était connecté.} =1{Mise en pause programmée pour 1 appareil.} other{Mise en pause programmée pour {count} appareils.}}",
+  "@consentRevokeDevices": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "consentChildNameMissing": "Impossible de charger le nom de votre enfant. Revenez en arrière et réessayez.",
+  "refresh": "Actualiser",
+  "searchSafetyTitle": "Sécurité des recherches",
+  "searchSafetyLoadFailed": "Impossible de charger l’activité de recherche. Vérifiez votre connexion et réessayez.",
+  "searchSafetyEmptyTitle": "Aucune recherche signalée détectée",
+  "searchSafetyEmptyBody": "L’activation forcée de SafeSearch et l’inspection du contenu sont actives sur tous les navigateurs et applications pris en charge.",
+  "searchSafetyVaultNotice": "Les requêtes de recherche sont analysées pour détecter d’éventuels risques. Les résultats de gravité élevée sont enregistrés dans le coffre-fort familial chiffré.",
+  "searchSafetyFlaggedCount": "Recherches signalées ({count})",
+  "searchSafetyEngineFallback": "Recherche",
+  "searchSafetyEmptyQuery": "(Requête vide)",
+  "searchSafetyViewVault": "Voir les détails du coffre-fort",
+  "searchSafetyVaultTitle": "Recherche : \"{query}\"",
+  "@searchSafetyFlaggedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@searchSafetyVaultTitle": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "digestPrefsTitle": "Préférences du résumé",
+  "digestPrefsLoadFailed": "Impossible de charger les paramètres du résumé. Vérifiez votre connexion et réessayez.",
+  "digestPrefsDailyTitle": "Résumé quotidien par e-mail",
+  "digestPrefsDailyBody": "Un petit résumé chaque soir",
+  "digestPrefsWeeklyTitle": "Résumé hebdomadaire par e-mail",
+  "digestPrefsWeeklyBody": "Un résumé plus approfondi une fois par semaine",
+  "digestPrefsPushTitle": "Notifications push",
+  "digestPrefsPushBody": "Alertes critiques par notification push",
+  "digestPrefsEmailsLabel": "Adresses e-mail pour le résumé",
+  "digestPrefsEmailsHelper": "Pour le résumé",
+  "digestPrefsAddEmail": "Ajouter une adresse e-mail",
+  "digestPrefsConfirmationSent": "Confirmation envoyée — cette adresse ne recevra aucun résumé tant qu’elle ne sera pas confirmée",
+  "digestPrefsNotSent": "Non envoyé. Enregistrez à nouveau pour réessayer.",
+  "digestPrefsConfirmationLimited": "Pas encore envoyé : trop de confirmations sont en attente. Réessayez demain.",
+  "digestPrefsTimezoneTitle": "Fuseau horaire du résumé (heure locale d’envoi)",
+  "digestPrefsTimezoneLabel": "Fuseau horaire",
+  "digestPrefsTimezoneLoading": "Chargement...",
+  "digestPrefsSendHour": "Le résumé est envoyé à l’heure indiquée ci-dessous, dans votre fuseau horaire local.",
+  "digestPrefsSavingSuffix": "enregistrement…",
+  "digestPrefsSaving": "Enregistrement…",
+  "digestPrefsSave": "Enregistrer les préférences",
+  "digestPrefsRendering": "Génération…",
+  "digestPrefsSendNow": "Envoyer le résumé de test maintenant",
+  "digestPrefsSaved": "Préférences de résumé sauvegardées",
+  "digestPrefsSaveFailed": "Impossible d’enregistrer les paramètres du résumé. Vérifiez votre connexion et réessayez.",
+  "digestPrefsTimezoneSet": "Fuseau horaire du récapitulatif : {zone}",
+  "digestPrefsTimezoneFailed": "Impossible de mettre à jour le fuseau horaire. Vérifiez votre connexion et réessayez.",
+  "digestPrefsTestTitle": "Résumé de test",
+  "digestPrefsClose": "Fermer",
+  "digestPrefsSendFailed": "Impossible d’envoyer le résumé de test. Vérifiez votre connexion et réessayez.",
+  "digestPrefsNoDigests": "Aucun résumé généré",
+  "digestPrefsChildFallback": "Enfant",
+  "@digestPrefsTimezoneSet": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetTitle": "Réinitialiser la vérification en deux étapes",
+  "mfaResetIntro": "Utilisez cette option uniquement si vous avez perdu votre authentificateur et tous vos codes de récupération. Vous aurez besoin du mot de passe de votre compte, de l’accès à l’adresse e-mail associée, ainsi que de l’un des éléments suivants : un code affiché sur le téléphone de votre enfant, ou l’approbation d’un autre propriétaire ou co-parent depuis son application. Un délai d’attente de 72 heures s’applique ensuite avant la réinitialisation de la vérification en deux étapes.",
+  "mfaResetSubmit": "Demander une réinitialisation",
+  "mfaResetFieldsRequired": "Entrez votre email et votre mot de passe.",
+  "mfaResetInvalidCredentials": "L’adresse e-mail ou le mot de passe est incorrect.",
+  "mfaResetMfaNotEnabled": "La vérification en deux étapes est désactivée pour ce compte, il n’y a donc rien à réinitialiser. Connectez-vous avec votre mot de passe.",
+  "mfaResetNoWitness": "Ce compte n’a pas de témoin familial : aucun appareil enfant associé et aucun autre propriétaire ou co-parent. Sans témoin familial, la vérification en deux étapes ne peut pas être réinitialisée. Si le téléphone de l’enfant n’est plus associé, vous pouvez créer un nouveau compte avec une autre adresse e-mail.",
+  "mfaResetAlreadyPending": "Une réinitialisation de ce compte est déjà dans sa période d’attente de 72 heures et ne peut pas être remplacée. Terminez-la, ou annulez-la avec le lien figurant dans l’e-mail correspondant.",
+  "mfaResetLimitReached": "Vous pouvez demander au plus trois réinitialisations en 30 jours. Ce compte les a toutes utilisées pour le moment.",
+  "mfaResetLinkExpired": "Ce lien a expiré ou a déjà été utilisé.",
+  "mfaResetEntry": "Plus aucun code de récupération ? Demander une réinitialisation",
+  "mfaResetSettingsEntry": "Vous avez perdu votre authentificateur et vos codes de récupération ?",
+  "mfaResetSetupNote": "Si vous perdez l’authentificateur et tous ces codes, vous ne pourrez retrouver l’accès qu’avec un témoin familial : un appareil enfant associé ou un autre propriétaire ou co-parent.",
+  "mfaResetWaitingTitle": "Réinitialisation en cours",
+  "mfaResetStageMailboxTitle": "Vérifiez votre email",
+  "mfaResetStageMailboxBody": "Ouvrez le lien de réinitialisation envoyé à l’e-mail de ce compte dans les 30 minutes. L’ouverture du lien place un code à 8 chiffres sur le téléphone de votre enfant. Si un autre parent doit approuver à la place, il doit le faire à partir de son application.",
+  "mfaResetMailboxExpires": "Le lien est valide jusqu’à {time}.",
+  "@mfaResetMailboxExpires": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetMailboxLinkGrace": "Le lien a expiré à {time}. Si vous l’avez ouvert avant, entrez le code maintenant: il fonctionne pendant 10 minutes après l’ouverture du lien.",
+  "@mfaResetMailboxLinkGrace": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetCancelHint": "Pour arrêter cette demande, ouvrez le lien d’annulation dans n’importe quel e-mail à ce sujet. Se connecter avec votre authentificateur l’annule également.",
+  "mfaResetStageWitnessTitle": "Entrez le code affiché sur le téléphone de votre enfant",
+  "mfaResetStageWitnessBody": "Le code est de 8 chiffres et est valable 10 minutes.",
+  "mfaResetCodeExpires": "Le code est valide jusqu’à {time}.",
+  "@mfaResetCodeExpires": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetAwaitingCoParent": "En attente de l’approbation d’un autre parent de votre famille avant {time}.",
+  "@mfaResetAwaitingCoParent": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetHaveCode": "J’ai le code",
+  "mfaResetEnterCode": "Entrez le code",
+  "mfaResetStageWindowTitle": "L’attente de 72 heures a commencé",
+  "mfaResetStageWindowBody": "La vérification en deux étapes sera réinitialisée à la fin de l’attente, à moins que la demande ne soit annulée avant cette date.",
+  "mfaResetWindowEndsAt": "L’attente se termine à {time}.",
+  "@mfaResetWindowEndsAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetWindowDue": "L’attente est terminée. Vous pouvez terminer la réinitialisation maintenant.",
+  "mfaResetDeadlinePassed": "Ce lien ou ce code a expiré. Une nouvelle demande remplace celle-ci.",
+  "mfaResetFinish": "Terminer la réinitialisation",
+  "mfaResetCancelKeep": "Continuer à attendre",
+  "mfaResetRequestNotFound": "Cette demande n’existe plus.",
+  "mfaResetRequestNotOpen": "Cette demande n’est plus ouverte. Recommencez depuis le début.",
+  "mfaResetRequestExpired": "Cette demande a expiré. Recommencez depuis le début.",
+  "mfaResetRequestCompleted": "Cette demande a déjà été effectuée.",
+  "mfaResetRequestCancelled": "Cette demande a été annulée.",
+  "mfaResetWitnessRequired": "L’étape de vérification par un témoin familial n’est pas encore terminée.",
+  "mfaResetWindowOpen": "L’attente n’est pas encore terminée. Rien n’a changé.",
+  "mfaResetWitnessDispatchFailed": "Le code n’a pas pu être envoyé au téléphone de votre enfant. Demandez à nouveau une réinitialisation dans un instant.",
+  "mfaResetUnavailable": "Le service de réinitialisation n’est pas disponible pour le moment. Réessayez dans un instant.",
+  "mfaResetFinishTitle": "Terminer la réinitialisation",
+  "mfaResetFinishBody": "Entrez l’adresse e-mail et le mot de passe de ce compte. La vérification en deux étapes sera effacée et vous configurerez un nouvel authentificateur.",
+  "mfaResetFinishSubmit": "Réinitialiser la vérification en deux étapes",
+  "mfaResetWitnessTitle": "Entrez le code de réinitialisation",
+  "mfaResetWitnessIntro": "Tapez le code à 8 chiffres affiché sur le téléphone de votre enfant. Il est valide pendant 10 minutes, et cinq codes erronés terminent cette demande.",
+  "mfaResetWitnessLabel": "Code à 8 chiffres",
+  "mfaResetWitnessSubmit": "Vérifier le code",
+  "mfaResetWitnessEnterCode": "Entrez le code à 8 chiffres.",
+  "mfaResetWitnessInvalid": "Ce code n’a pas été accepté ou a expiré. Vérifiez le code sur le téléphone de votre enfant et réessayez.",
+  "mfaResetWitnessAttemptsLeft": "Ce code n’a pas été accepté. Tentatives restantes: {count}.",
+  "@mfaResetWitnessAttemptsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mfaResetWitnessTooMany": "Trop de codes erronés. Cette demande est terminée ; recommencez depuis le début.",
+  "mfaResetApproveTitle": "Approuver une demande de réinitialisation",
+  "mfaResetApproveIntro": "Un autre parent de votre famille a demandé à réinitialiser sa vérification en deux étapes après avoir perdu son authentificateur et ses codes de récupération. Votre approbation déclenche un délai d’attente de 72 heures. Si ce parent se connecte pendant ce délai, la demande est annulée.",
+  "mfaResetApproveAction": "Approuver",
+  "mfaResetDeclineAction": "Refuser",
+  "mfaResetDeclineTitle": "Refuser cette demande ?",
+  "mfaResetDeclineBody": "La réinitialisation ne se produira pas et la vérification en deux étapes reste telle quelle.",
+  "mfaResetDeclineConfirm": "Refuser la demande",
+  "mfaResetApproved": "Approuvé. L’attente de 72 heures a commencé.",
+  "mfaResetDeclined": "Refusée. La demande a été annulée.",
+  "mfaResetApproveRole": "Seul un propriétaire ou un co-parent peut approuver ou refuser une demande de réinitialisation.",
+  "mfaResetApproveForbidden": "Vous ne pouvez pas approuver ou refuser cette demande.",
+  "mfaResetApproveNeedsId": "Ouvrez cet écran à partir de la notification de la demande.",
+  "mfaResetApproveIntroNamed": "{name} ({role}) a demandé à réinitialiser sa vérification en deux étapes après avoir perdu son authentificateur et ses codes de récupération. Votre approbation déclenche un délai d’attente de 72 heures. Une connexion de {name} pendant ce délai annule la demande.",
+  "@mfaResetApproveIntroNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetApproveAlready": "Cette demande a déjà son témoin. Le délai de 72 heures est en cours ; vous pouvez encore la refuser pour l’annuler.",
+  "mfaResetRoleOwner": "propriétaire",
+  "mfaResetRoleCoParent": "coparent",
+  "mfaResetRoleGuardian": "tuteur",
+  "mfaResetRoleFamilyMember": "membre de la famille",
+  "mfaResetPendingSectionTitle": "Demandes de réinitialisation en attente",
+  "mfaResetPendingBanner": "{name} ({role}) a demandé à réinitialiser sa vérification en deux étapes.",
+  "@mfaResetPendingBanner": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetPendingReview": "Examiner",
+  "mfaResetPendingMore": "et {count} de plus",
+  "@mfaResetPendingMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mfaResetPendingAlreadyWaiting": "{role} : la personne de confiance a confirmé. Le délai de 72 heures est en cours.",
+  "@mfaResetPendingAlreadyWaiting": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "mfaResetResumeTitle": "Continuez votre réinitialisation",
+  "mfaResetResumeBody": "Une demande de réinitialisation provenant de ce téléphone est toujours en cours. Saisissez le mot de passe de votre compte pour voir où elle en est. Ce mot de passe sert uniquement à cette vérification et n’est pas enregistré.",
+  "mfaResetResumePasswordRequired": "Entrez votre mot de passe pour continuer.",
+  "mfaResetResumeSubmit": "Poursuivre",
+  "mfaResetResumeNone": "Il n’y a pas de demande de réinitialisation enregistrée sur ce téléphone.",
+  "mfaResetStartNewRequest": "Démarrer une nouvelle demande",
+  "mfaResetTerminalTitle": "Cette demande de réinitialisation est terminée",
+  "mfaResetTerminalSigninCancelled": "Une connexion réussie annule une demande de réinitialisation, donc rien n’a été changé. Si vous avez encore besoin de réinitialiser la vérification en deux étapes, démarrez une nouvelle demande.",
+  "mfaResetTerminalCancelled": "Cette demande a été annulée, donc rien n’a été changé. Si vous avez encore besoin de réinitialiser la vérification en deux étapes, démarrez une nouvelle demande.",
+  "mfaResetTerminalExpired": "Cette demande a expiré avant d’aboutir, donc rien n’a été modifié. Démarrez une nouvelle demande lorsque vous serez prêt.",
+  "mfaResetTerminalTooManyAttempts": "Cinq codes erronés ont mis fin à cette demande, donc rien n’a été modifié. Assurez-vous d’avoir auprès de vous l’enfant dont le téléphone affiche le code, puis démarrez une nouvelle demande.",
+  "mfaResetTerminalCompleted": "Cette réinitialisation est terminée. Connectez-vous avec votre nouvel authentificateur ; si vous ne l’avez pas encore configuré, faites-le d’abord.",
+  "mfaResetTerminalNotFound": "Cette demande n’existe plus, donc rien n’a été modifié. Recommencez depuis le début.",
+  "mfaResetTerminalUnknown": "Cette demande ne peut pas se poursuivre et rien n’a été modifié. Démarrez une nouvelle demande.",
+  "mfaResetStageWitnessTitleResumed": "En attente de l’étape du témoin",
+  "mfaResetStageWitnessBodyResumed": "Si un code à 8 chiffres s’affiche sur le téléphone de votre enfant, saisissez-le ci-dessous. Si un autre propriétaire ou coparent approuve à la place, il doit le faire depuis son application ; cette demande avancera alors automatiquement.",
+  "digestPrefsSendHourLabel": "Heure d’envoi",
+  "alertTitleSos": "Alerte SOS déclenchée",
+  "alertTitleBlockedSite": "Tentative d’accès à un site bloqué",
+  "blockedSiteDomainLine": "Site : {domain}",
+  "@blockedSiteDomainLine": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
+  "alertTitleDailyLimit": "Limite quotidienne atteinte",
+  "alertTitleAppBlocked": "App bloquée",
+  "alertTitleGeofence": "Alerte de lieu",
+  "alertTitleAiConcern": "Contenu préoccupant",
+  "alertTitleCyberbullying": "Cyberharcèlement possible",
+  "alertTitleSelfHarm": "Risque possible d’automutilation",
+  "alertTitleGrooming": "Sollicitation à des fins sexuelles possible",
+  "alertTitleTamper": "Protection altérée",
+  "alertTitleBlockBypass": "Une application a contourné le blocage",
+  "alertCallBypassNote": "L’application d’appel a été bloquée, mais l’appel s’est poursuivi sous l’écran de blocage. OSRA ne peut pas mettre fin à l’appel d’une autre application ; l’écran reste donc bloqué jusqu’à la fin de l’appel.",
+  "@alertCallBypassNote": {
+    "description": "#444: shown in the alert dialog when a block_bypass alert carries metadata.layout = call. The agent cannot end another app's VoIP call; this says so rather than promising silence."
+  },
+  "alertTitleDataCleared": "Les données d’OSRA ont été effacées sur un téléphone",
+  "alertTitleAppUninstalled": "OSRA a été désinstallé",
+  "alertTitleProtectionRemovedForUninstall": "Protection OSRA désactivée",
+  "alertTitleVpnDetected": "VPN détecté",
+  "alertTitleInstallRequest": "Demande d’installation d’application",
+  "alertTitleUnknownContact": "Contact inconnu",
+  "alertTitleGeneric": "Alerte",
+  "alertPushBodyGeneric": "Ouvrez OSRA pour voir les détails.\nVotre famille protégée à tout moment.",
+  "alertSosWhereMinutes": "{n, plural, =1{Dernière position : {coords}, il y a 1 min} other{Dernière position : {coords}, il y a {n} min}}",
+  "@alertSosWhereMinutes": {
+    "description": "#672: the SOS fix named with its coordinates and its age, one whole line per plural case (Arabic Language Bureau rule). The app wraps {coords} in LRI/PDI so the pair keeps its order in a right-to-left line.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "coords": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosWhereHours": "{n, plural, =1{Dernière position : {coords}, il y a plus d’une heure} other{Dernière position : {coords}, il y a plus de {n} heures}}",
+  "@alertSosWhereHours": {
+    "description": "#672: the same line for a fix an hour or more old; hours round down and the line says «more than».",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "coords": {
+        "type": "String"
+      }
+    }
+  },
+  "alertSosLocationMinutes": "{n, plural, =1{Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.} other{Position relevée il y a {n} min. Touchez pour l’afficher sur la carte.}}",
+  "@alertSosLocationMinutes": {
+    "description": "#672, UI/UX Bureau: the notification body. A location exists and is this old — no coordinates on a lock screen; a tap opens the alert.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "alertSosLocationHours": "{n, plural, =1{Position relevée il y a plus d’une heure. Touchez pour l’afficher sur la carte.} other{Position relevée il y a plus de {n} heures. Touchez pour l’afficher sur la carte.}}",
+  "@alertSosLocationHours": {
+    "description": "#672: the notification body for a fix an hour or more old; hours round down and the line says «more than».",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "alertLocationAccuracy": "précision d’environ {m} m",
+  "@alertLocationAccuracy": {
+    "description": "#672, UI/UX Bureau: the detail line's accuracy clause, shown only when the fix carries one.",
+    "placeholders": {
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "alertCopyCoordinates": "Copier les coordonnées",
+  "@alertCopyCoordinates": {
+    "description": "#672, UI/UX Bureau: quiet action in the SOS alert's detail; copies five decimals, left to right."
+  },
+  "alertCoordinatesCopied": "Coordonnées copiées",
+  "@alertCoordinatesCopied": {
+    "description": "#672: short confirmation after Copy coordinates."
+  },
+  "alertOpenInMaps": "Ouvrir dans Maps",
+  "@alertOpenInMaps": {
+    "description": "#672, UI/UX Bureau: hands the fix to the phone's own maps app, for a build whose in-app map cannot draw."
+  },
+  "alertShowOnMap": "Afficher sur la carte",
+  "@alertShowOnMap": {
+    "description": "#672: the SOS alert's action that opens the family map on its fix."
+  },
+  "riskSelfHarm": "Automutilation",
+  "riskSubstanceUse": "Consommation de substances",
+  "riskSubstanceAbuse": "Abus de substances",
+  "riskAdultContent": "Contenu pour adultes",
+  "riskSexualContent": "Contenu sexuel",
+  "riskCyberbullying": "Cyberharcèlement",
+  "riskGrooming": "Sollicitation à des fins sexuelles",
+  "riskViolence": "Violence",
+  "riskHateSpeech": "Discours de haine",
+  "riskAiConcern": "Contenu préoccupant",
+  "riskLateNight": "Tard dans la nuit",
+  "@riskLateNight": {
+    "description": "#1138: timing tag on a Social concern card."
+  },
+  "phoneSetupOtherSpaceClone": "Ce téléphone dispose d’un espace sécurisé qui peut exécuter plusieurs copies d’une même app. OSRA risque de ne pas pouvoir surveiller cet espace tant qu’il est activé dans les paramètres du téléphone.",
+  "@phoneSetupOtherSpaceClone": {
+    "description": "Phone setup row (osra-security#6): the capability report's profiles.kinds holds clone. Arabic wording by Karim (2026-11-11)."
+  },
+  "phoneSetupOtherSpaceWork": "Ce téléphone a un profil professionnel.",
+  "@phoneSetupOtherSpaceWork": {
+    "description": "Phone setup row (osra-security#6): profiles.kinds holds work. Arabic approved by Karim."
+  },
+  "phoneSetupOtherSpaceOther": "Ce téléphone dispose d’un autre espace. OSRA risque de ne pas pouvoir accéder aux applications qui s’y trouvent.",
+  "@phoneSetupOtherSpaceOther": {
+    "description": "Phone setup row (osra-security#6): profiles.kinds holds other or secure_folder. Arabic approved by Karim."
+  },
+  "phoneSetupTitle": "Configuration du téléphone",
+  "phoneSetupNeverReported": "Ce téléphone n’a pas encore indiqué ce qu’il peut faire.",
+  "phoneSetupReported": "Mis à jour : {age}",
+  "phoneSetupStale": "Dernière mise à jour : {age}. Le téléphone n’a peut-être pas encore pris en compte les changements.",
+  "phoneSetupFixList": "Points à corriger sur le téléphone",
+  "phoneSetupNothingMissing": "Toutes les autorisations dont ce téléphone a besoin sont en place.",
+  "phoneSetupOtherSpaces": "Autres espaces disponibles sur ce téléphone : {count}",
+  "phoneSetupFeatureLockScreen": "Écran de verrouillage",
+  "phoneSetupFeaturePauseScreen": "Écran de pause",
+  "phoneSetupFeatureAppBlocking": "Blocage des applications",
+  "phoneSetupFeatureScreenTime": "Temps d’écran",
+  "phoneSetupFeatureWebFilter": "Filtre Web",
+  "phoneSetupFeaturePauseInternet": "Suspension de l’accès à Internet",
+  "phoneSetupFeatureLocation": "Localisation",
+  "phoneSetupFeatureUninstallGuard": "Protection contre la désinstallation",
+  "phoneSetupFeatureNotificationScan": "Analyse des notifications",
+  "phoneSetupFeatureCallSmsLog": "Appels et SMS",
+  "phoneSetupFeatureChildAccountAdmin": "Compte standard",
+  "phoneSetupStateReady": "Prêt",
+  "phoneSetupStateDegraded": "Limité",
+  "phoneSetupStateUnavailable": "Non disponible",
+  "phoneSetupStateNotSupported": "Pas dans cette version",
+  "grantAccessibility": "Service d’accessibilité",
+  "grantUsageAccess": "Accès aux données d’utilisation",
+  "grantOverlay": "Afficher par-dessus d’autres applications",
+  "grantDeviceAdmin": "Administrateur de l’appareil",
+  "grantWebFilter": "Filtre Web",
+  "grantLocation": "Localisation (Toujours autoriser)",
+  "grantPrivateDns": "DNS privé",
+  "grantBattery": "Batterie : sans restriction",
+  "grantUsbDebugging": "Débogage USB désactivé",
+  "grantInstallUpdates": "Autoriser OSRA à installer ses mises à jour",
+  "phoneSetupUpdateStale": "Ce téléphone n’a pas pu vérifier la dernière mise à jour d’OSRA.",
+  "grantNotificationListener": "Accès aux notifications",
+  "grantFullScreenIntent": "Alertes plein écran",
+  "grantFamilyControls": "Temps d’écran (contrôle parental)",
+  "grantBackgroundRefresh": "Actualisation en arrière-plan",
+  "appGroupsTitle": "Groupes d’applications sur cet iPhone",
+  "@appGroupsTitle": {
+    "description": "ADR-0037: heading over the iPhone's app groups on the child screen. Arabic is a draft pending Karim's review."
+  },
+  "appsTabAndroidHeading": "Applications Android",
+  "appsTabIphoneHeading": "Applications iPhone",
+  "appGroupsEditorNote": "Gérez les applications iPhone depuis l’onglet Applications. Les règles de cet écran s’appliquent uniquement aux applications Android.",
+  "appGroupsBlockOnlyAdds": "Désactiver cette option ne lève pas un blocage défini directement sur l’iPhone.",
+  "appGroupsCounts": "Applications {apps} · Catégories {categories} · Sites Web {sites}",
+  "@appGroupsCounts": {
+    "description": "ADR-0037: what one group holds, as counts only (the parent app never learns which apps). Arabic is a draft pending Karim's review.",
+    "placeholders": {
+      "apps": {},
+      "categories": {},
+      "sites": {}
+    }
+  },
+  "appGroupsBlock": "Bloquer",
+  "@appGroupsBlock": {
+    "description": "ADR-0037: label of the switch that blocks one app group. Arabic is a draft pending Karim's review."
+  },
+  "appGroupsSaveFailed": "Impossible d’enregistrer la modification. Réessayez.",
+  "@appGroupsSaveFailed": {
+    "description": "ADR-0037: snackbar when blocking or unblocking a group fails. Arabic is a draft pending Karim's review."
+  },
+  "setupMonitoringTitle": "Quelles apps OSRA doit-il surveiller ?",
+  "setupMonitoringAppBarTitle": "Applications sociales",
+  "setupMonitoringIntro": "OSRA vérifie les messages de ces apps pour repérer des signes de harcèlement, de sollicitation à des fins sexuelles ou d’automutilation. OSRA vous avertit si un message est préoccupant. Choisissez les apps à surveiller. Vous pouvez modifier cette sélection dans les règles.",
+  "setupMonitoringConsent": "Un extrait de message signalé est conservé pendant 90 jours et une alerte pendant 12 mois. Rien n’est lu à partir d’une application que vous décochez.",
+  "setupMonitoringContinue": "Poursuivre",
+  "appRuleHiddenOnIphone": "Sur l’iPhone, cette application est masquée au lieu d’afficher l’écran OSRA.",
+  "@appRuleHiddenOnIphone": {
+    "description": "ADR-0037 decision 3: under a blocked app rule when the child has an iPhone, where a blocked app id is hidden rather than shielded. Arabic is a draft pending Karim's review."
+  },
+  "alertTitleRing": "Sonnerie du téléphone",
+  "alertBodyRingChildDismissed": "{count, plural, =1{L’alerte de sonnerie a été fermée sur le téléphone. Il sonne à nouveau.} other{L’alerte de sonnerie a été fermée {count} fois sur le téléphone. Il sonne toujours.}}",
+  "@alertBodyRingChildDismissed": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "alertBodyRingPinStopped": "La sonnerie a été arrêtée sur le téléphone avec le code parental.",
+  "alertBodyRingParentStopped": "Un parent a arrêté la sonnerie depuis l’application OSRA.",
+  "alertBodyRingTimedOut": "La sonnerie s’est arrêtée d’elle-même au bout de 5 minutes.",
+  "alertBodyRingAfterRestart": "La sonnerie s’est terminée après le redémarrage du téléphone.",
+  "commandRefusedRingUnsupportedOs": "Cet iPhone ne peut pas encore sonner. Il a besoin d’iOS 26 ou version ultérieure.",
+  "commandRefusedRingAlarmPermission": "{device} n’a pas sonné : la sonnerie est désactivée sur cet appareil. Demandez à votre enfant d’y ouvrir OSRA et d’activer la sonnerie dans Réglages.",
+  "@commandRefusedRingAlarmPermission": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "webSiteNamesOnlyNote": "Noms des sites et services en ligne auxquels ce téléphone s’est connecté, et non les pages ouvertes. Conservés pendant 90 jours.",
+  "webSiteVisits": "{count, plural, =1{1 visite} other{{count} visites}}",
+  "@webSiteVisits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "webSiteSeenRange": "Du {first} au {last}",
+  "@webSiteSeenRange": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
+  "webSitesSummary": "{count, plural, =0{Aucun site visité} =1{1 site visité} other{{count} sites visités}}",
+  "@webSitesSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "showPassword": "Afficher le mot de passe",
+  "hidePassword": "Masquer le mot de passe",
+  "passwordMinHint": "Au moins 12 caractères.",
+  "familyNameHelper": "Les parents que vous invitez le verront.",
+  "errorNoConnection": "Impossible d’atteindre OSRA. Vérifiez votre connexion Internet et réessayez.",
+  "errorCheckServerAddress": "Si vous avez défini une adresse de serveur, vérifiez-la également.",
+  "errorServerUnavailable": "OSRA ne répond pas pour le moment. Réessayez dans quelques minutes.",
+  "errorSomethingWentWrong": "Une erreur s’est produite. Réessayez.",
+  "authSignInFailed": "Une erreur s’est produite. Réessayez.",
+  "authMfaReenrollRequired": "La vérification en deux étapes a été réinitialisée mais n’a pas été terminée. Ouvrez « Vous avez perdu votre authentificateur ? » si vous avez toujours l’écran de configuration ouvert ; sinon contactez le support.",
+  "familyInviteFailed": "Impossible d’envoyer une invitation. Vérifiez l’e-mail et réessayez.",
+  "digestPrefsTimezonePickerTitle": "Choisissez le fuseau horaire",
+  "digestPrefsTimezoneSearchHint": "Recherche de ville ou de décalage (par exemple Dubaï, +4)",
+  "digestPrefsTimezoneEmpty": "Pas de fuseaux horaires correspondants",
+  "alertDeviceRestartedTitle": "Appareil redémarré",
+  "alertCategoryDeviceRestarted": "Redémarrage de l’appareil",
+  "alertAtTime": "à {time}",
+  "@alertAtTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alertYesterdayAtTime": "hier à {time}",
+  "@alertYesterdayAtTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alertOnDateAtTime": "le {date} à {time}",
+  "@alertOnDateAtTime": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "alertDetailSent": "Envoyé {when}",
+  "@alertDetailSent": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "alertDeviceRestartedBodyMinutes": "{device} a redémarré {when} et est revenu en ligne {minutes, plural, =0{en moins d’une minute} =1{après 1 minute} other{après {minutes} minutes}}.",
+  "@alertDeviceRestartedBodyMinutes": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "alertDeviceRestartedBodyHours": "{device} a redémarré {when} et est revenu en ligne après environ {hours, plural, =1{1 heure} other{{hours} heures}}.",
+  "@alertDeviceRestartedBodyHours": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "alertTitleSocialConcern": "Alerte de sécurité sur les réseaux sociaux",
+  "alertTitleGamingChat": "Alerte de chat de jeu",
+  "alertCategorySocialConcern": "Sécurité sur les réseaux sociaux",
+  "alertCategoryGamingChat": "Chat de jeu",
+  "socialAlertFlaggedInApp": "Signalé pour vérification dans {app}",
+  "@socialAlertFlaggedInApp": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertOpenActivity": "Ouvrir l’activité sociale",
+  "socialAlertPreviewNoPermissionTitle": "Prévisualisation non disponible pour votre compte",
+  "socialAlertPreviewNoPermissionBody": "Demandez au propriétaire de la famille d’activer l’accès social pour afficher l’aperçu chiffré. Les détails des alertes et le guide de conversation restent disponibles ici.",
+  "socialAlertPreviewExpiredTitle": "L’aperçu n’est plus disponible",
+  "socialAlertPreviewExpiredBody": "L’aperçu chiffré a expiré ou n’a pas été stocké pour cette alerte. Les détails de l’alerte et le guide de conversation restent enregistrés ici.",
+  "socialAlertUnavailableTitle": "Alerte non disponible",
+  "socialAlertUnavailableBody": "Cette alerte est introuvable. Ouvrez Alertes pour consulter l’activité récente.",
+  "socialAlertViewAll": "Toutes les alertes",
+  "locationUpdatedJustNow": "Mis à jour à l’instant",
+  "locationUpdatedMinutes": "{count, plural, =1{Mis à jour il y a 1 min} other{Mis à jour il y a {count} min}}",
+  "@locationUpdatedMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "locationUpdatedHours": "{count, plural, =1{Mis à jour il y a 1 heure} other{Mis à jour il y a {count} heures}}",
+  "@locationUpdatedHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "locationUpdatedDays": "{count, plural, =1{Mis à jour il y a 1 jour} other{Mis à jour il y a {count} jours}}",
+  "@locationUpdatedDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "locationUpdatedUnknown": "Heure de mise à jour inconnue",
+  "locationFindingAddress": "Recherche de l’adresse…",
+  "locationAddressUnavailable": "Adresse non disponible",
+  "locationMapSemantics": "Carte indiquant la position de {name}",
+  "@locationMapSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "locationRecentre": "Centrer sur la dernière position",
+  "undo": "Annuler",
+  "hoursShort": "{hours} h",
+  "@hoursShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "appStateAllowed": "Autorisé",
+  "appStateBlocked": "Bloqué",
+  "appStateLimit": "Limite de {limit} par jour",
+  "@appStateLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "appAllowedSnack": "{app} autorisé",
+  "@appAllowedSnack": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "appLimitSnack": "{app} limité à {limit} par jour",
+  "@appLimitSnack": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "appsFilterAll": "Toutes ({count})",
+  "@appsFilterAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appsFilterBlocked": "Bloquées ({count})",
+  "@appsFilterBlocked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appsFilterLimited": "Limites d’utilisation ({count})",
+  "@appsFilterLimited": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appsNoMatch": "Aucune app ne correspond",
+  "appsSentToPhone": "Envoyé au téléphone",
+  "appsNotYetOnIphone": "Pas encore disponible sur iPhone",
+  "appAboutThisApp": "À propos de cette application",
+  "appBlockedNamedSnack": "{app} bloqué",
+  "@appBlockedNamedSnack": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "socialCheckMessagesIn": "Vérifier les messages dans",
+  "socialNotOnChildPhone": "Pas sur le téléphone de {child} ({count})",
+  "@socialNotOnChildPhone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialChecking": "Vérification",
+  "socialOff": "Désactivé",
+  "socialCommentsAndChats": "Commentaires et chats",
+  "socialSearchedRow": "Recherche : « {query} »",
+  "@socialSearchedRow": {
+    "description": "#1305 item 4: Social tab row title for one YouTube search the child made.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "socialNewAppsBanner": "Vous pouvez maintenant choisir YouTube, Telegram, Reddit et Messenger aussi.",
+  "socialPrivacyLine": "OSRA ne signale que les messages préoccupants et ne vous affiche jamais toutes les discussions.",
+  "selectAll": "Tout sélectionner",
+  "socialAlertCountTitle": "{count, plural, =1{1 message préoccupant sur {app}} other{{count} messages préoccupants sur {app}}}",
+  "@socialAlertCountTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertFromContactOnly": "Avec {contact}",
+  "@socialAlertFromContactOnly": {
+    "placeholders": {
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertLatestAt": "Dernier à {time}",
+  "@socialAlertLatestAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertUnknownContact": "un contact inconnu",
+  "socialAlertMorePush": "{count, plural, =1{1 autre message préoccupant pour {child} sur {app}} other{{count} autres messages préoccupants pour {child} sur {app}}}",
+  "@socialAlertMorePush": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "child": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAlertNewSince": "+{count} depuis la dernière consultation",
+  "@socialAlertNewSince": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneSetupStepsLeftThisPhone": "Configuration de ce téléphone : {count, plural, =1{1 étape restante} other{{count} étapes restantes}}",
+  "@phoneSetupStepsLeftThisPhone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneSetupProtected": "Ce téléphone est protégé.",
+  "phoneSetupStepsLeft": "Configuration du téléphone de {childName} : {count, plural, =1{1 étape restante} other{{count} étapes restantes}}",
+  "@phoneSetupStepsLeft": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "alertTitleSetupComplete": "Le téléphone est protégé",
+  "alertTitleSetupIncomplete": "Configuration du téléphone à vérifier",
+  "alertBodySetupCompleted": "Le téléphone de {childName} est protégé.",
+  "@alertBodySetupCompleted": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodySetupIncomplete": "Il reste {count, plural, =1{1 étape de configuration} other{{count} étapes de configuration}} sur le téléphone de {childName} après 30 minutes{steps}.",
+  "@alertBodySetupIncomplete": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "steps": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodySetupIncompleteGeneric": "La configuration du téléphone de {childName} est encore incomplète après 30 minutes.",
+  "@alertBodySetupIncompleteGeneric": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyDataCleared": "OSRA a été réinstallé sur {model}. Sa protection était désactivée jusqu’à ce qu’il soit associé à nouveau.",
+  "@alertBodyDataCleared": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyAppUninstalled": "OSRA a été désinstallé de l’appareil {model} de {childName}.",
+  "alertBodyProtectionRemovedForUninstall": "Le code parental a été utilisé pour désactiver la protection d’OSRA sur l’appareil de votre enfant, de sorte que l’application peut maintenant être désinstallée. Si vous ou un autre parent ne l’avez pas fait, vérifiez l’appareil.",
+  "@alertBodyAppUninstalled": {
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestTitle": "{child} demande à utiliser {app}",
+  "@accessRequestTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestBlockedTitle": "{app} a été bloqué sur le téléphone de {child}",
+  "@accessRequestBlockedTitle": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestBody": "{child} a appuyé sur « Demander l’accès » sur l’écran de blocage.",
+  "@accessRequestBody": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestBlockedBody": "{child} a essayé de l’ouvrir. Aucune action requise.",
+  "@accessRequestBlockedBody": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestAllow": "Autoriser",
+  "accessRequestAllowing": "Autorisation en cours…",
+  "accessRequestKeepBlocked": "Maintenir le blocage",
+  "accessRequestDisclosure": "{app} sera désormais autorisé. Les heures de coucher, d’école et de pause s’appliquent toujours.",
+  "@accessRequestDisclosure": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestAllowFailed": "Impossible d’autoriser {app}. Vérifiez votre connexion et réessayez.",
+  "@accessRequestAllowFailed": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestReadOnly": "{owner} est la seule personne qui peut répondre à cette demande. Demandez-lui d’ouvrir OSRA.",
+  "@accessRequestReadOnly": {
+    "placeholders": {
+      "owner": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestAllowedBy": "{actor} a autorisé {app}{timeSuffix}",
+  "@accessRequestAllowedBy": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      },
+      "timeSuffix": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestKeptBlockedBy": "{actor} a maintenu le blocage de {app}{timeSuffix}",
+  "@accessRequestKeptBlockedBy": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      },
+      "timeSuffix": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestAllowedByYou": "Vous avez autorisé {app}{timeSuffix}",
+  "@accessRequestAllowedByYou": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "timeSuffix": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestKeptBlockedByYou": "Vous avez maintenu le blocage de {app}{timeSuffix}",
+  "@accessRequestKeptBlockedByYou": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "timeSuffix": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestHandled": "Cette demande a été traitée",
+  "accessRequestAllowedSnack": "Vous avez autorisé {app}",
+  "@accessRequestAllowedSnack": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestKeptBlockedSnack": "Vous avez maintenu le blocage de {app}",
+  "@accessRequestKeptBlockedSnack": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestAllowLabel": "Autoriser {app}",
+  "@accessRequestAllowLabel": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "accessRequestKeepBlockedLabel": "Maintenir le blocage de {app}",
+  "@accessRequestKeepBlockedLabel": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsOffBannerBody": "Les alertes sont désactivées. Vous ne serez pas averti des messages urgents.",
+  "alertsOffTurnOnAction": "Activer les alertes",
+  "pairP05Title": "Connectez le téléphone de {child}",
+  "@pairP05Title": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05TitleGeneric": "Connectez le téléphone de votre enfant",
+  "pairP05Subtitle": "Sur le téléphone de {child}, installez OSRA Kids, puis scannez ceci.",
+  "@pairP05Subtitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05SubtitleGeneric": "Installez OSRA Kids sur le téléphone de l’enfant, puis scannez ce code.",
+  "pairP05OrTypeCode": "Ou tapez ce code",
+  "pairP05ValidFor": "Valable pendant {time}",
+  "@pairP05ValidFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05CodeExpired": "Code expiré",
+  "pairP05NewCode": "Nouveau code",
+  "pairP05WaitingFor": "En attente du téléphone de {child}…",
+  "@pairP05WaitingFor": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05WaitingGeneric": "En attente du téléphone de l’enfant…",
+  "pairP05ConfirmDeviceTitle": "Confirmer cet appareil ?",
+  "pairP05ConfirmDeviceBody": "{model} veut se connecter. Confirmez pour le lier.",
+  "@pairP05ConfirmDeviceBody": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "pairP05ConfirmLink": "Confirmer et lier",
+  "pairP05Decline": "Refuser",
+  "pairP05Connected": "Téléphone connecté.",
+  "pairP05SendInstallLink": "Envoyer le lien d’installation",
+  "pairP05InstallLinkCopied": "Lien d’installation copié pour le partage.",
+  "pairP05SkipForNow": "Ignorer pour le moment",
+  "timeRequestTitle": "{child} a demandé {minutes} minutes de plus aujourd’hui",
+  "@timeRequestTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrant": "+{minutes} min",
+  "@timeRequestGrant": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestDecline": "Pas aujourd’hui",
+  "timeRequestGrantedBy": "{actor} a déjà donné {minutes} minutes aujourd’hui",
+  "@timeRequestGrantedBy": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrantedByYou": "Vous avez déjà donné {minutes} minutes aujourd’hui",
+  "@timeRequestGrantedByYou": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestDeclinedBy": "{actor} a déjà refusé cette demande",
+  "@timeRequestDeclinedBy": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestDeclinedByYou": "Vous avez déjà refusé cette demande",
+  "timeRequestDecidedAt": "Décidé : {time}",
+  "@timeRequestDecidedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTimeRequestGrantedSnack": "{minutes} minutes de plus accordées à {child}",
+  "@homeTimeRequestGrantedSnack": {
+    "description": "Home snackbar right after THIS parent grants an extra-time request (#1573). Not used for another caregiver's answer.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeTimeRequestDeclinedSnack": "Demande de {child} refusée",
+  "@homeTimeRequestDeclinedSnack": {
+    "description": "Home snackbar right after THIS parent declines (Not today) an extra-time request (#1573).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "p15CanBeWrong": "Problème possible : les contrôles automatiques peuvent être erronés.",
+  "p15PreviewLoadFailed": "Impossible de charger l’aperçu. Vérifiez votre connexion et réessayez.",
+  "p15ActionsHeader": "Ce que vous pouvez faire",
+  "p15TalkWithChild": "Parler avec {child}",
+  "@p15TalkWithChild": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "p15HelpChildBlockContact": "Aider {child} à bloquer {contact}",
+  "@p15HelpChildBlockContact": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "p15HelpBlockGuideBody": "Asseyez-vous avec {child} et ouvrez {app} ensemble pour bloquer {contact} et mettre ses messages en sourdine.",
+  "@p15HelpBlockGuideBody": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      },
+      "contact": {
+        "type": "String"
+      }
+    }
+  },
+  "p15AdjustLimits": "Ajuster le temps d’écran et l’heure du coucher",
+  "p15ReviewAppRules": "Revoir les règles des applications",
+  "p15IphoneNotYet": "Pas encore disponible sur iPhone",
+  "p14SegmentRequests": "Demandes",
+  "p14LevelUrgent": "Urgent",
+  "p14LevelCheckSoon": "À vérifier rapidement",
+  "p14LevelInfo": "Info",
+  "p14FilterAll": "Tous",
+  "p14NoRequestsYet": "Aucune demande pour le moment",
+  "p14GroupedCount": "{count, plural, =1{1 fois · la dernière à {time}} other{{count} fois · la dernière à {time}}}",
+  "@p14GroupedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "p12NotBlockingYet": "Blocage pas encore actif",
+  "@p12NotBlockingYet": {
+    "description": "P-12: pill on the enforcement banner when the filter is not applied on a device (UI/UX Bureau 7204314039)."
+  },
+  "p12IphoneBlockedSitesOnly": "Sur iPhone, les sites que vous bloquez sont bloqués dans Safari et d’autres navigateurs. Les catégories et SafeSearch ne sont pas encore disponibles sur iPhone.",
+  "@p12IphoneBlockedSitesOnly": {
+    "description": "P-12 browsers card for an iPhone child whose phone has reported the web filter (ready or degraded). Blocked sites apply through WebContentSettings (WebKit browsers only); categories and SafeSearch don't exist on iPhone yet. UI/UX Bureau 7224921514 on #1280."
+  },
+  "p12AllowSite": "Autoriser le site",
+  "@p12AllowSite": {
+    "description": "P-12: button on one recently blocked site; opens the prefilled Allow a site dialog."
+  },
+  "p12RecentlyBlocked": "Bloqués récemment",
+  "@p12RecentlyBlocked": {
+    "description": "P-12: card title over the recent blocks (hidden whole when the server withholds host names)."
+  },
+  "@appsNotYetOnIphone": {
+    "description": "P-12 (#1182 pair): browser coverage for an iPhone-only child."
+  },
+  "p12BlockSiteTitle": "Bloquer un site",
+  "@p12BlockSiteTitle": {
+    "description": "P-12: dialog title when adding a site to always block."
+  },
+  "p12AllowSiteTitle": "Autoriser un site",
+  "@p12AllowSiteTitle": {
+    "description": "P-12: dialog title when adding a site to always allow, including from Allow site."
+  },
+  "privacyMenu": "Confidentialité et données",
+  "privacyTitle": "Confidentialité et données",
+  "privacyKeptHeader": "Conservé, puis supprimé automatiquement",
+  "privacyFullDetails": "Détails complets",
+  "privacyRowExcerpts": "Extraits de messages signalés",
+  "privacyRowAlerts": "Alertes",
+  "privacyRowLocation": "Historique des positions",
+  "privacyRowStoredIn": "Stocké en",
+  "privacyStorageFrankfurt": "Union européenne (Francfort, Allemagne)",
+  "privacyStorageStockholm": "Union européenne (Stockholm, Suède)",
+  "privacyStorageIreland": "Union européenne (Irlande)",
+  "privacyDays": "{count, plural, =1{1 jour} other{{count} jours}}",
+  "@privacyDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "privacyMonths": "{count, plural, =1{1 mois} other{{count} mois}}",
+  "@privacyMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "privacyWhoCanSee": "Qui peut voir les données",
+  "privacyWhoCanSeeDesc": "Adultes dans la famille et ce que chacun peut voir",
+  "privacyManage": "Gérer",
+  "privacyCopyTitle": "Obtenir une copie de vos données familiales",
+  "privacyCopyDesc": "Envoyez-nous un courriel à partir de l’adresse avec laquelle vous vous connectez. Nous répondons dans un délai d’un mois.",
+  "privacyCopyAction": "Envoyer un e-mail",
+  "privacyConsentTitle": "Consentement pour chaque enfant",
+  "privacyConsentDesc": "Consulter ou retirer, enfant par enfant",
+  "privacyOpen": "Ouvrir",
+  "privacyChooseChild": "Choisissez un enfant",
+  "privacyNoChildren": "Aucun enfant ajouté.",
+  "privacyDeleteFamilyTitle": "Supprimer le compte familial",
+  "privacyDeleteFamilyDesc": "Supprime toute la famille d’un coup, y compris les données de chaque enfant. Votre mot de passe vous sera demandé.",
+  "privacyDeleteSelfTitle": "Supprimer mon compte",
+  "privacyDeleteSelfDesc": "Supprime uniquement votre propre compte. Le compte familial reste actif.",
+  "privacyDeleteAction": "Supprimer...",
+  "privacyLoadFailed": "Impossible de charger ce qui est conservé. Vérifiez votre connexion et réessayez.",
+  "privacyLoadFailedServer": "Impossible de charger ces informations pour le moment. Réessayez dans quelques instants.",
+  "@privacyLoadFailedServer": {
+    "description": "P-23: the retention summary failed on the server side (not the parent's connection)."
+  },
+  "privacyRetry": "Réessayez",
+  "homeTabHome": "Accueil",
+  "homeTabFamily": "Parents",
+  "homeTabSettings": "Paramètres",
+  "homeFilterAll": "Tous",
+  "homeNeedsYou": "Action requise",
+  "homeSafetyAlertsToReview": "{count, plural, =1{1 alerte de sécurité à examiner} other{{count} alertes de sécurité à examiner}}",
+  "@homeSafetyAlertsToReview": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeDurationHoursMinutes": "{hours} {minutes}",
+  "@homeDurationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTimeLeft": "Il reste {duration}",
+  "@homeTimeLeft": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeOfLimit": "sur {limit}",
+  "@homeOfLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSeenJustNow": "Vu à l’instant",
+  "homeSeenAgo": "Vu il y a {duration}",
+  "@homeSeenAgo": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeOfflineFor": "Hors ligne depuis {duration}",
+  "@homeOfflineFor": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStateAtSchool": "À l’école",
+  "homeStateBedtime": "Heure du coucher",
+  "homeStateFreeTime": "Temps libre",
+  "homeStateHomework": "Devoirs",
+  "homeStatePaused": "En pause",
+  "homeBatteryPct": "Batterie {pct}",
+  "@homeBatteryPct": {
+    "placeholders": {
+      "pct": {
+        "type": "String"
+      }
+    }
+  },
+  "homeBonusPlus15": "+15 min",
+  "homeBonusPlus30": "+30 min",
+  "homeBonusPlus1h": "+1 h",
+  "homeBonusPlus2h": "+2 h",
+  "homeBonusRestOfToday": "Reste de la journée",
+  "homeBonusRestOfTodayGranted": "Aucune limite pour le reste de la journée.",
+  "homePauseInternet": "Suspendre l’accès à Internet",
+  "homeResumeInternet": "Rétablir l’accès à Internet",
+  "homeLockAllDevices": "Verrouiller",
+  "homeUnlockAllDevices": "Déverrouiller",
+  "homeNotYetAvailable": "Pas encore disponible",
+  "homeNotYetOnIphone": "Pas encore disponible sur iPhone",
+  "homeIosExtraTimeNotYet": "Le temps supplémentaire n’est pas encore disponible sur iPhone.",
+  "homeIosAutoLiftNote": "Sur iPhone, le verrouillage et la mise en pause prennent fin automatiquement après 24 heures. Verrouillez de nouveau l’appareil si vous en avez besoin plus longtemps.",
+  "homeKeepBlocked": "Maintenir bloqué",
+  "homeNotToday": "Pas aujourd’hui",
+  "homeTimeRequestTitle": "{minutes, plural, =1{{child} a demandé 1 minute de temps d’écran en plus} other{{child} a demandé {minutes} minutes de temps d’écran en plus}}",
+  "@homeTimeRequestTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeAccessRequestTitle": "{child} a demandé à ouvrir {app}",
+  "@homeAccessRequestTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSentToPhone": "Envoyé au téléphone",
+  "homeSendingBonusSnack": "Ajout de {duration} pour aujourd’hui",
+  "@homeSendingBonusSnack": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "homeExampleBadge": "Exemple",
+  "p01WelcomeSubtitle": "Une vision plus claire de la journée numérique de votre famille",
+  "p01ExampleBadge": "Exemple",
+  "p01NoAdsLine": "Sans publicité. Les données de votre famille ne sont jamais vendues.",
+  "p01PreviewScreenTimeValue": "1 h 20 min restant",
+  "p01PreviewBedtimeValue": "21:30 → 07:00",
+  "p01PreviewAppsValue": "2 bloquées",
+  "p01PreviewLocationValue": "À l’école",
+  "appsFilterAllowed": "Autorisées ({count})",
+  "appsLimitSheetTitle": "Limite quotidienne pour {app}",
+  "appsNoLimit": "Pas de limite",
+  "appsIphoneNoAppList": "L’iPhone n’envoie pas encore sa liste d’applications.",
+  "p14DayToday": "Aujourd’hui",
+  "p14DayYesterday": "Hier",
+  "locationP13AllChildren": "Tous",
+  "locationP13Refresh": "Actualiser",
+  "locationP13Refreshing": "Vérification...",
+  "locationP13Directions": "Itinéraire",
+  "locationP13EarlierToday": "Plus tôt aujourd’hui",
+  "locationP13EarlierTodayEmpty": "Aucun lieu n’a été enregistré aujourd’hui.",
+  "locationP13SavedPlacesTitle": "Lieux sauvegardés",
+  "locationP13AddPlace": "Ajouter un lieu",
+  "locationP13AlertsEnterLeave": "Alertes d’arrivée et de départ",
+  "locationP13AlertsEnterOnly": "Alerte d’arrivée",
+  "locationP13AlertsLeaveOnly": "Alerte de départ",
+  "locationP13AlertsOff": "Alertes désactivées",
+  "locationP13NoLocationYet": "Aucune position enregistrée pour le moment.",
+  "locationP13RingNotYetOnIphone": "Pas encore disponible sur iPhone",
+  "locationP13RadiusMeters": "Rayon de {meters} m",
+  "@locationP13RadiusMeters": {
+    "placeholders": {
+      "meters": {
+        "type": "String"
+      }
+    }
+  },
+  "hoursMinutesShort": "{hours} h {minutes} min",
+  "@hoursMinutesShort": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsLimitRingsTitle": "Les limites d’aujourd’hui",
+  "insightsDailyBudgetLabel": "Budget journalier",
+  "insightsNoDailyLimit": "Pas de limite journalière",
+  "insightsBonusIncluded": "+{minutes} bonus",
+  "@insightsBonusIncluded": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingUsedOfLimit": "{used} sur {limit}",
+  "@insightsRingUsedOfLimit": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingOverLimit": "Dépassé de {minutes}",
+  "@insightsRingOverLimit": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRingLeft": "Il reste {minutes}",
+  "@insightsRingLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsCategoriesTitle": "Temps par catégorie",
+  "insightsAllCategories": "Toutes",
+  "insightsCategorySocial": "Social",
+  "insightsCategoryVideo": "Vidéo & audio",
+  "insightsCategoryGames": "Jeux",
+  "insightsCategoryBrowsing": "Navigation",
+  "insightsCategoryLearning": "Apprentissage",
+  "insightsCategoryCommunication": "Messagerie",
+  "insightsCategoryOther": "Autres",
+  "insightsAppsTitle": "Apps",
+  "insightsSortTime": "Par durée",
+  "insightsSortCategory": "Par catégorie",
+  "insightsTrendTitle": "Tendance quotidienne",
+  "insightsTrendLimitLine": "Limite journalière",
+  "insightsTrendPeakAndAvg": "Max. {peak} · Moyenne {avg} par jour",
+  "@insightsTrendPeakAndAvg": {
+    "placeholders": {
+      "peak": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTimelineTitle": "Chronologie d’activité",
+  "insightsTimelineEmpty": "Aucune activité récente pendant cette période",
+  "insightsTimelineShowAll": "Tout afficher ({count})",
+  "@insightsTimelineShowAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTimelineShowLess": "Afficher moins",
+  "insightsTimelineBlockedSite": "Site bloqué",
+  "insightsTimelineVisitedSite": "Site visité",
+  "insightsTimelineSocialConcern": "Message à vérifier",
+  "insightsTimelineCall": "Appel téléphonique",
+  "insightsTimelineSms": "SMS",
+  "insightsTimelineLocked": "Appareil verrouillé",
+  "insightsSharePercent": "{pct}%",
+  "@insightsSharePercent": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "registerCheckInbox": "Vérifiez votre boîte de réception pour continuer.",
+  "@registerCheckInbox": {
+    "description": "#1305 item 12: registration accepted but the typed details cannot sign in; never says whether the address is taken."
+  },
+  "verifyEmailTitle": "Confirmez votre e-mail",
+  "@verifyEmailTitle": {
+    "description": "#1305 item 12: title of the confirm-email step for a new parent."
+  },
+  "verifyEmailBody": "Nous avons envoyé un lien à {email}. Ouvrez-le pour terminer la configuration d’OSRA. Vous pouvez l’ouvrir sur n’importe quel appareil.",
+  "@verifyEmailBody": {
+    "description": "#1305 item 12: body of the confirm-email step.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "verifyEmailCheckButton": "J’ai confirmé",
+  "@verifyEmailCheckButton": {
+    "description": "#1305 item 12: re-checks with the server after the parent opened the link."
+  },
+  "verifyEmailNotYet": "Pas encore confirmé. Ouvrez d’abord le lien dans l’e-mail, puis réessayez.",
+  "@verifyEmailNotYet": {
+    "description": "#1305 item 12: the server still says unverified."
+  },
+  "verifyEmailCheckFailed": "Impossible de vérifier la confirmation de votre e-mail. Réessayez.",
+  "verifyEmailResend": "Envoyer un nouveau lien",
+  "@verifyEmailResend": {
+    "description": "#1305 item 12: asks for a fresh verification link."
+  },
+  "verifyEmailResent": "Si l’e-mail n’est pas arrivé, un nouveau lien est en route. Vérifiez aussi votre dossier spam.",
+  "@verifyEmailResent": {
+    "description": "#1305 item 12: shown after resend; never says whether an email was actually sent."
+  },
+  "verifyEmailResendFailed": "Impossible d’envoyer le lien. Vérifiez votre connexion et réessayez.",
+  "@verifyEmailResendFailed": {
+    "description": "#1305 item 12: the resend request itself failed (network)."
+  },
+  "phoneSectionTitle": "Codes par SMS",
+  "phoneSectionBody": "Recevez un code de connexion à 6 chiffres par SMS. Si vous avez également configuré une application d’authentification, OSRA demande son code à la place.",
+  "phoneStatusNone": "Aucun numéro de téléphone ajouté",
+  "phoneStatusVerified": "Numéro se terminant par {masked}",
+  "@phoneStatusVerified": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "smsStatusOn": "Les codes par SMS sont activés",
+  "smsStatusOff": "Les codes par SMS sont désactivés",
+  "phoneAddButton": "Ajouter un numéro de téléphone",
+  "phoneChangeButton": "Changer le numéro de téléphone",
+  "smsTurnOnButton": "Activer les codes par SMS",
+  "smsTurnOffButton": "Désactiver les codes par SMS",
+  "smsSignOutNote": "Activer ou désactiver des codes, ou changer votre numéro, vous déconnecte sur tous les appareils, y compris celui-ci.",
+  "phoneStatusLoadFailed": "Impossible de charger les paramètres de votre numéro de téléphone. Réessayez.",
+  "phoneVerifyTitle": "Vérifiez votre numéro de téléphone",
+  "phoneChangeTitle": "Modifier votre numéro de téléphone",
+  "phoneNumberHelper": "Incluez l’indicatif pays, par exemple {example}.",
+  "@phoneNumberHelper": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneSendCode": "Envoyer le code",
+  "phoneCodeSent": "Nous avons envoyé un code à 6 chiffres au numéro se terminant par {masked}.",
+  "@phoneCodeSent": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneCodeLabel": "Code",
+  "phoneConfirmButton": "Confirmer",
+  "phoneResend": "Envoyer un nouveau code",
+  "phoneVerifiedDone": "Le numéro se terminant par {masked} est vérifié.",
+  "@phoneVerifiedDone": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "smsLoginTitle": "Saisissez le code reçu par SMS",
+  "smsLoginBody": "Nous avons envoyé un code à 6 chiffres au numéro se terminant par {masked}. Il expire dans 5 minutes.",
+  "@smsLoginBody": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "smsLoginVerify": "Vérifiez et connectez-vous",
+  "smsLoginCantGetCode": "Vous ne recevez pas le code ? Utilisez un code de récupération",
+  "smsLoginStartOver": "Recommencer",
+  "securitySignedOutNotice": "Vos paramètres de connexion ont changé ; vous avez donc été déconnecté sur tous vos appareils. Veuillez vous reconnecter.",
+  "phoneErrInvalidNumber": "Saisissez le numéro complet avec l’indicatif du pays, par exemple {example}.",
+  "@phoneErrInvalidNumber": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneErrCountry": "Les codes par SMS ne sont pas encore disponibles pour les numéros de ce pays.",
+  "phoneErrAuthenticatorNeeded": "Entrez le code actuel de votre application d’authentification pour confirmer que c’est vous.",
+  "phoneErrCooldown": "Nous venons d’envoyer un code. Attendez une minute avant d’en demander un autre.",
+  "phoneErrDailyLimit": "Vous avez demandé trop de codes aujourd’hui. Réessayez demain, ou utilisez un code de récupération.",
+  "phoneErrSmsUnavailable": "Nous ne pouvons pas envoyer de SMS pour le moment. Réessayez dans quelques minutes.",
+  "phoneErrSmsDisabled": "Les codes par SMS sont désactivés pour le moment.",
+  "phoneErrDeliveryFailed": "Nous n’avons pas pu envoyer de SMS à ce numéro. Vérifiez-le et réessayez.",
+  "phoneErrWrongCode": "Ce code n’est pas correct. Vérifiez le SMS et réessayez.",
+  "phoneErrExpired": "Ce code a expiré. Demandez-en un nouveau.",
+  "phoneErrTooManyWrong": "Trop de codes erronés. Demandez un nouveau code, ou utilisez un code de récupération.",
+  "phoneErrNotVerified": "Ajoutez et confirmez d’abord un numéro de téléphone.",
+  "smsErrUnavailableAtLogin": "Nous n’avons pas pu envoyer de code sur votre téléphone. Utilisez un code de récupération ou réinitialisez la vérification en deux étapes.",
+  "smsErrUseAuthenticator": "Utilisez le code de votre application d’authentification pour vous connecter.",
+  "socialContextBeforeLabel": "Messages antérieurs",
+  "socialContextFlaggedLabel": "Message signalé",
+  "socialContextAfterLabel": "Messages ultérieurs",
+  "socialContextDirectionInbound": "Reçu",
+  "socialContextDirectionOutbound": "Envoyé",
+  "chatNameUncertainTitle": "Nom de la conversation incertain",
+  "chatNameUncertainBody": "Nous n’avons pas pu déterminer avec certitude de quelle conversation provient ce message. Si le message vous inquiète, parlez-en avec votre enfant et regardez son téléphone ensemble.",
+  "chatNameUncertainButton": "Compris",
+  "deleteChildButton": "Retirer {child} d’OSRA",
+  "@deleteChildButton": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildTitle": "Supprimer {child} ?",
+  "@deleteChildTitle": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildBody": "Cela supprime définitivement les règles, les alertes, l’historique d’activité et des positions de {child}, et dissocie ses téléphones. Ces téléphones ne seront plus protégés. Cette action est irréversible.",
+  "@deleteChildBody": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildConfirm": "Supprimer définitivement",
+  "deleteChildWrongProof": "Ce mot de passe ou code n’est pas correct. Rien n’a été supprimé.",
+  "deleteChildRateLimited": "Trop de tentatives. Attendez quelques minutes et réessayez. Rien n’a été supprimé.",
+  "deleteChildFailed": "Nous n’avons pas pu confirmer si {child} a été supprimé. Vérifiez votre liste de famille avant d’essayer à nouveau.",
+  "@deleteChildFailed": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteChildDone": "{child} a été retiré. Ses téléphones ne sont plus protégés.",
+  "@deleteChildDone": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertCategoryChildDeleted": "Enfant retiré",
+  "alertTitleChildDeleted": "{child} a été supprimé",
+  "@alertTitleChildDeleted": {
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyChildDeleted": "{who} a retiré {child} de votre famille sur OSRA. Les données de {child} ont été supprimées et ses téléphones ne sont plus protégés. S’il s’agit d’une erreur, {who} peut ajouter {child} de nouveau et associer ses téléphones.",
+  "@alertBodyChildDeleted": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTitleLocationDisabled": "Localisation désactivée",
+  "alertBodyLocationDisabled": "Les services de localisation ont été désactivés sur cet appareil. Les autres applications sont bloquées jusqu’à ce que la localisation soit réactivée.",
+  "alertTitleLocationRestored": "Localisation réactivée",
+  "alertBodyLocationRestored": "La localisation est de nouveau activée sur cet appareil. L’utilisation normale a repris.",
+  "commandRefusedLocationServicesDisabled": "{command} n’a pas pu s’exécuter car la localisation est désactivée sur {device}. Activez la localisation dans les paramètres du téléphone et réessayez.",
+  "@commandRefusedLocationServicesDisabled": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "homeAddPhoneTitle": "Ajoutez votre numéro de téléphone",
+  "homeAddPhoneBody": "Ajoutez un numéro de téléphone vérifié afin que votre enfant puisse vous joindre lorsqu’il appuie sur Appeler un parent.",
+  "alertMarkReviewed": "Marquer comme examinée",
+  "alertMarkAllReviewed": "Tout marquer comme examiné",
+  "alertReviewed": "Examinée",
+  "durationMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationMinutes": {
+    "description": "A time limit in full words, under one hour (#1557, Karim 5 Dec: \"6 hours and 10 minutes\").",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{hours, plural, =1{1 heure} other{{hours} heures}}",
+  "@durationHours": {
+    "description": "A time limit in whole hours, full words (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHoursMinutes": "{hours, plural, =1{1 heure} other{{hours} heures}} et {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@durationHoursMinutes": {
+    "description": "A time limit in hours and minutes, full words, e.g. 6 hours and 10 minutes (#1557).",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dailyLimitDuration": "Limite journalière: {duration}",
+  "@dailyLimitDuration": {
+    "description": "Screen-time Daily limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "weekendLimitDuration": "Limite week-end: {duration}",
+  "@weekendLimitDuration": {
+    "description": "Screen-time Weekend limit title; duration is durationMinutes/Hours/HoursMinutes (#1557).",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "screenTimeTodayBadge": "Aujourd’hui ({day}) : limite « {limitName} », {duration}",
+  "@screenTimeTodayBadge": {
+    "description": "#1552: which screen-time limit applies today. day = full weekday in the family's zone; limitName = screenTimeLimitDaily/Weekend; duration = #1565 full-words format.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "limitName": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "screenTimeDaysRange": "{firstDay}–{lastDay}",
+  "@screenTimeDaysRange": {
+    "description": "#1552: a run of weekdays for a limit, e.g. Sun–Thu. En dash, not a hyphen.",
+    "placeholders": {
+      "firstDay": {
+        "type": "String"
+      },
+      "lastDay": {
+        "type": "String"
+      }
+    }
+  },
+  "screenTimeNotTodayNote": "Cette limite s’applique ({days}). Aujourd’hui, c’est la limite « {otherLimit} » qui s’applique.",
+  "@screenTimeNotTodayNote": {
+    "description": "#1552: shown inline after the parent edits the limit that is not in force today.",
+    "placeholders": {
+      "days": {
+        "type": "String"
+      },
+      "otherLimit": {
+        "type": "String"
+      }
+    }
+  },
+  "screenTimeAlsoChangeToday": "Changer la limite d’aujourd’hui aussi",
+  "@screenTimeAlsoChangeToday": {
+    "description": "#1552: one-tap action next to the note above."
+  },
+  "screenTimeTodayChanged": "La limite d’aujourd’hui est maintenant {duration}.",
+  "@screenTimeTodayChanged": {
+    "description": "#1552: snackbar after the one-tap action, with an Undo action.",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "screenTimeTodayChip": "Aujourd’hui",
+  "@screenTimeTodayChip": {
+    "description": "#1552: short chip on the card of the limit in force today."
+  },
+  "screenTimeLimitDaily": "Quotidienne",
+  "@screenTimeLimitDaily": {
+    "description": "#1552: the limit's name for the badge and note; carries no duration."
+  },
+  "screenTimeLimitWeekend": "Week-end",
+  "@screenTimeLimitWeekend": {
+    "description": "#1552: the limit's name for the badge and note; carries no duration."
+  },
+  "alertBodySearchFlagged": "Une recherche inquiétante a été faite sur {engine}.",
+  "@alertBodySearchFlagged": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "searchAlertSearchedLabel": "Terme recherché",
+  "searchAlertMoreSearches": "{count, plural, =1{1 autre recherche pendant cette période} other{{count} autres recherches pendant cette période}}",
+  "@searchAlertMoreSearches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchAlertWordsUnavailable": "Les mots de recherche ne sont plus disponibles dans le coffre-fort.",
+  "scheduleOverlapSchool": "Cet horaire chevauche les heures d’école ({days}). Modifiez l’un des deux.",
+  "@scheduleOverlapSchool": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "weekdayAllDays": "tous les jours",
+  "notifyLevelsTitle": "Notifications",
+  "notifyLevelsRowLabel": "Notifications d’alerte",
+  "notifyLevelsIntro": "Choisissez comment ce téléphone vous informe sur chaque type d’alerte. Chaque alerte est toujours enregistrée dans Alertes, quel que soit votre choix.",
+  "notifyLevelsGroupSafety": "Sécurité",
+  "notifyLevelsGroupActivity": "Activité",
+  "notifyLevelAlert": "Son",
+  "notifyLevelQuiet": "Silencieux",
+  "notifyLevelAlertHint": "Avec le son, sur l’écran de verrouillage",
+  "notifyLevelQuietHint": "Aucun son ; toujours dans vos notifications",
+  "notifyLevelAppOnlyHint": "Pas de notification. Affiché dans Alertes uniquement",
+  "notifyLevelLocked": "Toujours activé, pour la sécurité de votre enfant",
+  "notifyLevelsOffConfirmTitle": "Désactiver les notifications pour {category} ?",
+  "@notifyLevelsOffConfirmTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyLevelsOffConfirmBody": "Vous ne recevrez pas de notification pour ces alertes. Elles apparaîtront toujours dans Alertes.",
+  "notifyLevelsOffConfirm": "Désactiver",
+  "notifyLevelsLoadFailed": "Impossible de charger les paramètres de notification. Vérifiez votre connexion et réessayez.",
+  "notifyLevelsSummaryDefault": "Toutes activées",
+  "notifyLevelsSummaryCustom": "Personnalisé",
+  "notifyLevelsQuietConfirmTitle": "Rendre {category} silencieux ?",
+  "@notifyLevelsQuietConfirmTitle": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyLevelsQuietConfirmBody": "Ces alertes arriveront sans son, donc vous ne les remarquerez peut-être pas tout de suite. Elles apparaîtront toujours dans Alertes.",
+  "notifyLevelsQuietConfirm": "Rendre silencieux",
+  "notifyLevelsFamilyMuted": "Les notifications push sont désactivées pour toute la famille dans les préférences de résumé. Seules les alertes SOS et de protection atteignent ce téléphone jusqu’à ce qu’elles soient réactivées.",
+  "notifyLevelsNoAlertAccess": "Votre rôle dans cette famille n’inclut pas les alertes, de sorte que ce téléphone ne reçoit aucune notification d’alerte. Le propriétaire de la famille peut changer cela.",
+  "timeRequestTitleOnDate": "{child} a demandé {minutes} minutes de plus le {date}",
+  "@timeRequestTitleOnDate": {
+    "description": "Historical extra-time request title in Alerts using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "extraScreenTimeForDate": "Temps d’écran supplémentaire pour le {date}",
+  "@extraScreenTimeForDate": {
+    "description": "Body subtitle for a prior-day extra-time request using the server-supplied family-local date (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "extraScreenTimeExpired": "Demande de temps d’écran supplémentaire d’un jour précédent",
+  "timeRequestExpiredOnDate": "Demande expirée — elle concernait le {date}",
+  "@timeRequestExpiredOnDate": {
+    "description": "Shown in place of Grant/Decline when an unresolved extra-time request's family day has passed (#1602).",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "timeRequestExpired": "Cette demande a expiré",
+  "timeRequestGrantedEarlierBy": "{actor} a accordé {minutes} minutes",
+  "@timeRequestGrantedEarlierBy": {
+    "description": "Receipt text for an answered extra-time request from an earlier family day (#1602).",
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timeRequestGrantedEarlierByYou": "Vous avez accordé {minutes} minutes",
+  "@timeRequestGrantedEarlierByYou": {
+    "description": "Receipt text for an answered extra-time request decided by this parent on an earlier family day (#1602).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "socialMuteSenderMuted": "Les alertes répétées pour les messages écrits de cet expéditeur sont mises en sourdine.",
+  "socialMuteTemplateSuppressed": "Les alertes pour les messages similaires de cet expéditeur sont mises en sourdine pendant 7 jours.",
+  "socialMuteNone": "Merci, votre réponse a été enregistrée. Aucune alerte n’a été mise en sourdine."
+}

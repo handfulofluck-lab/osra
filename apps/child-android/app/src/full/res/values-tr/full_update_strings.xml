@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="full_update_channel">OSRA uygulama güncellemeleri</string>
+    <string name="full_update_install">OSRA\'nın güncellenmesi gerekiyor. Yüklemek için dokunun.</string>
+    <string name="full_update_permission">OSRA\'nın güncellemelerini yüklemek için izne ihtiyacı var. Ayarlar\'ı açmak için dokunun.</string>
+</resources>

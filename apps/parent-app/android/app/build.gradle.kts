@@ -15,6 +15,25 @@ val localProps = Properties().apply {
 fun secret(name: String): String? = (localProps.getProperty(name) ?: System.getenv(name))?.takeIf { it.isNotBlank() }
 val mapsApiKey = secret("MAPS_API_KEY") ?: ""
 val releaseStoreFile = secret("OSRA_UPLOAD_KEYSTORE")
+val ciTestKeystore = secret("OSRA_CI_TEST_KEYSTORE")
+val ciTestKeystorePassword = secret("OSRA_CI_TEST_KEYSTORE_PASSWORD")
+val ciTestKeyAlias = secret("OSRA_CI_TEST_KEY_ALIAS")
+val ciTestKeyPassword = secret("OSRA_CI_TEST_KEY_PASSWORD")
+val ciTestKeystoreFile = ciTestKeystore?.let { rootProject.file(it) }
+val hasCiTestKey = !ciTestKeystore.isNullOrBlank() && !ciTestKeystorePassword.isNullOrBlank() &&
+    !ciTestKeyAlias.isNullOrBlank() && !ciTestKeyPassword.isNullOrBlank() &&
+    ciTestKeystoreFile != null && ciTestKeystoreFile.exists()
+val anyCiTestEnv = listOf(ciTestKeystore, ciTestKeystorePassword, ciTestKeyAlias, ciTestKeyPassword)
+    .any { !it.isNullOrBlank() }
+if (anyCiTestEnv && !hasCiTestKey) {
+    val missing = mutableListOf<String>()
+    if (ciTestKeystore.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEYSTORE")
+    if (ciTestKeystorePassword.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEYSTORE_PASSWORD")
+    if (ciTestKeyAlias.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEY_ALIAS")
+    if (ciTestKeyPassword.isNullOrBlank()) missing.add("OSRA_CI_TEST_KEY_PASSWORD")
+    if (missing.isEmpty()) missing.add("a keystore file at ${ciTestKeystoreFile?.absolutePath ?: "?"} (not found)")
+    throw GradleException("CI test signing is half configured; missing or unusable: ${missing.joinToString()}")
+}
 
 // #400 / #317: Firebase config is never committed. Without google-services.json the plugin must not be
 // applied — applying it unconditionally makes `:app:processDebugGoogleServices` fail the build — so the
@@ -73,6 +92,14 @@ android {
                 keyPassword = secret("OSRA_UPLOAD_KEY_PASSWORD")
             }
         }
+        create("ciTest") {
+            if (hasCiTestKey) {
+                storeFile = ciTestKeystoreFile
+                storePassword = ciTestKeystorePassword
+                keyAlias = ciTestKeyAlias
+                keyPassword = ciTestKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -84,6 +111,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        debug {
+            signingConfig = if (hasCiTestKey) signingConfigs.getByName("ciTest") else signingConfigs.getByName("debug")
         }
     }
 }

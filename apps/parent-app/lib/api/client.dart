@@ -1,5 +1,11 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart' show SnackBar, Text;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../app_messenger.dart';
+import '../core/owner_presence.dart';
+import '../l10n/app_copy.dart';
+import 'client_identity.dart';
 
 /// `/v1/auth/*` paths whose 401 is the answer, not an expired session.
 ///
@@ -48,10 +54,14 @@ bool shouldRefreshOn401(RequestOptions options, [Response<dynamic>? response]) {
   final scoped = options.extra['authToken'];
   if (scoped is String && scoped.isNotEmpty) return false;
   if (options.extra['retried'] == true) return false;
+  final data = response?.data;
+  final error = data is Map ? data['error'] : null;
+  // #1129 / #442: a 401 reauth refusal on any route (e.g. `DELETE /v1/family/children/:id`,
+  // `DELETE /v1/family`, `DELETE /v1/me`) means the password or TOTP code was wrong, not that the
+  // session expired. Refreshing would replay the wrong proof and burn another rate-limit slot.
+  if (error == 'reauth_failed' || error == 'mfa_reenroll_required') return false;
   final path = options.path;
   if (path.startsWith('/v1/auth/')) {
-    final data = response?.data;
-    final error = data is Map ? data['error'] : null;
     if (error != 'unauthorized' && error != 'session_revoked') return false;
   }
   if (path == '/v1/auth/mfa/reset/cancel') {
@@ -64,7 +74,20 @@ bool shouldRefreshOn401(RequestOptions options, [Response<dynamic>? response]) {
 
 class ApiClient {
   static const _base = String.fromEnvironment('API_BASE', defaultValue: '');
-  final _dio = Dio(BaseOptions(baseUrl: _base));
+  /// Explicit transport timeouts (#763): prevents Dio from reporting `0:00:00.000000`
+  /// and bounds how long a parent waits on an unreachable server.
+  static const Duration connectTimeout = Duration(seconds: 15);
+  static const Duration receiveTimeout = Duration(seconds: 20);
+  static const Duration sendTimeout = Duration(seconds: 15);
+
+  /// #742: the owner-presence gate for the irreversible actions (see [OwnerPresencePolicy]).
+  /// Null in tests and in any caller that has not opted in; the provider always passes one.
+  final OwnerPresenceGate? ownerPresence;
+
+  final _dio = createParentDio(_base)
+    ..options.connectTimeout = connectTimeout
+    ..options.receiveTimeout = receiveTimeout
+    ..options.sendTimeout = sendTimeout;
   final _storage = const FlutterSecureStorage();
   Future<String?>? _refreshFuture;
 
@@ -92,9 +115,46 @@ class ApiClient {
     }
   }
 
-  ApiClient() {
+  ApiClient({this.ownerPresence}) {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (opts, handler) async {
+        final gate = ownerPresence;
+        if (gate != null && OwnerPresencePolicy.requiresPresence(opts.method, opts.path)) {
+          // #742, no-text-in-code (Karim's rule): the prompt reason comes from the catalogue. If the
+          // catalogue is not available there is no sentence to show, so the request is refused rather
+          // than prompted in English — the gate fails closed and no user-facing string lives in code.
+          final reason = AppCopy.current?.ownerPresenceBody;
+          try {
+            if (reason == null || reason.isEmpty) {
+              throw const OwnerPresenceRequired(OwnerPresence.unavailable);
+            }
+            await guardRiskyAction(
+              method: opts.method,
+              path: opts.path,
+              askOwner: gate.authorise,
+              reason: reason,
+            );
+          } on OwnerPresenceRequired catch (e) {
+            // Speak once, with the short line that matches the answer; never with an identifier
+            // (Ahmed, #742 condition 5). Then reject before any byte is written: a refused or
+            // impossible prompt must never fall through to "allow".
+            final copy = AppCopy.current;
+            final message = e.result == OwnerPresence.unavailable
+                ? copy?.ownerPresenceNoLockTitle
+                : copy?.ownerPresenceCancelled;
+            if (message != null && message.isNotEmpty) {
+              appMessengerKey.currentState?.showSnackBar(
+                SnackBar(content: Text(message)),
+              );
+            }
+            handler.reject(DioException(
+              requestOptions: opts,
+              type: DioExceptionType.cancel,
+              error: e,
+            ));
+            return;
+          }
+        }
         // A purpose-scoped token (the 15-minute `mfa_recovery` credential) is
         // passed per request and must win over the stored session: it is not a
         // session, and it must never be written to the 'jwt' key.
@@ -131,4 +191,14 @@ class ApiClient {
   }
 
   Dio get raw => _dio;
+
+  /// #1443: store a session the server re-issued in place of the one it just
+  /// revoked (today only `/mfa/verify` from a signed-in phone). Same keys as a
+  /// sign-in, so the next request and the next refresh use the new pair.
+  Future<void> storeSession(String token, String? refreshToken) async {
+    await _storage.write(key: 'jwt', value: token);
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      await _storage.write(key: 'refresh', value: refreshToken);
+    }
+  }
 }

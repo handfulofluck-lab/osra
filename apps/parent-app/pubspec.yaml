@@ -14,6 +14,8 @@ dependencies:
   google_maps_flutter: ^2.7.0
   fl_chart: ^0.68.0
   flutter_secure_storage: ^9.2.0
+  # #742: the phone's own biometric or device credential before an irreversible action.
+  local_auth: ^3.0.2
   intl: ^0.20.3
   shared_preferences: ^2.2.3
   qr_flutter: ^4.1.0
@@ -24,9 +26,13 @@ dependencies:
   geocoding: ^5.0.1
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test: { sdk: flutter }
+  # Issue #1056: the bounded refetch after a realtime event is a timer, and a timer needs a fake clock to be
+  # a row rather than a sleep.
+  fake_async: ^1.3.1
   build_runner: ^2.4.10
   riverpod_generator: ^2.4.0
   flutter_lints: ^4.0.0
