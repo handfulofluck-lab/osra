@@ -1,0 +1,56 @@
+package com.familyshield.agent.setup
+
+import android.content.Context
+import android.os.PowerManager
+import android.util.Log
+import com.familyshield.agent.data.AgentSettings
+
+/**
+ * Issue #1636: the only place the battery exemption is checked after setup.
+ *
+ * Called from both events Claude named — `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` — so a MIUI family whose
+ * exemption was dropped by PowerKeeper learns about it instead of sitting unexempted until the next health poll
+ * (and, per the 00:15 OTA rule, possibly missing the next update).
+ *
+ * The decision is [BatteryExemptionWatch]; this class only reads the OS, reads and writes the two persisted
+ * facts, and logs. Both receivers reach the *same* settings through the same entry point, which is what makes
+ * the second event report `ALREADY_REPORTED` rather than a second alert (Codex, #1636, case B).
+ */
+object BatteryExemptionWatchdog {
+
+    const val REASON_BOOT = "boot_completed"
+    const val REASON_PACKAGE_REPLACED = "package_replaced"
+
+    private const val TAG = "BatteryExemption"
+
+    /**
+     * Evaluates and persists. Returns the verdict so the caller can decide whether to act on it, and so a test
+     * can assert the wiring without a device.
+     *
+     * Safe to call from a receiver: every step is `runCatching`-guarded, because a receiver that throws costs
+     * the next boot its protection (the rule `BootReceiver` already states for its own steps).
+     */
+    suspend fun check(context: Context, settings: AgentSettings, reason: String): BatteryExemptionVerdict {
+        val androidExemptNow = runCatching { ignoringOptimizations(context) }.getOrDefault(false)
+        val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrDefault(false)
+        val reported = runCatching { settings.batteryDropReported() }.getOrDefault(false)
+
+        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, reported)
+
+        if (BatteryExemptionWatch.recordsObservation(androidExemptNow)) {
+            runCatching { settings.setBatteryExemptObserved() }
+            // A fresh positive read ends the suppression: the next drop is a new drop.
+            runCatching { settings.clearBatteryDropReported() }
+        }
+        if (BatteryExemptionWatch.marksDropReported(verdict)) {
+            runCatching { settings.setBatteryDropReported() }
+        }
+
+        Log.i(TAG, BatteryExemptionWatch.logLine(verdict, reason))
+        return verdict
+    }
+
+    private fun ignoringOptimizations(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+}

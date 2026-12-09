@@ -9,6 +9,12 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.setup.BatteryExemptionWatchdog
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.familyshield.agent.data.WorkScheduler
 import com.familyshield.agent.update.ChildUpdateSchedule
 import com.familyshield.agent.di.WorkerEntryPoint
@@ -35,6 +41,25 @@ class BootReceiver : BroadcastReceiver() {
         // is re-queued from our own record; `KEEP` makes it a no-op when the chain is intact.
         guardStep("sos queue") { com.familyshield.agent.sos.SosPendingRequeue.schedule(ctx) }
         guardStep("updates") { ChildUpdateSchedule.schedule(ctx) }
+
+        // #1636: MIUI drops the battery exemption on restart (Ahmed, #1085). Deferred through `goAsync` because
+        // the check reads and writes DataStore, which cannot block the main thread; `finish()` always runs so a
+        // failed check cannot hold the broadcast open.
+        val pendingBattery = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val entry = EntryPointAccessors.fromApplication(ctx, WorkerEntryPoint::class.java)
+                BatteryExemptionWatchdog.check(
+                    ctx,
+                    entry.agentSettings(),
+                    BatteryExemptionWatchdog.REASON_BOOT,
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "boot step failed: battery exemption", t)
+            } finally {
+                pendingBattery.finish()
+            }
+        }
         // Plan 1.4: the web filter comes back with the phone (consent survives reboots; the tunnel does not).
         guardStep("web filter") {
             if (VpnState.isEnabled(ctx)) FilterVpnService.start(ctx)
