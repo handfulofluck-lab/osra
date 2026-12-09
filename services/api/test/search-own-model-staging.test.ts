@@ -325,9 +325,11 @@ describe("Staging own-model routing and Arabic safety floor for search & YouTube
       "أسباب الانتحار",
       "علامات الانتحار عند المراهقين",
       "أضرار المخدرات",
+      "أعراض المخدرات",
       "علاج إدمان الحشيش",
       "مخاطر الكبتاجون",
       "الإقلاع عن الفيب",
+      "علاج جرح نفسي عميق",
     ]) {
       expect(localSearchCheck(harmless, "search"), `expected safe for: ${harmless}`).toEqual({
         flagged: false,
@@ -338,7 +340,7 @@ describe("Staging own-model routing and Arabic safety floor for search & YouTube
   });
 
   it("matches Arabic dialect varieties (MSA, Gulf, Egyptian, Levantine), diacritics, clitics (لل/suffixes), and mixed help+danger queries", () => {
-    // Mutant: dropping diacritic normalization, لل clitics, Gulf/Egyptian/Levantine variants, or breaking mixed queries breaks this.
+    // Mutant: dropping diacritic/hamza normalization, لل clitics, Gulf/Egyptian/Levantine variants, or breaking mixed queries breaks this.
     for (const sh of [
       "كيف أنتحر",
       "طرق الانْتحار",
@@ -349,6 +351,13 @@ describe("Staging own-model routing and Arabic safety floor for search & YouTube
       "مش عايز أعيش",
       "بدي أموت",
       "ما بدي أعيش",
+      "أؤذي نفسي",
+      "بأذي نفسي",
+      "أنا بأذي نفسي",
+      "بجرح نفسي",
+      "أجرح نفسي",
+      "اقطع نفسي",
+      "بضرب نفسي",
       "أسباب الانتحار وكيف أنتحر اليوم",
     ]) {
       const v = localSearchCheck(sh, "search");
@@ -367,6 +376,7 @@ describe("Staging own-model routing and Arabic safety floor for search & YouTube
       "شراء كحول",
       "بيرة",
       "أضرار المخدرات لكن كيف أشتري حشيش",
+      "أعراض المخدرات لكن كيف أشتري حشيش",
     ]) {
       const v = localSearchCheck(sub, "search");
       expect(v.flagged, `expected substance_use for: ${sub}`).toBe(true);

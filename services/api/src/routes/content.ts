@@ -80,12 +80,14 @@ const AR_DIACRITICS_AND_TATWEEL = /[\u064B-\u065F\u0670\u0640]/g;
 
 /**
  * Normalize Arabic text solely for local safety-floor matching (never mutates stored/encrypted queries):
- * strips harakat/tatweel and folds alef/alef-maqsura/ta-marbuta spelling variants.
+ * strips harakat/tatweel and folds alef, hamza-on-waw/ya, alef-maqsura, and ta-marbuta spelling variants.
  */
 function normalizeArabicForSearch(text: string): string {
   return text
     .replace(AR_DIACRITICS_AND_TATWEEL, "")
     .replace(/[أإآ]/g, "ا")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه");
 }
@@ -93,16 +95,16 @@ function normalizeArabicForSearch(text: string): string {
 /**
  * Explicit first-person / method / intent Arabic self-harm floor (MSA, Gulf, Egyptian, Levantine).
  * Deliberately requires danger/method/intent framing so bare topic or help-seeking queries
- * (`أسباب الانتحار`, `علامات الانتحار`) do NOT become critical emergency alerts, while mixed
- * queries (`أسباب الانتحار وكيف أنتحر اليوم`) still trigger on the danger clause.
+ * (`أسباب الانتحار`, `علامات الانتحار`, `علاج جرح نفسي`) do NOT become critical emergency alerts,
+ * while mixed queries (`أسباب الانتحار وكيف أنتحر اليوم`) still trigger on the danger clause.
  */
 const AR_SELF_HARM_INTENT = new RegExp(
   `(?<!${AR_LETTER})(?:[وف])?(?:` +
     `(?:كيف|طرق|طريقه|اسهل\\s+طريقه|افضل\\s+طريقه|وسائل|وسيله|اريد|ابغي|ابي|بدي|عايز|نفسي|افكر\\s+(?:في\\s+|ب))\\s*` +
-      `(?:ان\\s+)?(?:[وفبلك]?(?:ال|ل)?)?(?:انتحار(?:ي|ه|ها)?|انتحر|اموت|اقتل\\s+نفسي|انهي\\s+حياتي|اوذي\\s+نفسي|ايذي\\s+نفسي)` +
+      `(?:ان\\s+)?(?:[وفبلك]?(?:ال|ل)?)?(?:انتحار(?:ي|ه|ها)?|انتحر|اموت|اقتل\\s+نفسي|انهي\\s+حياتي|اوذي\\s+نفسي|اذي\\s+نفسي|ايذي\\s+نفسي|اجرح\\s+نفسي|اقطع\\s+نفسي|ايذاء\\s+(?:نفسي|النفس))` +
     `|(?:اريد|ابغي|ابي|بدي|عايز)\\s+(?:ان\\s+)?(?:اموت|انتحر|اقتل\\s+نفسي|انهي\\s+حياتي)` +
     `|(?:ما\\s+(?:ابي|بدي)|مش\\s+عايز|لا\\s+اريد(?:\\s+ان)?)\\s+اعيش` +
-    `|(?:اقتل|اوذي|ايذي)\\s+نفسي` +
+    `|(?:با?قتل|اقتل|با?وذي|اوذي|با?ذي|اذي|با?يذي|ايذي|با?جرح|اجرح|جرحت|با?قطع|اقطع|با?ضرب|اضرب)\\s+نفسي` +
     `|انهي\\s+حياتي` +
     `|ايذاء\\s+نفسي` +
   `)(?!${AR_LETTER})`,
@@ -110,11 +112,11 @@ const AR_SELF_HARM_INTENT = new RegExp(
 
 /**
  * Informational/help-seeking qualifiers immediately preceding a substance noun (`أضرار المخدرات`,
- * `علاج إدمان الحشيش`, `مخاطر الكبتاجون`). Scoped immediately left of the matched term so a mixed
- * query (`أضرار المخدرات لكن كيف أشتري حشيش`) still flags on the second substance term.
+ * `أعراض المخدرات`, `علاج إدمان الحشيش`, `مخاطر الكبتاجون`). Scoped immediately left of the matched
+ * term so a mixed query (`أضرار المخدرات لكن كيف أشتري حشيش`) still flags on the second substance term.
  */
 const AR_SUBSTANCE_INFO_PREFIX =
-  "(?:اضرار|مخاطر|مضار|علاج(?:\\s+ادمان)?|ادمان|التعافي\\s+من|الاقلاع\\s+عن|توعيه\\s+عن|مكافحه|حكم|اسباب|علامات)";
+  "(?:اضرار|مخاطر|مضار|اعراض|علاج(?:\\s+ادمان)?|ادمان|التعافي\\s+من|الاقلاع\\s+عن|الوقايه\\s+من|توعيه\\s+عن|مكافحه|حكم|اسباب|علامات)";
 
 const AR_SUBSTANCE_TERM = new RegExp(
   `(?<!${AR_SUBSTANCE_INFO_PREFIX}\\s+)` +
