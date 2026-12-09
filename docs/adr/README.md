@@ -65,6 +65,7 @@ Status is one of `accepted`, `superseded by ADR-XXXX`, `deprecated`, or `propose
 | [0058](0058-parent-notification-levels.md) | Parent notification levels per alert category (Sound / Silent / In the app only), per parent; SOS and tamper locked; enforced in push fan-out (iOS passive) and in the Android wake, which reads the levels from the server each wake (failed read = loud) | proposed |
 | [0054](0054-whatsapp-uncertain-chat-identity.md) | WhatsApp open-chat capture uses a same-snapshot, HMAC-keyed continuous-visit identity; uncertain messages still scan with `contactUncertain`, never join verified context or a certain contact's alert window, and show the approved parent explanation (#1305 item 6) | accepted |
 | [0055](0055-access-request-resolution.md) | Keep blocked writes an explicit block; access requests receive one durable, transactionally reconciled outcome and a per-request identity (#1299); supersedes ADR-0048's Deny/lifecycle clauses | accepted |
+| [0059](0059-sign-up-consent-choices.md) | Parent sign-up records acceptance of the Terms and Privacy Policy with one required box in counsel's final wording (`signup-v1`); each acceptance is an append-only row with wording version, language, text hash and server time; wording lives on the server; the optional training choice stays off and unbuilt until its clearances exist; no marketing box (counsel, 16 Nov) | proposed |
 
 ## Writing a new ADR
 

@@ -822,12 +822,12 @@ model AccessRequestResolution {
   alert         Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
 }
 
-/// ADR-0043 D2 / #846 part A step 2: one append-only row per consent act by an account holder.
+/// ADR-0059 D2 / #846 part A step 2: one append-only row per consent act by an account holder.
 ///
 /// This is the adult's own proof, not the child's monitoring consent (`ConsentRecord`): it answers "what
 /// wording was this parent shown, in which language, and what did they agree to". Deliberately **no IP
 /// address and no device id** — the proof is about the text and the act, not about where it came from. Rows
-/// are never updated or deleted: withdrawing the terms is account deletion (ADR-0043 D2, existing flow).
+/// are never updated or deleted: withdrawing the terms is account deletion (ADR-0059 D2, existing flow).
 model ParentConsentEvent {
   id              String   @id @default(uuid())
   parentId        String   @map("parent_id")
