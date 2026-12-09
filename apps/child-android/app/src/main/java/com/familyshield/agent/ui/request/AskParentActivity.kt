@@ -164,17 +164,20 @@ class AskParentActivity : ComponentActivity() {
     }
 
     private fun buildCopy(): AskParentCopy {
-        val isArabic = resources.configuration.locales[0]?.language == "ar"
         val adultNames = rules.cachedRules()?.adultNames.orEmpty()
+        val joinTwo: (String, String) -> String = { a, b -> getString(R.string.adults_join_two, a, b) }
+        val joinThree: (String, String, String) -> String = { a, b, c -> getString(R.string.adults_join_three, a, b, c) }
         val adultsAddressing = AskParentPolicy.formatAdults(
             names = adultNames,
             fallback = getString(R.string.c03_adults_fallback_addressing),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
         val adultsSpeaking = AskParentPolicy.formatAdults(
             names = adultNames,
             fallback = getString(R.string.c03_adults_fallback_speaking),
-            isArabic = isArabic,
+            joinTwo = joinTwo,
+            joinThree = joinThree,
         )
         val currentBonus = maxOf(
             rules.bonusMinutesTodaySnapshot(),

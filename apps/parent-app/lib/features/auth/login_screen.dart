@@ -183,7 +183,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               children: [
                 const Icon(Icons.shield_outlined, size: 72),
                 const SizedBox(height: AppSpace.sm),
-                Text('OSRA', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+                Text(l10n.appName, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: AppSpace.xs),
                 Text(l10n.appTagline,
                     textAlign: TextAlign.center,

@@ -1,0 +1,5 @@
+<resources>
+    <string name="full_update_channel">OSRA ایپ اپ ڈیٹس</string>
+    <string name="full_update_install">OSRA کو اپ ڈیٹ کی ضرورت ہے۔ انسٹال کرنے کے لیے ٹیپ کریں۔</string>
+    <string name="full_update_permission">OSRA کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت درکار ہے۔ ترتیبات کھولنے کے لیے ٹیپ کریں۔</string>
+</resources>

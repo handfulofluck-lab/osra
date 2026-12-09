@@ -39,6 +39,8 @@ import 'features/settings/permissions_screen.dart';
 import 'features/social/social_screen.dart';
 import 'features/content/search_safety_screen.dart';
 import 'l10n/l10n.dart';
+import 'app_messenger.dart';
+import 'l10n/app_copy.dart';
 import 'core/alerts_badge_refresh.dart';
 import 'providers/auth_provider.dart';
 import 'providers/family_provider.dart';
@@ -403,7 +405,14 @@ class FamilyShieldApp extends ConsumerWidget {
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      scaffoldMessengerKey: appMessengerKey,
       routerConfig: router,
+      // #742: the mutation gate runs inside a dio interceptor with no BuildContext; keep the current
+      // locale's copy where it can read it. Set from exactly one place, so it always matches the screen.
+      builder: (context, child) {
+        AppCopy.set(AppLocalizations.of(context));
+        return child ?? const SizedBox.shrink();
+      },
       ),
     );
   }

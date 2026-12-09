@@ -49,7 +49,7 @@ void main() {
     String day(int i) => DateTime.utc(2026, 9, 1).add(Duration(days: i)).toIso8601String().substring(0, 10);
     return FakeApiClient({
       ...standardRoutes(),
-      // ADR-0043 D6: the sign-up page reads its one consent sentence from the server.
+      // ADR-0059 D6: the sign-up page reads its one consent sentence from the server.
       'GET /v1/consent-copy': (_) => {
             'textVersion': 'signup-v1',
             'purposes': [
@@ -468,7 +468,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('Create account'), 100, scrollable: scrollable);
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
-      // ADR-0043 D6: sign-up is its own page now; its fields and consent box render at 320 wide.
+      // ADR-0059 D6: sign-up is its own page now; its fields and consent box render at 320 wide.
       expect(find.text('Family name'), findsOneWidget);
       expect(find.byKey(const ValueKey('createAccountButton')), findsOneWidget);
       expect(find.byType(Checkbox), findsOneWidget);

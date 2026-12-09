@@ -35,7 +35,7 @@ export const MOCKED_MODELS = [
   "alert",
   "accessRequestResolution",
   "consentRecord",
-  // ADR-0043 D2 / #846 step 2: the adult's consent rows.
+  // ADR-0059 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
   "locationPing",
   "activityEvent",
@@ -97,7 +97,7 @@ function makePrismaMock() {
 export const prismaMock = makePrismaMock();
 
 /**
- * ADR-0043 D3: the consent block `POST /v1/auth/register` now requires, exactly as the parent app sends it
+ * ADR-0059 D3: the consent block `POST /v1/auth/register` now requires, exactly as the parent app sends it
  * (`apps/parent-app/lib/providers/auth_provider.dart`). Shared so a new register row cannot forget it and
  * fail for the wrong reason.
  */

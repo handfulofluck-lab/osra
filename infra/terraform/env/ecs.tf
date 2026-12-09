@@ -81,7 +81,7 @@ resource "aws_ecs_task_definition" "api" {
         # Karim cleared it for staging (#1325); check-production-taskdef.mjs forbids it in production.
         var.environment == "staging" ? [{ name = "SOCIAL_MESSAGE_CONTEXT_ENABLED", value = "true" }] : [],
         # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
-        # only when the parent consents. Production stays parked until counsel clears it (ADR-0043).
+        # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
         local.staging_qa_armed || local.staging_sms_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
