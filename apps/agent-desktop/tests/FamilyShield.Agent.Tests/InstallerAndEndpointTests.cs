@@ -88,11 +88,11 @@ public sealed class InstallerAndEndpointTests
             (_, _, _) => Task.FromResult<TrayMessage?>(null),
             NullLogger<TrayServerWorker>.Instance);
 
-        slot.Start();
+        _ = slot.RunAsync();
         await server.AcceptEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         slot.Dispose();
         slot.Dispose();
-        await slot.StopAndDrainAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await slot.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.True(slot.IsCompleted);
         Assert.True(server.Disposed);
