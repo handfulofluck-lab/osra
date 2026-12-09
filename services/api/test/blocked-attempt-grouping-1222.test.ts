@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { prismaMock, resetPrismaMock } from "./helpers.js";
+import { authHeader, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -22,6 +22,7 @@ vi.mock("../src/realtime/gateway.js", () => ({ publishFamilyEvent: vi.fn(async (
 const { recordBlockedAttempt } = await import("../src/lib/blockedAttemptWindow.js");
 const { runBlockedAttemptSummarySweep } = await import("../src/jobs/blockedAttemptSummary.js");
 const { getRedis } = await import("../src/redis.js");
+const { alertsRoutes } = await import("../src/routes/alerts.js");
 
 type Row = {
   id: string; childId: string; deviceId: string | null; category: string; dedupeKey: string | null;
@@ -78,10 +79,11 @@ function installPrisma() {
     rows.push(row);
     return row;
   });
-  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number; accessRequestResolution?: { is: null } }; data: Partial<Row> }) => {
+  a.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; attemptCount: number; accessRequestResolution?: { is: null }; acknowledged?: boolean }; data: Partial<Row> }) => {
     const row = rows.find((r) =>
       r.id === where.id &&
       r.attemptCount === where.attemptCount &&
+      (where.acknowledged === undefined || r.acknowledged === where.acknowledged) &&
       !(where.accessRequestResolution?.is === null && r.accessRequestResolution));
     if (!row) return { count: 0 };
     Object.assign(row, data);
@@ -389,6 +391,68 @@ describe("#1222 blocked attempts follow the #1139 grouped-alert rule", () => {
     body: "Child asked for 15 more minutes of screen time",
     metadata: { packageId: "com.zhiliaoapp.musically", appName: "TikTok", requestType: "time", reason: "daily_limit", minutes: "15" },
   };
+
+  it("preserves a legacy access request once Keep blocked starts recording the answer", async () => {
+    for (const m of [0, 1, 2]) await attempt("app_blocked", m);
+    for (const m of [3,4]) await attempt("app_blocked", m, {
+      title: "Access requested",
+      metadata: { packageId: "com.zhiliaoapp.musically", requestType: "access" },
+    });
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    row.child = { familyId: "fam-1", displayName: "Kid" };
+    expect(row.metadata).toMatchObject({
+      requestType: "access",
+      blockGroup: { pushedCount: 3, summaryPending: true, summaryDueAt: at(12).toISOString() },
+    });
+
+    const alertModel = prismaMock.alert as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const sweepUpdate = alertModel.updateMany.getMockImplementation()!;
+    alertModel.updateMany.mockImplementation(async (args: {where:{acknowledged?:boolean, id:string, attemptCount?:number},data:{acknowledged:boolean}}) => {
+      if (args.where.acknowledged === false && args.where.attemptCount === undefined) {
+        if (row.id !== args.where.id || row.acknowledged) return { count: 0 };
+        row.acknowledged = args.data.acknowledged;
+        return { count: 1 };
+      }
+      return sweepUpdate(args);
+    });
+
+    let startResolution!: () => void;
+    let allowResolution!: () => void;
+    const started = new Promise<void>((resolve) => { startResolution = resolve; });
+    const allowed = new Promise<void>((resolve) => { allowResolution = resolve; });
+    prismaMock.parent.findUnique.mockResolvedValue({ id:"parent-1", familyId:"fam-1", displayName:"Synthetic", role:"owner", permissions:[] });
+    prismaMock.device.findMany.mockResolvedValue([]);
+    prismaMock.accessRequestResolution.create.mockImplementation(async () => {
+      startResolution();
+      await allowed;
+      row.accessRequestResolution = { alertId: row.id };
+      return row.accessRequestResolution;
+    });
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    const response = Promise.resolve(app.inject({
+      method: "POST",
+      url: "/v1/alerts/" + row.id + "/ack",
+      headers: authHeader(app, "fam-1", "parent-1"),
+    }));
+    try {
+      const reached = await Promise.race([started.then(()=>"started"), response.then(r=>r.statusCode)]);
+      expect(reached).toBe("started");
+      expect(row.acknowledged).toBe(true);
+      expect(row.accessRequestResolution ?? null).toBeNull();
+      nowMs = at(12).getTime();
+      const run = await runBlockedAttemptSummarySweep(at(12), env);
+      allowResolution();
+      expect((await response).statusCode).toBe(200);
+      expect({pushes:run.pushed.length, acknowledged:row.acknowledged, resolved:Boolean(row.accessRequestResolution)})
+        .toEqual({pushes:0, acknowledged:true, resolved:true});
+    } finally {
+      allowResolution();
+      await response;
+      await app.close();
+    }
+  });
+
   const accessRequest = (requestId: string) => ({
     title: "Access requested",
     body: "Child requested access to com.zhiliaoapp.musically",
