@@ -95,8 +95,15 @@ export async function runBlockedAttemptSummarySweep(
     // but a parent who answers between this read and this write would still have the alert reset to unread
     // and a summary pushed about a decision already taken — so the write re-checks the same condition and
     // a lost race simply skips this row.
+    const isAppAccessRequest =
+      row.category === "app_blocked" &&
+      (rawMeta.requestType === "access" ||
+        (rawMeta.requestType == null && row.title === "Access requested"));
     const res = await prisma.alert.updateMany({
-      where: { id: row.id, attemptCount: row.attemptCount, accessRequestResolution: { is: null } },
+      where: {
+        id: row.id, attemptCount: row.attemptCount, accessRequestResolution: { is: null },
+        ...(isAppAccessRequest ? { acknowledged: false } : {}),
+      },
       data: { acknowledged: false, metadata: nextMetadata as Prisma.InputJsonValue },
     });
     if (res.count !== 1) continue;
