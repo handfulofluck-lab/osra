@@ -1776,7 +1776,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String languageAlwaysOn(String name) {
-    return 'La langue $name est toujours activée.';
+    return 'Langue toujours activée : $name.';
   }
 
   @override

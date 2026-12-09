@@ -1,12 +1,13 @@
 // #1635 (#1148 / #1617 UI/UX follow-up): light/dark × 390x844 @ 1.0x and
-// 320x568 @ 2.0x frame harness for `AppearanceScreen` showing the localized
-// `languageAlwaysOn(name)` status sentence (Urdu RTL and French LTR) alongside
-// Arabic RTL and English LTR.
+// 320x568 @ 2.0x frame harness for `AppearanceScreen` across ALL 7 shipped
+// locales (`en`, `ar`, `tr`, `ur`, `id`, `ms`, `fr`), verifying the localized
+// `languageAlwaysOn(name)` status sentence for all 5 parameterised languages
+// alongside English and Arabic.
 //
 // Mutant:
 // - Remove the `kSupportedLanguageCodes.contains(code)` branch in
-//   `appearance_screen.dart` -> fails the Urdu (`اردو ہمیشہ فعال ہے۔`) and
-//   French (`La langue Français est toujours activée.`) assertions.
+//   `appearance_screen.dart` -> fails the Turkish (`Türkçe her zaman açık.`),
+//   Urdu (`اردو ہمیشہ فعال ہے۔`), Indonesian, Malay, and French assertions.
 import 'dart:io';
 
 import 'package:familyshield_parent/features/settings/appearance_screen.dart';
@@ -115,8 +116,11 @@ void main() {
   const cases = <(Locale, String)>[
     (Locale('en'), 'English is always on.'),
     (Locale('ar'), 'اللغة العربية مفعّلة دائمًا.'),
+    (Locale('tr'), 'Türkçe her zaman açık.'),
     (Locale('ur'), 'اردو ہمیشہ فعال ہے۔'),
-    (Locale('fr'), 'La langue Français est toujours activée.'),
+    (Locale('id'), 'Bahasa Indonesia selalu aktif.'),
+    (Locale('ms'), 'Bahasa Melayu sentiasa diaktifkan.'),
+    (Locale('fr'), 'Langue toujours activée : Français.'),
   ];
 
   for (final (locale, expected) in cases) {

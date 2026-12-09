@@ -370,11 +370,11 @@ void main() {
 
       expect(Directionality.of(tester.element(find.byType(Scaffold).first)), TextDirection.ltr);
       await tester.scrollUntilVisible(
-        find.text('La langue Français est toujours activée.'),
+        find.text('Langue toujours activée : Français.'),
         120,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('La langue Français est toujours activée.'), findsOneWidget);
+      expect(find.text('Langue toujours activée : Français.'), findsOneWidget);
       expect(tester.takeException(), isNull);
       prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(kAppLocaleKey), 'fr');
