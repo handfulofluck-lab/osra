@@ -322,15 +322,15 @@ class AccessibilityMonitorService : AccessibilityService() {
     private val media by lazy {
         MediaEnforcer(
             this,
-            isBlocked = { pkg ->
+            isBlocked = {
                 isNonEssentialBlocked(
-                    isEssential = EssentialPackages.isEssential(pkg, packageFacts),
-                    lockedOrRuleBlocked = isEffectiveLockActive() || LockState.isActive(this) || rules.evaluate(pkg) != RuleRepository.Decision.ALLOW,
+                    isEssential = EssentialPackages.isEssential(it, packageFacts),
+                    lockedOrRuleBlocked = isEffectiveLockActive() || LockState.isActive(this) || rules.evaluate(it) != RuleRepository.Decision.ALLOW,
                 ) ||
                     com.familyshield.agent.enforcement.LockForceClosePolicy.shouldPauseMediaUnderLock(
                         enabled = com.familyshield.agent.enforcement.LockForceCloseFlags.enabled,
                         mode = LockState.mode(this),
-                        pkg = pkg,
+                        pkg = it,
                         ownPackage = packageName,
                         alwaysAllowedPackages = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty(),
                         facts = packageFacts,

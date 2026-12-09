@@ -187,10 +187,10 @@ class LockForceClosePolicyTest {
         assertTrue(dispatcher.contains("LockAppCloser.closeForLock"))
         assertTrue(dispatcher.contains("LockForceClosePolicy.mergeAckDetail"))
 
-        // Verify pause() and pauseInternet() never invoke LockAppCloser
-        val pauseFn = dispatcher.substringAfter("private fun pause()").substringBefore("private fun unlock()")
+        // Verify unlock() and pauseInternet() never invoke LockAppCloser
+        val unlockFn = dispatcher.substringAfter("private fun unlock(").substringBefore("private fun resume()")
         val pauseInternetFn = dispatcher.substringAfter("private fun pauseInternet()").substringBefore("private fun resumeInternet()")
-        assertFalse("pause() must never invoke LockAppCloser", pauseFn.contains("LockAppCloser"))
+        assertFalse("unlock() must never invoke LockAppCloser", unlockFn.contains("LockAppCloser"))
         assertFalse("pauseInternet() must never invoke LockAppCloser", pauseInternetFn.contains("LockAppCloser"))
 
         // Play manifest must never add KILL_BACKGROUND_PROCESSES; Full declares it
