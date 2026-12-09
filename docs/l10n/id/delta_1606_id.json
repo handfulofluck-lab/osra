@@ -1,0 +1,9 @@
+{
+  "timeRequestTitleOnDate": "{child} meminta tambahan {minutes} menit pada {date}",
+  "extraScreenTimeForDate": "Durasi layar tambahan untuk {date}",
+  "extraScreenTimeExpired": "Permintaan durasi layar tambahan dari hari sebelumnya",
+  "timeRequestExpiredOnDate": "Kedaluwarsa — permintaan ini untuk {date}",
+  "timeRequestExpired": "Permintaan ini telah kedaluwarsa",
+  "timeRequestGrantedEarlierBy": "{actor} memberikan {minutes} menit",
+  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} menit"
+}

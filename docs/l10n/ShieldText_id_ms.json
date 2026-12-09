@@ -1,0 +1,47 @@
+{
+  "block_title_blocked": {
+    "en": "This app is blocked by your parent",
+    "id": "Aplikasi ini diblokir oleh orang tuamu",
+    "ms": "Apl ini disekat oleh ibu bapa anda"
+  },
+  "block_request_access": {
+    "en": "Request access",
+    "id": "Minta akses",
+    "ms": "Minta akses"
+  },
+  "block_exit_home": {
+    "en": "Close app",
+    "id": "Tutup aplikasi",
+    "ms": "Tutup apl"
+  },
+  "block_window_line": {
+    "en": "Blocked by %1$@ until %2$@",
+    "id": "Diblokir oleh %1$@ hingga %2$@",
+    "ms": "Disekat oleh %1$@ hingga %2$@"
+  },
+  "block_window_bedtime": {
+    "en": "Bedtime",
+    "id": "Waktu tidur",
+    "ms": "Waktu tidur"
+  },
+  "daily_title_time_up": {
+    "en": "Daily time is up",
+    "id": "Waktu harian sudah habis",
+    "ms": "Masa harian sudah tamat"
+  },
+  "daily_resets_at": {
+    "en": "Your time resets at %@",
+    "id": "Waktumu direset pukul %@",
+    "ms": "Masa anda ditetapkan semula pada %@"
+  },
+  "daily_ask_more_time": {
+    "en": "Ask for more time",
+    "id": "Minta waktu tambahan",
+    "ms": "Minta masa tambahan"
+  },
+  "daily_request_sent": {
+    "en": "Asked your parent. You'll get more time if they say yes.",
+    "id": "Sudah diminta ke orang tuamu. Kamu akan mendapat waktu tambahan jika disetujui.",
+    "ms": "Permintaan telah dihantar kepada ibu bapa anda. Anda akan mendapat masa tambahan jika mereka bersetuju."
+  }
+}
