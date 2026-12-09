@@ -106,6 +106,12 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
                 a.timeRequestResolution == null))) {
       continue;
     }
+    if (prev != null &&
+        prev.requestedScreenTimeMinutes != null &&
+        prev.timeRequestExpired &&
+        !a.timeRequestExpired) {
+      continue;
+    }
     final earlierReceipt = prev?.timeRequestResolution;
     final nextReceipt = a.timeRequestResolution;
     byId[a.id] = earlierReceipt?.decidedByViewer == true &&
@@ -117,8 +123,10 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   }
   final merged = byId.values.toList();
   merged.sort((a, b) {
-    final aPinned = isParentDecisionAlert(a) && !a.acknowledged;
-    final bPinned = isParentDecisionAlert(b) && !b.acknowledged;
+    final aPinned =
+        isParentDecisionAlert(a) && !a.acknowledged && !a.timeRequestExpired;
+    final bPinned =
+        isParentDecisionAlert(b) && !b.acknowledged && !b.timeRequestExpired;
     if (aPinned != bPinned) return aPinned ? -1 : 1;
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
@@ -630,7 +638,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     });
     final visible = bulk.visibleAlerts(_items);
     final pinned = visible
-        .where((alert) => isParentDecisionAlert(alert) && !alert.acknowledged)
+        .where((alert) =>
+            isParentDecisionAlert(alert) &&
+            !alert.acknowledged &&
+            !alert.timeRequestExpired)
         .toList();
     // Group the remainder by local day; unanswered requests stay ahead of every day header.
     final groups = <String, List<Alert>>{};
@@ -638,7 +649,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     for (final a in visible) {
       if (pinned.any((request) => request.id == a.id)) continue;
       final ts = a.effectiveTimestamp;
-      final day = ts == null ? 'Unknown' : dayKey(ts.toLocal());
+      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
       if (!groups.containsKey(day)) {
         groups[day] = [];
         order.add(day);
