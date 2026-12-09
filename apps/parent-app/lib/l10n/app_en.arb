@@ -1100,6 +1100,9 @@
   "flagVoteNotConcerning": "Not concerning",
   "flagVoteHelp": "Your answer helps OSRA check messages better.",
   "flagVoteThanks": "Thanks, noted",
+  "socialMuteSenderMuted": "Repeat text message alerts from this sender are muted.",
+  "socialMuteTemplateSuppressed": "Alerts for messages matching this one from this sender are muted for 7 days.",
+  "socialMuteNone": "Thanks, your answer was saved. No alerts were muted.",
   "flagVoteBy": "{name}: {vote}",
   "@flagVoteBy": {
     "placeholders": {

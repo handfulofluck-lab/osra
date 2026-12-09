@@ -153,8 +153,9 @@ final class RingRecoveryTests: XCTestCase {
         XCTAssertFalse(extensionSource.contains("RingPushDrainer"))
         XCTAssertFalse(extensionSource.contains("AlarmKit"))
         XCTAssertFalse(extensionSource.contains("AlarmManager"))
-        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_title\")"))
-        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_body\")"))
+        XCTAssertTrue(extensionSource.contains("ShieldText.resolvedLanguage()"))
+        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_title\", language: language)"))
+        XCTAssertTrue(extensionSource.contains("L10n.tr(\"ring_notification_body\", language: language)"))
     }
 
     func testAppEntitlementsIncludeTimeSensitiveCapability() throws {
