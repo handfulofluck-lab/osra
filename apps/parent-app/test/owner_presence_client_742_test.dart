@@ -6,7 +6,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/api/client.dart';
-import 'package:familyshield_parent/app_messenger.dart';
 import 'package:familyshield_parent/l10n/app_copy.dart';
 import 'package:familyshield_parent/l10n/app_localizations_en.dart';
 import 'package:familyshield_parent/core/owner_presence.dart';
