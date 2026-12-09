@@ -81,7 +81,36 @@ export async function loadRecentRequestDecisions(
   return out;
 }
 
-/** Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered. */
+/**
+ * F7: at most this many adults' names reach a child device, each cut to this many Unicode code points
+ * (not UTF-16 code units, so an emoji is never split into a lone surrogate the client's JSON decoder rejects).
+ */
+export const AGENT_ADULT_NAMES_MAX = 4;
+export const AGENT_ADULT_NAME_CHARS = 40;
+
+/**
+ * F7 (child screens C-01 / C-03): the family adults' display names the child app may show, such as
+ * "Ask Karim". Owner first, then in join order. Names only, never ids, emails or roles. An empty list
+ * means the client uses its "your parents" fallback; the client picks the wording with ICU plural/select.
+ */
+export async function agentAdultNames(familyId: string): Promise<string[]> {
+  const parents = await prisma.parent.findMany({
+    where: { familyId },
+    select: { displayName: true, role: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return [...(parents ?? [])]
+    .sort((a, b) => (a.role === "owner" ? 0 : 1) - (b.role === "owner" ? 0 : 1))
+    .map((p) => (typeof p.displayName === "string" ? Array.from(p.displayName.trim()).slice(0, AGENT_ADULT_NAME_CHARS).join("").trim() : ""))
+    .filter((name) => name.length > 0)
+    .slice(0, AGENT_ADULT_NAMES_MAX);
+}
+
+/**
+ * The agent's view of a ruleset: premium features dropped when the family has no enforcing plan, and
+ * (F7) `adultNames` added. Every device-facing path (GET as a device, the Redis publish) goes through here.
+ * Parents keep their stored rules after a lapse; only the agent's enforcement projection is filtered.
+ */
 export async function filterAgentRules<T extends Record<string, unknown>>(childId: string, ruleSet: T): Promise<T> {
   const child = await prisma.child.findUnique({ where: { id: childId }, select: { familyId: true } });
   const parents = child ? await prisma.parent.findMany({
@@ -98,9 +127,12 @@ export async function filterAgentRules<T extends Record<string, unknown>>(childI
     a.parent.id.localeCompare(b.parent.id)
   ).slice(0, 2).map(({ parent, phoneE164 }) => ({ displayName: parent.displayName, phoneE164 }));
   const recentRequestDecisions = await loadRecentRequestDecisions(childId);
+  // F7: a names lookup that fails must not stop rules reaching the phone: the client falls back to "your parents".
+  const adultNames = child?.familyId ? await agentAdultNames(child.familyId).catch(() => []) : [];
   const projected = {
     ...ruleSet,
     parentCall: { contacts },
+    adultNames,
     ...(recentRequestDecisions.length > 0 ? { recentRequestDecisions } : {}),
   };
   const features = Object.keys(PREMIUM_FEATURES);
