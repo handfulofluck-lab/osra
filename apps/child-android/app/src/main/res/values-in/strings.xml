@@ -473,6 +473,4 @@
     <string name="brand_slogan">Perangkat aman, rumah tenang.</string>
     <string name="brand_domain">osratech.com</string>
     <string name="lock_emergency_note">Panggilan darurat tetap berfungsi.</string>
-    <string name="adults_join_two">%1$s dan %2$s</string>
-    <string name="adults_join_three">%1$s, %2$s, dan %3$s</string>
 </resources>

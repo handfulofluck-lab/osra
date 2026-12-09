@@ -1364,5 +1364,15 @@
   "notifyLevelsQuietConfirmBody": "Peringatan ini akan masuk tanpa suara, sehingga Anda mungkin tidak langsung menyadarinya. Peringatan tetap akan muncul di Peringatan.",
   "notifyLevelsQuietConfirm": "Buat hening",
   "notifyLevelsFamilyMuted": "Notifikasi push nonaktif untuk seluruh keluarga di Preferensi ringkasan. Hanya peringatan SOS dan perlindungan yang akan masuk ke ponsel ini hingga diaktifkan kembali.",
-  "notifyLevelsNoAlertAccess": "Peran Anda di keluarga ini tidak mencakup peringatan, sehingga ponsel ini tidak menerima notifikasi peringatan. Pemilik keluarga dapat mengubahnya."
+  "notifyLevelsNoAlertAccess": "Peran Anda di keluarga ini tidak mencakup peringatan, sehingga ponsel ini tidak menerima notifikasi peringatan. Pemilik keluarga dapat mengubahnya.",
+  "socialMuteSenderMuted": "Peringatan pesan teks berulang dari pengirim ini dibisukan.",
+  "socialMuteTemplateSuppressed": "Peringatan untuk pesan serupa dari pengirim ini dibisukan selama 7 hari.",
+  "socialMuteNone": "Terima kasih, jawaban Anda telah disimpan. Tidak ada peringatan yang dibisukan.",
+  "timeRequestTitleOnDate": "{child} meminta tambahan {minutes} menit pada {date}",
+  "extraScreenTimeForDate": "Durasi layar tambahan untuk {date}",
+  "extraScreenTimeExpired": "Permintaan durasi layar tambahan dari hari sebelumnya",
+  "timeRequestExpiredOnDate": "Kedaluwarsa — permintaan ini untuk {date}",
+  "timeRequestExpired": "Permintaan ini telah kedaluwarsa",
+  "timeRequestGrantedEarlierBy": "{actor} memberikan {minutes} menit",
+  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} menit"
 }

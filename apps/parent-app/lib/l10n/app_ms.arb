@@ -1364,5 +1364,15 @@
   "notifyLevelsQuietConfirmBody": "Amaran ini akan tiba tanpa bunyi, jadi anda mungkin tidak menyedarinya serta-merta. Ia masih akan dipaparkan dalam Amaran.",
   "notifyLevelsQuietConfirm": "Jadikan senyap",
   "notifyLevelsFamilyMuted": "Pemberitahuan tolak dimatikan untuk seluruh keluarga dalam Keutamaan ringkasan. Hanya amaran SOS dan perlindungan sampai ke telefon ini sehingga ia dihidupkan semula.",
-  "notifyLevelsNoAlertAccess": "Peranan anda dalam keluarga ini tidak merangkumi amaran, jadi telefon ini tidak menerima pemberitahuan amaran. Pemilik keluarga boleh menukarnya."
+  "notifyLevelsNoAlertAccess": "Peranan anda dalam keluarga ini tidak merangkumi amaran, jadi telefon ini tidak menerima pemberitahuan amaran. Pemilik keluarga boleh menukarnya.",
+  "socialMuteSenderMuted": "Amaran mesej teks berulang daripada pengirim ini disenyapkan.",
+  "socialMuteTemplateSuppressed": "Amaran untuk mesej serupa daripada pengirim ini disenyapkan selama 7 hari.",
+  "socialMuteNone": "Terima kasih, jawapan anda telah disimpan. Tiada amaran disenyapkan.",
+  "timeRequestTitleOnDate": "{child} meminta tambahan {minutes} minit pada {date}",
+  "extraScreenTimeForDate": "Masa skrin tambahan untuk {date}",
+  "extraScreenTimeExpired": "Permintaan masa skrin tambahan dari hari sebelumnya",
+  "timeRequestExpiredOnDate": "Tamat tempoh — permintaan ini untuk {date}",
+  "timeRequestExpired": "Permintaan ini telah tamat tempoh",
+  "timeRequestGrantedEarlierBy": "{actor} memberikan {minutes} minit",
+  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} minit"
 }
