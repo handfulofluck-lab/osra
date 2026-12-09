@@ -7,9 +7,13 @@ import Foundation
 public enum SharedLanguage {
     public static let key = "agent.uiLanguage"
 
+    /// #1148: all 7 languages shipped by the iOS child app and its extensions (single source of truth
+    /// shared by `SharedLanguage`, `ShieldText`, and `RingServiceExtension`).
+    public static let supportedLanguages: [String] = ["en", "ar", "tr", "ur", "id", "ms", "fr"]
+
     /// The shipped language for `preferences` (the app's own, which iOS refreshes when it relaunches the app).
     public static func language(for preferences: [String]) -> String {
-        Bundle.preferredLocalizations(from: ["en", "ar"], forPreferences: preferences).first ?? "en"
+        Bundle.preferredLocalizations(from: supportedLanguages, forPreferences: preferences).first ?? "en"
     }
 
     /// Records the language for `preferences` in the app group.

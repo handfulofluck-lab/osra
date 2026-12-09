@@ -7,6 +7,11 @@ import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
 import 'app_localizations_en.dart';
+import 'app_localizations_fr.dart';
+import 'app_localizations_id.dart';
+import 'app_localizations_ms.dart';
+import 'app_localizations_tr.dart';
+import 'app_localizations_ur.dart';
 
 // ignore_for_file: type=lint
 
@@ -95,7 +100,12 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('ar'),
-    Locale('en')
+    Locale('en'),
+    Locale('fr'),
+    Locale('id'),
+    Locale('ms'),
+    Locale('tr'),
+    Locale('ur')
   ];
 
   /// No description provided for @appName.
@@ -2971,6 +2981,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thanks, noted'**
   String get flagVoteThanks;
+
+  /// No description provided for @socialMuteSenderMuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat text message alerts from this sender are muted.'**
+  String get socialMuteSenderMuted;
+
+  /// No description provided for @socialMuteTemplateSuppressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts for messages matching this one from this sender are muted for 7 days.'**
+  String get socialMuteTemplateSuppressed;
+
+  /// No description provided for @socialMuteNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks, your answer was saved. No alerts were muted.'**
+  String get socialMuteNone;
 
   /// No description provided for @flagVoteBy.
   ///
@@ -8343,8 +8371,15 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) =>
-      <String>['ar', 'en'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>[
+        'ar',
+        'en',
+        'fr',
+        'id',
+        'ms',
+        'tr',
+        'ur'
+      ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -8357,6 +8392,16 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
       return AppLocalizationsAr();
     case 'en':
       return AppLocalizationsEn();
+    case 'fr':
+      return AppLocalizationsFr();
+    case 'id':
+      return AppLocalizationsId();
+    case 'ms':
+      return AppLocalizationsMs();
+    case 'tr':
+      return AppLocalizationsTr();
+    case 'ur':
+      return AppLocalizationsUr();
   }
 
   throw FlutterError(

@@ -1,0 +1,117 @@
+/* #511: iPhone block screen (Turkish Language Bureau, #1148). */
+"block_title_blocked" = "Bu uygulama ebeveynin tarafından engellendi";
+"block_request_access" = "Erişim iste";
+"block_exit_home" = "Uygulamayı kapat";
+/* %1$@ is the window (Uyku Vakti, or the routine's name), %2$@ its end time (HH:MM). */
+"block_window_line" = "%1$@ nedeniyle %2$@ saatine kadar engellendi";
+"block_window_bedtime" = "Uyku Vakti";
+/* U105: the daily-limit shield. %@ is the reset time, HH:MM with Latin digits, wrapped in FSI/PDI by ShieldText. */
+"daily_title_time_up" = "Bugünkü süren doldu";
+"daily_resets_at" = "Süren saat %@ itibarıyla yenilenir";
+"daily_ask_more_time" = "Ek süre iste";
+"daily_request_sent" = "Ebeveynine soruldu. Onaylarsa ek süre alacaksın.";
+
+/* The app's own screens (Turkish Language Bureau, #1148). Plurals are in Localizable.stringsdict. */
+"pair_section_title" = "OSRA Kids";
+"pair_server_field" = "Sunucu adresi (örn. 192.168.1.5:3000)";
+"pair_code_field" = "6 haneli eşleştirme kodu";
+"pair_name_field" = "Cihaz adı (isteğe bağlı)";
+"pair_button" = "Bu cihazı eşleştir";
+"pair_button_busy" = "Eşleştiriliyor…";
+"pair_hint" = "OSRA ebeveyn uygulamasında gösterilen eşleştirme kodunu ebeveyninden iste.";
+"pair_waiting" = "Ebeveyninin kendi telefonunda İzin Ver seçeneğine dokunması bekleniyor…";
+"pair_title" = "Cihazı eşleştir";
+"pair_error_server" = "Geçerli bir sunucu adresi gir, örn. 192.168.1.5:3000";
+"pair_error_code" = "6 haneli eşleştirme kodunu gir.";
+"pair_error_invalid" = "Kod geçersiz veya süresi dolmuş. Ebeveyninden yeni bir kod iste.";
+"pair_error_claimed" = "Bu kod başka bir telefonda zaten kullanılıyor. Ebeveyninden yeni bir kod iste.";
+"pair_error_denied" = "Ebeveynin bu telefonu reddetti. Bu bir hataysa yeni bir kod iste.";
+"pair_error_expired" = "Ebeveynin bu telefona izin vermeden önce kodun süresi doldu. Yeni bir kod iste.";
+"pair_error_consent" = "Bu telefon eşleştirilmeden önce ebeveyninin OSRA uygulamasında onay vermesi gerekiyor.";
+"pair_error_network" = "Sunucuya ulaşılamıyor — adresi ve internet bağlantısını kontrol et.";
+"pair_error_response" = "Sunucudan beklenmeyen yanıt alındı — sunucu adresini kontrol et.";
+"pair_error_http" = "Sunucu isteği reddetti (HTTP %d).";
+"pair_error_save" = "Eşleştirme bu telefona kaydedilemedi. Tekrar dene.";
+"status_title" = "Durum";
+"status_paired" = "Eşleştirildi";
+"status_child" = "Çocuk";
+"status_server" = "Sunucu";
+"status_technical_details" = "Teknik ayrıntılar";
+"status_device" = "Cihaz";
+"screen_time" = "Ekran Süresi";
+"screen_time_on" = "Açık";
+"screen_time_off" = "Kapalı";
+"screen_time_not_allowed" = "İzin verilmedi";
+"screen_time_button" = "Ekran Süresi'ni aç";
+"screen_time_footer_off" = "Ebeveyninin uygulama sınırları ve engelleri için Ekran Süresi gerekir. \"Ekran Süresi'ni aç\" seçeneğine dokun ve izin ver.";
+"screen_time_footer_on" = "Ebeveyninin uygulama sınırları ve engelleri bu cihazda uygulanıyor.";
+"screen_time_footer_denied" = "Ekran Süresi'ne izin verilmediği için ebeveyninin sınırları uygulanmıyor. \"Ekran Süresi'ni aç\" seçeneğine tekrar dokun veya ebeveyninden Ayarlar > Ekran Süresi bölümünü açıp OSRA Kids'e izin vermesini iste.";
+"location" = "Konum";
+"location_always" = "Her Zaman";
+"location_while_in_use" = "Uygulamayı kullanırken (Her Zaman gerekir)";
+"location_off" = "Kapalı";
+"location_allow" = "Konuma izin ver";
+"location_open_settings" = "Ayarlar'ı aç";
+"location_footer" = "Bu cihaz belirgin bir mesafe hareket ettiğinde ebeveynin haritada konumunu görür ve belirlediği yerler için uyarı alır. Önce \"Uygulamayı Kullanırken İzin Ver\", ardından \"Her Zaman İzin Ver Olarak Değiştir\" seçeneğini seç.";
+"groups" = "Uygulama grupları";
+"groups_status_footer" = "Yalnızca ebeveynler için: Engellemek istediğiniz uygulamaları buradan seçin. Engellenen uygulamalarda \"Erişim iste\" düğmesinin yer aldığı OSRA ekranı görünür.";
+"repair_button" = "Bu cihazı yeniden eşleştir";
+"repair_title" = "Yeniden eşleştir";
+"pin_set_title" = "Ebeveyn PIN'i belirle";
+"pin_parent" = "Ebeveyn PIN'i";
+"pin_new_field" = "Yeni PIN (4-8 haneli)";
+"pin_repeat_field" = "PIN'i tekrar girin";
+"pin_save" = "PIN'i kaydet";
+"pin_set_reason" = "OSRA Kids ayarlarını yalnızca bir ebeveynin değiştirebilmesi veya bu telefonu yeniden eşleştirebilmesi için bir ebeveyn PIN'i belirleyin.";
+"pin_set_footer" = "Yalnızca ebeveynler için. PIN, bu telefondaki uygulama gruplarını ve yeniden eşleştirmeyi korur. Yalnızca bu telefonda saklanır ve hiçbir yere gönderilmez.";
+"pin_mismatch" = "Girilen iki PIN birbiriyle eşleşmiyor.";
+"pin_save_failed" = "PIN kaydedilemedi. Tekrar deneyin.";
+"pin_continue" = "Devam et";
+"pin_parents_only" = "Yalnızca ebeveynler için.";
+"pin_too_short" = "PIN en az 4 haneli olmalıdır.";
+"pin_too_long" = "PIN en fazla 8 haneli olmalıdır.";
+"pin_not_digits" = "PIN yalnızca rakamlardan oluşmalıdır.";
+"pin_same_digit" = "Tümü aynı rakamdan oluşmayan bir PIN seçin.";
+"pin_weak" = "Tahmin edilmesi daha zor bir PIN seçin.";
+"groups_empty" = "Henüz grup yok.";
+"groups_blocked" = "Engellendi";
+"groups_chosen" = "Seçilenler";
+"groups_counts" = "Uygulamalar %1$d · Kategoriler %2$d · Web siteleri %3$d";
+"groups_nothing" = "Hiçbir şey seçilmedi";
+"groups_change" = "Uygulamaları değiştir";
+"groups_delete" = "Grubu sil";
+"groups_empty_footer" = "Hiçbir şey seçilmediği için bu grup hiçbir şeyi engellemez. Tekrar seçmek için \"Uygulamaları değiştir\" seçeneğine dokunun.";
+"groups_by_parent" = "Ebeveyn uygulamasından engellendi.";
+"groups_new" = "Yeni grup";
+"groups_name_field" = "Grup adı, örn. Oyunlar";
+"groups_choose" = "Uygulama seç";
+"groups_add" = "Grup ekle";
+"groups_new_footer" = "En fazla 40 karakter. Engellenen uygulamalarda \"Erişim iste\" düğmesinin yer aldığı OSRA ekranı görünür.";
+"groups_error_choose" = "En az bir uygulama, kategori veya web sitesi seçin.";
+"groups_error_name" = "Gruba bir ad verin.";
+"groups_error_max" = "En fazla 20 grup olabilir.";
+
+/* #602 Status screen: child name, last sync, Sync now. */
+"status_child_name" = "Çocuk";
+"status_last_synced" = "Son eşitleme: %@";
+"status_never_synced" = "Henüz eşitlenmedi";
+"status_sync_stale" = "%@ süredir eşitlenmedi. İnternet bağlantısını kontrol et, ardından \"Şimdi eşitle\" seçeneğine dokun.";
+"status_sync_now" = "Şimdi eşitle";
+"status_syncing" = "Eşitleniyor…";
+"status_sync_failed" = "Sunucuya ulaşılamadı. Birazdan tekrar dene.";
+"status_sync_note" = "OSRA Kids kapalıyken ebeveyninden gelen bir değişikliğin ulaşması birkaç dakika sürebilir. Uygulamayı açmak veya \"Şimdi eşitle\" seçeneğine dokunmak değişikliği hemen alır.";
+
+
+"ring_alarm_title" = "Ebeveynin bu telefonu çaldırıyor";
+"ring_dismiss" = "OSRA Kids'i aç";
+"ring_alert_ok" = "Tamam";
+"ring_title" = "Ebeveynin bu telefonu çaldırıyor";
+"ring_explanation" = "Ebeveynin bu telefonu bulmaya veya sana ulaşmaya çalışıyor. Ebeveynin kendi uygulamasından durdurduğunda ya da buraya ebeveyn PIN'ini girdiğinde zil durur. 5 dakika sonra kendiliğinden durur.";
+/* #880: the ringing permission. */
+"alarm_setup_body" = "Bu telefon kaybolursa ebeveynin yüksek sesle çaldırabilsin diye.";
+"alarm_setup_button" = "Çaldırmaya izin ver";
+"alarm_denied_row" = "Bu cihazda çaldırma kapalı.";
+"alarm_denied_button" = "Ayarlar'da aç";
+"ring_pin_title" = "Ebeveyn PIN'i";
+"ring_notification_title" = "Ebeveynin bu telefonu çaldırıyor";
+"ring_notification_body" = "Ebeveyninin ebeveyn PIN'ini girebilmesi için OSRA Kids'i aç.";

@@ -149,9 +149,14 @@ jobs:
               "FamilyShieldAgentTests.RuleSyncTests/testDecodesTheServerShapeAndPicksTheBlockedApps",
               "FamilyShieldAgentTests.DailyScreenTimeTests/testOldThresholdCannotReshieldAfterGrant",
               "FamilyShieldAgentTests.L10nTests/testEnglishAndArabicHaveTheSameKeysAndNoEmptyLine",
+              "FamilyShieldAgentTests.L10nTests/testAllSupportedLanguagesHaveCompleteKeyPlaceholderAndPluralParity",
+              "FamilyShieldAgentTests.L10nTests/testNoSwiftUIViewOrExtensionHardcodesUserVisibleLiterals",
+              "FamilyShieldAgentTests.L10nTests/testUrduMixedLatinAndNumericStringsUseBidiIsolation",
               "FamilyShieldAgentTests.ShieldTextTests/testBedtimeAndARoutineEachNameTheirWindowAndEnd",
               "FamilyShieldAgentTests.ShieldTextTests/testArabicDailyLimitKeepsLatinDigitsAndIsolatesTheTime",
               "FamilyShieldAgentTests.ShieldTextTests/testBedtimeOverExhaustedLimitNamesTheWindowAndSendsTheAccessRequest",
+              "FamilyShieldAgentTests.ShieldTextTests/testEveryShieldKeyResolvesAcrossAllSupportedLanguagesWithIsolationAndWesternDigits",
+              "FamilyShieldAgentTests.ShieldTextTests/testSharedLanguageAndShieldResolveEverySupportedLocale",
               "FamilyShieldAgentTests.RequestAccessWordingTests/testNoEnglishFooterStillNamesTheOldButton",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTwoShieldsKeepTheirOwnCauseEvenWhenOneIsDrawnAfterTheOther",
               "FamilyShieldAgentTests.ShieldCauseAndRequestTests/testTheConfirmationIsRecordedOnlyWhenTheServerAccepts",
@@ -173,9 +178,9 @@ jobs:
           missing = sorted(required - tests)
           if missing:
               print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
-          if len(tests) != 417:
-              print(f"macOS test count changed: expected 417, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 417:
+          if len(tests) != 422:
+              print(f"macOS test count changed: expected 422, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 422:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

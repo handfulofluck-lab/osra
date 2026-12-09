@@ -1,0 +1,5 @@
+<resources>
+    <string name="full_update_channel">Mises à jour d’OSRA</string>
+    <string name="full_update_install">Une mise à jour d’OSRA est nécessaire. Touchez pour l’installer.</string>
+    <string name="full_update_permission">OSRA doit être autorisé à installer ses mises à jour. Touchez pour ouvrir les paramètres.</string>
+</resources>

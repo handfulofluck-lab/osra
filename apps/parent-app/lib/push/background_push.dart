@@ -11,7 +11,7 @@ import '../api/client_identity.dart';
 import '../api/models.dart';
 import '../core/date_formatting.dart';
 import '../l10n/l10n.dart';
-import '../providers/locale_provider.dart' show kAppLocaleKey;
+import '../providers/locale_provider.dart' show appLocaleFromName, kAppLocaleKey;
 import '../providers/notification_levels_provider.dart'
     show NotificationLevel, WakeNotificationLevels, notificationLevelFor, parseWakeNotificationLevels;
 import '../providers/server_provider.dart' show effectiveServerUrl, kDefaultServerUrl, kServerUrlKey;
@@ -245,14 +245,16 @@ class BackgroundAlertWake {
   static const maxRememberedIds = 50;
 }
 
-/// Which language a lock-screen row speaks (#395 review).
+/// Which language a lock-screen row speaks (#395 review, #1148 7-locale rollout).
 ///
-/// The parent's stored choice wins; `system` or an unknown value follows the
-/// device; and anything that is not Arabic becomes English, because the app
-/// ships those two and English beats a title the app cannot render.
+/// The parent's stored choice wins when it is one of the seven shipped locales;
+/// `system` or an unknown value follows the device when supported, and falls
+/// back to English otherwise so an unsupported locale never breaks rendering.
 String resolveAlertLanguage(String? stored, Locale deviceLocale) {
-  if (stored == 'en' || stored == 'ar') return stored!;
-  return deviceLocale.languageCode == 'ar' ? 'ar' : 'en';
+  final storedLocale = appLocaleFromName(stored);
+  if (storedLocale != null) return storedLocale.languageCode;
+  final deviceSupported = appLocaleFromName(deviceLocale.languageCode);
+  return deviceSupported?.languageCode ?? 'en';
 }
 
 /// The base URL a wake talks to (#395 review).
