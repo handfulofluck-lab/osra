@@ -217,6 +217,28 @@ final class RuleSyncTests: XCTestCase {
                         "com.osratech.child", "com.osratech.parent"])
     }
 
+    func testABlockListRoutineNeverShieldsAnOSRAApp() {
+        // osra-security#133: the scratch contract that stayed open. A block list naming both OSRA apps plus an
+        // ordinary game must shield only the game — the recovery app and the parent app stay reachable.
+        let routine = RuleStore.RoutineSchedule(name: "Blocklist", startTime: "08:00", endTime: "09:00",
+                                                swiftWeekdays: [2], blockedApps: ["com.example.game",
+                                                                                 "com.osratech.child",
+                                                                                 "com.osratech.parent"],
+                                                allowedApps: [])
+        let policy = ShieldPolicy.decide(activity: "routine.0", weekday: 2, alwaysAllowed: [], allowed: [],
+                                         routines: [routine])
+        XCTAssertEqual(policy, .only(["com.example.game"]))
+    }
+
+    func testABlockListRoutineOfOnlyOSRAAppsShieldsNothing() {
+        let routine = RuleStore.RoutineSchedule(name: "Nothing", startTime: "08:00", endTime: "09:00",
+                                                swiftWeekdays: [2],
+                                                blockedApps: ["com.osratech.child", "com.osratech.parent"],
+                                                allowedApps: [])
+        XCTAssertEqual(ShieldPolicy.decide(activity: "routine.0", weekday: 2, alwaysAllowed: [], allowed: [],
+                                           routines: [routine]), .none)
+    }
+
     func testABlockListRoutineShieldsOnlyItsApps() {
         XCTAssertEqual(decide("routine.0", weekday: 2), .only(["com.example.game"]))
         XCTAssertEqual(decide("routine.0", weekday: 1), .only(["com.example.game"]))

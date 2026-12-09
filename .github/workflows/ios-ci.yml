@@ -178,16 +178,18 @@ jobs:
               "FamilyShieldAgentTests.SelfProtectionTests/testALookAlikeIdentifierIsNotOwn",
               "FamilyShieldAgentTests.RuleSyncTests/testEveryAllExceptPolicyCarriesBothOSRAApps",
               "FamilyShieldAgentTests.RuleSyncTests/testTheExemptionListIsTheOneEveryStoreShouldWrite",
+              "FamilyShieldAgentTests.RuleSyncTests/testABlockListRoutineNeverShieldsAnOSRAApp",
+              "FamilyShieldAgentTests.RuleSyncTests/testABlockListRoutineOfOnlyOSRAAppsShieldsNothing",
           }
           missing = sorted(required - tests)
           if missing:
               print("Portable tests missing on macOS:", *missing, sep="\n", file=sys.stderr)
-          # #1627 added eight tests (422 -> 430); the all-store exemption tests add two more (430 -> 432),
-          # raised in the same change. The count is pinned on purpose: it catches a suite that silently
+          # #1627 added eight tests (422 -> 430); the all-store exemption tests added two (430 -> 432) and the
+          # osra-security#133 block-list cases two more (432 -> 434), all raised in the same change. The count is pinned on purpose: it catches a suite that silently
           # stops being discovered.
-          if len(tests) != 432:
-              print(f"macOS test count changed: expected 432, discovered {len(tests)}", file=sys.stderr)
-          if missing or len(tests) != 432:
+          if len(tests) != 434:
+              print(f"macOS test count changed: expected 434, discovered {len(tests)}", file=sys.stderr)
+          if missing or len(tests) != 434:
               print("Discovered macOS test identifiers:", *sorted(tests), sep="\n", file=sys.stderr)
               sys.exit(1)
           print(f"macOS portable tests discovered: {len(tests)}; pairing, signer, rules, strings and #882 wording present")

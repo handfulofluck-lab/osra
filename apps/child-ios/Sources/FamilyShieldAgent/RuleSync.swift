@@ -280,7 +280,11 @@ public enum ShieldPolicy: Equatable {
         let routine = routines[index]
         guard routine.swiftWeekdays.contains(weekday) else { return .none }
         if !routine.allowedApps.isEmpty { return .allExcept(unique(everywhere + routine.allowedApps)) }
-        return routine.blockedApps.isEmpty ? .none : .only(routine.blockedApps)
+        // osra-security#133: a block list that names an OSRA app would shield the recovery path itself. The
+        // identifiers are filtered here, before the extension resolves them into tokens, so a rule that lists
+        // them cannot take the app the parent needs to reach.
+        let blocked = routine.blockedApps.filter { !osraApps.contains($0) }
+        return blocked.isEmpty ? .none : .only(blocked)
     }
 
     /// Whether every website is shielded too. "Everything except the allowed apps" has to include the web: the
