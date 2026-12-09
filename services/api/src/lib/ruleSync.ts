@@ -81,7 +81,10 @@ export async function loadRecentRequestDecisions(
   return out;
 }
 
-/** F7: at most this many adults' names reach a child device, each cut to this many characters. */
+/**
+ * F7: at most this many adults' names reach a child device, each cut to this many Unicode code points
+ * (not UTF-16 code units, so an emoji is never split into a lone surrogate the client's JSON decoder rejects).
+ */
 export const AGENT_ADULT_NAMES_MAX = 4;
 export const AGENT_ADULT_NAME_CHARS = 40;
 
@@ -98,7 +101,7 @@ export async function agentAdultNames(familyId: string): Promise<string[]> {
   });
   return [...(parents ?? [])]
     .sort((a, b) => (a.role === "owner" ? 0 : 1) - (b.role === "owner" ? 0 : 1))
-    .map((p) => (typeof p.displayName === "string" ? p.displayName.trim().slice(0, AGENT_ADULT_NAME_CHARS).trim() : ""))
+    .map((p) => (typeof p.displayName === "string" ? Array.from(p.displayName.trim()).slice(0, AGENT_ADULT_NAME_CHARS).join("").trim() : ""))
     .filter((name) => name.length > 0)
     .slice(0, AGENT_ADULT_NAMES_MAX);
 }

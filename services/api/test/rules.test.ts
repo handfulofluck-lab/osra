@@ -749,6 +749,35 @@ describe("F7 adults' names in the child device config", () => {
     await app.close();
   });
 
+  it("cuts each name at a Unicode code point, never splitting a supplementary character (#1192 review)", async () => {
+    const app = await buildApp(rulesRoutes, "/v1/rules");
+    prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
+    prismaMock.ruleSet.findUnique.mockResolvedValue(null);
+    // 39 code points then an emoji: the emoji is the 40th code point but sits on UTF-16 units 40-41,
+    // so a code-unit cut would keep only its high surrogate.
+    const emojiAtBoundary = "B".repeat(39) + "\u{1F600}" + "tail";
+    // The emoji is the 41st code point here, so it is dropped whole.
+    const emojiPastBoundary = "C".repeat(40) + "\u{1F600}";
+    const plain = "D".repeat(45);
+    prismaMock.parent.findMany.mockResolvedValue([
+      { displayName: emojiAtBoundary, role: "owner", createdAt: new Date("2026-11-01T00:00:00Z") },
+      { displayName: emojiPastBoundary, role: "member", createdAt: new Date("2026-11-02T00:00:00Z") },
+      { displayName: plain, role: "member", createdAt: new Date("2026-11-03T00:00:00Z") },
+    ]);
+
+    const res = await app.inject({ method: "GET", url: `/v1/rules/${CHILD_ID}`, headers: deviceHeader(app) });
+    expect(res.statusCode).toBe(200);
+    const names: string[] = res.json().adultNames;
+    expect(names).toEqual(["B".repeat(39) + "\u{1F600}", "C".repeat(40), "D".repeat(40)]);
+    for (const name of names) {
+      expect(Array.from(name).length).toBeLessThanOrEqual(40);
+      expect(name).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    }
+    // The wire body carries no escaped lone surrogate either.
+    expect(res.body).not.toMatch(/\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])/i);
+    await app.close();
+  });
+
   it("sends only names: no parent ids, emails or roles reach the device", async () => {
     const app = await buildApp(rulesRoutes, "/v1/rules");
     prismaMock.child.findUnique.mockResolvedValue({ id: CHILD_ID, familyId: "fam-1" });
