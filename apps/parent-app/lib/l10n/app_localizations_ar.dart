@@ -5632,7 +5632,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyScreenTimeExceeded =>
-      'وصل طفلك إلى الحد اليومي لوقت الشاشة.';
+      'بلغ طفلك الحد المسموح لوقت الشاشة.';
 
   @override
   String get alertBodyGeofenceGeneric =>
@@ -5668,7 +5668,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertBodyDeviceReplaced(String newModel, String replacedModel) {
-    return 'حلّ جهاز $newModel المقترن حديثًا محل تسجيل $replacedModel السابق وأُلغي وصوله. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
+    return 'استُبدل الجهاز السابق $replacedModel بالجهاز المقترن حديثًا $newModel، وأُلغي وصول الجهاز السابق. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
   }
 
   @override
