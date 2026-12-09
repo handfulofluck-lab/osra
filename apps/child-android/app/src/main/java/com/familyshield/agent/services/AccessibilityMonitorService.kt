@@ -318,7 +318,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
     }
 
-    /** Issue #444 C4 / osra-security#33 / osra-security#48: non-essential media sessions also pause while locked, paused, or in bedtime. */
+    /** Issue #444 C4 / osra-security#33 / osra-security#48 / #1183: non-essential media sessions also pause while locked, paused, or in bedtime. */
     private val media by lazy {
         MediaEnforcer(
             this,
@@ -326,7 +326,15 @@ class AccessibilityMonitorService : AccessibilityService() {
                 isNonEssentialBlocked(
                     isEssential = EssentialPackages.isEssential(it, packageFacts),
                     lockedOrRuleBlocked = isEffectiveLockActive() || LockState.isActive(this) || rules.evaluate(it) != RuleRepository.Decision.ALLOW,
-                )
+                ) ||
+                    com.familyshield.agent.enforcement.LockForceClosePolicy.shouldPauseMediaUnderLock(
+                        enabled = com.familyshield.agent.enforcement.LockForceCloseFlags.enabled,
+                        mode = LockState.mode(this),
+                        pkg = it,
+                        ownPackage = packageName,
+                        alwaysAllowedPackages = rules.cachedRules()?.alwaysAllowedApps?.toSet().orEmpty(),
+                        facts = packageFacts,
+                    )
             },
         )
     }
@@ -540,6 +548,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             },
         )
         rules.addRulesChangedListener(rulesChanged)
+        activeInstance = this
         // A bind after USER_PRESENT missed the broadcast; run the same keyguard-gated check once now.
         onUserPresentLockCheck()
         scheduleBedtimeBoundaryTick()
@@ -548,6 +557,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         // Called when the system is about to unbind (the user turned the service off, or it was
         // replaced); onDestroy follows, but the command poll must see the service as gone at once.
+        if (activeInstance === this) activeInstance = null
         isRunning = false
         // osra-security#29, second half (the Flip4 AS02 row): the poll hears about this in up to 60 s, and not at
         // all when the location grant is off — which is exactly the phone where the child turned accessibility
@@ -591,6 +601,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         isRunning = false
         serviceScope.cancel()
         // #802 V2: no re-check outlives the service; a pending one would try to raise a screen from a dead
@@ -1884,6 +1895,19 @@ class AccessibilityMonitorService : AccessibilityService() {
             internal set(value) {
                 _runningState.value = value
             }
+
+        @Volatile
+        private var activeInstance: AccessibilityMonitorService? = null
+
+        /**
+         * Issue #1183 after-test follow-up: pauses active non-always-allowed media sessions when
+         * device Lock activates while [com.familyshield.agent.enforcement.LockForceCloseFlags.enabled] is true.
+         */
+        internal fun onLockActivated() {
+            if (!com.familyshield.agent.enforcement.LockForceCloseFlags.enabled) return
+            val service = activeInstance ?: return
+            service.main.post { service.media.onRulesChanged() }
+        }
 
         private val bindCount = java.util.concurrent.atomic.AtomicInteger(0)
         @Volatile private var firstBindElapsedMs: Long? = null

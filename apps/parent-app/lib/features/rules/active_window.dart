@@ -102,13 +102,17 @@ ActiveWindow? activeWindowFor({
   //    and `time_limit` suppress the window sentence here.
   if (appRule != null && appRule.action != 'allow') return null;
 
-  // 3. Bedtime, every day — the agent reads it before school hours.
-  if (_inWindow(time, rules.screenTime.bedtimeStart, rules.screenTime.bedtimeEnd)) {
+  // 3. Bedtime, every day — the agent reads it before school hours. #1172: only when switched on; the
+  //    server sends the agent blank times for a Bedtime that is off.
+  if (rules.screenTime.bedtimeEnabled &&
+      _inWindow(time, rules.screenTime.bedtimeStart, rules.screenTime.bedtimeEnd)) {
     return ActiveWindow(kind: WindowKind.bedtime, endsAt: rules.screenTime.bedtimeEnd);
   }
 
-  // 4. School hours, only on the configured days.
-  if (rules.screenTime.schoolDays.contains(day) &&
+  // 4. School hours, only on the configured days. #1172: only when switched on; the server sends the agent
+  //    no school days for School hours that are off, while the parent keeps them for the limits.
+  if (rules.screenTime.schoolHoursEnabled &&
+      rules.screenTime.schoolDays.contains(day) &&
       _inWindow(time, rules.screenTime.schoolStart, rules.screenTime.schoolEnd)) {
     return ActiveWindow(kind: WindowKind.school, endsAt: rules.screenTime.schoolEnd);
   }

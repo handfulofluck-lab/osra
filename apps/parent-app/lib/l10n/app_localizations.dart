@@ -7,6 +7,11 @@ import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
 import 'app_localizations_en.dart';
+import 'app_localizations_fr.dart';
+import 'app_localizations_id.dart';
+import 'app_localizations_ms.dart';
+import 'app_localizations_tr.dart';
+import 'app_localizations_ur.dart';
 
 // ignore_for_file: type=lint
 
@@ -95,7 +100,12 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('ar'),
-    Locale('en')
+    Locale('en'),
+    Locale('fr'),
+    Locale('id'),
+    Locale('ms'),
+    Locale('tr'),
+    Locale('ur')
   ];
 
   /// No description provided for @appName.
@@ -2977,6 +2987,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your answer helps OSRA check messages better.'**
   String get flagVoteHelp;
+
+  /// No description provided for @ownerPresenceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock to save changes to your family\'s settings.'**
+  String get ownerPresenceBody;
+
+  /// No description provided for @ownerPresenceCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed. Confirm it\'s you to save.'**
+  String get ownerPresenceCancelled;
+
+  /// No description provided for @ownerPresenceNoLockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a screen lock first'**
+  String get ownerPresenceNoLockTitle;
+
+  /// No description provided for @ownerPresenceNoLockBody.
+  ///
+  /// In en, this message translates to:
+  /// **'To keep your family\'s settings safe, OSRA only saves changes after you unlock this phone. Add a PIN, pattern, fingerprint or face unlock in Settings, then come back.'**
+  String get ownerPresenceNoLockBody;
 
   /// No description provided for @flagVoteThanks.
   ///
@@ -8373,8 +8407,15 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) =>
-      <String>['ar', 'en'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>[
+        'ar',
+        'en',
+        'fr',
+        'id',
+        'ms',
+        'tr',
+        'ur'
+      ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -8387,6 +8428,16 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
       return AppLocalizationsAr();
     case 'en':
       return AppLocalizationsEn();
+    case 'fr':
+      return AppLocalizationsFr();
+    case 'id':
+      return AppLocalizationsId();
+    case 'ms':
+      return AppLocalizationsMs();
+    case 'tr':
+      return AppLocalizationsTr();
+    case 'ur':
+      return AppLocalizationsUr();
   }
 
   throw FlutterError(

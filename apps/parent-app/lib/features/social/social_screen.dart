@@ -10,6 +10,7 @@ import '../../core/social_sender.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
+import '../../providers/locale_provider.dart' show isRtlLanguageCode;
 import '../rules/app_picker.dart' show AppIconBadge;
 import '../rules/rules_behind_banner.dart';
 import '../../providers/social_provider.dart';
@@ -422,7 +423,7 @@ class _MonitoringTogglesSectionState
               key: const ValueKey('socialNotInstalledGroup'),
               tilePadding: EdgeInsets.zero,
               title: Text(l10n.socialNotOnChildPhone(
-                  context.localeName == 'ar'
+                  isRtlLanguageCode(context.localeName)
                       ? '\u{2068}${child?.displayName ?? l10n.unknown}\u{2069}'
                       : child?.displayName ?? l10n.unknown,
                   absent.length)),

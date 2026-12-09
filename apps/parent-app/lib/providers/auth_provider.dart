@@ -12,13 +12,22 @@ import '../api/phone_mfa_api.dart';
 import '../api/push_api.dart';
 import '../push/push_registration.dart';
 import '../push/fcm_push_token_source.dart';
+import '../core/owner_presence.dart';
 import '../push/notification_permission_service.dart'
     show notificationPermissionPlatformProvider;
 import 'server_provider.dart';
 import 'notification_levels_provider.dart' show clearCachedNotificationLevels;
 
 /// Injectable [ApiClient] source; overridden in tests with a fake.
-final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
+/// #742: the OS prompt for the two irreversible actions. One per app, so tests can override the gate
+/// instead of faking the plugin.
+final ownerPresenceGateProvider =
+    Provider<OwnerPresenceGate>((ref) => OwnerPresenceGate());
+
+/// Injectable [ApiClient] source; overridden in tests with a fake.
+final apiClientProvider = Provider<ApiClient>(
+  (ref) => ApiClient(ownerPresence: ref.watch(ownerPresenceGateProvider)),
+);
 
 /// [AuthState.error] prefix for a 400 whose body is zod's `flatten()` output: the rejected field
 /// names follow, sorted and comma-separated (`validation_failed:email,password`). The login screen

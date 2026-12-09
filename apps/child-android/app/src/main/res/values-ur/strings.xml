@@ -1,0 +1,524 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OSRA Urdu Language Bureau (`ur`, RTL, Western digits 0-9 per R9). -->
+    <string name="brand_header">OSRA</string>
+    <string name="brand_slogan">محفوظ ڈیوائسز، پُرسکون گھر۔</string>
+    <string name="brand_domain">osratech.com</string>
+    <string name="lock_emergency_note">ہنگامی کالز اب بھی کام کرتی ہیں۔</string>
+    <string name="sos_tile_label">OSRA SOS</string>
+    <string name="accessibility_service_label">OSRA رسائی کی سہولت</string>
+    <string name="accessibility_description">OSRA آپ کے والدین کے اسکرین ٹائم قوانین پر عمل کرنے کے لیے ایپ کے استعمال کی نگرانی کرتا ہے۔</string>
+    <string name="device_admin_label">OSRA والدین کا کنٹرول</string>
+    <string name="device_admin_description">OSRA کو ڈیوائس لاک کرنے کی اجازت دیتا ہے اور والدین کے پِن کے بغیر ایپ ہٹانے سے روکتا ہے۔</string>
+
+    <!-- ADR-0031 `show_reset_code`: calm, child-friendly (ages 8+) copy. -->
+    <string name="reset_code_title">آپ کے والدین کے لیے ایک کوڈ</string>
+    <string name="reset_code_intro">%1$s کو اپنے OSRA اکاؤنٹ میں واپس جانے کے لیے اس کوڈ کی ضرورت ہے۔</string>
+    <string name="reset_code_intro_unnamed">آپ کے والدین کو اپنے OSRA اکاؤنٹ میں واپس جانے کے لیے اس کوڈ کی ضرورت ہے۔</string>
+    <plurals name="reset_code_valid_for">
+        <item quantity="one">%1$d منٹ کے لیے کارآمد</item>
+        <item quantity="other">%1$d منٹ کے لیے کارآمد</item>
+    </plurals>
+    <string name="reset_code_expired_title">یہ کوڈ اب کارآمد نہیں رہا</string>
+    <string name="reset_code_expired_body">اپنے والدین سے دوبارہ شروع کرنے کو کہیں۔ پرانا کوڈ کبھی کسی کے ساتھ شیئر نہ کریں۔</string>
+    <string name="reset_code_instruction">انہیں یہ کوڈ صرف سامنے دکھائیں۔ اسے بھیجیں نہیں، اور کال پر پڑھ کر نہ سنائیں۔</string>
+    <string name="reset_code_safety">اگر کوئی اور یہ کوڈ مانگے تو انکار کر دیں اور اپنے کسی قابلِ بھروسہ بڑے کو بتائیں۔ OSRA آپ سے یہ کوڈ کبھی نہیں مانگے گا۔</string>
+    <string name="reset_code_notification_text">دیکھنے کے لیے ٹیپ کریں۔ اسے صرف اپنے والدین کو سامنے دکھائیں۔</string>
+    <string name="reset_code_close">بند کریں</string>
+
+    <!-- Plan 2.7 (#433, #439): pairing screen and parent-PIN step. -->
+    <string name="pair_intro">اس ڈیوائس کو اپنے OSRA سرور کے ساتھ جوڑیں۔</string>
+    <string name="pair_server_label">سرور کا URL</string>
+    <string name="pair_code_label">جوڑنے کا کوڈ</string>
+    <string name="pair_name_label">ڈیوائس کا نام</string>
+    <string name="pair_name_hint">ڈیوائس کا نام (اختیاری)</string>
+    <string name="pair_button">اس ڈیوائس کو جوڑیں</string>
+    <string name="pair_scan_button">QR کوڈ اسکین کریں</string>
+    <string name="pair_scan_description">والدین کی ایپ سے جوڑنے کا QR کوڈ اسکین کریں</string>
+    <string name="pair_scanned_title">اسکین کردہ جوڑنے کی تفصیلات</string>
+    <string name="pair_scanned_server">سرور: %1$s</string>
+    <string name="pair_scanned_code">کوڈ: %1$s</string>
+    <string name="pair_scanned_check">تصدیق کریں کہ یہ تفصیلات والدین کی اسکرین سے مطابقت رکھتی ہیں۔ آپ کی تصدیق تک ڈیوائس نہیں جڑے گی۔</string>
+    <string name="pair_confirm_button">تصدیق کریں اور جوڑیں</string>
+    <string name="pair_cancel">منسوخ کریں</string>
+    <string name="pair_error_server">اپنے والدین کا دیا ہوا سرور URL درج کریں۔</string>
+    <string name="pair_error_code">6 ہندسوں کا جوڑنے کا کوڈ درج کریں۔</string>
+    <string name="pair_error_rescan">تصدیق سے پہلے QR کوڈ دوبارہ اسکین کریں۔</string>
+    <string name="pair_no_camera">اس ڈیوائس پر کیمرہ دستیاب نہیں ہے۔ سرور کا URL اور کوڈ خود درج کریں۔</string>
+    <string name="pair_waiting">انتظار کیا جا رہا ہے کہ آپ کے والدین اپنے فون پر \"اجازت دیں\" پر ٹیپ کریں…</string>
+    <string name="pair_denied">آپ کے والدین نے اس فون سے انکار کر دیا۔ اگر یہ غلطی سے ہوا تو ان سے نیا کوڈ مانگیں۔</string>
+    <string name="pair_expired">آپ کے والدین کی طرف سے اجازت دینے سے پہلے کوڈ کی میعاد ختم ہو گئی۔ ان سے نیا کوڈ مانگیں۔</string>
+    <string name="pair_in_use">یہ کوڈ پہلے ہی کسی دوسرے فون پر استعمال ہو رہا ہے۔ اپنے والدین سے نیا کوڈ مانگیں۔</string>
+    <string name="pair_consent">اس فون کو جوڑنے سے پہلے آپ کے والدین کو OSRA ایپ میں رضامندی دینا ہو گی۔</string>
+    <string name="pair_invalid_code">جوڑنے کا کوڈ غلط ہے یا اس کی میعاد ختم ہو چکی ہے۔</string>
+    <string name="pair_failed">جوڑنا ناکام ہو گیا: %1$s</string>
+    <string name="pair_pin_title">ڈیوائس جڑ گئی۔ اب والدین کا پِن سیٹ کریں</string>
+    <string name="pair_pin_body">جب بھی کوئی اس ڈیوائس سے OSRA کا تحفظ ہٹانے کی کوشش کرے گا (ڈیوائس ایڈمن بند کرنا، ایپ ہٹانا، یا دوبارہ جوڑنا) تو یہ پِن مانگا جائے گا۔ اسے اپنے تک محفوظ رکھیں — آپ کے بچے کو اس کا علم نہیں ہونا چاہیے۔</string>
+    <string name="pair_pin_label">والدین کا پِن</string>
+    <string name="pair_pin_hint">4–8 ہندسے</string>
+    <string name="pair_pin_repeat">پِن دوبارہ درج کریں</string>
+    <string name="pair_pin_save">پِن محفوظ کریں</string>
+    <string name="pair_pin_mismatch">دونوں پِن ایک جیسے نہیں ہیں۔</string>
+    <plurals name="pin_locked_notice">
+        <item quantity="one">بہت زیادہ کوششیں ہو گئیں۔ %1$d منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
+        <item quantity="other">بہت زیادہ کوششیں ہو گئیں۔ %1$d منٹ بعد دوبارہ کوشش کریں، یا اپنے والدین سے پوچھیں۔</item>
+    </plurals>
+    <string name="pair_qr_invalid">یہ QR کوڈ OSRA کا درست جوڑنے کا کوڈ نہیں ہے۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
+    <string name="pair_scan_empty">اسکینر سے کوئی کوڈ نہیں ملا۔ تفصیلات خود درج کریں یا دوبارہ اسکین کریں۔</string>
+    <string name="pair_network_error">نیٹ ورک کی خرابی</string>
+    <string name="pair_title">OSRA بچوں کا ایجنٹ</string>
+    <string name="pair_server_hint">https://your-server یا 192.168.1.5:3000</string>
+    <string name="pair_code_hint">6 ہندسوں کا جوڑنے کا کوڈ</string>
+    <string name="wipe_detected_notice">اس فون پر OSRA کا ڈیٹا صاف کر دیا گیا تھا، اس لیے یہ اب محفوظ نہیں رہا۔ اپنے والدین سے اسے دوبارہ جوڑنے کو کہیں۔</string>
+    <string name="pairing_secure_store_failed">OSRA اس فون پر جوڑنے کی تفصیلات محفوظ طریقے سے محفوظ نہیں کر سکا، اس لیے یہ ابھی محفوظ نہیں ہوا۔ فون دوبارہ شروع کریں اور اسے دوبارہ جوڑیں۔ اگر یہ مسئلہ بار بار آئے تو support@osratech.com پر لکھیں۔</string>
+    <string name="unlinked_title">یہ فون اب کسی خاندان سے منسلک نہیں ہے</string>
+    <string name="unlinked_body">اس فون کا انتظام کرنے والے خاندان سے OSRA کو ہٹا دیا گیا ہے، اس لیے نگرانی بند ہو گئی ہے۔ اب آپ اسے ان انسٹال کر سکتے ہیں۔</string>
+    <string name="unlinked_channel">فون کا رابطہ ختم ہو گیا</string>
+    <string name="block_window_line">%1$s کے باعث %2$s تک بلاک ہے</string>
+    <string name="block_window_bedtime">سونے کا وقت</string>
+    <string name="block_window_school">اسکول کا وقت</string>
+    <string name="block_title_blocked">آپ کے والدین نے یہ ایپ بلاک کر دی ہے</string>
+    <string name="block_title_time_limit">روزانہ حد پوری ہو گئی ہے</string>
+    <string name="block_request_access">رسائی کی درخواست کریں</string>
+    <string name="block_request_sent">آپ کے والدین کو درخواست بھیج دی گئی ہے</string>
+    <string name="block_exit_home">ہوم اسکرین پر جائیں</string>
+
+    <string name="title_brand_suffix">%1$s</string>
+
+    <!-- U44 (#952): branded Compose welcome screen before setup steps. -->
+    <string name="setup_welcome_title">آئیں یہ فون سیٹ اپ کریں</string>
+    <string name="setup_welcome_body">چند آسان مراحل تاکہ آپ کے والدین اس فون کو محفوظ رکھنے میں مدد کر سکیں۔</string>
+    <string name="setup_welcome_start">شروع کریں</string>
+
+    <!-- C-05 (#1179) & #1174: transparent first-run welcome, permissions-before-pairing, agreement last. -->
+    <string name="c05_step_badge_1">مرحلہ 1 از 3</string>
+    <string name="c05_step_badge_2">مرحلہ 2 از 3</string>
+    <string name="c05_step_badge_3">مرحلہ 3 از 3</string>
+    <string name="c05_pair_title">اپنے والدین سے منسلک ہوں</string>
+    <string name="c05_pair_code_label">آپ کے والدین کا کوڈ</string>
+    <string name="c05_pair_code_hint">6 ہندسوں کا کوڈ</string>
+    <string name="c05_pair_connect">منسلک کریں</string>
+    <string name="c05_pair_scan_qr">QR کوڈ اسکین کریں</string>
+    <string name="c05_pair_scan_qr_required">منسلک ہونے کے لیے اپنے والدین کے فون پر موجود QR کوڈ اسکین کریں۔</string>
+    <string name="c05_checks_title">OSRA کیا چیک کرتا ہے</string>
+    <string name="c05_checks_badge">کبھی چھپا ہوا نہیں</string>
+    <string name="c05_checks_screen_time_title">آپ کا اسکرین ٹائم اور معمولات</string>
+    <string name="c05_checks_screen_time_subtitle">جیسے آپ کی روزانہ حد اور سونے کا وقت</string>
+    <string name="c05_checks_location_title">آپ کا فون کہاں ہے</string>
+    <string name="c05_checks_location_subtitle">تاکہ والدین آپ کو ڈھونڈ سکیں</string>
+    <string name="c05_checks_messages_title">صرف خطرناک پیغامات</string>
+    <string name="c05_checks_messages_subtitle">والدین صرف وہی پیغامات دیکھتے ہیں جو خطرناک لگیں</string>
+    <string name="c05_roadmap_heading">اگلا</string>
+    <string name="c05_roadmap_step_1">1 · ایک ایک کر کے چند اجازتیں دیں۔ ہر ایک کی وجہ بتائی جاتی ہے۔</string>
+    <string name="c05_roadmap_step_2">2 · اپنے والدین کے کوڈ سے اپنا فون منسلک کریں۔</string>
+    <string name="c05_roadmap_step_3">3 · اپنے خاندانی قوانین ساتھ مل کر پڑھیں۔</string>
+    <string name="c05_welcome_footer_hint">والدین \"اجازت دیں\" پر ٹیپ کرنے میں آپ کی مدد کر سکتے ہیں۔</string>
+    <string name="c05_continue_to_pairing">جاری رکھیں</string>
+    <string name="c05_agreement_title">آپ کے خاندانی قوانین</string>
+    <string name="c05_agreement_body">اپنا فون استعمال کرنے سے پہلے انہیں ساتھ مل کر پڑھیں۔</string>
+    <string name="c05_agreement_finish">مکمل، آئیں شروع کریں</string>
+    <string name="c05_rule_daily_limit_title">روزانہ حد</string>
+    <string name="c05_rule_time_window">%1$s – %2$s</string>
+    <string name="c05_rule_blocked_categories_title">بلاک شدہ زمرے</string>
+    <plurals name="c05_rule_hours">
+        <item quantity="one">%1$s گھنٹہ</item>
+        <item quantity="other">%1$s گھنٹے</item>
+    </plurals>
+    <plurals name="c05_rule_minutes">
+        <item quantity="one">%1$s منٹ</item>
+        <item quantity="other">%1$s منٹ</item>
+    </plurals>
+    <string name="c05_rule_hours_and_minutes">%1$s %2$s</string>
+    <string name="c05_cat_pornography">بالغوں کا مواد</string>
+    <string name="c05_cat_gambling">جوا</string>
+    <string name="c05_cat_drugs">منشیات</string>
+    <string name="c05_cat_violence">تشدد</string>
+    <string name="c05_cat_weapons">ہتھیار</string>
+    <string name="c05_cat_hate">نفرت انگیز کلام</string>
+    <string name="c05_cat_self_harm">خود کو نقصان پہنچانا</string>
+    <string name="c05_cat_dating">ڈیٹنگ</string>
+    <string name="c05_cat_social_media_nsfw">بالغوں کا سوشل میڈیا</string>
+    <string name="c05_cat_chat_random">بے ترتیب چیٹ</string>
+    <string name="c05_cat_proxies_vpn">پراکسیز اور VPN</string>
+    <string name="c05_cat_warez">پائریسی</string>
+    <string name="c05_cat_ai_chatbots">AI چیٹ بوٹس</string>
+    <string name="c05_cat_social_media">سوشل میڈیا</string>
+    <string name="c05_cat_chat">چیٹ</string>
+
+    <!-- C-05 (#1208 B7): child-facing per-step permission titles, explanations, and buttons. -->
+    <string name="c05_grant_accessibility_title">رسائی کی سہولت</string>
+    <string name="c05_grant_accessibility_why">OSRA کو ایپس بلاک کرنے اور حدود برقرار رکھنے کی اجازت دیتی ہے۔ اس کے بغیر OSRA کام نہیں کر سکتا۔</string>
+    <string name="c05_grant_accessibility_button">رسائی کی سہولت کی اجازت دیں</string>
+    <string name="setup_accessibility_settings_unavailable">رسائی کی سہولت کی ترتیبات کھل نہیں سکیں۔ ترتیبات ← رسائی کی سہولت ← ڈاؤن لوڈ کردہ ایپس ← OSRA کھولیں اور OSRA کو آن کریں۔</string>
+    <string name="c05_grant_usage_title">استعمال تک رسائی</string>
+    <string name="c05_grant_usage_why">ہر ایپ کا اسکرین ٹائم گنتی ہے تاکہ حدود درست رہیں۔</string>
+    <string name="c05_grant_usage_button">استعمال تک رسائی کی اجازت دیں</string>
+    <string name="c05_grant_overlay_title">دیگر ایپس کے اوپر دکھائیں</string>
+    <string name="c05_grant_overlay_why">لاک اور موقوف اسکرینوں کو دیگر ایپس کے اوپر دکھاتی ہے۔</string>
+    <string name="c05_grant_overlay_button">ایپس کے اوپر دکھانے کی اجازت دیں</string>
+    <string name="c05_grant_device_admin_title">ڈیوائس ایڈمن</string>
+    <string name="c05_grant_device_admin_why">آپ کے والدین کے بغیر OSRA کو ہٹانے سے روکتی ہے۔</string>
+    <string name="c05_grant_device_admin_button">ڈیوائس ایڈمن کی اجازت دیں</string>
+    <string name="c05_grant_web_filter_title">ویب فلٹر</string>
+    <string name="c05_grant_web_filter_why">غیر محفوظ ویب سائٹس کو بلاک کرتا ہے اور تلاش کو محفوظ رکھتا ہے۔</string>
+    <string name="c05_grant_web_filter_button">ویب فلٹر کی اجازت دیں</string>
+    <string name="c05_grant_location_title">مقام</string>
+    <string name="c05_grant_location_why">آپ کے والدین کو یہ دیکھنے کی اجازت دیتا ہے کہ یہ فون کہاں ہے، چاہے OSRA بند ہو۔</string>
+    <string name="c05_grant_location_button">ہر وقت مقام کی اجازت دیں</string>
+    <string name="c05_grant_private_dns_title">نجی DNS</string>
+    <string name="c05_grant_private_dns_why">نجی DNS فراہم کنندہ ویب فلٹر کو بائی پاس کر دیتا ہے۔ اسے \"خودکار\" یا \"بند\" پر سیٹ کریں۔</string>
+    <string name="c05_grant_private_dns_button">نجی DNS ترتیبات کھولیں</string>
+    <string name="c05_grant_battery_title">بیٹری</string>
+    <string name="c05_grant_battery_why">OSRA کو پسِ منظر میں چلتے رہنے دیتی ہے تاکہ آپ کے والدین کی تبدیلیاں وقت پر پہنچیں۔</string>
+    <string name="c05_grant_battery_button">پسِ منظر میں استعمال کی اجازت دیں</string>
+    <string name="c05_grant_usb_title">USB ڈیبگنگ</string>
+    <string name="c05_grant_usb_button">ڈویلپر کے اختیارات کھولیں</string>
+    <string name="c05_grant_notification_title">اطلاعات تک رسائی</string>
+    <string name="c05_grant_notification_why">OSRA کو تحفظ کے لیے چیٹ ایپس کے پیغامات چیک کرنے کی اجازت دیتی ہے۔</string>
+    <string name="c05_grant_notification_button">اطلاعات تک رسائی کی اجازت دیں</string>
+
+    <!-- PairingActivity: "protect this device", setup complete, checklist and status screen. -->
+    <string name="setup_protect_title">اس ڈیوائس کو محفوظ بنائیں</string>
+    <string name="setup_protect_body">اگلی اسکرین پر، OSRA کو ڈیوائس ایڈمن کے حقوق دینے کے لیے \"فعال کریں\" پر ٹیپ کریں۔ اس کے ساتھ، یہ ایپ والدین کے پِن کے بغیر ان انسٹال نہیں ہو سکتی اور آپ کے والدین ڈیوائس کو دور سے لاک کر سکتے ہیں۔ اس کے بغیر، تحفظ صرف الرٹ تک محدود رہے گا۔</string>
+    <string name="setup_activate_admin">ڈیوائس ایڈمن فعال کریں</string>
+    <string name="setup_skip">ابھی چھوڑ دیں</string>
+    <string name="setup_try_activate_again">دوبارہ فعال کرنے کی کوشش کریں</string>
+    <string name="setup_continue_without">تحفظ کے بغیر جاری رکھیں</string>
+    <string name="setup_complete_title">سیٹ اپ مکمل</string>
+    <string name="setup_complete_body">ایجنٹ اب اس ڈیوائس کی نگرانی کر رہا ہے۔</string>
+    <string name="setup_call_sms_invite">اختیاری: OSRA کو تحفظ کے لیے کالز اور SMS چیک کرنے کی اجازت دیں</string>
+    <string name="setup_grant_call_sms">کالز اور SMS کی اجازت دیں</string>
+    <string name="setup_call_sms_done">✓ کالز اور SMS: آن</string>
+    <string name="setup_open_status">صورتحال کھولیں</string>
+    <string name="setup_checklist_first_title">اس ڈیوائس کا تحفظ مکمل کریں</string>
+    <string name="setup_checklist_title">تحفظ کی چیک لسٹ</string>
+    <string name="setup_checklist_button">تحفظ کی چیک لسٹ</string>
+    <string name="setup_checklist_intro">نیچے دی گئی ہر شے وہ اسکرین کھولتی ہے جہاں سے اس کی اجازت دی جاتی ہے۔ ہر ایک کے بعد یہاں واپس آئیں؛ فہرست خود بخود دوبارہ چیک ہو جائے گی۔</string>
+    <string name="setup_back">واپس</string>
+    <string name="setup_done">مکمل</string>
+    <string name="setup_recommended">تجویز کردہ</string>
+    <string name="setup_grant_button">%1$s کی اجازت دیں</string>
+    <string name="setup_web_filter_missing">⚠️ ویب فلٹر سیٹ اپ نہیں ہے — OSRA VPN کی اجازت دیں (یہ صرف اس فون پر ویب پتے فلٹر کرتا ہے؛ ڈیوائس سے کچھ باہر نہیں جاتا)۔</string>
+    <string name="setup_web_filter_setup">ویب فلٹر سیٹ اپ کریں</string>
+    <string name="setup_web_filter_connected">✓ ویب فلٹر: منسلک ہے (محفوظ تلاش، بلاک شدہ ویب سائٹس، انٹرنیٹ روکیں)</string>
+    <string name="setup_web_filter_disconnected">⚠️ ویب فلٹر: منسلک نہیں ہے</string>
+    <string name="setup_web_filter_reconnect">ویب فلٹر دوبارہ منسلک کریں</string>
+    <string name="status_paired_title">یہ ڈیوائس جڑی ہوئی ہے</string>
+    <string name="status_identity">بچہ: %1$s\nڈیوائس: %2$s\nسرور: %3$s</string>
+    <string name="status_protection_owner">✓ تحفظ: ڈیوائس مالک (سسٹم ان انسٹال روکتا ہے)</string>
+    <string name="status_protection_admin">✓ تحفظ: ڈیوائس ایڈمن (ان انسٹال کے لیے والدین کا پِن درکار ہے)</string>
+    <string name="status_protection_alert_only">⚠️ تحفظ: صرف الرٹ — ڈیوائس ایڈمن فعال نہیں ہے</string>
+    <string name="status_open_accessibility">رسائی کی سہولت کی ترتیبات کھولیں</string>
+    <string name="status_missing_label">باقی:</string>
+    <string name="status_missing">باقی: %1$s</string>
+    <string name="list_separator">"، "</string>
+    <string name="status_repair">دوبارہ جوڑیں (والدین کا پِن)</string>
+    <string name="status_remove_protection">تحفظ ہٹائیں (والدین کا پِن)</string>
+
+    <string name="setup_error_server_url_required">سرور کا URL درکار ہے</string>
+    <string name="setup_error_http">سرور نے HTTP %1$d واپس کیا</string>
+    <string name="setup_error_no_device_id">جوڑنے کے جواب میں ڈیوائس ID موجود نہیں ہے</string>
+    <string name="setup_error_unfinished">جوڑنے کا عمل مکمل نہیں ہوا</string>
+
+    <plurals name="setup_finish_protection">
+        <item quantity="one">تحفظ مکمل کریں (%1$d اجازت باقی)</item>
+        <item quantity="other">تحفظ مکمل کریں (%1$d اجازتیں باقی)</item>
+    </plurals>
+
+    <!-- OnboardingPolicy: the ten rows of the setup checklist. -->
+    <string name="onboarding_grant_accessibility_title">رسائی کی سہولت</string>
+    <string name="onboarding_grant_accessibility_why">ایپس بلاک کرتی ہے، حدود نافذ کرتی ہے اور ان انسٹال اسکرینوں کی حفاظت کرتی ہے۔ اس کے بغیر کچھ بھی کام نہیں کرتا۔</string>
+    <string name="restricted_settings_step_1">%1$s پر ایک بار ٹیپ کریں۔ Android \"محدود ترتیب\" (Restricted setting) دکھائے گا۔ ٹھیک ہے پر ٹیپ کریں۔</string>
+    <string name="restricted_settings_open_app_info">ایپ کی معلومات کھولیں</string>
+    <string name="restricted_settings_step_2">اوپر ⋮ پر ٹیپ کریں، پھر \"محدود ترتیبات کی اجازت دیں\" پر ٹیپ کریں اور تصدیق کریں۔</string>
+    <string name="restricted_settings_step_3">رسائی کی سہولت پر واپس جائیں اور %1$s کو آن کریں۔</string>
+    <string name="restricted_settings_waiting">%1$s کے آن ہونے کا انتظار کیا جا رہا ہے…</string>
+    <string name="onboarding_grant_usage_title">استعمال تک رسائی</string>
+    <string name="onboarding_grant_usage_why">ہر ایپ کا اسکرین ٹائم گنتی ہے تاکہ روزانہ حد اور رپورٹس درست رہیں۔</string>
+    <string name="onboarding_grant_overlay_title">دیگر ایپس کے اوپر دکھائیں</string>
+    <string name="onboarding_grant_overlay_why">لاک، موقوف اور پِن اسکرینوں کو کسی بھی کھلی ہوئی ایپ کے اوپر دکھاتی ہے۔</string>
+    <string name="onboarding_grant_device_admin_title">ڈیوائس ایڈمن</string>
+    <string name="onboarding_grant_device_admin_why">والدین کے پِن کے بغیر ایپ کو ان انسٹال ہونے سے روکتی ہے اور والدین کو ڈیوائس لاک کرنے کی اجازت دیتی ہے۔</string>
+    <string name="onboarding_grant_web_filter_title">ویب فلٹر (VPN رضامندی)</string>
+    <string name="onboarding_grant_web_filter_why">ویب سائٹس اور زمرے بلاک کرتا ہے، محفوظ تلاش نافذ کرتا ہے اور انٹرنیٹ روکنے کو یقینی بناتا ہے۔</string>
+    <string name="onboarding_grant_location_title">مقام (ہر وقت اجازت دیں)</string>
+    <string name="onboarding_grant_location_why">ڈیوائس کا مقام معلوم کرنے اور محفوظ علاقے کے الرٹس کے لیے؛ پسِ منظر میں رسائی ایپ بند ہونے پر بھی اسے فعال رکھتی ہے۔</string>
+    <string name="onboarding_grant_private_dns_title">نجی DNS کسی فراہم کنندہ پر سیٹ نہ ہو</string>
+    <string name="onboarding_grant_private_dns_why">مخصوص نجی DNS فراہم کنندہ ویب فلٹر کو بائی پاس کر دیتا ہے۔ اسے \"خودکار\" یا \"بند\" پر سیٹ کریں۔</string>
+    <string name="onboarding_grant_battery_title">بیٹری: غیر محدود</string>
+    <string name="onboarding_grant_battery_why">اس کے بغیر فون پسِ منظر میں ایجنٹ کو روک سکتا ہے اور احکامات دیر سے پہنچتے ہیں۔</string>
+    <string name="onboarding_grant_usb_title">USB ڈیبگنگ بند</string>
+    <string name="onboarding_grant_usb_why">USB ڈیبگنگ آن ہونے پر کمپیوٹر کے ذریعے کوئی بھی اس فون سے OSRA کا ڈیٹا صاف کر سکتا ہے۔ اسے ڈویلپر کے اختیارات میں بند کریں۔</string>
+    <string name="onboarding_grant_notification_title">اطلاعات تک رسائی</string>
+    <string name="onboarding_grant_notification_why">حفاظتی اسکین کے لیے زیرِ نگرانی ایپس کی اطلاعات پڑھتی ہے۔</string>
+
+    <string name="onboarding_progress">%2$s میں سے %1$s مراحل مکمل</string>
+    <string name="onboarding_progress_complete">سب مکمل ہو گیا۔ آپ کا فون محفوظ ہے۔</string>
+    <string name="onboarding_capture_notifications">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں اطلاعات چیک کرنے کی سہولت بھی شامل ہے۔</string>
+    <string name="onboarding_capture_call_sms">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں کالز اور SMS چیک کرنے کی سہولت بھی شامل ہے۔</string>
+    <string name="onboarding_capture_both">یہ ورژن صرف اسکرین سے پیغامات چیک کرتا ہے۔ سائیڈ لوڈ کردہ Full ورژن میں اطلاعات اور کالز و SMS چیک کرنے کی سہولت بھی شامل ہے۔</string>
+
+    <!-- AdminEnrolmentMessages: stale-Knox dead end and parent-PIN removal note. -->
+    <string name="admin_parent_removal_note">والدین کے پِن سے تحفظ ہٹا دیا گیا تھا۔ اسے دوبارہ آن کرنے کے لیے \"ڈیوائس ایڈمن فعال کریں\" پر ٹیپ کریں۔</string>
+    <string name="admin_stale_title">تحفظ فعال نہیں ہو سکا</string>
+    <string name="admin_stale_body">سسٹم اسکرین کچھ فعال کیے بغیر بند ہو گئی۔ Samsung کی Knox لیئر اب بھی OSRA کو ایڈمنسٹریٹر کے طور پر درج رکھتی ہے، اس لیے سسٹم \"Admin is already added\" کہہ کر فعال کرنے سے انکار کر دیتا ہے۔</string>
+    <string name="admin_stale_action">ڈیوائس ایڈمن ترتیبات کھولیں</string>
+
+    <!-- TamperGuardActivity: parent-PIN gate, read by the child. -->
+    <string name="pin_gate_title">OSRA کے ذریعے محفوظ</string>
+    <string name="pin_gate_hint">والدین کا پِن</string>
+    <string name="pin_gate_continue">جاری رکھیں</string>
+    <string name="pin_gate_back">واپس جائیں</string>
+    <string name="pin_gate_too_many">بہت زیادہ کوششیں ہو گئیں۔ اپنے والدین سے پوچھیں۔</string>
+    <string name="pin_gate_wrong">غلط پِن۔</string>
+    <string name="pin_gate_reason_repair">اس ڈیوائس کو دوبارہ جوڑنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
+    <string name="pin_gate_reason_remove">تحفظ ہٹانے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
+    <string name="pin_gate_reason_ring">گھنٹی بند کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
+    <string name="pin_gate_reason_settings">اس ترتیب کو تبدیل کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔\nآپ کے والدین کو مطلع کر دیا گیا ہے۔</string>
+
+    <!-- RingActivity: ring screen, read by the child. -->
+    <string name="ring_title">🔔 آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں</string>
+    <string name="ring_body">یہ تب تک بجتی رہے گی جب تک والدین اسے بند نہ کریں۔</string>
+    <string name="ring_stop">گھنٹی بند کریں (والدین کا پِن)</string>
+
+    <!-- SosActivity: SOS screen, read by the child. -->
+    <string name="sos_sending">%1$d میں SOS بھیجا جا رہا ہے…</string>
+    <string name="sos_stay_calm">پرسکون رہیں — اگر یہ غلطی سے دبا ہو تو منسوخ کریں پر ٹیپ کریں۔</string>
+    <string name="sos_cancel">منسوخ کریں</string>
+    <string name="sos_sent_title">الرٹ بھیج دیا گیا — جہاں ہیں وہیں رہیں</string>
+    <string name="sos_sending_title">SOS بھیجا جا رہا ہے…</string>
+    <string name="sos_queued_title">قطار میں ہے۔ آن لائن ہونے پر بھیج دیا جائے گا۔</string>
+    <string name="sos_failed_title">SOS بھیجا نہیں جا سکا۔</string>
+    <string name="sos_retry">دوبارہ کوشش کریں</string>
+    <string name="sos_sent_body">OSRA کو الرٹ موصول ہو گیا ہے۔</string>
+    <string name="sos_need_help">کیا آپ کو ابھی مدد کی ضرورت ہے؟</string>
+    <string name="sos_button">SOS</string>
+    <string name="sos_cancelled">SOS منسوخ کر دیا گیا۔</string>
+    <string name="sos_close">بند کریں</string>
+
+    <!-- PairQrScanActivity: QR scanner. -->
+    <string name="qr_permission_denied">کیمرے کی اجازت مسترد کر دی گئی، اس لیے QR اسکینر شروع نہیں ہو سکتا۔ نیچے سرور کا URL اور جوڑنے کا کوڈ درج کریں، یا ترتیبات میں کیمرے کی اجازت دے کر دوبارہ اسکین کریں۔</string>
+    <string name="qr_preview_description">کیمرہ پیش نظارہ</string>
+    <string name="qr_starting">کیمرہ شروع کیا جا رہا ہے…</string>
+    <string name="qr_cancel">اسکین منسوخ کریں</string>
+    <string name="qr_cancel_description">اسکین منسوخ کریں اور جوڑنے کے فارم پر واپس جائیں</string>
+    <string name="qr_rationale_title">جوڑنے کا QR کوڈ اسکین کریں</string>
+    <string name="qr_rationale_body">OSRA کیمرہ صرف آپ کے والدین کی اسکرین پر موجود QR کوڈ پڑھنے کے لیے استعمال کرتا ہے۔ تصویر اسی فون پر پراسیس ہوتی ہے اور محفوظ یا اپ لوڈ نہیں کی جاتی۔ آپ چاہیں تو سرور کا URL اور کوڈ خود بھی ٹائپ کر سکتے ہیں۔</string>
+    <string name="qr_continue">جاری رکھیں</string>
+    <string name="qr_enter_code">اس کے بجائے کوڈ درج کریں</string>
+    <string name="qr_permission_not_granted">کیمرے کی اجازت نہیں دی گئی، اس لیے QR اسکینر شروع نہیں ہو سکتا۔ نیچے سرور کا URL اور جوڑنے کا کوڈ درج کریں۔</string>
+    <string name="qr_camera_failed">کیمرہ شروع نہیں ہو سکا۔ نیچے سرور کا URL اور جوڑنے کا کوڈ درج کریں۔</string>
+    <string name="qr_camera_ready">کیمرہ تیار ہے۔ فون کو والدین کی اسکرین پر موجود QR کوڈ کی طرف رکھیں۔</string>
+
+    <!-- LocationStatusPolicy: status screen location line and fix button. -->
+    <string name="location_status_missing_permission">⚠️ لائیو GPS ٹریکنگ اور محفوظ علاقے کے الرٹس کے لیے مقام کی اجازت درکار ہے۔</string>
+    <string name="location_status_missing_background">⚠️ مقام: \"ہر وقت اجازت دیں\" درکار ہے — اس کے بغیر ایپ بند ہونے پر مقام کی تلاش اور محفوظ علاقے کے الرٹس اس فون تک نہیں پہنچ سکتے۔</string>
+    <string name="location_status_service_stopped">⚠️ مقام کی سروس چل نہیں رہی ہے۔</string>
+    <string name="location_status_active">✓ مقام کی ٹریکنگ: فعال</string>
+    <string name="location_action_grant">مقام کی اجازت دیں</string>
+    <string name="location_action_allow_all_time">ہر وقت مقام کی اجازت دیں</string>
+    <string name="location_action_start">مقام کی سروس شروع کریں</string>
+
+    <!-- Notifications shown on the child's phone. -->
+    <string name="notification_channel_commands">والدین کے احکامات</string>
+    <string name="notification_wind_down_title">اسکرین ٹائم ختم ہونے والا ہے</string>
+    <plurals name="notification_wind_down_text">
+        <item quantity="one">اسکرین %1$d منٹ میں لاک ہو جائے گی</item>
+        <item quantity="other">اسکرین %1$d منٹ میں لاک ہو جائے گی</item>
+    </plurals>
+    <string name="notification_channel_command_checks">احکامات کی جانچ</string>
+    <string name="notification_checking_commands">والدین کے احکامات چیک کیے جا رہے ہیں</string>
+    <string name="notification_channel_location">مقام</string>
+    <string name="notification_location_active">مقام کی شیئرنگ فعال ہے</string>
+    <string name="notification_channel_content_filter">مواد کا فلٹر</string>
+    <string name="notification_content_filter_active">مواد کا فلٹر فعال ہے</string>
+
+    <!-- LockActivity and Xiaomi/MIUI OEM setup copy. -->
+    <string name="lock_locked_title">آپ کے والدین نے یہ ڈیوائس لاک کر دی ہے</string>
+    <string name="lock_locked_body">جب آپ کے والدین اجازت دیں گے تو یہ ان لاک ہو جائے گی۔</string>
+    <string name="lock_paused_internet_title">آپ کے والدین نے انٹرنیٹ روک دیا ہے</string>
+    <string name="lock_paused_internet_body">تعلیمی ایپس اب بھی کام کر رہی ہیں۔</string>
+    <string name="miui_popup_confirm_hint">یہ فون یہ نہیں بتاتا کہ پسِ منظر کے پاپ اپس اور لاک اسکرین کی اجازت دی گئی ہے یا نہیں۔ \"دیگر اجازتیں\" کھولیں، \"پسِ منظر میں چلتے ہوئے پاپ اپ ونڈوز دکھائیں\" اور \"لاک اسکرین پر دکھائیں\" کو آن کریں، پھر نیچے تصدیق کریں۔</string>
+    <string name="miui_popup_confirm_button">میں نے دونوں آن کر دیے ہیں</string>
+    <string name="oem_hint_xiaomi_battery">Xiaomi: ترتیبات › ایپس › ایپس کا نظم کریں › OSRA › آٹو اسٹارٹ آن کریں، اور بیٹری سیور ← کوئی پابندی نہیں۔</string>
+    <string name="oem_hint_xiaomi_overlay">Xiaomi: ترتیبات › ایپس › ایپس کا نظم کریں › OSRA › دیگر اجازتیں › پسِ منظر میں چلتے ہوئے پاپ اپ ونڈوز دکھائیں ← اجازت دیں، اور لاک اسکرین پر دکھائیں ← اجازت دیں۔</string>
+    <string name="oem_hint_xiaomi_accessibility">Xiaomi: جب تک OSRA کے لیے آٹو اسٹارٹ آن نہ ہو، MIUI فون دوبارہ شروع ہونے کے بعد اس سروس کو بند کر سکتا ہے۔</string>
+    <string name="miui_autostart_confirm_button">مکمل، دونوں آن ہیں</string>
+    <string name="miui_autostart_confirm_hint">یہ فون خودکار طور پر \"کوئی پابندی نہیں\" چیک نہیں کر سکتا۔ آٹو اسٹارٹ اور کوئی پابندی نہیں آن کرنے کے بعد نیچے ٹیپ کریں۔</string>
+    <string name="miui_battery_part2_badge">حصہ 2 از 2</string>
+    <string name="miui_battery_saver_title">بیٹری: کوئی پابندی نہیں</string>
+    <string name="miui_battery_saver_why">آٹو اسٹارٹ آن ہے۔ اب \"کوئی پابندی نہیں\" منتخب کریں تاکہ OSRA فعال رہے۔</string>
+    <string name="miui_battery_saver_button">بیٹری کی ترتیبات کھولیں</string>
+    <string name="miui_battery_confirm_why">چیک کریں کہ آٹو اسٹارٹ آن ہے اور \"کوئی پابندی نہیں\" منتخب ہے، پھر یہ مرحلہ مکمل کرنے کے لیے نیچے ٹیپ کریں۔</string>
+    <string name="miui_battery_reopen_button">بیٹری کی ترتیبات دوبارہ کھولیں</string>
+    <string name="miui_popup_off">پسِ منظر کے پاپ اپس بند ہیں۔ \"دیگر اجازتیں\" میں جا کر \"پسِ منظر میں چلتے ہوئے پاپ اپ ونڈوز دکھائیں\" کو آن کریں، پھر یہاں واپس آئیں۔</string>
+    <string name="overlay_part2_badge">حصہ 2 از 2</string>
+    <string name="overlay_part2_title">پسِ منظر کے پاپ اپس اور لاک اسکرین</string>
+    <string name="overlay_part2_why">دیگر ایپس کے اوپر دکھانے کی اجازت آن ہے۔ اب پسِ منظر کے پاپ اپس اور \"لاک اسکرین پر دکھائیں\" کی اجازت دیں تاکہ فون لاک ہونے پر بھی OSRA کی اسکرینیں دکھائی دے سکیں۔</string>
+    <string name="overlay_part2_button">پاپ اپس اور لاک اسکرین کی اجازت دیں</string>
+    <string name="notification_paused_internet_body">انٹرنیٹ روکے جانے کے دوران آف لائن ایپس اب بھی کام کرتی ہیں۔</string>
+    <string name="lock_always_allowed_heading">ہمیشہ اجازت یافتہ</string>
+    <string name="lock_emergency_call">ہنگامی کال</string>
+
+    <!-- C-02 Time's up / blocked (#1179). -->
+    <string name="c02_paused_title">%1$s موقوف ہے</string>
+    <string name="c02_reason_daily_limit">روزانہ حد پوری ہو گئی ہے</string>
+    <string name="c02_reason_app_limit">ایپ کی حد پوری ہو گئی ہے</string>
+    <string name="c02_reason_bedtime">سونے کا وقت</string>
+    <string name="c02_reason_school">اسکول کا وقت</string>
+    <string name="c02_reason_paused_internet">انٹرنیٹ موقوف ہے</string>
+    <string name="c02_reason_blocked">بلاک ہے</string>
+    <string name="c02_subtitle_used_of">%2$s میں سے %1$s استعمال ہوا</string>
+    <string name="c02_subtitle_daily_limit">آج کا اسکرین ٹائم ختم ہو گیا ہے۔</string>
+    <string name="c02_subtitle_app_limit">آج کے لیے %1$s کا وقت ختم ہو گیا ہے۔</string>
+    <string name="c02_subtitle_bedtime">ابھی سونے کا وقت جاری ہے۔</string>
+    <string name="c02_subtitle_school">ابھی اسکول کا وقت جاری ہے۔</string>
+    <string name="c02_subtitle_routine">ابھی %1$s جاری ہے۔</string>
+    <string name="c02_subtitle_paused_internet">ابھی انٹرنیٹ روکا ہوا ہے۔</string>
+    <string name="c02_subtitle_blocked">یہ ایپ آپ کے خاندانی قوانین کے تحت بلاک ہے۔</string>
+    <string name="c02_back_again_label">دوبارہ دستیاب</string>
+    <string name="c02_back_at_today">دوبارہ %1$s پر</string>
+    <string name="c02_back_at_tomorrow">کل %1$s پر</string>
+    <string name="c02_still_open_label">آپ کے لیے اب بھی کھلا ہے</string>
+    <string name="c02_messages_and_calls">پیغامات اور کالز</string>
+    <string name="c02_always_open_pill">ہمیشہ کھلا</string>
+    <string name="c02_ask_more_time_15">15 منٹ مزید اسکرین ٹائم مانگیں</string>
+    <string name="c02_ask_to_open">%1$s کھولنے کی اجازت مانگیں</string>
+    <string name="c02_waiting_reply">جواب کا انتظار ہے</string>
+    <string name="c02_request_kept_blocked_title">ابھی نہیں</string>
+    <string name="c02_request_kept_blocked_line">آپ کے والدین نے یہ ایپ بلاک رکھی ہے۔</string>
+    <string name="c02_call_parent">والدین کو کال کریں</string>
+    <string name="c02_see_my_rules">میرے قوانین دیکھیں</string>
+    <string name="c02_send_sos_row">میرے والدین کو SOS بھیجیں</string>
+    <string name="c02_emergency_note">ہنگامی کالز ہمیشہ کام کرتی ہیں</string>
+    <plurals name="c02_hours">
+        <item quantity="one">%1$s گھنٹہ</item>
+        <item quantity="other">%1$s گھنٹے</item>
+    </plurals>
+    <plurals name="c02_minutes">
+        <item quantity="one">%1$s منٹ</item>
+        <item quantity="other">%1$s منٹ</item>
+    </plurals>
+    <string name="c02_hours_and_minutes">%1$s %2$s</string>
+    <string name="c02_rules_sheet_title">آپ کے قوانین</string>
+    <string name="c02_rules_daily_limit">روزانہ اسکرین ٹائم: %2$s میں سے %1$s استعمال ہوا</string>
+    <string name="c02_rules_daily_limit_no_limit">روزانہ اسکرین ٹائم: کوئی حد نہیں</string>
+    <string name="c02_rules_bedtime">سونے کا وقت: %1$s</string>
+    <string name="c02_rules_school">اسکول کا وقت: %1$s</string>
+    <string name="c02_rules_routines">معمولات: %1$s</string>
+    <string name="c02_rules_none">اس فون پر آپ کے خاندانی قوانین فعال ہیں۔</string>
+    <string name="c02_rules_close">بند کریں</string>
+
+    <!-- C-01 Child home + C-01-RTL (#1179). -->
+    <string name="c01_tab_today">آج</string>
+    <string name="c01_tab_requests">درخواستیں</string>
+    <string name="c01_tab_messages">پیغامات</string>
+    <string name="c01_header_title">میرا دن</string>
+    <string name="c01_call_parent">والدین کو کال کریں</string>
+    <string name="c01_adults_fallback_speaking">میرے والدین</string>
+    <string name="c01_adults_fallback_addressing">آپ کے والدین</string>
+    <string name="c01_time_left_today">آج %1$s باقی ہے</string>
+    <string name="c01_used_of_limit">%2$s میں سے %1$s استعمال ہوا</string>
+    <string name="c01_no_daily_limit">کوئی حد نہیں</string>
+    <string name="c01_used_today_only">آج %1$s استعمال ہوا</string>
+    <string name="c01_ring_unit_min">منٹ باقی</string>
+    <string name="c01_ask_more_time">مزید وقت مانگیں</string>
+    <string name="c01_wind_down_banner">اسکرین %1$s میں لاک ہو جائے گی</string>
+    <string name="c01_next_label">اگلا</string>
+    <string name="c01_next_routine_line">اگلا: %1$s %2$s · %3$s میں شروع ہوگا</string>
+    <string name="c01_next_routine_none">آج کوئی آنے والا معمول نہیں ہے</string>
+    <string name="c01_bedtime_label">سونے کا وقت</string>
+    <string name="c01_pending_time_title">آپ کی درخواست: +%1$s منٹ اسکرین ٹائم</string>
+    <string name="c01_pending_time_title_1h">آپ کی درخواست: +1 گھنٹہ اسکرین ٹائم</string>
+    <string name="c01_pending_access_title">آپ کی درخواست: %1$s</string>
+    <string name="c01_sent_to_line">%1$s کو بھیجا گیا · %2$s</string>
+    <string name="c01_waiting_reply">جواب کا انتظار ہے</string>
+    <string name="c01_no_answer_yet">ابھی کوئی جواب نہیں آیا</string>
+    <string name="c01_latest_from_adults">%1$s کی طرف سے</string>
+    <string name="c01_see_all">سب دیکھیں</string>
+    <string name="c01_what_adults_see">%1$s کیا دیکھ سکتے ہیں</string>
+    <string name="c01_rules_and_shared">آپ کے قوانین اور جو شیئر کیا جاتا ہے</string>
+    <string name="c01_my_activity">میری سرگرمی</string>
+    <string name="c01_same_numbers">وہی اعداد و شمار جو %1$s دیکھتے ہیں</string>
+    <string name="c01_open">کھولیں</string>
+    <string name="c01_send_sos">%1$s کو SOS بھیجیں</string>
+    <string name="c01_requests_title">مزید وقت مانگیں</string>
+    <string name="c01_goes_to">%1$s کے پاس جائے گی</string>
+    <string name="c01_request_15_min">15 منٹ مزید اسکرین ٹائم مانگیں</string>
+    <string name="c01_request_30_min">30 منٹ مزید اسکرین ٹائم مانگیں</string>
+    <string name="c01_request_60_min">1 گھنٹہ مزید اسکرین ٹائم مانگیں</string>
+    <string name="c01_requests_no_limit">ابھی اسکرین ٹائم کی کوئی روزانہ حد فعال نہیں ہے۔</string>
+    <string name="c01_messages_title">پیغامات</string>
+    <string name="c01_messages_empty">%1$s کی طرف سے ابھی کوئی اپ ڈیٹ نہیں۔</string>
+    <string name="c01_decision_bonus_named">%2$s کی طرف سے %1$s اضافی منٹ</string>
+    <string name="c01_decision_bonus_unnamed">%1$s اضافی منٹ اسکرین ٹائم</string>
+    <string name="c01_decision_rules_updated">قوانین اپ ڈیٹ ہو گئے</string>
+    <string name="c01_decision_pause_internet">انٹرنیٹ موقوف ہے</string>
+    <string name="c01_decision_resume_internet">انٹرنیٹ بحال ہو گیا</string>
+    <string name="c01_badge_today_only">صرف آج کے لیے</string>
+    <string name="c01_badge_working_on_phone">اس فون پر کام کر رہا ہے</string>
+    <string name="c01_transparency_apps">ایپ کے استعمال کا مجموعہ اور فعال خاندانی قوانین</string>
+    <string name="c01_transparency_location">اس فون پر فعال ہونے پر مقام</string>
+    <string name="c01_transparency_safety">جب %1$s سیٹ کریں تو حفاظتی الرٹس</string>
+    <string name="c01_open_device_setup">ڈیوائس سیٹ اپ اور صورتحال</string>
+    <string name="c01_activity_empty">آج ابھی تک کسی ایپ کی سرگرمی ریکارڈ نہیں ہوئی۔</string>
+    <string name="c01_close">بند کریں</string>
+    <string name="c01_request_failed">ابھی آپ کی درخواست بھیجی نہیں جا سکی۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔</string>
+    <plurals name="c01_hours">
+        <item quantity="one">%1$s گھنٹہ</item>
+        <item quantity="other">%1$s گھنٹے</item>
+    </plurals>
+    <plurals name="c01_minutes">
+        <item quantity="one">%1$s منٹ</item>
+        <item quantity="other">%1$s منٹ</item>
+    </plurals>
+    <string name="c01_hours_and_minutes">%1$s %2$s</string>
+
+    <!-- C-03 Ask a parent (#1179). -->
+    <string name="c03_title">%1$s سے مانگیں</string>
+    <string name="c03_close">بند کریں</string>
+    <string name="c03_adults_fallback_speaking">میرے والدین</string>
+    <string name="c03_adults_fallback_addressing">آپ کے والدین</string>
+    <string name="c03_question_label">کتنا مزید وقت چاہیے؟</string>
+    <string name="c03_option_15_amount">+15 منٹ</string>
+    <string name="c03_option_30_amount">+30 منٹ</string>
+    <string name="c03_option_60_amount">+1 گھنٹہ</string>
+    <string name="c03_preview_eyebrow">%1$s کیا دیکھیں گے</string>
+    <string name="c03_preview_sentence">%1$s منٹ مزید اسکرین ٹائم کی درخواست، صرف آج کے لیے۔</string>
+    <string name="c03_preview_sentence_1h">1 گھنٹہ مزید اسکرین ٹائم کی درخواست، صرف آج کے لیے۔</string>
+    <string name="c03_goes_to">%1$s کے پاس جائے گی</string>
+    <string name="c03_send_request">درخواست بھیجیں</string>
+    <string name="c03_sending">بھیجا جا رہا ہے…</string>
+    <string name="c03_send_failed">ابھی بھیجا نہیں جا سکا۔ دوبارہ کوشش کریں۔</string>
+    <string name="c03_pending_title">درخواست بھیجی گئی: +%1$s منٹ اسکرین ٹائم</string>
+    <string name="c03_pending_title_1h">درخواست بھیجی گئی: +1 گھنٹہ اسکرین ٹائم</string>
+    <string name="c03_waiting_reply">جواب کا انتظار ہے</string>
+    <string name="c03_reply_granted_title">+%1$s منٹ شامل ہو گئے</string>
+    <string name="c03_reply_granted_generic_title">اضافی وقت شامل ہو گیا</string>
+    <string name="c03_reply_granted_line">آپ کے والدین نے آپ کو مزید اسکرین ٹائم دے دیا ہے۔</string>
+    <string name="c03_reply_declined_title">آج نہیں</string>
+    <string name="c03_reply_declined_line">آپ کے والدین نے ابھی اضافی وقت شامل نہیں کیا۔</string>
+    <string name="c03_sent_to_line">%1$s کو بھیجا گیا · %2$s</string>
+    <string name="c03_no_daily_limit">ابھی اسکرین ٹائم کی کوئی روزانہ حد فعال نہیں ہے۔</string>
+    <string name="c03_footer_honest">آپ کو جواب \"درخواستیں\" میں نظر آئے گا۔ ایک وقت میں ایک درخواست۔</string>
+    <string name="onboarding_grant_updates_title">OSRA کو اپنی اپ ڈیٹس انسٹال کرنے کی اجازت دیں</string>
+    <string name="onboarding_grant_updates_why">ہر ورژن خود ڈاؤن لوڈ کیے بغیر اس بچوں کی ایپ کو اپ ڈیٹ رکھیں۔</string>
+    <string name="onboarding_grant_updates_button">ترتیبات کھولیں</string>
+
+    <!-- #1304: Remove protection reachable in the final UX. -->
+    <string name="c01_parent_settings">والدین کی ترتیبات</string>
+    <string name="c01_parent_settings_subtitle">دوبارہ جوڑیں یا تحفظ ہٹائیں (والدین کا پِن)</string>
+    <string name="pin_gate_settings_unlocked_hint">OSRA ہٹانے کے لیے OSRA کھولیں، پھر والدین کی ترتیبات، پھر تحفظ ہٹائیں۔</string>
+
+    <!-- #1438: full-screen block while system Location is turned off. -->
+    <string name="location_off_block_pill">مقام بند ہے</string>
+    <string name="location_off_block_title">مقام دوبارہ آن کریں</string>
+    <string name="location_off_block_body">آپ کی حفاظت کے لیے آپ کے والدین کو مقام آن رکھنا ضروری ہے۔ اپنا فون استعمال کرتے رہنے کے لیے اسے آن کریں۔</string>
+    <string name="location_off_open_settings">مقام کی ترتیبات کھولیں</string>
+
+    <!-- #1440: Call a parent when no parent has added a verified phone number yet. -->
+    <string name="call_parent_no_number_title">ابھی والدین کا فون نمبر موجود نہیں ہے</string>
+    <string name="call_parent_no_number_body">اپنے والدین سے OSRA والدین ایپ میں اپنا فون نمبر شامل کرنے کو کہیں تاکہ آپ یہاں سے انہیں کال کر سکیں۔ ہنگامی کالز ہمیشہ کام کرتی ہیں۔</string>
+    <string name="adults_join_two">%1$s اور %2$s</string>
+    <string name="adults_join_three">%1$s، %2$s اور %3$s</string>
+</resources>

@@ -156,7 +156,7 @@ registerIdleBudgetHook(app);
 registerErrorHandler(app);
 
 await app.register(healthRoutes);
-// ADR-0043 D3 / #846 part A: the sign-up copy, public because the app asks before anyone signs in.
+// ADR-0059 D3 / #846 part A: the sign-up copy, public because the app asks before anyone signs in.
 await app.register(consentCopyRoutes, { prefix: "/v1" });
 
 
