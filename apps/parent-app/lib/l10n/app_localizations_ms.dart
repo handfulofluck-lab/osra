@@ -321,6 +321,16 @@ class AppLocalizationsMs extends AppLocalizations {
   String get noLocationYet => 'Tiada lokasi lagi';
 
   @override
+  String childLocationAtPlace(String place) {
+    return 'Di $place';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return 'Berhampiran $place';
+  }
+
+  @override
   String get screenTime => 'Masa skrin';
 
   @override

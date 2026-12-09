@@ -320,6 +320,16 @@ class AppLocalizationsId extends AppLocalizations {
   String get noLocationYet => 'Belum ada lokasi';
 
   @override
+  String childLocationAtPlace(String place) {
+    return 'Di $place';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return 'Di dekat $place';
+  }
+
+  @override
   String get screenTime => 'Durasi layar';
 
   @override

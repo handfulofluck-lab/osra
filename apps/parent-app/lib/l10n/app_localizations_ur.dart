@@ -322,6 +322,16 @@ class AppLocalizationsUr extends AppLocalizations {
   String get noLocationYet => 'ابھی کوئی مقام نہیں';
 
   @override
+  String childLocationAtPlace(String place) {
+    return '$place پر';
+  }
+
+  @override
+  String childLocationNearPlace(String place) {
+    return '$place کے قریب';
+  }
+
+  @override
   String get screenTime => 'اسکرین ٹائم';
 
   @override

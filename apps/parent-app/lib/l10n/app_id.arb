@@ -1378,5 +1378,7 @@
   "timeRequestExpiredOnDate": "Kedaluwarsa — permintaan ini untuk {date}",
   "timeRequestExpired": "Permintaan ini telah kedaluwarsa",
   "timeRequestGrantedEarlierBy": "{actor} memberikan {minutes} menit",
-  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} menit"
+  "timeRequestGrantedEarlierByYou": "Anda memberikan {minutes} menit",
+  "childLocationAtPlace": "Di {place}",
+  "childLocationNearPlace": "Di dekat {place}"
 }

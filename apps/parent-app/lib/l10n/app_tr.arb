@@ -1427,5 +1427,7 @@
   },
   "socialMuteSenderMuted": "Bu göndericiden gelen yinelenen kısa mesaj bildirimleri sessize alındı.",
   "socialMuteTemplateSuppressed": "Bu göndericiden gelen ve bu mesajla eşleşen mesajların bildirimleri 7 gün boyunca sessize alındı.",
-  "socialMuteNone": "Teşekkürler, yanıtınız kaydedildi. Hiçbir bildirim sessize alınmadı."
+  "socialMuteNone": "Teşekkürler, yanıtınız kaydedildi. Hiçbir bildirim sessize alınmadı.",
+  "childLocationAtPlace": "{place} konumunda",
+  "childLocationNearPlace": "{place} yakınında"
 }
