@@ -19,9 +19,9 @@ import org.mockito.Mockito.verify
 /**
  * #1638 review (Codex, Claude 12:30): the Android edge, not just the policy.
  *
- * `Build.VERSION.SDK_INT` is 0 in a JVM test, so [InstallCatchUp] takes it as a parameter; that seam is
- * what lets the cursor rules be exercised here at all. The two properties below are the ones that cost
- * a parent an alert if they regress.
+ * Two seams make this testable without a device: `sdkInt` (because `Build.VERSION.SDK_INT` is 0 in a
+ * JVM test, so `scan()` would return at the API gate) and `feed` (the platform call, expressed in
+ * plain data). The properties below are the ones that cost a parent an alert if they regress.
  */
 class InstallCatchUpTest {
 
@@ -31,20 +31,14 @@ class InstallCatchUpTest {
     private val api: ApiService = mock(ApiService::class.java)
     private val settings: AgentSettings = mock(AgentSettings::class.java)
 
-    private fun seededCatchUp(): InstallCatchUp {
-        `when`(context.packageManager).thenReturn(pm)
+    private suspend fun seededCatchUp(feed: InstallCatchUp.FeedSnapshot): InstallCatchUp {
         `when`(context.packageName).thenReturn(SELF)
+        `when`(context.packageManager).thenReturn(pm)
         `when`(settings.childId()).thenReturn("child-1")
         `when`(settings.installScanAtMs()).thenReturn(now - 60_000L)
         `when`(settings.installScanSequence()).thenReturn(5L)
         `when`(settings.installScanBoot()).thenReturn(3)
         `when`(settings.installAlertTimestamp(anyString())).thenReturn(null)
-
-        val changed: PackageManager.ChangedPackages = mock(PackageManager.ChangedPackages::class.java)
-        `when`(changed.sequenceNumber).thenReturn(6)
-        `when`(changed.packageNames).thenReturn(listOf(CANDIDATE))
-        `when`(pm.getChangedPackages(5)).thenReturn(changed)
-
         return InstallCatchUp(
             context = context,
             api = api,
@@ -52,12 +46,13 @@ class InstallCatchUpTest {
             nowMs = { now },
             bootCount = { 3 },
             sdkInt = 33,
+            feed = { feed },
         )
     }
 
     @Test
     fun `a metadata read that failed holds the watermark instead of passing the package`() = runBlocking {
-        val catchUp = seededCatchUp()
+        val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Changed(6L, listOf(CANDIDATE)))
         `when`(pm.getPackageInfo(CANDIDATE, 0)).thenThrow(SecurityException("transient"))
 
         catchUp.scan()
@@ -69,7 +64,7 @@ class InstallCatchUpTest {
 
     @Test
     fun `a package that is genuinely gone lets the tick finish`() = runBlocking {
-        val catchUp = seededCatchUp()
+        val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Changed(6L, listOf(CANDIDATE)))
         val missing: PackageManager.NameNotFoundException = mock(PackageManager.NameNotFoundException::class.java)
         `when`(pm.getPackageInfo(CANDIDATE, 0)).thenThrow(missing)
 
@@ -81,8 +76,17 @@ class InstallCatchUpTest {
     }
 
     @Test
+    fun `a feed that threw holds the watermark`() = runBlocking {
+        val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Failed)
+
+        catchUp.scan()
+
+        verify(settings, never()).recordInstallScan(anyLong(), any(), any())
+    }
+
+    @Test
     fun `an install after the last scan posts with the shared key and records the throttle`() = runBlocking {
-        val catchUp = seededCatchUp()
+        val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Changed(6L, listOf(CANDIDATE)))
         val info: PackageInfo = mock(PackageInfo::class.java)
         info.firstInstallTime = now - 1_000L
         info.lastUpdateTime = now - 1_000L
@@ -92,6 +96,20 @@ class InstallCatchUpTest {
 
         verify(api).postInternalAlert(any(AlertDto::class.java))
         verify(settings).recordInstallAlert(CANDIDATE, now)
+        verify(settings).recordInstallScan(anyLong(), any(), any())
+    }
+
+    @Test
+    fun `an update of an app installed before the scan posts nothing`() = runBlocking {
+        val catchUp = seededCatchUp(InstallCatchUp.FeedSnapshot.Changed(6L, listOf(CANDIDATE)))
+        val info: PackageInfo = mock(PackageInfo::class.java)
+        info.firstInstallTime = now - 86_400_000L
+        info.lastUpdateTime = now - 1_000L
+        `when`(pm.getPackageInfo(CANDIDATE, 0)).thenReturn(info)
+
+        catchUp.scan()
+
+        verify(api, never()).postInternalAlert(any(AlertDto::class.java))
         verify(settings).recordInstallScan(anyLong(), any(), any())
     }
 

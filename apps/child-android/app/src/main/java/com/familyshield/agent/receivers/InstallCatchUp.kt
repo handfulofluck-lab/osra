@@ -26,7 +26,21 @@ class InstallCatchUp(
     private val bootCount: () -> Int? = { readBootCount(context) },
     /** Injected so a JVM test can reach the path: `Build.VERSION.SDK_INT` is 0 outside a device. */
     private val sdkInt: Int = Build.VERSION.SDK_INT,
+    /** The platform call, injectable so a JVM test never has to name `PackageManager.ChangedPackages`. */
+    private val feed: (Int) -> FeedSnapshot = { sequence -> readFeed(context, sequence) },
 ) {
+
+    /** What one call to the platform change feed produced, in types a JVM test can build. */
+    sealed interface FeedSnapshot {
+        /** The read threw. The window between the last scan and now is unknown. */
+        data object Failed : FeedSnapshot
+
+        /** The platform answered null: nothing changed since that sequence. */
+        data object Nothing : FeedSnapshot
+
+        /** At least one package changed, and this is the feed's new position. */
+        data class Changed(val sequence: Long, val packages: List<String>) : FeedSnapshot
+    }
 
     private val delivery = InstallAlertDelivery(context, api, settings, nowMs)
 
@@ -56,27 +70,14 @@ class InstallCatchUp(
         // feed moved `lastScanAt` past whatever happened in the gap, so those installs would never
         // alert. Hold the watermark and try again on the next tick. One call only — a second read can
         // return a different window, and then the sequence and the package list disagree.
-        val result = runCatching { context.packageManager.getChangedPackages(querySeq) }
-        val feed = result.getOrNull()
-        val read: InstallCatchUpPolicy.FeedRead = when {
-            result.isFailure -> {
-                Log.w(TAG, "changed-packages read failed; holding the watermark", result.exceptionOrNull())
-                InstallCatchUpPolicy.FeedRead.Failed
-            }
-            // A successful null is the platform saying "nothing changed since that sequence".
-            feed == null -> InstallCatchUpPolicy.FeedRead.Empty(null)
-            else -> InstallCatchUpPolicy.FeedRead.Changed(feed.sequenceNumber.toLong())
+        val snapshot = feed(querySeq)
+        val read: InstallCatchUpPolicy.FeedRead = when (snapshot) {
+            InstallCatchUp.FeedSnapshot.Failed -> InstallCatchUpPolicy.FeedRead.Failed
+            InstallCatchUp.FeedSnapshot.Nothing -> InstallCatchUpPolicy.FeedRead.Empty(null)
+            is InstallCatchUp.FeedSnapshot.Changed -> InstallCatchUpPolicy.FeedRead.Changed(snapshot.sequence)
         }
-        val reported = when (read) {
-            is InstallCatchUpPolicy.FeedRead.Changed -> read.sequence
-            is InstallCatchUpPolicy.FeedRead.Empty -> read.sequence
-            InstallCatchUpPolicy.FeedRead.Failed -> null
-        }
-        val candidates = if (read is InstallCatchUpPolicy.FeedRead.Failed) {
-            emptyList()
-        } else {
-            feed?.packageNames.orEmpty()
-        }
+        val reported = (read as? InstallCatchUpPolicy.FeedRead.Changed)?.sequence
+        val candidates = (snapshot as? InstallCatchUp.FeedSnapshot.Changed)?.packages.orEmpty()
 
         val delivered = mutableListOf<Boolean>()
         // `distinct` because the same package can appear once per event in the feed.
@@ -125,5 +126,18 @@ class InstallCatchUp(
         fun readBootCount(context: Context): Int? = runCatching {
             Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT)
         }.getOrNull()?.takeIf { it > 0 }
+
+        /** The one production call to the platform feed; a throw is a distinct outcome, not "empty". */
+        fun readFeed(context: Context, sequence: Int): FeedSnapshot = try {
+            val changed = context.packageManager.getChangedPackages(sequence)
+            if (changed == null) {
+                FeedSnapshot.Nothing
+            } else {
+                FeedSnapshot.Changed(changed.sequenceNumber.toLong(), changed.packageNames)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "changed-packages read failed; holding the watermark", e)
+            FeedSnapshot.Failed
+        }
     }
 }
