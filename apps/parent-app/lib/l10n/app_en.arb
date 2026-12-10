@@ -1990,14 +1990,27 @@
   },
   "alertTitleRing": "Phone ring",
   "alertBodyRingChildDismissed": "{count, plural, =1{The ring alert was dismissed on the phone. It is ringing again.} other{The ring alert was dismissed on the phone {count} times. It is still ringing.}}",
-  "@alertBodyRingChildDismissed": {"placeholders": {"count": {"type": "int", "format": "decimalPattern"}}},
+  "@alertBodyRingChildDismissed": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "alertBodyRingPinStopped": "The ring was stopped on the phone with the parent PIN.",
   "alertBodyRingParentStopped": "A parent stopped the ring from the OSRA app.",
   "alertBodyRingTimedOut": "The ring ended by itself after 5 minutes.",
   "alertBodyRingAfterRestart": "The ring ended after the phone was restarted.",
   "commandRefusedRingUnsupportedOs": "This iPhone cannot ring yet. It needs iOS 26 or later.",
   "commandRefusedRingAlarmPermission": "{device} didn't ring: ringing is off on that device. Ask your child to open OSRA there and turn ringing on in Settings.",
-  "@commandRefusedRingAlarmPermission": {"placeholders": {"device": {"type": "String"}}},
+  "@commandRefusedRingAlarmPermission": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "webSiteNamesOnlyNote": "Names of sites and online services this phone connected to, not the pages opened. Kept for 90 days.",
   "webSiteVisits": "{count, plural, =1{Visited once} other{Visited {count} times}}",
   "@webSiteVisits": {
@@ -3528,5 +3541,113 @@
   "notifyLevelsQuietConfirmBody": "These alerts will arrive with no sound, so you may not notice them straight away. They will still appear in Alerts.",
   "notifyLevelsQuietConfirm": "Make silent",
   "notifyLevelsFamilyMuted": "Push notifications are off for the whole family in Digest preferences. Only SOS and protection alerts reach this phone until they are turned back on.",
-  "notifyLevelsNoAlertAccess": "Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this."
+  "notifyLevelsNoAlertAccess": "Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.",
+  "alertTitleAgentUpdated": "OSRA was updated on a phone",
+  "@alertTitleAgentUpdated": {
+    "description": "Tamper alert metadata.type 'replaced': the OSRA agent was reinstalled or updated. Informational, not an attack (Karim, 23 Nov)."
+  },
+  "alertTitleDeviceSilent": "A phone stopped reporting",
+  "@alertTitleDeviceSilent": {
+    "description": "Tamper alert metadata.type 'device_silent': the phone has not checked in for a while (off, offline, or OSRA removed)."
+  },
+  "alertTitleProtectionOff": "OSRA's protection was turned off",
+  "@alertTitleProtectionOff": {
+    "description": "Tamper alert metadata.type 'accessibility_off': OSRA's accessibility service was turned off on the child's phone."
+  },
+  "alertTitleAdminRemoved": "Uninstall protection was turned off",
+  "@alertTitleAdminRemoved": {
+    "description": "Tamper alert metadata.type 'device_admin_removed': OSRA's device-admin right was removed, so uninstall is no longer blocked."
+  },
+  "alertTitleRemovalAttempt": "Someone tried to remove protection",
+  "@alertTitleRemovalAttempt": {
+    "description": "Tamper alert metadata.type 'protection_screen_opened': a protection-removal screen was opened and the PIN was asked for."
+  },
+  "alertTitlePinLocked": "Too many wrong parent PIN tries",
+  "@alertTitlePinLocked": {
+    "description": "Tamper alert metadata.type 'parent_pin_locked': the parent PIN was locked after repeated wrong tries on the child's phone."
+  },
+  "alertTitleFilterOff": "The web filter was disconnected",
+  "@alertTitleFilterOff": {
+    "description": "Tamper alert metadata.type 'content_filter_disconnected' (Android VPN) or 'proxy_failed' (computer): web filtering is off until it reconnects."
+  },
+  "alertTitleFilterBypassed": "The web filter was bypassed",
+  "@alertTitleFilterBypassed": {
+    "description": "Tamper alert metadata.type 'private_dns_bypass' (Android Private DNS) or 'proxy_disabled' (computer)."
+  },
+  "alertTitleOverlayRevoked": "The block screen permission was removed",
+  "@alertTitleOverlayRevoked": {
+    "description": "Tamper alert metadata.type 'overlay_revoked': 'Display over other apps' was turned off, so lock and pause screens can't show."
+  },
+  "alertBodyDeviceRestarted": "{model} restarted.",
+  "@alertBodyDeviceRestarted": {
+    "description": "Fallback localized body for device_restarted when detailed boot/gap params are unavailable; RestartAlertText remains the primary renderer.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyWebThreat": "Your child tried to open a blocked site.",
+  "alertBodyAppBlocked": "Your child tried to open a blocked app.",
+  "alertBodyScreenTimeExceeded": "Your child reached their screen-time limit.",
+  "alertBodyGeofenceGeneric": "Your child's location changed around a saved place.",
+  "alertBodySos": "Your child sent an SOS alert. Open OSRA to check on them.",
+  "alertBodyAiConcern": "Concerning content was detected. Open OSRA to review it.",
+  "alertBodyCyberbullying": "Possible cyberbullying was detected. Open OSRA to review it.",
+  "alertBodySelfHarm": "Possible self-harm risk was detected. Open OSRA to review it.",
+  "alertBodyGrooming": "Possible grooming was detected. Open OSRA to review it.",
+  "alertBodyTamper": "OSRA's protection needs attention. Open OSRA to review what happened.",
+  "alertBodyAgentUpdated": "OSRA was updated on a phone.",
+  "alertBodyDeviceReplaced": "A newly paired {newModel} replaced the previous {replacedModel} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.",
+  "@alertBodyDeviceReplaced": {
+    "placeholders": {
+      "newModel": {
+        "type": "String"
+      },
+      "replacedModel": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyVpnDetected": "A VPN that may bypass OSRA's protection was detected.",
+  "alertBodyInstallRequest": "Your child requested permission to install an app.",
+  "alertBodyUnknownContact": "Your child was contacted by an unknown person.",
+  "alertBodyRingGeneric": "There is an update about a phone ring.",
+  "alertBodyGeneric": "Open OSRA to review this alert.",
+  "alertBodyDeviceSilent": "{model} has not reported for {minutes} minutes.",
+  "@alertBodyDeviceSilent": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "alertBodyGeofenceEnter": "Your child entered {label}.",
+  "@alertBodyGeofenceEnter": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyGeofenceExit": "Your child left {label}.",
+  "@alertBodyGeofenceExit": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodySocialConcern": "A safety concern was detected in {app}.",
+  "@alertBodySocialConcern": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyYouTubeFlagged": "A flagged YouTube video was watched."
 }

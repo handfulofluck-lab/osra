@@ -5328,4 +5328,125 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'اس خاندان میں آپ کے کردار میں الرٹس شامل نہیں ہیں، اس لیے اس فون پر الرٹ کی اطلاعات نہیں آتیں۔ خاندان کا مالک اسے تبدیل کر سکتا ہے۔';
+
+  @override
+  String get alertTitleAgentUpdated => 'ایک فون پر OSRA اپ ڈیٹ ہوا';
+
+  @override
+  String get alertTitleDeviceSilent => 'ایک فون نے رپورٹ بھیجنا بند کر دیا';
+
+  @override
+  String get alertTitleProtectionOff => 'OSRA کا تحفظ بند کر دیا گیا';
+
+  @override
+  String get alertTitleAdminRemoved => 'ان انسٹال تحفظ بند کر دیا گیا';
+
+  @override
+  String get alertTitleRemovalAttempt => 'کسی نے تحفظ ہٹانے کی کوشش کی';
+
+  @override
+  String get alertTitlePinLocked => 'والدین کے PIN کی بہت زیادہ غلط کوششیں';
+
+  @override
+  String get alertTitleFilterOff => 'ویب فلٹر منقطع ہو گیا';
+
+  @override
+  String get alertTitleFilterBypassed => 'ویب فلٹر کو بائی پاس کیا گیا';
+
+  @override
+  String get alertTitleOverlayRevoked => 'بلاک اسکرین کی اجازت ہٹا دی گئی';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model دوبارہ شروع ہوا۔';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'آپ کے بچے نے ایک بلاک شدہ سائٹ کھولنے کی کوشش کی۔';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'آپ کے بچے نے ایک بلاک شدہ ایپ کھولنے کی کوشش کی۔';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'آپ کے بچے نے اسکرین ٹائم کی حد پوری کر لی ہے۔';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'محفوظ شدہ مقام کے قریب آپ کے بچے کی لوکیشن تبدیل ہوئی۔';
+
+  @override
+  String get alertBodySos =>
+      'آپ کے بچے نے SOS الرٹ بھیجا ہے۔ خیریت معلوم کرنے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyAiConcern =>
+      'تشویش ناک مواد کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'ممکنہ سائبر بُلنگ کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodySelfHarm =>
+      'ممکنہ خود کو نقصان پہنچانے کے خطرے کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyGrooming =>
+      'ممکنہ گرومنگ کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyTamper =>
+      'OSRA کے تحفظ کو آپ کی توجہ درکار ہے۔ کیا ہوا یہ دیکھنے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyAgentUpdated => 'ایک فون پر OSRA اپ ڈیٹ ہوا۔';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'نئے جوڑے گئے $newModel نے پچھلے $replacedModel کی رجسٹریشن کی جگہ لے لی ہے اور اس کی رسائی منسوخ کر دی ہے۔ اگر آپ نے یہ فون دوبارہ نہیں جوڑا تو اپنے بچے کی ڈیوائسز چیک کریں۔';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'آپ کے بچے نے ایک ایپ انسٹال کرنے کی اجازت مانگی ہے۔';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'کسی نامعلوم شخص نے آپ کے بچے سے رابطہ کیا۔';
+
+  @override
+  String get alertBodyRingGeneric => 'فون کی گھنٹی کے بارے میں ایک اپ ڈیٹ ہے۔';
+
+  @override
+  String get alertBodyGeneric => 'اس الرٹ کا جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model نے $minutes منٹ سے رپورٹ نہیں بھیجی۔';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'آپ کا بچہ $label میں داخل ہوا۔';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'آپ کا بچہ $label سے نکل گیا۔';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return '$app میں حفاظتی تشویش کی نشاندہی ہوئی۔';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged => 'ایک نشان زد YouTube ویڈیو دیکھی گئی۔';
 }
