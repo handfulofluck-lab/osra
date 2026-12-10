@@ -121,7 +121,7 @@ class RestartAlertText {
     // Pure Gregorian day step in UTC avoids any local phone DST anomaly on yesterday comparison.
     final yesterday = DateTime.utc(familyNow.year, familyNow.month, familyNow.day - 1);
 
-    final isolatedDevice = ltrIsolate(model);
+    final isolatedDevice = isolateDeviceLabel(model);
     final clock = normalizeDigits(DateFormat('HH:mm', 'en').format(familyBoot));
     final isolatedClock = ltrIsolate(clock);
 

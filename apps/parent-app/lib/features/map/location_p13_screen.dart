@@ -97,7 +97,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  commandRefusalText(l10n, 'locate_now', device.model, body['reason']),
+                  commandRefusalText(l10n, 'locate_now', device.effectiveName, body['reason']),
                 ),
               ),
             );
@@ -106,7 +106,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           if (mounted) {
             showErrorSnackBar(
               context,
-              commandErrorText(l10n, 'locate_now', device.model, e),
+              commandErrorText(l10n, 'locate_now', device.effectiveName, e),
               onRetry: () => _refreshLocation(child, device),
             );
           }
@@ -140,7 +140,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              commandRefusalText(l10n, cmd, device.model, body['reason']),
+              commandRefusalText(l10n, cmd, device.effectiveName, body['reason']),
             ),
           ),
         );
@@ -152,7 +152,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
           content: Text(
             l10n.commandQueued(
               cmd == 'ring' ? l10n.commandRing : l10n.commandStopRing,
-              ltrIsolate(device.model),
+              isolateDeviceLabel(device.effectiveName),
             ),
           ),
         ),
@@ -160,7 +160,7 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
     } on DioException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, cmd, device.model, e))),
+          SnackBar(content: Text(commandErrorText(l10n, cmd, device.effectiveName, e))),
         );
       }
     } finally {
