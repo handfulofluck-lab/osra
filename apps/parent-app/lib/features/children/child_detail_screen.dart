@@ -36,6 +36,8 @@ import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
+import 'child_platform.dart';
+import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
 import 'pending_command_watcher.dart';
@@ -212,6 +214,9 @@ class _OverviewTab extends ConsumerWidget {
       for (final d in overview?.devicesFor(childId) ?? const <Device>[])
         resolveDeviceDisplayName(d, renameOverrides),
     ];
+    final iphoneOnly = isIphoneOnlyChild(devices);
+    final rules = ref.watch(rulesProvider(childId)).valueOrNull;
+    final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final canManageDevices = overview?.parent.role == 'owner' ||
         overview?.parent.permissions.contains('devices') == true;
     if (overview == null)
@@ -424,6 +429,51 @@ class _OverviewTab extends ConsumerWidget {
                   subtitle: Text(l10n.bornYear(child.birthYear)),
                 ),
               ),
+              if (iphoneOnly) ...[
+                const SizedBox(height: AppSpace.sm),
+                // #1046 (UI/UX Bureau 7120870405): on the child profile, show the plain iPhone
+                // screen-time line and keep the daily limit visible.
+                Card(
+                  key: const ValueKey('childProfileIphoneScreenTimeCard'),
+                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  elevation: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpace.md),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.phone_iphone,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.screenTimeShownOnIphone(firstStrongIsolate(child.displayName)),
+                                key: const ValueKey('childProfileIphoneScreenTime'),
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              if (dailyLimit > 0) ...[
+                                const SizedBox(height: AppSpace.xxs),
+                                Text(
+                                  l10n.appStateLimit(formatAppLimit(l10n, dailyLimit)),
+                                  key: const ValueKey('childProfileDailyLimit'),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpace.sm),
               FilledButton.tonal(
                 key: const ValueKey('overviewEditRulesButton'),
@@ -1045,8 +1095,9 @@ class _AppsTab extends ConsumerWidget {
     final rules = ref.watch(rulesProvider(childId));
     final overview = ref.watch(familyProvider).valueOrNull;
     final devices = overview?.devicesFor(childId) ?? const <Device>[];
-    final childHasIphone = devices.any((d) => d.platform == 'ios');
-    final childHasAndroid = devices.any((d) => d.platform == 'android');
+    final childHasIphone = hasIphoneDevice(devices);
+    final childHasAndroid = hasAndroidDevice(devices);
+    final iphoneOnly = isIphoneOnlyChild(devices);
     // U40 (#953): headings exist only for a child who has both phones. With one platform the tab is
     // about one list, and a heading over the only list says nothing a parent cannot see.
     final mixedFamily = childHasAndroid && childHasIphone;
@@ -1103,39 +1154,24 @@ class _AppsTab extends ConsumerWidget {
                   ),
                 ),
               const SizedBox(height: AppSpace.sm),
-            ] else if (childHasIphone) ...[
-              // U42 (#953): the iPhone empty state, so a parent is never told about a PIN or where a
-              // group was made. The child's name is isolated because it is Latin inside an Arabic line.
-              Card(
-                key: const ValueKey('appsTabIphoneSetupCard'),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(l10n.appPickerIosEmptyTitle,
-                          style: Theme.of(context).textTheme.titleSmall),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(l10n.appPickerIosEmptyBody(ltrIsolate(childName)),
-                          style: Theme.of(context).textTheme.bodySmall),
-                      // P-09 (Fix 8): the iPhone app list is not read from the phone yet, and a parent must
-                      // be told that here rather than discover an empty list and guess why.
-                      const SizedBox(height: AppSpace.sm),
-                      Row(
-                        key: const ValueKey('appsTabIphoneNotYet'),
-                        children: [
-                          Icon(Icons.schedule, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          const SizedBox(width: AppSpace.xs),
-                          Flexible(
-                            child: Text(l10n.appsNotYetOnIphone,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+              if (iphoneOnly) ...[
+                // #1046 (UI/UX Bureau 7120870405): keep the plain explanation visible beneath the
+                // iPhone app groups so an iPhone-only child never reads as missing a per-app list.
+                IphoneAppDetailsCard(
+                  key: const ValueKey('appsTabIphoneSetupCard'),
+                  childName: childName,
+                  showNotYetNote: true,
                 ),
+                const SizedBox(height: AppSpace.sm),
+              ],
+            ] else if (childHasIphone) ...[
+              // #1046 (UI/UX Bureau 7120870405): neutral iPhone empty-state card with phone_iphone
+              // icon, surfaceContainer colour, "How it works" 3-step sheet (no PIN copy, U42),
+              // and P-09 Fix 8 "Not yet available on iPhone" note.
+              IphoneAppDetailsCard(
+                key: const ValueKey('appsTabIphoneSetupCard'),
+                childName: childName,
+                showNotYetNote: true,
               ),
               const SizedBox(height: AppSpace.sm),
             ],
@@ -1174,7 +1210,7 @@ class _AppsTab extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
                 child: Center(child: Text(l10n.noPerAppRules)),
               )
-            else if (ruleSet.appRules.isNotEmpty)
+            else if (canManagePerAppRules && ruleSet.appRules.isNotEmpty)
               for (final r in ruleSet.appRules)
                 ListTile(
                   leading: Icon(switch (r.action) {

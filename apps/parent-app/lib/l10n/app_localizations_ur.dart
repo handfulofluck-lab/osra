@@ -1828,6 +1828,21 @@ class AppLocalizationsUr extends AppLocalizations {
       'آپ کا جواب OSRA کو پیغامات بہتر طریقے سے جانچنے میں مدد دیتا ہے۔';
 
   @override
+  String get ownerPresenceBody =>
+      'اپنے خاندان کی سیٹنگز میں تبدیلیاں محفوظ کرنے کے لیے فون کا لاک کھولیں۔';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'کوئی تبدیلی نہیں کی گئی۔ محفوظ کرنے کے لیے اپنی شناخت کی تصدیق کریں۔';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'پہلے اسکرین لاک سیٹ کریں';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'آپ کے خاندان کی سیٹنگز کو محفوظ رکھنے کے لیے، OSRA اس فون کا لاک کھولنے کے بعد ہی تبدیلیاں محفوظ کرتا ہے۔ سیٹنگز میں PIN، پیٹرن، فنگر پرنٹ یا فیس ان لاک شامل کریں، پھر واپس آئیں۔';
+
+  @override
   String get flagVoteThanks => 'شکریہ، نوٹ کر لیا گیا';
 
   @override
@@ -3877,6 +3892,41 @@ class AppLocalizationsUr extends AppLocalizations {
   String get appsNotYetOnIphone => 'ابھی iPhone پر دستیاب نہیں';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'ایپ کی تفصیلات $child کے iPhone پر رہتی ہیں';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple ایپس کی فہرست یا استعمال کے منٹ دوسری ایپس کے ساتھ شیئر نہیں کرتا۔ آپ اب بھی $child کے iPhone سے ایپس بلاک کر سکتے ہیں اور حدود مقرر کر سکتے ہیں۔';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'یہ کیسے کام کرتا ہے';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'اسکرین ٹائم: $child کے iPhone پر دکھایا جاتا ہے';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'iPhone پر ایپ کنٹرول کیسے کام کرتا ہے';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child کے iPhone پر OSRA کھولیں اور ان ایپس کے گروپ بنائیں جنہیں آپ منظم کرنا چاہتے ہیں۔';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'ہر ایپ گروپ آپ کے فون پر OSRA میں ظاہر ہوتا ہے تاکہ آپ اسے کسی بھی وقت بلاک یا اجازت دے سکیں۔';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'فی ایپ استعمال کے منٹ دیکھنے کے لیے $child کے iPhone پر Settings > Screen Time کھولیں۔';
+  }
+
+  @override
   String get appAboutThisApp => 'اس ایپ کے بارے میں';
 
   @override
@@ -5314,4 +5364,125 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'اس خاندان میں آپ کے کردار میں الرٹس شامل نہیں ہیں، اس لیے اس فون پر الرٹ کی اطلاعات نہیں آتیں۔ خاندان کا مالک اسے تبدیل کر سکتا ہے۔';
+
+  @override
+  String get alertTitleAgentUpdated => 'ایک فون پر OSRA اپ ڈیٹ ہوا';
+
+  @override
+  String get alertTitleDeviceSilent => 'ایک فون نے رپورٹ بھیجنا بند کر دیا';
+
+  @override
+  String get alertTitleProtectionOff => 'OSRA کا تحفظ بند کر دیا گیا';
+
+  @override
+  String get alertTitleAdminRemoved => 'ان انسٹال تحفظ بند کر دیا گیا';
+
+  @override
+  String get alertTitleRemovalAttempt => 'کسی نے تحفظ ہٹانے کی کوشش کی';
+
+  @override
+  String get alertTitlePinLocked => 'والدین کے PIN کی بہت زیادہ غلط کوششیں';
+
+  @override
+  String get alertTitleFilterOff => 'ویب فلٹر منقطع ہو گیا';
+
+  @override
+  String get alertTitleFilterBypassed => 'ویب فلٹر کو بائی پاس کیا گیا';
+
+  @override
+  String get alertTitleOverlayRevoked => 'بلاک اسکرین کی اجازت ہٹا دی گئی';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model دوبارہ شروع ہوا۔';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'آپ کے بچے نے ایک بلاک شدہ سائٹ کھولنے کی کوشش کی۔';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'آپ کے بچے نے ایک بلاک شدہ ایپ کھولنے کی کوشش کی۔';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'آپ کے بچے نے اسکرین ٹائم کی حد پوری کر لی ہے۔';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'محفوظ شدہ مقام کے قریب آپ کے بچے کی لوکیشن تبدیل ہوئی۔';
+
+  @override
+  String get alertBodySos =>
+      'آپ کے بچے نے SOS الرٹ بھیجا ہے۔ خیریت معلوم کرنے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyAiConcern =>
+      'تشویش ناک مواد کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'ممکنہ سائبر بُلنگ کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodySelfHarm =>
+      'ممکنہ خود کو نقصان پہنچانے کے خطرے کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyGrooming =>
+      'ممکنہ گرومنگ کی نشاندہی ہوئی۔ جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyTamper =>
+      'OSRA کے تحفظ کو آپ کی توجہ درکار ہے۔ کیا ہوا یہ دیکھنے کے لیے OSRA کھولیں۔';
+
+  @override
+  String get alertBodyAgentUpdated => 'ایک فون پر OSRA اپ ڈیٹ ہوا۔';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'نئے جوڑے گئے $newModel نے پچھلے $replacedModel کی رجسٹریشن کی جگہ لے لی ہے اور اس کی رسائی منسوخ کر دی ہے۔ اگر آپ نے یہ فون دوبارہ نہیں جوڑا تو اپنے بچے کی ڈیوائسز چیک کریں۔';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'آپ کے بچے نے ایک ایپ انسٹال کرنے کی اجازت مانگی ہے۔';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'کسی نامعلوم شخص نے آپ کے بچے سے رابطہ کیا۔';
+
+  @override
+  String get alertBodyRingGeneric => 'فون کی گھنٹی کے بارے میں ایک اپ ڈیٹ ہے۔';
+
+  @override
+  String get alertBodyGeneric => 'اس الرٹ کا جائزہ لینے کے لیے OSRA کھولیں۔';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model نے $minutes منٹ سے رپورٹ نہیں بھیجی۔';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'آپ کا بچہ $label میں داخل ہوا۔';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'آپ کا بچہ $label سے نکل گیا۔';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return '$app میں حفاظتی تشویش کی نشاندہی ہوئی۔';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged => 'ایک نشان زد YouTube ویڈیو دیکھی گئی۔';
 }

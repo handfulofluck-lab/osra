@@ -1810,6 +1810,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flagVoteHelp => 'Your answer helps OSRA check messages better.';
 
   @override
+  String get ownerPresenceBody =>
+      'Unlock to save changes to your family\'s settings.';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'Nothing was changed. Confirm it\'s you to save.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'Set a screen lock first';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'To keep your family\'s settings safe, OSRA only saves changes after you unlock this phone. Add a PIN, pattern, fingerprint or face unlock in Settings, then come back.';
+
+  @override
   String get flagVoteThanks => 'Thanks, noted';
 
   @override
@@ -3838,6 +3853,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appsNotYetOnIphone => 'Not yet available on iPhone';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'App details stay on $child\'s iPhone';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple doesn\'t share the list of apps or minutes used with other apps. You can still block apps and set limits from $child\'s iPhone.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'How it works';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Screen time: shown on $child\'s iPhone';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'How app control works on iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Open OSRA on $child\'s iPhone and group the apps you want to manage.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Each app group appears in OSRA on your phone so you can block or allow it anytime.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'To check minutes used per app, open Settings > Screen Time on $child\'s iPhone.';
+  }
+
+  @override
   String get appAboutThisApp => 'About this app';
 
   @override
@@ -5264,4 +5314,124 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'Your role in this family does not include alerts, so this phone gets no alert notifications. The family owner can change this.';
+
+  @override
+  String get alertTitleAgentUpdated => 'OSRA was updated on a phone';
+
+  @override
+  String get alertTitleDeviceSilent => 'A phone stopped reporting';
+
+  @override
+  String get alertTitleProtectionOff => 'OSRA\'s protection was turned off';
+
+  @override
+  String get alertTitleAdminRemoved => 'Uninstall protection was turned off';
+
+  @override
+  String get alertTitleRemovalAttempt => 'Someone tried to remove protection';
+
+  @override
+  String get alertTitlePinLocked => 'Too many wrong parent PIN tries';
+
+  @override
+  String get alertTitleFilterOff => 'The web filter was disconnected';
+
+  @override
+  String get alertTitleFilterBypassed => 'The web filter was bypassed';
+
+  @override
+  String get alertTitleOverlayRevoked =>
+      'The block screen permission was removed';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model restarted.';
+  }
+
+  @override
+  String get alertBodyWebThreat => 'Your child tried to open a blocked site.';
+
+  @override
+  String get alertBodyAppBlocked => 'Your child tried to open a blocked app.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'Your child reached their screen-time limit.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'Your child\'s location changed around a saved place.';
+
+  @override
+  String get alertBodySos =>
+      'Your child sent an SOS alert. Open OSRA to check on them.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'Concerning content was detected. Open OSRA to review it.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'Possible cyberbullying was detected. Open OSRA to review it.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'Possible self-harm risk was detected. Open OSRA to review it.';
+
+  @override
+  String get alertBodyGrooming =>
+      'Possible grooming was detected. Open OSRA to review it.';
+
+  @override
+  String get alertBodyTamper =>
+      'OSRA\'s protection needs attention. Open OSRA to review what happened.';
+
+  @override
+  String get alertBodyAgentUpdated => 'OSRA was updated on a phone.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'A newly paired $newModel replaced the previous $replacedModel enrollment and revoked its access. If you did not re-pair this phone, check your child\'s devices.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'A VPN that may bypass OSRA\'s protection was detected.';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'Your child requested permission to install an app.';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'Your child was contacted by an unknown person.';
+
+  @override
+  String get alertBodyRingGeneric => 'There is an update about a phone ring.';
+
+  @override
+  String get alertBodyGeneric => 'Open OSRA to review this alert.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model has not reported for $minutes minutes.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'Your child entered $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'Your child left $label.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return 'A safety concern was detected in $app.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged => 'A flagged YouTube video was watched.';
 }

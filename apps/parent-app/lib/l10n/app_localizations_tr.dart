@@ -1822,6 +1822,21 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız, OSRA\'nın mesajları daha iyi incelemesine yardımcı olur.';
 
   @override
+  String get ownerPresenceBody =>
+      'Ailenizin ayarlarındaki değişiklikleri kaydetmek için telefonun kilidini açın.';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'Hiçbir şey değiştirilmedi. Kaydetmek için kimliğinizi doğrulayın.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'Önce bir ekran kilidi ayarlayın';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'Ailenizin ayarlarını güvende tutmak için OSRA değişiklikleri yalnızca bu telefonun kilidini açtıktan sonra kaydeder. Ayarlar\'dan bir PIN, desen, parmak izi veya yüz tanıma ekleyin, ardından geri dönün.';
+
+  @override
   String get flagVoteThanks => 'Teşekkürler, kaydedildi';
 
   @override
@@ -3858,6 +3873,42 @@ class AppLocalizationsTr extends AppLocalizations {
   String get appsNotYetOnIphone => 'iPhone\'da henüz kullanılamıyor';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Uygulama ayrıntıları $child adlı çocuğun iPhone\'unda kalır';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple, uygulama listesini ve kullanım dakikalarını diğer uygulamalarla paylaşmaz. Yine de $child adlı çocuğun iPhone\'undan uygulamaları engelleyebilir ve sınır koyabilirsiniz.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Nasıl çalışır';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Ekran süresi: $child adlı çocuğun iPhone\'unda gösterilir';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle =>
+      'iPhone\'da uygulama kontrolü nasıl çalışır';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child adlı çocuğun iPhone\'unda OSRA\'yı açın ve yönetmek istediğiniz uygulamaları gruplayın.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Her uygulama grubu telefonunuzdaki OSRA\'da görünür; dilediğiniz zaman engelleyebilir veya izin verebilirsiniz.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Uygulama başına kullanım dakikalarını görmek için $child adlı çocuğun iPhone\'unda Ayarlar > Ekran Süresi\'ni açın.';
+  }
+
+  @override
   String get appAboutThisApp => 'Bu uygulama hakkında';
 
   @override
@@ -5289,4 +5340,128 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'Bu ailedeki rolünüz uyarıları kapsamadığı için bu telefona uyarı bildirimi gelmez. Aile sahibi bunu değiştirebilir.';
+
+  @override
+  String get alertTitleAgentUpdated => 'OSRA bir telefonda güncellendi';
+
+  @override
+  String get alertTitleDeviceSilent =>
+      'Bir telefon bildirim göndermeyi durdurdu';
+
+  @override
+  String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';
+
+  @override
+  String get alertTitleAdminRemoved => 'Kaldırma koruması kapatıldı';
+
+  @override
+  String get alertTitleRemovalAttempt => 'Birisi korumayı kaldırmaya çalıştı';
+
+  @override
+  String get alertTitlePinLocked => 'Çok fazla hatalı ebeveyn PIN denemesi';
+
+  @override
+  String get alertTitleFilterOff => 'Web filtresinin bağlantısı kesildi';
+
+  @override
+  String get alertTitleFilterBypassed => 'Web filtresi atlatıldı';
+
+  @override
+  String get alertTitleOverlayRevoked => 'Engelleme ekranı izni kaldırıldı';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model yeniden başlatıldı.';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'Çocuğunuz engellenmiş bir uygulamayı açmaya çalıştı.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'Çocuğunuz ekran süresi sınırına ulaştı.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.';
+
+  @override
+  String get alertBodySos =>
+      'Çocuğunuz bir SOS uyarısı gönderdi. Durumunu kontrol etmek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'Endişe verici içerik algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'Olası siber zorbalık algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'Olası kendine zarar verme riski algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyGrooming =>
+      'Olası istismar amaçlı yaklaşım algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyTamper =>
+      'OSRA koruması ilginizi gerektiriyor. Ne olduğunu incelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyAgentUpdated => 'OSRA bir telefonda güncellendi.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'Yeni eşleştirilen $newModel, önceki $replacedModel kaydının yerini aldı ve erişimini iptal etti. Bu telefonu siz yeniden eşleştirmediyseniz çocuğunuzun cihazlarını kontrol edin.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'OSRA korumasını atlatabilecek bir VPN algılandı.';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'Çocuğunuz bir uygulama yüklemek için izin istedi.';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'Bilinmeyen bir kişi çocuğunuzla iletişime geçti.';
+
+  @override
+  String get alertBodyRingGeneric =>
+      'Telefon çaldırma hakkında bir güncelleme var.';
+
+  @override
+  String get alertBodyGeneric => 'Bu uyarıyı incelemek için OSRA\'yı açın.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model, $minutes dakikadır bildirim göndermedi.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'Çocuğunuz $label konumuna girdi.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'Çocuğunuz $label konumundan ayrıldı.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return '$app içinde bir güvenlik endişesi algılandı.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged =>
+      'İşaretlenmiş bir YouTube videosu izlendi.';
 }

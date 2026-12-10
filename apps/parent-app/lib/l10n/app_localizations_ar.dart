@@ -548,7 +548,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get deliveryStatus => 'حالة التسليم';
 
   @override
-  String get ring => 'رن';
+  String get ring => 'رنين';
 
   @override
   String get lock => 'قفل';
@@ -990,7 +990,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get commandUnlock => 'فتح القفل';
 
   @override
-  String get commandRing => 'رن';
+  String get commandRing => 'رنين';
 
   @override
   String get commandStopRing => 'إيقاف الرنين';
@@ -1958,6 +1958,20 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get flagVoteHelp =>
       'إجابتك تساعد تطبيق أسرة للأطفال على فحص الرسائل بدقة أكبر.';
+
+  @override
+  String get ownerPresenceBody =>
+      'افتح قفل الهاتف لحفظ التغييرات في إعدادات عائلتك.';
+
+  @override
+  String get ownerPresenceCancelled => 'لم يتغيّر شيء. أكّد هويتك للحفظ.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'فعّل قفل الشاشة أولًا';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'لحماية إعدادات عائلتك، لا يحفظ تطبيق أسرة أي تغيير إلا بعد فتح قفل هذا الهاتف. أضف رمز PIN أو نقشًا أو بصمة إصبع أو فتح القفل بالوجه من الإعدادات، ثم عُد إلى هنا.';
 
   @override
   String get flagVoteThanks => 'شكرًا، سُجّلت إجابتك';
@@ -4064,6 +4078,41 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appsNotYetOnIphone => 'غير متاح بعد على آيفون';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'تبقى تفاصيل التطبيقات على آيفون $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'لا تشارك Apple قائمة التطبيقات ولا دقائق الاستخدام مع التطبيقات الأخرى. ولكن يمكنك حظر التطبيقات وتحديد الحدود من آيفون $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'كيف يعمل ذلك';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'وقت الشاشة: يُعرض على آيفون $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'كيف يعمل التحكم بالتطبيقات على آيفون';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'افتح تطبيق أسرة للأطفال على آيفون $child وأضف التطبيقات التي تريد إدارتها إلى مجموعات.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'تظهر كل مجموعة تطبيقات هنا، لتتمكن من حظرها أو السماح بها في أي وقت.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'لمعرفة دقائق استخدام كل تطبيق، افتح «الإعدادات» ثم «مدة استخدام الجهاز» على آيفون $child.';
+  }
+
+  @override
   String get appAboutThisApp => 'عن هذا التطبيق';
 
   @override
@@ -5611,4 +5660,123 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'دورك في هذه العائلة لا يشمل التنبيهات، لذلك لا تصل إلى هذا الهاتف إشعارات التنبيهات. يمكن لمالك العائلة تغيير ذلك.';
+
+  @override
+  String get alertTitleAgentUpdated =>
+      'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف';
+
+  @override
+  String get alertTitleDeviceSilent => 'توقّف أحد الهواتف عن إرسال حالته';
+
+  @override
+  String get alertTitleProtectionOff => 'تم إيقاف حماية تطبيق أسرة للأطفال';
+
+  @override
+  String get alertTitleAdminRemoved => 'تم إيقاف الحماية من إلغاء التثبيت';
+
+  @override
+  String get alertTitleRemovalAttempt => 'محاولة لإزالة الحماية';
+
+  @override
+  String get alertTitlePinLocked => 'محاولات خاطئة كثيرة لإدخال رمز الوالدين';
+
+  @override
+  String get alertTitleFilterOff => 'انقطع اتصال تصفية الويب';
+
+  @override
+  String get alertTitleFilterBypassed => 'تم تجاوز تصفية الويب';
+
+  @override
+  String get alertTitleOverlayRevoked => 'تم سحب إذن شاشة الحظر';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return 'أُعيد تشغيل $model.';
+  }
+
+  @override
+  String get alertBodyWebThreat => 'حاول طفلك فتح موقع محظور.';
+
+  @override
+  String get alertBodyAppBlocked => 'حاول طفلك فتح تطبيق محظور.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'بلغ طفلك الحد المسموح لوقت الشاشة.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'تغيّر موقع طفلك بالقرب من مكان محفوظ.';
+
+  @override
+  String get alertBodySos =>
+      'أرسل طفلك تنبيه استغاثة. افتح تطبيق أسرة للاطمئنان عليه.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'تم رصد محتوى مقلق. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'تم رصد احتمال تنمّر إلكتروني. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'تم رصد احتمال خطر إيذاء النفس. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyGrooming =>
+      'تم رصد احتمال استدراج. افتح تطبيق أسرة لمراجعته.';
+
+  @override
+  String get alertBodyTamper =>
+      'تحتاج حماية تطبيق أسرة إلى انتباهك. افتح تطبيق أسرة لمراجعة ما حدث.';
+
+  @override
+  String get alertBodyAgentUpdated =>
+      'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'استُبدل الجهاز السابق $replacedModel بالجهاز المقترن حديثًا $newModel، وأُلغي وصول الجهاز السابق. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.';
+
+  @override
+  String get alertBodyInstallRequest => 'طلب طفلك الإذن لتثبيت تطبيق.';
+
+  @override
+  String get alertBodyUnknownContact => 'تواصل شخص غير معروف مع طفلك.';
+
+  @override
+  String get alertBodyRingGeneric => 'يوجد تحديث بخصوص رنين الهاتف.';
+
+  @override
+  String get alertBodyGeneric => 'افتح تطبيق أسرة لمراجعة هذا التنبيه.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return 'لم يُرسِل $model أي تحديث منذ $minutes دقيقة.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'دخل طفلك $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'غادر طفلك $label.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return 'تم رصد تنبيه أمان في $app.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged => 'تمت مشاهدة فيديو مقلق على يوتيوب.';
 }
