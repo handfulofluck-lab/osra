@@ -116,15 +116,32 @@ String formatGeneralAlertBody(
   final bodyKey = alert.metadata['bodyKey'];
   String stringParam(String name) {
     final value = params[name];
-    return value is String ? value : '';
+    return value is String ? value.trim() : '';
   }
 
-  String fallback() => isEnglish ||
-          (bodyKey != 'alertBodySetupCompleted' &&
-              bodyKey != 'alertBodySetupIncomplete' &&
-              bodyKey != 'alertBodyDataCleared' &&
-              bodyKey != 'alertBodyAppUninstalled' &&
-              bodyKey != 'alertBodyChildDeleted')
+  int? positiveIntParam(String name) {
+    final value = params[name];
+    if (value is num && value.isFinite && value > 0 && value == value.roundToDouble()) {
+      return value.toInt();
+    }
+    return null;
+  }
+
+  const parameterizedNonEnglishFailClosed = <String>{
+    'alertBodySetupCompleted',
+    'alertBodySetupIncomplete',
+    'alertBodyDataCleared',
+    'alertBodyAppUninstalled',
+    'alertBodyChildDeleted',
+    'alertBodyDeviceReplaced',
+    'alertBodyDeviceSilent',
+    'alertBodyGeofenceEnter',
+    'alertBodyGeofenceExit',
+    'alertBodySocialConcern',
+    'alertBodyDeviceRestarted',
+  };
+
+  String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
       ? alert.body
       : '';
   switch (bodyKey) {
@@ -136,13 +153,7 @@ String formatGeneralAlertBody(
       final childName = stringParam('childName');
       if (childName.isEmpty) break;
       final isolatedName = firstStrongIsolate(childName);
-      final rawCount = params['count'];
-      final count = rawCount is num &&
-              rawCount.isFinite &&
-              rawCount > 0 &&
-              rawCount == rawCount.roundToDouble()
-          ? rawCount.toInt()
-          : null;
+      final count = positiveIntParam('count');
       if (count == null)
         return l10n.alertBodySetupIncompleteGeneric(isolatedName);
       final rawMissing = alert.metadata['missing'];
@@ -173,9 +184,11 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
       return l10n.alertBodyProtectionRemovedForUninstall;
+    case 'alertBodyLocationDisabled':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_disabled':
       return l10n.alertBodyLocationDisabled;
+    case 'alertBodyLocationRestored':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_restored':
       return l10n.alertBodyLocationRestored;
@@ -194,6 +207,77 @@ String formatGeneralAlertBody(
         return l10n.alertBodySearchFlagged(
           ltrIsolate(formatSearchEngineLabel(engine, l10n)),
         );
+      }
+    case 'alertBodyWebThreat':
+      return l10n.alertBodyWebThreat;
+    case 'alertBodyAppBlocked':
+      return l10n.alertBodyAppBlocked;
+    case 'alertBodyScreenTimeExceeded':
+      return l10n.alertBodyScreenTimeExceeded;
+    case 'alertBodyGeofenceGeneric':
+      return l10n.alertBodyGeofenceGeneric;
+    case 'alertBodySos':
+      return l10n.alertBodySos;
+    case 'alertBodyAiConcern':
+      return l10n.alertBodyAiConcern;
+    case 'alertBodyCyberbullying':
+      return l10n.alertBodyCyberbullying;
+    case 'alertBodySelfHarm':
+      return l10n.alertBodySelfHarm;
+    case 'alertBodyGrooming':
+      return l10n.alertBodyGrooming;
+    case 'alertBodyTamper':
+      return l10n.alertBodyTamper;
+    case 'alertBodyAgentUpdated':
+      return l10n.alertBodyAgentUpdated;
+    case 'alertBodyDeviceReplaced':
+      final newModel = stringParam('newModel');
+      final replacedModel = stringParam('replacedModel');
+      if (newModel.isNotEmpty && replacedModel.isNotEmpty) {
+        return l10n.alertBodyDeviceReplaced(
+          ltrIsolate(newModel),
+          ltrIsolate(replacedModel),
+        );
+      }
+    case 'alertBodyVpnDetected':
+      return l10n.alertBodyVpnDetected;
+    case 'alertBodyInstallRequest':
+      return l10n.alertBodyInstallRequest;
+    case 'alertBodyUnknownContact':
+      return l10n.alertBodyUnknownContact;
+    case 'alertBodyRingGeneric':
+      return l10n.alertBodyRingGeneric;
+    case 'alertBodyGeneric':
+      return l10n.alertBodyGeneric;
+    case 'alertBodyDeviceSilent':
+      final model = stringParam('model');
+      final minutes = positiveIntParam('minutes');
+      if (model.isNotEmpty && minutes != null) {
+        return l10n.alertBodyDeviceSilent(ltrIsolate(model), minutes);
+      }
+    case 'alertBodyGeofenceEnter':
+      final label = stringParam('label');
+      if (label.isNotEmpty) {
+        return l10n.alertBodyGeofenceEnter(firstStrongIsolate(label));
+      }
+    case 'alertBodyGeofenceExit':
+      final label = stringParam('label');
+      if (label.isNotEmpty) {
+        return l10n.alertBodyGeofenceExit(firstStrongIsolate(label));
+      }
+    case 'alertBodySocialConcern':
+      final app = stringParam('app');
+      if (app.isNotEmpty) {
+        return l10n.alertBodySocialConcern(
+          firstStrongIsolate(socialAppLabel(app, l10n)),
+        );
+      }
+    case 'alertBodyYouTubeFlagged':
+      return l10n.alertBodyYouTubeFlagged;
+    case 'alertBodyDeviceRestarted':
+      final model = stringParam('model');
+      if (model.isNotEmpty) {
+        return l10n.alertBodyDeviceRestarted(ltrIsolate(model));
       }
   }
   return fallback();
