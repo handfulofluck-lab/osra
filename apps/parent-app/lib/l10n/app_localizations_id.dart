@@ -5280,4 +5280,129 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'Peran Anda di keluarga ini tidak mencakup peringatan, sehingga ponsel ini tidak menerima notifikasi peringatan. Pemilik keluarga dapat mengubahnya.';
+
+  @override
+  String get alertTitleAgentUpdated => 'OSRA diperbarui di sebuah ponsel';
+
+  @override
+  String get alertTitleDeviceSilent => 'Sebuah ponsel berhenti melapor';
+
+  @override
+  String get alertTitleProtectionOff => 'Perlindungan OSRA dimatikan';
+
+  @override
+  String get alertTitleAdminRemoved =>
+      'Perlindungan penghapusan instalasi dimatikan';
+
+  @override
+  String get alertTitleRemovalAttempt =>
+      'Seseorang mencoba menghapus perlindungan';
+
+  @override
+  String get alertTitlePinLocked =>
+      'Terlalu banyak percobaan PIN orang tua yang salah';
+
+  @override
+  String get alertTitleFilterOff => 'Filter web terputus';
+
+  @override
+  String get alertTitleFilterBypassed => 'Filter web dilewati';
+
+  @override
+  String get alertTitleOverlayRevoked => 'Izin layar pemblokiran dicabut';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model dimulai ulang.';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'Anak Anda mencoba membuka situs yang diblokir.';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'Anak Anda mencoba membuka aplikasi yang diblokir.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'Anak Anda telah mencapai batas waktu layar.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'Lokasi anak Anda berubah di sekitar tempat tersimpan.';
+
+  @override
+  String get alertBodySos =>
+      'Anak Anda mengirim peringatan SOS. Buka OSRA untuk memeriksanya.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'Konten yang mengkhawatirkan terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'Kemungkinan perundungan siber terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'Kemungkinan risiko melukai diri terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodyGrooming =>
+      'Kemungkinan grooming terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodyTamper =>
+      'Perlindungan OSRA memerlukan perhatian Anda. Buka OSRA untuk meninjau apa yang terjadi.';
+
+  @override
+  String get alertBodyAgentUpdated => 'OSRA diperbarui di sebuah ponsel.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return '$newModel yang baru dipasangkan menggantikan pendaftaran $replacedModel sebelumnya dan mencabut aksesnya. Jika Anda tidak memasangkan ulang ponsel ini, periksa perangkat anak Anda.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'VPN yang dapat melewati perlindungan OSRA terdeteksi.';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'Anak Anda meminta izin untuk menginstal aplikasi.';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'Anak Anda dihubungi oleh orang yang tidak dikenal.';
+
+  @override
+  String get alertBodyRingGeneric => 'Ada pembaruan tentang dering ponsel.';
+
+  @override
+  String get alertBodyGeneric => 'Buka OSRA untuk meninjau peringatan ini.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model belum melapor selama $minutes menit.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'Anak Anda memasuki $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'Anak Anda meninggalkan $label.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return 'Masalah keamanan terdeteksi di $app.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged =>
+      'Video YouTube yang ditandai telah ditonton.';
 }

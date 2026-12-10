@@ -106,11 +106,33 @@ class UnavailableOutcome(BaseModel):
     reason: Literal["timeout", "unavailable"]
 
 
+HYBRID_SECOND_LOOK_DISPATCH_LANGS: frozenset[str] = frozenset({"fr"})
+
+
 class ProviderResponse(BaseModel):
     trace_id: UUID4
     mode: Literal["bedrock", "own", "both"]
     region: Literal["eu-central-1", "eu-north-1"] = REGION
     outcomes: dict[Literal["bedrock", "own"], ScoredOutcome | UnavailableOutcome]
+    hybrid_second_look: bool | None = None
+
+
+def _hybrid_second_look_enabled() -> bool:
+    """Explicit opt-in gate (default off) so ADR-0046 own-only deployments never call Bedrock unexpectedly."""
+    raw = os.environ.get("OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED", "0")
+    if raw not in ("0", "1"):
+        raise HTTPException(status_code=404, detail="not_found")
+    return raw == "1"
+
+
+def _should_run_hybrid_second_look(lang: str | None) -> bool:
+    # Enforce the French-only outbound dispatch boundary in code even if a serving config lists extra languages.
+    if lang not in HYBRID_SECOND_LOOK_DISPATCH_LANGS:
+        return False
+    try:
+        return requires_hybrid_second_look(lang)
+    except Exception:
+        return False
 
 
 def _test_approval() -> tuple[datetime | None, set[str] | None, str]:
@@ -119,9 +141,13 @@ def _test_approval() -> tuple[datetime | None, set[str] | None, str]:
         or os.environ.get("OSRA_STAGING_QA_ANALYZER_ENABLED") != "1"
     ):
         raise HTTPException(status_code=404, detail="not_found")
+    hybrid_enabled = _hybrid_second_look_enabled()
     # Deployment injects the exact approved bytes from the private task configuration.
     system_prompt = os.environ.get("OSRA_STAGING_QA_SYSTEM_PROMPT", "")
     if consented_staging_scoring(APPROVED_PROMPT_SHA256):
+        # ADR-0046 keeps broader consented staging strictly on the Stockholm own model.
+        if hybrid_enabled:
+            raise HTTPException(status_code=404, detail="not_found")
         # Consent, opt-in and quota checks belong to the staging API, the private service's only caller.
         return None, None, system_prompt
     try:
@@ -234,9 +260,9 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
     if consented or (mode == "own" and cpu == "1" and os.environ.get("OSRA_OWN_MODEL_REGION") == STOCKHOLM_REGION):
         region = STOCKHOLM_REGION
 
-    async def bedrock():
+    async def bedrock(call_deadline=deadline):
         try:
-            categories = await asyncio.to_thread(_infer, data.text, trace, system_prompt, expires_at, deadline)
+            categories = await asyncio.to_thread(_infer, data.text, trace, system_prompt, expires_at, call_deadline)
         except (ConnectTimeoutError, ReadTimeoutError) as error:
             raise TimeoutError from error
         harmful = {key: score for key, score in categories.items() if key != "safe"}
@@ -261,6 +287,24 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
     if mode in ("own", "both"):
         selected["own"] = own
     results = await collect_provider_results(selected, deadline=deadline)
+
+    hybrid_second_look: bool | None = None
+    if mode == "own" and not consented and _hybrid_second_look_enabled():
+        own_result = results.get("own")
+        if own_result is not None and own_result.verdict is not None:
+            resolved_lang = own_result.verdict.language
+        else:
+            from own_model_service import detect_language
+            resolved_lang = detect_language(data.text)
+        if _should_run_hybrid_second_look(resolved_lang):
+            hybrid_second_look = True
+            second_look_deadline = min(deadline, monotonic() + MAX_INFERENCE_SECONDS)
+            second_look = await collect_provider_results(
+                {"bedrock": lambda: bedrock(second_look_deadline)},
+                deadline=second_look_deadline,
+            )
+            results["bedrock"] = second_look["bedrock"]
+
     outcomes = {}
     for provider, result in results.items():
         if result.verdict is None:
@@ -272,7 +316,13 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
             logger.info("staging QA provider scored trace_id=%s provider=%s model=%s",
                         trace, provider, outcome.model)
         outcomes[provider] = outcome
-    return ProviderResponse(trace_id=data.trace_id, mode=mode, region=region, outcomes=outcomes)
+    return ProviderResponse(
+        trace_id=data.trace_id,
+        mode=mode,
+        region=region,
+        outcomes=outcomes,
+        hybrid_second_look=hybrid_second_look,
+    )
 
 
 @router.post("/analyze/staging-qa", response_model=StagingQaResponse | ProviderResponse,
