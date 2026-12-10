@@ -110,6 +110,50 @@ describe("alerts routes", () => {
     await app.close();
   });
 
+  it("#1066 B: accepts the additive app_first_used category and still rejects an unknown one", async () => {
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    prismaMock.child.findUnique.mockResolvedValue(CHILD);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: "a-first-use", ...data }));
+
+    const payload = {
+      childId: CHILD.id,
+      deviceId: "dev-1",
+      severity: "info",
+      category: "app_first_used",
+      title: "New app used for the first time",
+      body: "Maps was opened for the first time on this device",
+      metadata: { packageId: "com.example.maps", appName: "Maps" },
+    };
+    const raw = JSON.stringify(payload);
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: {
+        "content-type": "application/json",
+        ...signV2(SECRET, raw, { caller: "ai-engine" }),
+      },
+      payload: raw,
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prismaMock.alert.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ category: "app_first_used" }) }),
+    );
+
+    // Control: the internal schema is still an enum, so a typo cannot create a category no screen renders.
+    const typo = JSON.stringify({ ...payload, category: "app_first_used_" });
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: {
+        "content-type": "application/json",
+        ...signV2(SECRET, typo, { caller: "ai-engine" }),
+      },
+      payload: typo,
+    });
+    expect(rejected.statusCode).toBe(400);
+    await app.close();
+  });
+
   it("redacts a web_threat to a hostless count while the site-name flag is off (Fable blocker B)", async () => {
     delete process.env.SITE_NAMES_ENABLED;
     const app = await buildApp(alertsRoutes, "/v1/alerts");
