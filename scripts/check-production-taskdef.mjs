@@ -307,6 +307,11 @@ export function checkTaskDefinition(doc, { preLaunch = false, account = null } =
     const reason = rule(env.get(name));
     if (reason) findings.push(`${name}: ${reason}`);
   }
+  // #1645 threat model row 8: when AWS WhatsApp is enabled, require an explicit EU AWS_WHATSAPP_REGION
+  // rather than relying on AWS_SMS_REGION / AWS_REGION fallback.
+  if (env.get('WHATSAPP_PROVIDER') === 'aws' && !env.has('AWS_WHATSAPP_REGION')) {
+    findings.push('AWS_WHATSAPP_REGION: required when WHATSAPP_PROVIDER is "aws" (must be an EU region, ADR-0030 / #1645)');
+  }
 
   // The cache holds sessions and revocations. Plain: TLS and no credential in the value. Secret: cannot be read.
   if (env.has('REDIS_URL')) {
@@ -535,6 +540,7 @@ function selftest() {
     ['WhatsApp mock allowlist forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_WHATSAPP_MOCK_NUMBERS', '+971501234567'), 'OSRA_STAGING_WHATSAPP_MOCK_NUMBERS: not allowed'],
     ['WhatsApp mock provider forbidden in production', (t) => setEnv(t, 'WHATSAPP_PROVIDER', 'mock'), 'WHATSAPP_PROVIDER: must be "disabled" or "aws" in production'],
     ['WhatsApp region outside EU', (t) => setEnv(t, 'AWS_WHATSAPP_REGION', 'us-east-1'), 'AWS_WHATSAPP_REGION: production WhatsApp region must be an EU region'],
+    ['WhatsApp AWS provider without explicit AWS_WHATSAPP_REGION', (t) => setEnv(t, 'WHATSAPP_PROVIDER', 'aws'), 'AWS_WHATSAPP_REGION: required when WHATSAPP_PROVIDER is "aws"'],
     ['OTP channel unknown', (t) => setEnv(t, 'OTP_CHANNEL', 'telegram'), 'OTP_CHANNEL: must be "whatsapp" or "sms"'],
     ['OTP per-number daily cap out of range', (t) => setEnv(t, 'OTP_PHONE_DAILY_CAP', '99'), 'OTP_PHONE_DAILY_CAP: per-number daily OTP cap'],
   ];
@@ -590,7 +596,15 @@ function selftest() {
     '--account fails a task definition, and its image, from any other account');
   say(checkTaskDefinition(goodTask(), { account: '000000000000' }).findings.length === 0, '--account accepts the matching account');
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 10} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  // WhatsApp AWS provider passes when paired with an explicit EU AWS_WHATSAPP_REGION.
+  const waOk = goodTask();
+  setEnv(waOk, 'OTP_CHANNEL', 'whatsapp');
+  setEnv(waOk, 'WHATSAPP_PROVIDER', 'aws');
+  setEnv(waOk, 'AWS_WHATSAPP_REGION', 'eu-central-1');
+  setEnv(waOk, 'WHATSAPP_ORIGINATION_PHONE_NUMBER_ID', 'phone-number-id-0123456789abcdef');
+  say(checkTaskDefinition(waOk).findings.length === 0, 'WHATSAPP_PROVIDER=aws with EU AWS_WHATSAPP_REGION passes');
+
+  console.log(failed === 0 ? `selftest: ${cases.length + 11} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 

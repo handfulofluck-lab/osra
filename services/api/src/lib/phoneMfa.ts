@@ -218,18 +218,25 @@ function fallbackClaimPhoneOwner(
   owner: string,
   ttlSeconds: number,
   nowMs: number = Date.now(),
-): boolean {
+): { ok: boolean; claimed: boolean } {
   const existing = fallbackPhoneCooldownOwners.get(key);
   if (existing && existing.expiresAtMs > nowMs) {
     // Allow same parent (governed by per-parent cooldown); block cross-account phone bombing.
-    return existing.owner === owner;
+    return { ok: existing.owner === owner, claimed: false };
   }
   if (!existing && fallbackPhoneCooldownOwners.size >= PHONE_MFA_FALLBACK_MAX_ENTRIES) {
     pruneExpiredPhoneOwners(nowMs);
-    if (fallbackPhoneCooldownOwners.size >= PHONE_MFA_FALLBACK_MAX_ENTRIES) return false;
+    if (fallbackPhoneCooldownOwners.size >= PHONE_MFA_FALLBACK_MAX_ENTRIES) {
+      return { ok: false, claimed: false };
+    }
   }
   fallbackPhoneCooldownOwners.set(key, { owner, expiresAtMs: nowMs + ttlSeconds * 1000 });
-  return true;
+  return { ok: true, claimed: true };
+}
+
+function fallbackHasActiveCooldown(key: string, nowMs: number = Date.now()): boolean {
+  const existing = fallbackCooldowns.get(key);
+  return existing !== undefined && existing > nowMs;
 }
 
 function pruneExpiredTimestamps(map: Map<string, number>, nowMs: number): void {
@@ -287,6 +294,7 @@ export type SmsQuotaRejection =
   | "sms_cooldown_active"
   | "sms_daily_limit_reached"
   | "sms_global_limit_reached"
+  | "sms_temporarily_unavailable"
   | "too_many_attempts";
 
 /** Check if the account-wide failed-attempt budget across resends is already exhausted. */
@@ -331,8 +339,11 @@ export async function recordAccountFailedAttempt(
  * 1. Account-wide failed-attempt budget (refuse issuing fresh codes while locked out).
  * 2. Per-parent 60 s resend cooldown.
  * 3. Per-parent daily send cap (counts link_phone, change_phone, AND login challenges).
- * 4. Per-target-phone cross-account 60 s cooldown + per-target-phone daily cap (#1645, HMAC-keyed).
- * 5. Global daily send cap.
+ * 4. Global daily send cap.
+ * 5. Cross-account per-target-phone 60 s owner lock + daily cap (`link_phone` / `change_phone` ONLY,
+ *    HMAC-keyed, #1645 / osra-security#137). Skipped on `login` so third-party accounts cannot lock
+ *    a parent out of signing in to their own verified number; released on any later refusal; cross-account
+ *    lock answers with generic `sms_temporarily_unavailable`.
  * 6. Rolling 15-minute spike alert log (`[security:sms-spike]`, zero PII).
  */
 export async function claimSmsSendQuotas(
@@ -360,11 +371,42 @@ export async function claimSmsSendQuotas(
   const spikeThreshold = smsSpikeThreshold(env);
   const dayTtlSeconds = 26 * 3600;
   const normalizedTarget = targetPhone ? normalizeE164Phone(targetPhone) : null;
-  const phoneHash = normalizedTarget ? phoneRateLimitHash(normalizedTarget, env) : null;
+  const applyCrossAccountPhoneLimits = Boolean(normalizedTarget) && purpose !== "login";
+  const phoneHash = applyCrossAccountPhoneLimits && normalizedTarget ? phoneRateLimitHash(normalizedTarget, env) : null;
   const phoneOwnerKey = phoneHash ? `otp:phone-owner:${phoneHash}` : null;
   const phoneDayKey = phoneHash ? `otp:phone-day:${phoneHash}:${day}` : null;
 
-  // 1. Cross-account per-target-phone 60s cooldown check BEFORE claiming caller cooldown/quotas (#1645)
+  const readCount = async (key: string): Promise<number> => {
+    try {
+      const raw = await getRedis().get(key);
+      const n = raw ? Number(raw) : 0;
+      return Number.isFinite(n) ? n : 0;
+    } catch {
+      return fallbackGetCount(key, nowMs);
+    }
+  };
+
+  // Phase 1: read-only pre-checks so a refused caller never locks a target number or burns another bucket.
+  let callerCooldownActive = false;
+  try {
+    callerCooldownActive = (await getRedis().get(cooldownKey)) !== null;
+  } catch {
+    callerCooldownActive = fallbackHasActiveCooldown(cooldownKey, nowMs);
+  }
+  if (callerCooldownActive) return { ok: false, reason: "sms_cooldown_active" };
+
+  if ((await readCount(parentDayKey)) >= parentCap) {
+    return { ok: false, reason: "sms_daily_limit_reached" };
+  }
+  if ((await readCount(globalDayKey)) >= globalCap) {
+    return { ok: false, reason: "sms_global_limit_reached" };
+  }
+  if (phoneDayKey && (await readCount(phoneDayKey)) >= phoneCap) {
+    return { ok: false, reason: "sms_daily_limit_reached" };
+  }
+
+  // Phase 2: atomic claims. Cross-account phone owner lock is rolled back if any later atomic check fails.
+  let claimedPhoneOwner = false;
   if (phoneOwnerKey) {
     let phoneOwnerOk = false;
     try {
@@ -372,17 +414,32 @@ export async function claimSmsSendQuotas(
       const setRes = await redis.set(phoneOwnerKey, parentId, "EX", RESEND_COOLDOWN_SECONDS, "NX");
       if (setRes === "OK") {
         phoneOwnerOk = true;
+        claimedPhoneOwner = true;
       } else {
         const existingOwner = await redis.get(phoneOwnerKey);
         phoneOwnerOk = existingOwner === parentId;
       }
     } catch {
-      phoneOwnerOk = fallbackClaimPhoneOwner(phoneOwnerKey, parentId, RESEND_COOLDOWN_SECONDS, nowMs);
+      const fb = fallbackClaimPhoneOwner(phoneOwnerKey, parentId, RESEND_COOLDOWN_SECONDS, nowMs);
+      phoneOwnerOk = fb.ok;
+      claimedPhoneOwner = fb.claimed;
     }
-    if (!phoneOwnerOk) return { ok: false, reason: "sms_cooldown_active" };
+    if (!phoneOwnerOk) return { ok: false, reason: "sms_temporarily_unavailable" };
   }
 
-  // 2. Per-parent cooldown check (60s NX)
+  const rollbackPhoneOwner = async (): Promise<void> => {
+    if (!claimedPhoneOwner || !phoneOwnerKey) return;
+    try {
+      const redis = getRedis();
+      const existing = await redis.get(phoneOwnerKey);
+      if (existing === parentId) await redis.del(phoneOwnerKey);
+    } catch {
+      const entry = fallbackPhoneCooldownOwners.get(phoneOwnerKey);
+      if (entry?.owner === parentId) fallbackPhoneCooldownOwners.delete(phoneOwnerKey);
+    }
+  };
+
+  // Per-parent cooldown claim (60s NX)
   let cooldownOk = false;
   try {
     const res = await getRedis().set(cooldownKey, "1", "EX", RESEND_COOLDOWN_SECONDS, "NX");
@@ -390,9 +447,12 @@ export async function claimSmsSendQuotas(
   } catch {
     cooldownOk = fallbackClaimNx(cooldownKey, RESEND_COOLDOWN_SECONDS, nowMs);
   }
-  if (!cooldownOk) return { ok: false, reason: "sms_cooldown_active" };
+  if (!cooldownOk) {
+    await rollbackPhoneOwner();
+    return { ok: false, reason: "sms_cooldown_active" };
+  }
 
-  // 3. Per-parent daily cap
+  // Per-parent daily cap
   let parentCount: number | null = null;
   try {
     const redis = getRedis();
@@ -402,10 +462,25 @@ export async function claimSmsSendQuotas(
     parentCount = fallbackIncr(parentDayKey, dayTtlSeconds, nowMs);
   }
   if (parentCount === null || parentCount > parentCap) {
+    await rollbackPhoneOwner();
     return { ok: false, reason: "sms_daily_limit_reached" };
   }
 
-  // 4. Per-target-phone daily cap across all accounts (#1645, HMAC-keyed)
+  // Global daily cap (checked BEFORE incrementing per-number daily cap so a global cap refusal never spends it)
+  let globalCount: number | null = null;
+  try {
+    const redis = getRedis();
+    globalCount = await redis.incr(globalDayKey);
+    if (globalCount === 1) await redis.expire(globalDayKey, dayTtlSeconds);
+  } catch {
+    globalCount = fallbackIncr(globalDayKey, dayTtlSeconds, nowMs);
+  }
+  if (globalCount === null || globalCount > globalCap) {
+    await rollbackPhoneOwner();
+    return { ok: false, reason: "sms_global_limit_reached" };
+  }
+
+  // Per-target-phone daily cap across accounts (`link_phone` / `change_phone` only, HMAC-keyed)
   if (phoneDayKey) {
     let phoneCount: number | null = null;
     try {
@@ -416,21 +491,9 @@ export async function claimSmsSendQuotas(
       phoneCount = fallbackIncr(phoneDayKey, dayTtlSeconds, nowMs);
     }
     if (phoneCount === null || phoneCount > phoneCap) {
+      await rollbackPhoneOwner();
       return { ok: false, reason: "sms_daily_limit_reached" };
     }
-  }
-
-  // 5. Global daily cap
-  let globalCount: number | null = null;
-  try {
-    const redis = getRedis();
-    globalCount = await redis.incr(globalDayKey);
-    if (globalCount === 1) await redis.expire(globalDayKey, dayTtlSeconds);
-  } catch {
-    globalCount = fallbackIncr(globalDayKey, dayTtlSeconds, nowMs);
-  }
-  if (globalCount === null || globalCount > globalCap) {
-    return { ok: false, reason: "sms_global_limit_reached" };
   }
 
   // 4. Rolling 15-minute spike alert (best-effort single warning per bucket; zero phone/code PII)
@@ -464,12 +527,18 @@ export async function claimSmsSendQuotas(
   return { ok: true, spikeAlerted };
 }
 
-/** Release the 60s resend cooldown when an outbound send fails transiently so the parent can retry. */
+/**
+ * Release the 60s resend cooldown when an outbound send fails transiently so the parent can retry.
+ * When `refundPhoneDailyCap` is true (transient provider failures only, never permanent failures),
+ * also refunds 1 slot of the cross-account per-number daily counter so a provider outage cannot lock
+ * a number out for 26 hours (#1649 F2).
+ */
 export async function releaseSmsCooldown(
   parentId: string,
   purpose: PhoneChallengePurpose,
   targetPhone?: string,
   env: NodeJS.ProcessEnv = process.env,
+  options?: { refundPhoneDailyCap?: boolean },
 ): Promise<void> {
   const cooldownKey = `sms:2fa:cooldown:${parentId}:${purpose}`;
   try {
@@ -477,9 +546,10 @@ export async function releaseSmsCooldown(
   } catch {
     fallbackCooldowns.delete(cooldownKey);
   }
-  const normalizedTarget = targetPhone ? normalizeE164Phone(targetPhone) : null;
+  const normalizedTarget = purpose !== "login" && targetPhone ? normalizeE164Phone(targetPhone) : null;
   if (normalizedTarget) {
-    const phoneOwnerKey = `otp:phone-owner:${phoneRateLimitHash(normalizedTarget, env)}`;
+    const phoneHash = phoneRateLimitHash(normalizedTarget, env);
+    const phoneOwnerKey = `otp:phone-owner:${phoneHash}`;
     try {
       const redis = getRedis();
       const existing = await redis.get(phoneOwnerKey);
@@ -487,6 +557,23 @@ export async function releaseSmsCooldown(
     } catch {
       const entry = fallbackPhoneCooldownOwners.get(phoneOwnerKey);
       if (entry?.owner === parentId) fallbackPhoneCooldownOwners.delete(phoneOwnerKey);
+    }
+    if (options?.refundPhoneDailyCap) {
+      const nowMs = Date.now();
+      const phoneDayKey = `otp:phone-day:${phoneHash}:${utcDayKey(nowMs)}`;
+      try {
+        const redis = getRedis();
+        const raw = await redis.get(phoneDayKey);
+        const cur = raw ? Number(raw) : 0;
+        if (Number.isFinite(cur) && cur > 0) {
+          await redis.incrby(phoneDayKey, -1);
+        }
+      } catch {
+        const entry = fallbackCounters.get(phoneDayKey);
+        if (entry && entry.expiresAtMs > nowMs && entry.count > 0) {
+          entry.count -= 1;
+        }
+      }
     }
   }
 }

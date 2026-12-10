@@ -8,7 +8,7 @@ String phoneMfaErrorText(
   AppLocalizations l10n,
   String code, {
   bool atLogin = false,
-  String channel = 'whatsapp',
+  String channel = 'sms',
 }) {
   final isWhatsApp = channel == 'whatsapp';
   switch (code) {

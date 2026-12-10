@@ -169,7 +169,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
     final challenge = _challenge;
     final error = _error;
     final statusChannel = ref.watch(phoneMfaStatusProvider).valueOrNull?.otpChannel;
-    final activeChannel = challenge?.channel ?? _errorChannel ?? statusChannel ?? 'whatsapp';
+    final activeChannel = challenge?.channel ?? _errorChannel ?? statusChannel ?? 'sms';
     final isWhatsApp = activeChannel == 'whatsapp';
     final resendDisabled = _busy || _resendSecondsLeft > 0;
     return Scaffold(

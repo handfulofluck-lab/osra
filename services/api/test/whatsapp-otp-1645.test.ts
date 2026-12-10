@@ -102,6 +102,12 @@ import { resetStagingSmsMirrorWarningForTest, setSmsSender } from "../src/lib/sm
  *         breaks the staging-only mock guard tests.
  * - M-W6: skipping per-target-phone HMAC rate limits or putting raw phone numbers in Redis keys breaks the per-number cap
  *         and cross-account cooldown tests.
+ * - M-W7: applying cross-account per-number buckets to `login` breaks the login-isolation test (`osra-security#137`).
+ * - M-W8: claiming `otp:phone-owner` or incrementing `otp:phone-day` when a caller/global check refuses breaks the
+ *         claim-ordering isolation tests.
+ * - M-W9: omitting `otp:phone-day` refund on transient delivery failures (or refunding permanent failures) breaks the
+ *         F2 transient-failure refund test.
+ * - M-W10: failing to memoize `getOtpSender()` on `process.env` breaks the sender caching test.
  */
 describe("WhatsApp OTP provider & OTP_CHANNEL switch (#1645)", () => {
   afterEach(() => {
@@ -458,13 +464,13 @@ describe("WhatsApp OTP provider & OTP_CHANNEL switch (#1645)", () => {
     // Parent A sends to target -> OK.
     expect((await claimSmsSendQuotas("parent-A", "link_phone", env, target)).ok).toBe(true);
 
-    // Parent B trying the SAME target within 60s -> blocked by cross-account per-number cooldown.
+    // Parent B trying the SAME target within 60s -> blocked with generic retry reason (no cross-account cooldown oracle).
     expect(await claimSmsSendQuotas("parent-B", "link_phone", env, target)).toEqual({
       ok: false,
-      reason: "sms_cooldown_active",
+      reason: "sms_temporarily_unavailable",
     });
 
-    // Release Parent A's cooldown (e.g. transient failure or expiry) -> Parent B can now claim 2nd slot for target.
+    // Release Parent A's cooldown (without refunding daily cap) -> Parent B can now claim 2nd slot for target.
     await releaseSmsCooldown("parent-A", "link_phone", target, env);
     expect((await claimSmsSendQuotas("parent-B", "link_phone", env, target)).ok).toBe(true);
 
@@ -479,6 +485,111 @@ describe("WhatsApp OTP provider & OTP_CHANNEL switch (#1645)", () => {
     for (const key of fakeRedisStore.keys()) {
       expect(key).not.toContain("971507778899");
       expect(key).not.toContain("507778899");
+    }
+  });
+
+  it("isolates login from cross-account per-number buckets and never locks/increments phone buckets on caller/global refusals", async () => {
+    // Mutant M-W7: remove `purpose !== "login"` from `claimSmsSendQuotas` -> parent-B login fails with 429.
+    // Mutant M-W8: claim `otp:phone-owner` or increment `otp:phone-day` before caller/global checks -> blocked caller locks target.
+    const env: NodeJS.ProcessEnv = {
+      SMS_CODE_HMAC_SECRET: "test-hmac-secret-1645",
+      SMS_2FA_PARENT_DAILY_CAP: "10",
+      OTP_PHONE_DAILY_CAP: "2",
+      SMS_2FA_GLOBAL_DAILY_CAP: "100",
+    };
+    const victimPhone = "+971501112233";
+
+    // Account A exhausts the per-number daily cap AND holds the 60s owner lock via `link_phone`.
+    expect((await claimSmsSendQuotas("parent-A", "link_phone", env, victimPhone)).ok).toBe(true);
+    await releaseSmsCooldown("parent-A", "link_phone", victimPhone, env);
+    expect((await claimSmsSendQuotas("parent-A", "link_phone", env, victimPhone)).ok).toBe(true);
+    // Confirm cross-account link_phone is now capped for third parties.
+    expect(await claimSmsSendQuotas("parent-C", "link_phone", env, victimPhone)).toEqual({
+      ok: false,
+      reason: "sms_daily_limit_reached",
+    });
+
+    // Victim parent-B's `login` challenge STILL succeeds even when `targetPhone` is passed.
+    expect((await claimSmsSendQuotas("parent-B", "login", env, victimPhone)).ok).toBe(true);
+
+    // Caller refused by own cooldown does NOT lock a different target phone or spend its daily cap.
+    const freshPhone = "+971504445566";
+    expect(await claimSmsSendQuotas("parent-A", "link_phone", env, freshPhone)).toEqual({
+      ok: false,
+      reason: "sms_cooldown_active",
+    });
+    // Another parent can immediately claim `freshPhone` with full cap intact.
+    expect((await claimSmsSendQuotas("parent-D", "link_phone", env, freshPhone)).ok).toBe(true);
+
+    // Global cap exhaustion does NOT increment `otp:phone-day` or lock `otp:phone-owner`.
+    const cappedEnv: NodeJS.ProcessEnv = {
+      ...env,
+      SMS_2FA_GLOBAL_DAILY_CAP: "1",
+    };
+    const globalTarget = "+971506667788";
+    expect(await claimSmsSendQuotas("parent-E", "link_phone", cappedEnv, globalTarget)).toEqual({
+      ok: false,
+      reason: "sms_global_limit_reached",
+    });
+    const keysBefore = [...fakeRedisStore.keys()];
+    expect(keysBefore.filter((k) => k.startsWith("otp:phone-owner:"))).toHaveLength(2);
+    // Once global cap allows, parent-E still gets the full per-number cap (2 sends) on globalTarget.
+    expect((await claimSmsSendQuotas("parent-E", "link_phone", env, globalTarget)).ok).toBe(true);
+    await releaseSmsCooldown("parent-E", "link_phone", globalTarget, env);
+    expect((await claimSmsSendQuotas("parent-F", "link_phone", env, globalTarget)).ok).toBe(true);
+  });
+
+  it("refunds otp:phone-day only on transient failure and memoizes getOtpSender() on process.env", async () => {
+    // Mutant M-W9: omit refundPhoneDailyCap decrement -> 3rd transient attempt fails with sms_daily_limit_reached.
+    // Mutant M-W10: build a new sender on every getOtpSender() call -> `s1 === s2` fails.
+    const env: NodeJS.ProcessEnv = {
+      SMS_CODE_HMAC_SECRET: "test-hmac-secret-1645",
+      SMS_2FA_PARENT_DAILY_CAP: "10",
+      OTP_PHONE_DAILY_CAP: "2",
+      SMS_2FA_GLOBAL_DAILY_CAP: "100",
+    };
+    const target = "+971508889900";
+    for (let i = 0; i < 4; i += 1) {
+      const claim = await claimSmsSendQuotas("parent-T", "link_phone", env, target);
+      expect(claim.ok).toBe(true);
+      await releaseSmsCooldown("parent-T", "link_phone", target, env, { refundPhoneDailyCap: true });
+    }
+    // Permanent failures do NOT refund otp:phone-day -> cap of 2 still holds.
+    expect((await claimSmsSendQuotas("parent-T1", "link_phone", env, target)).ok).toBe(true);
+    await releaseSmsCooldown("parent-T1", "link_phone", target, env);
+    expect((await claimSmsSendQuotas("parent-T2", "link_phone", env, target)).ok).toBe(true);
+    await releaseSmsCooldown("parent-T2", "link_phone", target, env);
+    expect(await claimSmsSendQuotas("parent-T3", "link_phone", env, target)).toEqual({
+      ok: false,
+      reason: "sms_daily_limit_reached",
+    });
+
+    // Memoization on process.env
+    const prevChannel = process.env.OTP_CHANNEL;
+    const prevProvider = process.env.WHATSAPP_PROVIDER;
+    const prevRegion = process.env.AWS_WHATSAPP_REGION;
+    const prevOrig = process.env.WHATSAPP_ORIGINATION_PHONE_NUMBER_ID;
+    try {
+      process.env.OTP_CHANNEL = "whatsapp";
+      process.env.WHATSAPP_PROVIDER = "aws";
+      process.env.AWS_WHATSAPP_REGION = "eu-central-1";
+      process.env.WHATSAPP_ORIGINATION_PHONE_NUMBER_ID = "phone-number-id-cache-test";
+      resetWhatsAppMockWarningForTest();
+      const s1 = getOtpSender();
+      const s2 = getOtpSender();
+      expect(s1).toBe(s2);
+      expect(otpEnabled()).toBe(true);
+      expect(getOtpSender()).toBe(s1);
+    } finally {
+      if (prevChannel === undefined) delete process.env.OTP_CHANNEL;
+      else process.env.OTP_CHANNEL = prevChannel;
+      if (prevProvider === undefined) delete process.env.WHATSAPP_PROVIDER;
+      else process.env.WHATSAPP_PROVIDER = prevProvider;
+      if (prevRegion === undefined) delete process.env.AWS_WHATSAPP_REGION;
+      else process.env.AWS_WHATSAPP_REGION = prevRegion;
+      if (prevOrig === undefined) delete process.env.WHATSAPP_ORIGINATION_PHONE_NUMBER_ID;
+      else process.env.WHATSAPP_ORIGINATION_PHONE_NUMBER_ID = prevOrig;
+      resetWhatsAppMockWarningForTest();
     }
   });
 });
@@ -659,5 +770,106 @@ describe("Auth routes with WhatsApp OTP channel (#1645)", () => {
     expect(verifyRes.json().token).toBeTruthy();
 
     await app.close();
+  });
+
+  it("allows verified parent B to log in after parent A exhausts link_phone cap on B's number, and refunds transient failures on /phone/start", async () => {
+    const prevPhoneCap = process.env.OTP_PHONE_DAILY_CAP;
+    const prevParentCap = process.env.SMS_2FA_PARENT_DAILY_CAP;
+    process.env.OTP_PHONE_DAILY_CAP = "2";
+    process.env.SMS_2FA_PARENT_DAILY_CAP = "10";
+    try {
+      const app = await buildApp(authRoutes, "/v1/auth");
+      let mode: "accepted" | "temporarily_failed" | "permanently_failed" = "temporarily_failed";
+      const wa = new CaptureOtpSender(() =>
+        mode === "accepted"
+          ? { status: "accepted", messageId: "wamid-ok" }
+          : { status: mode, reason: mode === "temporarily_failed" ? "aws_throttled" : "aws_validation_error" },
+      );
+      setOtpSender(wa);
+
+      const parentA = {
+        id: "parent-A-137",
+        familyId: "fam-A-137",
+        email: "parent-a@example.test",
+        passwordHash,
+        displayName: "Parent A",
+        role: "owner",
+        mfaEnabled: false,
+        mfaSecret: null,
+        mfaSmsEnabled: false,
+        phoneNumber: null as string | null,
+        phoneVerifiedAt: null as Date | null,
+        sessionVersion: 1,
+      };
+      const parentB = {
+        id: "parent-B-137",
+        familyId: "fam-B-137",
+        email: "parent-b@example.test",
+        passwordHash,
+        displayName: "Parent B",
+        role: "owner",
+        mfaEnabled: true,
+        mfaSecret: null,
+        mfaSmsEnabled: true,
+        phoneNumber: "+971509876543",
+        phoneVerifiedAt: new Date("2026-12-01T00:00:00Z"),
+        sessionVersion: 1,
+      };
+      prismaMock.parent.findUnique.mockImplementation(async ({ where }: { where: { id?: string; email?: string } }) => {
+        if (where.id === parentA.id || where.email === parentA.email) return { ...parentA };
+        if (where.id === parentB.id || where.email === parentB.email) return { ...parentB };
+        return null;
+      });
+      prismaMock.child.findMany.mockResolvedValue([]);
+      prismaMock.mfaResetRequest.findMany.mockResolvedValue([]);
+      prismaMock.mfaResetRequest.updateMany.mockResolvedValue({ count: 0 });
+
+      // F2 route check: 4 consecutive transient failures refund otp:phone-day (cap=2) so none hits 429 daily limit.
+      for (let i = 0; i < 4; i += 1) {
+        const res = await app.inject({
+          method: "POST",
+          url: "/v1/auth/phone/start",
+          headers: authHeader(app, parentA.familyId, parentA.id),
+          payload: { phoneNumber: parentB.phoneNumber },
+        });
+        expect(res.statusCode).toBe(503);
+        expect(res.json().error).toBe("sms_temporarily_unavailable");
+      }
+
+      // Now Parent A sends 2 accepted link_phone requests to Parent B's verified number (exhausting OTP_PHONE_DAILY_CAP=2).
+      mode = "accepted";
+      const s1 = await app.inject({
+        method: "POST",
+        url: "/v1/auth/phone/start",
+        headers: authHeader(app, parentA.familyId, parentA.id),
+        payload: { phoneNumber: parentB.phoneNumber },
+      });
+      expect(s1.statusCode).toBe(200);
+      await releaseSmsCooldown(parentA.id, "link_phone", parentB.phoneNumber);
+      const s2 = await app.inject({
+        method: "POST",
+        url: "/v1/auth/phone/start",
+        headers: authHeader(app, parentA.familyId, parentA.id),
+        payload: { phoneNumber: parentB.phoneNumber },
+      });
+      expect(s2.statusCode).toBe(200);
+
+      // Parent B's login challenge MUST still go out (401 mfa_sms_required, NOT 429).
+      const loginB = await app.inject({
+        method: "POST",
+        url: "/v1/auth/login",
+        payload: { email: parentB.email, password: "CorrectHorseBatteryStaple1!" },
+      });
+      expect(loginB.statusCode).toBe(401);
+      expect(loginB.json().error).toBe("mfa_sms_required");
+      expect(loginB.json().channel).toBe("whatsapp");
+
+      await app.close();
+    } finally {
+      if (prevPhoneCap === undefined) delete process.env.OTP_PHONE_DAILY_CAP;
+      else process.env.OTP_PHONE_DAILY_CAP = prevPhoneCap;
+      if (prevParentCap === undefined) delete process.env.SMS_2FA_PARENT_DAILY_CAP;
+      else process.env.SMS_2FA_PARENT_DAILY_CAP = prevParentCap;
+    }
   });
 });

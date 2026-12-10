@@ -73,7 +73,7 @@ class _SmsCodesSectionState extends ConsumerState<SmsCodesSection> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final status = ref.watch(phoneMfaStatusProvider);
-    final isWhatsApp = status.valueOrNull?.isWhatsApp ?? true;
+    final isWhatsApp = status.valueOrNull?.isWhatsApp ?? false;
     return Column(
       key: const ValueKey('smsCodesSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,

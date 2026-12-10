@@ -154,7 +154,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!_serverTouched && _server.text != serverUrl) {
       _server.text = serverUrl;
     }
-    final errorText = _authErrorText(l10n, auth.error, channel: auth.smsChallenge?.channel ?? 'whatsapp');
+    final errorText = _authErrorText(l10n, auth.error, channel: auth.smsChallenge?.channel ?? 'sms');
     final builtIn = widget.builtIn ?? kDefaultServerUrl;
     final locked = isServerLocked(builtIn);
     final showServer = showServerField(debug: widget.debug ?? kDebugMode, builtIn: builtIn);

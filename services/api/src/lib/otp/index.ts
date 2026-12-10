@@ -63,10 +63,25 @@ const TEMPLATE_LANG_RE = /^[a-z]{2}(?:_[A-Z]{2})?$/;
 const META_API_VERSION_RE = /^v\d+\.\d+$/;
 
 let warnedMockOutsideStaging = false;
+const cachedSocialClients = new Map<string, SocialMessagingClient>();
+let cachedDefaultWhatsAppSenderKey: string | null = null;
+let cachedDefaultWhatsAppSender: OtpSender | null = null;
 
-/** Reset one-shot staging-guard warning state (tests only). */
+function getSocialMessagingClient(region: string): SocialMessagingClient {
+  let client = cachedSocialClients.get(region);
+  if (!client) {
+    client = new SocialMessagingClient({ region });
+    cachedSocialClients.set(region, client);
+  }
+  return client;
+}
+
+/** Reset one-shot staging-guard warning and memoized sender/client caches (tests only). */
 export function resetWhatsAppMockWarningForTest(): void {
   warnedMockOutsideStaging = false;
+  cachedDefaultWhatsAppSenderKey = null;
+  cachedDefaultWhatsAppSender = null;
+  cachedSocialClients.clear();
 }
 
 /** Resolves `OTP_CHANNEL` (`whatsapp` | `sms`). Defaults to `sms` when unset or unrecognized. */
@@ -521,9 +536,9 @@ function buildAwsWhatsAppSender(region: string, env: NodeJS.ProcessEnv): OtpSend
     return new DisabledWhatsAppOtpSender();
   }
 
-  const client = new SocialMessagingClient({ region });
   const base = new AwsWhatsAppOtpSender(
-    (input) => client.send(new SendWhatsAppMessageCommand(input)),
+    // Lazily obtain the region-cached SocialMessagingClient on send so `/mfa/status` checks never allocate an AWS client.
+    (input) => getSocialMessagingClient(region).send(new SendWhatsAppMessageCommand(input)),
     {
       originationPhoneNumberId,
       templateName: rawTemplateName || DEFAULT_WHATSAPP_TEMPLATE_NAME,
@@ -540,7 +555,34 @@ function buildAwsWhatsAppSender(region: string, env: NodeJS.ProcessEnv): OtpSend
   return base;
 }
 
+function whatsAppEnvCacheKey(env: NodeJS.ProcessEnv): string {
+  return [
+    (env.WHATSAPP_PROVIDER ?? "").trim().toLowerCase(),
+    resolveAwsWhatsAppRegion(env) ?? "",
+    env.WHATSAPP_ORIGINATION_PHONE_NUMBER_ID?.trim() ?? "",
+    env.WHATSAPP_TEMPLATE_NAME?.trim() ?? "",
+    env.WHATSAPP_TEMPLATE_LANG?.trim() ?? "",
+    env.WHATSAPP_META_API_VERSION?.trim() ?? "",
+    env.OSRA_DEPLOYMENT_SCOPE?.trim() ?? "",
+    env.OSRA_STAGING_SMS_EMAIL_MIRROR?.trim() ?? "",
+    env.OSRA_STAGING_WHATSAPP_MOCK_NUMBERS?.trim() ?? "",
+  ].join("\u0000");
+}
+
 function resolveWhatsAppSenderFromEnv(env: NodeJS.ProcessEnv): OtpSender {
+  const key = whatsAppEnvCacheKey(env);
+  if (env === process.env && cachedDefaultWhatsAppSender && cachedDefaultWhatsAppSenderKey === key) {
+    return cachedDefaultWhatsAppSender;
+  }
+  const sender = buildWhatsAppSenderFromEnvUncached(env);
+  if (env === process.env) {
+    cachedDefaultWhatsAppSenderKey = key;
+    cachedDefaultWhatsAppSender = sender;
+  }
+  return sender;
+}
+
+function buildWhatsAppSenderFromEnvUncached(env: NodeJS.ProcessEnv): OtpSender {
   const provider = (env.WHATSAPP_PROVIDER ?? "").trim().toLowerCase();
   if (provider === "aws") {
     const region = resolveAwsWhatsAppRegion(env);

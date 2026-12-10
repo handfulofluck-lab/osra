@@ -11,7 +11,7 @@ class PhoneMfaStatus {
   final bool smsEnabled;
   final bool phoneVerified;
   final String? maskedPhone;
-  /// #1645: active OTP delivery channel (`'whatsapp'` | `'sms'`), defaulting to `'whatsapp'`.
+  /// #1645: active OTP delivery channel (`'whatsapp'` | `'sms'`), defaulting to `'sms'` to match the server default.
   final String otpChannel;
 
   const PhoneMfaStatus({
@@ -20,7 +20,7 @@ class PhoneMfaStatus {
     this.smsEnabled = false,
     this.phoneVerified = false,
     this.maskedPhone,
-    this.otpChannel = 'whatsapp',
+    this.otpChannel = 'sms',
   });
 
   bool get isWhatsApp => otpChannel == 'whatsapp';
@@ -31,7 +31,7 @@ class PhoneMfaStatus {
         smsEnabled: json['mfaSmsEnabled'] == true,
         phoneVerified: json['phoneVerified'] == true,
         maskedPhone: json['maskedPhone'] is String ? json['maskedPhone'] as String : null,
-        otpChannel: json['otpChannel'] == 'sms' ? 'sms' : 'whatsapp',
+        otpChannel: json['otpChannel'] == 'whatsapp' ? 'whatsapp' : 'sms',
       );
 }
 
@@ -47,7 +47,7 @@ class PhoneChallenge {
     required this.challengeId,
     this.maskedPhone,
     this.expiresAt,
-    this.channel = 'whatsapp',
+    this.channel = 'sms',
     this.resendAfterSeconds = 60,
   });
 
@@ -58,7 +58,7 @@ class PhoneChallenge {
     if (id is! String || id.isEmpty) return null;
     final masked = json['maskedPhone'];
     final expires = json['expiresAt'];
-    final channel = json['channel'] == 'sms' ? 'sms' : 'whatsapp';
+    final channel = json['channel'] == 'whatsapp' ? 'whatsapp' : 'sms';
     final resendRaw = json['resendAfterSeconds'];
     final resend = resendRaw is int && resendRaw >= 0
         ? resendRaw

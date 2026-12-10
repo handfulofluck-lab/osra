@@ -400,7 +400,7 @@ export async function authRoutes(app: FastifyInstance) {
             recoveryOptions: ["recovery_code", "mfa_reset"],
           });
         }
-        const quota = await claimSmsSendQuotas(parent.id, "login", process.env, normalizedPhone);
+        const quota = await claimSmsSendQuotas(parent.id, "login", process.env);
         if (!quota.ok) {
           return reply.code(429).send({
             error: quota.reason,
@@ -451,7 +451,7 @@ export async function authRoutes(app: FastifyInstance) {
             .updateMany({ where: { id: challengeId }, data: { invalidatedAt: new Date() } })
             .catch(() => undefined);
           if (smsStatus === "temporarily_failed") {
-            await releaseSmsCooldown(parent.id, "login", normalizedPhone);
+            await releaseSmsCooldown(parent.id, "login");
           }
           return reply.code(401).send({
             error: "mfa_sms_unavailable",
@@ -2009,7 +2009,7 @@ export async function authRoutes(app: FastifyInstance) {
         .updateMany({ where: { id: challengeId }, data: { invalidatedAt: new Date() } })
         .catch(() => undefined);
       if (smsStatus === "temporarily_failed") {
-        await releaseSmsCooldown(parent.id, purpose, normalized);
+        await releaseSmsCooldown(parent.id, purpose, normalized, process.env, { refundPhoneDailyCap: true });
         return reply
           .code(503)
           .send({ error: "sms_temporarily_unavailable", deliveryStatus: smsStatus, channel: otpSender.channel });
