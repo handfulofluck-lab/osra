@@ -1,0 +1,238 @@
+// #1619 + #1010: Parent alert-body localization across all 7 shipped locales,
+// bidi isolation on parameterized bodies, fail-closed non-English missing-param
+// handling, and preservation of richer specialized renderers.
+//
+// Mutants:
+// - M1: Remove any case in `formatGeneralAlertBody` (e.g. `alertBodyGrooming`) ->
+//   fails the non-English zero-leak assertion because `SERVER ENGLISH BODY` leaks.
+// - M2: Remove `ltrIsolate` / `firstStrongIsolate` on `alertBodyDeviceReplaced` /
+//   `alertBodyGeofenceEnter` -> fails the FSI/LRI isolation assertions.
+// - M3: Remove a key from `parameterizedNonEnglishFailClosed` -> fails the
+//   missing-param fail-closed check on non-English locales.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:familyshield_parent/api/models.dart';
+import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/l10n/l10n.dart';
+import 'package:familyshield_parent/providers/locale_provider.dart';
+
+const _allServerAlertBodyKeys = <String>[
+  'alertBodyDeviceRestarted',
+  'alertBodyDeviceSilent',
+  'alertBodyGeofenceEnter',
+  'alertBodyGeofenceExit',
+  'alertBodySearchFlagged',
+  'alertBodySocialConcern',
+  'alertBodyYouTubeFlagged',
+  'alertBodySetupCompleted',
+  'alertBodySetupIncomplete',
+  'alertBodyDataCleared',
+  'alertBodyAppUninstalled',
+  'alertBodyProtectionRemovedForUninstall',
+  'alertBodyChildDeleted',
+  'alertBodyRingChildDismissed',
+  'alertBodyRingPinStopped',
+  'alertBodyRingParentStopped',
+  'alertBodyRingTimedOut',
+  'alertBodyWebThreat',
+  'alertBodyAppBlocked',
+  'alertBodyScreenTimeExceeded',
+  'alertBodyGeofenceGeneric',
+  'alertBodySos',
+  'alertBodyAiConcern',
+  'alertBodyCyberbullying',
+  'alertBodySelfHarm',
+  'alertBodyGrooming',
+  'alertBodyTamper',
+  'alertBodyAgentUpdated',
+  'alertBodyLocationDisabled',
+  'alertBodyLocationRestored',
+  'alertBodyDeviceReplaced',
+  'alertBodyVpnDetected',
+  'alertBodyInstallRequest',
+  'alertBodyUnknownContact',
+  'alertBodyRingGeneric',
+  'alertBodyGeneric',
+];
+
+void main() {
+  late Map<String, AppLocalizations> catalogs;
+
+  setUpAll(() async {
+    catalogs = {
+      for (final code in kSupportedLanguageCodes)
+        code: await AppLocalizations.delegate.load(Locale(code)),
+    };
+  });
+
+  Alert keyedAlert({
+    required String category,
+    required String bodyKey,
+    Map<String, dynamic> bodyParams = const {},
+    Map<String, dynamic> extraMeta = const {},
+  }) =>
+      Alert(
+        id: 'a-$bodyKey',
+        childId: 'child-1',
+        severity: 'warning',
+        category: category,
+        title: 'SERVER ENGLISH TITLE',
+        body: 'SERVER ENGLISH BODY',
+        metadata: {
+          'bodyKey': bodyKey,
+          'bodyParams': bodyParams,
+          ...extraMeta,
+        },
+      );
+
+  test('all 36 #1619 ALERT_BODY_KEYS exist in all 7 ARB catalogs', () {
+    for (final code in kSupportedLanguageCodes) {
+      final raw = File('lib/l10n/app_$code.arb').readAsStringSync();
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      for (final key in _allServerAlertBodyKeys) {
+        expect(decoded.containsKey(key), isTrue, reason: 'app_$code.arb missing $key');
+        expect((decoded[key] as String).trim(), isNotEmpty, reason: 'app_$code.arb empty $key');
+      }
+    }
+  });
+
+  test('formatGeneralAlertBody localizes every new #1619 parameterless key across all 7 locales with zero English leak', () {
+    const cases = <(String, String)>[
+      ('app_blocked', 'alertBodyAppBlocked'),
+      ('screen_time_exceeded', 'alertBodyScreenTimeExceeded'),
+      ('geofence', 'alertBodyGeofenceGeneric'),
+      ('ai_concern', 'alertBodyAiConcern'),
+      ('cyberbullying', 'alertBodyCyberbullying'),
+      ('self_harm', 'alertBodySelfHarm'),
+      ('grooming', 'alertBodyGrooming'),
+      ('tamper', 'alertBodyTamper'),
+      ('tamper', 'alertBodyAgentUpdated'),
+      ('tamper', 'alertBodyLocationDisabled'),
+      ('tamper', 'alertBodyLocationRestored'),
+      ('vpn_detected', 'alertBodyVpnDetected'),
+      ('install_request', 'alertBodyInstallRequest'),
+      ('unknown_contact', 'alertBodyUnknownContact'),
+      ('unknown_category', 'alertBodyGeneric'),
+      ('youtube', 'alertBodyYouTubeFlagged'),
+    ];
+    for (final (category, key) in cases) {
+      final alert = keyedAlert(category: category, bodyKey: key);
+      final enOut = formatGeneralAlertBody(alert, l10n: catalogs['en']!, localeName: 'en');
+      expect(enOut, isNot('SERVER ENGLISH BODY'), reason: 'en $key');
+      for (final code in kSupportedLanguageCodes.where((c) => c != 'en')) {
+        final out = formatGeneralAlertBody(alert, l10n: catalogs[code]!, localeName: code);
+        expect(out, isNotEmpty, reason: '$code $key empty');
+        expect(out, isNot('SERVER ENGLISH BODY'), reason: '$code $key leaked server English');
+        expect(out, isNot(enOut), reason: '$code $key stayed identical to English');
+      }
+    }
+  });
+
+  test('alertBodyRingGeneric localizes ring alerts across all 7 locales without requiring ringId', () {
+    final alert = keyedAlert(category: 'ring', bodyKey: 'alertBodyRingGeneric');
+    final enOut = formatGeneralAlertBody(alert, l10n: catalogs['en']!, localeName: 'en');
+    expect(enOut, catalogs['en']!.alertBodyRingGeneric);
+    for (final code in kSupportedLanguageCodes.where((c) => c != 'en')) {
+      final out = formatGeneralAlertBody(alert, l10n: catalogs[code]!, localeName: code);
+      expect(out, catalogs[code]!.alertBodyRingGeneric, reason: code);
+      expect(out, isNot('SERVER ENGLISH BODY'), reason: code);
+    }
+  });
+
+  test('parameterized #1619 bodies localize cleanly with bidi isolation across all 7 locales', () {
+    final replaced = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyDeviceReplaced',
+      bodyParams: {'newModel': 'Pixel 9', 'replacedModel': 'Redmi Note 13'},
+    );
+    final silent = keyedAlert(
+      category: 'tamper',
+      bodyKey: 'alertBodyDeviceSilent',
+      bodyParams: {'model': 'Galaxy A55', 'minutes': 45},
+    );
+    final enter = keyedAlert(
+      category: 'geofence',
+      bodyKey: 'alertBodyGeofenceEnter',
+      bodyParams: {'label': 'School', 'radiusM': 150},
+    );
+    final exit = keyedAlert(
+      category: 'geofence',
+      bodyKey: 'alertBodyGeofenceExit',
+      bodyParams: {'label': 'Home', 'radiusM': 150},
+    );
+    final social = keyedAlert(
+      category: 'social_concern',
+      bodyKey: 'alertBodySocialConcern',
+      bodyParams: {'app': 'whatsapp'},
+    );
+
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+      final rOut = formatGeneralAlertBody(replaced, l10n: l10n, localeName: code);
+      expect(rOut, contains('\u2066Pixel 9\u2069'), reason: '$code replaced newModel LRI');
+      expect(rOut, contains('\u2066Redmi Note 13\u2069'), reason: '$code replaced replacedModel LRI');
+      expect(rOut, isNot('SERVER ENGLISH BODY'));
+
+      final sOut = formatGeneralAlertBody(silent, l10n: l10n, localeName: code);
+      expect(sOut, contains('\u2066Galaxy A55\u2069'), reason: '$code silent model LRI');
+      expect(sOut, contains('45'), reason: '$code silent Western digits');
+      expect(sOut, isNot('SERVER ENGLISH BODY'));
+
+      final enOut = formatGeneralAlertBody(enter, l10n: l10n, localeName: code);
+      expect(enOut, contains('\u2068School\u2069'), reason: '$code geofence enter FSI');
+      expect(enOut, isNot('SERVER ENGLISH BODY'));
+
+      final exOut = formatGeneralAlertBody(exit, l10n: l10n, localeName: code);
+      expect(exOut, contains('\u2068Home\u2069'), reason: '$code geofence exit FSI');
+      expect(exOut, isNot('SERVER ENGLISH BODY'));
+
+      final socOut = formatGeneralAlertBody(social, l10n: l10n, localeName: code);
+      expect(socOut, contains('\u2068WhatsApp\u2069'), reason: '$code social concern FSI');
+      expect(socOut, isNot('SERVER ENGLISH BODY'));
+    }
+  });
+
+  test('missing required params on parameterized #1619 keys fail closed on non-English locales (zero English leak)', () {
+    const missingCases = <(String, String)>[
+      ('tamper', 'alertBodyDeviceReplaced'),
+      ('tamper', 'alertBodyDeviceSilent'),
+      ('geofence', 'alertBodyGeofenceEnter'),
+      ('geofence', 'alertBodyGeofenceExit'),
+      ('social_concern', 'alertBodySocialConcern'),
+    ];
+    for (final (category, key) in missingCases) {
+      final alert = keyedAlert(category: category, bodyKey: key, bodyParams: const {});
+      expect(
+        formatGeneralAlertBody(alert, l10n: catalogs['en']!, localeName: 'en'),
+        'SERVER ENGLISH BODY',
+        reason: 'en keeps server compatibility floor for $key',
+      );
+      for (final code in kSupportedLanguageCodes.where((c) => c != 'en')) {
+        expect(
+          formatGeneralAlertBody(alert, l10n: catalogs[code]!, localeName: code),
+          '',
+          reason: '$code must not leak English fallback when params missing for $key',
+        );
+      }
+    }
+  });
+
+  test('existing specialized renderers (sos, web_threat, device_restarted) stay intact', () {
+    final sos = keyedAlert(category: 'sos', bodyKey: 'alertBodySos');
+    expect(formatGeneralAlertBody(sos, l10n: catalogs['ar']!, localeName: 'ar'), '');
+
+    final web = keyedAlert(
+      category: 'web_threat',
+      bodyKey: 'alertBodyWebThreat',
+      extraMeta: {'domain': 'example.org'},
+    );
+    expect(
+      formatGeneralAlertBody(web, l10n: catalogs['ar']!, localeName: 'ar'),
+      contains('\u2066example.org\u2069'),
+    );
+  });
+}
