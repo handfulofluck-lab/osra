@@ -66,19 +66,33 @@ class BroadcastGateTest {
     }
 
     @Test
-    fun `PackageAddedReceiver confirms the install before it posts`() {
+    fun `PackageAddedReceiver hands the event to the one delivery path`() {
         val src = receiver("PackageAddedReceiver.kt")
-        val facts = src.indexOf("val facts = packageFacts(context, packageId)")
-        val gate = src.indexOf("BroadcastGate.genuineInstall(facts,")
+        assertTrue("one action", src.contains("BroadcastGate.accepts(Intent.ACTION_PACKAGE_ADDED, intent.action)"))
+        assertTrue("not a replace", src.contains("Intent.EXTRA_REPLACING"))
+        assertTrue(
+            "delegates to the shared delivery",
+            src.contains("InstallAlertDelivery(context, api, settings).deliverFromBroadcast(packageId, replacing)"),
+        )
+    }
+
+    @Test
+    fun `the delivery path confirms the install before it posts`() {
+        // #1638: the F6 check, the throttle, the payload and the dedupe key live in one object, so the
+        // runtime receivers and the catch-up cannot drift. The order below is the property that matters.
+        val src = sourceFile("app/src/main/java/com/familyshield/agent/receivers/InstallAlertDelivery.kt")
+        val gate = src.indexOf("BroadcastGate.genuineInstall(")
+        val throttle = src.indexOf("InstallAlertPolicy.shouldAlert(")
         val post = src.indexOf("api.postInternalAlert(")
-        assertTrue("reads the package facts", facts >= 0)
         assertTrue("asks the gate", gate >= 0)
         assertTrue("before posting", gate in 0 until post)
+        assertTrue("throttles before posting", throttle in 0 until post)
         assertTrue("from PackageManager", src.contains("context.packageManager.getPackageInfo(packageId, 0)"))
-        assertTrue("with the first install time", src.contains("firstInstallMs = info.firstInstallTime"))
-        // #1638: the same facts feed the gate and the dedupe key, so the alert is keyed by the
-        // install event (firstInstallTime) rather than by whatever the broadcast claimed.
-        assertTrue("keyed by the install event", src.contains("dedupeKey = InstallAlertPolicy.dedupeKey(packageId, facts.firstInstallMs)"))
+        assertTrue("with the first install time", src.contains("facts.info.firstInstallTime"))
+        assertTrue(
+            "keyed by the install event",
+            src.contains("dedupeKey = InstallAlertPolicy.dedupeKey(packageId, info.firstInstallTime)"),
+        )
     }
 
     @Test
