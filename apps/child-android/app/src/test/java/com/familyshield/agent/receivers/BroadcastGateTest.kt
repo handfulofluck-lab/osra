@@ -68,12 +68,17 @@ class BroadcastGateTest {
     @Test
     fun `PackageAddedReceiver confirms the install before it posts`() {
         val src = receiver("PackageAddedReceiver.kt")
-        val gate = src.indexOf("BroadcastGate.genuineInstall(packageFacts(context, packageId)")
+        val facts = src.indexOf("val facts = packageFacts(context, packageId)")
+        val gate = src.indexOf("BroadcastGate.genuineInstall(facts,")
         val post = src.indexOf("api.postInternalAlert(")
+        assertTrue("reads the package facts", facts >= 0)
         assertTrue("asks the gate", gate >= 0)
         assertTrue("before posting", gate in 0 until post)
         assertTrue("from PackageManager", src.contains("context.packageManager.getPackageInfo(packageId, 0)"))
         assertTrue("with the first install time", src.contains("firstInstallMs = info.firstInstallTime"))
+        // #1638: the same facts feed the gate and the dedupe key, so the alert is keyed by the
+        // install event (firstInstallTime) rather than by whatever the broadcast claimed.
+        assertTrue("keyed by the install event", src.contains("dedupeKey = InstallAlertPolicy.dedupeKey(packageId, facts.firstInstallMs)"))
     }
 
     @Test
