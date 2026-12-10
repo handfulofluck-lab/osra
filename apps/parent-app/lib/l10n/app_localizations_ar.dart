@@ -2128,6 +2128,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noPreviewContent => 'لا يوجد محتوى معاينة متاح';
 
   @override
+  String get alertModelProviderOwn => 'تطبيق أسرة للأطفال';
+
+  @override
   String get detectedConcernTypes => 'أنواع المخاوف المكتشفة';
 
   @override

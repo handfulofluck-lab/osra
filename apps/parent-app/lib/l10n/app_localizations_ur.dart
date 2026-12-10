@@ -1970,6 +1970,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get noPreviewContent => 'کوئی پیش منظر مواد دستیاب نہیں';
 
   @override
+  String get alertModelProviderOwn => 'OSRA';
+
+  @override
   String get detectedConcernTypes => 'پائے گئے خدشات کی اقسام';
 
   @override

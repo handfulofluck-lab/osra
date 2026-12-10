@@ -539,6 +539,7 @@
   "copy": "نسخ",
   "contentCopied": "تم نسخ المحتوى إلى الحافظة",
   "noPreviewContent": "لا يوجد محتوى معاينة متاح",
+  "alertModelProviderOwn": "تطبيق أسرة للأطفال",
   "detectedConcernTypes": "أنواع المخاوف المكتشفة",
   "commandDeliveryTitle": "تسليم الأوامر",
   "couldNotLoadChild": "تعذّر تحميل هذا الطفل",

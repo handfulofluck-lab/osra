@@ -3246,6 +3246,12 @@ abstract class AppLocalizations {
   /// **'No preview content available'**
   String get noPreviewContent;
 
+  /// No description provided for @alertModelProviderOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA'**
+  String get alertModelProviderOwn;
+
   /// No description provided for @detectedConcernTypes.
   ///
   /// In en, this message translates to:

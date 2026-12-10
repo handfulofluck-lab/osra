@@ -1952,6 +1952,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get noPreviewContent => 'Önizleme içeriği yok';
 
   @override
+  String get alertModelProviderOwn => 'OSRA';
+
+  @override
   String get detectedConcernTypes => 'Tespit edilen endişe türleri';
 
   @override

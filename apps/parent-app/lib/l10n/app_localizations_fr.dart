@@ -1976,6 +1976,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get noPreviewContent => 'Aucun contenu de prévisualisation disponible';
 
   @override
+  String get alertModelProviderOwn => 'OSRA';
+
+  @override
   String get detectedConcernTypes => 'Types de préoccupation détectés';
 
   @override

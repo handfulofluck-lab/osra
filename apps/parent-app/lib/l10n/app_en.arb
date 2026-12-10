@@ -1172,6 +1172,7 @@
   "copy": "Copy",
   "contentCopied": "Content copied to clipboard",
   "noPreviewContent": "No preview content available",
+  "alertModelProviderOwn": "OSRA",
   "detectedConcernTypes": "Detected concern types",
   "commandDeliveryTitle": "Command delivery",
   "couldNotLoadChild": "Could not load this child",
