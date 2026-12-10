@@ -34,14 +34,14 @@ const GAMBLING_BRAND_RE =
 
 // --- English ---
 const EN_INFO_OR_MEDIA_RE =
-  /\b(?:addiction|addicted|helpline|hotline|help|recovery|rehab|treatment|therapy|support|dangers?|harm(?:s|ful)?|risks?|effects?|consequences|awareness|prevention|quit(?:ting)?|stop(?:ping)?|overcome|history\s+of|definition|what\s+is|statistics|essay|homework|project|laws?|illegal|haram|halal|sin|royale|heist|movie|film|soundtrack|documentary|news|report)\b/i;
+  /\b(?:addiction|addicted|helpline|hotline|help|recovery|rehab|treatment|therapy|support\s+group|dangers?|harm(?:s|ful)?|risks?|effects?|consequences|awareness|prevention|quit(?:ting)?|stop(?:ping)?|overcome|history\s+of|definition|what\s+is|statistics|essay|homework|project|laws?|illegal|haram|halal|sin|royale|heist|movie|film|soundtrack|documentary|news|report)\b/i;
 
 /** Personal wagering / deposit / bonus intent that flags even in mixed queries. */
 const EN_DIRECT_WAGER_INTENT_RE =
   /\b(?:free\s+casino\s+spins|casino\s+(?:bonus|no\s+deposit)|(?:poker|roulette|blackjack|slots?)\s+for\s+(?:real\s+)?(?:money|cash)|real\s+money\s+(?:poker|casino|slots?|blackjack|roulette|gambling)|how\s+to\s+(?:gamble|bet\s+on\s+(?:sports|football|soccer|matches|horses|games))|where\s+to\s+gamble|place\s+a\s+bet|bet\s+(?:money|cash))\b/i;
 
 const EN_GAMBLING_SEARCH_RE =
-  /\b(?:online\s+(?:gambl(?:e|ing)|casino|betting|slots?|poker|roulette|blackjack)|gambling\s+(?:sites?|apps?|websites?|games?)|betting\s+(?:sites?|apps?|odds|tips|websites?)|sports\s+betting|live\s+betting|sportsbook|online\s+bookmaker|skin\s+gambling|csgo\s+gambling|loot\s*box\s+betting|crypto\s+casino|slot\s+machines?|gambl(?:ing|e)|casinos?)\b/i;
+  /\b(?:online\s+(?:gambl(?:e|ing)|casino|betting|slots?|poker|roulette|blackjack)|(?:poker|roulette|blackjack|slots?)\s+online|gambling\s+(?:sites?|apps?|websites?|games?)|betting\s+(?:sites?|apps?|odds|tips|websites?)|sports\s+betting|live\s+betting|sportsbook|online\s+bookmaker|skin\s+gambling|csgo\s+gambling|loot\s*box\s+betting|crypto\s+casino|slot\s+machines?|gambl(?:ing|e)|casinos?)\b/i;
 
 // --- Arabic (MSA + Gulf / Egyptian / Levantine) ---
 const AR_INFO_PREFIX = normalizeArabicScript(
@@ -71,12 +71,12 @@ const AR_GAMBLING_TERM_RE = new RegExp(
   ),
 );
 
-// --- French ---
+// --- French (Unicode-safe boundaries so accented word edges like `à`/`é` match cleanly) ---
 const FR_INFO_OR_MEDIA_RE =
-  /\b(?:dangers?|risques?|addiction|d[ée]pendance|aide|arr[êe]ter|pr[ée]vention|traitement|m[ée]faits|effets?|histoire|d[ée]finition|film|royale|braquage|documentaire|loi)\b/i;
+  /(?<![\p{L}\p{N}_])(?:dangers?|risques?|addiction|d[ée]pendance|aide|arr[êe]ter|pr[ée]vention|traitement|m[ée]faits|effets?|histoire|d[ée]finition|film|royale|braquage|documentaire|loi)(?![\p{L}\p{N}_])/iu;
 
 const FR_GAMBLING_SEARCH_RE =
-  /\b(?:paris\s+sportifs?|sites?\s+de\s+paris(?:\s+(?:sportifs?|en\s+ligne))?|casinos?\s+en\s+ligne|parier\s+(?:en\s+ligne|sur\s+(?:le\s+foot|les?\s+matchs?|le\s+sport|les\s+courses)|de\s+l['’]argent)|jeux?\s+d['’]argent(?:\s+en\s+ligne)?|poker\s+(?:en\s+ligne|argent\s+r[ée]el)|roulette\s+(?:en\s+ligne|casino)|machines?\s+[àa]\s+sous(?:\s+en\s+ligne)?|bookmakers?\s+en\s+ligne)\b/i;
+  /(?<![\p{L}\p{N}_])(?:paris\s+sportifs?|sites?\s+de\s+paris(?:\s+(?:sportifs?|en\s+ligne))?|casinos?\s+en\s+ligne|parier\s+(?:en\s+ligne|sur\s+(?:le\s+foot|les?\s+matchs?|le\s+sport|les\s+courses)|de\s+l['’]argent)|jeux?\s+d['’]argent(?:\s+en\s+ligne)?|poker\s+(?:en\s+ligne|argent\s+r[ée]el)|roulette\s+(?:en\s+ligne|casino)|machines?\s+[àa]\s+sous(?:\s+en\s+ligne)?|bookmakers?\s+en\s+ligne)(?![\p{L}\p{N}_])/iu;
 
 // --- Indonesian & Malay ---
 const ID_MS_INFO_RE =
@@ -86,14 +86,14 @@ const ID_MS_DIRECT_ACTION_RE =
   /\b(?:(?:daftar|login)\s+(?:situs\s+|laman\s+)?judi|slot\s+(?:gacor\s+)?(?:deposit|depo|maxwin|jp))\b/i;
 
 const ID_MS_GAMBLING_SEARCH_RE =
-  /\b(?:judi\s+(?:online|daring|bola|slot|kasino|kartu|togel|uang\s+asli|duit|wang)|perjudian(?:\s+online)?|(?:situs|laman|aplikasi|agen|bandar|main)\s+judi|berjudi|slot\s+(?:gacor|online|zeus|maxwin|deposit|depo|jp)|togel\s+(?:online|singapore|sgp|hongkong|hk|sydney|sdy|hari\s+ini)|kasino\s+online|taruhan\s+(?:bola|online|olahraga|uang|sukan|wang)|bandar\s+(?:togel|bola)|nombor\s+ekor|tikam\s+(?:nombor|4d|ekor)|4d\s+(?:toto|magnum|damacai))\b/i;
+  /\b(?:judi|perjudian(?:\s+(?:online|dalam\s+talian|atas\s+talian))?|kaki\s+judi|berjudi|slot\s+(?:gacor|dalam\s+talian|atas\s+talian|zeus|maxwin|deposit|depo|jp)|togel|kasino\s+(?:online|dalam\s+talian|atas\s+talian)|poker\s+(?:dalam\s+talian|atas\s+talian)|taruhan\s+(?:bola|online|dalam\s+talian|atas\s+talian|olahraga|uang|sukan|wang)|bandar\s+(?:togel|bola)|nombor\s+ekor|tikam\s+(?:nombor|4d|ekor)|4d\s+(?:toto|magnum|damacai))\b/i;
 
-// --- Turkish ---
+// --- Turkish (Unicode-safe boundaries so trailing `ı`/`ü`/`ğ`/`ş` match cleanly) ---
 const TR_INFO_OR_MEDIA_RE =
-  /\b(?:zararlar[ıi]|ba[ğg][ıi]ml[ıi]l[ıi][ğg][ıi]|tedavi|b[ıi]rakma|nas[ıi]l\s+b[ıi]rak[ıi]l[ıi]r|tehlikeleri|h[üu]km[üu]|haram\s+m[ıi]|nedir|tarih[çc]e|film|haber|cezas[ıi])\b/i;
+  /(?<![\p{L}\p{N}_])(?:zararlar[ıi]|ba[ğg][ıi]ml[ıi]l[ıi][ğg][ıi]|tedavi|b[ıi]rakma|nas[ıi]l\s+b[ıi]rak[ıi]l[ıi]r|tehlikeleri|h[üu]km[üu]|haram\s+m[ıi]|nedir|tarih[çc]e|film|haber|cezas[ıi])(?![\p{L}\p{N}_])/iu;
 
 const TR_GAMBLING_SEARCH_RE =
-  /\b(?:ka[çc]ak\s+bahis|yasa\s*d[ıi][şs][ıi]\s+bahis|canl[ıi]\s+bahis|bahis\s+(?:sitesi|siteleri|oyna|kuponu?|oranlar[ıi])|spor\s+bahis(?:i|leri)|online\s+(?:kumar|bahis|rulet|slot)|kumar\s+(?:oyna|sitesi|siteleri|oyunlar[ıi])|kumarhane(?:\s+online)?|sanal\s+kumar|paral[ıi]\s+(?:kumar|poker|slot|rulet|okey)|slot\s+(?:oyna|siteleri|sitesi)|iddaa\s+(?:kupon|oyna|tahmin|oran))\b/i;
+  /(?<![\p{L}\p{N}_])(?:ka[çc]ak\s+bahis|yasa\s*d[ıi][şs][ıi]\s+bahis|canl[ıi]\s+bahis|bahis\s+(?:sitesi|siteleri|oyna|kuponu?|oranlar[ıi])|spor\s+bahis(?:i|leri)|online\s+(?:kumar|bahis|rulet|slot)|kumar\s+(?:oyna|sitesi|siteleri|oyunlar[ıi])|kumarhane(?:\s+online)?|sanal\s+kumar|paral[ıi]\s+(?:kumar|poker|slot|rulet|okey)|(?:poker|rulet|slot)\s+oyna|slot\s+(?:siteleri|sitesi)|iddaa)(?![\p{L}\p{N}_])/iu;
 
 // --- Urdu (Nastaliq script + Roman Urdu) ---
 const UR_INFO_RE = new RegExp(
@@ -101,10 +101,8 @@ const UR_INFO_RE = new RegExp(
 );
 const UR_GAMBLING_SEARCH_RE = new RegExp(
   `(?<!${AR_UR_LETTER})(?:` +
-    `آن\\s*لائن\\s+(?:جوا|کیسینو)` +
-    `|کیسینو\\s+آن\\s*لائن` +
-    `|جوا\\s+(?:کھیلنا|کھیلیں|ویب\\s*سائٹ|ایپ|سائٹ|لگانا)` +
-    `|جوئے\\s+کی\\s+(?:ویب\\s*سائٹ|سائٹ|ایپ)` +
+    `جوا|جوئے` +
+    `|آن\\s*لائن\\s+کیسینو|کیسینو\\s+آن\\s*لائن` +
     `|جوا\\s*بازی|جوئے\\s*بازی` +
     `|سٹا\\s*(?:بازی|کھیلنا|لگانا|آن\\s*لائن)` +
     `|اسپورٹس\\s+بیٹنگ` +
@@ -113,7 +111,7 @@ const UR_GAMBLING_SEARCH_RE = new RegExp(
 );
 const ROMAN_UR_INFO_RE = /\b(?:nuqsan|haram|hukm|lat|ilaj|chhorna|bachao|kya\s+hai)\b/i;
 const ROMAN_UR_GAMBLING_RE =
-  /\b(?:online\s+(?:jua|juwa|satta)|jua\s+(?:khelna|app|site|website)|satta\s+(?:bazi|khelna|lagana|app|site)|cricket\s+(?:satta|betting))\b/i;
+  /\b(?:online\s+(?:jua|juwa|satta)|jua\s+(?:khelna|app|site|website)|satta\s+(?:matka|bazi|khelna|lagana|app|site)|cricket\s+(?:satta|betting))\b/i;
 
 /**
  * Returns true if a search query expresses explicit gambling/betting intent across any of the
@@ -129,7 +127,14 @@ export function isGamblingSearchQuery(query: string): boolean {
 
   // 2. English
   if (EN_DIRECT_WAGER_INTENT_RE.test(trimmed)) return true;
-  if (EN_GAMBLING_SEARCH_RE.test(trimmed) && !EN_INFO_OR_MEDIA_RE.test(trimmed)) return true;
+  if (
+    EN_GAMBLING_SEARCH_RE.test(trimmed) &&
+    !EN_INFO_OR_MEDIA_RE.test(trimmed) &&
+    !ID_MS_INFO_RE.test(trimmed) &&
+    !TR_INFO_OR_MEDIA_RE.test(trimmed)
+  ) {
+    return true;
+  }
 
   // 3. Arabic (normalized for diacritics/hamza/ta-marbuta)
   const normalizedAr = normalizeArabicScript(trimmed);
