@@ -3845,6 +3845,41 @@ class AppLocalizationsId extends AppLocalizations {
   String get appsNotYetOnIphone => 'Belum tersedia di iPhone';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Detail aplikasi tetap di iPhone $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple tidak membagikan daftar aplikasi maupun menit penggunaan ke aplikasi lain. Anda tetap dapat memblokir aplikasi dan menetapkan batas dari iPhone $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Cara kerjanya';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Waktu layar: ditampilkan di iPhone $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'Cara kerja kontrol aplikasi di iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Buka OSRA di iPhone $child dan kelompokkan aplikasi yang ingin Anda kelola.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Setiap grup aplikasi muncul di OSRA pada ponsel Anda sehingga Anda dapat memblokir atau mengizinkannya kapan saja.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Untuk melihat menit penggunaan per aplikasi, buka Pengaturan > Durasi Layar di iPhone $child.';
+  }
+
+  @override
   String get appAboutThisApp => 'Tentang aplikasi ini';
 
   @override

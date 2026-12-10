@@ -3883,6 +3883,42 @@ class AppLocalizationsFr extends AppLocalizations {
   String get appsNotYetOnIphone => 'Pas encore disponible sur iPhone';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Les détails des applications restent sur l’iPhone de $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple ne partage pas la liste des applications ni les minutes d’utilisation avec d’autres apps. Vous pouvez tout de même bloquer des applications et fixer des limites depuis l’iPhone de $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Comment ça marche';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Temps d’écran : affiché sur l’iPhone de $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle =>
+      'Comment fonctionne le contrôle des applications sur iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Ouvrez OSRA sur l’iPhone de $child et regroupez les applications que vous souhaitez gérer.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Chaque groupe d’applications apparaît dans OSRA sur votre téléphone afin que vous puissiez le bloquer ou l’autoriser à tout moment.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Pour voir les minutes utilisées par application, ouvrez Réglages > Temps d’écran sur l’iPhone de $child.';
+  }
+
+  @override
   String get appAboutThisApp => 'À propos de cette application';
 
   @override
