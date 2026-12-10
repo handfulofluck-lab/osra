@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.network.ApiService
@@ -23,6 +24,7 @@ class InstallCatchUp(
     private val api: ApiService,
     private val settings: AgentSettings,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val bootCount: () -> Int? = { readBootCount(context) },
 ) {
 
     /**
@@ -35,37 +37,63 @@ class InstallCatchUp(
             Log.w(TAG, "changed-packages feed needs API 26+; skipping catch-up")
             return
         }
+        // Not paired yet: nothing to attribute an alert to, and advancing the watermark here would
+        // swallow every install from before pairing. Leave the tick unrecorded and catch up later.
+        val childId = settings.childId() ?: return
+
         val now = nowMs()
         val previousScanAt = settings.installScanAtMs()
         val previousSeq = settings.installScanSequence()
-        val changed = runCatching {
-            context.packageManager.getChangedPackages(previousSeq?.toInt() ?: 0)
-        }.getOrNull()
-        val reported = changed?.sequenceNumber?.toLong()
-        val candidates = changed?.packageNames.orEmpty()
+        val storedBoot = settings.installScanBoot()
+        val currentBoot = bootCount()
+        val querySeq = InstallCatchUpPolicy.cursorForQuery(previousSeq, storedBoot, currentBoot)
+        val resetSequence = InstallCatchUpPolicy.sequenceIsStale(previousSeq, storedBoot, currentBoot)
 
-        val childId = settings.childId()
-        val delivered = mutableListOf<Boolean>()
-        if (childId != null) {
-            // `distinct` because the same package can appear once per event in the feed.
-            for (packageId in candidates.distinct()) {
-                delivered += alertIfInstalledSince(
-                    packageId = packageId,
-                    previousScanAt = previousScanAt,
-                    childId = childId,
-                    now = now,
-                )
+        // #1638 (Codex): a read that threw says nothing about what changed. Treating it as an empty
+        // feed moved `lastScanAt` past whatever happened in the gap, so those installs would never
+        // alert. Hold the watermark and try again on the next tick. One call only — a second read can
+        // return a different window, and then the sequence and the package list disagree.
+        val result = runCatching { context.packageManager.getChangedPackages(querySeq) }
+        val feed = result.getOrNull()
+        val read: InstallCatchUpPolicy.FeedRead = when {
+            result.isFailure -> {
+                Log.w(TAG, "changed-packages read failed; holding the watermark", result.exceptionOrNull())
+                InstallCatchUpPolicy.FeedRead.Failed
             }
+            // A successful null is the platform saying "nothing changed since that sequence".
+            feed == null -> InstallCatchUpPolicy.FeedRead.Empty(null)
+            else -> InstallCatchUpPolicy.FeedRead.Changed(feed.sequenceNumber.toLong())
+        }
+        val reported = when (read) {
+            is InstallCatchUpPolicy.FeedRead.Changed -> read.sequence
+            is InstallCatchUpPolicy.FeedRead.Empty -> read.sequence
+            InstallCatchUpPolicy.FeedRead.Failed -> null
+        }
+        val candidates = if (read is InstallCatchUpPolicy.FeedRead.Failed) {
+            emptyList()
+        } else {
+            feed?.packageNames.orEmpty()
         }
 
-        // #1638 (Codex): the cursor advances only when every alert in this tick was posted. Advancing past
-        // a failed POST would mean the feed never reports that package again — the receiver records its
-        // throttle timestamp on success for the same reason. A held cursor re-reads the same window next
-        // tick; the packages that did succeed are silent under the 24 h throttle.
-        if (InstallCatchUpPolicy.cursorMayAdvance(delivered)) {
-            settings.recordInstallScan(now, InstallCatchUpPolicy.nextSequence(previousSeq, reported))
+        val delivered = mutableListOf<Boolean>()
+        // `distinct` because the same package can appear once per event in the feed.
+        for (packageId in candidates.distinct()) {
+            delivered += alertIfInstalledSince(
+                packageId = packageId,
+                previousScanAt = previousScanAt,
+                childId = childId,
+                now = now,
+            )
+        }
+
+        if (InstallCatchUpPolicy.tickOutcome(read, delivered) == InstallCatchUpPolicy.TickOutcome.ADVANCE) {
+            settings.recordInstallScan(
+                scanAtMs = now,
+                sequence = InstallCatchUpPolicy.nextSequence(previousSeq, reported, resetSequence),
+                bootCount = currentBoot,
+            )
         } else {
-            Log.w(TAG, "install catch-up held the cursor after a failed post; retrying next tick")
+            Log.w(TAG, "install catch-up held the watermark (read=$read, delivered=$delivered); retrying next tick")
         }
     }
 
@@ -105,6 +133,10 @@ class InstallCatchUp(
                     title = "New app installed",
                     body = "$appName ($packageId) was installed on this device",
                     metadata = mapOf("packageId" to packageId, "appName" to appName),
+                    // #1638 (Codex): the receiver posts the same key for the same install event, so a
+                    // duplicate observation — or a lost response after the server accepted the first
+                    // POST — is a no-op instead of a second page.
+                    dedupeKey = InstallAlertPolicy.dedupeKey(packageId, info.firstInstallTime),
                 ),
             )
         }.fold(
@@ -127,5 +159,10 @@ class InstallCatchUp(
 
     private companion object {
         const val TAG = "InstallCatchUp"
+
+        /** The boot-scoped identity the change-feed sequence belongs to, or null when unreadable. */
+        fun readBootCount(context: Context): Int? = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT)
+        }.getOrNull()?.takeIf { it > 0 }
     }
 }

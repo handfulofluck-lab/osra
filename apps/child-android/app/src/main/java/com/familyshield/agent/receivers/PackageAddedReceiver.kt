@@ -60,7 +60,8 @@ class PackageAddedReceiver : BroadcastReceiver() {
         }
         // osra-security#8 F6: any app can send this receiver an explicit PACKAGE_ADDED; the parent is told only about
         // a package PackageManager says is installed, and installed just now.
-        if (!BroadcastGate.genuineInstall(packageFacts(context, packageId), System.currentTimeMillis())) {
+        val facts = packageFacts(context, packageId)
+        if (facts == null || !BroadcastGate.genuineInstall(facts, System.currentTimeMillis())) {
             Log.w(TAG, "PACKAGE_ADDED for a package not installed just now; no alert")
             return
         }
@@ -76,6 +77,10 @@ class PackageAddedReceiver : BroadcastReceiver() {
                     title = "New app installed",
                     body = "$appName ($packageId) was installed on this device",
                     metadata = mapOf("packageId" to packageId, "appName" to appName),
+                    // #1638 (Codex): the same install event gets the same key from the change-feed
+                    // catch-up, so a duplicate observation, or a POST whose response was lost, is a
+                    // server-side no-op rather than a second page.
+                    dedupeKey = InstallAlertPolicy.dedupeKey(packageId, facts.firstInstallMs),
                 ),
             )
         }.onSuccess {

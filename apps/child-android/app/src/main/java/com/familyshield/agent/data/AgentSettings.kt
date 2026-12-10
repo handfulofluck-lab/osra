@@ -476,11 +476,27 @@ class AgentSettings @Inject constructor(
     suspend fun installScanSequence(): Long? =
         read(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))?.toLongOrNull()
 
-    /** #1066 A: records one consumed install-feed tick. The sequence is kept when the feed reported none. */
-    suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?) {
+    /**
+     * #1066 A / #1638: the boot the persisted sequence belongs to, or null when unknown. The platform
+     * counter resets on every boot, so the sequence is only meaningful next to this.
+     */
+    suspend fun installScanBoot(): Int? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))?.toIntOrNull()
+
+    /**
+     * #1066 A: records one consumed install-feed tick. The sequence is kept when the feed reported
+     * none. A null [bootCount] clears the stored boot rather than leaving a stale one: an unknown
+     * boot makes the next query start from 0, which is quiet thanks to the seed rule and never lossy.
+     */
+    suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
         store.edit { prefs ->
             prefs[stringPreferencesKey(KEY_INSTALL_SCAN_AT)] = scanAtMs.toString()
             if (sequence != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_SEQ)] = sequence.toString()
+            if (bootCount != null) {
+                prefs[stringPreferencesKey(KEY_INSTALL_SCAN_BOOT)] = bootCount.toString()
+            } else {
+                prefs.remove(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))
+            }
         }
     }
 
@@ -775,6 +791,7 @@ class AgentSettings @Inject constructor(
         private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
         private const val KEY_INSTALL_SCAN_AT = "install_scan_at" // #1066 A
         private const val KEY_INSTALL_SCAN_SEQ = "install_scan_seq" // #1066 A
+        private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")

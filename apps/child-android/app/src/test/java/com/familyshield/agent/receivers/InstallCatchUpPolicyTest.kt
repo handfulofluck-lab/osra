@@ -2,6 +2,7 @@ package com.familyshield.agent.receivers
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,17 +123,85 @@ class InstallCatchUpPolicyTest {
     }
 
     @Test
-    fun `a lower sequence after a reboot is adopted, not ignored`() {
-        // The platform counter is not documented as boot-stable. Keeping the stored high cursor would
+    fun `a lower sequence is adopted, not ignored`() {
+        // A counter reset inside one boot is still a reset. Keeping the stored high cursor would
         // suppress every install until the counter caught up; the seed rule still protects the parent.
         assertEquals(4L, InstallCatchUpPolicy.nextSequence(7L, 4L))
     }
 
     @Test
-    fun `the cursor advances only when every needed alert was delivered`() {
-        assertTrue(InstallCatchUpPolicy.cursorMayAdvance(emptyList()))
-        assertTrue(InstallCatchUpPolicy.cursorMayAdvance(listOf(true, true)))
-        // One failed POST holds the cursor so the feed reports the package again next tick.
-        assertFalse(InstallCatchUpPolicy.cursorMayAdvance(listOf(true, false)))
+    fun `a sequence from another boot is stale and is replaced, never carried`() {
+        assertTrue(InstallCatchUpPolicy.sequenceIsStale(42L, 7, 8))
+        // An unreadable boot identity cannot vouch for the stored sequence either.
+        assertTrue(InstallCatchUpPolicy.sequenceIsStale(42L, null, 8))
+        assertTrue(InstallCatchUpPolicy.sequenceIsStale(42L, 7, null))
+        assertFalse(InstallCatchUpPolicy.sequenceIsStale(42L, 7, 7))
+        // Nothing stored means nothing to discard: the first run is a seed, not a reset.
+        assertFalse(InstallCatchUpPolicy.sequenceIsStale(null, null, 8))
+
+        // Mutant: keep the stale cursor when the feed answers null after a reboot. Boot 8 would then
+        // query 42 on every tick and receive null forever, so no install would ever alert again.
+        assertEquals(0L, InstallCatchUpPolicy.nextSequence(42L, null, reset = true))
+        assertEquals(3L, InstallCatchUpPolicy.nextSequence(42L, 3L, reset = true))
+        // Without the reset flag a quiet tick still holds the cursor.
+        assertEquals(42L, InstallCatchUpPolicy.nextSequence(42L, null))
+    }
+
+    @Test
+    fun `a failed read holds the watermark even when it looks empty`() {
+        // Mutant: treat a thrown read as an empty feed. The next tick then skips every install that
+        // happened in the gap, because `lastScanAt` has already moved past them.
+        assertEquals(
+            InstallCatchUpPolicy.TickOutcome.HOLD,
+            InstallCatchUpPolicy.tickOutcome(InstallCatchUpPolicy.FeedRead.Failed, emptyList()),
+        )
+        // A successful empty read is different: nothing changed, so the watermark may move.
+        assertEquals(
+            InstallCatchUpPolicy.TickOutcome.ADVANCE,
+            InstallCatchUpPolicy.tickOutcome(InstallCatchUpPolicy.FeedRead.Empty(9L), emptyList()),
+        )
+    }
+
+    @Test
+    fun `one failed post holds the watermark for the whole tick`() {
+        assertEquals(
+            InstallCatchUpPolicy.TickOutcome.HOLD,
+            InstallCatchUpPolicy.tickOutcome(InstallCatchUpPolicy.FeedRead.Changed(9L), listOf(true, false)),
+        )
+        assertEquals(
+            InstallCatchUpPolicy.TickOutcome.ADVANCE,
+            InstallCatchUpPolicy.tickOutcome(InstallCatchUpPolicy.FeedRead.Changed(9L), listOf(true, true)),
+        )
+    }
+
+    @Test
+    fun `a new boot queries from zero instead of the stored cursor`() {
+        // Mutant: keep the stored high cursor across a reboot. The sequence resets per boot, so the
+        // query returns null forever and every install after the reboot goes unalerted.
+        assertEquals(0, InstallCatchUpPolicy.cursorForQuery(previousSequence = 42L, previousBoot = 7, currentBoot = 8))
+        assertEquals(42, InstallCatchUpPolicy.cursorForQuery(previousSequence = 42L, previousBoot = 7, currentBoot = 7))
+    }
+
+    @Test
+    fun `an unknown boot or no cursor queries from zero`() {
+        assertEquals(0, InstallCatchUpPolicy.cursorForQuery(null, 7, 7))
+        assertEquals(0, InstallCatchUpPolicy.cursorForQuery(42L, null, 7))
+        assertEquals(0, InstallCatchUpPolicy.cursorForQuery(42L, 7, null))
+    }
+
+    @Test
+    fun `a stored cursor outside the int range is clamped rather than crashing`() {
+        assertEquals(Int.MAX_VALUE, InstallCatchUpPolicy.cursorForQuery(Long.MAX_VALUE, 7, 7))
+        assertEquals(0, InstallCatchUpPolicy.cursorForQuery(-5L, 7, 7))
+    }
+
+    @Test
+    fun `one install event has one dedupe key`() {
+        // The receiver and the catch-up both call this, so the same install observed twice is one
+        // server-side row. A reinstall is a new event and must not be swallowed by the old one.
+        val first = InstallAlertPolicy.dedupeKey("com.example.chat", 1_700_000_000_000L)
+        assertEquals(first, InstallAlertPolicy.dedupeKey("com.example.chat", 1_700_000_000_000L))
+        assertNotEquals(first, InstallAlertPolicy.dedupeKey("com.example.chat", 1_700_000_600_000L))
+        assertNotEquals(first, InstallAlertPolicy.dedupeKey("com.example.other", 1_700_000_000_000L))
     }
 }
