@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
  *
  * The decision is [BatteryExemptionWatch]; this class only reads the OS, reads and writes the two persisted
  * facts, and logs. Both receivers reach the *same* settings through the same entry point, which is what makes
- * the second event report `ALREADY_REPORTED` rather than a second alert (Codex, #1636, case B).
+ * the second event returns `ALREADY_LOGGED` rather than a second log line (Codex, #1636, case B).
  */
 object BatteryExemptionWatchdog {
 
@@ -67,7 +67,7 @@ object BatteryExemptionWatchdog {
             // A fresh positive read ends the suppression: the next drop is a new drop.
             runCatching { settings.clearBatteryDropLogged() }
         }
-        if (BatteryExemptionWatch.marksDropReported(verdict)) {
+        if (BatteryExemptionWatch.marksDropLogged(verdict)) {
             runCatching { settings.setBatteryDropLogged() }
         }
 

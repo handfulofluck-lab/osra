@@ -92,7 +92,7 @@ class BatteryExemptionWatchTest {
     }
 
     @Test
-    fun theReportedFlagIsSetOnlyByTheDropItself() {
+    fun theLoggedFlagIsSetOnlyByTheDropItself() {
         assertTrue(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.DROPPED))
         assertFalse(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.HELD))
         assertFalse(BatteryExemptionWatch.marksDropLogged(BatteryExemptionVerdict.UNCONFIRMED))
