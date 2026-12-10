@@ -9,6 +9,7 @@ import { requireFamily, requireGuardianRead, requireParent } from "../middleware
 import { decryptSnippet, encryptSnippet } from "../lib/snippetVault.js";
 import { normalizeSocialMonitoring } from "../lib/ruleSync.js";
 import { safeSearchEngineKey } from "../lib/searchAlertPublic.js";
+import { isGamblingSearchQuery } from "../lib/gamblingSearchBridge.js";
 import { isValidTimeZone } from "../lib/digestSchedule.js";
 import {
   failedProviders,
@@ -147,6 +148,7 @@ const SELF_HARM_SEARCH_INTENT =
 export function localSearchCheck(query: string, context: "search" | "web"): Verdict {
   const concerns = new Set(SEARCH_LOCAL_PATTERNS.filter((p) => p.pattern.test(query)).map((p) => p.concern));
   if (context === "search" && SELF_HARM_SEARCH_INTENT.test(query)) concerns.add("self_harm");
+  if (context === "search" && isGamblingSearchQuery(query)) concerns.add("gambling");
   const normalizedAr = normalizeArabicForSearch(query);
   if (AR_SELF_HARM_INTENT.test(normalizedAr)) concerns.add("self_harm");
   if (AR_SUBSTANCE_TERM.test(normalizedAr)) concerns.add("substance_use");
