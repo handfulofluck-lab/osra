@@ -252,6 +252,53 @@ class AppLocalizationsTr extends AppLocalizations {
   String get digestPreferencesMenu => 'Özet tercihleri';
 
   @override
+  String get settingsTitle => 'Ayarlar';
+
+  @override
+  String get settingsGroupLanguage => 'Dil ve görünüm';
+
+  @override
+  String get settingsGroupSecurity => 'Güvenlik';
+
+  @override
+  String get settingsGroupAccount => 'Hesap';
+
+  @override
+  String get settingsSignOut => 'Çıkış yap';
+
+  @override
+  String get settingsSignOutAll => 'Tüm cihazlardan çıkış yap';
+
+  @override
+  String get settingsValueOn => 'Açık';
+
+  @override
+  String get settingsValueOff => 'Kapalı';
+
+  @override
+  String get settingsSignOutAllTitle => 'Tüm cihazlardan çıkış yapılsın mı?';
+
+  @override
+  String get settingsSignOutAllBody =>
+      'Bu cihaz dahil olmak üzere hesabınızı kullanan her cihazda yeniden giriş yapmanız gerekir.';
+
+  @override
+  String get settingsSignOutAllConfirm => 'Her yerden çıkış yap';
+
+  @override
+  String get settingsSecurityCardTitle =>
+      'Hesabınızı güvenceye almayı tamamlayın';
+
+  @override
+  String get settingsSecurityCardLine => 'İki adımlı doğrulama kapalı';
+
+  @override
+  String get settingsSecurityCardButton => 'Aç';
+
+  @override
+  String get settingsTimeZone => 'Saat dilimi';
+
+  @override
   String get signOutTooltip => 'Çıkış yap';
 
   @override
@@ -416,6 +463,27 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get noDevicesRegistered => 'Kayıtlı cihaz yok';
+
+  @override
+  String get removeDevice => 'Cihazı kaldır';
+
+  @override
+  String removeDeviceConfirmTitle(String device) {
+    return '$device kaldırılsın mı?';
+  }
+
+  @override
+  String get removeDeviceConfirmBody =>
+      'Bu telefonun koruması durdurulacak. Tekrar kullanmak için yeniden eşleştirmeniz gerekir.';
+
+  @override
+  String removeDeviceSuccess(String device) {
+    return '$device kaldırıldı.';
+  }
+
+  @override
+  String get removeDeviceFailed =>
+      'Cihaz kaldırılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
 
   @override
   String lastSeenLabel(String time) {
@@ -647,6 +715,27 @@ class AppLocalizationsTr extends AppLocalizations {
   String addChildConsentRegion(String region) {
     return 'Onay bölgesi ailenizin bölgesiyle ($region) eşleşmelidir. $region seçeneğini belirleyip tekrar deneyin.';
   }
+
+  @override
+  String get p04WhatWeCollect => 'Neleri topluyoruz';
+
+  @override
+  String get p04GuardianConfirm => 'Bu çocuğun ebeveyni veya yasal velisiyim.';
+
+  @override
+  String get p04GuardianRequired =>
+      'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylamak için kutuyu işaretleyin.';
+
+  @override
+  String get p04AgeLabel => 'Yaş';
+
+  @override
+  String p04AgeRange(String min, String max) {
+    return '$min ile $max arasında bir yaş girin.';
+  }
+
+  @override
+  String get p04AddTitle => 'Çocuk ekle';
 
   @override
   String get familyDone => 'Bitti';
@@ -919,6 +1008,46 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get noAlertsYet => 'Henüz uyarı yok';
+
+  @override
+  String get alertsMarkAllRead => 'Tümünü okundu işaretle';
+
+  @override
+  String alertsMarkAllReadFor(String name) {
+    return '$name için tümünü okundu işaretle';
+  }
+
+  @override
+  String get alertsDismissAll => 'Tümünü kapat';
+
+  @override
+  String alertsDismissAllFor(String name) {
+    return '$name için tümünü kapat';
+  }
+
+  @override
+  String alertsMarkedRead(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uyarı okundu olarak işaretlendi',
+      one: '1 uyarı okundu olarak işaretlendi',
+      zero: 'Okundu olarak işaretlenen uyarı yok',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String alertsDismissed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uyarı kapatıldı',
+      one: '1 uyarı kapatıldı',
+      zero: 'Kapatılan uyarı yok',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get loadMore => 'Daha fazla yükle';
@@ -1657,7 +1786,34 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yanıtınız, OSRA\'nın mesajları daha iyi incelemesine yardımcı olur.';
 
   @override
+  String get ownerPresenceBody =>
+      'Ailenizin ayarlarındaki değişiklikleri kaydetmek için telefonun kilidini açın.';
+
+  @override
+  String get ownerPresenceCancelled =>
+      'Hiçbir şey değiştirilmedi. Kaydetmek için kimliğinizi doğrulayın.';
+
+  @override
+  String get ownerPresenceNoLockTitle => 'Önce bir ekran kilidi ayarlayın';
+
+  @override
+  String get ownerPresenceNoLockBody =>
+      'Ailenizin ayarlarını güvende tutmak için OSRA değişiklikleri yalnızca bu telefonun kilidini açtıktan sonra kaydeder. Ayarlar\'dan bir PIN, desen, parmak izi veya yüz tanıma ekleyin, ardından geri dönün.';
+
+  @override
   String get flagVoteThanks => 'Teşekkürler, kaydedildi';
+
+  @override
+  String get socialMuteSenderMuted =>
+      'Bu göndericiden gelen yinelenen kısa mesaj bildirimleri sessize alındı.';
+
+  @override
+  String get socialMuteTemplateSuppressed =>
+      'Bu göndericiden gelen ve bu mesajla eşleşen mesajların bildirimleri 7 gün boyunca sessize alındı.';
+
+  @override
+  String get socialMuteNone =>
+      'Teşekkürler, yanıtınız kaydedildi. Hiçbir bildirim sessize alınmadı.';
 
   @override
   String flagVoteBy(String name, String vote) {
@@ -1875,6 +2031,45 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get mfaSessionNotice =>
       'İki adımlı doğrulama açıldığında oturumunuz sona erdi. Yeni kimlik doğrulayıcınızla tekrar giriş yapın.';
+
+  @override
+  String get forgotPasswordLink => 'Şifrenizi mi unuttunuz?';
+
+  @override
+  String get forgotPasswordTitle => 'Şifrenizi sıfırlayın';
+
+  @override
+  String get forgotPasswordIntro =>
+      'Hesabınızın e-posta adresini girin. Yeni bir şifre belirlemeniz için bir bağlantı göndereceğiz. Bağlantı 15 dakika geçerlidir.';
+
+  @override
+  String get forgotPasswordSubmit => 'Bağlantı gönder';
+
+  @override
+  String get forgotPasswordSent =>
+      'Bu e-posta adresini kullanan bir hesap varsa yeni şifre belirleme bağlantısı yola çıkmıştır. Gelen kutunuzu ve istenmeyen posta klasörünü kontrol edin.';
+
+  @override
+  String get forgotPasswordBackToSignIn => 'Giriş ekranına dön';
+
+  @override
+  String get forgotPasswordEmailRequired => 'E-posta adresinizi girin.';
+
+  @override
+  String get forgotPasswordInvalidEmail =>
+      'E-posta adresini kontrol edin ve tekrar deneyin.';
+
+  @override
+  String get forgotPasswordUnavailable =>
+      'Bağlantı şu anda gönderilemedi. Bir dakika sonra tekrar deneyin.';
+
+  @override
+  String get forgotPasswordNetwork =>
+      'OSRA\'ya ulaşılamadı. Bağlantınızı kontrol edin ve tekrar deneyin.';
+
+  @override
+  String get mfaEnabledOtherDevicesSignedOut =>
+      'İki adımlı doğrulama açık. Diğer cihazlarınızda oturum kapatıldı.';
 
   @override
   String get mfaReauthTitle => 'Kimliğinizi doğrulayın';
@@ -2166,6 +2361,47 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get onboardingGoToDashboard => 'Kontrol paneline git';
+
+  @override
+  String p06ProgressTitle(String childName) {
+    return '$childName için cihaz kurulumunu tamamlayın';
+  }
+
+  @override
+  String p06ProgressCount(String confirmed, String total) {
+    return '$confirmed/$total onaylandı';
+  }
+
+  @override
+  String get p06ConfirmedOnPhone => 'Onaylandı';
+
+  @override
+  String get p06WaitingForPhone => 'Bekleniyor';
+
+  @override
+  String get p06ShowMeHow => 'Nasıl yapılacağını göster';
+
+  @override
+  String p06GuideTitle(String childName) {
+    return 'Bu adımları $childName adlı çocuğunuzun cihazında tamamlayın';
+  }
+
+  @override
+  String p06GuideBody(String childName) {
+    return '$childName adlı çocuğunuzun cihazında OSRA\'yı açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.';
+  }
+
+  @override
+  String get p06BatteryWarning =>
+      'Bu telefon pil tasarrufu için OSRA\'yı durdurabilir. OSRA\'nın arka planda çalışmasına izin verin.';
+
+  @override
+  String p06AdminWarning(String childName) {
+    return 'Bu bilgisayardaki $childName hesabı yönetici yetkisine sahip olduğundan OSRA\'yı kapatabilir. Tam koruma için standart bir hesap kullanın.';
+  }
+
+  @override
+  String get p06NotYetIphone => 'iPhone\'da henüz kullanılamıyor';
 
   @override
   String get onboardingFinishSetupTitle => 'Kurulumu tamamlayın';
@@ -2975,6 +3211,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleDataCleared => 'Bir telefonda OSRA verileri temizlendi';
 
   @override
+  String get alertTitleAppUninstalled => 'OSRA kaldırıldı';
+
+  @override
+  String get alertTitleProtectionRemovedForUninstall =>
+      'OSRA koruması kapatıldı';
+
+  @override
   String get alertTitleVpnDetected => 'VPN algılandı';
 
   @override
@@ -3156,6 +3399,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get phoneSetupFeatureCallSmsLog => 'Aramalar ve mesajlar';
 
   @override
+  String get phoneSetupFeatureChildAccountAdmin => 'Standart hesap';
+
+  @override
   String get phoneSetupStateReady => 'Hazır';
 
   @override
@@ -3193,6 +3439,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get grantUsbDebugging => 'USB hata ayıklama kapalı';
+
+  @override
+  String get grantInstallUpdates =>
+      'OSRA\'nın kendi güncellemelerini yüklemesine izin ver';
+
+  @override
+  String get phoneSetupUpdateStale =>
+      'Bu telefon en son OSRA güncellemesini denetleyemedi.';
 
   @override
   String get grantNotificationListener => 'Bildirim erişimi';
@@ -3257,6 +3511,50 @@ class AppLocalizationsTr extends AppLocalizations {
       'iPhone\'da bu uygulama, OSRA ekranını göstermek yerine gizlenir.';
 
   @override
+  String get alertTitleRing => 'Telefon çaldırma';
+
+  @override
+  String alertBodyRingChildDismissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Çaldırma uyarısı telefonda $countString kez kapatıldı. Hâlâ çalıyor.',
+      one: 'Çaldırma uyarısı telefonda kapatıldı. Tekrar çalıyor.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get alertBodyRingPinStopped =>
+      'Çaldırma, telefonda ebeveyn PIN\'i ile durduruldu.';
+
+  @override
+  String get alertBodyRingParentStopped =>
+      'Bir ebeveyn çaldırmayı OSRA uygulamasından durdurdu.';
+
+  @override
+  String get alertBodyRingTimedOut =>
+      'Çaldırma 5 dakika sonra kendiliğinden sona erdi.';
+
+  @override
+  String get alertBodyRingAfterRestart =>
+      'Telefon yeniden başlatıldıktan sonra çaldırma sona erdi.';
+
+  @override
+  String get commandRefusedRingUnsupportedOs =>
+      'Bu iPhone henüz çaldırılamıyor. iOS 26 veya üzeri gerekir.';
+
+  @override
+  String commandRefusedRingAlarmPermission(String device) {
+    return '$device çalmadı: Bu cihazda çaldırma kapalı. Çocuğunuzdan o cihazda OSRA\'yı açıp Ayarlar\'dan çaldırmayı açmasını isteyin.';
+  }
+
+  @override
   String get webSiteNamesOnlyNote =>
       'Bu telefonun bağlandığı sitelerin ve çevrimiçi hizmetlerin adlarıdır; açılan sayfalar değildir. 90 gün saklanır.';
 
@@ -3304,6 +3602,17 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get errorNoConnection =>
       'OSRA\'ya ulaşılamıyor. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
+  String get errorCheckServerAddress =>
+      'Bir sunucu adresi belirlediyseniz onu da kontrol edin.';
+
+  @override
+  String get errorServerUnavailable =>
+      'OSRA şu anda yanıt vermiyor. Birkaç dakika sonra tekrar deneyin.';
+
+  @override
+  String get errorSomethingWentWrong => 'Bir sorun oluştu. Tekrar deneyin.';
 
   @override
   String get authSignInFailed => 'Bir sorun oluştu. Tekrar deneyin.';
@@ -3522,6 +3831,48 @@ class AppLocalizationsTr extends AppLocalizations {
   String get appsNoMatch => 'Eşleşen uygulama yok';
 
   @override
+  String get appsSentToPhone => 'Telefona gönderildi';
+
+  @override
+  String get appsNotYetOnIphone => 'iPhone\'da henüz kullanılamıyor';
+
+  @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Uygulama ayrıntıları $child adlı çocuğun iPhone\'unda kalır';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple, uygulama listesini ve kullanım dakikalarını diğer uygulamalarla paylaşmaz. Yine de $child adlı çocuğun iPhone\'undan uygulamaları engelleyebilir ve sınır koyabilirsiniz.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Nasıl çalışır';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Ekran süresi: $child adlı çocuğun iPhone\'unda gösterilir';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle =>
+      'iPhone\'da uygulama kontrolü nasıl çalışır';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child adlı çocuğun iPhone\'unda OSRA\'yı açın ve yönetmek istediğiniz uygulamaları gruplayın.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Her uygulama grubu telefonunuzdaki OSRA\'da görünür; dilediğiniz zaman engelleyebilir veya izin verebilirsiniz.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Uygulama başına kullanım dakikalarını görmek için $child adlı çocuğun iPhone\'unda Ayarlar > Ekran Süresi\'ni açın.';
+  }
+
+  @override
   String get appAboutThisApp => 'Bu uygulama hakkında';
 
   @override
@@ -3546,6 +3897,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialCommentsAndChats => 'Yorumlar ve sohbetler';
+
+  @override
+  String socialSearchedRow(String query) {
+    return 'Aranan: “$query”';
+  }
 
   @override
   String get socialNewAppsBanner =>
@@ -3654,434 +4010,6 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String alertBodyDataCleared(String model) {
     return '$model cihazına OSRA yeniden yüklendi. Tekrar eşleştirilene kadar koruması kapalıydı.';
-  }
-
-  @override
-  String get screenTimeOpenDesc => 'Sınırlar, ek süre ve bugünkü kullanım';
-
-  @override
-  String stLeftToday(String left) {
-    return 'Bugün $left kaldı';
-  }
-
-  @override
-  String stOverLimit(String over) {
-    return 'Bugünkü sınırı $over aştı';
-  }
-
-  @override
-  String stUsedOf(String used, String limit) {
-    return '$limit sınırının $used kadarı kullanıldı';
-  }
-
-  @override
-  String stUsedToday(String used) {
-    return 'Bugün $used kullanıldı';
-  }
-
-  @override
-  String get stNoLimitSet => 'Günlük sınır ayarlanmadı';
-
-  @override
-  String stHoursMinutes(String hours, String minutes) {
-    return '$hours $minutes';
-  }
-
-  @override
-  String get stAddTimeHeader => 'Süre ekle · yalnızca bugün';
-
-  @override
-  String get stEveryWeekHeader => 'Her hafta';
-
-  @override
-  String get stSchoolDays => 'Okul günleri';
-
-  @override
-  String get stSchoolDaysRange => 'Pazartesi–Cuma';
-
-  @override
-  String get stWeekend => 'Hafta sonu';
-
-  @override
-  String get stWeekendRange => 'Cumartesi ve Pazar';
-
-  @override
-  String get stNoLimit => 'Sınır yok';
-
-  @override
-  String get stSameAsSchoolDays => 'Okul günleriyle aynı';
-
-  @override
-  String get stWeekendNeedsSchool => 'Önce bir okul günü sınırı ayarlayın';
-
-  @override
-  String stLess(String label) {
-    return '$label için süreyi azalt';
-  }
-
-  @override
-  String stMore(String label) {
-    return '$label için süreyi artır';
-  }
-
-  @override
-  String get stNeverCounted => 'Her zaman izinli';
-
-  @override
-  String stNeverCountedCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count uygulama her zaman izinli',
-      one: '1 uygulama her zaman izinli',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get stNeverCountedNone => 'Henüz her zaman izinli uygulama yok';
-
-  @override
-  String get stView => 'Görüntüle';
-
-  @override
-  String get stWhereTimeWent => 'Bugünkü kullanım dağılımı';
-
-  @override
-  String get stNoUseYet => 'Bugün henüz uygulama kullanımı bildirilmedi';
-
-  @override
-  String get stSaved =>
-      'Kaydedildi. Telefon bir sonraki bağlantısında bunu uygulayacaktır.';
-
-  @override
-  String get stSaveFailed => 'Sınır kaydedilemedi.';
-
-  @override
-  String get stLoadFailed => 'Ekran süresi yüklenemedi.';
-
-  @override
-  String get stIphoneNotYet =>
-      'iPhone\'da henüz kullanılamıyor: kullanılan süre ve günlük sınırlar yalnızca Android telefonlarda çalışır.';
-
-  @override
-  String get settingsTitle => 'Ayarlar';
-
-  @override
-  String get settingsGroupLanguage => 'Dil ve görünüm';
-
-  @override
-  String get settingsGroupSecurity => 'Güvenlik';
-
-  @override
-  String get settingsGroupAccount => 'Hesap';
-
-  @override
-  String get settingsSignOut => 'Çıkış yap';
-
-  @override
-  String get settingsSignOutAll => 'Tüm cihazlardan çıkış yap';
-
-  @override
-  String get settingsValueOn => 'Açık';
-
-  @override
-  String get settingsValueOff => 'Kapalı';
-
-  @override
-  String get settingsSignOutAllTitle => 'Tüm cihazlardan çıkış yapılsın mı?';
-
-  @override
-  String get settingsSignOutAllBody =>
-      'Bu cihaz dahil olmak üzere hesabınızı kullanan her cihazda yeniden giriş yapmanız gerekir.';
-
-  @override
-  String get settingsSignOutAllConfirm => 'Her yerden çıkış yap';
-
-  @override
-  String get settingsSecurityCardTitle =>
-      'Hesabınızı güvenceye almayı tamamlayın';
-
-  @override
-  String get settingsSecurityCardLine => 'İki adımlı doğrulama kapalı';
-
-  @override
-  String get settingsSecurityCardButton => 'Aç';
-
-  @override
-  String get settingsTimeZone => 'Saat dilimi';
-
-  @override
-  String get removeDevice => 'Cihazı kaldır';
-
-  @override
-  String removeDeviceConfirmTitle(String device) {
-    return '$device kaldırılsın mı?';
-  }
-
-  @override
-  String get removeDeviceConfirmBody =>
-      'Bu telefonun koruması durdurulacak. Tekrar kullanmak için yeniden eşleştirmeniz gerekir.';
-
-  @override
-  String removeDeviceSuccess(String device) {
-    return '$device kaldırıldı.';
-  }
-
-  @override
-  String get removeDeviceFailed =>
-      'Cihaz kaldırılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
-
-  @override
-  String get p04WhatWeCollect => 'Neleri topluyoruz';
-
-  @override
-  String get p04GuardianConfirm => 'Bu çocuğun ebeveyni veya yasal velisiyim.';
-
-  @override
-  String get p04GuardianRequired =>
-      'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylamak için kutuyu işaretleyin.';
-
-  @override
-  String get p04AgeLabel => 'Yaş';
-
-  @override
-  String p04AgeRange(String min, String max) {
-    return '$min ile $max arasında bir yaş girin.';
-  }
-
-  @override
-  String get p04AddTitle => 'Çocuk ekle';
-
-  @override
-  String get alertsMarkAllRead => 'Tümünü okundu işaretle';
-
-  @override
-  String alertsMarkAllReadFor(String name) {
-    return '$name için tümünü okundu işaretle';
-  }
-
-  @override
-  String get alertsDismissAll => 'Tümünü kapat';
-
-  @override
-  String alertsDismissAllFor(String name) {
-    return '$name için tümünü kapat';
-  }
-
-  @override
-  String alertsMarkedRead(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count uyarı okundu olarak işaretlendi',
-      one: '1 uyarı okundu olarak işaretlendi',
-      zero: 'Okundu olarak işaretlenen uyarı yok',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String alertsDismissed(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count uyarı kapatıldı',
-      one: '1 uyarı kapatıldı',
-      zero: 'Kapatılan uyarı yok',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get ownerPresenceBody =>
-      'Ailenizin ayarlarındaki değişiklikleri kaydetmek için telefonun kilidini açın.';
-
-  @override
-  String get ownerPresenceCancelled =>
-      'Hiçbir şey değiştirilmedi. Kaydetmek için kimliğinizi doğrulayın.';
-
-  @override
-  String get ownerPresenceNoLockTitle => 'Önce bir ekran kilidi ayarlayın';
-
-  @override
-  String get ownerPresenceNoLockBody =>
-      'Ailenizin ayarlarını güvende tutmak için OSRA değişiklikleri yalnızca bu telefonun kilidini açtıktan sonra kaydeder. Ayarlar\'dan bir PIN, desen, parmak izi veya yüz tanıma ekleyin, ardından geri dönün.';
-
-  @override
-  String get socialMuteSenderMuted =>
-      'Bu göndericiden gelen yinelenen kısa mesaj bildirimleri sessize alındı.';
-
-  @override
-  String get socialMuteTemplateSuppressed =>
-      'Bu göndericiden gelen ve bu mesajla eşleşen mesajların bildirimleri 7 gün boyunca sessize alındı.';
-
-  @override
-  String get socialMuteNone =>
-      'Teşekkürler, yanıtınız kaydedildi. Hiçbir bildirim sessize alınmadı.';
-
-  @override
-  String get forgotPasswordLink => 'Şifrenizi mi unuttunuz?';
-
-  @override
-  String get forgotPasswordTitle => 'Şifrenizi sıfırlayın';
-
-  @override
-  String get forgotPasswordIntro =>
-      'Hesabınızın e-posta adresini girin. Yeni bir şifre belirlemeniz için bir bağlantı göndereceğiz. Bağlantı 15 dakika geçerlidir.';
-
-  @override
-  String get forgotPasswordSubmit => 'Bağlantı gönder';
-
-  @override
-  String get forgotPasswordSent =>
-      'Bu e-posta adresini kullanan bir hesap varsa yeni şifre belirleme bağlantısı yola çıkmıştır. Gelen kutunuzu ve istenmeyen posta klasörünü kontrol edin.';
-
-  @override
-  String get forgotPasswordBackToSignIn => 'Giriş ekranına dön';
-
-  @override
-  String get forgotPasswordEmailRequired => 'E-posta adresinizi girin.';
-
-  @override
-  String get forgotPasswordInvalidEmail =>
-      'E-posta adresini kontrol edin ve tekrar deneyin.';
-
-  @override
-  String get forgotPasswordUnavailable =>
-      'Bağlantı şu anda gönderilemedi. Bir dakika sonra tekrar deneyin.';
-
-  @override
-  String get forgotPasswordNetwork =>
-      'OSRA\'ya ulaşılamadı. Bağlantınızı kontrol edin ve tekrar deneyin.';
-
-  @override
-  String get mfaEnabledOtherDevicesSignedOut =>
-      'İki adımlı doğrulama açık. Diğer cihazlarınızda oturum kapatıldı.';
-
-  @override
-  String p06ProgressTitle(String childName) {
-    return '$childName için cihaz kurulumunu tamamlayın';
-  }
-
-  @override
-  String p06ProgressCount(String confirmed, String total) {
-    return '$confirmed/$total onaylandı';
-  }
-
-  @override
-  String get p06ConfirmedOnPhone => 'Onaylandı';
-
-  @override
-  String get p06WaitingForPhone => 'Bekleniyor';
-
-  @override
-  String get p06ShowMeHow => 'Nasıl yapılacağını göster';
-
-  @override
-  String p06GuideTitle(String childName) {
-    return 'Bu adımları $childName adlı çocuğunuzun cihazında tamamlayın';
-  }
-
-  @override
-  String p06GuideBody(String childName) {
-    return '$childName adlı çocuğunuzun cihazında OSRA\'yı açın ve her öğeye izin verin. Her biri onaylandıkça bu ekran kendiliğinden güncellenir.';
-  }
-
-  @override
-  String get p06BatteryWarning =>
-      'Bu telefon pil tasarrufu için OSRA\'yı durdurabilir. OSRA\'nın arka planda çalışmasına izin verin.';
-
-  @override
-  String p06AdminWarning(String childName) {
-    return 'Bu bilgisayardaki $childName hesabı yönetici yetkisine sahip olduğundan OSRA\'yı kapatabilir. Tam koruma için standart bir hesap kullanın.';
-  }
-
-  @override
-  String get p06NotYetIphone => 'iPhone\'da henüz kullanılamıyor';
-
-  @override
-  String get alertTitleAppUninstalled => 'OSRA kaldırıldı';
-
-  @override
-  String get alertTitleProtectionRemovedForUninstall =>
-      'OSRA koruması kapatıldı';
-
-  @override
-  String get phoneSetupFeatureChildAccountAdmin => 'Standart hesap';
-
-  @override
-  String get grantInstallUpdates =>
-      'OSRA\'nın kendi güncellemelerini yüklemesine izin ver';
-
-  @override
-  String get phoneSetupUpdateStale =>
-      'Bu telefon en son OSRA güncellemesini denetleyemedi.';
-
-  @override
-  String get alertTitleRing => 'Telefon çaldırma';
-
-  @override
-  String alertBodyRingChildDismissed(int count) {
-    final intl.NumberFormat countNumberFormat =
-        intl.NumberFormat.decimalPattern(localeName);
-    final String countString = countNumberFormat.format(count);
-
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'Çaldırma uyarısı telefonda $countString kez kapatıldı. Hâlâ çalıyor.',
-      one: 'Çaldırma uyarısı telefonda kapatıldı. Tekrar çalıyor.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get alertBodyRingPinStopped =>
-      'Çaldırma, telefonda ebeveyn PIN\'i ile durduruldu.';
-
-  @override
-  String get alertBodyRingParentStopped =>
-      'Bir ebeveyn çaldırmayı OSRA uygulamasından durdurdu.';
-
-  @override
-  String get alertBodyRingTimedOut =>
-      'Çaldırma 5 dakika sonra kendiliğinden sona erdi.';
-
-  @override
-  String get alertBodyRingAfterRestart =>
-      'Telefon yeniden başlatıldıktan sonra çaldırma sona erdi.';
-
-  @override
-  String get commandRefusedRingUnsupportedOs =>
-      'Bu iPhone henüz çaldırılamıyor. iOS 26 veya üzeri gerekir.';
-
-  @override
-  String commandRefusedRingAlarmPermission(String device) {
-    return '$device çalmadı: Bu cihazda çaldırma kapalı. Çocuğunuzdan o cihazda OSRA\'yı açıp Ayarlar\'dan çaldırmayı açmasını isteyin.';
-  }
-
-  @override
-  String get errorCheckServerAddress =>
-      'Bir sunucu adresi belirlediyseniz onu da kontrol edin.';
-
-  @override
-  String get errorServerUnavailable =>
-      'OSRA şu anda yanıt vermiyor. Birkaç dakika sonra tekrar deneyin.';
-
-  @override
-  String get errorSomethingWentWrong => 'Bir sorun oluştu. Tekrar deneyin.';
-
-  @override
-  String get appsSentToPhone => 'Telefona gönderildi';
-
-  @override
-  String get appsNotYetOnIphone => 'iPhone\'da henüz kullanılamıyor';
-
-  @override
-  String socialSearchedRow(String query) {
-    return 'Aranan: “$query”';
   }
 
   @override
@@ -5376,4 +5304,236 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'Bu ailedeki rolünüz uyarıları kapsamadığı için bu telefona uyarı bildirimi gelmez. Aile sahibi bunu değiştirebilir.';
+
+  @override
+  String get alertTitleAgentUpdated => 'OSRA bir telefonda güncellendi';
+
+  @override
+  String get alertTitleDeviceSilent =>
+      'Bir telefon bildirim göndermeyi durdurdu';
+
+  @override
+  String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';
+
+  @override
+  String get alertTitleAdminRemoved => 'Kaldırma koruması kapatıldı';
+
+  @override
+  String get alertTitleRemovalAttempt => 'Birisi korumayı kaldırmaya çalıştı';
+
+  @override
+  String get alertTitlePinLocked => 'Çok fazla hatalı ebeveyn PIN denemesi';
+
+  @override
+  String get alertTitleFilterOff => 'Web filtresinin bağlantısı kesildi';
+
+  @override
+  String get alertTitleFilterBypassed => 'Web filtresi atlatıldı';
+
+  @override
+  String get alertTitleOverlayRevoked => 'Engelleme ekranı izni kaldırıldı';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model yeniden başlatıldı.';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'Çocuğunuz engellenmiş bir uygulamayı açmaya çalıştı.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'Çocuğunuz ekran süresi sınırına ulaştı.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.';
+
+  @override
+  String get alertBodySos =>
+      'Çocuğunuz bir SOS uyarısı gönderdi. Durumunu kontrol etmek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'Endişe verici içerik algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'Olası siber zorbalık algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'Olası kendine zarar verme riski algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyGrooming =>
+      'Olası istismar amaçlı yaklaşım algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyTamper =>
+      'OSRA koruması ilginizi gerektiriyor. Ne olduğunu incelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyAgentUpdated => 'OSRA bir telefonda güncellendi.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'Yeni eşleştirilen $newModel, önceki $replacedModel kaydının yerini aldı ve erişimini iptal etti. Bu telefonu siz yeniden eşleştirmediyseniz çocuğunuzun cihazlarını kontrol edin.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'OSRA korumasını atlatabilecek bir VPN algılandı.';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'Çocuğunuz bir uygulama yüklemek için izin istedi.';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'Bilinmeyen bir kişi çocuğunuzla iletişime geçti.';
+
+  @override
+  String get alertBodyRingGeneric =>
+      'Telefon çaldırma hakkında bir güncelleme var.';
+
+  @override
+  String get alertBodyGeneric => 'Bu uyarıyı incelemek için OSRA\'yı açın.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model, $minutes dakikadır bildirim göndermedi.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'Çocuğunuz $label konumuna girdi.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'Çocuğunuz $label konumundan ayrıldı.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return '$app içinde bir güvenlik endişesi algılandı.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged =>
+      'İşaretlenmiş bir YouTube videosu izlendi.';
+
+  @override
+  String get screenTimeOpenDesc => 'Sınırlar, ek süre ve bugünkü kullanım';
+
+  @override
+  String stLeftToday(String left) {
+    return 'Bugün $left kaldı';
+  }
+
+  @override
+  String stOverLimit(String over) {
+    return 'Bugünkü sınırı $over aştı';
+  }
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$limit sınırının $used kadarı kullanıldı';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'Bugün $used kullanıldı';
+  }
+
+  @override
+  String get stNoLimitSet => 'Günlük sınır ayarlanmadı';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stAddTimeHeader => 'Süre ekle · yalnızca bugün';
+
+  @override
+  String get stEveryWeekHeader => 'Her hafta';
+
+  @override
+  String get stSchoolDays => 'Okul günleri';
+
+  @override
+  String get stSchoolDaysRange => 'Pazartesi–Cuma';
+
+  @override
+  String get stWeekend => 'Hafta sonu';
+
+  @override
+  String get stWeekendRange => 'Cumartesi ve Pazar';
+
+  @override
+  String get stNoLimit => 'Sınır yok';
+
+  @override
+  String get stSameAsSchoolDays => 'Okul günleriyle aynı';
+
+  @override
+  String get stWeekendNeedsSchool => 'Önce bir okul günü sınırı ayarlayın';
+
+  @override
+  String stLess(String label) {
+    return '$label için süreyi azalt';
+  }
+
+  @override
+  String stMore(String label) {
+    return '$label için süreyi artır';
+  }
+
+  @override
+  String get stNeverCounted => 'Her zaman izinli';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulama her zaman izinli',
+      one: '1 uygulama her zaman izinli',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'Henüz her zaman izinli uygulama yok';
+
+  @override
+  String get stView => 'Görüntüle';
+
+  @override
+  String get stWhereTimeWent => 'Bugünkü kullanım dağılımı';
+
+  @override
+  String get stNoUseYet => 'Bugün henüz uygulama kullanımı bildirilmedi';
+
+  @override
+  String get stSaved =>
+      'Kaydedildi. Telefon bir sonraki bağlantısında bunu uygulayacaktır.';
+
+  @override
+  String get stSaveFailed => 'Sınır kaydedilemedi.';
+
+  @override
+  String get stLoadFailed => 'Ekran süresi yüklenemedi.';
+
+  @override
+  String get stIphoneNotYet =>
+      'iPhone\'da henüz kullanılamıyor: kullanılan süre ve günlük sınırlar yalnızca Android telefonlarda çalışır.';
 }

@@ -257,8 +257,8 @@ enum DailyScreenTimeMonitor {
             store.clearAllSettings()
             return
         }
-        let exceptions = RuleStore.alwaysAllowedApps() + RuleStore.allowedApps() + ShieldPolicy.essentialApps
-            + ["com.osratech.child"]
+        let exceptions = ShieldPolicy.exemptions(alwaysAllowed: RuleStore.alwaysAllowedApps(),
+                                                 allowed: RuleStore.allowedApps())
         store.shield.applicationCategories = .all(except: TokenResolver.applicationTokens(forBundleIdentifiers: exceptions))
         store.shield.webDomainCategories = .all()
     }
