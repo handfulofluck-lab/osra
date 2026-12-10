@@ -1,5 +1,6 @@
 import type { ProviderMode } from "./stagingProviderOutcomes.js";
 import { createHash, randomUUID } from "node:crypto";
+import { normalizeSocialMonitoring } from "./ruleSync.js";
 
 export const STAGING_QA_MODEL = "openai.gpt-oss-20b-1:0";
 export const STAGING_QA_REGION = "eu-central-1";
@@ -139,4 +140,47 @@ export function stagingQaModel(capture: Capture, env: NodeJS.ProcessEnv = proces
 export function stagingQaDeadline(qa: StagingQaModel, batchDeadline: number, now: number): number {
   if (qa.providerMode === "own") return Math.min(qa.expiresAt, now + 10000, batchDeadline);
   return Math.min(qa.expiresAt, now + 2600);
+}
+
+type ContentCapture = {
+  device: { id: string; childId: string } | null | undefined;
+  deviceId: string | undefined;
+  childId: string;
+  kind: "web_search" | "youtube";
+  text: string;
+  socialMonitoring?: unknown;
+};
+
+/**
+ * Select the private Stockholm own-model analyzer for a paired search or YouTube watch capture
+ * when broad consented staging own-model scoring (`OSRA_STAGING_AI_ALL_CHILDREN=1`) is armed.
+ */
+export function stagingQaContentModel(
+  capture: ContentCapture,
+  env: NodeJS.ProcessEnv = process.env,
+): StagingQaModel | null {
+  if (
+    !stagingAiAllChildrenEnabled(env) ||
+    !capture.device ||
+    !capture.childId ||
+    capture.device.childId !== capture.childId ||
+    (capture.deviceId && capture.device.id !== capture.deviceId) ||
+    !capture.text ||
+    !capture.text.trim() ||
+    Buffer.byteLength(capture.text, "utf8") > 1024
+  ) {
+    return null;
+  }
+  const normalized = normalizeSocialMonitoring(capture.socialMonitoring);
+  if (normalized[capture.kind] === false) return null;
+  const endpoint = privateAnalyzerUrl(env, true);
+  if (!endpoint) return null;
+  return {
+    endpoint,
+    expiresAt: Infinity,
+    traceId: randomUUID(),
+    fixtureNumber: null,
+    providerMode: "own",
+    allChildren: true,
+  };
 }
