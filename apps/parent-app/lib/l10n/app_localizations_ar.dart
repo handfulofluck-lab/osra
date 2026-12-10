@@ -513,7 +513,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get deliveryStatus => 'حالة التسليم';
 
   @override
-  String get ring => 'رن';
+  String get ring => 'رنين';
 
   @override
   String get lock => 'قفل';
@@ -955,7 +955,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get commandUnlock => 'فتح القفل';
 
   @override
-  String get commandRing => 'رن';
+  String get commandRing => 'رنين';
 
   @override
   String get commandStopRing => 'إيقاف الرنين';
