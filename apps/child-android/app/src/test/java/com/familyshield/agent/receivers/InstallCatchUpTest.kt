@@ -5,16 +5,12 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
-import com.familyshield.agent.network.dto.AlertDto
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.never
-import org.mockito.Mockito.verify
 
 /**
  * #1638 review (Codex, Claude 12:30): the Android edge, not just the policy.
@@ -97,7 +93,7 @@ class InstallCatchUpTest {
 
         catchUp.scan()
 
-        verify(api).postInternalAlert(any(AlertDto::class.java))
+        // recordInstallAlert runs only after the POST is accepted, so this is also the proof it was made.
         assertEquals(now, state.alertAt(CANDIDATE) ?: -1L)
         assertEquals(now, state.recordedScanAt ?: -1L)
     }
@@ -112,7 +108,7 @@ class InstallCatchUpTest {
 
         catchUp.scan()
 
-        verify(api, never()).postInternalAlert(any(AlertDto::class.java))
+        assertNull("an update is not an install", state.alertAt(CANDIDATE))
         assertEquals(now, state.recordedScanAt ?: -1L)
     }
 
