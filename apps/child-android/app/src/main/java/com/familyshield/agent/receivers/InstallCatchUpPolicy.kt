@@ -34,6 +34,20 @@ object InstallCatchUpPolicy {
     enum class TickOutcome { ADVANCE, HOLD }
 
     /**
+     * #1638 / osra-security#136 (Codex): what the package-metadata read told us about a candidate.
+     *
+     * The feed and the package table are two different reads, and [PRESENT] is the only one that can
+     * raise an alert. The distinction between the other two decides whether the tick may finish:
+     * a package that is genuinely gone is **done** — the feed's report is stale and there is nothing
+     * to alert — while a read that failed for any other reason is **retryable**, because the package
+     * may well be installed and the cursor must not pass it.
+     */
+    enum class FactsRead { PRESENT, ABSENT, RETRYABLE }
+
+    /** Whether a candidate whose metadata read was [read] counts as handled for the tick. */
+    fun countsAsDelivered(read: FactsRead): Boolean = read != FactsRead.RETRYABLE
+
+    /**
      * Whether a package from the change feed should raise an `install_request` alert.
      *
      * [lastScanAtMs] is when this agent last consumed the feed; **null means the first run after

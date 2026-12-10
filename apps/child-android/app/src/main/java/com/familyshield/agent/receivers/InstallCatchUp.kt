@@ -97,14 +97,21 @@ class InstallCatchUp(
         }
     }
 
-    /** Returns false only when the alert was needed and the POST failed; true for every other outcome. */
+    /** Returns false only when the alert was needed and the POST failed, or the facts could not be read. */
     private suspend fun alertIfInstalledSince(
         packageId: String,
         previousScanAt: Long?,
         childId: String,
         now: Long,
     ): Boolean {
-        val info = packageFacts(packageId) ?: return true
+        // osra-security#136 (Codex): "the package is gone" and "I could not read the package" used to
+        // be the same null, so a transient lookup let the cursor pass an app that may well be
+        // installed. Absence is finished; a failed read is retried.
+        val info = when (val facts = packageFacts(packageId)) {
+            is Facts.Present -> facts.info
+            Facts.Absent -> return true // the feed's report is stale; there is nothing to alert
+            Facts.Retryable -> return false
+        }
         val lastAlert = settings.installAlertTimestamp(packageId)
         if (!InstallCatchUpPolicy.shouldAlert(
                 packageId = packageId,
@@ -152,10 +159,26 @@ class InstallCatchUp(
         )
     }
 
+    /** The three outcomes of reading one candidate's metadata; see [InstallCatchUpPolicy.FactsRead]. */
+    private sealed interface Facts {
+        data class Present(val info: PackageInfo) : Facts
+
+        /** The package manager says there is no such package: the feed's report is stale. */
+        data object Absent : Facts
+
+        /** Anything else: the read may succeed next tick, so the cursor must not pass this package. */
+        data object Retryable : Facts
+    }
+
     @Suppress("DEPRECATION") // flag-based getPackageInfo is deprecated at 33 but valid ≥26
-    private fun packageFacts(packageId: String): PackageInfo? = runCatching {
-        context.packageManager.getPackageInfo(packageId, 0)
-    }.getOrNull()
+    private fun packageFacts(packageId: String): Facts = try {
+        Facts.Present(context.packageManager.getPackageInfo(packageId, 0))
+    } catch (e: PackageManager.NameNotFoundException) {
+        Facts.Absent
+    } catch (e: Exception) {
+        Log.w(TAG, "package metadata unreadable for $packageId; holding the tick", e)
+        Facts.Retryable
+    }
 
     private companion object {
         const val TAG = "InstallCatchUp"

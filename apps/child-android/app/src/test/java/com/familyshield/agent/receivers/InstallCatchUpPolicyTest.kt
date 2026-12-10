@@ -196,6 +196,20 @@ class InstallCatchUpPolicyTest {
     }
 
     @Test
+    fun `a package that is gone is finished, an unreadable one is retried`() {
+        // osra-security#136: both used to be the same null, so a transient lookup advanced the cursor
+        // past an app that may well be installed. Absence is done; a failed read is not.
+        assertTrue(InstallCatchUpPolicy.countsAsDelivered(InstallCatchUpPolicy.FactsRead.ABSENT))
+        assertTrue(InstallCatchUpPolicy.countsAsDelivered(InstallCatchUpPolicy.FactsRead.PRESENT))
+        assertFalse(InstallCatchUpPolicy.countsAsDelivered(InstallCatchUpPolicy.FactsRead.RETRYABLE))
+        // And a retryable read holds the whole tick, exactly like a failed POST.
+        assertEquals(
+            InstallCatchUpPolicy.TickOutcome.HOLD,
+            InstallCatchUpPolicy.tickOutcome(InstallCatchUpPolicy.FeedRead.Changed(9L), listOf(false)),
+        )
+    }
+
+    @Test
     fun `one install event has one dedupe key`() {
         // The receiver and the catch-up both call this, so the same install observed twice is one
         // server-side row. A reinstall is a new event and must not be swallowed by the old one.
