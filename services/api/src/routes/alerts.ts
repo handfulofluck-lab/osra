@@ -70,6 +70,7 @@ const InternalAlertSchema = z.object({
     "tamper",
     "vpn_detected",
     "install_request",
+    "app_first_used",
     "unknown_contact",
     "ring",
   ]),
