@@ -5488,11 +5488,11 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get phoneWhatsAppIntro =>
-      'ہم اس نمبر پر واٹس ایپ کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔';
+      'ہم اس نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔';
 
   @override
   String phoneWhatsAppCodeSent(String masked) {
-    return 'ہم نے $masked پر ختم ہونے والے نمبر پر واٹس ایپ کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔';
+    return 'ہم نے $masked پر ختم ہونے والے نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔';
   }
 
   @override
@@ -5504,48 +5504,48 @@ class AppLocalizationsUr extends AppLocalizations {
   String get phoneWhatsAppFallback => 'کوڈ نہیں ملا؟ بعد میں دوبارہ کوشش کریں۔';
 
   @override
-  String get whatsappLoginTitle => 'واٹس ایپ سے کوڈ درج کریں';
+  String get whatsappLoginTitle => 'WhatsApp سے کوڈ درج کریں';
 
   @override
   String whatsappLoginBody(String masked) {
-    return 'ہم نے $masked پر ختم ہونے والے فون پر واٹس ایپ کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔';
+    return 'ہم نے $masked پر ختم ہونے والے فون پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔';
   }
 
   @override
-  String get whatsappSectionTitle => 'واٹس ایپ کوڈز';
+  String get whatsappSectionTitle => 'WhatsApp کوڈز';
 
   @override
   String get whatsappSectionBody =>
-      'واٹس ایپ پر 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے آتھینٹیکیٹر ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ مانگے گا۔';
+      'WhatsApp پر 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے تصدیقی ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ طلب کرے گا۔';
 
   @override
-  String get whatsappStatusOn => 'واٹس ایپ کوڈز آن ہیں';
+  String get whatsappStatusOn => 'WhatsApp کوڈز آن ہیں';
 
   @override
-  String get whatsappStatusOff => 'واٹس ایپ کوڈز آف ہیں';
+  String get whatsappStatusOff => 'WhatsApp کوڈز بند ہیں';
 
   @override
-  String get whatsappTurnOnButton => 'واٹس ایپ کوڈز آن کریں';
+  String get whatsappTurnOnButton => 'WhatsApp کوڈز آن کریں';
 
   @override
-  String get whatsappTurnOffButton => 'واٹس ایپ کوڈز آف کریں';
+  String get whatsappTurnOffButton => 'WhatsApp کوڈز بند کریں';
 
   @override
   String get whatsappErrCountry =>
-      'اس ملک کے نمبروں کے لیے واٹس ایپ کوڈز ابھی دستیاب نہیں ہیں۔';
+      'اس ملک کے نمبروں کے لیے WhatsApp کوڈز ابھی دستیاب نہیں ہیں۔';
 
   @override
   String get whatsappErrUnavailable =>
-      'ہم ابھی واٹس ایپ کوڈز نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+      'ہم ابھی WhatsApp کوڈز نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
 
   @override
-  String get whatsappErrDisabled => 'واٹس ایپ کوڈز فی الحال بند ہیں۔';
+  String get whatsappErrDisabled => 'WhatsApp کوڈز فی الحال بند ہیں۔';
 
   @override
   String get whatsappErrDeliveryFailed =>
-      'ہم اس نمبر پر واٹس ایپ کوڈ نہیں بھیج سکے۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔';
+      'اس نمبر پر WhatsApp کوڈ نہیں بھیجا جا سکا۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔';
 
   @override
   String get whatsappErrWrongCode =>
-      'یہ کوڈ درست نہیں ہے۔ واٹس ایپ چیک کریں اور دوبارہ کوشش کریں۔';
+      'یہ کوڈ درست نہیں ہے۔ WhatsApp چیک کریں اور دوبارہ کوشش کریں۔';
 }
