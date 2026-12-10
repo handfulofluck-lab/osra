@@ -115,6 +115,8 @@ const FORBIDDEN = {
   // #1305 B3 (Claude 7303745741 / Ahmed 7304159886): emailing a copy of SMS codes defeats SMS 2FA because
   // email is also the password-reset channel. Strictly staging simulator testing only.
   OSRA_STAGING_SMS_EMAIL_MIRROR: 'staging-only SMS-to-email mirror for simulator testing (#1305 B3); forbidden in production',
+  // #1645: staging-only WhatsApp mock allowlist; production must use AWS End User Messaging Social (or disabled).
+  OSRA_STAGING_WHATSAPP_MOCK_NUMBERS: 'staging-only WhatsApp mock test-number allowlist (#1645); forbidden in production',
   // #1371 / #1391 (Claude 7319886788, Ahmed 7319059960): Approval 1 currently serves synthetic `fixture-`
   // per-document hashes until the approved document hashes land from the legal-pack PR. Forbidden in production until then.
   CONSENT_APPROVAL1_ENABLED: 'Approval 1 uses synthetic fixture-prefixed document hashes until the approved document hashes land from the legal-pack PR (#1391); forbidden in production',
@@ -182,6 +184,15 @@ const OPTIONAL = {
   SMS_2FA_GLOBAL_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10000 ? null : 'global daily SMS 2FA cap: a whole number 1 to 10000 (#1305 item 13)'),
   SMS_2FA_SPIKE_THRESHOLD: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 1000 ? null : 'SMS 2FA spike threshold: a whole number 5 to 1000 (#1305 item 13)'),
   SMS_2FA_ACCOUNT_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 30 ? null : 'account-wide SMS 2FA attempt budget: a whole number 5 to 30 (#1305 item 13)'),
+  // #1645: Parent phone verification & 2FA over WhatsApp (AWS End User Messaging Social).
+  OTP_CHANNEL: (v) => (['whatsapp', 'sms'].includes(v) ? null : 'must be "whatsapp" or "sms" (#1645)'),
+  OTP_PHONE_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 30 ? null : 'per-number daily OTP cap: a whole number 1 to 30 (#1645)'),
+  WHATSAPP_PROVIDER: (v) => (['disabled', 'aws'].includes(v) ? null : 'must be "disabled" or "aws" in production — mock is forbidden (#1645)'),
+  AWS_WHATSAPP_REGION: (v) => (/^eu-[a-z]+-[0-9]$/.test(v) ? null : 'production WhatsApp region must be an EU region (ADR-0030 / #1645)'),
+  WHATSAPP_ORIGINATION_PHONE_NUMBER_ID: (v) => (v.trim().length > 0 ? null : 'must be a non-empty AWS End User Messaging Social phone number ID (#1645)'),
+  WHATSAPP_TEMPLATE_NAME: (v) => (/^[a-z0-9_]{1,64}$/.test(v) ? null : 'must be a lowercase alphanumeric/underscore Meta template name (#1645)'),
+  WHATSAPP_TEMPLATE_LANG: (v) => (/^[a-z]{2}(?:_[A-Z]{2})?$/.test(v) ? null : 'must be a Meta template language code like "en" or "ar" (#1645)'),
+  WHATSAPP_META_API_VERSION: (v) => (/^v\d+\.\d+$/.test(v) ? null : 'must be a Meta Graph API version like "v20.0" (#1645)'),
 };
 
 const KNOWN = new Set([
@@ -521,6 +532,11 @@ function selftest() {
     ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
     ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
     ['Approval 1 switch forbidden in production (even when true)', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', 'true'), 'CONSENT_APPROVAL1_ENABLED: not allowed'],
+    ['WhatsApp mock allowlist forbidden in production', (t) => setEnv(t, 'OSRA_STAGING_WHATSAPP_MOCK_NUMBERS', '+971501234567'), 'OSRA_STAGING_WHATSAPP_MOCK_NUMBERS: not allowed'],
+    ['WhatsApp mock provider forbidden in production', (t) => setEnv(t, 'WHATSAPP_PROVIDER', 'mock'), 'WHATSAPP_PROVIDER: must be "disabled" or "aws" in production'],
+    ['WhatsApp region outside EU', (t) => setEnv(t, 'AWS_WHATSAPP_REGION', 'us-east-1'), 'AWS_WHATSAPP_REGION: production WhatsApp region must be an EU region'],
+    ['OTP channel unknown', (t) => setEnv(t, 'OTP_CHANNEL', 'telegram'), 'OTP_CHANNEL: must be "whatsapp" or "sms"'],
+    ['OTP per-number daily cap out of range', (t) => setEnv(t, 'OTP_PHONE_DAILY_CAP', '99'), 'OTP_PHONE_DAILY_CAP: per-number daily OTP cap'],
   ];
 
   let failed = 0;
