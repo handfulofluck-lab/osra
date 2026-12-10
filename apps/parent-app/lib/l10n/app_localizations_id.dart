@@ -5479,11 +5479,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get phoneWhatsAppIntro =>
-      'Kami akan mengirim kode 6 digit ke nomor ini lewat WhatsApp.';
+      'Kami akan mengirim kode 6 digit ke nomor ini melalui WhatsApp.';
 
   @override
   String phoneWhatsAppCodeSent(String masked) {
-    return 'Kami telah mengirim kode 6 digit lewat WhatsApp ke nomor berakhiran $masked.';
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked.';
   }
 
   @override
@@ -5492,14 +5492,14 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get phoneWhatsAppFallback => 'Tidak menerimanya? Coba lagi nanti.';
+  String get phoneWhatsAppFallback => 'Tidak menerima kode? Coba lagi nanti.';
 
   @override
   String get whatsappLoginTitle => 'Masukkan kode dari WhatsApp';
 
   @override
   String whatsappLoginBody(String masked) {
-    return 'Kami telah mengirim kode 6 digit lewat WhatsApp ke nomor berakhiran $masked. Kode berlaku selama 5 menit.';
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked. Kode kedaluwarsa dalam 5 menit.';
   }
 
   @override
@@ -5507,7 +5507,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get whatsappSectionBody =>
-      'Dapatkan kode masuk 6 digit lewat WhatsApp. Jika Anda juga menyiapkan aplikasi autentikator, OSRA akan meminta kodenya.';
+      'Dapatkan kode masuk 6 digit melalui WhatsApp. Jika Anda juga menyiapkan aplikasi autentikator, OSRA akan meminta kodenya.';
 
   @override
   String get whatsappStatusOn => 'Kode WhatsApp aktif';
@@ -5534,9 +5534,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get whatsappErrDeliveryFailed =>
-      'Kami tidak dapat mengirim kode WhatsApp ke nomor itu. Periksa lalu coba lagi.';
+      'Kami tidak dapat mengirim kode WhatsApp ke nomor tersebut. Periksa nomornya lalu coba lagi.';
 
   @override
   String get whatsappErrWrongCode =>
-      'Kode tersebut salah. Periksa WhatsApp dan coba lagi.';
+      'Kode tidak benar. Periksa WhatsApp Anda lalu coba lagi.';
 }

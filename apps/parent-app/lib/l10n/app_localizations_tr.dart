@@ -5481,14 +5481,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get phoneWhatsAppFallback =>
-      'Kod gelmedi mi? Daha sonra tekrar deneyin.';
+      'Kodu alamıyor musunuz? Daha sonra tekrar deneyin.';
 
   @override
-  String get whatsappLoginTitle => 'WhatsApp\'taki kodu girin';
+  String get whatsappLoginTitle => 'WhatsApp ile gelen kodu girin';
 
   @override
   String whatsappLoginBody(String masked) {
-    return '$masked ile biten telefona WhatsApp üzerinden 6 haneli bir kod gönderdik. 5 dakika içinde süresi dolar.';
+    return '$masked ile biten telefona WhatsApp üzerinden 6 haneli bir kod gönderdik. Kod 5 dakika içinde geçerliliğini yitirir.';
   }
 
   @override
