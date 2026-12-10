@@ -335,11 +335,14 @@ model PairingDecision {
 }
 
 model Device {
-  id         String         @id @default(uuid())
-  childId    String
-  platform   String
-  model      String
-  osVersion  String
+  id          String         @id @default(uuid())
+  childId     String
+  platform    String
+  model       String
+  /// #1574: optional parent-chosen label for this device (1–30 chars, family-scoped).
+  /// Null uses the reported hardware `model`. A re-paired device starts null.
+  displayName String?
+  osVersion   String
   /// online | offline | locked | sos (mirrors DeviceStatus in packages/shared-types). Writers set
   /// `online` on telemetry, the command poll and location ping; pair/claim (`routes/devices.ts`), the
   /// silence job and the column default write `offline`. Nothing writes `active` — it was the job's
