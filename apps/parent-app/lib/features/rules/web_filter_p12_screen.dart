@@ -223,7 +223,7 @@ class WebFilterP12Screen extends ConsumerWidget {
     ];
     if (degraded.isEmpty) return const SizedBox.shrink();
     final first = degraded.first;
-    final model = first.model.trim();
+    final model = first.effectiveName.trim();
 
     return Card(
       key: const ValueKey('p12-enforcement-banner'),

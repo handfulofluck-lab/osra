@@ -204,6 +204,30 @@
   "devices": "Devices",
   "pairADevice": "Pair a device",
   "noDevicesRegistered": "No devices registered",
+  "renameDevice": "Rename device",
+  "renameDeviceTitle": "Rename device",
+  "deviceNameLabel": "Device name",
+  "deviceNameHint": "e.g. School phone",
+  "deviceNameHelper": "Only you and your co-parent see this name.",
+  "deviceNameUseModel": "Use model name ({model})",
+  "@deviceNameUseModel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceNameEmpty": "Enter a name for the device.",
+  "deviceNameTooLong": "Use up to {max} characters.",
+  "@deviceNameTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "renameDeviceSuccess": "Device renamed",
+  "renameDeviceFailed": "Couldn't rename the device. Check your internet connection and try again.",
   "removeDevice": "Remove device",
   "removeDeviceConfirmTitle": "Remove {device}?",
   "@removeDeviceConfirmTitle": {

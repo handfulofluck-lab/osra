@@ -466,6 +466,42 @@ class AppLocalizationsUr extends AppLocalizations {
   String get noDevicesRegistered => 'کوئی ڈیوائس رجسٹرڈ نہیں';
 
   @override
+  String get renameDevice => 'ڈیوائس کا نام بدلیں';
+
+  @override
+  String get renameDeviceTitle => 'ڈیوائس کا نام بدلیں';
+
+  @override
+  String get deviceNameLabel => 'ڈیوائس کا نام';
+
+  @override
+  String get deviceNameHint => 'مثلاً اسکول کا فون';
+
+  @override
+  String get deviceNameHelper =>
+      'یہ نام صرف آپ اور آپ کے شریک والدین کو نظر آتا ہے۔';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'ماڈل کا نام استعمال کریں ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'ڈیوائس کے لیے ایک نام درج کریں۔';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'زیادہ سے زیادہ $max حروف استعمال کریں۔';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'ڈیوائس کا نام بدل دیا گیا';
+
+  @override
+  String get renameDeviceFailed =>
+      'ڈیوائس کا نام نہیں بدلا جا سکا۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
   String get removeDevice => 'ڈیوائس ہٹائیں';
 
   @override

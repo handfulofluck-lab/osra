@@ -463,6 +463,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noDevicesRegistered => 'No devices registered';
 
   @override
+  String get renameDevice => 'Rename device';
+
+  @override
+  String get renameDeviceTitle => 'Rename device';
+
+  @override
+  String get deviceNameLabel => 'Device name';
+
+  @override
+  String get deviceNameHint => 'e.g. School phone';
+
+  @override
+  String get deviceNameHelper => 'Only you and your co-parent see this name.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Use model name ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Enter a name for the device.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'Use up to $max characters.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Device renamed';
+
+  @override
+  String get renameDeviceFailed =>
+      'Couldn\'t rename the device. Check your internet connection and try again.';
+
+  @override
   String get removeDevice => 'Remove device';
 
   @override
