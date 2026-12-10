@@ -33,7 +33,7 @@ class AgentSettings @Inject constructor(
     private val secure: com.familyshield.agent.security.SecureStore,
     /** osra-security#24: the wrong-PIN count, cleared with the pairing that owned it (#792, Antigravity B2). */
     private val pinAttempts: com.familyshield.agent.security.PinAttemptStore,
-) {
+) : com.familyshield.agent.data.InstallAlertState {
     private val store = context.familyShieldDataStore
 
     /**
@@ -68,7 +68,7 @@ class AgentSettings @Inject constructor(
     @Volatile private var unlinkPendingLoaded: Boolean = false
 
     /** Returns the enrolled device id, or null when not yet provisioned. */
-    suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
+    override suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
         deviceIdCache = it
         deviceIdLoaded = true
     }
@@ -130,7 +130,7 @@ class AgentSettings @Inject constructor(
     }
 
     /** Returns the enrolled child id, or null when not yet provisioned. */
-    suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
+    override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
     /** Returns the device JWT used for device-authenticated calls, or null. */
     suspend fun deviceToken(): String? = readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN).also {
@@ -457,12 +457,47 @@ class AgentSettings @Inject constructor(
     }
 
     /** Returns the epoch-ms of the last install_request alert for [packageId], or null (Feature #8). */
-    suspend fun installAlertTimestamp(packageId: String): Long? =
+    override suspend fun installAlertTimestamp(packageId: String): Long? =
         read(stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId)))?.toLongOrNull()
 
     /** Records that an install_request alert was raised for [packageId] at [nowMs] (Feature #8). */
-    suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
+    override suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
+    }
+
+    /**
+     * #1066 A: when the install change feed was last consumed, or null before the first scan. The null
+     * is what makes the first run a seed rather than a page-full of alerts for apps already installed.
+     */
+    override suspend fun installScanAtMs(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_AT))?.toLongOrNull()
+
+    /** #1066 A: the `PackageManager` change sequence consumed so far, or null before the first scan. */
+    override suspend fun installScanSequence(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))?.toLongOrNull()
+
+    /**
+     * #1066 A / #1638: the boot the persisted sequence belongs to, or null when unknown. The platform
+     * counter resets on every boot, so the sequence is only meaningful next to this.
+     */
+    override suspend fun installScanBoot(): Int? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))?.toIntOrNull()
+
+    /**
+     * #1066 A: records one consumed install-feed tick. The sequence is kept when the feed reported
+     * none. A null [bootCount] clears the stored boot rather than leaving a stale one: an unknown
+     * boot makes the next query start from 0, which is quiet thanks to the seed rule and never lossy.
+     */
+    override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
+        store.edit { prefs ->
+            prefs[stringPreferencesKey(KEY_INSTALL_SCAN_AT)] = scanAtMs.toString()
+            if (sequence != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_SEQ)] = sequence.toString()
+            if (bootCount != null) {
+                prefs[stringPreferencesKey(KEY_INSTALL_SCAN_BOOT)] = bootCount.toString()
+            } else {
+                prefs.remove(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))
+            }
+        }
     }
 
     /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
@@ -791,6 +826,9 @@ class AgentSettings @Inject constructor(
         private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
         /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
         private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
+        private const val KEY_INSTALL_SCAN_AT = "install_scan_at" // #1066 A
+        private const val KEY_INSTALL_SCAN_SEQ = "install_scan_seq" // #1066 A
+        private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
