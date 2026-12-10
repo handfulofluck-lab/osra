@@ -11,6 +11,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.security.TamperAlertDedupe
+import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,18 @@ class PackageReplacedReceiver : BroadcastReceiver() {
             try {
                 alert(context, entryPoint.apiService(), entryPoint.agentSettings())
             } finally {
+                // #1636: the update is exactly when MIUI removes the exemption (osra-security#78, 7551266803).
+                // Runs after the alert so a battery read cannot delay it, and shares the watchdog's persisted
+                // state with the boot path, so a boot and a replace in the same minute report once.
+                try {
+                    BatteryExemptionWatchdog.check(
+                        context,
+                        entryPoint.agentSettings(),
+                        BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED,
+                    )
+                } catch (t: Throwable) {
+                    Log.e(TAG, "battery exemption check failed after replace", t)
+                }
                 pending.finish()
             }
         }
