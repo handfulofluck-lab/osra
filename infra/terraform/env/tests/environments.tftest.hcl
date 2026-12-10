@@ -2350,3 +2350,52 @@ run "device_hostname_serves_only_device_routes_without_waf" {
     error_message = "the API must advertise the device hostname"
   }
 }
+
+# 10 Dec: real sandbox SMS from Frankfurt to verified destination numbers, no simulator or mirror.
+run "staging_sms_real_frankfurt_sandbox" {
+  command = apply
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_sms = {
+      sms_region           = "eu-central-1"
+      allowed_countries    = "AE,QA,EG"
+      code_hmac_secret_arn = "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-code-hmac-AbC123"
+    }
+  }
+
+  assert {
+    condition = alltrue([
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_PROVIDER"]) == "aws",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "AWS_SMS_REGION"]) == "eu-central-1",
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x.value if x.name == "SMS_ALLOWED_COUNTRIES"]) == "AE,QA,EG",
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].environment : x if x.name == "SMS_ORIGINATION_IDENTITY"]) == 0,
+      length([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x if x.name == "OSRA_STAGING_SMS_EMAIL_MIRROR"]) == 0,
+      one([for x in jsondecode(aws_ecs_task_definition.api.container_definitions)[0].secrets : x.valueFrom if x.name == "SMS_CODE_HMAC_SECRET"]) == "arn:aws:secretsmanager:eu-north-1:000000000000:secret:osra-staging/sms-code-hmac-AbC123",
+      strcontains(aws_iam_role_policy.staging_api_sms_and_ses[0].policy, "arn:aws:sms-voice:eu-central-1:000000000000:*"),
+      strcontains(aws_iam_role_policy.staging_sms_api_execution[0].policy, "osra-staging/sms-code-hmac-AbC123"),
+    ])
+    error_message = "real staging SMS must send from Frankfurt with the code HMAC secret, the country list, and no simulator identity or mirror"
+  }
+}
+
+run "staging_sms_refuses_other_sms_region" {
+  command = plan
+
+  variables {
+    environment         = "staging"
+    region              = "eu-north-1"
+    api_image           = "example/api:test"
+    allowed_account_ids = ["000000000000"]
+    allowed_cidrs       = ["203.0.113.7/32"]
+    staging_sms = {
+      sms_region = "us-east-1"
+    }
+  }
+
+  expect_failures = [var.staging_sms]
+}

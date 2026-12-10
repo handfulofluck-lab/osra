@@ -93,7 +93,13 @@ resource "aws_ecs_task_definition" "api" {
         local.staging_sms_enabled ? [
           { name = "AWS_REGION", value = var.region },
           { name = "SMS_PROVIDER", value = "aws" },
+          { name = "AWS_SMS_REGION", value = local.staging_sms_region },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.origination_identity, null) != null ? [
           { name = "SMS_ORIGINATION_IDENTITY", value = var.staging_sms.origination_identity },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.allowed_countries, null) != null ? [
+          { name = "SMS_ALLOWED_COUNTRIES", value = var.staging_sms.allowed_countries },
         ] : [],
         # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
         local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
@@ -153,8 +159,11 @@ resource "aws_ecs_task_definition" "api" {
           { name = "OSRA_STAGING_QA_CHILD_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:child_id::" },
           { name = "OSRA_STAGING_QA_DEVICE_ID", valueFrom = "${var.staging_qa_analyzer.pairing_secret_arn}:device_id::" },
         ]) : [],
-        local.staging_sms_enabled ? [
+        local.staging_sms_enabled && try(var.staging_sms.email_mirror_secret_arn, null) != null ? [
           { name = "OSRA_STAGING_SMS_EMAIL_MIRROR", valueFrom = var.staging_sms.email_mirror_secret_arn },
+        ] : [],
+        local.staging_sms_enabled && try(var.staging_sms.code_hmac_secret_arn, null) != null ? [
+          { name = "SMS_CODE_HMAC_SECRET", valueFrom = var.staging_sms.code_hmac_secret_arn },
         ] : [],
       )
 
