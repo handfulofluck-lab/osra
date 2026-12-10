@@ -633,6 +633,42 @@ class AgentSettings @Inject constructor(
     }
 
     /**
+     * #1066 B: the packages whose first foreground use has already been seen — either because they
+     * were installed at the pairing seed, or because their first-use alert was accepted.
+     *
+     * Same `\u0000`-separated representation as the future-SMS set: the list is bounded by the apps on
+     * one phone, it is written from one place, and a Room table for it would migrate a schema to
+     * carry a set of package ids that the inventory already knows about.
+     */
+    suspend fun firstUseSeen(): Set<String> =
+        read(KEY_FIRST_USE_SEEN)
+            ?.split('\u0000')
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
+
+    /** Adds one package to the seen set. Called only after its alert was accepted. */
+    suspend fun addFirstUseSeen(packageId: String) {
+        if (packageId.isBlank()) return
+        val next = firstUseSeen() + packageId
+        store.edit { it[KEY_FIRST_USE_SEEN] = next.joinToString("\u0000") }
+    }
+
+    /**
+     * Whether the install inventory has been recorded as the first-use baseline. Until it is, nothing
+     * alerts: the apps already on the phone are not the child's use of a new app.
+     */
+    suspend fun firstUseSeeded(): Boolean = read(KEY_FIRST_USE_SEEDED) == "true"
+
+    /** Records the baseline in one write, so a crash cannot leave "seeded" without the packages. */
+    suspend fun seedFirstUseSeen(packages: Set<String>) {
+        store.edit {
+            it[KEY_FIRST_USE_SEEN] = packages.joinToString("\u0000")
+            it[KEY_FIRST_USE_SEEDED] = "true"
+        }
+    }
+
+    /**
      * Issue #225: the last observation of whether the OSRA accessibility service was effectively
      * enabled, or null when it has never been observed. The tamper alert is raised only on a
      * recorded true -> false edge, so a fresh install that has not granted accessibility yet stays
@@ -786,6 +822,8 @@ class AgentSettings @Inject constructor(
         private val KEY_INSTALLED_APPS_REPORTED_AT = stringPreferencesKey("installed_apps_reported_at")
         // Issue #264 (F1): future-dated texts already imported (`\u0000`-separated `date|id|digest`).
         private val KEY_FUTURE_SMS_SEEN = stringPreferencesKey("comms_sms_future_seen")
+        private val KEY_FIRST_USE_SEEN = stringPreferencesKey("app_first_use_seen") // #1066 B
+        private val KEY_FIRST_USE_SEEDED = stringPreferencesKey("app_first_use_seeded") // #1066 B
         // Issue #319: the FCM registration token this install received, and the one the server last took.
         private val KEY_PUSH_TOKEN = stringPreferencesKey("push_token")
         private val KEY_PUSH_TOKEN_UPLOADED = stringPreferencesKey("push_token_uploaded")

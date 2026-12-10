@@ -9,6 +9,7 @@ import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.InstalledAppDto
 import com.familyshield.agent.network.dto.InstalledAppsDto
+import com.familyshield.agent.telemetry.AppFirstUsedPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,6 +46,11 @@ class InstalledAppsReporter @Inject constructor(
         val deviceId = settings.deviceId() ?: return
         if (consent.isPaused()) return // ADR-0008 §3: no collection while consent is withdrawn
 
+        // #1066 B: the pairing baseline for first use. Recorded once, from the full installed list
+        // rather than the (possibly truncated) upload payload, so an app beyond the report cap is not
+        // later mistaken for a new install.
+        seedFirstUseOnce()
+
         val report = InstalledAppsCollector.collect(context)
         // ICONS_MARKER: an agent updated to send icons re-uploads once, even with an unchanged list,
         // so a phone that reported before this change does not wait for the 24-hour refresh.
@@ -77,10 +83,27 @@ class InstalledAppsReporter @Inject constructor(
         }
     }
 
+    /**
+     * #1066 B: records the first-use baseline once, from the full installed list.
+     *
+     * Deliberately not the upload payload: that list is capped ([InstalledAppsPolicy.MAX_APPS]), and
+     * seeding from a truncated list would make every app past the cap look new the first time the
+     * child opens it. An empty read is not a baseline — it would make the whole phone look new — so
+     * the seed waits for a tick that can see at least one package.
+     */
+    @Suppress("DEPRECATION") // flag-less getInstalledPackages is the minSdk-26 call; flags arrive at 33
+    private suspend fun seedFirstUseOnce() {
+        if (settings.firstUseSeeded()) return
+        val installed = runCatching {
+            context.packageManager.getInstalledPackages(0).map { it.packageName }
+        }.getOrNull().orEmpty()
+        if (installed.isEmpty()) return
+        settings.seedFirstUseSeen(AppFirstUsedPolicy.seedSet(installed, context.packageName))
+    }
+
     companion object {
         /** Maximum staleness of the server copy when the local list has not changed. */
         const val MAX_AGE_MS: Long = 24 * 60 * 60 * 1000L
-
         /** Contract version accepted by POST /v1/devices/:id/apps (zod `literal(1)`). */
         const val CONTRACT_VERSION: Int = 1
 
