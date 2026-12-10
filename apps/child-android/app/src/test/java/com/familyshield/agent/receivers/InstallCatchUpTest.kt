@@ -3,14 +3,14 @@ package com.familyshield.agent.receivers
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
-import org.mockito.ArgumentMatchers.anyLong
-import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -21,7 +21,10 @@ import org.mockito.Mockito.verify
  *
  * Two seams make this testable without a device: `sdkInt` (because `Build.VERSION.SDK_INT` is 0 in a
  * JVM test, so `scan()` would return at the API gate) and `feed` (the platform call, expressed in
- * plain data). The properties below are the ones that cost a parent an alert if they regress.
+ * plain data). The state is a plain fake rather than a mock: [InstallAlertState] exists so a stubbed
+ * `suspend` call cannot hang the fixture the way Mockito does on a final DataStore class.
+ *
+ * The properties below are the ones that cost a parent an alert if they regress.
  */
 class InstallCatchUpTest {
 
@@ -29,20 +32,19 @@ class InstallCatchUpTest {
     private val context: Context = mock(Context::class.java)
     private val pm: PackageManager = mock(PackageManager::class.java)
     private val api: ApiService = mock(ApiService::class.java)
-    private val settings: AgentSettings = mock(AgentSettings::class.java)
+    private val state = FakeInstallAlertState()
 
-    private suspend fun seededCatchUp(feed: InstallCatchUp.FeedSnapshot): InstallCatchUp {
+    private fun seededCatchUp(feed: InstallCatchUp.FeedSnapshot): InstallCatchUp {
         `when`(context.packageName).thenReturn(SELF)
         `when`(context.packageManager).thenReturn(pm)
-        `when`(settings.childId()).thenReturn("child-1")
-        `when`(settings.installScanAtMs()).thenReturn(now - 60_000L)
-        `when`(settings.installScanSequence()).thenReturn(5L)
-        `when`(settings.installScanBoot()).thenReturn(3)
-        `when`(settings.installAlertTimestamp(anyString())).thenReturn(null)
+        state.pairedChildId = "child-1"
+        state.scanAt = now - 60_000L
+        state.sequence = 5L
+        state.boot = 3
         return InstallCatchUp(
             context = context,
             api = api,
-            settings = settings,
+            settings = state,
             nowMs = { now },
             bootCount = { 3 },
             sdkInt = 33,
@@ -59,7 +61,7 @@ class InstallCatchUpTest {
 
         // Mutant: treat an unreadable package as handled and the cursor moves past an app that may be
         // installed — the alert is then lost for good, because the feed never reports it again.
-        verify(settings, never()).recordInstallScan(anyLong(), any(), any())
+        assertNull("watermark must not move", state.recordedScanAt)
     }
 
     @Test
@@ -72,7 +74,8 @@ class InstallCatchUpTest {
 
         // The feed's report is stale. Holding here would re-read the same dead package every tick and
         // never advance, which is a silent catch-up outage for every later install.
-        verify(settings).recordInstallScan(anyLong(), any(), any())
+        assertEquals(now, state.recordedScanAt ?: -1L)
+        assertEquals(6L, state.recordedSequence ?: -1L)
     }
 
     @Test
@@ -81,7 +84,7 @@ class InstallCatchUpTest {
 
         catchUp.scan()
 
-        verify(settings, never()).recordInstallScan(anyLong(), any(), any())
+        assertNull(state.recordedScanAt)
     }
 
     @Test
@@ -95,8 +98,8 @@ class InstallCatchUpTest {
         catchUp.scan()
 
         verify(api).postInternalAlert(any(AlertDto::class.java))
-        verify(settings).recordInstallAlert(CANDIDATE, now)
-        verify(settings).recordInstallScan(anyLong(), any(), any())
+        assertEquals(now, state.alertAt(CANDIDATE) ?: -1L)
+        assertEquals(now, state.recordedScanAt ?: -1L)
     }
 
     @Test
@@ -110,7 +113,34 @@ class InstallCatchUpTest {
         catchUp.scan()
 
         verify(api, never()).postInternalAlert(any(AlertDto::class.java))
-        verify(settings).recordInstallScan(anyLong(), any(), any())
+        assertEquals(now, state.recordedScanAt ?: -1L)
+    }
+
+    private class FakeInstallAlertState : InstallAlertState {
+        var pairedChildId: String? = null
+        var scanAt: Long? = null
+        var sequence: Long? = null
+        var boot: Int? = null
+        var recordedScanAt: Long? = null
+        var recordedSequence: Long? = null
+        private val alertTimes = mutableMapOf<String, Long>()
+
+        override suspend fun childId(): String? = pairedChildId
+        override suspend fun deviceId(): String? = "device-1"
+        override suspend fun installAlertTimestamp(packageId: String): Long? = alertTimes[packageId]
+        override suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
+            alertTimes[packageId] = nowMs
+        }
+        override suspend fun installScanAtMs(): Long? = scanAt
+        override suspend fun installScanSequence(): Long? = sequence
+        override suspend fun installScanBoot(): Int? = boot
+        override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
+            recordedScanAt = scanAtMs
+            recordedSequence = sequence
+            boot = bootCount
+        }
+
+        fun alertAt(packageId: String): Long? = alertTimes[packageId]
     }
 
     private companion object {

@@ -4,7 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
 
 /**
@@ -21,7 +21,7 @@ import com.familyshield.agent.network.ApiService
 class InstallCatchUp(
     private val context: Context,
     api: ApiService,
-    private val settings: AgentSettings,
+    private val settings: InstallAlertState,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val bootCount: () -> Int? = { readBootCount(context) },
     /** Injected so a JVM test can reach the path: `Build.VERSION.SDK_INT` is 0 outside a device. */

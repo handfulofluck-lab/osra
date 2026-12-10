@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.util.Log
-import com.familyshield.agent.data.AgentSettings
+import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 
@@ -26,7 +26,7 @@ import com.familyshield.agent.network.dto.AlertDto
 class InstallAlertDelivery(
     private val context: Context,
     private val api: ApiService,
-    private val settings: AgentSettings,
+    private val settings: InstallAlertState,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
 
