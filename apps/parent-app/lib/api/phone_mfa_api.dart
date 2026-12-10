@@ -11,6 +11,8 @@ class PhoneMfaStatus {
   final bool smsEnabled;
   final bool phoneVerified;
   final String? maskedPhone;
+  /// #1645: active OTP delivery channel (`'whatsapp'` | `'sms'`), defaulting to `'whatsapp'`.
+  final String otpChannel;
 
   const PhoneMfaStatus({
     this.mfaEnabled = false,
@@ -18,7 +20,10 @@ class PhoneMfaStatus {
     this.smsEnabled = false,
     this.phoneVerified = false,
     this.maskedPhone,
+    this.otpChannel = 'whatsapp',
   });
+
+  bool get isWhatsApp => otpChannel == 'whatsapp';
 
   factory PhoneMfaStatus.fromJson(Map<String, dynamic> json) => PhoneMfaStatus(
         mfaEnabled: json['mfaEnabled'] == true,
@@ -26,6 +31,7 @@ class PhoneMfaStatus {
         smsEnabled: json['mfaSmsEnabled'] == true,
         phoneVerified: json['phoneVerified'] == true,
         maskedPhone: json['maskedPhone'] is String ? json['maskedPhone'] as String : null,
+        otpChannel: json['otpChannel'] == 'sms' ? 'sms' : 'whatsapp',
       );
 }
 
@@ -34,18 +40,35 @@ class PhoneChallenge {
   final String challengeId;
   final String? maskedPhone;
   final DateTime? expiresAt;
+  final String channel;
+  final int resendAfterSeconds;
 
-  const PhoneChallenge({required this.challengeId, this.maskedPhone, this.expiresAt});
+  const PhoneChallenge({
+    required this.challengeId,
+    this.maskedPhone,
+    this.expiresAt,
+    this.channel = 'whatsapp',
+    this.resendAfterSeconds = 60,
+  });
+
+  bool get isWhatsApp => channel == 'whatsapp';
 
   static PhoneChallenge? fromJson(Map<dynamic, dynamic> json) {
     final id = json['challengeId'];
     if (id is! String || id.isEmpty) return null;
     final masked = json['maskedPhone'];
     final expires = json['expiresAt'];
+    final channel = json['channel'] == 'sms' ? 'sms' : 'whatsapp';
+    final resendRaw = json['resendAfterSeconds'];
+    final resend = resendRaw is int && resendRaw >= 0
+        ? resendRaw
+        : (resendRaw is num && resendRaw >= 0 ? resendRaw.toInt() : 60);
     return PhoneChallenge(
       challengeId: id,
       maskedPhone: masked is String ? masked : null,
       expiresAt: expires is String ? DateTime.tryParse(expires) : null,
+      channel: channel,
+      resendAfterSeconds: resend,
     );
   }
 }
@@ -70,7 +93,8 @@ class SmsEnableResult {
 class PhoneMfaFailure implements Exception {
   final String code;
   final int? statusCode;
-  const PhoneMfaFailure(this.code, {this.statusCode});
+  final String? channel;
+  const PhoneMfaFailure(this.code, {this.statusCode, this.channel});
 
   @override
   String toString() => 'PhoneMfaFailure($code, status: $statusCode)';
@@ -156,9 +180,14 @@ class PhoneMfaApi {
     final status = e.response?.statusCode;
     final data = e.response?.data;
     final error = data is Map ? data['error'] : null;
-    if (error is String && error.isNotEmpty) return PhoneMfaFailure(error, statusCode: status);
-    if (status == 400) return PhoneMfaFailure('invalid_phone_number', statusCode: status);
-    if (status == 429) return PhoneMfaFailure('too_many_attempts', statusCode: status);
-    return PhoneMfaFailure('request_failed', statusCode: status);
+    final channel = data is Map && (data['channel'] == 'whatsapp' || data['channel'] == 'sms')
+        ? data['channel'] as String
+        : null;
+    if (error is String && error.isNotEmpty) {
+      return PhoneMfaFailure(error, statusCode: status, channel: channel);
+    }
+    if (status == 400) return PhoneMfaFailure('invalid_phone_number', statusCode: status, channel: channel);
+    if (status == 429) return PhoneMfaFailure('too_many_attempts', statusCode: status, channel: channel);
+    return PhoneMfaFailure('request_failed', statusCode: status, channel: channel);
   }
 }

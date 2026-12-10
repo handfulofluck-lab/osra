@@ -73,13 +73,14 @@ class _SmsCodesSectionState extends ConsumerState<SmsCodesSection> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final status = ref.watch(phoneMfaStatusProvider);
+    final isWhatsApp = status.valueOrNull?.isWhatsApp ?? true;
     return Column(
       key: const ValueKey('smsCodesSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.phoneSectionTitle, style: theme.textTheme.titleMedium),
+        Text(isWhatsApp ? l10n.whatsappSectionTitle : l10n.phoneSectionTitle, style: theme.textTheme.titleMedium),
         const SizedBox(height: AppSpace.xs),
-        Text(l10n.phoneSectionBody, style: theme.textTheme.bodyMedium),
+        Text(isWhatsApp ? l10n.whatsappSectionBody : l10n.phoneSectionBody, style: theme.textTheme.bodyMedium),
         const SizedBox(height: AppSpace.sm),
         status.when(
           loading: () => const Padding(
@@ -109,6 +110,7 @@ class _SmsCodesSectionState extends ConsumerState<SmsCodesSection> {
   Widget _body(BuildContext context, AppLocalizations l10n, ThemeData theme, PhoneMfaStatus s) {
     final error = _error;
     final masked = s.maskedPhone;
+    final isWhatsApp = s.isWhatsApp;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -124,10 +126,14 @@ class _SmsCodesSectionState extends ConsumerState<SmsCodesSection> {
             ListTile(
               key: const ValueKey('smsStateRow'),
               leading: Icon(
-                s.smsEnabled ? Icons.sms : Icons.sms_outlined,
+                s.smsEnabled
+                    ? (isWhatsApp ? Icons.chat : Icons.sms)
+                    : (isWhatsApp ? Icons.chat_outlined : Icons.sms_outlined),
                 color: s.smsEnabled ? context.tokens.ok : context.tokens.onSurfaceVariant,
               ),
-              title: Text(s.smsEnabled ? l10n.smsStatusOn : l10n.smsStatusOff),
+              title: Text(s.smsEnabled
+                  ? (isWhatsApp ? l10n.whatsappStatusOn : l10n.smsStatusOn)
+                  : (isWhatsApp ? l10n.whatsappStatusOff : l10n.smsStatusOff)),
             ),
           ]),
         ),
@@ -144,20 +150,24 @@ class _SmsCodesSectionState extends ConsumerState<SmsCodesSection> {
               ? OutlinedButton.icon(
                   key: const ValueKey('smsToggleButton'),
                   onPressed: _busy ? null : () => _toggle(false),
-                  icon: _busy ? const _Spinner() : const Icon(Icons.sms_failed_outlined),
-                  label: Text(l10n.smsTurnOffButton),
+                  icon: _busy
+                      ? const _Spinner()
+                      : Icon(isWhatsApp ? Icons.comments_disabled_outlined : Icons.sms_failed_outlined),
+                  label: Text(isWhatsApp ? l10n.whatsappTurnOffButton : l10n.smsTurnOffButton),
                 )
               : FilledButton.icon(
                   key: const ValueKey('smsToggleButton'),
                   onPressed: _busy ? null : () => _toggle(true),
-                  icon: _busy ? const _Spinner() : const Icon(Icons.sms_outlined),
-                  label: Text(l10n.smsTurnOnButton),
+                  icon: _busy
+                      ? const _Spinner()
+                      : Icon(isWhatsApp ? Icons.chat_outlined : Icons.sms_outlined),
+                  label: Text(isWhatsApp ? l10n.whatsappTurnOnButton : l10n.smsTurnOnButton),
                 )),
         ],
         if (error != null) ...[
           const SizedBox(height: AppSpace.sm),
           Text(
-            phoneMfaErrorText(l10n, error),
+            phoneMfaErrorText(l10n, error, channel: s.otpChannel),
             key: const ValueKey('smsSectionError'),
             style: theme.textTheme.bodyMedium?.copyWith(color: context.tokens.danger),
           ),

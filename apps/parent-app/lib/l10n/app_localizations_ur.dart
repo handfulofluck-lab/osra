@@ -5485,4 +5485,67 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'ایک نشان زد YouTube ویڈیو دیکھی گئی۔';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'ہم اس نمبر پر واٹس ایپ کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے نمبر پر واٹس ایپ کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return '$seconds سیکنڈ میں نیا کوڈ بھیجیں';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'کوڈ نہیں ملا؟ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappLoginTitle => 'واٹس ایپ سے کوڈ درج کریں';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے فون پر واٹس ایپ کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'واٹس ایپ کوڈز';
+
+  @override
+  String get whatsappSectionBody =>
+      'واٹس ایپ پر 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے آتھینٹیکیٹر ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ مانگے گا۔';
+
+  @override
+  String get whatsappStatusOn => 'واٹس ایپ کوڈز آن ہیں';
+
+  @override
+  String get whatsappStatusOff => 'واٹس ایپ کوڈز آف ہیں';
+
+  @override
+  String get whatsappTurnOnButton => 'واٹس ایپ کوڈز آن کریں';
+
+  @override
+  String get whatsappTurnOffButton => 'واٹس ایپ کوڈز آف کریں';
+
+  @override
+  String get whatsappErrCountry =>
+      'اس ملک کے نمبروں کے لیے واٹس ایپ کوڈز ابھی دستیاب نہیں ہیں۔';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'ہم ابھی واٹس ایپ کوڈز نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrDisabled => 'واٹس ایپ کوڈز فی الحال بند ہیں۔';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'ہم اس نمبر پر واٹس ایپ کوڈ نہیں بھیج سکے۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'یہ کوڈ درست نہیں ہے۔ واٹس ایپ چیک کریں اور دوبارہ کوشش کریں۔';
 }

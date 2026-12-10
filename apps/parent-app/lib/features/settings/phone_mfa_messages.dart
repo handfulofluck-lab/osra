@@ -1,14 +1,21 @@
 import '../../l10n/l10n.dart';
 import 'phone_verify_screen.dart' show isolateLtr, kPhoneExample;
 
-/// #1305 item 13 (UI/UX Bureau 7256353423): one plain sentence for every error code the ADR-0052 routes
-/// answer. No raw code ever reaches the screen; anything unknown reads as "That did not work. Try again."
-String phoneMfaErrorText(AppLocalizations l10n, String code, {bool atLogin = false}) {
+/// #1305 item 13 (UI/UX Bureau 7256353423) & #1645: one plain sentence for every error code the
+/// ADR-0052 / WhatsApp OTP routes answer. No raw code ever reaches the screen; anything unknown
+/// reads as "That did not work. Try again."
+String phoneMfaErrorText(
+  AppLocalizations l10n,
+  String code, {
+  bool atLogin = false,
+  String channel = 'whatsapp',
+}) {
+  final isWhatsApp = channel == 'whatsapp';
   switch (code) {
     case 'invalid_phone_number':
       return l10n.phoneErrInvalidNumber(isolateLtr(kPhoneExample));
     case 'phone_country_not_allowed':
-      return l10n.phoneErrCountry;
+      return isWhatsApp ? l10n.whatsappErrCountry : l10n.phoneErrCountry;
     case 'reauth_required':
       return l10n.mfaReauthFailed;
     case 'totp_reauth_required':
@@ -19,13 +26,13 @@ String phoneMfaErrorText(AppLocalizations l10n, String code, {bool atLogin = fal
       return l10n.phoneErrDailyLimit;
     case 'sms_global_limit_reached':
     case 'sms_temporarily_unavailable':
-      return l10n.phoneErrSmsUnavailable;
+      return isWhatsApp ? l10n.whatsappErrUnavailable : l10n.phoneErrSmsUnavailable;
     case 'sms_disabled':
-      return l10n.phoneErrSmsDisabled;
+      return isWhatsApp ? l10n.whatsappErrDisabled : l10n.phoneErrSmsDisabled;
     case 'sms_delivery_failed':
-      return l10n.phoneErrDeliveryFailed;
+      return isWhatsApp ? l10n.whatsappErrDeliveryFailed : l10n.phoneErrDeliveryFailed;
     case 'invalid_code':
-      return l10n.phoneErrWrongCode;
+      return isWhatsApp ? l10n.whatsappErrWrongCode : l10n.phoneErrWrongCode;
     case 'invalid_or_expired_challenge':
       return l10n.phoneErrExpired;
     case 'too_many_attempts':

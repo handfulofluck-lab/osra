@@ -82,11 +82,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   /// What the parent reads for [AuthState.error]: localized sentences on both
   /// the onboarding wizard and plain sign-in, never raw server codes or exceptions.
-  String? _authErrorText(AppLocalizations l10n, String? raw) {
+  String? _authErrorText(AppLocalizations l10n, String? raw, {String channel = 'whatsapp'}) {
     if (raw == null) return null;
     if (raw.startsWith(kValidationFailedPrefix)) return authFieldError(l10n, raw);
-    // #1305 item 13: SMS sign-in failures carry the API code; each maps to one plain sentence.
-    if (raw.startsWith('sms:')) return phoneMfaErrorText(l10n, raw.substring(4), atLogin: true);
+    // #1305 item 13 / #1645: phone-code sign-in failures carry the API code; each maps to one plain sentence.
+    if (raw.startsWith('sms:')) {
+      return phoneMfaErrorText(l10n, raw.substring(4), atLogin: true, channel: channel);
+    }
     if (raw == 'email_taken') return l10n.registerEmailTaken;
     return onboardingAuthError(l10n, raw);
   }
@@ -152,7 +154,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!_serverTouched && _server.text != serverUrl) {
       _server.text = serverUrl;
     }
-    final errorText = _authErrorText(l10n, auth.error);
+    final errorText = _authErrorText(l10n, auth.error, channel: auth.smsChallenge?.channel ?? 'whatsapp');
     final builtIn = widget.builtIn ?? kDefaultServerUrl;
     final locked = isServerLocked(builtIn);
     final showServer = showServerField(debug: widget.debug ?? kDebugMode, builtIn: builtIn);
@@ -401,6 +403,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final onField = raw != null && raw.startsWith('sms:') && kCodeFieldErrors.contains(raw.substring(4));
     Future<void> verify() => _submit(
         () => ref.read(authProvider.notifier).verifySmsLogin(normalizeDigits(_smsCode.text.trim())));
+    final isWhatsApp = challenge.isWhatsApp;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpace.xl),
@@ -410,15 +413,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             key: const ValueKey('smsLoginStep'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.sms_outlined, size: 56),
+              Icon(isWhatsApp ? Icons.chat_outlined : Icons.sms_outlined, size: 56),
               const SizedBox(height: AppSpace.md),
               Semantics(
                 header: true,
-                child: Text(l10n.smsLoginTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+                child: Text(
+                  isWhatsApp ? l10n.whatsappLoginTitle : l10n.smsLoginTitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge,
+                ),
               ),
               const SizedBox(height: AppSpace.sm),
               Text(
-                l10n.smsLoginBody(phoneEnding(challenge.maskedPhone)),
+                isWhatsApp
+                    ? l10n.whatsappLoginBody(phoneEnding(challenge.maskedPhone))
+                    : l10n.smsLoginBody(phoneEnding(challenge.maskedPhone)),
                 key: const ValueKey('smsLoginBody'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
