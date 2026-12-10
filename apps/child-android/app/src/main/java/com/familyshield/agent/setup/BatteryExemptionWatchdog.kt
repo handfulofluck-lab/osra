@@ -28,7 +28,7 @@ object BatteryExemptionWatchdog {
     /**
      * Both receivers run in this process, and a restart and an update can arrive in the same second. The
      * read-then-write below is not atomic against a concurrent caller, so without this the two events could
-     * both read `battery_drop_reported = false` and both report the drop — the double alert Codex's case B
+     * both read `battery_drop_logged = false` and both report the drop — the double alert Codex's case B
      * exists to prevent. Serialising the whole evaluation, not just the write, is what makes the second caller
      * observe the first caller's report.
      */
@@ -58,17 +58,17 @@ object BatteryExemptionWatchdog {
         // Both reads are nullable on purpose: an unreadable persisted flag must not be read as "never observed"
         // or "not reported yet", because either would fabricate a drop.
         val observedBefore = runCatching { settings.batteryExemptObserved() }.getOrNull()
-        val reported = runCatching { settings.batteryDropReported() }.getOrNull()
+        val logged = runCatching { settings.batteryDropLogged() }.getOrNull()
 
-        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, reported)
+        val verdict = BatteryExemptionWatch.evaluate(observedBefore, androidExemptNow, logged)
 
         if (BatteryExemptionWatch.authorizesWrites(verdict)) {
             runCatching { settings.setBatteryExemptObserved() }
             // A fresh positive read ends the suppression: the next drop is a new drop.
-            runCatching { settings.clearBatteryDropReported() }
+            runCatching { settings.clearBatteryDropLogged() }
         }
         if (BatteryExemptionWatch.marksDropReported(verdict)) {
-            runCatching { settings.setBatteryDropReported() }
+            runCatching { settings.setBatteryDropLogged() }
         }
 
         Log.i(TAG, BatteryExemptionWatch.logLine(verdict, reason))

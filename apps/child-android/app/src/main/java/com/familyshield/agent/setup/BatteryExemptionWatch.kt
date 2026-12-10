@@ -20,8 +20,8 @@ enum class BatteryExemptionVerdict {
     /** We saw a positive observation before and Android reports none now. Report the drop, once. */
     DROPPED,
 
-    /** The drop was already reported. A second receiver firing must not report it again. */
-    ALREADY_REPORTED,
+    /** The drop was already logged. A second receiver firing must not report it again. */
+    ALREADY_LOGGED,
 
     /**
      * The Android status could not be read at all (the `PowerManager` call threw). Nothing is known, so nothing
@@ -43,21 +43,21 @@ object BatteryExemptionWatch {
      * @param observedExemptBefore whether Android has ever reported `true` for this install.
      * @param androidExemptNow the current `PowerManager.isIgnoringBatteryOptimizations` read, or `null` when the
      * read threw and the answer is unknown.
-     * @param alreadyReported whether this drop has already been reported since the last positive observation.
+     * @param alreadyLogged whether this drop has already been reported since the last positive observation.
      */
     fun evaluate(
         observedExemptBefore: Boolean?,
         androidExemptNow: Boolean?,
-        alreadyReported: Boolean?,
+        alreadyLogged: Boolean?,
     ): BatteryExemptionVerdict = when {
         // Any unreadable input keeps the question open. Codex's #1639 readbacks found three ways this collapsed
         // to `false` — a thrown PowerManager call, a missing service, an unreadable stored flag — and each one
         // turned "we do not know" into "the exemption is gone".
-        observedExemptBefore == null || androidExemptNow == null || alreadyReported == null ->
+        observedExemptBefore == null || androidExemptNow == null || alreadyLogged == null ->
             BatteryExemptionVerdict.UNKNOWN
         androidExemptNow -> BatteryExemptionVerdict.HELD
         !observedExemptBefore -> BatteryExemptionVerdict.UNCONFIRMED
-        alreadyReported -> BatteryExemptionVerdict.ALREADY_REPORTED
+        alreadyLogged -> BatteryExemptionVerdict.ALREADY_LOGGED
         else -> BatteryExemptionVerdict.DROPPED
     }
 
@@ -75,7 +75,7 @@ object BatteryExemptionWatch {
      * Whether a DROPPED verdict should stay suppressed on the next evaluation. Cleared when Android reports the
      * exemption again, so a new drop after a fresh grant is reported afresh.
      */
-    fun marksDropReported(verdict: BatteryExemptionVerdict): Boolean =
+    fun marksDropLogged(verdict: BatteryExemptionVerdict): Boolean =
         verdict == BatteryExemptionVerdict.DROPPED
 
     /** The log line the two receivers write; both events share it so the capture can be grepped once. */

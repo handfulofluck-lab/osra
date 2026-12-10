@@ -745,18 +745,23 @@ class AgentSettings @Inject constructor(
         store.edit { it[KEY_BATTERY_EXEMPT_OBSERVED] = true }
     }
 
-    /** Whether the loss of that observation has already been reported since it was last held. */
-    suspend fun batteryDropReported(): Boolean =
-        store.data.first()[KEY_BATTERY_DROP_REPORTED] ?: false
+    /**
+     * Whether the loss of that observation has already been **logged** since it was last held.
+     *
+     * Named for what the diagnostic cut actually does — it logs, it does not notify. A future notice needs its own
+     * durable pending event keyed to the drop episode, not this flag (Codex, #1636, upgrade case).
+     */
+    suspend fun batteryDropLogged(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_LOGGED] ?: false
 
-    /** Marks the drop reported, so the second of the two events cannot alert again (Codex, #1636, case B). */
-    suspend fun setBatteryDropReported() {
-        store.edit { it[KEY_BATTERY_DROP_REPORTED] = true }
+    /** Marks the drop logged, so the second of the two events cannot log it again (Codex, #1636, case B). */
+    suspend fun setBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = true }
     }
 
     /** Clears the suppression once Android reports the exemption again, so a later drop is a new drop. */
-    suspend fun clearBatteryDropReported() {
-        store.edit { it[KEY_BATTERY_DROP_REPORTED] = false }
+    suspend fun clearBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = false }
     }
 
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
@@ -768,7 +773,7 @@ class AgentSettings @Inject constructor(
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
         /** Issue #1636: the two facts the battery-exemption watch needs to outlive a process restart. */
         private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
-        private val KEY_BATTERY_DROP_REPORTED = booleanPreferencesKey("battery_drop_reported")
+        private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
