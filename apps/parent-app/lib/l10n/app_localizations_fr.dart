@@ -3883,6 +3883,42 @@ class AppLocalizationsFr extends AppLocalizations {
   String get appsNotYetOnIphone => 'Pas encore disponible sur iPhone';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Les détails des applications restent sur l’iPhone de $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple ne partage pas la liste des applications ni les minutes d’utilisation avec d’autres apps. Vous pouvez tout de même bloquer des applications et fixer des limites depuis l’iPhone de $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Comment ça marche';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Temps d’écran : affiché sur l’iPhone de $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle =>
+      'Comment fonctionne le contrôle des applications sur iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Ouvrez OSRA sur l’iPhone de $child et regroupez les applications que vous souhaitez gérer.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Chaque groupe d’applications apparaît dans OSRA sur votre téléphone afin que vous puissiez le bloquer ou l’autoriser à tout moment.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Pour voir les minutes utilisées par application, ouvrez Réglages > Temps d’écran sur l’iPhone de $child.';
+  }
+
+  @override
   String get appAboutThisApp => 'À propos de cette application';
 
   @override
@@ -5325,4 +5361,130 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'Votre rôle dans cette famille n’inclut pas les alertes, de sorte que ce téléphone ne reçoit aucune notification d’alerte. Le propriétaire de la famille peut changer cela.';
+
+  @override
+  String get alertTitleAgentUpdated => 'OSRA a été mis à jour sur un téléphone';
+
+  @override
+  String get alertTitleDeviceSilent => 'Un téléphone ne répond plus';
+
+  @override
+  String get alertTitleProtectionOff => 'La protection OSRA a été désactivée';
+
+  @override
+  String get alertTitleAdminRemoved =>
+      'La protection contre la désinstallation a été désactivée';
+
+  @override
+  String get alertTitleRemovalAttempt =>
+      'Quelqu’un a tenté de retirer la protection';
+
+  @override
+  String get alertTitlePinLocked => 'Trop de codes PIN parental incorrects';
+
+  @override
+  String get alertTitleFilterOff => 'Le filtre web a été déconnecté';
+
+  @override
+  String get alertTitleFilterBypassed => 'Le filtre web a été contourné';
+
+  @override
+  String get alertTitleOverlayRevoked =>
+      'L’autorisation de l’écran de blocage a été retirée';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model a redémarré.';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'Votre enfant a essayé d’ouvrir un site bloqué.';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'Votre enfant a essayé d’ouvrir une application bloquée.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'Votre enfant a atteint sa limite de temps d’écran.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'La position de votre enfant a changé près d’un lieu enregistré.';
+
+  @override
+  String get alertBodySos =>
+      'Votre enfant a envoyé une alerte SOS. Ouvrez OSRA pour vérifier que tout va bien.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'Un contenu préoccupant a été détecté. Ouvrez OSRA pour le consulter.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'Un cas potentiel de cyberharcèlement a été détecté. Ouvrez OSRA pour le consulter.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'Un risque potentiel d’automutilation a été détecté. Ouvrez OSRA pour le consulter.';
+
+  @override
+  String get alertBodyGrooming =>
+      'Un risque potentiel de sollicitation malveillante a été détecté. Ouvrez OSRA pour le consulter.';
+
+  @override
+  String get alertBodyTamper =>
+      'La protection OSRA nécessite votre attention. Ouvrez OSRA pour voir ce qui s’est passé.';
+
+  @override
+  String get alertBodyAgentUpdated => 'OSRA a été mis à jour sur un téléphone.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'Un nouvel appareil $newModel associé a remplacé l’enregistrement précédent de $replacedModel et révoqué son accès. Si vous n’avez pas réassocié ce téléphone, vérifiez les appareils de votre enfant.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'Un VPN susceptible de contourner la protection OSRA a été détecté.';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'Votre enfant a demandé l’autorisation d’installer une application.';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'Votre enfant a été contacté par une personne inconnue.';
+
+  @override
+  String get alertBodyRingGeneric =>
+      'Une mise à jour concerne la sonnerie du téléphone.';
+
+  @override
+  String get alertBodyGeneric => 'Ouvrez OSRA pour consulter cette alerte.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model n’a pas envoyé de nouvelles depuis $minutes minutes.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'Votre enfant est arrivé à $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'Votre enfant a quitté $label.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return 'Un problème de sécurité a été détecté dans $app.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged =>
+      'Une vidéo YouTube signalée a été regardée.';
 }

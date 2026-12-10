@@ -228,9 +228,11 @@ async function analyzeStagingFixture(text: string, qa: StagingQaModel, batchDead
     if (Date.now() >= deadline) return failure(true, "timeout");
     if (providerMode) {
       if (qa.allChildren && scored?.region !== "eu-north-1") return failure(true, "unavailable");
-      const analysis = readProviderAnalysis(scored, providerMode, qa.traceId);
+      const analysis = readProviderAnalysis(scored, providerMode, qa.traceId, {
+        allowHybridSecondLook: Boolean(qa.hybridSecondLook) && !qa.allChildren,
+      });
       return {
-        ...analysis, attempted: true, model: readProviderModelSnapshot(scored, analysis.providers.own),
+        ...analysis, attempted: true, model: readProviderModelSnapshot(scored, analysis.providers.own, analysis.providers.bedrock),
         ownScore: readOwnScanScoreReceipt(scored, analysis.providers.own),
       };
     }
@@ -389,6 +391,13 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   // Issue #890: the counter is written whether or not the capture is flagged — cost is paid on both — and
   // it counts the ATTEMPT, so a timeout against a paid engine is not recorded as a free scan.
   await recordScanUsage(child.familyId, timeZone, ai.attempted, log);
+  // 9 Dec 2026: the staging AI was down ~5 h (every call "unavailable") and every scan quietly fell back to
+  // keyword rules with no alarm. One warn line per scan the AI was expected to score but did not; the
+  // CloudWatch metric filter in infra/terraform/env/ai_scoring_alarms.tf alarms on it. Never the text or ids.
+  const aiExpected = (qa ? reservation?.allowed !== false : !stagingOrInvalidBroadFlag);
+  if (aiExpected && ai.verdict === null) {
+    log?.warn({ aiFallback: true, attempted: ai.attempted, qa: Boolean(qa) }, AI_FALLBACK_LOG_MSG);
+  }
   const ownReceipt = ai.providers?.own;
   const proofRegion = qa?.providerMode === "own"
     ? (ownReceipt?.status === "scored" ? ownReceipt.region ?? STAGING_QA_REGION : undefined)
@@ -526,6 +535,9 @@ async function latestFeedback(socialEventId: string) {
   });
   return row ? feedbackView(row) : null;
 }
+
+/** Logged once per scan the AI should have scored but did not (metric filter: ai_scoring_alarms.tf). */
+export const AI_FALLBACK_LOG_MSG = "social AI scan fell back to rules";
 
 export async function socialRoutes(app: FastifyInstance) {
   registerRawBodyParser(app);

@@ -480,10 +480,16 @@ variable "staging_qa_analyzer" {
 }
 
 variable "staging_sms" {
-  description = "Optional staging-only AWS End User Messaging SMS v2 simulator + email mirror (#1305 B3). Refused outside Stockholm staging."
+  description = "Optional staging-only AWS End User Messaging SMS v2 sender (#1305 B3; real parent-phone codes 10 Dec). Refused outside Stockholm staging. Every field is optional: the simulator + email mirror, or real sandbox SMS from Frankfurt to verified destination numbers."
   type = object({
-    origination_identity    = string
-    email_mirror_secret_arn = string
+    origination_identity    = optional(string)
+    email_mirror_secret_arn = optional(string)
+    # Region the API sends SMS from (AWS_SMS_REGION). Frankfurt holds the sandbox verified destination numbers.
+    sms_region = optional(string, "eu-north-1")
+    # ISO country list for parent phone numbers (SMS_ALLOWED_COUNTRIES); null keeps the API default.
+    allowed_countries = optional(string)
+    # Secrets Manager ARN of the HMAC key for SMS codes (SMS_CODE_HMAC_SECRET, required when NODE_ENV=production).
+    code_hmac_secret_arn = optional(string)
   })
   default  = null
   nullable = true
@@ -494,12 +500,18 @@ variable "staging_sms" {
       var.region == "eu-north-1" &&
       var.assume_role_arn == "" &&
       length(var.allowed_account_ids) == 1 &&
-      can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity)) &&
-      startswith(
+      contains(["eu-north-1", "eu-central-1"], var.staging_sms.sms_region) &&
+      (var.staging_sms.origination_identity == null ? true : can(regex("^phone-[a-z0-9]+$", var.staging_sms.origination_identity))) &&
+      (var.staging_sms.allowed_countries == null ? true : can(regex("^[A-Z]{2}(,[A-Z]{2})*$", var.staging_sms.allowed_countries))) &&
+      (var.staging_sms.email_mirror_secret_arn == null ? true : startswith(
         var.staging_sms.email_mirror_secret_arn,
         "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-email-mirror-",
-      )
+      )) &&
+      (var.staging_sms.code_hmac_secret_arn == null ? true : startswith(
+        var.staging_sms.code_hmac_secret_arn,
+        "arn:aws:secretsmanager:eu-north-1:${try(tolist(var.allowed_account_ids)[0], "")}:secret:osra-staging/sms-code-hmac-",
+      ))
     )
-    error_message = "staging_sms requires Stockholm staging, a pinned account, a simulator phone-* origination identity, and the full osra-staging/sms-email-mirror-* Secrets Manager ARN."
+    error_message = "staging_sms requires Stockholm staging and a pinned account; sms_region must be eu-north-1 or eu-central-1, origination_identity a phone-* id, allowed_countries a comma list of ISO codes, and the secrets the full osra-staging/sms-email-mirror-* and osra-staging/sms-code-hmac-* Secrets Manager ARNs."
   }
 }
