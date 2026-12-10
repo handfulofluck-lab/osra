@@ -85,11 +85,12 @@ class InstallAlertDelivery(
         ) {
             return Outcome.SETTLED
         }
+        val childId = settings.childId() ?: return Outcome.SETTLED
         val appName = appLabel(info, packageId)
         return try {
             api.postInternalAlert(
                 AlertDto(
-                    childId = settings.childId(),
+                    childId = childId,
                     deviceId = settings.deviceId(),
                     severity = "info",
                     category = "install_request",

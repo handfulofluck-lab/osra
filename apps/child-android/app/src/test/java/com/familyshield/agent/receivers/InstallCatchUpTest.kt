@@ -11,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verifyNoInteractions
 
 /**
  * #1638 review (Codex, Claude 12:30): the Android edge, not just the policy.
@@ -110,6 +111,27 @@ class InstallCatchUpTest {
 
         assertNull("an update is not an install", state.alertAt(CANDIDATE))
         assertEquals(now, state.recordedScanAt ?: -1L)
+    }
+
+    @Test
+    fun `an unpaired phone makes no POST from broadcast delivery`() = runBlocking {
+        `when`(context.packageName).thenReturn(SELF)
+        `when`(context.packageManager).thenReturn(pm)
+        state.pairedChildId = null
+        val info: PackageInfo = mock(PackageInfo::class.java)
+        info.firstInstallTime = now - 1_000L
+        info.lastUpdateTime = now - 1_000L
+        `when`(pm.getPackageInfo(CANDIDATE, 0)).thenReturn(info)
+
+        val outcome = InstallAlertDelivery(context, api, state, nowMs = { now })
+            .deliverFromBroadcast(CANDIDATE, replacing = false)
+
+        // Mutant: drop the `settings.childId() ?: return Outcome.SETTLED` guard in
+        // InstallAlertDelivery.deliver() and an unpaired broadcast path calls postInternalAlert
+        // with childId = null, tripping SignatureInterceptor and sending an unsigned POST.
+        assertEquals(InstallAlertDelivery.Outcome.SETTLED, outcome)
+        verifyNoInteractions(api)
+        assertNull("unpaired phone must not record an install alert", state.alertAt(CANDIDATE))
     }
 
     private class FakeInstallAlertState : InstallAlertState {
