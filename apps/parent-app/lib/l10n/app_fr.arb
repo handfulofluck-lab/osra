@@ -3571,5 +3571,62 @@
   "whatsappErrUnavailable": "Impossible d'envoyer des codes WhatsApp pour le moment. Réessayez dans quelques minutes.",
   "whatsappErrDisabled": "Les codes WhatsApp sont désactivés pour le moment.",
   "whatsappErrDeliveryFailed": "Impossible d'envoyer un code WhatsApp à ce numéro. Vérifiez-le et réessayez.",
-  "whatsappErrWrongCode": "Ce code est incorrect. Vérifiez WhatsApp et réessayez."
+  "whatsappErrWrongCode": "Ce code est incorrect. Vérifiez WhatsApp et réessayez.",
+  "alertCategoryUpdateDeclined": "Mise à jour OSRA",
+  "alertTitleUpdateDeclined": "Mise à jour OSRA non installée",
+  "alertTitleUpdateOverdue": "OSRA utilise une ancienne version",
+  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA. La protection reste active entre-temps.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
+  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
+  "playProtectUpdateWaitingTitle": "Une mise à jour est à confirmer sur le téléphone de {childName}",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».",
+  "playProtectCurrentVersion": "Installée : #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Prête : #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect analyse la mise à jour",
+  "playProtectStepInstallAnyway": "Appuyez sur « Installer quand même »",
+  "playProtectStepDone": "La mise à jour se termine automatiquement",
+  "playProtectAnimScan": "Analyse Play Protect",
+  "playProtectAnimInstallAnyway": "Installer quand même",
+  "playProtectAnimDone": "Mis à jour"
 }

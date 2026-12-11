@@ -5497,4 +5497,67 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'That code isn\'t right. Check WhatsApp and try again.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA update';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA update not installed';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA is on an old version';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'If Google Play Protect asks';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'An update needs one tap on $childName\'s phone';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'On phone: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Ready: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect scans the update';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Tap Install anyway';
+
+  @override
+  String get playProtectStepDone => 'Update finishes automatically';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect scan';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Install anyway';
+
+  @override
+  String get playProtectAnimDone => 'Updated';
 }

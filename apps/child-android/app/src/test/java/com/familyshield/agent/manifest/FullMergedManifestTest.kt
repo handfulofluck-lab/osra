@@ -68,6 +68,8 @@ class FullMergedManifestTest {
             assertTrue("android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" in manifest.includedPermissions)
             val receiver = manifest.components.single { it.name.endsWith("FullUpdater\$ResultReceiver") }
             assertTrue("the system result receiver must explicitly be private", receiver.exported == "false")
+            val guide = manifest.components.single { it.name.endsWith("PlayProtectUpdateGuideActivity") }
+            assertTrue("the Play Protect guide activity must explicitly be private", guide.exported == "false")
         }
     }
 

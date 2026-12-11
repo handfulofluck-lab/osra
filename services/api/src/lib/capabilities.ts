@@ -95,6 +95,23 @@ function withoutGroups(value: unknown): unknown {
   return rest;
 }
 
+export const PendingUpdateSchema = z
+  .object({
+    currentBuild: z.number().int().min(1),
+    readyBuild: z.number().int().min(1),
+    detectedAt: z.string().datetime().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.readyBuild <= value.currentBuild) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["readyBuild"],
+        message: "readyBuild must be greater than currentBuild",
+      });
+    }
+  });
+
 /** A2: enum keys, enum values, nothing else, and a cap on the serialized object. */
 export const CapabilitiesSchema = z
   .object({
@@ -113,6 +130,7 @@ export const CapabilitiesSchema = z
     // Windows: the interactive tray supplied this report; it is not a service attestation.
     source: z.literal("tray").optional(),
     updateStatus: z.literal("update_stale").optional(),
+    pendingUpdate: PendingUpdateSchema.optional(),
     // Optional: an agent that cannot read profiles omits it, and [withStoredProfiles] keeps the last value.
     profiles: ProfilesSchema.optional(),
     // ADR-0037: iPhone only; optional, and a report without it keeps the stored groups ([withStoredGroups]).
@@ -127,7 +145,11 @@ export const CapabilitiesSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["groups"], message: "app groups are an iPhone report" });
     }
     if (value.client.app !== "child-android" || value.client.flavour !== "full") {
-      if (value.updateStatus !== undefined || value.grants.install_updates !== undefined) {
+      if (
+        value.updateStatus !== undefined ||
+        value.pendingUpdate !== undefined ||
+        value.grants.install_updates !== undefined
+      ) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["updateStatus"], message: "update status and install permission are Full Android only" });
       }
     }
@@ -273,7 +295,64 @@ export interface CapabilityReport {
  * yields `reportedAt: null, stale: true` and empty maps — shown as "not reported yet", never as "all
  * missing".
  */
-export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): DeviceSetup {
+export interface LatestFullReleaseConfig {
+  build: number;
+  releasedAt?: string;
+}
+
+/** Optional server-side latest Child Full build metadata for offline / 24h backstop detection (#1646). */
+export function latestFullReleaseFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): LatestFullReleaseConfig | null {
+  const rawBuild = env.FULL_ANDROID_LATEST_BUILD?.trim();
+  if (!rawBuild) return null;
+  const build = Number.parseInt(rawBuild, 10);
+  if (!Number.isInteger(build) || build <= 0 || String(build) !== rawBuild) return null;
+  const rawReleased = env.FULL_ANDROID_LATEST_RELEASED_AT?.trim();
+  const releasedAt =
+    rawReleased && Number.isFinite(Date.parse(rawReleased))
+      ? new Date(Date.parse(rawReleased)).toISOString()
+      : undefined;
+  return { build, ...(releasedAt ? { releasedAt } : {}) };
+}
+
+export function resolvePendingFullUpdate(
+  parsed: Capabilities,
+  env: NodeJS.ProcessEnv = process.env,
+): DeviceSetup["pendingUpdate"] {
+  if (parsed.client.app !== "child-android" || parsed.client.flavour !== "full") return undefined;
+  const currentBuild = parsed.client.build;
+  if (!Number.isInteger(currentBuild) || currentBuild <= 0) return undefined;
+  const reportedReady =
+    parsed.pendingUpdate && parsed.pendingUpdate.readyBuild > currentBuild
+      ? parsed.pendingUpdate.readyBuild
+      : 0;
+  const envRelease = latestFullReleaseFromEnv(env);
+  const envReady = envRelease && envRelease.build > currentBuild ? envRelease.build : 0;
+  const readyBuild = Math.max(reportedReady, envReady);
+  if (readyBuild <= currentBuild) return undefined;
+  const detectedCandidates: number[] = [];
+  if (parsed.pendingUpdate?.detectedAt && reportedReady === readyBuild) {
+    const ms = Date.parse(parsed.pendingUpdate.detectedAt);
+    if (Number.isFinite(ms)) detectedCandidates.push(ms);
+  }
+  if (envRelease?.releasedAt && envReady === readyBuild) {
+    const ms = Date.parse(envRelease.releasedAt);
+    if (Number.isFinite(ms)) detectedCandidates.push(ms);
+  }
+  const earliestMs = detectedCandidates.length > 0 ? Math.min(...detectedCandidates) : null;
+  return {
+    currentBuild,
+    readyBuild,
+    ...(earliestMs !== null ? { detectedAt: new Date(earliestMs).toISOString() } : {}),
+  };
+}
+
+export function setupFor(
+  report: CapabilityReport,
+  nowMs: number = Date.now(),
+  env: NodeJS.ProcessEnv = process.env,
+): DeviceSetup {
   const parsed = CapabilitiesSchema.safeParse(report.capabilities);
   const at = reportedAtMs(report.capabilitiesReportedAt);
   if (!parsed.success || at == null) {
@@ -285,6 +364,7 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
     const shown = shownFeatureState(client.app, client.flavour, feature as FeatureKey, state);
     if (shown) shownFeatures[feature as FeatureKey] = shown;
   }
+  const pendingUpdate = resolvePendingFullUpdate(parsed.data, env);
   return {
     reportedAt: new Date(at).toISOString(),
     stale: nowMs - at > CAPABILITIES_MAX_AGE_MS,
@@ -295,6 +375,7 @@ export function setupFor(report: CapabilityReport, nowMs: number = Date.now()): 
     profiles: profiles ?? null,
     groups: groups ?? null,
     ...(updateStatus === undefined ? {} : { updateStatus }),
+    ...(pendingUpdate === undefined ? {} : { pendingUpdate }),
   };
 }
 

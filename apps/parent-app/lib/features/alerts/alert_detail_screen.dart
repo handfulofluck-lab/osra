@@ -139,6 +139,8 @@ String formatGeneralAlertBody(
     'alertBodyGeofenceExit',
     'alertBodySocialConcern',
     'alertBodyDeviceRestarted',
+    'alertBodyUpdateDeclined',
+    'alertBodyUpdateOverdue',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -243,6 +245,16 @@ String formatGeneralAlertBody(
       return l10n.alertBodyVpnDetected;
     case 'alertBodyInstallRequest':
       return l10n.alertBodyInstallRequest;
+    case 'alertBodyUpdateDeclined':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUpdateDeclined(firstStrongIsolate(childName));
+      }
+    case 'alertBodyUpdateOverdue':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUpdateOverdue(firstStrongIsolate(childName));
+      }
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':

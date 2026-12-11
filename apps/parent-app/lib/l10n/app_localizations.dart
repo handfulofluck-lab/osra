@@ -8785,6 +8785,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That code isn\'t right. Check WhatsApp and try again.'**
   String get whatsappErrWrongCode;
+
+  /// No description provided for @alertCategoryUpdateDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA update'**
+  String get alertCategoryUpdateDeclined;
+
+  /// No description provided for @alertTitleUpdateDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA update not installed'**
+  String get alertTitleUpdateDeclined;
+
+  /// No description provided for @alertTitleUpdateOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is on an old version'**
+  String get alertTitleUpdateOverdue;
+
+  /// Immediate alert body when a child declines or cancels a Child Full update (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.'**
+  String alertBodyUpdateDeclined(String childName);
+
+  /// 24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.'**
+  String alertBodyUpdateOverdue(String childName);
+
+  /// No description provided for @playProtectPairingCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If Google Play Protect asks'**
+  String get playProtectPairingCardTitle;
+
+  /// No description provided for @playProtectPairingCardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.'**
+  String get playProtectPairingCardBody;
+
+  /// Card title when a Child Full update needs one tap on the child phone (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'An update needs one tap on {childName}\'s phone'**
+  String playProtectUpdateWaitingTitle(String childName);
+
+  /// No description provided for @playProtectUpdateGuideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.'**
+  String get playProtectUpdateGuideBody;
+
+  /// Installed build badge on the update-waiting card (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'On phone: #{version}'**
+  String playProtectCurrentVersion(String version);
+
+  /// Ready-to-install build badge on the update-waiting card (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'Ready: #{version}'**
+  String playProtectReadyVersion(String version);
+
+  /// No description provided for @playProtectStepScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Play Protect scans the update'**
+  String get playProtectStepScan;
+
+  /// No description provided for @playProtectStepInstallAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Install anyway'**
+  String get playProtectStepInstallAnyway;
+
+  /// No description provided for @playProtectStepDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Update finishes automatically'**
+  String get playProtectStepDone;
+
+  /// No description provided for @playProtectAnimScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Protect scan'**
+  String get playProtectAnimScan;
+
+  /// No description provided for @playProtectAnimInstallAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Install anyway'**
+  String get playProtectAnimInstallAnyway;
+
+  /// No description provided for @playProtectAnimDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated'**
+  String get playProtectAnimDone;
 }
 
 class _AppLocalizationsDelegate

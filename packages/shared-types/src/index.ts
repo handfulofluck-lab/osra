@@ -68,6 +68,8 @@ export const ALERT_BODY_KEYS = [
   "alertBodyRingPinStopped",
   "alertBodyRingParentStopped",
   "alertBodyRingTimedOut",
+  "alertBodyUpdateDeclined",
+  "alertBodyUpdateOverdue",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
 export type AlertBodyParams = Record<string, string | number | boolean>;
