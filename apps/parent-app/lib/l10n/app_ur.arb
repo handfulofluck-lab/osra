@@ -1574,5 +1574,15 @@
   "setupRoutineCardTitle": "{child} کا معمول سیٹ کریں",
   "setupRoutineCardBody": "ابھی تک اسکرین ٹائم کی حد، سونے کا وقت یا اسکول کے اوقات مقرر نہیں ہیں۔",
   "setupRoutineCardAction": "سیٹ کریں",
-  "consentDeclaredByParent": "والدین کا اقرار"
+  "consentDeclaredByParent": "والدین کا اقرار",
+  "aboutDeviceMenu": "اس ڈیوائس کے بارے میں",
+  "aboutDeviceRowApp": "OSRA ایپ",
+  "aboutDeviceRowVersion": "ورژن",
+  "aboutDeviceRowEdition": "ایڈیشن",
+  "aboutDeviceEditionFull": "مکمل",
+  "aboutDeviceEditionStore": "اسٹور",
+  "aboutDeviceRowSystem": "سسٹم",
+  "aboutDeviceAppUpdated": "ایپ اپ ڈیٹ ہوئی: {date}",
+  "aboutDeviceNotReported": "ابھی اطلاع نہیں ملی۔ اس ڈیوائس کے اگلی بار جڑنے پر یہاں نظر آئے گی۔",
+  "aboutDeviceAppKids": "OSRA Kids"
 }

@@ -1525,5 +1525,15 @@
   "setupRoutineCardTitle": "Sediakan rutin {child}",
   "setupRoutineCardBody": "Belum ada had masa skrin, waktu tidur atau waktu sekolah lagi.",
   "setupRoutineCardAction": "Sediakan",
-  "consentDeclaredByParent": "Diakui oleh ibu bapa"
+  "consentDeclaredByParent": "Diakui oleh ibu bapa",
+  "aboutDeviceMenu": "Perihal peranti ini",
+  "aboutDeviceRowApp": "Aplikasi OSRA",
+  "aboutDeviceRowVersion": "Versi",
+  "aboutDeviceRowEdition": "Edisi",
+  "aboutDeviceEditionFull": "Penuh",
+  "aboutDeviceEditionStore": "Kedai",
+  "aboutDeviceRowSystem": "Sistem",
+  "aboutDeviceAppUpdated": "Aplikasi dikemas kini {date}",
+  "aboutDeviceNotReported": "Belum dilaporkan. Ia akan dipaparkan selepas peranti ini bersambung semula.",
+  "aboutDeviceAppKids": "OSRA Kids"
 }
