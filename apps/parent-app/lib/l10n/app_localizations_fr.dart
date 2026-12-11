@@ -3255,6 +3255,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleAppBlocked => 'App bloquée';
 
   @override
+  String get alertTitleTimeRequest => 'Demande de temps supplémentaire';
+
+  @override
   String get alertTitleGeofence => 'Alerte de lieu';
 
   @override

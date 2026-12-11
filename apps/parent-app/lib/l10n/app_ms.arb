@@ -868,6 +868,7 @@
   "blockedSiteNamesNotCollected": "Nama laman belum dikumpulkan lagi, jadi hanya sekatan ditunjukkan.",
   "alertTitleDailyLimit": "Had harian dicapai",
   "alertTitleAppBlocked": "Apl disekat",
+  "alertTitleTimeRequest": "Permintaan masa tambahan",
   "alertTitleGeofence": "Amaran tempat",
   "alertTitleAiConcern": "Kandungan membimbangkan",
   "alertTitleCyberbullying": "Kemungkinan buli siber",

@@ -101,10 +101,18 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
     if (prev != null && _isStaleSocialAggregate(prev, a)) continue;
     if (prev != null &&
         prev.requestedScreenTimeMinutes != null &&
-        prev.acknowledged &&
+        (prev.acknowledged || prev.timeRequestResolution != null) &&
         (!a.acknowledged ||
             (prev.timeRequestResolution != null &&
                 a.timeRequestResolution == null))) {
+      continue;
+    }
+    if (prev != null &&
+        isAccessRequestAlert(prev) &&
+        (prev.acknowledged || hasParentRequestResolution(prev)) &&
+        (!a.acknowledged ||
+            (hasParentRequestResolution(prev) &&
+                !hasParentRequestResolution(a)))) {
       continue;
     }
     if (prev != null &&
@@ -124,10 +132,8 @@ List<Alert> mergeAlertsInPlace(List<Alert> existing, Iterable<Alert> incoming) {
   }
   final merged = byId.values.toList();
   merged.sort((a, b) {
-    final aPinned =
-        isParentDecisionAlert(a) && !a.acknowledged && !a.timeRequestExpired;
-    final bPinned =
-        isParentDecisionAlert(b) && !b.acknowledged && !b.timeRequestExpired;
+    final aPinned = isParentDecisionAlert(a) && isPendingParentRequest(a);
+    final bPinned = isParentDecisionAlert(b) && isPendingParentRequest(b);
     if (aPinned != bPinned) return aPinned ? -1 : 1;
     final ta = a.effectiveTimestamp;
     final tb = b.effectiveTimestamp;
@@ -648,17 +654,14 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
     final visible = bulk.visibleAlerts(_items);
     final pinned = visible
         .where((alert) =>
-            isParentDecisionAlert(alert) &&
-            !alert.acknowledged &&
-            !alert.timeRequestExpired)
+            isParentDecisionAlert(alert) && isPendingParentRequest(alert))
         .toList();
     // Group the remainder by local day; unanswered requests stay ahead of every day header.
     final groups = <String, List<Alert>>{};
     final order = <String>[];
     for (final a in visible) {
       if (pinned.any((request) => request.id == a.id)) continue;
-      final ts = a.effectiveTimestamp;
-      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
+      final day = alertLocalDayKey(a);
       if (!groups.containsKey(day)) {
         groups[day] = [];
         order.add(day);

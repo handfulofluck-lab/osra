@@ -5334,6 +5334,12 @@ abstract class AppLocalizations {
   /// **'App blocked'**
   String get alertTitleAppBlocked;
 
+  /// Generic lock-screen and notification title for a child's request for more screen time (no child name or details).
+  ///
+  /// In en, this message translates to:
+  /// **'Request for more time'**
+  String get alertTitleTimeRequest;
+
   /// No description provided for @alertTitleGeofence.
   ///
   /// In en, this message translates to:
