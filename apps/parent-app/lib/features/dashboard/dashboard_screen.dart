@@ -335,21 +335,26 @@ class ChildCard extends ConsumerWidget {
     // #406: a refused location read is not "no location yet" — the child card says so (Claude's ruling).
     final locationRefused = locationValue.hasError && ReadPermissionRequired.isRefusal(locationValue.error!);
     final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
-    final primary = selectPrimaryHomeDevice(devices);
-    final history = primary == null
-        ? const <DeviceCommand>[]
-        : ref.watch(deviceCommandHistoryProvider(primary.id)).valueOrNull ??
-            const <DeviceCommand>[];
-    final time = computeHomeTimeSummary(
-      usedMinutes: child.screenTimeTodayMinutes,
-      usageDay: child.screenTimeUsageDay,
-      rules: rules,
-      now: ref.watch(clockProvider)(),
-      utcOffsetMinutes: overview?.family.utcOffsetMinutes,
-      primaryDeviceHistory: history,
-    );
-    final dailyLimit = time.effectiveLimitMinutes;
-    final progress = time.progress;
+    var dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
+    var usedMinutes = child.screenTimeTodayMinutes;
+    if (child.screenTimeUsageDay != null) {
+      final primary = selectPrimaryHomeDevice(devices);
+      final history = primary == null
+          ? const <DeviceCommand>[]
+          : ref.watch(deviceCommandHistoryProvider(primary.id)).valueOrNull ??
+              const <DeviceCommand>[];
+      final time = computeHomeTimeSummary(
+        usedMinutes: usedMinutes,
+        usageDay: child.screenTimeUsageDay,
+        rules: rules,
+        now: ref.watch(clockProvider)(),
+        utcOffsetMinutes: overview?.family.utcOffsetMinutes,
+        primaryDeviceHistory: history,
+      );
+      dailyLimit = time.effectiveLimitMinutes;
+      usedMinutes = time.usedMinutes;
+    }
+    final progress = dailyLimit > 0 ? (usedMinutes / dailyLimit).clamp(0.0, 1.0) : 0.0;
     final live = ref.watch(liveActivityProvider)[child.id];
     final wellbeing = ref.watch(wellbeingProvider(child.id)).asData?.value;
 
@@ -475,8 +480,8 @@ class ChildCard extends ConsumerWidget {
                       builder: (context) {
                         final style = Theme.of(context).textTheme.bodySmall;
                         final valueText = dailyLimit > 0
-                            ? l10n.screenTimeValue(time.usedMinutes, dailyLimit)
-                            : l10n.minutesShort(time.usedMinutes);
+                            ? l10n.screenTimeValue(usedMinutes, dailyLimit)
+                            : l10n.minutesShort(usedMinutes);
                         final screenWidth = MediaQuery.sizeOf(context).width;
                         final isWide = screenWidth >= 600;
                         // ListView horizontal padding (AppSpace.md * 2, plus AppSpace.md col gap on wide) + Card default margin (8) + Card padding (AppSpace.md * 2).
