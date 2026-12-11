@@ -1,13 +1,14 @@
+import 'package:familyshield_parent/features/pairing/pair_p05_screen.dart';
 import 'package:familyshield_parent/features/pairing/pair_qr_screen.dart';
 import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/l10n/app_localizations_en.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
-import 'package:familyshield_parent/providers/pairing_session_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'fake_api_client.dart';
 
@@ -90,8 +91,7 @@ void main() {
     expect(find.byKey(const ValueKey('p05PollErrorCard')), findsNothing);
     expect(find.byKey(const ValueKey('p05PollRetryButton')), findsNothing);
     expect(find.text(en.errorNoConnection), findsNothing);
-    expect(find.byKey(const ValueKey('p05QrCodeCard')), findsNothing,
-        reason: 'a dead code must not stay scannable');
+    expect(find.byType(QrImageView), findsNothing, reason: 'a dead code must not stay scannable');
 
     final readsWhenDead = claimReads(api);
     await tester.pump(const Duration(seconds: 6));
