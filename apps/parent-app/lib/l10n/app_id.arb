@@ -1428,5 +1428,62 @@
   "alertBodyGeofenceEnter": "Anak Anda memasuki {label}.",
   "alertBodyGeofenceExit": "Anak Anda meninggalkan {label}.",
   "alertBodySocialConcern": "Masalah keamanan terdeteksi di {app}.",
-  "alertBodyYouTubeFlagged": "Video YouTube yang ditandai telah ditonton."
+  "alertBodyYouTubeFlagged": "Video YouTube yang ditandai telah ditonton.",
+  "alertCategoryUpdateDeclined": "Pembaruan OSRA",
+  "alertTitleUpdateDeclined": "Pembaruan OSRA tidak dipasang",
+  "alertTitleUpdateOverdue": "OSRA masih versi lama",
+  "alertBodyUpdateDeclined": "{childName} tidak memasang pembaruan OSRA. Ponselnya tetap di versi lama sampai pembaruan dipasang.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "Ponsel {childName} memakai OSRA versi lama. Versi lama tetap melindungi sementara ini.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "Jika Google Play Protect bertanya",
+  "playProtectPairingCardBody": "Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk Tetap instal saat pemasangan atau pembaruan.",
+  "playProtectUpdateWaitingTitle": "Pembaruan perlu satu ketukan di ponsel {childName}",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk Tetap instal.",
+  "playProtectCurrentVersion": "Di ponsel: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Siap: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect memindai pembaruan",
+  "playProtectStepInstallAnyway": "Ketuk Tetap instal",
+  "playProtectStepDone": "Pembaruan selesai secara otomatis",
+  "playProtectAnimScan": "Pemindaian Play Protect",
+  "playProtectAnimInstallAnyway": "Tetap instal",
+  "playProtectAnimDone": "Diperbarui"
 }

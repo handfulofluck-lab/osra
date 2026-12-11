@@ -3554,5 +3554,62 @@
   "alertBodyGeofenceEnter": "Votre enfant est arrivé à {label}.",
   "alertBodyGeofenceExit": "Votre enfant a quitté {label}.",
   "alertBodySocialConcern": "Un problème de sécurité a été détecté dans {app}.",
-  "alertBodyYouTubeFlagged": "Une vidéo YouTube signalée a été regardée."
+  "alertBodyYouTubeFlagged": "Une vidéo YouTube signalée a été regardée.",
+  "alertCategoryUpdateDeclined": "Mise à jour OSRA",
+  "alertTitleUpdateDeclined": "Mise à jour OSRA non installée",
+  "alertTitleUpdateOverdue": "OSRA utilise une ancienne version",
+  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à l’installation.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA. La version actuelle continue de le protéger entre-temps.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "Si Google Play Protect demande",
+  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; touchez Installer quand même lors de l’installation ou des mises à jour.",
+  "playProtectUpdateWaitingTitle": "Une mise à jour attend un appui sur le téléphone de {childName}",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; touchez Installer quand même.",
+  "playProtectCurrentVersion": "Installée : #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Prête : #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect analyse la mise à jour",
+  "playProtectStepInstallAnyway": "Touchez Installer quand même",
+  "playProtectStepDone": "La mise à jour se termine automatiquement",
+  "playProtectAnimScan": "Analyse Play Protect",
+  "playProtectAnimInstallAnyway": "Installer quand même",
+  "playProtectAnimDone": "Mis à jour"
 }

@@ -23,6 +23,11 @@
 
     <application>
         <receiver android:name=".update.FullUpdater$ResultReceiver" android:exported="false" />
+        <!-- #1646: Play Protect pre-install walkthrough shown before every Full update that needs a tap. -->
+        <activity
+            android:name=".update.PlayProtectUpdateGuideActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- Animated permission guide (Full staging only); never exported, plays a bundled asset. -->
         <activity
             android:name=".setup.PermissionGuideActivity"

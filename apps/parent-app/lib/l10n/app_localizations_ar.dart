@@ -5779,4 +5779,67 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'تمت مشاهدة فيديو مقلق على يوتيوب.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'تحديث OSRA';
+
+  @override
+  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث OSRA';
+
+  @override
+  String get alertTitleUpdateOverdue => 'هاتف الطفل على إصدار قديم من OSRA';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return 'لم يثبّت $childName تحديث OSRA. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'هاتف $childName يعمل بإصدار قديم من OSRA. يستمر الإصدار الحالي في الحماية في الأثناء.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق OSRA آمن؛ اضغط على التثبيت على أي حال أثناء التثبيت أو التحديث.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'يحتاج تحديث إلى ضغطة واحدة على هاتف $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق OSRA آمن؛ اضغط على التثبيت على أي حال.';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'على الهاتف: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'جاهز: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'يفحص Google Play Protect التحديث';
+
+  @override
+  String get playProtectStepInstallAnyway => 'اضغط على التثبيت على أي حال';
+
+  @override
+  String get playProtectStepDone => 'يكتمل التحديث تلقائيًا';
+
+  @override
+  String get playProtectAnimScan => 'فحص Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'التثبيت على أي حال';
+
+  @override
+  String get playProtectAnimDone => 'تم التحديث';
 }

@@ -1477,5 +1477,62 @@
   "alertBodyGeofenceEnter": "آپ کا بچہ {label} میں داخل ہوا۔",
   "alertBodyGeofenceExit": "آپ کا بچہ {label} سے نکل گیا۔",
   "alertBodySocialConcern": "{app} میں حفاظتی تشویش کی نشاندہی ہوئی۔",
-  "alertBodyYouTubeFlagged": "ایک نشان زد YouTube ویڈیو دیکھی گئی۔"
+  "alertBodyYouTubeFlagged": "ایک نشان زد YouTube ویڈیو دیکھی گئی۔",
+  "alertCategoryUpdateDeclined": "OSRA اپ ڈیٹ",
+  "alertTitleUpdateDeclined": "OSRA اپ ڈیٹ انسٹال نہیں ہوئی",
+  "alertTitleUpdateOverdue": "OSRA پرانے ورژن پر ہے",
+  "alertBodyUpdateDeclined": "{childName} نے OSRA اپ ڈیٹ انسٹال نہیں کی۔ انسٹال ہونے تک فون پرانے ورژن پر رہے گا۔",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "{childName} کا فون OSRA کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "اگر Google Play Protect پوچھے",
+  "playProtectPairingCardBody": "Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔",
+  "playProtectUpdateWaitingTitle": "{childName} کے فون پر اپ ڈیٹ کے لیے ایک ٹیپ درکار ہے",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ بہر حال انسٹال کریں پر ٹیپ کریں۔",
+  "playProtectCurrentVersion": "فون پر: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "تیار: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect اپ ڈیٹ اسکین کرتا ہے",
+  "playProtectStepInstallAnyway": "بہر حال انسٹال کریں پر ٹیپ کریں",
+  "playProtectStepDone": "اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے",
+  "playProtectAnimScan": "Play Protect اسکین",
+  "playProtectAnimInstallAnyway": "بہر حال انسٹال کریں",
+  "playProtectAnimDone": "اپ ڈیٹ مکمل"
 }

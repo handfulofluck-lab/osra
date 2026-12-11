@@ -80,6 +80,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyRingPinStopped: ["ringId"],
   alertBodyRingParentStopped: ["ringId"],
   alertBodyRingTimedOut: ["ringId"],
+  alertBodyUpdateDeclined: ["childName"],
+  alertBodyUpdateOverdue: ["childName"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 /**

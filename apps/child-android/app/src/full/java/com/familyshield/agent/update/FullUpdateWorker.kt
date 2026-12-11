@@ -118,11 +118,41 @@ internal class FullUpdateState(context: Context) {
         return UpdateCheckpoint(version, Instant.ofEpochMilli(prefs.getLong("accepted_released_at", 0)))
     }
 
-    fun accept(manifest: FullUpdateManifest): Boolean = prefs.edit()
-        .putLong("accepted_version", manifest.versionCode)
-        .putLong("accepted_released_at", Instant.parse(manifest.releasedAt).toEpochMilli())
-        .putBoolean("stale", false)
-        .commit()
+    fun accept(manifest: FullUpdateManifest, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val previousAccepted = prefs.getLong("accepted_version", 0L)
+        val editor = prefs.edit()
+            .putLong("accepted_version", manifest.versionCode)
+            .putLong("accepted_released_at", Instant.parse(manifest.releasedAt).toEpochMilli())
+            .putBoolean("stale", false)
+        if (previousAccepted != manifest.versionCode || prefs.getLong("pending_detected_at", 0L) <= 0L) {
+            editor.putLong("pending_detected_at", nowMs)
+        }
+        return editor.commit()
+    }
+
+    fun pendingVersion(installedVersion: Long = BuildConfig.VERSION_CODE.toLong()): Long {
+        val accepted = prefs.getLong("accepted_version", 0L)
+        return if (accepted > installedVersion) accepted else 0L
+    }
+
+    fun pendingDetectedAtMs(installedVersion: Long = BuildConfig.VERSION_CODE.toLong()): Long? {
+        if (pendingVersion(installedVersion) <= 0L) return null
+        val detected = prefs.getLong("pending_detected_at", 0L)
+        return detected.takeIf { it > 0L }
+    }
+
+    fun clearPending(installedVersion: Long) {
+        val accepted = prefs.getLong("accepted_version", 0L)
+        if (installedVersion <= 0L || accepted <= installedVersion) {
+            prefs.edit().remove("pending_detected_at").apply()
+        }
+    }
+
+    fun claimDeclinedAlert(targetVersion: Long): Boolean = synchronized(declinedLock) {
+        val previous = prefs.getLong("declined_alerted_version", 0L)
+        if (!FullUpdateResultPolicy.shouldAlertDeclined(targetVersion, previous)) return false
+        prefs.edit().putLong("declined_alerted_version", targetVersion).commit()
+    }
 
     fun isStale(): Boolean = prefs.getBoolean("stale", false)
 
@@ -144,5 +174,6 @@ internal class FullUpdateState(context: Context) {
 
     companion object {
         private const val PROMPT_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        private val declinedLock = Any()
     }
 }
