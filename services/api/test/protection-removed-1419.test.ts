@@ -233,7 +233,14 @@ describe("#1419 protection removed — telemetry keeps it off the online list", 
     expect(res.statusCode).toBe(202);
     expect(prismaMock.device.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "dev-1", protectionRemovedAt: removedAt },
+        where: {
+          id: "dev-1",
+          protectionRemovedAt: removedAt,
+          OR: [
+            { protectionRemovedReason: null },
+            { protectionRemovedReason: { not: "unpaired_by_parent_pin" } },
+          ],
+        },
         data: expect.objectContaining({ status: "online", protectionRemovedAt: null, protectionRemovedReason: null }),
       }),
     );

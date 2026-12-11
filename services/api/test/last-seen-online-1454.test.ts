@@ -387,7 +387,14 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
     expect(prismaMock.device.update.mock.calls[0][0].data.protectionRemovedAt).toBeUndefined();
     // Conditional CAS write requires protectionRemovedAt === olderRemoval so any newer removal wins.
     expect(prismaMock.device.updateMany).toHaveBeenCalledWith({
-      where: { id: "dev-1", protectionRemovedAt: olderRemoval },
+      where: {
+        id: "dev-1",
+        protectionRemovedAt: olderRemoval,
+        OR: [
+          { protectionRemovedReason: null },
+          { protectionRemovedReason: { not: "unpaired_by_parent_pin" } },
+        ],
+      },
       data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
     });
   });
