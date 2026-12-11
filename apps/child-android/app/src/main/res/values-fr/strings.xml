@@ -253,6 +253,7 @@
     <string name="pin_gate_reason_remove">Le code parental est nécessaire pour retirer la protection.</string>
     <string name="pin_gate_reason_ring">Le code parental est nécessaire pour arrêter la sonnerie.</string>
     <string name="pin_gate_reason_settings">Le code parental est nécessaire pour modifier ce paramètre.\nVotre parent a été prévenu.</string>
+    <string name="pin_gate_reason_parent_settings">Le code parental est nécessaire pour ouvrir les paramètres parent.</string>
     <string name="ring_title">🔔 Votre parent fait sonner ce téléphone</string>
     <string name="ring_body">Le téléphone sonne jusqu’à ce qu’un parent l’arrête.</string>
     <string name="ring_stop">Arrêter la sonnerie (code parental)</string>
@@ -466,6 +467,8 @@
     <string name="onboarding_grant_updates_button">Ouvrir les paramètres</string>
     <string name="c01_parent_settings">Paramètres parent</string>
     <string name="c01_parent_settings_subtitle">Associer à nouveau ou retirer la protection (code parental)</string>
+    <string name="c01_finish_setup_title">Terminer la configuration</string>
+    <string name="c01_finish_setup_subtitle">Dernière étape restante — demandez à votre parent (code parental)</string>
     <string name="pin_gate_settings_unlocked_hint">Pour désinstaller OSRA, ouvrez OSRA, puis Paramètres parent, puis Retirer la protection.</string>
     <string name="location_off_block_pill">Localisation désactivée</string>
     <string name="location_off_block_title">Réactivez la localisation</string>

@@ -326,6 +326,7 @@
     <string name="pin_gate_reason_remove">إزالة الحماية تتطلب رمز PIN للوالدين.</string>
     <string name="pin_gate_reason_ring">إيقاف الرنين يتطلب رمز PIN للوالدين.</string>
     <string name="pin_gate_reason_settings">تغيير هذا الإعداد يتطلب رمز PIN للوالدين.\nأُرسل تنبيه إلى والدك أو والدتك.</string>
+    <string name="pin_gate_reason_parent_settings">فتح إعدادات الوالدين يتطلب رمز PIN للوالدين.</string>
 
     <string name="ring_title">🔔 هذا الهاتف يرنّ بطلب من والدك أو والدتك</string>
     <string name="ring_body">سيستمر الرنين إلى أن يوقفه أحد الوالدين.</string>
@@ -577,6 +578,8 @@
     <!-- #1304: Remove protection reachable in the final UX -->
     <string name="c01_parent_settings">إعدادات الوالدين</string>
     <string name="c01_parent_settings_subtitle">إعادة الربط أو إزالة الحماية (رمز PIN للوالدين)</string>
+    <string name="c01_finish_setup_title">إكمال الإعداد</string>
+    <string name="c01_finish_setup_subtitle">تبقّت خطوة أخيرة — اطلب من والدك أو والدتك (رمز PIN للوالدين)</string>
     <string name="pin_gate_settings_unlocked_hint">لإزالة أسرة، افتح أسرة ثم إعدادات الوالدين ثم أزل الحماية.</string>
 
     <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->
