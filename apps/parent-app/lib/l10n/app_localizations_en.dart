@@ -3204,6 +3204,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleAppBlocked => 'App blocked';
 
   @override
+  String get alertTitleTimeRequest => 'Request for more time';
+
+  @override
   String get alertTitleGeofence => 'Place alert';
 
   @override

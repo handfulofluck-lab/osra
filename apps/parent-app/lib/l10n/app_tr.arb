@@ -868,6 +868,7 @@
   "blockedSiteNamesNotCollected": "Site adları henüz toplanmadığı için yalnızca engelleme bilgisi gösterilir.",
   "alertTitleDailyLimit": "Günlük sınıra ulaşıldı",
   "alertTitleAppBlocked": "Uygulama engellendi",
+  "alertTitleTimeRequest": "Ek süre isteği",
   "alertTitleGeofence": "Yer uyarısı",
   "alertTitleAiConcern": "Endişe verici içerik",
   "alertTitleCyberbullying": "Olası siber zorbalık",

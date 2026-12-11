@@ -3220,6 +3220,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleAppBlocked => 'Uygulama engellendi';
 
   @override
+  String get alertTitleTimeRequest => 'Ek süre isteği';
+
+  @override
   String get alertTitleGeofence => 'Yer uyarısı';
 
   @override

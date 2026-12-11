@@ -868,6 +868,7 @@
   "blockedSiteNamesNotCollected": "سائٹ کے نام ابھی جمع نہیں کیے جا رہے، اس لیے صرف بلاک دکھایا گیا ہے۔",
   "alertTitleDailyLimit": "روزانہ حد مکمل ہو گئی",
   "alertTitleAppBlocked": "ایپ بلاک کر دی گئی",
+  "alertTitleTimeRequest": "اضافی وقت کی درخواست",
   "alertTitleGeofence": "مقام کا الرٹ",
   "alertTitleAiConcern": "تشویشناک مواد",
   "alertTitleCyberbullying": "ممکنہ آن لائن ہراسانی",

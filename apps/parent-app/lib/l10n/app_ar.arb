@@ -1064,6 +1064,7 @@
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",
   "alertTitleDailyLimit": "تم بلوغ الحد اليومي",
   "alertTitleAppBlocked": "تم حظر تطبيق",
+  "alertTitleTimeRequest": "طلب وقت إضافي",
   "alertTitleGeofence": "تنبيه دخول أو مغادرة مكان",
   "alertTitleAiConcern": "محتوى مثير للقلق",
   "alertTitleCyberbullying": "تنمّر إلكتروني محتمل",

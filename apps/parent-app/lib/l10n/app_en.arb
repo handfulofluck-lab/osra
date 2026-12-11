@@ -1829,6 +1829,10 @@
   "blockedSiteNamesNotCollected": "Site names aren't collected yet, so only the block is shown.",
   "alertTitleDailyLimit": "Daily limit reached",
   "alertTitleAppBlocked": "App blocked",
+  "alertTitleTimeRequest": "Request for more time",
+  "@alertTitleTimeRequest": {
+    "description": "Generic lock-screen and notification title for a child's request for more screen time (no child name or details)."
+  },
   "alertTitleGeofence": "Place alert",
   "alertTitleAiConcern": "Concerning content",
   "alertTitleCyberbullying": "Possible cyberbullying",

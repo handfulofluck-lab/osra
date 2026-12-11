@@ -3229,6 +3229,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleAppBlocked => 'Apl disekat';
 
   @override
+  String get alertTitleTimeRequest => 'Permintaan masa tambahan';
+
+  @override
   String get alertTitleGeofence => 'Amaran tempat';
 
   @override
