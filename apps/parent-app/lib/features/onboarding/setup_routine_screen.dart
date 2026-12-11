@@ -46,6 +46,27 @@ Future<void> setSetupRoutineCardPending(String childId, bool pending) async {
   }
 }
 
+String _setupRoutineOwedKey(String childId) => 'setup_routine_owed:$childId';
+
+/// The routine step is owed for [childId]: the child was created on this phone and the parent has not
+/// yet tapped Continue or Skip. Set at creation, cleared when the step finishes. A child that already
+/// existed is never owed the step, so setup never touches its rules (Bureau rule 4; Codex on #1672).
+Future<void> setSetupRoutineOwed(String childId, bool owed) async {
+  if (childId.isEmpty) return;
+  final prefs = await SharedPreferences.getInstance();
+  if (owed) {
+    await prefs.setBool(_setupRoutineOwedKey(childId), true);
+  } else {
+    await prefs.remove(_setupRoutineOwedKey(childId));
+  }
+}
+
+Future<bool> isSetupRoutineOwed(String childId) async {
+  if (childId.isEmpty) return false;
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.getBool(_setupRoutineOwedKey(childId)) ?? false;
+}
+
 /// True when none of the three routine rules is on.
 bool routineAllOff(ScreenTimeRule st) =>
     st.dailyLimitMinutes >= kNoLimitMinutes &&
@@ -119,13 +140,49 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
 
   String get _childId => widget.childId ?? ref.read(onboardingProvider).childId ?? '';
 
-  void _adopt(RuleSet rules) {
-    if (_saved != null) return;
-    _saved = rules;
-    final st = rules.screenTime;
-    if (st.dailyLimitMinutes < kNoLimitMinutes) _lastLimit = st.dailyLimitMinutes;
-    if (st.weekendLimitMinutes < kNoLimitMinutes) _lastWeekendLimit = st.weekendLimitMinutes;
-    _draft = setupRoutineInitial(st);
+  bool _loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _prepare());
+  }
+
+  /// Loads the child's rules and, for a child just created on this phone, first stores "nothing
+  /// time-based on" (a new child is stored with a daily limit). From then on a parent who leaves the step
+  /// any way other than Continue (Back, closing the app) has a child with no limit, bedtime or school
+  /// hours and the Overview card, exactly as after Skip. Nothing is on until the parent confirms it.
+  Future<void> _prepare() async {
+    final childId = _childId;
+    if (mounted) setState(() => _loadFailed = false);
+    try {
+      final rules = await ref.read(rulesProvider(childId).future);
+      final st = rules.screenTime;
+      if (st.dailyLimitMinutes < kNoLimitMinutes) _lastLimit = st.dailyLimitMinutes;
+      if (st.weekendLimitMinutes < kNoLimitMinutes) _lastWeekendLimit = st.weekendLimitMinutes;
+      var saved = rules;
+      if (await isSetupRoutineOwed(childId)) {
+        final neutral = rules.copyWith(screenTime: setupRoutineSkipped(st));
+        final patch = neutral.changesFrom(rules);
+        if (patch.isNotEmpty) {
+          await ref.read(apiClientProvider).raw.patch('/v1/rules/$childId', data: patch);
+        }
+        await setSetupRoutineCardPending(childId, true);
+        ref.invalidate(setupRoutineCardPendingProvider(childId));
+        saved = neutral;
+      }
+      if (!mounted) return;
+      setState(() {
+        _saved = saved;
+        _draft = _with(
+          setupRoutineInitial(st),
+          dailyLimitMinutes: _lastLimit,
+          weekendLimitMinutes: _lastWeekendLimit < _lastLimit ? _lastLimit : _lastWeekendLimit,
+        );
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    }
   }
 
   void _update(ScreenTimeRule next) => setState(() {
@@ -152,6 +209,7 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
         ref.invalidate(rulesProvider(childId));
         ref.invalidate(familyProvider);
       }
+      await setSetupRoutineOwed(childId, false);
       await setSetupRoutineCardPending(childId, routineAllOff(chosen));
       ref.invalidate(setupRoutineCardPendingProvider(childId));
       if (!mounted) return;
@@ -189,14 +247,12 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final childId = _childId;
-    final rules = ref.watch(rulesProvider(childId));
     final child = ref.watch(familyProvider).valueOrNull?.children.where((c) => c.id == childId).firstOrNull;
-    rules.whenData(_adopt);
     final draft = _draft;
 
     Widget body;
     if (draft == null) {
-      body = rules.hasError
+      body = _loadFailed
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpace.xl),
@@ -206,7 +262,10 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
                     Text(l10n.onboardingNoNetwork, textAlign: TextAlign.center),
                     const SizedBox(height: AppSpace.md),
                     FilledButton.tonal(
-                      onPressed: () => ref.invalidate(rulesProvider(childId)),
+                      onPressed: () {
+                        ref.invalidate(rulesProvider(childId));
+                        _prepare();
+                      },
                       child: Text(l10n.tryAgain),
                     ),
                   ],
@@ -380,7 +439,9 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
     }
 
     // In the wizard Back must never leave a half-set-up account outside it (#1363): the arrow returns to
-    // the child step, which offers "continue with this child" and comes straight back here.
+    // the child step, which offers "continue with this child" and comes straight back here while the
+    // step is owed. From the dashboard Back simply leaves: the child was already stored with nothing
+    // time-based on when the step opened, so it is the same as Skip for now.
     return PopScope(
       canPop: !widget.wizard,
       onPopInvokedWithResult: (didPop, _) {

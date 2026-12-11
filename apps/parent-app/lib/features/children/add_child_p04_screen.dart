@@ -37,11 +37,15 @@ class AddChildP04Screen extends ConsumerWidget {
           jurisdiction: jurisdiction,
           // #1290: a child added from the dashboard gets the same "Daily routine" step as the first
           // one; it replaces this screen and pops back to where the parent came from.
-          onCreated: (childId) => Navigator.of(context).pushReplacement(
-            MaterialPageRoute<void>(
-              builder: (_) => SetupRoutineScreen(childId: childId, wizard: false),
-            ),
-          ),
+          onCreated: (childId) async {
+            await setSetupRoutineOwed(childId, true);
+            if (!context.mounted) return;
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => SetupRoutineScreen(childId: childId, wizard: false),
+              ),
+            );
+          },
         ),
       ),
     );

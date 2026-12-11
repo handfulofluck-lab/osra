@@ -310,6 +310,49 @@ void main() {
       expect(find.byKey(const ValueKey('onboardingChildName')), findsOneWidget);
     });
 
+    testWidgets('#1290: continuing with a child that already existed goes straight to pairing and sends no rules',
+        (tester) async {
+      // Codex on #1672: the wizard must not change an existing child's rules (Bureau rule 4).
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+      });
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      await waitFor(tester, go);
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byType(SetupPairScreen));
+      expect(currentPath(), '/setup/pair');
+      expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('#1290: a child created here whose routine step was left unfinished returns to it', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kOnboardingCompleteKey: false,
+        kOnboardingStepKey: 'add_child',
+        kServerUrlKey: 'http://testserver',
+        'setup_routine_owed:child-1': true,
+      });
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'jwt-token'});
+      final api = FakeApiClient(onboardingRoutes(children: [childJson('child-1', 'Alex')], devices: []));
+      await pumpApp(tester, api);
+      await flush(tester);
+      final go = find.byKey(const ValueKey('onboardingExistingContinue'));
+      await waitFor(tester, go);
+      await scrollTo(tester, go);
+      await tester.tap(go);
+      await flush(tester);
+      await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+      expect(currentPath(), '/setup/routine');
+    });
+
     testWidgets(
         'an in-progress monitoring step reopens for the persisted child and advances to Done (#1156)',
         (tester) async {
@@ -535,11 +578,19 @@ void main() {
     await tester.pumpAndSettle();
 
     final rulePatches = api.calls('PATCH', '/v1/rules/child-new');
-    // #1290: the routine step saved first (this fake stores school hours on, the step offers them off),
-    // then the monitored-app choice.
-    expect(rulePatches, hasLength(2));
-    expect(rulePatches.first.body, {
-      'screenTime': {'schoolHoursEnabled': false},
+    // #1290: the routine step first stores "nothing time-based on" for the new child (this fake stores
+    // both windows on), then what the parent confirmed, then the monitored-app choice.
+    expect(rulePatches, hasLength(3));
+    expect(rulePatches[0].body, {
+      'screenTime': {
+        'dailyLimitMinutes': 1440,
+        'weekendLimitMinutes': 1440,
+        'bedtimeEnabled': false,
+        'schoolHoursEnabled': false,
+      },
+    });
+    expect(rulePatches[1].body, {
+      'screenTime': {'dailyLimitMinutes': 120, 'weekendLimitMinutes': 240, 'bedtimeEnabled': true},
     });
     final sentMap = Map<String, dynamic>.from(
         rulePatches.last.body['socialMonitoring'] as Map);

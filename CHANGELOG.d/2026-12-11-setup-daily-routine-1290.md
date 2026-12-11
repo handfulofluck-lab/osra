@@ -9,3 +9,7 @@
 - Seven new strings in all 7 languages (`setupRoutine*`); the Bedtime and School hours labels reuse the existing
   keys. Tests: `setup_routine_1290_test.dart` (nine behaviour rows with mutants, 32 frame rows); the onboarding
   happy-path row now walks through the new step.
+- For a child just created on the phone, the step first stores no limit, no bedtime and no school hours, so
+  nothing time-based is on until the parent taps Continue. Leaving the step by Back or closing the app is the
+  same as Skip. Continuing first-run setup with a child that already existed skips the step and never changes
+  that child's rules.

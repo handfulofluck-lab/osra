@@ -20,9 +20,18 @@ import 'frame_capture.dart';
 /// - Start the step with school hours ON, or with Bedtime as stored (off) → rows 1, 2 and 4.
 /// - Skip leaves the limit on, or Continue sends the skip patch → rows 2 and 3.
 /// - Mark the card owed when a rule is still on → rows 2 and 5.
+/// - Leave the stored daily limit on while the step is open (Back or a closed app then pairs a child with a
+///   limit nobody confirmed) → rows 2, 3 and 6c.
+/// - Store "nothing on" for a child that already existed → row 6d.
 /// - Leave the step on a failed save, or mark the card owed → row 6.
 /// - Show the card for a child that never skipped, or keep it once a rule is on → rows 8 and 9.
 const _cardKey = 'setup_routine_card:child-1';
+const _owedKey = 'setup_routine_owed:child-1';
+
+/// What the step stores first for a child just created here: nothing time-based on.
+const _neutral = {
+  'screenTime': {'dailyLimitMinutes': 1440, 'weekendLimitMinutes': 1440},
+};
 
 /// A new child's rules as the server stores them (`defaultRules.ts`): 3 h / 5 h limits, both windows off.
 Map<String, dynamic> _rules({bool allOff = false}) {
@@ -79,7 +88,10 @@ Future<FakeApiClient> _openStep(
   WidgetTester tester, {
   Map<String, FakeRoute> extra = const {},
   Future<TimeOfDay?> Function(BuildContext, TimeOfDay)? pickTime,
+  bool owed = true,
 }) async {
+  // A child just created on this phone owes the step; an existing child never does.
+  SharedPreferences.setMockInitialValues({if (owed) _owedKey: true});
   final api = FakeApiClient({...standardRoutes(), 'GET /v1/rules/child-1': (_) => _rules(), ...extra});
   await tester.pumpWidget(_app(api, _Launcher(pickTime: pickTime)));
   await _settle(tester);
@@ -122,30 +134,28 @@ void main() {
     expect(find.textContaining('SafeSearch'), findsNothing);
   });
 
-  testWidgets('#1290 2: Continue with the defaults saves only "bedtime on" and owes no card', (tester) async {
+  testWidgets('#1290 2: Continue with the defaults saves the limit and bedtime on, and owes no card', (tester) async {
     final api = await _openStep(tester);
     await _tap(tester, 'setupRoutineContinue');
     final calls = api.calls('PATCH', '/v1/rules/child-1');
-    expect(calls, hasLength(1));
-    expect(calls.single.data, {
-      'screenTime': {'bedtimeEnabled': true},
+    expect(calls, hasLength(2));
+    expect(calls.first.data, _neutral);
+    expect(calls.last.data, {
+      'screenTime': {'dailyLimitMinutes': 180, 'weekendLimitMinutes': 300, 'bedtimeEnabled': true},
     });
     expect(find.byType(SetupRoutineScreen), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(_cardKey), isNull);
+    expect(prefs.getBool(_owedKey), isNull);
   });
 
   testWidgets('#1290 3: Skip for now turns all three off and owes the Overview card', (tester) async {
     final api = await _openStep(tester);
     await _tap(tester, 'setupRoutineSkip');
+    // The step stored "nothing on" when it opened; Skip has nothing left to send.
     final calls = api.calls('PATCH', '/v1/rules/child-1');
     expect(calls, hasLength(1));
-    expect(calls.single.data, {
-      'screenTime': {
-        'dailyLimitMinutes': 1440,
-        'weekendLimitMinutes': 1440,
-      },
-    });
+    expect(calls.single.data, _neutral);
     expect(find.byType(SetupRoutineScreen), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(_cardKey), isTrue);
@@ -161,8 +171,13 @@ void main() {
     expect(tester.widget<FilterChip>(find.byKey(const ValueKey('setupRoutineSchoolDay1'))).selected, isTrue);
     expect(tester.widget<FilterChip>(find.byKey(const ValueKey('setupRoutineSchoolDay6'))).selected, isFalse);
     await _tap(tester, 'setupRoutineContinue');
-    expect(api.calls('PATCH', '/v1/rules/child-1').single.data, {
-      'screenTime': {'bedtimeEnabled': true, 'schoolHoursEnabled': true},
+    expect(api.calls('PATCH', '/v1/rules/child-1').last.data, {
+      'screenTime': {
+        'dailyLimitMinutes': 180,
+        'weekendLimitMinutes': 300,
+        'bedtimeEnabled': true,
+        'schoolHoursEnabled': true,
+      },
     });
     expect(find.byType(SetupRoutineScreen), findsNothing);
   });
@@ -178,25 +193,58 @@ void main() {
     await _tap(tester, 'setupRoutineLimitSwitch');
     expect(find.byKey(const ValueKey('setupRoutineLimitSummary')), findsNothing);
     await _tap(tester, 'setupRoutineContinue');
-    expect(api.calls('PATCH', '/v1/rules/child-1').single.data, {
-      'screenTime': {
-        'dailyLimitMinutes': 1440,
-        'weekendLimitMinutes': 1440,
-        'bedtimeStart': '20:30',
-        'bedtimeEnabled': true,
-      },
+    expect(api.calls('PATCH', '/v1/rules/child-1').last.data, {
+      'screenTime': {'bedtimeStart': '20:30', 'bedtimeEnabled': true},
     });
     // Bedtime is still on, so no card.
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(_cardKey), isNull);
   });
 
-  testWidgets('#1290 6: a refused save keeps the parent on the step with the error and owes no card',
+  testWidgets('#1290 6: a refused save keeps the parent on the step with the error; the child stays with nothing on',
       (tester) async {
-    await _openStep(tester, extra: {'PATCH /v1/rules/child-1': (_) => const FakeHttpError(500)});
-    await _tap(tester, 'setupRoutineSkip');
+    var patches = 0;
+    final api = await _openStep(tester, extra: {
+      'PATCH /v1/rules/child-1': (_) => ++patches == 1 ? {'ok': true} : const FakeHttpError(500),
+    });
+    await _tap(tester, 'setupRoutineContinue');
     expect(find.byType(SetupRoutineScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('setupRoutineError')), findsOneWidget);
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(2));
+    final prefs = await SharedPreferences.getInstance();
+    // Still owed, and the card is owed because what is stored is "nothing on".
+    expect(prefs.getBool(_owedKey), isTrue);
+    expect(prefs.getBool(_cardKey), isTrue);
+  });
+
+  testWidgets('#1290 6b: if "nothing on" cannot be stored the step does not open; Try again retries', (tester) async {
+    var fail = true;
+    await _openStep(tester, extra: {
+      'PATCH /v1/rules/child-1': (_) => fail ? const FakeHttpError(500) : {'ok': true},
+    });
+    expect(find.byKey(const ValueKey('setupRoutineContinue')), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+    fail = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('setupRoutineContinue')), findsOneWidget);
+  });
+
+  testWidgets('#1290 6c: leaving by Back (dashboard path) leaves nothing on and owes the card', (tester) async {
+    // Codex on #1672: a child must not be pairable with a limit the parent never confirmed.
+    final api = await _openStep(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(api.calls('PATCH', '/v1/rules/child-1').single.data, _neutral);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(_cardKey), isTrue);
+  });
+
+  testWidgets('#1290 6d: a child that already existed is not touched by opening the step', (tester) async {
+    final api = await _openStep(tester, owed: false);
+    expect(find.byKey(const ValueKey('setupRoutineContinue')), findsOneWidget);
+    expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(_cardKey), isNull);
   });
@@ -210,8 +258,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Daily limit: 3 hours'), findsOneWidget);
     await _tap(tester, 'setupRoutineContinue');
-    expect(api.calls('PATCH', '/v1/rules/child-1').single.data, {
-      'screenTime': {'bedtimeEnabled': true},
+    expect(api.calls('PATCH', '/v1/rules/child-1').last.data, {
+      'screenTime': {'dailyLimitMinutes': 180, 'weekendLimitMinutes': 300, 'bedtimeEnabled': true},
     });
   });
 

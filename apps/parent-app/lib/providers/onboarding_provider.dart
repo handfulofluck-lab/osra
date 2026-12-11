@@ -156,6 +156,11 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   Future<void> childAdded(String childId) =>
       _update(step: OnboardingStep.routine, childId: childId.isEmpty ? null : childId);
 
+  /// #1290: the parent continued with a child that already existed. Its rules are its own, so the
+  /// routine step is skipped and setup goes straight to pairing.
+  Future<void> existingChildChosen(String childId) =>
+      _update(step: OnboardingStep.pair, childId: childId.isEmpty ? null : childId);
+
   /// #1290: the parent confirmed (or skipped) the daily routine; advance to pairing.
   Future<void> routineFinished() => _update(step: OnboardingStep.pair);
 
