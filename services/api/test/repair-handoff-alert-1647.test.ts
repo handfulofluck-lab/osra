@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { alertsRoutes } from "../src/routes/alerts.js";
+import { deviceRoutes } from "../src/routes/devices.js";
 import { retireSupersededDevices } from "../src/lib/deviceRetirement.js";
+import { protectionOffAt } from "../src/lib/deviceSetup.js";
 import { encryptSecret } from "../src/lib/secretVault.js";
 import { getRedis } from "../src/redis.js";
 import { signV2 } from "../src/lib/internalAuth.js";
-import { MockRedis, buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
+import { MockRedis, buildApp, deviceHeader, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
   const { prismaMock } = await import("./helpers.js");
@@ -18,6 +20,21 @@ vi.mock("ioredis", async () => {
 
 const FP_FLIP = "c".repeat(64);
 const DEV_TEST_KEY = "b".repeat(64);
+const INTERNAL_TEST_HMAC = "a".repeat(32);
+
+const ADMIN_GRANTED_CAPS = {
+  client: { app: "child-android", version: "0.2.0", build: 42, flavour: "full" },
+  grants: {
+    accessibility: "granted",
+    usage_access: "granted",
+    overlay: "granted",
+    device_admin: "granted",
+    web_filter: "granted",
+    location: "granted",
+    private_dns: "granted",
+  },
+  features: {},
+};
 
 describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposition on re-pair retirement", () => {
   beforeEach(() => {
@@ -210,5 +227,233 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
     expect(meta.notDeliveredCommandCount).toBe(2);
     expect(meta.notDeliveredCommandTypes).toEqual(["lock", "ring"]);
     expect(String(alerts[0]!.body)).toContain("2 pending commands (lock, ring) were not delivered before re-pair.");
+  });
+
+  it("rejects non-device HMAC callers sending metadata.type = unpaired_by_parent_pin with 403 and writes nothing", async () => {
+    process.env.INTERNAL_HMAC_SECRET = INTERNAL_TEST_HMAC;
+    // Stub a valid child/consent/alert sink so removing the guard would genuinely persist a 201 alert.
+    prismaMock.child.findUnique.mockResolvedValue({
+      id: "child-1",
+      familyId: "fam-1",
+      displayName: "Zayd",
+      family: { timezone: "Asia/Dubai" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "consent-1", revokedAt: null });
+    prismaMock.alert.findFirst.mockResolvedValue(null);
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-spoofed", createdAt: new Date(), lastActivityAt: new Date() });
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    const rawBody = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-legacy-1",
+      severity: "critical",
+      category: "tamper",
+      title: "Spoofed disconnect",
+      body: "Spoofed body",
+      metadata: { type: "unpaired_by_parent_pin" },
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: {
+        "content-type": "application/json",
+        ...signV2(INTERNAL_TEST_HMAC, rawBody, { caller: "ai-engine" }),
+      },
+      payload: rawBody,
+    });
+
+    expect(res.statusCode, res.body).toBe(403);
+    expect(res.json()).toMatchObject({ error: "unpaired_by_parent_pin_device_only" });
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    expect(prismaMock.device.update).not.toHaveBeenCalled();
+    expect(prismaMock.device.updateMany).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("rejects device-authenticated unpaired_by_parent_pin alerts with a non-tamper category (400)", async () => {
+    prismaMock.device.findUnique.mockResolvedValue({
+      id: "dev-legacy-1",
+      childId: "child-1",
+      internalSecret: encryptSecret(DEV_TEST_KEY),
+    });
+    prismaMock.child.findUnique.mockResolvedValue({
+      id: "child-1",
+      familyId: "fam-1",
+      displayName: "Zayd",
+      family: { timezone: "Asia/Dubai" },
+    });
+    prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "consent-1", revokedAt: null });
+    prismaMock.alert.findFirst.mockResolvedValue(null);
+    prismaMock.alert.create.mockResolvedValue({ id: "alert-wrong-cat", createdAt: new Date(), lastActivityAt: new Date() });
+    prismaMock.parent.findMany.mockResolvedValue([]);
+    const app = await buildApp(alertsRoutes, "/v1/alerts");
+    const rawBody = JSON.stringify({
+      childId: "child-1",
+      deviceId: "dev-legacy-1",
+      severity: "critical",
+      category: "ai_concern",
+      title: "Wrong category",
+      body: "Wrong category body",
+      metadata: { type: "unpaired_by_parent_pin" },
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/alerts/internal",
+      headers: {
+        "content-type": "application/json",
+        ...signV2(DEV_TEST_KEY, rawBody, { caller: "device:dev-legacy-1" }),
+      },
+      payload: rawBody,
+    });
+
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json()).toMatchObject({ error: "unpaired_by_parent_pin_requires_tamper" });
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    expect(prismaMock.device.update).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("keeps unpaired_by_parent_pin sticky offline when adminGranted telemetry arrives, while preserving parent_pin admin recovery", async () => {
+    const removedAt = new Date("2026-12-11T10:00:00.000Z");
+    expect(protectionOffAt(removedAt, true, "unpaired_by_parent_pin")).toBe(true);
+    expect(protectionOffAt(removedAt, true, "parent_pin")).toBe(false);
+    expect(protectionOffAt(removedAt, false, "parent_pin")).toBe(true);
+    expect(protectionOffAt(null, true, "unpaired_by_parent_pin")).toBe(false);
+
+    const matchWhere = (row: Record<string, unknown>, where: Record<string, unknown>): boolean => {
+      if (where.id !== undefined && row.id !== where.id) return false;
+      if (where.protectionRemovedAt === null && row.protectionRemovedAt !== null) return false;
+      if (where.protectionRemovedAt instanceof Date) {
+        const cur = row.protectionRemovedAt as Date | null;
+        if (!cur || cur.getTime() !== where.protectionRemovedAt.getTime()) return false;
+      } else if (
+        where.protectionRemovedAt &&
+        typeof where.protectionRemovedAt === "object" &&
+        "not" in where.protectionRemovedAt
+      ) {
+        if (row.protectionRemovedAt === null) return false;
+      }
+      if (where.protectionRemovedReason === null && row.protectionRemovedReason !== null) return false;
+      if (
+        where.protectionRemovedReason &&
+        typeof where.protectionRemovedReason === "object" &&
+        "not" in where.protectionRemovedReason
+      ) {
+        const notVal = (where.protectionRemovedReason as { not: unknown }).not;
+        if (row.protectionRemovedReason === null || row.protectionRemovedReason === notVal) return false;
+      }
+      if (Array.isArray(where.OR)) {
+        if (!(where.OR as Record<string, unknown>[]).some((c) => matchWhere(row, c))) return false;
+      }
+      return true;
+    };
+
+    const unpairedRow: Record<string, unknown> = {
+      id: "dev-unpaired-1",
+      childId: "child-1",
+      platform: "android",
+      model: "SM-F721B",
+      status: "offline",
+      pairedAt: new Date("2026-12-10T10:00:00.000Z"),
+      setupCompletedAt: new Date("2026-12-10T10:05:00.000Z"),
+      protectionRemovedAt: removedAt,
+      protectionRemovedReason: "unpaired_by_parent_pin",
+      child: { id: "child-1", familyId: "fam-1", displayName: "Zayd" },
+    };
+    const pinRemovedRow: Record<string, unknown> = {
+      id: "dev-pin-removed-1",
+      childId: "child-1",
+      platform: "android",
+      model: "SM-F721B",
+      status: "offline",
+      pairedAt: new Date("2026-12-10T10:00:00.000Z"),
+      setupCompletedAt: new Date("2026-12-10T10:05:00.000Z"),
+      protectionRemovedAt: removedAt,
+      protectionRemovedReason: "parent_pin",
+      child: { id: "child-1", familyId: "fam-1", displayName: "Zayd" },
+    };
+    const raceRow: Record<string, unknown> = {
+      id: "dev-race-1",
+      childId: "child-1",
+      platform: "android",
+      model: "SM-F721B",
+      status: "offline",
+      pairedAt: new Date("2026-12-10T10:00:00.000Z"),
+      setupCompletedAt: new Date("2026-12-10T10:05:00.000Z"),
+      protectionRemovedAt: removedAt,
+      protectionRemovedReason: "unpaired_by_parent_pin",
+      child: { id: "child-1", familyId: "fam-1", displayName: "Zayd" },
+    };
+    const rows = new Map<string, Record<string, unknown>>([
+      [String(unpairedRow.id), unpairedRow],
+      [String(pinRemovedRow.id), pinRemovedRow],
+      [String(raceRow.id), raceRow],
+    ]);
+
+    prismaMock.consentRecord.findFirst.mockResolvedValue({ id: "consent-1", revokedAt: null });
+    prismaMock.device.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
+      const r = rows.get(where.id);
+      return r ? { ...r } : null;
+    });
+    prismaMock.device.update.mockImplementation(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+      const r = rows.get(where.id);
+      if (r) Object.assign(r, data);
+      return r ? { ...r } : null;
+    });
+    prismaMock.device.updateMany.mockImplementation(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+      let count = 0;
+      for (const r of rows.values()) {
+        if (matchWhere(r, where)) {
+          Object.assign(r, data);
+          count++;
+        }
+      }
+      return { count };
+    });
+
+    const app = await buildApp(deviceRoutes, "/v1/devices");
+
+    // 1. Direct adminGranted telemetry on an `unpaired_by_parent_pin` device stays offline and preserves marker.
+    const res1 = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-unpaired-1/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-unpaired-1", childId: "child-1", familyId: "fam-1" }),
+      payload: { batteryPct: 80, capabilities: ADMIN_GRANTED_CAPS },
+    });
+    expect(res1.statusCode, res1.body).toBe(202);
+    expect(unpairedRow.status).toBe("offline");
+    expect(unpairedRow.protectionRemovedAt).toEqual(removedAt);
+    expect(unpairedRow.protectionRemovedReason).toBe("unpaired_by_parent_pin");
+
+    // 2. Concurrent race: pre-read saw `parent_pin` at the same timestamp, but DB transitioned to
+    //    `unpaired_by_parent_pin` before the conditional `updateMany` ran — marker MUST NOT be cleared.
+    prismaMock.device.findUnique.mockResolvedValueOnce({
+      ...raceRow,
+      protectionRemovedReason: "parent_pin",
+    });
+    const resRace = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-race-1/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-race-1", childId: "child-1", familyId: "fam-1" }),
+      payload: { batteryPct: 79, capabilities: ADMIN_GRANTED_CAPS },
+    });
+    expect(resRace.statusCode, resRace.body).toBe(202);
+    expect(raceRow.status).toBe("offline");
+    expect(raceRow.protectionRemovedAt).toEqual(removedAt);
+    expect(raceRow.protectionRemovedReason).toBe("unpaired_by_parent_pin");
+
+    // 3. Control (#1419): `parent_pin` removal with `adminGranted: true` still recovers to online.
+    const res2 = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-pin-removed-1/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-pin-removed-1", childId: "child-1", familyId: "fam-1" }),
+      payload: { batteryPct: 85, capabilities: ADMIN_GRANTED_CAPS },
+    });
+    expect(res2.statusCode, res2.body).toBe(202);
+    expect(pinRemovedRow.status).toBe("online");
+    expect(pinRemovedRow.protectionRemovedAt).toBeNull();
+    expect(pinRemovedRow.protectionRemovedReason).toBeNull();
+
+    await app.close();
   });
 });

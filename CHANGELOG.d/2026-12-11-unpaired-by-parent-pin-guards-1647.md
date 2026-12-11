@@ -1,0 +1,3 @@
+### API — Harden parent-disconnect alert producer and telemetry offline marker (#1647 follow-up)
+- Reserved `metadata.type = "unpaired_by_parent_pin"` on `POST /v1/alerts/internal` strictly for device-authenticated `tamper` requests (`403` for non-device internal callers, `400` for non-`tamper` categories) before generic alert metadata handling.
+- Kept `protectionRemovedReason = "unpaired_by_parent_pin"` sticky-offline during telemetry uploads so an in-flight `device_admin: "granted"` report cannot revert a disconnected enrollment back to `online`, while preserving `#1419` Device Admin recovery for `parent_pin` removals.
