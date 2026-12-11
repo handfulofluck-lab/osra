@@ -67,6 +67,19 @@ Future<bool> isSetupRoutineOwed(String childId) async {
   return prefs.getBool(_setupRoutineOwedKey(childId)) ?? false;
 }
 
+/// The dashboard's gate before pairing (#1290, Codex on #1672): a child created on this phone whose
+/// stored daily limit could not yet be replaced by "nothing on" (the write failed, or the parent pressed
+/// Back while it was running) must not reach pairing with a limit nobody confirmed. Such a child gets the
+/// "Daily routine" step again first; pairing goes ahead only once the step is no longer owed.
+Future<bool> confirmRoutineBeforePairing(BuildContext context, String childId) async {
+  if (!await isSetupRoutineOwed(childId)) return true;
+  if (!context.mounted) return false;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => SetupRoutineScreen(childId: childId, wizard: false)),
+  );
+  return !await isSetupRoutineOwed(childId);
+}
+
 /// True when none of the three routine rules is on.
 bool routineAllOff(ScreenTimeRule st) =>
     st.dailyLimitMinutes >= kNoLimitMinutes &&
@@ -168,7 +181,11 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
           await ref.read(apiClientProvider).raw.patch('/v1/rules/$childId', data: patch);
         }
         await setSetupRoutineCardPending(childId, true);
-        ref.invalidate(setupRoutineCardPendingProvider(childId));
+        // From the dashboard the step is no longer owed once "nothing on" is stored: Back is then the
+        // same as Skip. Until it is stored the child stays owed, and `confirmRoutineBeforePairing` keeps
+        // it away from pairing. The wizard keeps the flag until Continue or Skip (it routes on it).
+        if (!widget.wizard) await setSetupRoutineOwed(childId, false);
+        if (mounted) ref.invalidate(setupRoutineCardPendingProvider(childId));
         saved = neutral;
       }
       if (!mounted) return;
@@ -440,8 +457,9 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
 
     // In the wizard Back must never leave a half-set-up account outside it (#1363): the arrow returns to
     // the child step, which offers "continue with this child" and comes straight back here while the
-    // step is owed. From the dashboard Back simply leaves: the child was already stored with nothing
-    // time-based on when the step opened, so it is the same as Skip for now.
+    // step is owed. From the dashboard Back simply leaves: once "nothing on" is stored that is the same
+    // as Skip for now, and until it is stored the child stays owed and cannot reach pairing
+    // (`confirmRoutineBeforePairing`).
     return PopScope(
       canPop: !widget.wizard,
       onPopInvokedWithResult: (didPop, _) {

@@ -23,6 +23,7 @@ import 'frame_capture.dart';
 /// - Leave the stored daily limit on while the step is open (Back or a closed app then pairs a child with a
 ///   limit nobody confirmed) → rows 2, 3 and 6c.
 /// - Store "nothing on" for a child that already existed → row 6d.
+/// - Let a child whose first write failed reach pairing (drop the gate before pairing) → row 6e.
 /// - Leave the step on a failed save, or mark the card owed → row 6.
 /// - Show the card for a child that never skipped, or keep it once a rule is on → rows 8 and 9.
 const _cardKey = 'setup_routine_card:child-1';
@@ -80,6 +81,34 @@ class _Launcher extends StatelessWidget {
             )),
             child: const Text('open'),
           ),
+        ),
+      );
+}
+
+/// The dashboard's "Pair a device" button: the gate, then pairing (a marker page here).
+class _PairLauncher extends StatefulWidget {
+  const _PairLauncher();
+
+  @override
+  State<_PairLauncher> createState() => _PairLauncherState();
+}
+
+class _PairLauncherState extends State<_PairLauncher> {
+  bool _paired = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: _paired
+              ? const Text('PAIRING')
+              : TextButton(
+                  key: const ValueKey('pair'),
+                  onPressed: () async {
+                    final ok = await confirmRoutineBeforePairing(context, 'child-1');
+                    if (ok && mounted) setState(() => _paired = true);
+                  },
+                  child: const Text('pair'),
+                ),
         ),
       );
 }
@@ -212,8 +241,8 @@ void main() {
     expect(find.byKey(const ValueKey('setupRoutineError')), findsOneWidget);
     expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(2));
     final prefs = await SharedPreferences.getInstance();
-    // Still owed, and the card is owed because what is stored is "nothing on".
-    expect(prefs.getBool(_owedKey), isTrue);
+    // "Nothing on" is stored, so the dashboard step is no longer owed; the card is.
+    expect(prefs.getBool(_owedKey), isNull);
     expect(prefs.getBool(_cardKey), isTrue);
   });
 
@@ -239,6 +268,60 @@ void main() {
     expect(api.calls('PATCH', '/v1/rules/child-1').single.data, _neutral);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(_cardKey), isTrue);
+  });
+
+  testWidgets('#1290 6e: "nothing on" fails, the parent presses Back and tries to pair: the step comes back, no pairing',
+      (tester) async {
+    // Codex on #1672 (7624993541): Back after a failed first write must not leave the child pairable
+    // with the stored daily limit.
+    SharedPreferences.setMockInitialValues({_owedKey: true});
+    var fail = true;
+    final api = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => _rules(),
+      'PATCH /v1/rules/child-1': (_) => fail ? const FakeHttpError(500) : {'ok': true},
+    });
+    await tester.pumpWidget(_app(api, const _PairLauncher()));
+    await _settle(tester);
+
+    // First try: the step opens, the write fails, the parent leaves by Back. Pairing is not reached.
+    await tester.tap(find.byKey(const ValueKey('pair')));
+    await tester.pumpAndSettle();
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(find.text('PAIRING'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(_owedKey), isTrue);
+
+    // Second try, still failing: the same step again, still no pairing.
+    await tester.tap(find.byKey(const ValueKey('pair')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupRoutineScreen), findsOneWidget);
+    expect(find.text('PAIRING'), findsNothing);
+
+    // The write goes through: Back is now the same as Skip, and pairing opens with nothing on.
+    fail = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(api.calls('PATCH', '/v1/rules/child-1').last.data, _neutral);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('PAIRING'), findsOneWidget);
+    expect(prefs.getBool(_owedKey), isNull);
+    expect(prefs.getBool(_cardKey), isTrue);
+  });
+
+  testWidgets('#1290 6f: a child that owes nothing goes straight to pairing', (tester) async {
+    final api = FakeApiClient({...standardRoutes(), 'GET /v1/rules/child-1': (_) => _rules()});
+    await tester.pumpWidget(_app(api, const _PairLauncher()));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('pair')));
+    await tester.pumpAndSettle();
+    expect(find.text('PAIRING'), findsOneWidget);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
+    expect(api.calls('PATCH', '/v1/rules/child-1'), isEmpty);
   });
 
   testWidgets('#1290 6d: a child that already existed is not touched by opening the step', (tester) async {

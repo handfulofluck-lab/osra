@@ -13,3 +13,6 @@
   nothing time-based is on until the parent taps Continue. Leaving the step by Back or closing the app is the
   same as Skip. Continuing first-run setup with a child that already existed skips the step and never changes
   that child's rules.
+- If that first save fails (or the parent presses Back while it runs), the child stays owed the step: "Pair a
+  device" on the child's page opens the step again and reaches pairing only once nothing time-based is stored
+  (`confirmRoutineBeforePairing`, rows 6e and 6f).
