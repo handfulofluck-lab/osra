@@ -175,11 +175,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordLabel => 'Password';
 
   @override
-  String get mfaCodeLabel => 'Authenticator code';
+  String get mfaLoginStepTitle => 'Enter your 6-digit code';
 
   @override
-  String get mfaCodeHelper =>
-      'Only if two-step verification is on for your account.';
+  String get mfaLoginStepBody =>
+      'Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Verify';
+
+  @override
+  String get mfaLoginBack => 'Use a different account';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'That code didn\'t work. Enter the newest code from your app.';
 
   @override
   String get signIn => 'Sign in';

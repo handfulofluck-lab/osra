@@ -175,11 +175,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get passwordLabel => 'Mot de passe';
 
   @override
-  String get mfaCodeLabel => 'Code d’authentification';
+  String get mfaLoginStepTitle => 'Saisissez votre code à 6 chiffres';
 
   @override
-  String get mfaCodeHelper =>
-      'Seulement si la vérification en deux étapes est activée pour votre compte.';
+  String get mfaLoginStepBody =>
+      'La vérification en deux étapes est activée pour ce compte. Ouvrez votre application d’authentification et saisissez le code affiché pour OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Vérifier';
+
+  @override
+  String get mfaLoginBack => 'Utiliser un autre compte';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Ce code n’a pas été accepté. Saisissez le code le plus récent de votre application.';
 
   @override
   String get signIn => 'Se connecter';

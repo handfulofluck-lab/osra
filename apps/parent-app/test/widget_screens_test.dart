@@ -97,8 +97,10 @@ void main() {
       expect(fieldByLabel('Server'), findsOneWidget);
       expect(fieldByLabel('Email'), findsOneWidget);
       expect(fieldByLabel('Password'), findsOneWidget);
-      expect(fieldByLabel('Authenticator code'), findsOneWidget);
-      expect(find.text('Only if two-step verification is on for your account.'), findsOneWidget);
+      // #1259: the authenticator code is asked for on its own second step, only when the account
+      // has two-step verification on. The first step never shows it.
+      expect(fieldByLabel('Authenticator code'), findsNothing);
+      expect(find.text('Only if two-step verification is on for your account.'), findsNothing);
       expect(find.text('Sign in'), findsOneWidget);
     });
 
