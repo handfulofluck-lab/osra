@@ -145,6 +145,8 @@
     <string name="c05_cat_proxies_vpn">Proxy ve VPN</string>
     <string name="c05_cat_warez">Korsan içerik</string>
     <string name="c05_cat_ai_chatbots">Yapay zeka sohbet botları</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">Bu sayfa ebeveynin tarafından engellendi.</string>
     <string name="c05_cat_social_media">Sosyal medya</string>
     <string name="c05_cat_chat">Sohbet</string>
 

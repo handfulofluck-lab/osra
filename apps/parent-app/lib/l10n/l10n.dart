@@ -88,6 +88,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'proxies_vpn' => categoryProxiesVpn,
         'warez' => categoryWarez,
         'ai_chatbots' => categoryAiChatbots,
+        'lgbt' => categoryLgbt,
         'social_media' => categorySocialMedia,
         'chat' => categoryChat,
         _ => category,

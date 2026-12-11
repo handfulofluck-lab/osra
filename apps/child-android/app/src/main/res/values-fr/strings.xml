@@ -131,6 +131,8 @@
     <string name="c05_cat_proxies_vpn">Proxys et VPN</string>
     <string name="c05_cat_warez">Piratage</string>
     <string name="c05_cat_ai_chatbots">Chatbots IA</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">Cette page est bloquée par ton parent.</string>
     <string name="c05_cat_social_media">Réseaux sociaux</string>
     <string name="c05_cat_chat">Chat</string>
     <string name="c05_grant_accessibility_title">Accessibilité</string>

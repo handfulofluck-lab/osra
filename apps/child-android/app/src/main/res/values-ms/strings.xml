@@ -114,6 +114,8 @@
     <string name="c05_cat_proxies_vpn">Proksi &amp; VPN</string>
     <string name="c05_cat_warez">Cetak rompak</string>
     <string name="c05_cat_ai_chatbots">Bot sembang AI</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">Halaman ini disekat oleh ibu bapa anda.</string>
     <string name="c05_cat_social_media">Media sosial</string>
     <string name="c05_cat_chat">Sembang</string>
     <string name="c05_grant_accessibility_title">Kebolehcapaian</string>

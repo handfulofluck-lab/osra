@@ -1282,6 +1282,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get categoryAiChatbots => 'Yapay zeka sohbet botları';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'Sosyal medya';
 
   @override

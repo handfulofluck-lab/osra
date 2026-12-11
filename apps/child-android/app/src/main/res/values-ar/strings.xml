@@ -185,6 +185,8 @@
     <string name="c05_cat_proxies_vpn">الوكلاء وشبكات VPN</string>
     <string name="c05_cat_warez">القرصنة</string>
     <string name="c05_cat_ai_chatbots">روبوتات الدردشة بالذكاء الاصطناعي</string>
+    <string name="c05_cat_lgbt">مجتمع الميم</string>
+    <string name="site_page_blocked">هذه الصفحة محظورة من قبل والديك.</string>
     <string name="c05_cat_social_media">وسائل التواصل الاجتماعي</string>
     <string name="c05_cat_chat">الدردشة</string>
     <!-- C-05 (#1208 B7): Arabic Bureau finals for child-facing per-step permission copy (7209156693). -->

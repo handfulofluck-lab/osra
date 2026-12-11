@@ -142,6 +142,8 @@
     <string name="c05_cat_proxies_vpn">پراکسیز اور VPN</string>
     <string name="c05_cat_warez">پائریسی</string>
     <string name="c05_cat_ai_chatbots">AI چیٹ بوٹس</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">یہ صفحہ آپ کے والدین نے بلاک کیا ہے۔</string>
     <string name="c05_cat_social_media">سوشل میڈیا</string>
     <string name="c05_cat_chat">چیٹ</string>
 

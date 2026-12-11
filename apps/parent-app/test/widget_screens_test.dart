@@ -848,6 +848,30 @@ void main() {
         await reveal(tester, categoryTile(c));
         expect(categoryChecked(tester, c), isTrue, reason: '$c should be checked');
       }
+      // Flip4, 11 Dec: recommended protection never switches on an optional category.
+      await reveal(tester, categoryTile('lgbt'));
+      expect(categoryChecked(tester, 'lgbt'), isFalse);
+    });
+
+    // Flip4, 11 Dec (Karim): LGBT is an optional category a parent turns on by itself, and it is saved.
+    // Mutant: dropping kOptionalWebCategories from the list fails the reveal; adding 'lgbt' to the
+    // recommended list fails the "stays unchecked" line above.
+    testWidgets('the optional LGBT category is listed, off by default, and saved when checked', (tester) async {
+      final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
+      await pumpWebFilter(tester, api);
+
+      await reveal(tester, categoryTile('lgbt'));
+      expect(find.text('LGBT'), findsOneWidget);
+      expect(categoryChecked(tester, 'lgbt'), isFalse);
+      expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isTrue);
+
+      await tester.tap(categoryTile('lgbt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final patches = api.calls('PATCH', '/v1/rules/child-1');
+      expect(patches, hasLength(1));
+      expect((patches.single.body['webFilter'] as Map)['blockedCategories'], contains('lgbt'));
     });
   });
 

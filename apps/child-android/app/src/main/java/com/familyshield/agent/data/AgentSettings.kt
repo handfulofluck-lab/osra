@@ -288,6 +288,13 @@ class AgentSettings @Inject constructor(
 
     suspend fun blocklistDomainsJson(): String? = read(KEY_BLOCKLIST_DOMAINS_JSON)
 
+    /** Flip4, 11 Dec: persisted `host/path` prefix -> blocked category map for the address-bar check. */
+    suspend fun saveBlocklistPathsJson(json: String) {
+        store.edit { it[KEY_BLOCKLIST_PATHS_JSON] = json }
+    }
+
+    suspend fun blocklistPathsJson(): String? = read(KEY_BLOCKLIST_PATHS_JSON)
+
     /**
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
@@ -831,6 +838,7 @@ class AgentSettings @Inject constructor(
         private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
+        private val KEY_BLOCKLIST_PATHS_JSON = stringPreferencesKey("blocklist_paths_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TODAY_USAGE_DATE = stringPreferencesKey("today_usage_date")
         private val KEY_TODAY_USAGE_JSON = stringPreferencesKey("today_usage_json")

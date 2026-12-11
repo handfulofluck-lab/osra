@@ -1283,6 +1283,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get categoryAiChatbots => 'AI چیٹ بوٹس';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'سوشل میڈیا';
 
   @override
