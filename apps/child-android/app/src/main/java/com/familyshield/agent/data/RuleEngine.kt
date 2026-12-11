@@ -97,7 +97,7 @@ class RuleEngine {
                 "allow" -> Unit
                 "block" -> return Verdict(RuleRepository.Decision.BLOCK) // the app's own reason, not a window
                 "time_limit" -> {
-                    val limit = appRule.effectiveLimit(local)
+                    val limit = effectiveAppLimitMinutes(appRule, ruleSet.screenTime, local)
                     val used = minutesUsedToday[packageId] ?: 0
                     if (limit > 0 && used >= limit) return Verdict(RuleRepository.Decision.TIME_LIMIT_REACHED)
                 }
@@ -179,20 +179,43 @@ class RuleEngine {
         }
     }
 
-    private fun isWeekend(t: LocalDateTime): Boolean =
-        t.dayOfWeek == DayOfWeek.SATURDAY || t.dayOfWeek == DayOfWeek.SUNDAY
-
     private fun parseHhMm(value: String): LocalTime? =
         runCatching { LocalTime.parse(value.trim()) }.getOrNull()
-
-    private fun com.familyshield.agent.network.dto.AppRuleDto.effectiveLimit(local: LocalDateTime): Int {
-        val weekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
-        return if (weekend && weekendDailyLimitMinutes != null) weekendDailyLimitMinutes else dailyLimitMinutes
-    }
 
     companion object {
         /** #1577: 24 hours (1440 min) stored as "No limit" so weekday and weekend toggles stay independent. */
         const val NO_DAILY_LIMIT_MINUTES: Int = 1440
+
+        /**
+         * #1202: whether [local] is a weekend day for daily and per-app screen-time limits.
+         *
+         * Matches the parent editor (`screen_time_today.dart` `activeLimitKindFor`): any day NOT in the
+         * family's synced school days (`screenTime.schoolDays`, falling back to `screenTime.schoolHours.days`)
+         * is a weekend day. When no valid ISO weekdays (1..7) are synced, falls back to Saturday/Sunday.
+         */
+        fun isWeekend(
+            screenTime: com.familyshield.agent.network.dto.ScreenTimeRuleDto,
+            local: LocalDateTime,
+        ): Boolean {
+            val configured = (screenTime.schoolDays.ifEmpty { screenTime.schoolHours.days })
+                .filter { it in 1..7 }
+            return if (configured.isEmpty()) {
+                local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
+            } else {
+                local.dayOfWeek.value !in configured
+            }
+        }
+
+        /** #1202: canonical per-app daily limit for [local] using the family's synced weekend days. */
+        fun effectiveAppLimitMinutes(
+            appRule: com.familyshield.agent.network.dto.AppRuleDto,
+            screenTime: com.familyshield.agent.network.dto.ScreenTimeRuleDto,
+            local: LocalDateTime,
+        ): Int = if (isWeekend(screenTime, local) && appRule.weekendDailyLimitMinutes != null) {
+            appRule.weekendDailyLimitMinutes
+        } else {
+            appRule.dailyLimitMinutes
+        }
 
         /**
          * Canonical finite daily screen-time limit for [local] (base weekday/weekend + today's bonus),
@@ -205,7 +228,7 @@ class RuleEngine {
             bonusMinutes: Int = 0,
         ): Int? {
             if (screenTime.dailyLimitMinutes <= 0) return null
-            val weekend = local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
+            val weekend = isWeekend(screenTime, local)
             val base = if (weekend && screenTime.weekendLimitMinutes > 0) {
                 screenTime.weekendLimitMinutes
             } else {
