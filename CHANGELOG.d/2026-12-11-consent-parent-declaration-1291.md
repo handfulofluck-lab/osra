@@ -2,7 +2,8 @@
 - "Give consent again" and "Renew consent" on the consent screen no longer ask the parent to pick a method
   (text message, knowledge questions, face match, credit card). None of those checks ever ran. The dialog now
   shows the same tick-box as adding a child, "I'm this child's parent or legal guardian.", unticked; the confirm
-  button stays off until it is ticked, and the record is sent as `checkbox_attestation`.
+  button stays off until it is ticked (a screen reader is told why), and the record is sent as
+  `checkbox_attestation`.
 - The old add-child dialog (used only when the new add-child screen is switched off) gets the same tick-box in
   place of the picker.
 - Every consent record now reads "Declared by parent" as its method, in the current record and in the history,

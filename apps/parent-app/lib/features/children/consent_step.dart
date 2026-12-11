@@ -14,8 +14,9 @@ const String kConsentDeclarationMethod = 'checkbox_attestation';
 /// It replaces the four-method picker (#1291). The sentence is the one the add-child screen already
 /// uses (`p04GuardianConfirm`), so a parent is asked the same thing wherever consent is given: adding a
 /// child, and giving consent again on the consent screen. It is a controlled widget: the owner holds
-/// [affirmed] and keeps its confirm button disabled until the box is ticked. While it is unticked the
-/// line under it says what is needed (`p04GuardianRequired`).
+/// [affirmed] and keeps its confirm button disabled until the box is ticked. Nothing more is shown
+/// while it is unticked (UI/UX Bureau on #1676: the notice already says it); the owner puts
+/// `p04GuardianRequired` on its disabled button as the screen-reader hint.
 ///
 /// **Jurisdiction deliberately stays out.** The consent screen offers no region choice at all:
 /// `POST /v1/family/children/:id/consent` refuses any jurisdiction other than the family's
@@ -55,12 +56,6 @@ class GuardianDeclaration extends StatelessWidget {
           onChanged: onChanged == null ? null : (value) => onChanged(value ?? false),
           title: Text(l10n.p04GuardianConfirm),
         ),
-        if (!affirmed)
-          Text(
-            l10n.p04GuardianRequired,
-            key: const ValueKey('guardianDeclarationRequired'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
       ],
     );
   }

@@ -547,15 +547,19 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: Text(l10n.cancel),
         ),
-        FilledButton(
-          key: const ValueKey('consentGrantConfirm'),
-          // #1291: nothing is recorded until the parent has ticked the declaration.
-          onPressed: _busy || !_affirmed ? null : _submit,
-          child: Text(_busy
-              ? l10n.consentGrantBusy
-              : widget.renewal
-                  ? l10n.consentRenewTitle
-                  : l10n.consentGrantAction),
+        // #1291: nothing is recorded until the parent has ticked the declaration. While the button is
+        // off, a screen reader is told why (`p04GuardianRequired`); nothing extra is drawn.
+        Semantics(
+          hint: _affirmed ? null : l10n.p04GuardianRequired,
+          child: FilledButton(
+            key: const ValueKey('consentGrantConfirm'),
+            onPressed: _busy || !_affirmed ? null : _submit,
+            child: Text(_busy
+                ? l10n.consentGrantBusy
+                : widget.renewal
+                    ? l10n.consentRenewTitle
+                    : l10n.consentGrantAction),
+          ),
         ),
       ],
     );

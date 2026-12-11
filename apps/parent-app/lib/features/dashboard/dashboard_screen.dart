@@ -842,12 +842,15 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
-          // #1291: Continue stays off until the declaration is ticked.
-          onPressed: _busy || !_affirmed ? null : (_consentDone ? _createChild : _recordConsent),
-          child: _busy
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+        // #1291: Continue stays off until the declaration is ticked; a screen reader is told why.
+        Semantics(
+          hint: _affirmed ? null : l10n.p04GuardianRequired,
+          child: FilledButton(
+            onPressed: _busy || !_affirmed ? null : (_consentDone ? _createChild : _recordConsent),
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+          ),
         ),
       ],
     );

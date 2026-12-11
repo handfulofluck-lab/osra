@@ -5946,5 +5946,5 @@ class AppLocalizationsAr extends AppLocalizations {
   String get setupRoutineCardAction => 'إعداد';
 
   @override
-  String get consentDeclaredByParent => 'بإقرار وليّ الأمر';
+  String get consentDeclaredByParent => 'إقرار وليّ الأمر';
 }

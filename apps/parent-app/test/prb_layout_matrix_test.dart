@@ -942,7 +942,7 @@ void main() {
         }
 
         // #1291: the fixture record is stored as `sms_plus`; it reads as the parent's declaration.
-        final expectedMethod = matrix.locale.languageCode == 'ar' ? 'بإقرار وليّ الأمر' : 'Declared by parent';
+        final expectedMethod = matrix.locale.languageCode == 'ar' ? 'إقرار وليّ الأمر' : 'Declared by parent';
         expect(l10n.consentDeclaredByParent, expectedMethod);
         expect(find.text(expectedMethod), findsOneWidget);
 

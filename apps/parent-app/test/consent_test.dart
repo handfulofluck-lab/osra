@@ -518,14 +518,21 @@ void main() {
       // the button enabled.
       expect(find.text("I'm this child's parent or legal guardian."), findsOneWidget);
       expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('guardianDeclaration'))).value, isFalse);
-      expect(find.text("Tick the box to confirm you're this child's parent or guardian."), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('consentGrantConfirm'))).onPressed, isNull);
+      // UI/UX Bureau on #1676: the "tick the box" line is not drawn; it is the disabled button's hint.
+      expect(find.text("Tick the box to confirm you're this child's parent or guardian."), findsNothing);
+      Finder hinted() => find.ancestor(
+            of: find.byKey(const ValueKey('consentGrantConfirm')),
+            matching: find.byWidgetPredicate((w) =>
+                w is Semantics &&
+                w.properties.hint == "Tick the box to confirm you're this child's parent or guardian."),
+          );
+      expect(hinted(), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('consentGrantConfirm')));
       await flushFakeHttp(tester);
       expect(api.calls('POST', '/v1/family/children/child-1/consent'), isEmpty);
       await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('guardianDeclarationRequired')), findsNothing);
+      expect(hinted(), findsNothing);
       expect(
           find.text(
               'Before you add a child, we need to confirm that you are their parent or guardian.'),
@@ -741,7 +748,7 @@ void main() {
 
     expect(find.text('موافقة الوالدين'), findsOneWidget);
     expect(stateLabel(tester), 'تنتهي قريبًا');
-    expect(find.text('بإقرار وليّ الأمر'), findsOneWidget);
+    expect(find.text('إقرار وليّ الأمر'), findsOneWidget);
     expect(Directionality.of(tester.element(find.byType(Scaffold))),
         TextDirection.rtl);
     expect(drainExceptions(tester), isEmpty);
