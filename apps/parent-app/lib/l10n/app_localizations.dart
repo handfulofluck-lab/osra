@@ -810,30 +810,6 @@ abstract class AppLocalizations {
   /// **'Consent method'**
   String get consentMethodLabel;
 
-  /// No description provided for @consentMethodSmsPlus.
-  ///
-  /// In en, this message translates to:
-  /// **'Text message plus confirmation'**
-  String get consentMethodSmsPlus;
-
-  /// No description provided for @consentMethodKba.
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge-based questions'**
-  String get consentMethodKba;
-
-  /// No description provided for @consentMethodFaceMatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Face match'**
-  String get consentMethodFaceMatch;
-
-  /// No description provided for @consentMethodCreditCard.
-  ///
-  /// In en, this message translates to:
-  /// **'Credit card'**
-  String get consentMethodCreditCard;
-
   /// No description provided for @jurisdictionLabel.
   ///
   /// In en, this message translates to:
@@ -4347,7 +4323,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentRegrantNotice.
   ///
   /// In en, this message translates to:
-  /// **'Confirm how you checked that you are this child\'s parent or guardian.'**
+  /// **'Confirm that you are this child\'s parent or guardian.'**
   String get consentRegrantNotice;
 
   /// No description provided for @consentWithdrawAction.
@@ -8995,6 +8971,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set up'**
   String get setupRoutineCardAction;
+
+  /// No description provided for @consentDeclaredByParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Declared by parent'**
+  String get consentDeclaredByParent;
+
+  /// No description provided for @aboutDeviceMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'About this device'**
+  String get aboutDeviceMenu;
+
+  /// No description provided for @aboutDeviceRowApp.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA app'**
+  String get aboutDeviceRowApp;
+
+  /// No description provided for @aboutDeviceRowVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get aboutDeviceRowVersion;
+
+  /// No description provided for @aboutDeviceRowEdition.
+  ///
+  /// In en, this message translates to:
+  /// **'Edition'**
+  String get aboutDeviceRowEdition;
+
+  /// No description provided for @aboutDeviceEditionFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get aboutDeviceEditionFull;
+
+  /// No description provided for @aboutDeviceEditionStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get aboutDeviceEditionStore;
+
+  /// No description provided for @aboutDeviceRowSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get aboutDeviceRowSystem;
+
+  /// No description provided for @aboutDeviceAppUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'App updated {date}'**
+  String aboutDeviceAppUpdated(String date);
+
+  /// No description provided for @aboutDeviceNotReported.
+  ///
+  /// In en, this message translates to:
+  /// **'Not reported yet. It shows after this device next connects.'**
+  String get aboutDeviceNotReported;
+
+  /// No description provided for @aboutDeviceAppKids.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids'**
+  String get aboutDeviceAppKids;
 }
 
 class _AppLocalizationsDelegate

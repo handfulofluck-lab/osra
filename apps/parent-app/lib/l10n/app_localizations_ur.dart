@@ -411,18 +411,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get consentMethodLabel => 'رضامندی کا طریقہ';
 
   @override
-  String get consentMethodSmsPlus => 'ٹیکسٹ میسج اور تصدیق';
-
-  @override
-  String get consentMethodKba => 'معلومات پر مبنی سوالات';
-
-  @override
-  String get consentMethodFaceMatch => 'چہرے کی مطابقت';
-
-  @override
-  String get consentMethodCreditCard => 'کریڈٹ کارڈ';
-
-  @override
   String get jurisdictionLabel => 'آپ کا خاندان کہاں رہتا ہے؟';
 
   @override
@@ -2627,7 +2615,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'تصدیق کریں کہ آپ نے یہ کیسے جانچا کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+      'تصدیق کریں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
   String get consentWithdrawAction => 'رضامندی واپس لیں';
@@ -5680,4 +5668,40 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'سیٹ کریں';
+
+  @override
+  String get consentDeclaredByParent => 'والدین کا اقرار';
+
+  @override
+  String get aboutDeviceMenu => 'اس ڈیوائس کے بارے میں';
+
+  @override
+  String get aboutDeviceRowApp => 'OSRA ایپ';
+
+  @override
+  String get aboutDeviceRowVersion => 'ورژن';
+
+  @override
+  String get aboutDeviceRowEdition => 'ایڈیشن';
+
+  @override
+  String get aboutDeviceEditionFull => 'مکمل';
+
+  @override
+  String get aboutDeviceEditionStore => 'اسٹور';
+
+  @override
+  String get aboutDeviceRowSystem => 'سسٹم';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'ایپ اپ ڈیٹ ہوئی: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'ابھی اطلاع نہیں ملی۔ اس ڈیوائس کے اگلی بار جڑنے پر یہاں نظر آئے گی۔';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

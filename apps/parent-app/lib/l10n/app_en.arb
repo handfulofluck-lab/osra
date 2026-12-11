@@ -179,10 +179,6 @@
   "childDetails": "Child details",
   "consentNotice": "Before you add a child, we need to confirm that you are their parent or guardian.",
   "consentMethodLabel": "Consent method",
-  "consentMethodSmsPlus": "Text message plus confirmation",
-  "consentMethodKba": "Knowledge-based questions",
-  "consentMethodFaceMatch": "Face match",
-  "consentMethodCreditCard": "Credit card",
   "jurisdictionLabel": "Where does your family live?",
   "childNameLabel": "Child name",
   "birthYearLabel": "Birth year",
@@ -1532,7 +1528,7 @@
   "consentGrantBusy": "Saving…",
   "consentRenewTitle": "Renew consent",
   "consentRenewNote": "Consent ends soon. Renewing now keeps monitoring running without a gap.",
-  "consentRegrantNotice": "Confirm how you checked that you are this child's parent or guardian.",
+  "consentRegrantNotice": "Confirm that you are this child's parent or guardian.",
   "consentWithdrawAction": "Withdraw consent",
   "consentWithdrawOnlyOwner": "Only the family owner can withdraw consent.",
   "consentWithdrawUnavailable": "There is no active consent record to withdraw.",
@@ -3850,5 +3846,23 @@
     }
   },
   "setupRoutineCardBody": "No screen time limit, bedtime or school hours yet.",
-  "setupRoutineCardAction": "Set up"
+  "setupRoutineCardAction": "Set up",
+  "consentDeclaredByParent": "Declared by parent",
+  "aboutDeviceMenu": "About this device",
+  "aboutDeviceRowApp": "OSRA app",
+  "aboutDeviceRowVersion": "Version",
+  "aboutDeviceRowEdition": "Edition",
+  "aboutDeviceEditionFull": "Full",
+  "aboutDeviceEditionStore": "Store",
+  "aboutDeviceRowSystem": "System",
+  "aboutDeviceAppUpdated": "App updated {date}",
+  "@aboutDeviceAppUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
+  "aboutDeviceAppKids": "OSRA Kids"
 }

@@ -408,18 +408,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get consentMethodLabel => 'Consent method';
 
   @override
-  String get consentMethodSmsPlus => 'Text message plus confirmation';
-
-  @override
-  String get consentMethodKba => 'Knowledge-based questions';
-
-  @override
-  String get consentMethodFaceMatch => 'Face match';
-
-  @override
-  String get consentMethodCreditCard => 'Credit card';
-
-  @override
   String get jurisdictionLabel => 'Where does your family live?';
 
   @override
@@ -2597,7 +2585,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirm how you checked that you are this child\'s parent or guardian.';
+      'Confirm that you are this child\'s parent or guardian.';
 
   @override
   String get consentWithdrawAction => 'Withdraw consent';
@@ -5629,4 +5617,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Set up';
+
+  @override
+  String get consentDeclaredByParent => 'Declared by parent';
+
+  @override
+  String get aboutDeviceMenu => 'About this device';
+
+  @override
+  String get aboutDeviceRowApp => 'OSRA app';
+
+  @override
+  String get aboutDeviceRowVersion => 'Version';
+
+  @override
+  String get aboutDeviceRowEdition => 'Edition';
+
+  @override
+  String get aboutDeviceEditionFull => 'Full';
+
+  @override
+  String get aboutDeviceEditionStore => 'Store';
+
+  @override
+  String get aboutDeviceRowSystem => 'System';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'App updated $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Not reported yet. It shows after this device next connects.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

@@ -409,18 +409,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get consentMethodLabel => 'Kaedah persetujuan';
 
   @override
-  String get consentMethodSmsPlus => 'Mesej teks dan pengesahan';
-
-  @override
-  String get consentMethodKba => 'Soalan berasaskan pengetahuan';
-
-  @override
-  String get consentMethodFaceMatch => 'Padanan wajah';
-
-  @override
-  String get consentMethodCreditCard => 'Kad kredit';
-
-  @override
   String get jurisdictionLabel => 'Di manakah keluarga anda tinggal?';
 
   @override
@@ -2613,7 +2601,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Sahkan cara anda mengesahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
+      'Sahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
 
   @override
   String get consentWithdrawAction => 'Tarik balik persetujuan';
@@ -5671,4 +5659,40 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Sediakan';
+
+  @override
+  String get consentDeclaredByParent => 'Diakui oleh ibu bapa';
+
+  @override
+  String get aboutDeviceMenu => 'Perihal peranti ini';
+
+  @override
+  String get aboutDeviceRowApp => 'Aplikasi OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Versi';
+
+  @override
+  String get aboutDeviceRowEdition => 'Edisi';
+
+  @override
+  String get aboutDeviceEditionFull => 'Penuh';
+
+  @override
+  String get aboutDeviceEditionStore => 'Kedai';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Aplikasi dikemas kini $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Belum dilaporkan. Ia akan dipaparkan selepas peranti ini bersambung semula.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }
