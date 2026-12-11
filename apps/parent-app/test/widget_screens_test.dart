@@ -860,10 +860,10 @@ void main() {
       final api = FakeApiClient(standardRoutes(blockedCategories: kRecommendedCategories));
       await pumpWebFilter(tester, api);
 
+      expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isTrue);
       await reveal(tester, categoryTile('lgbt'));
       expect(find.text('LGBT'), findsOneWidget);
       expect(categoryChecked(tester, 'lgbt'), isFalse);
-      expect(tester.widget<SwitchListTile>(recommendedSwitch()).value, isTrue);
 
       await tester.tap(categoryTile('lgbt'));
       await tester.pumpAndSettle();
