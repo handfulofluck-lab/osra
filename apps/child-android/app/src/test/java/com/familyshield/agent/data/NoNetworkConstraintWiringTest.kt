@@ -18,7 +18,8 @@ import org.junit.Test
  *
  * Mutants: put `setRequiredNetworkType(` back on any request (row 1 red); turn any network-dependent periodic job
  * back to `ExistingPeriodicWorkPolicy.KEEP` (row 2 red); drop an old work name from the cancel list or reuse it
- * (row 3 red); count network failures toward the tamper retry cap (row 4 red).
+ * (row 3 red); drop scheduleAll or PendingPingWorker.schedule from the package-replace path (row 4 red); count
+ * network failures toward the tamper retry cap (row 5 red).
  */
 class NoNetworkConstraintWiringTest {
 
@@ -80,6 +81,16 @@ class NoNetworkConstraintWiringTest {
             assertTrue("the update check cancels its old name", update.contains("cancelUniqueWork(LEGACY_IMMEDIATE_UPDATE)"))
             assertFalse("and does not reuse it", Regex("\\bIMMEDIATE_UPDATE = \"full_update_now\"").containsMatchIn(update))
         }
+    }
+
+    @Test
+    fun `a genuine in-place update re-registers all background work`() {
+        val receiver = sources().entries.single { it.key.endsWith("receivers/PackageReplacedReceiver.kt") }.value
+        val body = receiver.substringAfter("if (!BroadcastGate.genuineSelfReplace(").substringBefore("api.postInternalAlert(")
+        assertTrue("scheduleAll after the genuine-replace gate", body.contains("WorkScheduler.scheduleAll(context)"))
+        assertTrue("pending-ping flush too", body.contains("PendingPingWorker.schedule(context)"))
+        assertTrue("updater kept", body.contains("ChildUpdateSchedule.schedule(context)"))
+        assertTrue("immediate rules fetch kept", body.contains("WorkScheduler.syncNowAtStartup(context)"))
     }
 
     @Test
