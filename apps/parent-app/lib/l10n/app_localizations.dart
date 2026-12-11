@@ -8683,6 +8683,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A flagged YouTube video was watched.'**
   String get alertBodyYouTubeFlagged;
+
+  /// No description provided for @phoneWhatsAppIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send a 6-digit code to this number on WhatsApp.'**
+  String get phoneWhatsAppIntro;
+
+  /// No description provided for @phoneWhatsAppCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code on WhatsApp to the number ending in {masked}.'**
+  String phoneWhatsAppCodeSent(String masked);
+
+  /// No description provided for @phoneResendIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a new code in {seconds}s'**
+  String phoneResendIn(int seconds);
+
+  /// No description provided for @phoneWhatsAppFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t get it? Try again later.'**
+  String get phoneWhatsAppFallback;
+
+  /// No description provided for @whatsappLoginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code from WhatsApp'**
+  String get whatsappLoginTitle;
+
+  /// No description provided for @whatsappLoginBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code on WhatsApp to the phone ending in {masked}. It expires in 5 minutes.'**
+  String whatsappLoginBody(String masked);
+
+  /// No description provided for @whatsappSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes'**
+  String get whatsappSectionTitle;
+
+  /// No description provided for @whatsappSectionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.'**
+  String get whatsappSectionBody;
+
+  /// No description provided for @whatsappStatusOn.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes are on'**
+  String get whatsappStatusOn;
+
+  /// No description provided for @whatsappStatusOff.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes are off'**
+  String get whatsappStatusOff;
+
+  /// No description provided for @whatsappTurnOnButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on WhatsApp codes'**
+  String get whatsappTurnOnButton;
+
+  /// No description provided for @whatsappTurnOffButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off WhatsApp codes'**
+  String get whatsappTurnOffButton;
+
+  /// No description provided for @whatsappErrCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes aren\'t available for numbers in that country yet.'**
+  String get whatsappErrCountry;
+
+  /// No description provided for @whatsappErrUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t send WhatsApp codes right now. Try again in a few minutes.'**
+  String get whatsappErrUnavailable;
+
+  /// No description provided for @whatsappErrDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes are switched off for now.'**
+  String get whatsappErrDisabled;
+
+  /// No description provided for @whatsappErrDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send a WhatsApp code to that number. Check it and try again.'**
+  String get whatsappErrDeliveryFailed;
+
+  /// No description provided for @whatsappErrWrongCode.
+  ///
+  /// In en, this message translates to:
+  /// **'That code isn\'t right. Check WhatsApp and try again.'**
+  String get whatsappErrWrongCode;
 }
 
 class _AppLocalizationsDelegate

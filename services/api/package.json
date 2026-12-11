@@ -15,6 +15,7 @@
   "dependencies": {
     "@aws-sdk/client-pinpoint-sms-voice-v2": "^3.1182.0",
     "@aws-sdk/client-sesv2": "^3.1167.0",
+    "@aws-sdk/client-socialmessaging": "^3.1189.0",
     "@familyshield/crypto": "workspace:*",
     "@familyshield/shared-types": "workspace:*",
     "@fastify/cors": "^9.0.0",
