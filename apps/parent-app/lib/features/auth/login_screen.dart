@@ -475,7 +475,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   labelText: l10n.mfaCodeFieldLabel,
                   counterText: '',
                   errorText: _mfaCodeWrong ? l10n.mfaLoginCodeWrong : null,
-                  errorMaxLines: 3,
+                  // UI/UX Bureau (#1670): at 320 px and 200% text the line must wrap, never end in "…".
+                  errorMaxLines: 5,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
                 onChanged: (value) {
