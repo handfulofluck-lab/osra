@@ -5529,7 +5529,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String stLeftToday(String left) {
-    return '$left restant aujourd’hui';
+    return 'Il reste $left aujourd’hui';
   }
 
   @override
@@ -5539,12 +5539,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String stUsedOf(String used, String limit) {
-    return '$used utilisés sur $limit';
+    return 'Temps utilisé : $used sur $limit';
   }
 
   @override
   String stUsedToday(String used) {
-    return '$used utilisés aujourd’hui';
+    return 'Temps utilisé aujourd’hui : $used';
   }
 
   @override
@@ -5585,12 +5585,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String stLess(String label) {
-    return 'Moins de temps pour : $label';
+    return 'Moins de temps ($label)';
   }
 
   @override
   String stMore(String label) {
-    return 'Plus de temps pour : $label';
+    return 'Plus de temps ($label)';
   }
 
   @override
@@ -5623,7 +5623,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get stSaved =>
-      'Enregistré. Le téléphone appliquera la limite dès sa prochaine connexion.';
+      'Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.';
 
   @override
   String get stSaveFailed => 'Impossible d’enregistrer la limite.';
