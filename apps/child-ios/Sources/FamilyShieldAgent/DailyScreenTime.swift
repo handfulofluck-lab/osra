@@ -48,14 +48,25 @@ struct DailyScreenTimeLimits: Codable, Equatable {
 
     let weekdayMinutes: Int
     let weekendMinutes: Int
+    // Optional so the monitor and shield can still read limits saved by older app builds.
+    private let schoolDays: [Int]?
 
-    init(weekdayMinutes: Int, weekendMinutes: Int) {
+    init(weekdayMinutes: Int, weekendMinutes: Int, schoolDays: [Int]? = nil) {
         self.weekdayMinutes = weekdayMinutes
         self.weekendMinutes = weekendMinutes
+        self.schoolDays = schoolDays
     }
 
     init(_ screenTime: RuleSet.ScreenTime) {
-        self.init(weekdayMinutes: screenTime.dailyLimitMinutes, weekendMinutes: screenTime.weekendLimitMinutes)
+        let explicitDays = (screenTime.schoolDays ?? []).filter { (1...7).contains($0) }
+        let validDays = explicitDays.isEmpty
+            ? screenTime.schoolHours.days.filter { (1...7).contains($0) }
+            : explicitDays
+        self.init(
+            weekdayMinutes: screenTime.dailyLimitMinutes,
+            weekendMinutes: screenTime.weekendLimitMinutes,
+            schoolDays: validDays.isEmpty ? nil : Set(validDays).sorted()
+        )
     }
 
     private var weekdayThreshold: Threshold? { baseline("weekday", minutes: weekdayMinutes) }
@@ -71,8 +82,9 @@ struct DailyScreenTimeLimits: Codable, Equatable {
     }
 
     func threshold(at date: Date, calendar: Calendar, bonuses: DailyScreenTimeBonuses) -> Threshold? {
-        let day = calendar.component(.weekday, from: date)
-        let base = day == 1 || day == 7 ? weekendThreshold : weekdayThreshold
+        let day = Weekday.ruleDay(swiftWeekday: calendar.component(.weekday, from: date))
+        let isSchoolDay = schoolDays?.contains(day) ?? (day <= 5)
+        let base = isSchoolDay ? weekdayThreshold : weekendThreshold
         guard let base else { return nil }
         let bonus = bonuses.minutes(at: date, calendar: calendar)
         guard bonus > 0 else { return base }
