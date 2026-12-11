@@ -70,6 +70,10 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         val lastUpdateMs = ownFacts(context)?.lastUpdateMs ?: nowMs
         // #1151: an in-place update can carry new rules; the unique durable worker also retries a failed save.
         WorkScheduler.syncNowAtStartup(context)
+        // #1658 (Codex's review): re-register all background work on an in-place update, so a paired phone that
+        // updates drops the old network-constrained jobs at once instead of at the next boot or pairing.
+        runCatching { WorkScheduler.scheduleAll(context) }
+        runCatching { com.familyshield.agent.services.PendingPingWorker.schedule(context) }
         runCatching { ChildUpdateSchedule.schedule(context) }
         runCatching {
             api.postInternalAlert(

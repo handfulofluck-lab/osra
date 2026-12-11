@@ -400,7 +400,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   }
   const ownReceipt = ai.providers?.own;
   const proofRegion = qa?.providerMode === "own"
-    ? (ownReceipt?.status === "scored" ? ownReceipt.region ?? STAGING_QA_REGION : undefined)
+    ? (ownReceipt && ownReceipt.status !== "unavailable" ? ownReceipt.region ?? STAGING_QA_REGION : undefined)
     : STAGING_QA_REGION;
   const qaProof = qa && {
     traceId: qa.traceId,
@@ -408,6 +408,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     ...(qa.providerMode ? { mode: qa.providerMode } : { model: STAGING_QA_MODEL }),
     region: proofRegion,
     fallback: ai.verdict === null,
+    ...(ownReceipt?.status === "uncertain" ? { uncertain: true } : {}),
     modelFlagged: ai.verdict?.flagged ?? null,
     rulesFlagged: local.flagged,
     // Ahmed's 26 Nov test: language, top score and cut-off for every scan, and the length of what was
