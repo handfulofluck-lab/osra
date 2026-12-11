@@ -9,7 +9,12 @@ import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from 
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
-import { incompleteDedupeKey, shouldHoldTamperDuringSetup, type SetupDevice } from "../lib/deviceSetup.js";
+import {
+  incompleteDedupeKey,
+  PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
+  shouldHoldTamperDuringSetup,
+  type SetupDevice,
+} from "../lib/deviceSetup.js";
 import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
@@ -397,6 +402,17 @@ export async function alertsRoutes(app: FastifyInstance) {
       ...rawClientMetadata
     } = parsed.data.metadata ?? {};
     const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
+
+    // #1647 follow-up: reserve `unpaired_by_parent_pin` strictly for its device-authenticated
+    // `tamper` producer before generic alert metadata is accepted.
+    if (metadata.type === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN) {
+      if (!auth.device) {
+        return reply.code(403).send({ error: "unpaired_by_parent_pin_device_only" });
+      }
+      if (category !== "tamper") {
+        return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
+      }
+    }
 
     if (auth.device) {
       // Revocation is not checked here: sessionGuard refuses device JWTs, and an unpaired phone has no

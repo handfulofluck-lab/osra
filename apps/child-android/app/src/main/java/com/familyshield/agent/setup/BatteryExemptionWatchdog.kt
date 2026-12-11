@@ -23,6 +23,13 @@ object BatteryExemptionWatchdog {
     const val REASON_BOOT = "boot_completed"
     const val REASON_PACKAGE_REPLACED = "package_replaced"
 
+    /**
+     * #1636 (baseline): the 15-minute telemetry tick. It records the positive observation the detector needs
+     * (Claude's decision 2 on #1639), and it is the read that catches MIUI's removal a few seconds *after* the
+     * update broadcast (osra-security#78: whitelisted at 15:17:29, removed at 15:17:34).
+     */
+    const val REASON_HEALTH_SAMPLE = "health_sample"
+
     private const val TAG = "BatteryExemption"
 
     /**
@@ -72,6 +79,23 @@ object BatteryExemptionWatchdog {
         }
 
         Log.i(TAG, BatteryExemptionWatch.logLine(verdict, reason))
+        // #1636 (notice row): lead the child phone back to the battery step, once per drop episode. Guarded like
+        // every other step here: a notification that cannot be posted must not cost a receiver its broadcast.
+        val noticeShown = runCatching { settings.batteryDropNoticeShown() }.getOrNull()
+        val paired = runCatching { settings.isPaired() }.getOrNull()
+        when (BatteryExemptionWatch.noticeAction(observedBefore, androidExemptNow, noticeShown, paired)) {
+            BatteryNoticeAction.SHOW -> {
+                // Persist first, and show only if the write succeeded, so a failed write cannot show it twice.
+                if (runCatching { settings.setBatteryDropNoticeShown() }.isSuccess) {
+                    runCatching { BatteryDropNotice.show(context) }
+                }
+            }
+            BatteryNoticeAction.WITHDRAW -> {
+                runCatching { settings.clearBatteryDropNoticeShown() }
+                runCatching { BatteryDropNotice.cancel(context) }
+            }
+            BatteryNoticeAction.NONE -> Unit
+        }
         return verdict
     }
 
