@@ -415,6 +415,8 @@ Review the task definition diff against the last healthy revision before the rol
 `WHATSAPP_META_API_VERSION=v25.0`. The API also receives `WHATSAPP_TEMPLATE_LANGS` when
 approved languages are configured.
 The runtime role gets `social-messaging:SendWhatsAppMessage` for the linked phone number only.
+Compare the planned policy resource with the ARN returned by AWS for the linked number. The
+API environment uses the `phone-number-id-` ID and the policy ARN path uses its suffix.
 Preserve the existing SMS/SOS, QA and secret settings. Use the last healthy task revision for
 rollback if the verification flow fails.
 

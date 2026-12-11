@@ -2253,14 +2253,14 @@ run "staging_whatsapp_grants_only_the_linked_sender_and_preserves_sms" {
     }
   }
 
-  # Mutants include a wildcard or second action in the policy, a sender ID that differs from the
-  # environment, or changing the SMS region to the WhatsApp region.
+  # Mutants include a wildcard or second action, keeping the API ID prefix in the resource ARN,
+  # using a different sender in the environment, or setting SMS to the WhatsApp region.
   assert {
     condition = (
       jsonencode(jsondecode(aws_iam_role_policy.staging_api_whatsapp[0].policy).Statement) == jsonencode([{
         Effect   = "Allow"
         Action   = "social-messaging:SendWhatsAppMessage"
-        Resource = "arn:aws:social-messaging:eu-central-1:000000000000:phone-number-id/phone-number-id-0123456789abcdef0123456789abcdef"
+        Resource = "arn:aws:social-messaging:eu-central-1:000000000000:phone-number-id/0123456789abcdef0123456789abcdef"
         Condition = {
           StringEquals = { "aws:RequestedRegion" = "eu-central-1" }
         }
