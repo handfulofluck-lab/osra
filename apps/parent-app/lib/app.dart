@@ -29,6 +29,7 @@ import 'features/reports/usage_history_screen.dart';
 import 'features/rules/rules_editor_screen.dart';
 import 'features/rules/web_filter_p12_screen.dart' show WebFilterP12Route;
 import 'features/settings/about_screen.dart';
+import 'features/rules/screen_time_screen.dart';
 import 'features/settings/appearance_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/settings/digest_prefs_screen.dart';
@@ -133,6 +134,7 @@ final List<RouteBase> appRoutes = [
   ),
   GoRoute(path: '/child/:id/reports', builder: (_, s) => ReportsScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/history', builder: (_, s) => UsageHistoryScreen(childId: s.pathParameters['id']!)),
+  GoRoute(path: '/child/:id/screen-time', builder: (_, s) => ScreenTimeScreen(childId: s.pathParameters['id']!)),
   GoRoute(
     path: '/child/:id/rules',
     builder: (_, s) => RulesEditorScreen(
