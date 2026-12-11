@@ -81,14 +81,17 @@ class VisibleAlert {
     } else {
       body = l10n.alertPushBodyGeneric;
     }
+    final title = alert.requestedScreenTimeMinutes != null
+        ? l10n.alertTitleTimeRequest
+        : l10n.alertTitleFor(
+            alert.category,
+            alert.title,
+            isEnglish: isEnglish,
+            tamperType: alert.metadata['type']?.toString(),
+          );
     return VisibleAlert(
       alertId: alert.id,
-      title: l10n.alertTitleFor(
-        alert.category,
-        alert.title,
-        isEnglish: isEnglish,
-        tamperType: alert.metadata['type']?.toString(),
-      ),
+      title: title,
       body: body,
     );
   }
