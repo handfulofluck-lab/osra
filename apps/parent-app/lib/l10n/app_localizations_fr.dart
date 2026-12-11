@@ -5715,6 +5715,39 @@ class AppLocalizationsFr extends AppLocalizations {
   String get consentDeclaredByParent => 'Déclaré par le parent';
 
   @override
+  String get aboutDeviceMenu => 'À propos de cet appareil';
+
+  @override
+  String get aboutDeviceRowApp => 'Application OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Version';
+
+  @override
+  String get aboutDeviceRowEdition => 'Édition';
+
+  @override
+  String get aboutDeviceEditionFull => 'Complète';
+
+  @override
+  String get aboutDeviceEditionStore => 'Store';
+
+  @override
+  String get aboutDeviceRowSystem => 'Système';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Application mise à jour le $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
   String get screenTimeOpenDesc =>
       'Limites, temps supplémentaire et utilisation du jour';
 

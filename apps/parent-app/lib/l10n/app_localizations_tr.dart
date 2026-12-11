@@ -5653,6 +5653,39 @@ class AppLocalizationsTr extends AppLocalizations {
   String get consentDeclaredByParent => 'Ebeveyn beyanı';
 
   @override
+  String get aboutDeviceMenu => 'Bu cihaz hakkında';
+
+  @override
+  String get aboutDeviceRowApp => 'OSRA uygulaması';
+
+  @override
+  String get aboutDeviceRowVersion => 'Sürüm';
+
+  @override
+  String get aboutDeviceRowEdition => 'Sürüm türü';
+
+  @override
+  String get aboutDeviceEditionFull => 'Tam';
+
+  @override
+  String get aboutDeviceEditionStore => 'Mağaza';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Uygulama güncellendi: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Henüz bildirilmedi. Bu cihaz yeniden bağlandığında burada gösterilir.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
   String get screenTimeOpenDesc => 'Sınırlar, ek süre ve bugünkü kullanım';
 
   @override

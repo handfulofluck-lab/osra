@@ -115,7 +115,20 @@ public sealed class RuleSyncService : BackgroundService
 
         foreach (var command in await _api.GetCommands(deviceId, ct))
         {
-            Dispatch(command.Type, command.Payload);
+            if (command.Type == "bonus_time" && !string.IsNullOrEmpty(command.Id))
+            {
+                var now = DateTime.Now;
+                _store.RecordBonusCommand(deviceId, command.Id, BonusMinutesFor(command.Payload, command.IssuedAt, now), now);
+            }
+            else
+            {
+                Dispatch(command.Type, command.Payload, command.IssuedAt);
+            }
+        }
+        foreach (var (commandId, applied) in _store.PendingBonusReceipts(deviceId))
+        {
+            if (!await _api.PostBonusReceipt(deviceId, commandId, applied, ct)) break;
+            _store.CompleteBonusReceipt(deviceId, commandId, DateTime.Now);
         }
 
         // Feature #19/#20: tamper (proxy disabled) + VPN detection ride the same 60 s cadence.
@@ -204,7 +217,12 @@ public sealed class RuleSyncService : BackgroundService
     // NOTE: acking is handled server-side (commands are consumed by this GET), so no ack call is made here.
     // internal so the command→action mapping (Feature #11 pause/resume, #10 bonus_time, #22 wind_down)
     // is unit-testable.
-    internal void Dispatch(string? type, JsonElement? payload = null)
+    private static int BonusMinutesFor(JsonElement? payload, DateTimeOffset? issuedAt, DateTime observedAt) =>
+        issuedAt is { } issued && issued.LocalDateTime.Date != observedAt.Date
+            ? 0
+            : TrayCommandRouter.ParseMinutes(payload);
+
+    internal void Dispatch(string? type, JsonElement? payload = null, DateTimeOffset? issuedAt = null)
     {
         var routed = TrayCommandRouter.Route(new DeviceCommandDto { Type = type, Payload = payload });
         if (routed is not null)
@@ -228,20 +246,11 @@ public sealed class RuleSyncService : BackgroundService
                 _log.LogInformation("Command: sos_clear (no-op locally)");
                 break;
             case "bonus_time":
-                // Feature #10: grant N extra screen-time minutes for today only. The rules
-                // payload republished by the API carries the same total (bonusMinutesToday);
-                // the local counter makes the grant durable immediately, without waiting for
-                // the next 60 s rule poll.
-                if (TrayCommandRouter.ParseMinutes(payload) is > 0 and var bonus)
-                {
-                    _log.LogInformation("Command: bonus_time +{Minutes} min", bonus);
-                    _store.AddBonusMinutes(bonus);
-                }
-                else
-                {
-                    _log.LogWarning("Command: bonus_time with missing/invalid minutes; ignored");
-                }
+            {
+                var now = DateTime.Now;
+                _store.AddBonusMinutes(BonusMinutesFor(payload, issuedAt, now), now);
                 break;
+            }
             case "rules_updated":
                 _log.LogInformation("Command: rules_updated; re-syncing");
                 _ = RefreshRulesAsync();

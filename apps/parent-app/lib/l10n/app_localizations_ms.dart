@@ -5664,6 +5664,39 @@ class AppLocalizationsMs extends AppLocalizations {
   String get consentDeclaredByParent => 'Diakui oleh ibu bapa';
 
   @override
+  String get aboutDeviceMenu => 'Perihal peranti ini';
+
+  @override
+  String get aboutDeviceRowApp => 'Aplikasi OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Versi';
+
+  @override
+  String get aboutDeviceRowEdition => 'Edisi';
+
+  @override
+  String get aboutDeviceEditionFull => 'Penuh';
+
+  @override
+  String get aboutDeviceEditionStore => 'Kedai';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Aplikasi dikemas kini $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Belum dilaporkan. Ia akan dipaparkan selepas peranti ini bersambung semula.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
+
+  @override
   String get screenTimeOpenDesc => 'Had, masa tambahan dan penggunaan hari ini';
 
   @override
