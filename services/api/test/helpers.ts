@@ -37,6 +37,8 @@ export const MOCKED_MODELS = [
   "consentRecord",
   // ADR-0059 D2 / #846 step 2: the adult's consent rows.
   "parentConsentEvent",
+  // #1373 Legal Pack WP3: independent Approval 2 consent ledger.
+  "approval2ConsentEvent",
   "locationPing",
   "activityEvent",
   "socialEvent",
