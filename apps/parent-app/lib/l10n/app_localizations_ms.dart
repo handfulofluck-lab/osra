@@ -5664,6 +5664,115 @@ class AppLocalizationsMs extends AppLocalizations {
   String get consentDeclaredByParent => 'Diakui oleh ibu bapa';
 
   @override
+  String get screenTimeOpenDesc => 'Had, masa tambahan dan penggunaan hari ini';
+
+  @override
+  String get stAddTimeHeader => 'Tambah masa · hari ini sahaja';
+
+  @override
+  String get stEveryWeekHeader => 'Setiap minggu';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'Belum tersedia pada iPhone: masa digunakan dan had harian hanya berfungsi pada telefon Android.';
+
+  @override
+  String stLeftToday(String left) {
+    return '$left berbaki hari ini';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'Kurangkan masa untuk $label';
+  }
+
+  @override
+  String get stLoadFailed => 'Tidak dapat memuatkan masa skrin.';
+
+  @override
+  String stMore(String label) {
+    return 'Tambah masa untuk $label';
+  }
+
+  @override
+  String get stNeverCounted => 'Sentiasa dibenarkan';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apl sentiasa dibenarkan',
+      one: '1 apl sentiasa dibenarkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'Belum ada apl yang sentiasa dibenarkan';
+
+  @override
+  String get stNoLimit => 'Tiada had';
+
+  @override
+  String get stNoLimitSet => 'Tiada had harian ditetapkan';
+
+  @override
+  String get stNoUseYet => 'Tiada penggunaan apl dilaporkan hari ini lagi';
+
+  @override
+  String stOverLimit(String over) {
+    return '$over melebihi had hari ini';
+  }
+
+  @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan apl yang disekat masih terpakai.';
+
+  @override
+  String get stRestOfTodayHold => 'Membuang had untuk baki hari ini';
+
+  @override
+  String get stRestOfTodayLabel => 'Buang had masa skrin untuk baki hari ini';
+
+  @override
+  String get stSameAsSchoolDays => 'Sama seperti hari persekolahan';
+
+  @override
+  String get stSaveFailed => 'Tidak dapat menyimpan had.';
+
+  @override
+  String get stSaved =>
+      'Disimpan. Telefon akan menerima had ini semasa semakan seterusnya.';
+
+  @override
+  String get stSchoolDays => 'Hari persekolahan';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$used digunakan daripada $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return '$used digunakan hari ini';
+  }
+
+  @override
+  String get stView => 'Lihat';
+
+  @override
+  String get stWeekend => 'Hujung minggu';
+
+  @override
+  String get stWhereTimeWent => 'Ke mana masa hari ini digunakan';
+
+  @override
   String get aboutDeviceMenu => 'Perihal peranti ini';
 
   @override
