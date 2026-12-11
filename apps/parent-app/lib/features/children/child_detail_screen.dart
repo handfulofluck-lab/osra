@@ -41,6 +41,7 @@ import 'child_platform.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
 import 'rename_device_sheet.dart';
 
@@ -1071,10 +1072,12 @@ Future<void> _postCommand(
     // the same older fix — a wasted request dressed up as a refresh. The fresh fix arrives when the phone
     // publishes its ping: the `location` message on `/v1/ws` calls `invalidateLocation` (`family_provider.dart`
     // `applyRealtimeMessage`), which is what a parent sees the tab update on.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text(
-              l10n.commandQueued(l10n.commandType(command), device.effectiveName))),
+    // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
+    showCommandQueuedSnackBar(
+      context,
+      deviceId: device.id,
+      responseBody: body,
+      queuedText: l10n.commandQueued(l10n.commandType(command), device.effectiveName),
     );
   } on DioException catch (e) {
     if (context.mounted) {
