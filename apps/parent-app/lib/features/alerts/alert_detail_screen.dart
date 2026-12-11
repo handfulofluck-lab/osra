@@ -285,9 +285,10 @@ String formatGeneralAlertBody(
       }
     case 'alertBodySocialConcern':
       final app = stringParam('app');
+      final secondCopy = params['secondCopy'] == true;
       if (app.isNotEmpty) {
         return l10n.alertBodySocialConcern(
-          firstStrongIsolate(socialAppLabel(app, l10n)),
+          firstStrongIsolate(socialAppLabel(app, l10n, secondCopy)),
         );
       }
     case 'alertBodyYouTubeFlagged':
@@ -643,7 +644,9 @@ class _SocialAlertDetailBodyState
         : resolveDeviceDisplayName(rawDevice, renameOverrides);
 
     final appKey = alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
-    final appLabel = appKey.isEmpty ? null : socialAppLabel(appKey, l10n);
+    final isSecondCopy = alert.metadata['secondCopy'] == true;
+    final appLabel =
+        appKey.isEmpty ? null : socialAppLabel(appKey, l10n, isSecondCopy);
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null
         ? l10n.socialAlertCountTitle(

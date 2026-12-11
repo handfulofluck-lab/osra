@@ -158,6 +158,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
                 redactedText = TextRedaction.redact(capture.text),
                 consentPaused = consentState.isPaused(),
+                userId = capture.userId,
             )
             queue.enqueue(
                 app = capture.appKey,
@@ -167,6 +168,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 source = ScanQueuePolicy.SOURCE_NOTIFICATION,
                 occurrenceId = NotificationCapturePolicy.occurrenceIdOf(capture),
                 contactUncertain = true,
+                userId = capture.userId,
             )
         }
     }
@@ -266,6 +268,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 conversationTitle = extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
                 isRemoved = removed,
                 postedAtMs = sbn.postTime,
+                userId = userOf(sbn.key),
             )
         }
 

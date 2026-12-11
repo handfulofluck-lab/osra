@@ -5926,4 +5926,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String alertBodyUnpairedByParentPin(String childName) {
     return 'تم فصل هاتف $childName. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.';
   }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (النسخة الثانية)';
+  }
 }

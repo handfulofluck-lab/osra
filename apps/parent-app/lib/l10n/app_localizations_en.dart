@@ -5581,4 +5581,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String alertBodyUnpairedByParentPin(String childName) {
     return '$childName\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.';
   }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (second copy)';
+  }
 }

@@ -5612,4 +5612,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String alertBodyUnpairedByParentPin(String childName) {
     return '$childName adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.';
   }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (ikinci kopya)';
+  }
 }

@@ -5673,4 +5673,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String alertBodyUnpairedByParentPin(String childName) {
     return 'Le téléphone de $childName a été déconnecté. Le verrouillage, la sonnerie et les alertes ne l’atteindront plus tant que vous ne l’aurez pas reconnecté.';
   }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (deuxième copie)';
+  }
 }

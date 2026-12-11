@@ -5623,4 +5623,9 @@ class AppLocalizationsId extends AppLocalizations {
   String alertBodyUnpairedByParentPin(String childName) {
     return 'Ponsel $childName telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.';
   }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
 }

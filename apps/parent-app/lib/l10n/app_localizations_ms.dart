@@ -5623,4 +5623,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String alertBodyUnpairedByParentPin(String childName) {
     return 'Telefon $childName telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.';
   }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
 }
