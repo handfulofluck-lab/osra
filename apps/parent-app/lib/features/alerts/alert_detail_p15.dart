@@ -327,12 +327,12 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                       flaggedText: exactEvent.preview,
                       severity: exactEvent.severity,
                       flaggedDirection: exactEvent.flaggedDirection,
-                      before: contactUncertain
-                          ? const []
-                          : exactEvent.contextBefore.take(3).toList(),
-                      after: contactUncertain
-                          ? const []
-                          : exactEvent.contextAfter.take(3).toList(),
+                      // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
+                      // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
+                      // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
+                      // too left every closed-chat alert without its context.
+                      before: exactEvent.contextBefore.take(3).toList(),
+                      after: exactEvent.contextAfter.take(3).toList(),
                     ),
                     if (additionalEvents.isNotEmpty) ...[
                       const SizedBox(height: AppSpace.sm),
@@ -399,12 +399,12 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
                                 flaggedText: sub.preview,
                                 severity: sub.severity,
                                 flaggedDirection: sub.flaggedDirection,
-                                before: contactUncertain
-                                    ? const []
-                                    : sub.contextBefore.take(3).toList(),
-                                after: contactUncertain
-                                    ? const []
-                                    : sub.contextAfter.take(3).toList(),
+                                // Flip4, 11 Dec (ADR-0053): the server stores context only for a scope the phone could isolate
+                                // (a verified open chat, or one closed-chat notification thread), so whatever arrived is shown.
+                                // An uncertain sender still hides the name and shows the uncertainty marker; hiding the lines
+                                // too left every closed-chat alert without its context.
+                                before: sub.contextBefore.take(3).toList(),
+                                after: sub.contextAfter.take(3).toList(),
                               ),
                             ],
                           ],

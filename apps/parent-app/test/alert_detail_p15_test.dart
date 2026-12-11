@@ -160,17 +160,18 @@ void main() {
     );
   });
 
-  // Mutant: ignoring the event's uncertainty renders the unconfirmed sender
-  // and both surrounding fragments on the alert detail.
-  testWidgets('an uncertain chat shows the exact flagged excerpt alone',
+  // Flip4, 11 Dec: closed-chat (notification) captures are always uncertain, and hiding their stored
+  // context left those alerts without it. Mutant: gating the lines on uncertainty again fails the two
+  // context finds; ignoring uncertainty for the sender fails the 'Jay' find.
+  testWidgets('an uncertain chat shows its stored context but not the unconfirmed sender',
       (tester) async {
     final api = _makeApi(withContext: true, contactUncertain: true);
     await tester.pumpWidget(_harness(api: api, p15Enabled: true));
     await tester.pumpAndSettle();
 
     expect(find.text('Flagged excerpt'), findsOneWidget);
-    expect(find.text('Earlier fixture'), findsNothing);
-    expect(find.text('Later fixture'), findsNothing);
+    expect(find.text('Earlier fixture'), findsOneWidget);
+    expect(find.text('Later fixture'), findsOneWidget);
     expect(find.textContaining('Jay'), findsNothing);
   });
 
