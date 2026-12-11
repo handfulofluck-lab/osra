@@ -169,6 +169,12 @@ public sealed class AlertDto
 
     /// <summary>Free-form metadata.</summary>
     [JsonPropertyName("metadata")] public Dictionary<string, object>? Metadata { get; set; }
+
+    /// <summary>
+    /// Producer idempotency key (#225): a retry after a lost response returns the existing row instead
+    /// of paging the parent twice. Added for #1066 part C; the Android agent has carried it since #1638.
+    /// </summary>
+    [JsonPropertyName("dedupeKey")] public string? DedupeKey { get; set; }
 }
 
 /// <summary>One buffered URL log row.</summary>

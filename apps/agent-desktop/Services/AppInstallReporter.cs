@@ -1,0 +1,117 @@
+namespace FamilyShield.Agent.Services;
+
+/// <summary>
+/// #1066 part C — turns one pass over the installed inventory into at most one alert per new app.
+///
+/// The decision itself is <see cref="AppInstallPolicy"/>; this class is the plumbing around it, kept
+/// separate so the plumbing can be tested against a fake inventory and a fake API. It never invents an
+/// app, never alerts twice for the same one inside the throttle window, and never lets an unseeded
+/// agent page the parent about the whole machine.
+/// </summary>
+public sealed class AppInstallReporter
+{
+    private const string Title = "New app installed";
+
+    private readonly IInstalledAppSource _source;
+    private readonly LocalRuleStore _store;
+    private readonly ApiClient _api;
+    private readonly AgentConfig _config;
+    private readonly Func<DateTimeOffset> _now;
+
+    /// <summary>Creates a reporter.</summary>
+    /// <param name="now">Clock, so the throttle can be tested without waiting a day.</param>
+    public AppInstallReporter(
+        IInstalledAppSource source,
+        LocalRuleStore store,
+        ApiClient api,
+        AgentConfig config,
+        Func<DateTimeOffset>? now = null)
+    {
+        _source = source;
+        _store = store;
+        _api = api;
+        _config = config;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>
+    /// Runs one pass. Returns how many installs were alerted.
+    ///
+    /// **The first pass after pairing seeds and reports nothing.** That is the "seed at pairing" rule:
+    /// the alternative — alerting on everything installed before the parent paired — would page them
+    /// about their own machine. The cost is that an app installed between pairing and this first pass
+    /// is treated as existing, which is the false-negative side of the trade and the safe one.
+    /// </summary>
+    public async Task<int> RunOnceAsync(string selfPackageId, CancellationToken ct = default)
+    {
+        var installed = _source.Read();
+
+        if (!_store.InstallSeedRecorded())
+        {
+            _store.RecordInstallSeed(installed.Select(app => app.Id));
+            return 0;
+        }
+
+        var alerted = 0;
+        foreach (var app in installed)
+        {
+            if (string.IsNullOrWhiteSpace(app.Id)) continue;
+            if (_store.InstallKnown(app.Id)) continue;
+            if (string.IsNullOrWhiteSpace(app.Label))
+            {
+                // Defence in depth: the reader drops entries with no display name, but an id with a
+                // blank label must never become a page that reads as a package id. Remembered so the
+                // next pass does not reconsider it.
+                _store.RememberInstall(app.Id);
+                continue;
+            }
+
+            var at = _now();
+            var action = AppInstallPolicy.Decide(
+                app.Id,
+                selfPackageId,
+                seeded: true,
+                alreadyKnown: false,
+                lastAlertAt: _store.InstallLastAlert(app.Id),
+                now: at);
+
+            if (action == AppInstallPolicy.InstallAction.RememberSilently)
+            {
+                // Inside the throttle: quiet, but known, so the next pass is quiet too.
+                _store.RememberInstall(app.Id);
+                continue;
+            }
+
+            if (action != AppInstallPolicy.InstallAction.Alert) continue;
+
+            var sent = await _api.PostAlert(new AlertDto
+            {
+                ChildId = _config.ChildId,
+                DeviceId = _config.DeviceId,
+                Severity = "info",
+                Category = "install_request",
+                Title = Title,
+                // The label is what a parent reads; the id is detail. The server rejects a label that
+                // is only the id (the Bureau's rule), so an app whose label is missing never got here.
+                Body = $"{app.Label} ({app.Id}) was installed on this device",
+                Metadata = new Dictionary<string, object>
+                {
+                    ["packageId"] = app.Id,
+                    ["appName"] = app.Label,
+                },
+                DedupeKey = AppInstallPolicy.DedupeKey(app.Id, at),
+            }, ct).ConfigureAwait(false);
+
+            if (!sent)
+            {
+                // Not remembered: a failed POST is retried on the next pass rather than lost.
+                continue;
+            }
+
+            _store.RememberInstall(app.Id, at);
+            alerted++;
+        }
+
+        return alerted;
+    }
+}
