@@ -279,6 +279,7 @@
     <string name="pin_gate_reason_remove">Korumayı kaldırmak için ebeveyninin PIN\'i gerekir.</string>
     <string name="pin_gate_reason_ring">Zili durdurmak için ebeveyninin PIN\'i gerekir.</string>
     <string name="pin_gate_reason_settings">Bu ayarı değiştirmek için ebeveyninin PIN\'i gerekir.\nEbeveynine bildirim gönderildi.</string>
+    <string name="pin_gate_reason_parent_settings">Ebeveyn ayarlarını açmak için ebeveyninin PIN\'i gerekir.</string>
 
     <!-- RingActivity -->
     <string name="ring_title">🔔 Ebeveynin bu telefonu çaldırıyor</string>
@@ -512,6 +513,8 @@
     <!-- Parent settings and location-off block -->
     <string name="c01_parent_settings">Ebeveyn ayarları</string>
     <string name="c01_parent_settings_subtitle">Yeniden eşleştir veya korumayı kaldır (ebeveyn PIN\'i)</string>
+    <string name="c01_finish_setup_title">Kurulumu tamamla</string>
+    <string name="c01_finish_setup_subtitle">Son adım kaldı — ebeveyninden iste (ebeveyn PIN\'i)</string>
     <string name="pin_gate_settings_unlocked_hint">OSRA\'yı kaldırmak için OSRA\'yı açın, ardından Ebeveyn ayarları ve Korumayı kaldır adımlarını izleyin.</string>
 
     <string name="location_off_block_pill">Konum kapalı</string>
