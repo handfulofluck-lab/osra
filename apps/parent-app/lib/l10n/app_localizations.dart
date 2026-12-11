@@ -396,17 +396,35 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
-  /// No description provided for @mfaCodeLabel.
+  /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:
-  /// **'Authenticator code'**
-  String get mfaCodeLabel;
+  /// **'Enter your 6-digit code'**
+  String get mfaLoginStepTitle;
 
-  /// No description provided for @mfaCodeHelper.
+  /// No description provided for @mfaLoginStepBody.
   ///
   /// In en, this message translates to:
-  /// **'Only if two-step verification is on for your account.'**
-  String get mfaCodeHelper;
+  /// **'Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.'**
+  String get mfaLoginStepBody;
+
+  /// No description provided for @mfaLoginVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get mfaLoginVerify;
+
+  /// No description provided for @mfaLoginBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a different account'**
+  String get mfaLoginBack;
+
+  /// No description provided for @mfaLoginCodeWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'That code didn\'t work. Enter the newest code from your app.'**
+  String get mfaLoginCodeWrong;
 
   /// No description provided for @signIn.
   ///

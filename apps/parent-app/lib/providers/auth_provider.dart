@@ -38,6 +38,9 @@ const kValidationFailedPrefix = 'validation_failed:';
 /// #1305 item 12: registration was accepted but the details typed cannot sign in (the address is taken).
 const String kRegisterCheckInbox = 'register_check_inbox';
 
+/// #1259: [AuthState.error] when the server answered a sign-in with `401 mfa_required`.
+const String kAuthMfaRequired = 'mfa_required';
+
 /// Immutable authentication state for the signed-in parent.
 @immutable
 class AuthState {
@@ -488,13 +491,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (err == 'mfa_sms_unavailable' || err.startsWith('sms_') || err == 'too_many_attempts') {
           return 'sms:$err';
         }
+        // #1259: `mfa_required` is the server asking for the authenticator code (none sent, or the one
+        // sent was not accepted). The sign-in screen needs the code itself to open its second step, so it
+        // is passed through and not folded into "Invalid authentication code".
+        if (err == 'mfa_required') return kAuthMfaRequired;
         final lower = err.toLowerCase();
         if (e.response?.statusCode == 401 && (lower.contains('mfa') || lower == 'invalid_code')) {
           return 'Invalid authentication code';
         }
         if (err == 'invalid_credentials' ||
             err == 'email_taken' ||
-            err == 'mfa_required' ||
             err == 'consent_text_outdated') {
           return err;
         }

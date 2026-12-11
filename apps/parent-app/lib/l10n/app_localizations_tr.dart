@@ -174,11 +174,21 @@ class AppLocalizationsTr extends AppLocalizations {
   String get passwordLabel => 'Şifre';
 
   @override
-  String get mfaCodeLabel => 'Kimlik doğrulayıcı kodu';
+  String get mfaLoginStepTitle => '6 haneli kodunuzu girin';
 
   @override
-  String get mfaCodeHelper =>
-      'Yalnızca hesabınızda iki adımlı doğrulama açıksa gereklidir.';
+  String get mfaLoginStepBody =>
+      'Bu hesapta iki adımlı doğrulama açık. Kimlik doğrulayıcı uygulamanızı açın ve OSRA için gösterilen kodu girin.';
+
+  @override
+  String get mfaLoginVerify => 'Doğrula';
+
+  @override
+  String get mfaLoginBack => 'Farklı bir hesap kullan';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Bu kod kabul edilmedi. Uygulamanızdaki en yeni kodu girin.';
 
   @override
   String get signIn => 'Giriş yap';
