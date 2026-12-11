@@ -8,7 +8,6 @@ import 'package:intl/intl.dart';
 
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
-import '../../core/date_formatting.dart';
 import '../../core/digits.dart';
 import '../../core/ltr_isolate.dart';
 import '../../l10n/l10n.dart';
@@ -63,12 +62,12 @@ bool isP14RequestAlert(Alert alert) =>
 int computeP14BadgeCount(Iterable<Alert> alerts) {
   var count = 0;
   for (final a in alerts) {
-    if (a.acknowledged) continue;
     if (isP14RequestAlert(a)) {
-      if (a.timeRequestExpired) continue;
+      if (!isPendingParentRequest(a)) continue;
       count++;
       continue;
     }
+    if (a.acknowledged) continue;
     final level = p14LevelForSeverity(a.severity);
     if (level == P14AlertLevel.urgent || level == P14AlertLevel.checkSoon) {
       count++;
@@ -456,8 +455,7 @@ class _AlertsP14ScreenState extends ConsumerState<AlertsP14Screen> {
     final groups = <String, List<Alert>>{};
     final dayOrder = <String>[];
     for (final a in activeItems) {
-      final ts = a.effectiveTimestamp;
-      final day = a.timeRequestDay ?? (ts == null ? 'Unknown' : dayKey(ts.toLocal()));
+      final day = alertLocalDayKey(a);
       if (!groups.containsKey(day)) {
         groups[day] = [];
         dayOrder.add(day);
