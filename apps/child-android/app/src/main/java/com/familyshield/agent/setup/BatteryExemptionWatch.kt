@@ -78,6 +78,20 @@ object BatteryExemptionWatch {
     fun marksDropLogged(verdict: BatteryExemptionVerdict): Boolean =
         verdict == BatteryExemptionVerdict.DROPPED
 
+    /**
+     * #1636 (notice row): whether the child phone shows the "Battery setting changed" notice for this verdict.
+     *
+     * Only a fresh `DROPPED` does. `ALREADY_LOGGED` stays quiet so a boot, an update and a health sample in the
+     * same episode show one notice, and `UNCONFIRMED` stays quiet so a MIUI family whose battery step is
+     * parent-attested in PowerKeeper (case A) is never nagged.
+     */
+    fun showsNotice(verdict: BatteryExemptionVerdict): Boolean =
+        verdict == BatteryExemptionVerdict.DROPPED
+
+    /** A positive Android read ends the episode, so a notice still on screen is withdrawn. */
+    fun clearsNotice(verdict: BatteryExemptionVerdict): Boolean =
+        verdict == BatteryExemptionVerdict.HELD
+
     /** The log line the two receivers write; both events share it so the capture can be grepped once. */
     fun logLine(verdict: BatteryExemptionVerdict, reason: String): String =
         "battery_exemption verdict=" + verdict.name.lowercase() + " reason=" + reason

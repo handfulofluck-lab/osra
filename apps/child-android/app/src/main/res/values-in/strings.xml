@@ -480,4 +480,7 @@
     <string name="lock_emergency_note">Panggilan darurat tetap berfungsi.</string>
     <string name="adults_join_two">%1$s dan %2$s</string>
     <string name="adults_join_three">%1$s, %2$s, dan %3$s</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">Pengaturan baterai berubah</string>
+    <string name="battery_drop_notice_body">Ponsel Anda berhenti mengizinkan OSRA berjalan di latar belakang. Ketuk untuk mengatur baterai ke \"Tidak ada pembatasan\" lagi.</string>
 </resources>
