@@ -1,0 +1,1 @@
+- Home, Screen time and Insights use the family’s local date for today’s limits and usage. Existing UTC history is retained. Local checks cover UTC+3 and UTC+8 across midnight. Device parity is pending. (#1712)

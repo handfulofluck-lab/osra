@@ -10,7 +10,7 @@ import { familyAppliedVersion } from "../lib/rulesApplied.js";
 import { defaultRuleSetRow } from "../lib/defaultRules.js";
 import { setupFor } from "../lib/capabilities.js";
 import { getRedis } from "../redis.js";
-import { eraseChildData, screenTimeTodayFromDb } from "../lib/usageModel.js";
+import { dayKey, eraseChildData, familyUsageCalendar, screenTimeTodayFromDb, usageDay } from "../lib/usageModel.js";
 import { DEVICE_TOKEN_TTL_SECONDS } from "../lib/deviceToken.js";
 import { isValidTimeZone, utcOffsetMinutes } from "../lib/digestSchedule.js";
 import { ReauthSchema, checkReauth, consentHeldElsewhere, eraseFamilyData } from "../lib/accountDeletion.js";
@@ -119,40 +119,43 @@ export async function familyRoutes(app: FastifyInstance) {
     }
     // Strip internal secrets and push tokens from parent-facing payloads, and include screenTimeTodayMinutes (FLT-02)
     const redis = getRedis();
+    const now = new Date();
     const children = await Promise.all(
       family.children.map(async (c) => {
         let screenTimeTodayMinutes = 0;
-        const today = new Date().toISOString().slice(0, 10);
-        const childUsageKey = `usage:child:${c.id}:${today}`;
-        const accumulated = await redis.get(childUsageKey).catch(() => null);
-        // Phase 2c: the Redis key is a cache of the durable AppUsageDaily rows; a flush or restart
-        // must not read as "0 minutes today". #66: presence is not authority — after a flush the
-        // next delta recreates the counter from that delta alone, and a failed rollup write leaves
-        // the cache AHEAD of the table. Deltas only grow within a day, so the larger of the two is
-        // right in both directions.
-        const cached = accumulated !== null ? parseInt(accumulated, 10) || 0 : 0;
-        const durable = await screenTimeTodayFromDb(c.id).catch(() => 0);
-        const best = Math.max(cached, durable);
-        if (best > 0) {
-          screenTimeTodayMinutes = best;
+        const calendar = familyUsageCalendar(family.timezone, c.usageLocalStartDay);
+        if (calendar) {
+          screenTimeTodayMinutes = await screenTimeTodayFromDb(c.id, now, calendar);
         } else {
-          for (const d of c.devices) {
-            const raw = await redis.get(`device:${d.id}:telemetry`).catch(() => null);
-            if (raw) {
-              try {
-                const tel = JSON.parse(raw);
-                if (typeof tel.totalMinutes === "number") {
-                  screenTimeTodayMinutes += tel.totalMinutes;
-                }
-              } catch {}
+          const today = now.toISOString().slice(0, 10);
+          const childUsageKey = `usage:child:${c.id}:${today}`;
+          const accumulated = await redis.get(childUsageKey).catch(() => null);
+          // #66: a flush can leave the cache behind, and a failed rollup write can leave it ahead.
+          // The UTC counters grow inside a day, so use whichever has the larger total.
+          const cached = accumulated !== null ? parseInt(accumulated, 10) || 0 : 0;
+          const durable = await screenTimeTodayFromDb(c.id, now).catch(() => 0);
+          const best = Math.max(cached, durable);
+          if (best > 0) {
+            screenTimeTodayMinutes = best;
+          } else {
+            for (const d of c.devices) {
+              const raw = await redis.get(`device:${d.id}:telemetry`).catch(() => null);
+              if (raw) {
+                try {
+                  const tel = JSON.parse(raw);
+                  if (typeof tel.totalMinutes === "number") screenTimeTodayMinutes += tel.totalMinutes;
+                } catch {}
+              }
             }
           }
         }
         // Issue #475: the pair the rule screens compare, on the request the app already makes. The child
         // endpoint answers the same two numbers from the same rule — one row asserts they agree.
+        const { usageLocalStartDay: _usageLocalStartDay, ...child } = c;
         return {
-          ...c,
+          ...child,
           screenTimeTodayMinutes,
+          screenTimeUsageDay: dayKey(usageDay(now, calendar?.timeZone)),
           rulesVersion: (c as { ruleSet?: { rulesVersion?: number } | null }).ruleSet?.rulesVersion ?? null,
           // #865: one reduction for the whole app — the same function the telemetry push fires on, so the
           // number a parent is shown and the number the push announces cannot drift apart.
