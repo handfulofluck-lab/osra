@@ -5908,4 +5908,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'تم التحديث';
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (النسخة الثانية)';
+  }
 }

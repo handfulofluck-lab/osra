@@ -5563,4 +5563,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Updated';
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (second copy)';
+  }
 }

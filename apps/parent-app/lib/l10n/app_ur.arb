@@ -1552,5 +1552,14 @@
   "playProtectStepDone": "اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے",
   "playProtectAnimScan": "Play Protect اسکین",
   "playProtectAnimInstallAnyway": "بہر حال انسٹال کریں",
-  "playProtectAnimDone": "اپ ڈیٹ مکمل"
+  "playProtectAnimDone": "اپ ڈیٹ مکمل",
+  "socialAppSecondCopy": "{app} (دوسرا نسخہ)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  }
 }

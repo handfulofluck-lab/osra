@@ -5655,4 +5655,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Mis à jour';
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (deuxième copie)';
+  }
 }

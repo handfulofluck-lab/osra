@@ -1552,5 +1552,14 @@
   "playProtectStepDone": "Güncelleme otomatik olarak tamamlanır",
   "playProtectAnimScan": "Play Protect taraması",
   "playProtectAnimInstallAnyway": "Yine de yükle",
-  "playProtectAnimDone": "Güncellendi"
+  "playProtectAnimDone": "Güncellendi",
+  "socialAppSecondCopy": "{app} (ikinci kopya)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  }
 }

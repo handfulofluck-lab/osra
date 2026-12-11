@@ -5605,4 +5605,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Diperbarui';
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
 }

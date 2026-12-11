@@ -5614,4 +5614,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (دوسرا نسخہ)';
+  }
 }

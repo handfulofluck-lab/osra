@@ -2054,5 +2054,14 @@
   "playProtectStepDone": "يكتمل التحديث تلقائيًا",
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
-  "playProtectAnimDone": "تم التحديث"
+  "playProtectAnimDone": "تم التحديث",
+  "socialAppSecondCopy": "{app} (النسخة الثانية)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -1728,7 +1728,8 @@ class AlertTile extends ConsumerWidget {
     if (alert.hasSocialCountSummary) {
       final appKey =
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
-      final appLabel = ltrIsolate(socialAppLabel(appKey, l10n));
+      final isSecondCopy = alert.metadata['secondCopy'] == true;
+      final appLabel = ltrIsolate(socialAppLabel(appKey, l10n, isSecondCopy));
       titleText =
           l10n.socialAlertCountTitle(alert.socialMessageCount, appLabel);
       final latestAt = alert.effectiveTimestamp;

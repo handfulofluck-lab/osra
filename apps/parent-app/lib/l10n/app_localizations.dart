@@ -8893,6 +8893,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Updated'**
   String get playProtectAnimDone;
+
+  /// App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).
+  ///
+  /// In en, this message translates to:
+  /// **'{app} (second copy)'**
+  String socialAppSecondCopy(String app);
 }
 
 class _AppLocalizationsDelegate

@@ -1503,5 +1503,14 @@
   "playProtectStepDone": "Kemas kini selesai secara automatik",
   "playProtectAnimScan": "Imbasan Play Protect",
   "playProtectAnimInstallAnyway": "Pasang juga",
-  "playProtectAnimDone": "Dikemas kini"
+  "playProtectAnimDone": "Dikemas kini",
+  "socialAppSecondCopy": "{app} (salinan kedua)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  }
 }
