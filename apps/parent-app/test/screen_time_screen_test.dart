@@ -374,4 +374,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(posted, 1, reason: 'the grant goes after the undo window');
   });
+
+  // #1677 (Bureau 23:40, required 2): the ring and the fifth button read today's acked bonuses through
+  // the home card's calculation, so the two screens cannot disagree.
+  FakeApiClient withGrants({required List<Map<String, dynamic>> grants, required int daily}) {
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: daily, weekend: 240),
+      'GET /v1/devices/dev-1/commands/history': (_) => {'items': grants},
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    return client;
+  }
+
+  Map<String, dynamic> grant({required int minutes, required DateTime ackedAt}) => {
+        'id': 'cmd-${minutes}-${ackedAt.millisecondsSinceEpoch}',
+        'type': 'bonus_time',
+        'status': 'acked',
+        'payload': {'minutes': minutes},
+        'createdAt': ackedAt.toIso8601String(),
+        'ackedAt': ackedAt.toIso8601String(),
+      };
+
+  testWidgets('S21 an acked 1440 grant today reads as No limit and removes the fifth button',
+      (tester) async {
+    await pump(tester, withGrants(
+      daily: 120,
+      grants: [grant(minutes: 1440, ackedAt: DateTime.utc(2026, 11, 26, 9))],
+    ));
+    expect(find.text(en.stNoLimitSet), findsOneWidget,
+        reason: 'a 1440 grant today is No limit, not 24 h');
+    expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsNothing,
+        reason: 'nothing left to remove');
+  });
+
+  testWidgets('S22 an acked +30 today raises the limit the ring shows by 30 minutes', (tester) async {
+    await pump(tester, withGrants(
+      daily: 120,
+      grants: [grant(minutes: 30, ackedAt: DateTime.utc(2026, 11, 26, 9))],
+    ));
+    expect(find.textContaining('2 h 30 min'), findsWidgets,
+        reason: '120 stored + 30 granted must read 2 h 30 min, as the home card does');
+    expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsOneWidget);
+  });
+
+  testWidgets('S23 a grant from yesterday changes nothing today', (tester) async {
+    await pump(tester, withGrants(
+      daily: 120,
+      grants: [grant(minutes: 1440, ackedAt: DateTime.utc(2026, 11, 25, 9))],
+    ));
+    expect(find.text(en.stNoLimitSet), findsNothing,
+        reason: 'yesterday\'s grant must not leak into today');
+    expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsOneWidget);
+  });
 }

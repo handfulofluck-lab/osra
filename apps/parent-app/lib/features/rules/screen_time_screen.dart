@@ -12,6 +12,8 @@ import '../../providers/auth_provider.dart';
 import '../../providers/clock_provider.dart';
 import '../../providers/controls_provider.dart';
 import '../../providers/family_provider.dart';
+import '../dashboard/home_p07_screen.dart'
+    show computeHomeTimeSummary, selectPrimaryHomeDevice;
 import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
@@ -290,6 +292,7 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
 
   List<Widget> _rulesSection(BuildContext context, Child child) {
     final l10n = context.l10n;
+    final overview = ref.watch(familyProvider).valueOrNull;
     final rulesAsync = ref.watch(rulesProvider(_childId));
     final rules = rulesAsync.valueOrNull;
     if (rules == null) {
@@ -308,10 +311,27 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     final daily = _pendingDaily ?? st.dailyLimitMinutes;
     final weekendStored = _pendingWeekend ?? st.weekendLimitMinutes;
     final weekend = weekendStored > 0 ? weekendStored : daily;
-    final limit = limitForToday(
-      ScreenTimeRule(dailyLimitMinutes: daily, weekendLimitMinutes: weekendStored),
-      ref.watch(clockProvider)(),
+    // #1677 (Bureau 23:40, required 2): the ring and the fifth button use the home card's own
+    // calculation, so today's acked bonuses show here too and the two screens cannot disagree.
+    // Not the server's `bonusMinutesToday`: it is a running total that never resets (#1700).
+    final stDevices = overview?.devicesFor(_childId) ?? const <Device>[];
+    final primaryDevice = selectPrimaryHomeDevice(stDevices);
+    final primaryHistory = primaryDevice != null
+        ? (ref.watch(deviceCommandHistoryProvider(primaryDevice.id)).valueOrNull ??
+            const <DeviceCommand>[])
+        : const <DeviceCommand>[];
+    final timeSummary = computeHomeTimeSummary(
+      usedMinutes: child.screenTimeTodayMinutes,
+      rules: rules,
+      now: ref.watch(clockProvider)(),
+      utcOffsetMinutes: overview?.family.utcOffsetMinutes,
+      primaryDeviceHistory: primaryHistory,
     );
+    // A stored or granted limit at or above 1440 is No limit, exactly as the child and the home card
+    // read it.
+    final limit = timeSummary.effectiveLimitMinutes >= kNoLimitMinutes
+        ? 0
+        : timeSummary.effectiveLimitMinutes;
     final paused = ref.watch(internetPausedProvider(_childId)).valueOrNull ?? false;
     // #1677 findings 1 and 2: "no limit" is kNoLimitMinutes (or the legacy 0) for either row, and the
     // switch restores the last limited value rather than dropping the parent to a made-up default.
@@ -344,12 +364,19 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                 children: [
                   // #1677 finding 3: the home card's choices, so a parent sees the same set in both
                   // places. "Rest of today" is deliberately absent until the lead says what it grants.
+                  // #1677 (Bureau 23:40, required 1): the home card's own labels, so a parent never
+                  // reads "+60" here and "+1 h" on the other screen.
                   for (final minutes in const [15, 30, 60, 120])
                     OutlinedButton(
                       key: ValueKey('screenTimeAdd$minutes'),
                       style: buttonStyle,
                       onPressed: _granting ? null : () => _grant(minutes),
-                      child: Text(ltrIsolate('+$minutes')),
+                      child: Text(switch (minutes) {
+                        15 => l10n.homeBonusPlus15,
+                        30 => l10n.homeBonusPlus30,
+                        60 => l10n.homeBonusPlus1h,
+                        _ => l10n.homeBonusPlus2h,
+                      }),
                     ),
                   OutlinedButton.icon(
                     key: const ValueKey('screenTimePause'),
