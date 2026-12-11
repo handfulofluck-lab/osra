@@ -51,6 +51,55 @@ object SetupResumePolicy {
     }
 
     /**
+     * #1647 Item A: resolves what a paired phone renders on a launcher open or resume.
+     *
+     * - Missing parent PIN (ADR-0010 §2): stays on [GuidedStage.SET_PIN].
+     * - Explicit PIN-verified management handoff (`openDeviceSetup = true`): opens [GuidedStage.STATUS].
+     * - Returning from an OS Settings / permission prompt started by active setup (`returningFromSetupPrompt = true`):
+     *   preserves [activeStage].
+     * - Otherwise (launcher open or returning after leaving OSRA to Home on a paired phone with PIN):
+     *   always opens [GuidedStage.STATUS] (Child Home) — never stuck on [GuidedStage.COMPLETE] (Step 3 of 3)
+     *   or an abandoned setup screen.
+     */
+    fun resolvePairedLaunchStage(
+        pinConfigured: Boolean,
+        activeStage: GuidedStage?,
+        openDeviceSetup: Boolean,
+        returningFromSetupPrompt: Boolean,
+    ): GuidedStage {
+        if (!pinConfigured) return GuidedStage.SET_PIN
+        if (openDeviceSetup) return GuidedStage.STATUS
+        if (returningFromSetupPrompt && activeStage != null) return activeStage
+        return GuidedStage.STATUS
+    }
+
+    /**
+     * #1647 Item A: when the user leaves OSRA to Home or another app (not opening an OS Settings/grant/PIN
+     * prompt from setup), reset paired UI back to Child Home so the next launcher tap never exposes an
+     * unlocked legacy setup/status screen or leaves the user stuck on Step 3 of 3 ([GuidedStage.COMPLETE]).
+     */
+    fun shouldResetToChildHomeOnBackground(
+        paired: Boolean,
+        pinConfigured: Boolean,
+        activeStage: GuidedStage?,
+        legacyStatusVisible: Boolean,
+        awaitingExternalSetupReturn: Boolean,
+    ): Boolean {
+        if (!paired || !pinConfigured || awaitingExternalSetupReturn) return false
+        if (legacyStatusVisible) return true
+        return activeStage != null && activeStage != GuidedStage.STATUS && activeStage != GuidedStage.SET_PIN
+    }
+
+    /**
+     * #1647 Item A: whether Child Home displays the compact "Finish setup" row (behind the parent PIN).
+     * Shown when Step 3 of 3 ("Your family rules") was left unfinished or required grants are still missing.
+     */
+    fun shouldShowFinishSetupRow(
+        finalPagePending: Boolean,
+        requiredGrantsComplete: Boolean,
+    ): Boolean = finalPagePending || !requiredGrantsComplete
+
+    /**
      * Computes the stage after returning from an OS permission prompt, admin sheet, or Settings
      * screen (`onResume` or `ActivityResultLauncher`) so an in-progress guided flow advances cleanly
      * without prematurely dropping back to [GuidedStage.STATUS].

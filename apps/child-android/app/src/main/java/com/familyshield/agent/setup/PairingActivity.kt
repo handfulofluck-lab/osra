@@ -181,6 +181,7 @@ class PairingActivity : ComponentActivity() {
 
     /** Launches the admin sheet through one place, so every return can be timed (issue #188). */
     private fun launchAdminSheet() {
+        awaitingExternalSetupReturn = true
         adminSheetLaunchedAtMs = SystemClock.elapsedRealtime()
         deviceAdminLauncher.launch(deviceAdmin.requestAdminIntent())
     }
@@ -196,6 +197,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun launchVpnConsent(intent: Intent) {
+        awaitingExternalSetupReturn = true
         com.familyshield.agent.vpn.VpnState.beginOwnConsent()
         runCatching { vpnConsentLauncher.launch(intent) }
             .onFailure { com.familyshield.agent.vpn.VpnState.endOwnConsent() }
@@ -218,6 +220,7 @@ class PairingActivity : ComponentActivity() {
     ) { onCommsPermissionsResult() }
 
     private fun launchCommsPermissions() {
+        awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { commsPermissionLauncher.launch(COMMS_PERMISSIONS) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -263,6 +266,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun launchBackgroundLocationPermission() {
+        awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { backgroundLocationLauncher.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -370,6 +374,7 @@ class PairingActivity : ComponentActivity() {
             ?.let { name -> GuidedStage.values().firstOrNull { it.name == name } }
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
+        awaitingExternalSetupReturn = savedInstanceState?.getBoolean(KEY_AWAITING_EXTERNAL_RETURN, false) ?: false
         accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
@@ -382,7 +387,18 @@ class PairingActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (settings.isPaired()) {
                 SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, settings.deviceId())
-                renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage))
+                val restoredStage = SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)
+                val stage = if (isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
+                    SetupResumePolicy.resolvePairedLaunchStage(
+                        pinConfigured = pinStore.isConfigured(),
+                        activeStage = restoredStage,
+                        openDeviceSetup = false,
+                        returningFromSetupPrompt = false,
+                    )
+                } else {
+                    restoredStage
+                }
+                renderStage(stage)
             } else {
                 SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
                 val hasTypedOrScanned = restoredScan != null ||
@@ -405,8 +421,28 @@ class PairingActivity : ComponentActivity() {
             lifecycleScope.launch {
                 if (settings.isPaired()) showStatus()
             }
+            return
+        }
+        if (isLauncherIntent(intent)) {
+            lifecycleScope.launch {
+                if (settings.isPaired()) {
+                    val stage = SetupResumePolicy.resolvePairedLaunchStage(
+                        pinConfigured = pinStore.isConfigured(),
+                        activeStage = activeGuidedStage,
+                        openDeviceSetup = false,
+                        returningFromSetupPrompt = false,
+                    )
+                    forceLegacyStatusView = false
+                    legacyStatusVisible = false
+                    awaitingExternalSetupReturn = false
+                    renderStage(stage)
+                }
+            }
         }
     }
+
+    private fun isLauncherIntent(incoming: Intent?): Boolean =
+        incoming?.action == Intent.ACTION_MAIN && incoming.hasCategory(Intent.CATEGORY_LAUNCHER)
 
     private fun consumeOpenDeviceSetupIntent(incoming: Intent?): Boolean {
         if (incoming?.getBooleanExtra(EXTRA_OPEN_DEVICE_SETUP, false) != true) return false
@@ -425,6 +461,8 @@ class PairingActivity : ComponentActivity() {
     private var guidedFirstRun = true
     private var forceChecklistView = false
     private var forceLegacyStatusView = false
+    private var legacyStatusVisible = false
+    private var awaitingExternalSetupReturn = false
     private val skippedPermissionSteps = mutableSetOf<OnboardingPolicy.Grant>()
 
     /**
@@ -509,6 +547,18 @@ class PairingActivity : ComponentActivity() {
     override fun onStop() {
         accessibilityBindObserver.stop()
         runCatching { unregisterReceiver(unlinkedReceiver) }
+        if (!isChangingConfigurations && SetupResumePolicy.shouldResetToChildHomeOnBackground(
+                paired = settings.isPairedSync(),
+                pinConfigured = pinStore.isConfigured(),
+                activeStage = activeGuidedStage,
+                legacyStatusVisible = legacyStatusVisible,
+                awaitingExternalSetupReturn = awaitingExternalSetupReturn,
+            )
+        ) {
+            forceLegacyStatusView = false
+            legacyStatusVisible = false
+            activeGuidedStage = GuidedStage.STATUS
+        }
         super.onStop()
     }
 
@@ -518,6 +568,7 @@ class PairingActivity : ComponentActivity() {
         activeGuidedStage?.let { outState.putString(KEY_GUIDED_STAGE, it.name) }
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
+        outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
         if (skippedPermissionSteps.isNotEmpty()) {
@@ -539,12 +590,17 @@ class PairingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        val returningFromExternalSetup = awaitingExternalSetupReturn
+        awaitingExternalSetupReturn = false
         // Issue #229: a grant made in Settings (not through this screen) reaches the logger here.
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
         lifecycleScope.launch {
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
+                if (legacyStatusVisible && returningFromExternalSetup) {
+                    forceLegacyStatusView = true
+                }
                 val stage = activeGuidedStage
                 if (stage == null || stage == GuidedStage.STATUS) {
                     renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), stage))
@@ -645,8 +701,11 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun finishGuidedSetupAndShowStatus() {
+        SetupCompletionStore.markFinalPageFinished(this, settings.deviceIdSync())
         activeGuidedStage = GuidedStage.STATUS
         forceChecklistView = false
+        forceLegacyStatusView = false
+        legacyStatusVisible = false
         showStatus()
     }
 
@@ -1202,6 +1261,7 @@ class PairingActivity : ComponentActivity() {
     }
 
     private fun openDeviceAdminSettings() {
+        awaitingExternalSetupReturn = true
         // The direct action is not in the public SDK constant list (it is a Settings intent string);
         // fall back to Security, from which Device admin apps is one tap away.
         try {
@@ -1239,6 +1299,7 @@ class PairingActivity : ComponentActivity() {
     private fun requirePinWithStatus(reason: String, action: (pinVerified: Boolean) -> Unit) {
         if (!pinStore.isConfigured()) { action(false); return }
         pendingGuardedAction = { action(true) }
+        awaitingExternalSetupReturn = true
         guardLauncher.launch(Intent(this, TamperGuardActivity::class.java).putExtra(TamperGuardActivity.EXTRA_REASON, reason))
     }
 
@@ -1247,9 +1308,11 @@ class PairingActivity : ComponentActivity() {
         if (!OnboardingPolicy.canComplete(rows)) { showChecklist(rows, firstRun = guidedFirstRun); return }
         if (settings.isPairedSync()) {
             SetupCompletionStore.markCompleted(this, settings.deviceIdSync())
+            SetupCompletionStore.markFinalPagePending(this, settings.deviceIdSync())
         }
         syncRecentsExclusion()
         statusScreenShown = false
+        legacyStatusVisible = false
         activeGuidedStage = GuidedStage.COMPLETE
         if (ChildUxFlags.c05FirstRunEnabled) {
             val cached = rules.cachedRules()
@@ -1498,7 +1561,10 @@ class PairingActivity : ComponentActivity() {
                 copy = copy,
                 onGrant = { requestGrant(g) },
                 onOpenAppInfo = if (restrictedGuide != null) {
-                    { runCatching { startActivity(grants.appInfoIntent()) } }
+                    {
+                        awaitingExternalSetupReturn = true
+                        runCatching { startActivity(grants.appInfoIntent()) }
+                    }
                 } else {
                     null
                 },
@@ -1567,7 +1633,9 @@ class PairingActivity : ComponentActivity() {
             if (packageManager.resolveActivity(guide, 0) != null) {
                 PermissionGuideGate.markShown(this, g.name, substep)
                 pendingGuideGrant = g
+                awaitingExternalSetupReturn = true
                 if (runCatching { guideLauncher.launch(guide) }.isSuccess) return
+                awaitingExternalSetupReturn = false
                 pendingGuideGrant = null
             }
         }
@@ -1591,6 +1659,7 @@ class PairingActivity : ComponentActivity() {
                 else requestLocationPermission()
             }
             OnboardingPolicy.Grant.BATTERY -> {
+                awaitingExternalSetupReturn = true
                 val plan = grants.planBatteryLaunch()
                 val primaryLaunched = runCatching { startActivity(plan.primaryIntent) }.isSuccess
                 if (MiuiAutostartPolicy.shouldRecordBatterySaverOpened(
@@ -1609,6 +1678,7 @@ class PairingActivity : ComponentActivity() {
                 if (g == OnboardingPolicy.Grant.ACCESSIBILITY) {
                     launchAccessibilitySettings(intent)
                 } else {
+                    awaitingExternalSetupReturn = true
                     runCatching { startActivity(intent) }
                 }
             }
@@ -1621,6 +1691,7 @@ class PairingActivity : ComponentActivity() {
      * to the general Accessibility list, logs failures, and shows guidance if both fail.
      */
     private fun launchAccessibilitySettings(intent: Intent) {
+        awaitingExternalSetupReturn = true
         val outcome = AccessibilitySettingsIntent.launchWithFallback(
             primary = intent,
             fallback = AccessibilitySettingsIntent.fallbackAction(intent.action.orEmpty())?.let { action ->
@@ -1716,6 +1787,7 @@ class PairingActivity : ComponentActivity() {
         syncRecentsExclusion()
         val forceLegacy = forceLegacyStatusView
         forceLegacyStatusView = false
+        legacyStatusVisible = forceLegacy || !com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled
         lifecycleScope.launch {
             val childId = settings.childId() ?: "-"
             val deviceId = settings.deviceId() ?: "-"
@@ -1757,6 +1829,7 @@ class PairingActivity : ComponentActivity() {
             }
 
             if (!forceLegacy && com.familyshield.agent.ui.theme.ChildUxFlags.c01ChildHomeEnabled) {
+                legacyStatusVisible = false
                 val initialCopy = buildChildHomeCopy()
                 childHomeCopyState.value = initialCopy
                 startChildHomeRefresh()
@@ -1774,9 +1847,24 @@ class PairingActivity : ComponentActivity() {
                             }
                         },
                         onOpenDeviceSetup = {
-                            stopChildHomeRefresh()
-                            forceLegacyStatusView = true
-                            showStatus()
+                            // #1647 Item A: the setup/status screen is only reachable behind the parent PIN.
+                            requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
+                                stopChildHomeRefresh()
+                                forceLegacyStatusView = true
+                                showStatus()
+                            }
+                        },
+                        onFinishSetup = {
+                            requirePin(TamperGuardActivity.REASON_PARENT_SETTINGS) {
+                                stopChildHomeRefresh()
+                                guidedFirstRun = false
+                                val rows = currentOnboardingRows()
+                                if (OnboardingPolicy.canComplete(rows)) {
+                                    showComplete()
+                                } else {
+                                    showChecklist(rows, firstRun = false)
+                                }
+                            }
                         },
                         requestSendState = childHomeSendState.value,
                     )
@@ -1804,6 +1892,7 @@ class PairingActivity : ComponentActivity() {
                 return@launch
             }
             stopChildHomeRefresh()
+            legacyStatusVisible = true
 
             val tier = deviceAdmin.tier()
             replaceWith {
@@ -2066,6 +2155,7 @@ class PairingActivity : ComponentActivity() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         }
+        awaitingExternalSetupReturn = true
         TamperState.beginOwnPermissionPrompt()
         runCatching { locationPermissionLauncher.launch(perms) }
             .onFailure { TamperState.endOwnPermissionPrompt() }
@@ -2438,6 +2528,10 @@ class PairingActivity : ComponentActivity() {
 
         val headerTitle = getString(R.string.c01_header_title)
         val avatarInitial = headerTitle.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "O"
+        val showFinishSetup = SetupResumePolicy.shouldShowFinishSetupRow(
+            finalPagePending = SetupCompletionStore.isFinalPagePendingForDevice(this, settings.deviceIdSync()),
+            requiredGrantsComplete = OnboardingPolicy.canComplete(currentOnboardingRows()),
+        )
 
         return com.familyshield.agent.ui.home.ChildHomeCopy(
             avatarInitial = avatarInitial,
@@ -2489,6 +2583,8 @@ class PairingActivity : ComponentActivity() {
             openDeviceSetupLabel = getString(R.string.c01_open_device_setup),
             parentSettingsTitle = getString(R.string.c01_parent_settings),
             parentSettingsSubtitle = getString(R.string.c01_parent_settings_subtitle),
+            finishSetupTitle = if (showFinishSetup) getString(R.string.c01_finish_setup_title) else "",
+            finishSetupSubtitle = if (showFinishSetup) getString(R.string.c01_finish_setup_subtitle) else "",
             activityItems = activityItems,
             activityEmptyLine = getString(R.string.c01_activity_empty),
             dialogCloseLabel = getString(R.string.c01_close),
@@ -2704,6 +2800,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_STAGE = "guided_stage"
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
+        private const val KEY_AWAITING_EXTERNAL_RETURN = "awaiting_external_return"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"
