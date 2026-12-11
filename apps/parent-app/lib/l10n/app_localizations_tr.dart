@@ -5596,6 +5596,14 @@ class AppLocalizationsTr extends AppLocalizations {
   String get playProtectAnimDone => 'Güncellendi';
 
   @override
+  String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.';
+  }
+
+  @override
   String get setupRoutineTitle => 'Günlük rutin';
 
   @override

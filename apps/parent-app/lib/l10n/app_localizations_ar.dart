@@ -5910,6 +5910,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playProtectAnimDone => 'تم التحديث';
 
   @override
+  String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'تم فصل هاتف $childName. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.';
+  }
+
+  @override
   String get setupRoutineTitle => 'الروتين اليومي';
 
   @override

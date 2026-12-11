@@ -1553,6 +1553,8 @@
   "playProtectAnimScan": "Play Protect taraması",
   "playProtectAnimInstallAnyway": "Yine de yükle",
   "playProtectAnimDone": "Güncellendi",
+  "alertTitleUnpairedByParentPin": "Telefon bağlantısı kesildi",
+  "alertBodyUnpairedByParentPin": "{childName} adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.",
   "setupRoutineTitle": "Günlük rutin",
   "setupRoutineBody": "{child} için geçerli olanları seçin. Bunları istediğiniz zaman değiştirebilirsiniz.",
   "setupRoutineDailyLimit": "Günlük ekran süresi",

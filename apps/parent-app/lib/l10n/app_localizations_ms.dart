@@ -5607,6 +5607,14 @@ class AppLocalizationsMs extends AppLocalizations {
   String get playProtectAnimDone => 'Dikemas kini';
 
   @override
+  String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Telefon $childName telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.';
+  }
+
+  @override
   String get setupRoutineTitle => 'Rutin harian';
 
   @override

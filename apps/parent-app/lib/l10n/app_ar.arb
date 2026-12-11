@@ -2055,6 +2055,8 @@
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
   "playProtectAnimDone": "تم التحديث",
+  "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
+  "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.",
   "setupRoutineTitle": "الروتين اليومي",
   "setupRoutineBody": "اختر ما ينطبق على {child}. يمكنك تغيير ذلك في أي وقت.",
   "setupRoutineDailyLimit": "وقت الشاشة اليومي",

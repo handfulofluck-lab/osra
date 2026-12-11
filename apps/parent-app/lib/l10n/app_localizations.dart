@@ -8894,6 +8894,18 @@ abstract class AppLocalizations {
   /// **'Updated'**
   String get playProtectAnimDone;
 
+  /// No description provided for @alertTitleUnpairedByParentPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone disconnected'**
+  String get alertTitleUnpairedByParentPin;
+
+  /// Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.'**
+  String alertBodyUnpairedByParentPin(String childName);
+
   /// No description provided for @setupRoutineTitle.
   ///
   /// In en, this message translates to:

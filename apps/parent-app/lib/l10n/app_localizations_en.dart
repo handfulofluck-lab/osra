@@ -5565,6 +5565,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playProtectAnimDone => 'Updated';
 
   @override
+  String get alertTitleUnpairedByParentPin => 'Phone disconnected';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.';
+  }
+
+  @override
   String get setupRoutineTitle => 'Daily routine';
 
   @override

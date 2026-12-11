@@ -5607,6 +5607,14 @@ class AppLocalizationsId extends AppLocalizations {
   String get playProtectAnimDone => 'Diperbarui';
 
   @override
+  String get alertTitleUnpairedByParentPin => 'Ponsel terputus';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Ponsel $childName telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.';
+  }
+
+  @override
   String get setupRoutineTitle => 'Rutinitas harian';
 
   @override

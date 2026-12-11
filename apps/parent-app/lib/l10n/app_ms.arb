@@ -1504,6 +1504,8 @@
   "playProtectAnimScan": "Imbasan Play Protect",
   "playProtectAnimInstallAnyway": "Pasang juga",
   "playProtectAnimDone": "Dikemas kini",
+  "alertTitleUnpairedByParentPin": "Telefon terputus sambungan",
+  "alertBodyUnpairedByParentPin": "Telefon {childName} telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.",
   "setupRoutineTitle": "Rutin harian",
   "setupRoutineBody": "Pilih apa yang sesuai untuk {child}. Anda boleh menukarnya pada bila-bila masa.",
   "setupRoutineDailyLimit": "Masa skrin harian",

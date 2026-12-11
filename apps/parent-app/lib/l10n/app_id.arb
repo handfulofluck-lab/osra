@@ -1504,6 +1504,8 @@
   "playProtectAnimScan": "Pemindaian Play Protect",
   "playProtectAnimInstallAnyway": "Tetap instal",
   "playProtectAnimDone": "Diperbarui",
+  "alertTitleUnpairedByParentPin": "Ponsel terputus",
+  "alertBodyUnpairedByParentPin": "Ponsel {childName} telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.",
   "setupRoutineTitle": "Rutinitas harian",
   "setupRoutineBody": "Pilih yang berlaku untuk {child}. Anda dapat mengubahnya kapan saja.",
   "setupRoutineDailyLimit": "Durasi layar harian",
