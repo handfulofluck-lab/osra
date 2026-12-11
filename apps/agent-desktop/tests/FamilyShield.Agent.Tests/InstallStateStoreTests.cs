@@ -29,7 +29,7 @@ public sealed class InstallStateStoreTests : IDisposable
     {
         using var store = Open();
         Assert.False(store.InstallSeedRecorded());
-        Assert.False(store.InstallKnown("Mozilla.Firefox"));
+        Assert.False(store.InstallSeededKnown("Mozilla.Firefox"));
         Assert.Null(store.InstallLastAlert("Mozilla.Firefox"));
     }
 
@@ -40,8 +40,8 @@ public sealed class InstallStateStoreTests : IDisposable
         store.RecordInstallSeed(new[] { "Mozilla.Firefox", "Microsoft.Edge" });
 
         Assert.True(store.InstallSeedRecorded());
-        Assert.True(store.InstallKnown("Mozilla.Firefox"));
-        Assert.True(store.InstallKnown("Microsoft.Edge"));
+        Assert.True(store.InstallSeededKnown("Mozilla.Firefox"));
+        Assert.True(store.InstallSeededKnown("Microsoft.Edge"));
         // Seeded apps are known but never "alerted": the policy must still call them news only if
         // they were not in the seed, and the seed must not look like a page that already happened.
         Assert.Null(store.InstallLastAlert("Mozilla.Firefox"));
@@ -53,8 +53,8 @@ public sealed class InstallStateStoreTests : IDisposable
         using var store = Open();
         store.RecordInstallSeed(new[] { "Microsoft.Edge" });
 
-        Assert.True(store.InstallKnown("microsoft.edge"));
-        Assert.True(store.InstallKnown("  MICROSOFT.EDGE  "));
+        Assert.True(store.InstallSeededKnown("microsoft.edge"));
+        Assert.True(store.InstallSeededKnown("  MICROSOFT.EDGE  "));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class InstallStateStoreTests : IDisposable
         store.RecordInstallSeed(new[] { "Mozilla.Firefox", "Microsoft.Edge" });
         store.RecordInstallSeed(new[] { "Mozilla.Firefox" });
 
-        Assert.True(store.InstallKnown("Microsoft.Edge"));
+        Assert.True(store.InstallSeededKnown("Microsoft.Edge"));
     }
 
     [Fact]
@@ -79,19 +79,19 @@ public sealed class InstallStateStoreTests : IDisposable
         var read = store.InstallLastAlert("Mozilla.Firefox");
         Assert.NotNull(read);
         Assert.Equal(at.ToUniversalTime(), read!.Value.ToUniversalTime());
-        Assert.True(store.InstallKnown("mozilla.firefox"));
+        Assert.True(store.InstallSeededKnown("mozilla.firefox"));
     }
 
     [Fact]
-    public void RememberingWithoutAMomentKeepsItSilentButKnown()
+    public void AnAlertedAppIsNotSeededKnown()
     {
-        // The `RememberSilently` branch of the policy: inside the throttle window, no page, but the
-        // app must be known so the next tick does not page either.
+        // The distinction the throttle depends on: an app that alerted may become news again after the
+        // window, so it must not look like one that came with the machine.
         using var store = Open();
-        store.RememberInstall("Mozilla.Firefox");
+        store.RememberInstall("Mozilla.Firefox", new DateTimeOffset(2026, 12, 12, 1, 0, 0, TimeSpan.Zero));
 
-        Assert.True(store.InstallKnown("Mozilla.Firefox"));
-        Assert.Null(store.InstallLastAlert("Mozilla.Firefox"));
+        Assert.False(store.InstallSeededKnown("Mozilla.Firefox"));
+        Assert.NotNull(store.InstallLastAlert("Mozilla.Firefox"));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class InstallStateStoreTests : IDisposable
 
         using var reopened = Open();
         Assert.True(reopened.InstallSeedRecorded());
-        Assert.True(reopened.InstallKnown("Microsoft.Edge"));
+        Assert.True(reopened.InstallSeededKnown("Microsoft.Edge"));
         Assert.NotNull(reopened.InstallLastAlert("Mozilla.Firefox"));
     }
 
@@ -122,7 +122,7 @@ public sealed class InstallStateStoreTests : IDisposable
         });
 
         Assert.True(store.InstallSeedRecorded());
-        Assert.True(store.InstallKnown("Microsoft.Edge"));
+        Assert.True(store.InstallSeededKnown("Microsoft.Edge"));
     }
 
     public void Dispose()

@@ -451,11 +451,21 @@ public sealed class LocalRuleStore : IDisposable
         }
     }
 
-    /// <summary>True when the app is in the seed or has already been reported.</summary>
-    public bool InstallKnown(string packageId)
+    /// <summary>
+    /// True when the app was in the pairing seed, which means it is **never** news.
+    ///
+    /// An app that has *alerted* is deliberately not "seeded known": the 24 h throttle is what keeps it
+    /// quiet, and after the window a reinstall is a new install event the parent may want to see. The
+    /// first version of this code conflated the two and made the throttle unreachable.
+    /// </summary>
+    public bool InstallSeededKnown(string packageId)
     {
         EnsureOpen();
-        lock (_gate) return ReadInstallState().Apps.ContainsKey(NormalizeInstallId(packageId));
+        lock (_gate)
+        {
+            var key = NormalizeInstallId(packageId);
+            return ReadInstallState().Apps.TryGetValue(key, out var stamp) && string.IsNullOrEmpty(stamp);
+        }
     }
 
     /// <summary>When this app last raised an install alert, or null if it never has.</summary>
@@ -477,13 +487,13 @@ public sealed class LocalRuleStore : IDisposable
     }
 
     /// <summary>
-    /// Marks the app known, and records the moment it alerted when one is given.
+    /// Records that this app alerted, and when.
     ///
-    /// Called for both outcomes of <see cref="AppInstallPolicy.Decide"/>: on `Alert` after the POST was
-    /// accepted (so a failed POST is retried rather than lost), and on `RememberSilently` so the next
-    /// tick inside the throttle window stays quiet.
+    /// Called only after the POST was accepted, so a failed POST is retried rather than lost. Nothing is
+    /// written for `RememberSilently`: the throttle is derived from this timestamp, so a second pass
+    /// inside the window reaches the same decision without extra state.
     /// </summary>
-    public void RememberInstall(string packageId, DateTimeOffset? alertedAt = null)
+    public void RememberInstall(string packageId, DateTimeOffset alertedAt)
     {
         EnsureOpen();
         lock (_gate)
@@ -491,7 +501,7 @@ public sealed class LocalRuleStore : IDisposable
             var key = NormalizeInstallId(packageId);
             if (key.Length == 0) return;
             var state = ReadInstallState();
-            state.Apps[key] = alertedAt?.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            state.Apps[key] = alertedAt.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             WriteInstallState(state);
         }
     }

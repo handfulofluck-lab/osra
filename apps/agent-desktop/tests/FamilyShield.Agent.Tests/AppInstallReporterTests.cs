@@ -58,7 +58,7 @@ public sealed class AppInstallReporterTests : IDisposable
         Assert.Equal(0, alerted);
         Assert.Empty(api.Posted);
         Assert.True(store.InstallSeedRecorded());
-        Assert.True(store.InstallKnown("{firefox}"));
+        Assert.True(store.InstallSeededKnown("{firefox}"));
     }
 
     [Fact]
@@ -94,14 +94,15 @@ public sealed class AppInstallReporterTests : IDisposable
         using var store = OpenStore();
         var source = new FakeSource();
         source.Apps.Add(new InstalledApp("{edge}", "Microsoft Edge"));
-        var failing = new FakeApi { Ok = false };
-        var reporter = new AppInstallReporter(source, store, failing, new AgentConfig());
+        var api = new FakeApi { Ok = false };
+        var reporter = new AppInstallReporter(source, store, api, new AgentConfig());
         await reporter.RunOnceAsync("OSRA.Agent");
 
         source.Apps.Add(new InstalledApp("{firefox}", "Mozilla Firefox"));
         Assert.Equal(0, await reporter.RunOnceAsync("OSRA.Agent"));   // post failed
-        Assert.False(store.InstallKnown("{firefox}"));                // so it stays news
+        Assert.Null(store.InstallLastAlert("{firefox}"));             // so it was not remembered
 
+        api.Ok = true;
         Assert.Equal(1, await reporter.RunOnceAsync("OSRA.Agent"));   // retried on the next pass
     }
 

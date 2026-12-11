@@ -56,15 +56,12 @@ public sealed class AppInstallReporter
         foreach (var app in installed)
         {
             if (string.IsNullOrWhiteSpace(app.Id)) continue;
-            if (_store.InstallKnown(app.Id)) continue;
-            if (string.IsNullOrWhiteSpace(app.Label))
-            {
-                // Defence in depth: the reader drops entries with no display name, but an id with a
-                // blank label must never become a page that reads as a package id. Remembered so the
-                // next pass does not reconsider it.
-                _store.RememberInstall(app.Id);
-                continue;
-            }
+            // Seeded apps are never news. An app that alerted is *not* skipped here: the throttle below
+            // decides whether its reinstall is a new event.
+            if (_store.InstallSeededKnown(app.Id)) continue;
+            // Defence in depth: the reader drops entries with no display name, but an id with a blank
+            // label must never become a page that reads as a package id.
+            if (string.IsNullOrWhiteSpace(app.Label)) continue;
 
             var at = _now();
             var action = AppInstallPolicy.Decide(
@@ -77,8 +74,8 @@ public sealed class AppInstallReporter
 
             if (action == AppInstallPolicy.InstallAction.RememberSilently)
             {
-                // Inside the throttle: quiet, but known, so the next pass is quiet too.
-                _store.RememberInstall(app.Id);
+                // Inside the throttle. Nothing is written: the last-alert moment already makes the next
+                // pass reach the same decision, and writing here would make a reinstall never news again.
                 continue;
             }
 
