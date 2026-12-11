@@ -112,6 +112,24 @@ object SetupResumePolicy {
     }
 
     /**
+     * #1725: whether a redraw of the paired status screen keeps parent settings on display.
+     *
+     * A prompt opened from parent settings (VPN consent for the web filter, the admin sheet, a location
+     * prompt) reports its result to the activity, and three rows redraw the screen a moment after their tap.
+     * Each used to draw the STATUS stage, which is Child Home, so the parent had to enter the PIN again.
+     *
+     * Parent settings is only ever on display after the PIN was passed, and `onStop` or a refused PIN closes
+     * it, so "it is on display now" is the whole condition: a redraw never opens it, it only stops closing it.
+     * An active guided stage is not a status redraw and is left to the setup flow.
+     */
+    fun statusRefreshKeepsParentSettings(
+        pinConfigured: Boolean,
+        activeStage: GuidedStage?,
+        parentSettingsVisible: Boolean,
+    ): Boolean =
+        pinConfigured && parentSettingsVisible && (activeStage == null || activeStage == GuidedStage.STATUS)
+
+    /**
      * #1647 Item A: when the user leaves OSRA to Home or another app (not opening an OS Settings/grant/PIN
      * prompt from setup), reset paired UI back to Child Home so the next launcher tap never exposes an
      * unlocked legacy setup/status screen or leaves the user stuck on Step 3 of 3 ([GuidedStage.COMPLETE]).

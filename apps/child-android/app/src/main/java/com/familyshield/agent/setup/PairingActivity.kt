@@ -675,8 +675,27 @@ class PairingActivity : ComponentActivity() {
                 canComplete = OnboardingPolicy.canComplete(rows),
                 forceChecklist = forceChecklistView,
             )
-            renderStage(next)
+            // #1725: a prompt opened from parent settings (VPN consent, admin sheet, location) reports back
+            // here. The STATUS stage would draw Child Home over the settings the parent has already unlocked.
+            if (next == GuidedStage.STATUS && parentSettingsOnDisplay()) refreshStatusScreen() else renderStage(next)
         }
+    }
+
+    /** #1725: read at the moment of a redraw; `onStop` and a refused PIN have closed parent settings by then. */
+    private fun parentSettingsOnDisplay(): Boolean = SetupResumePolicy.statusRefreshKeepsParentSettings(
+        pinConfigured = pinStore.isConfigured(),
+        activeStage = activeGuidedStage,
+        parentSettingsVisible = legacyStatusVisible,
+    )
+
+    /**
+     * #1725: redraws the paired status screen without changing which one is on display. Parent settings stays
+     * parent settings; anything else gets what `showStatus()` always drew (Child Home). A redraw never opens
+     * parent settings, it only stops closing it.
+     */
+    private fun refreshStatusScreen() {
+        if (parentSettingsOnDisplay()) forceLegacyStatusView = true
+        showStatus()
     }
 
     private fun renderUnpairedStage(
@@ -768,6 +787,8 @@ class PairingActivity : ComponentActivity() {
     ) {
         statusScreenShown = false
         activeGuidedStage = null
+        // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
+        legacyStatusVisible = false
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         val brand = getString(R.string.brand_header)
@@ -833,6 +854,8 @@ class PairingActivity : ComponentActivity() {
     ) {
         statusScreenShown = false
         activeGuidedStage = null
+        // #1725: an unpaired screen is not parent settings; a later status redraw must not read a stale flag.
+        legacyStatusVisible = false
         skippedPermissionSteps.clear()
         syncRecentsExclusion()
         if (ChildUxFlags.c05FirstRunEnabled) {
@@ -1798,7 +1821,7 @@ class PairingActivity : ComponentActivity() {
                     text = getString(R.string.setup_web_filter_reconnect)
                     setOnClickListener {
                         com.familyshield.agent.vpn.FilterVpnService.start(this@PairingActivity)
-                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) showStatus() }
+                        lifecycleScope.launch { kotlinx.coroutines.delay(800); if (settings.isPaired()) refreshStatusScreen() }
                     }
                 },
             )
@@ -2061,6 +2084,7 @@ class PairingActivity : ComponentActivity() {
                                 deviceAdmin.removeAdmin(pinVerified = pinVerified)
                                 lifecycleScope.launch {
                                     kotlinx.coroutines.delay(300)
+                                    // Lead's ruling on #1724: after Remove protection the phone shows Child Home.
                                     showStatus()
                                 }
                             }
@@ -2240,7 +2264,7 @@ class PairingActivity : ComponentActivity() {
                 startLocationServiceIfPermitted()
                 lifecycleScope.launch {
                     kotlinx.coroutines.delay(500)
-                    showStatus()
+                    refreshStatusScreen()
                 }
             }
             LocationStatus.ACTIVE -> Unit
