@@ -750,6 +750,25 @@ def test_french_hybrid_second_look_respects_default_off_flag_and_default_config(
         assert setup_qa.calls == []
 
 
+@pytest.mark.parametrize("text", ["🙂", "12345", "спасибо"])
+def test_consented_stockholm_reports_uncalibrated_without_outage(consented_staging, monkeypatch, caplog, text):
+    # Mutant: look up the uncalibrated pseudo-model as though it were a real checkpoint.
+    _, hosted, bedrock = consented_staging
+    _install_swap_prep_registry(monkeypatch, v9b_flagged=False)
+    with caplog.at_level("INFO", logger=staging_qa.__name__):
+        response = TestClient(app).post(
+            PATH, json=payload(text=text, include_provider_outcomes=True, consented_staging=True),
+        )
+    assert response.status_code == 200
+    assert response.json()["outcomes"] == {
+        "own": {"status": "uncertain", "reason": "uncalibrated_language"},
+    }
+    assert "provider unavailable" not in caplog.text
+    assert "provider uncertain" in caplog.text
+    assert bedrock.calls == []
+    hosted.assert_not_called()
+
+
 def test_consented_stockholm_mode_never_calls_bedrock_even_with_hybrid_flag_or_french_config(consented_staging, monkeypatch, caplog):
     # Mutants: allowing OSRA_STAGING_QA_HYBRID_SECOND_LOOK_ENABLED=1 in consented mode or skipping
     # the `not consented` guard in _provider_receipts violates ADR-0046.
