@@ -185,7 +185,7 @@ staging ECS task definition uses these variables (exact names from `services/api
 | `WHATSAPP_TEMPLATE_NAME` | `osra_verification_code` | Optional (matches default `DEFAULT_WHATSAPP_TEMPLATE_NAME`). |
 | `WHATSAPP_TEMPLATE_LANG` | `en` | Optional (matches default `DEFAULT_WHATSAPP_TEMPLATE_LANG`); fallback language when per-parent locale is not listed in `WHATSAPP_TEMPLATE_LANGS`. |
 | `WHATSAPP_TEMPLATE_LANGS` | _(unset until `#1692` merges and additional locales are `APPROVED`)_ | Per-parent locale allowlist added by `#1692` (e.g. `en,ar,fr,id,ms,tr,ur`); list a language only after Meta shows it `APPROVED` for the linked number. |
-| `WHATSAPP_META_API_VERSION` | `v20.0` | Optional (matches default `DEFAULT_WHATSAPP_META_API_VERSION`). |
+| `WHATSAPP_META_API_VERSION` | `v25.0` | **Set explicitly** (Meta Graph API `v20.0` is retired; matches `#1693` staging Terraform pin so sends do not depend on AWS fallback/upgrade behavior). |
 
 ## Related
 
