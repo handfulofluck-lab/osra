@@ -5689,7 +5689,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get aboutDeviceNotReported =>
-      'Henüz bildirilmedi. Bu cihaz bir sonraki bağlantısında görünür.';
+      'Henüz bildirilmedi. Bu cihaz yeniden bağlandığında burada gösterilir.';
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';

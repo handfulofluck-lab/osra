@@ -1586,6 +1586,6 @@
   "aboutDeviceEditionStore": "Mağaza",
   "aboutDeviceRowSystem": "Sistem",
   "aboutDeviceAppUpdated": "Uygulama güncellendi: {date}",
-  "aboutDeviceNotReported": "Henüz bildirilmedi. Bu cihaz bir sonraki bağlantısında görünür.",
+  "aboutDeviceNotReported": "Henüz bildirilmedi. Bu cihaz yeniden bağlandığında burada gösterilir.",
   "aboutDeviceAppKids": "OSRA Kids"
 }

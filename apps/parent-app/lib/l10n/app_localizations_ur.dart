@@ -5682,7 +5682,7 @@ class AppLocalizationsUr extends AppLocalizations {
   String get setupRoutineCardAction => 'سیٹ کریں';
 
   @override
-  String get aboutDeviceMenu => 'اس آلے کے بارے میں';
+  String get aboutDeviceMenu => 'اس ڈیوائس کے بارے میں';
 
   @override
   String get aboutDeviceRowApp => 'OSRA ایپ';
@@ -5709,7 +5709,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get aboutDeviceNotReported =>
-      'ابھی اطلاع نہیں ملی۔ یہ آلہ اگلی بار جڑے گا تو یہ ظاہر ہوگا۔';
+      'ابھی اطلاع نہیں ملی۔ اس ڈیوائس کے اگلی بار جڑنے پر یہاں نظر آئے گی۔';
 
   @override
   String get aboutDeviceAppKids => 'OSRA Kids';
