@@ -255,6 +255,11 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
     }
   }
 
+  void _backToPair() {
+    ref.read(onboardingProvider.notifier).backToPairing();
+    GoRouter.maybeOf(context)?.go('/setup/pair');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -270,16 +275,16 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
       rules?.whenData((ruleSet) => _applyRules(ruleSet, report));
     }
     final canContinue = !_saving && (inventory == null || inventory.hasValue);
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving) _backToPair();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(l10n.setupMonitoringAppBarTitle),
         leading: BackButton(
-          onPressed: _saving
-              ? null
-              : () {
-                  ref.read(onboardingProvider.notifier).backToPairing();
-                  GoRouter.maybeOf(context)?.go('/setup/pair');
-                },
+          onPressed: _saving ? null : _backToPair,
         ),
       ),
       body: ListView(
@@ -330,6 +335,7 @@ class _SetupMonitoringScreenState extends ConsumerState<SetupMonitoringScreen> {
                 : Text(l10n.setupMonitoringContinue),
           ),
         ),
+      ),
       ),
     );
   }
