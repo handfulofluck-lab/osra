@@ -3670,13 +3670,11 @@
   "stSaveFailed": "Impossible d’enregistrer la limite.",
   "stSaved": "Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.",
   "stSchoolDays": "Jours d’école",
-  "stSchoolDaysRange": "Du lundi au vendredi",
   "stUsedOf": "Temps utilisé : {used} sur {limit}",
   "stUsedToday": "Temps utilisé aujourd’hui : {used}",
   "stView": "Afficher",
   "stWeekend": "Week-end",
   "stWeekendNeedsSchool": "Définissez d’abord une limite pour les jours d’école",
-  "stWeekendRange": "Samedi et dimanche",
   "stWhereTimeWent": "Répartition du temps aujourd’hui",
   "screenTimeOpenDesc": "Limites, temps supplémentaire et utilisation du jour"
 }

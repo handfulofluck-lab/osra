@@ -3854,13 +3854,11 @@
   "stSaveFailed": "Couldn't save the limit.",
   "stSaved": "Saved. The phone picks it up when it next checks in.",
   "stSchoolDays": "School days",
-  "stSchoolDaysRange": "Monday to Friday",
   "stUsedOf": "{used} used of {limit}",
   "stUsedToday": "{used} used today",
   "stView": "View",
   "stWeekend": "Weekend",
   "stWeekendNeedsSchool": "Set a school-day limit first",
-  "stWeekendRange": "Saturday and Sunday",
   "stWhereTimeWent": "Where today's time went",
   "@stHoursMinutes": {
     "placeholders": {

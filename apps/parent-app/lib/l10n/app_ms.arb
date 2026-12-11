@@ -1544,13 +1544,11 @@
   "stSaveFailed": "Tidak dapat menyimpan had.",
   "stSaved": "Disimpan. Telefon akan menerima had ini semasa semakan seterusnya.",
   "stSchoolDays": "Hari persekolahan",
-  "stSchoolDaysRange": "Isnin hingga Jumaat",
   "stUsedOf": "{used} digunakan daripada {limit}",
   "stUsedToday": "{used} digunakan hari ini",
   "stView": "Lihat",
   "stWeekend": "Hujung minggu",
   "stWeekendNeedsSchool": "Tetapkan had hari persekolahan dahulu",
-  "stWeekendRange": "Sabtu dan Ahad",
   "stWhereTimeWent": "Ke mana masa hari ini digunakan",
   "screenTimeOpenDesc": "Had, masa tambahan dan penggunaan hari ini"
 }

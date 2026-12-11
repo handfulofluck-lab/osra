@@ -1593,13 +1593,11 @@
   "stSaveFailed": "Sınır kaydedilemedi.",
   "stSaved": "Kaydedildi. Telefon bir sonraki bağlantısında bunu uygulayacaktır.",
   "stSchoolDays": "Okul günleri",
-  "stSchoolDaysRange": "Pazartesi–Cuma",
   "stUsedOf": "{limit} sınırının {used} kadarı kullanıldı",
   "stUsedToday": "Bugün {used} kullanıldı",
   "stView": "Görüntüle",
   "stWeekend": "Hafta sonu",
   "stWeekendNeedsSchool": "Önce bir okul günü sınırı ayarlayın",
-  "stWeekendRange": "Cumartesi ve Pazar",
   "stWhereTimeWent": "Bugünkü kullanım dağılımı",
   "screenTimeOpenDesc": "Sınırlar, ek süre ve bugünkü kullanım"
 }

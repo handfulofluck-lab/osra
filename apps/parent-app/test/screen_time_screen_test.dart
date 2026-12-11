@@ -22,6 +22,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  final en = lookupAppLocalizations(const Locale('en'));
+
   // 2026-11-26 is a Thursday, 2026-11-28 a Saturday.
   final thursday = DateTime(2026, 11, 26, 10);
   final saturday = DateTime(2026, 11, 28, 10);
@@ -233,4 +235,86 @@ void main() {
       });
     }
   }
+
+  // #1677 findings 1-3: the model main actually uses since #1577, and the controls Karim decided on
+  // 6 Dec. These are the rows the reviewer asked for by name.
+  testWidgets('S13 a stored 1440 reads as No limit on both rows and in the ring', (tester) async {
+    await pump(tester, api(ruleSet: rules(daily: 1440, weekend: 1440)));
+    for (final row in const ['schoolDays', 'weekend']) {
+      final value = tester.widget<Text>(find.byKey(ValueKey('screenTimeValue-$row')));
+      expect(value.data, en.stNoLimit, reason: '$row must read No limit, not 24 h');
+    }
+    expect(find.text(en.stNoLimitSet), findsOneWidget);
+    expect(find.text(en.stLeftToday(formatScreenMinutes(en, 1440))), findsNothing);
+  });
+
+  testWidgets('S16b Less and More move exactly one step and never jump the boundary', (tester) async {
+    // The fake has to behave like the server, or the second tap starts from a stale value and the
+    // assertion tests the harness rather than the screen.
+    var daily = 180;
+    final patches = <int>[];
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: daily, weekend: 240),
+      'PATCH /v1/rules/child-1': (req) {
+        final st = (req.body['screenTime'] as Map)['dailyLimitMinutes'] as int?;
+        if (st != null) {
+          patches.add(st);
+          daily = st;
+        }
+        return {'ok': true};
+      },
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    await tester.tap(find.byKey(const ValueKey('screenTimeMore-schoolDays')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('screenTimeLess-schoolDays')));
+    await tester.pumpAndSettle();
+    expect(patches, [195, 180], reason: 'one step each way, no clamp surprise');
+  });
+
+  testWidgets('S16c a stored 900 is shown and kept when nothing is tapped', (tester) async {
+    var patched = false;
+    await pump(tester, api(ruleSet: rules(daily: 900, weekend: 900), patch: (_) {
+      patched = true;
+      return {'ok': true};
+    }));
+    expect(find.text(formatScreenMinutes(en, 900)), findsNWidgets(2));
+    expect(patched, isFalse);
+  });
+
+  testWidgets('S16d the No limit switch saves 1440 and restores the last limited value', (tester) async {
+    var daily = 240;
+    final patches = <int>[];
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: daily, weekend: 240),
+      'PATCH /v1/rules/child-1': (req) {
+        final st = (req.body['screenTime'] as Map)['dailyLimitMinutes'] as int?;
+        if (st != null) {
+          patches.add(st);
+          daily = st;
+        }
+        return {'ok': true};
+      },
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    await tester.tap(find.byKey(const ValueKey('screenTimeNoLimit-schoolDays')));
+    await tester.pumpAndSettle();
+    expect(patches.last, 1440, reason: 'the switch is the way to unlimited, not Less');
+    await tester.tap(find.byKey(const ValueKey('screenTimeNoLimit-schoolDays')));
+    await tester.pumpAndSettle();
+    expect(patches.last, 240, reason: 'switching off restores what the parent had, not a default');
+  });
+
+  testWidgets('S16e the extra-time buttons are the home card choices', (tester) async {
+    await pump(tester, api());
+    for (final m in const [15, 30, 60, 120]) {
+      expect(find.byKey(ValueKey('screenTimeAdd$m')), findsOneWidget, reason: '+$m must be offered');
+    }
+  });
 }

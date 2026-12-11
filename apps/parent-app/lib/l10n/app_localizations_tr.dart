@@ -5722,9 +5722,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get stSchoolDays => 'Okul günleri';
 
   @override
-  String get stSchoolDaysRange => 'Pazartesi–Cuma';
-
-  @override
   String stUsedOf(String used, String limit) {
     return '$limit sınırının $used kadarı kullanıldı';
   }
@@ -5742,9 +5739,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get stWeekendNeedsSchool => 'Önce bir okul günü sınırı ayarlayın';
-
-  @override
-  String get stWeekendRange => 'Cumartesi ve Pazar';
 
   @override
   String get stWhereTimeWent => 'Bugünkü kullanım dağılımı';

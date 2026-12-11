@@ -6038,9 +6038,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get stSchoolDays => 'أيام الدراسة';
 
   @override
-  String get stSchoolDaysRange => 'من الاثنين إلى الجمعة';
-
-  @override
   String stUsedOf(String used, String limit) {
     return 'المستخدم: $used · الحد: $limit';
   }
@@ -6058,9 +6055,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get stWeekendNeedsSchool => 'اضبط حد أيام الدراسة أولًا';
-
-  @override
-  String get stWeekendRange => 'السبت والأحد';
 
   @override
   String get stWhereTimeWent => 'توزيع وقت اليوم';

@@ -5742,9 +5742,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get stSchoolDays => 'اسکول کے دن';
 
   @override
-  String get stSchoolDaysRange => 'پیر تا جمعہ';
-
-  @override
   String stUsedOf(String used, String limit) {
     return '$limit میں سے $used استعمال ہوا';
   }
@@ -5762,9 +5759,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get stWeekendNeedsSchool => 'پہلے اسکول کے دنوں کی حد مقرر کریں';
-
-  @override
-  String get stWeekendRange => 'ہفتہ اور اتوار';
 
   @override
   String get stWhereTimeWent => 'آج کا وقت کہاں گزرا';

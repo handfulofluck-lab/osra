@@ -2095,13 +2095,11 @@
   "stSaveFailed": "تعذّر حفظ الحد.",
   "stSaved": "تم الحفظ. يطبّقه الهاتف عند اتصاله التالي.",
   "stSchoolDays": "أيام الدراسة",
-  "stSchoolDaysRange": "من الاثنين إلى الجمعة",
   "stUsedOf": "المستخدم: {used} · الحد: {limit}",
   "stUsedToday": "المستخدم اليوم: {used}",
   "stView": "عرض",
   "stWeekend": "عطلة نهاية الأسبوع",
   "stWeekendNeedsSchool": "اضبط حد أيام الدراسة أولًا",
-  "stWeekendRange": "السبت والأحد",
   "stWhereTimeWent": "توزيع وقت اليوم",
   "@stHoursMinutes": {
     "placeholders": {

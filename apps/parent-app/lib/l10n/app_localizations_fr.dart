@@ -5785,9 +5785,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get stSchoolDays => 'Jours d’école';
 
   @override
-  String get stSchoolDaysRange => 'Du lundi au vendredi';
-
-  @override
   String stUsedOf(String used, String limit) {
     return 'Temps utilisé : $used sur $limit';
   }
@@ -5806,9 +5803,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get stWeekendNeedsSchool =>
       'Définissez d’abord une limite pour les jours d’école';
-
-  @override
-  String get stWeekendRange => 'Samedi et dimanche';
 
   @override
   String get stWhereTimeWent => 'Répartition du temps aujourd’hui';

@@ -1544,13 +1544,11 @@
   "stSaveFailed": "Tidak dapat menyimpan batas.",
   "stSaved": "Tersimpan. Ponsel akan menerapkannya saat melapor berikutnya.",
   "stSchoolDays": "Hari sekolah",
-  "stSchoolDaysRange": "Senin sampai Jumat",
   "stUsedOf": "{used} terpakai dari {limit}",
   "stUsedToday": "{used} terpakai hari ini",
   "stView": "Lihat",
   "stWeekend": "Akhir pekan",
   "stWeekendNeedsSchool": "Atur batas hari sekolah terlebih dahulu",
-  "stWeekendRange": "Sabtu dan Minggu",
   "stWhereTimeWent": "Penggunaan waktu hari ini",
   "screenTimeOpenDesc": "Batas, waktu tambahan, dan penggunaan hari ini"
 }

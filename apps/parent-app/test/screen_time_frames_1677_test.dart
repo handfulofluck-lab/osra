@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:familyshield_parent/features/rules/screen_time_screen.dart';
+import 'package:familyshield_parent/providers/auth_provider.dart';
+import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/theme/app_theme.dart';
+
+import 'fake_api_client.dart';
+import 'frame_capture.dart';
+import 'test_app.dart';
+
+/// #1677 (UI/UX Bureau, Claude 22:10): the frames the Bureau reviews for P-10 after the four fixes.
+///
+/// Two states per variant, because they are the two the fixes changed: a limited day (the switch off,
+/// steppers live) and a stored `kNoLimitMinutes` (the switch on, steppers greyed, ring reads No limit).
+/// EN and AR, light and dark, 390/100 % and 320/200 % — eight frames per state.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadFrameFonts);
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Map<String, dynamic> rules({required int daily, required int weekend}) {
+    final r = ruleSetPayload('child-1');
+    r['screenTime'] = {
+      ...(r['screenTime'] as Map<String, dynamic>),
+      'dailyLimitMinutes': daily,
+      'weekendLimitMinutes': weekend,
+    };
+    return r;
+  }
+
+  final states = <String, ({int daily, int weekend})>{
+    'limited': (daily: 120, weekend: 240),
+    'nolimit': (daily: 1440, weekend: 1440),
+  };
+
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    for (final dark in const [false, true]) {
+      for (final narrow in const [false, true]) {
+        for (final entry in states.entries) {
+          final suffix = '${entry.key}-${locale.languageCode}-${dark ? 'dark' : 'light'}-${narrow ? '320-200' : '390'}';
+          testWidgets('frame: p10-$suffix', (tester) async {
+            tester.view.physicalSize = Size(narrow ? 320 : 390, 2400) * 3;
+            tester.view.devicePixelRatio = 3;
+            addTearDown(tester.view.reset);
+            final api = FakeApiClient({
+              ...standardRoutes(),
+              'GET /v1/rules/child-1': (_) => rules(daily: entry.value.daily, weekend: entry.value.weekend),
+              'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+              'GET /v1/reports/usage': (_) => {
+                    'childId': 'child-1',
+                    'days': 1,
+                    'totalMinutes': 75,
+                    'series': [
+                      {'day': '2026-12-11', 'minutes': 75, 'apps': <dynamic>[]},
+                    ],
+                  },
+            });
+            await tester.pumpWidget(ProviderScope(
+              overrides: [
+                apiClientProvider.overrideWithValue(api),
+                clockProvider.overrideWithValue(() => DateTime(2026, 12, 11, 14)),
+              ],
+              child: localizedTestApp(
+                RepaintBoundary(
+                  key: const ValueKey('frameRoot'),
+                  child: const ScreenTimeScreen(childId: 'child-1'),
+                ),
+                locale: locale,
+                textDirection: locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+                theme: withFrameFonts(AppTheme.light),
+                darkTheme: withFrameFonts(AppTheme.dark),
+                themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+              ),
+            ));
+            for (var i = 0; i < 12; i++) {
+              await tester.pump(const Duration(milliseconds: 50));
+            }
+            expect(tester.takeException(), isNull);
+            expect(find.byKey(const ValueKey('screenTimeNoLimit-schoolDays')), findsOneWidget);
+            await maybeCaptureFrame(tester, 'p10-$suffix.png');
+          });
+        }
+      }
+    }
+  }
+}

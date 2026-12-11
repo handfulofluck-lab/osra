@@ -1593,13 +1593,11 @@
   "stSaveFailed": "حد محفوظ نہیں ہو سکی۔",
   "stSaved": "محفوظ ہو گیا۔ فون اگلی بار رابطہ کرنے پر یہ حد لاگو کر لے گا۔",
   "stSchoolDays": "اسکول کے دن",
-  "stSchoolDaysRange": "پیر تا جمعہ",
   "stUsedOf": "{limit} میں سے {used} استعمال ہوا",
   "stUsedToday": "آج {used} استعمال ہوا",
   "stView": "دیکھیں",
   "stWeekend": "ویک اینڈ",
   "stWeekendNeedsSchool": "پہلے اسکول کے دنوں کی حد مقرر کریں",
-  "stWeekendRange": "ہفتہ اور اتوار",
   "stWhereTimeWent": "آج کا وقت کہاں گزرا",
   "screenTimeOpenDesc": "حدود، اضافی وقت اور آج کا استعمال"
 }

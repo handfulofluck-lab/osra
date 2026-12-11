@@ -9086,12 +9086,6 @@ abstract class AppLocalizations {
   /// **'School days'**
   String get stSchoolDays;
 
-  /// No description provided for @stSchoolDaysRange.
-  ///
-  /// In en, this message translates to:
-  /// **'Monday to Friday'**
-  String get stSchoolDaysRange;
-
   /// No description provided for @stUsedOf.
   ///
   /// In en, this message translates to:
@@ -9121,12 +9115,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set a school-day limit first'**
   String get stWeekendNeedsSchool;
-
-  /// No description provided for @stWeekendRange.
-  ///
-  /// In en, this message translates to:
-  /// **'Saturday and Sunday'**
-  String get stWeekendRange;
 
   /// No description provided for @stWhereTimeWent.
   ///

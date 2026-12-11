@@ -14,7 +14,10 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import 'app_display.dart';
+import 'screen_time_today.dart' show dayRangeLabel, arabicDayRangeLabel, otherLimitDays;
 import 'rules_behind_banner.dart';
+// #1677 finding 1: one definition of "no limit", the editor's.
+import 'rules_editor_screen.dart' show kNoLimitMinutes;
 
 /// "1 h 20 min", "40 min", "2 h": the way people say a length of screen time.
 String formatScreenMinutes(AppLocalizations l10n, int minutes) {
@@ -30,10 +33,37 @@ String formatScreenMinutes(AppLocalizations l10n, int minutes) {
 /// school-day limit is 0; on Saturday and Sunday the weekend limit when it is set, otherwise the
 /// school-day one. Today-only extra time is held on the phone, so it is not added here.
 int limitForToday(ScreenTimeRule st, DateTime now) {
-  if (st.dailyLimitMinutes <= 0) return 0;
   final weekend = now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
-  if (weekend && st.weekendLimitMinutes > 0) return st.weekendLimitMinutes;
-  return st.dailyLimitMinutes;
+  final chosen = weekend && st.weekendLimitMinutes > 0
+      ? st.weekendLimitMinutes
+      : st.dailyLimitMinutes;
+  // #1677 finding 1 (after #1577): the rest of OSRA stores "no limit" as
+  // `kNoLimitMinutes` (1440). A stored 1440 must read as no limit here, not as a 24 h cap —
+  // and 0 stays accepted for rows written before #1577.
+  return chosen >= kNoLimitMinutes ? 0 : chosen;
+}
+
+/// #1677 finding 4: one definition of the day-range label, used by both the rules editor and P-10.
+/// The editor's own copy was a closure inside its build method, so "use the same helper" meant
+/// lifting it here rather than writing a second one.
+String screenTimeDaysText(BuildContext context, AppLocalizations l10n, List<int> days) {
+  String dayName(int weekday) => switch (weekday) {
+        DateTime.monday => l10n.weekdayMon,
+        DateTime.tuesday => l10n.weekdayTue,
+        DateTime.wednesday => l10n.weekdayWed,
+        DateTime.thursday => l10n.weekdayThu,
+        DateTime.friday => l10n.weekdayFri,
+        DateTime.saturday => l10n.weekdaySat,
+        _ => l10n.weekdaySun,
+      };
+  if (Localizations.localeOf(context).languageCode != 'ar') {
+    return dayRangeLabel(days, l10n.weekdayShort);
+  }
+  return arabicDayRangeLabel(
+    days,
+    (first, last) => l10n.screenTimeDaysRange(dayName(first), dayName(last)),
+    dayName,
+  );
 }
 
 /// P-10 Screen time (UX final decisions, part 2 page 13): today's ring, today-only extra time and
@@ -51,7 +81,10 @@ class ScreenTimeScreen extends ConsumerStatefulWidget {
 
 class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   static const _step = 15;
-  static const _max = 720;
+  /// The editor's fallback when a switch goes off with no remembered value.
+  static const _defaultLimited = 180;
+  // #1677 finding 2: up to 24 h, as the editor allows since Karim's 6 Dec decision.
+  static const _max = kNoLimitMinutes;
 
   late String _childId = widget.childId;
   bool _granting = false;
@@ -61,6 +94,11 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   /// Shown while a limit change is on its way, so the stepper answers the tap at once.
   int? _pendingDaily;
   int? _pendingWeekend;
+
+  /// #1677 finding 2: what to restore when a No limit switch goes off. Seeded from the stored
+  /// values the first time the loaded rules arrive, and updated whenever a limited value is saved.
+  int? _lastDailyLimited;
+  int? _lastWeekendLimited;
 
   Future<void> _grant(int minutes) async {
     final l10n = context.l10n;
@@ -233,6 +271,14 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       ref.watch(clockProvider)(),
     );
     final paused = ref.watch(internetPausedProvider(_childId)).valueOrNull ?? false;
+    // #1677 findings 1 and 2: "no limit" is kNoLimitMinutes (or the legacy 0) for either row, and the
+    // switch restores the last limited value rather than dropping the parent to a made-up default.
+    final dailyNoLimit = daily == 0 || daily >= kNoLimitMinutes;
+    final weekendNoLimit = dailyNoLimit || weekendStored == 0 || weekendStored >= kNoLimitMinutes;
+    _lastDailyLimited ??= dailyNoLimit ? null : daily;
+    _lastWeekendLimited ??= weekendStored > 0 && weekendStored < kNoLimitMinutes ? weekendStored : null;
+    final schoolDays = st.schoolDays;
+    final otherDays = otherLimitDays(schoolDays);
     final buttonStyle = OutlinedButton.styleFrom(minimumSize: const Size(48, 48));
 
     return [
@@ -251,7 +297,9 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
                 children: [
-                  for (final minutes in const [15, 30, 60])
+                  // #1677 finding 3: the home card's choices, so a parent sees the same set in both
+                  // places. "Rest of today" is deliberately absent until the lead says what it grants.
+                  for (final minutes in const [15, 30, 60, 120])
                     OutlinedButton(
                       key: ValueKey('screenTimeAdd$minutes'),
                       style: buttonStyle,
@@ -283,27 +331,59 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
               _LimitStepper(
                 keyName: 'schoolDays',
                 label: l10n.stSchoolDays,
-                range: l10n.stSchoolDaysRange,
-                value: daily == 0 ? l10n.stNoLimit : formatScreenMinutes(l10n, daily),
-                onLess: _saving || daily <= 0 ? null : () => _saveLimit(daily: (daily - _step).clamp(0, _max)),
-                onMore: _saving || daily >= _max ? null : () => _saveLimit(daily: (daily + _step).clamp(0, _max)),
+                range: screenTimeDaysText(context, l10n, schoolDays),
+                value: dailyNoLimit ? l10n.stNoLimit : formatScreenMinutes(l10n, daily),
+                noLimit: dailyNoLimit,
+                onNoLimit: _saving
+                    ? null
+                    : (on) => on
+                        ? _saveLimit(daily: kNoLimitMinutes)
+                        : _saveLimit(daily: _lastDailyLimited ?? _defaultLimited),
+                onLess: _saving || dailyNoLimit
+                    ? null
+                    : () {
+                        final next = (daily - _step).clamp(_step, _max);
+                        _lastDailyLimited = next;
+                        _saveLimit(daily: next);
+                      },
+                onMore: _saving || dailyNoLimit || daily >= _max
+                    ? null
+                    : () {
+                        final next = (daily + _step).clamp(_step, _max);
+                        _lastDailyLimited = next;
+                        _saveLimit(daily: next);
+                      },
               ),
               const Divider(),
               _LimitStepper(
                 keyName: 'weekend',
                 label: l10n.stWeekend,
-                range: daily == 0
+                range: dailyNoLimit
                     ? l10n.stWeekendNeedsSchool
-                    : weekendStored > 0
-                        ? l10n.stWeekendRange
-                        : '${l10n.stWeekendRange} · ${l10n.stSameAsSchoolDays}',
-                value: daily == 0 ? l10n.stNoLimit : formatScreenMinutes(l10n, weekend),
-                onLess: _saving || daily == 0 || weekend <= _step
+                    : weekendStored == 0
+                        ? '${screenTimeDaysText(context, l10n, otherDays)} · ${l10n.stSameAsSchoolDays}'
+                        : screenTimeDaysText(context, l10n, otherDays),
+                value: weekendNoLimit ? l10n.stNoLimit : formatScreenMinutes(l10n, weekend),
+                noLimit: weekendNoLimit,
+                onNoLimit: _saving || dailyNoLimit
                     ? null
-                    : () => _saveLimit(weekend: (weekend - _step).clamp(_step, _max)),
-                onMore: _saving || daily == 0 || weekend >= _max
+                    : (on) => on
+                        ? _saveLimit(weekend: kNoLimitMinutes)
+                        : _saveLimit(weekend: _lastWeekendLimited ?? _defaultLimited),
+                onLess: _saving || dailyNoLimit || weekendNoLimit
                     ? null
-                    : () => _saveLimit(weekend: (weekend + _step).clamp(_step, _max)),
+                    : () {
+                        final next = (weekend - _step).clamp(_step, _max);
+                        _lastWeekendLimited = next;
+                        _saveLimit(weekend: next);
+                      },
+                onMore: _saving || dailyNoLimit || weekendNoLimit || weekend >= _max
+                    ? null
+                    : () {
+                        final next = (weekend + _step).clamp(_step, _max);
+                        _lastWeekendLimited = next;
+                        _saveLimit(weekend: next);
+                      },
               ),
             ],
           ),
@@ -412,6 +492,9 @@ class _LimitStepper extends StatelessWidget {
   final String value;
   final VoidCallback? onLess;
   final VoidCallback? onMore;
+  /// #1677 finding 2: a real No limit control. "Less time" must never be the road to unlimited.
+  final bool noLimit;
+  final ValueChanged<bool>? onNoLimit;
   const _LimitStepper({
     required this.keyName,
     required this.label,
@@ -419,6 +502,8 @@ class _LimitStepper extends StatelessWidget {
     required this.value,
     required this.onLess,
     required this.onMore,
+    this.noLimit = false,
+    this.onNoLimit,
   });
 
   @override
@@ -437,6 +522,28 @@ class _LimitStepper extends StatelessWidget {
                 Text(range, style: theme.textTheme.bodySmall),
                 const SizedBox(height: AppSpace.xxs),
                 Text(value, key: ValueKey('screenTimeValue-$keyName'), style: theme.textTheme.bodyLarge),
+                // #1677 finding 2: the switch lives under the value, not beside the steppers. At 320 px
+                // with 200 % text the row has no width left for a fourth control, and a control that
+                // clips is worse than one that wraps.
+                if (onNoLimit != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Transform.scale(
+                        scale: 0.8,
+                        child: Switch(
+                          key: ValueKey('screenTimeNoLimit-$keyName'),
+                          value: noLimit,
+                          onChanged: onNoLimit,
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(l10n.appsNoLimit,
+                            key: ValueKey('screenTimeNoLimitLabel-$keyName'),
+                            style: theme.textTheme.labelSmall),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),

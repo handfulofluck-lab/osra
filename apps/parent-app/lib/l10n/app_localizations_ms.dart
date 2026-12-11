@@ -5733,9 +5733,6 @@ class AppLocalizationsMs extends AppLocalizations {
   String get stSchoolDays => 'Hari persekolahan';
 
   @override
-  String get stSchoolDaysRange => 'Isnin hingga Jumaat';
-
-  @override
   String stUsedOf(String used, String limit) {
     return '$used digunakan daripada $limit';
   }
@@ -5753,9 +5750,6 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get stWeekendNeedsSchool => 'Tetapkan had hari persekolahan dahulu';
-
-  @override
-  String get stWeekendRange => 'Sabtu dan Ahad';
 
   @override
   String get stWhereTimeWent => 'Ke mana masa hari ini digunakan';
