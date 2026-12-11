@@ -3260,6 +3260,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleInstallRequest => 'Uygulama yükleme isteği';
 
   @override
+  String get alertTitleAppFirstUsed => 'Yeni uygulama ilk kez kullanıldı';
+
+  @override
   String get alertTitleUnknownContact => 'Bilinmeyen kişi';
 
   @override
@@ -5427,8 +5430,22 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA korumasını atlatabilecek bir VPN algılandı.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Çocuğunuz bir uygulama yüklemek için izin istedi.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app, $child adlı çocuğunuzun telefonunda ilk kez açıldı.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Çocuğunuzun telefonunda yeni bir uygulama ilk kez açıldı.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app, $child adlı çocuğunuzun telefonuna yüklendi.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Çocuğunuzun telefonuna yeni bir uygulama yüklendi.';
 
   @override
   String get alertBodyUnknownContact =>

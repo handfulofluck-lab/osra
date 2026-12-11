@@ -5412,6 +5412,12 @@ abstract class AppLocalizations {
   /// **'App install request'**
   String get alertTitleInstallRequest;
 
+  /// No description provided for @alertTitleAppFirstUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'New app used for the first time'**
+  String get alertTitleAppFirstUsed;
+
   /// No description provided for @alertTitleUnknownContact.
   ///
   /// In en, this message translates to:
@@ -8630,11 +8636,29 @@ abstract class AppLocalizations {
   /// **'A VPN that may bypass OSRA\'s protection was detected.'**
   String get alertBodyVpnDetected;
 
-  /// No description provided for @alertBodyInstallRequest.
+  /// No description provided for @alertBodyAppFirstUsed.
   ///
   /// In en, this message translates to:
-  /// **'Your child requested permission to install an app.'**
-  String get alertBodyInstallRequest;
+  /// **'{app} was opened for the first time on {child}\'s phone.'**
+  String alertBodyAppFirstUsed(String app, String child);
+
+  /// No description provided for @alertBodyAppFirstUsedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was opened for the first time on your child\'s phone.'**
+  String get alertBodyAppFirstUsedNoName;
+
+  /// No description provided for @alertBodyAppInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} was installed on {child}\'s phone.'**
+  String alertBodyAppInstalled(String app, String child);
+
+  /// No description provided for @alertBodyInstallNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was installed on your child\'s phone.'**
+  String get alertBodyInstallNoName;
 
   /// No description provided for @alertBodyUnknownContact.
   ///

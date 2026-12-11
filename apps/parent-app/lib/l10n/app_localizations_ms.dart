@@ -3269,6 +3269,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleInstallRequest => 'Permintaan pemasangan apl';
 
   @override
+  String get alertTitleAppFirstUsed => 'Apl baharu digunakan buat kali pertama';
+
+  @override
   String get alertTitleUnknownContact => 'Kenalan tidak dikenali';
 
   @override
@@ -5439,8 +5442,22 @@ class AppLocalizationsMs extends AppLocalizations {
       'VPN yang mungkin memintas perlindungan OSRA telah dikesan.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Anak anda meminta kebenaran untuk memasang aplikasi.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app telah dibuka buat kali pertama pada telefon $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Apl baharu telah dibuka buat kali pertama pada telefon anak anda.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app telah dipasang pada telefon $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Apl baharu telah dipasang pada telefon anak anda.';
 
   @override
   String get alertBodyUnknownContact =>
