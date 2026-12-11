@@ -113,15 +113,41 @@ final class DailyScreenTimeTests: XCTestCase {
         XCTAssertTrue(state.reach("weekday.60", at: date(27), calendar: calendar))
     }
 
-    func testOldThresholdCannotReshieldAfterGrant() {
+    func testOldThresholdCannotReshieldAfterGrant() throws {
         let friday = date(27)
         var state = DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 5, weekendMinutes: 30))
         XCTAssertTrue(state.reach("weekday.5", at: friday, calendar: calendar))
         XCTAssertTrue(state.isExhausted(at: friday, calendar: calendar))
+
+        let snapshotURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: snapshotURL) }
+        try JSONEncoder().encode(state).write(to: snapshotURL, options: .atomic)
+        let snapshot = try DailyScreenTimeState.readSnapshot(at: snapshotURL)
+        let saturdayMidnight = calendar.startOfDay(for: date(28))
+        XCTAssertEqual(snapshot.shieldReadback(pairedDeviceID: "device", at: friday, calendar: calendar),
+                       .exhausted(resetsAt: saturdayMidnight))
+        XCTAssertEqual(snapshot.shieldReadback(pairedDeviceID: "another-device", at: friday, calendar: calendar),
+                       .pairingMismatch)
+        XCTAssertEqual(snapshot.shieldReadback(pairedDeviceID: "device", at: saturdayMidnight, calendar: calendar),
+                       .inactive)
+
+        // Mutant: call withState from dailyLimitResetsAt. The renderer would wait on the same
+        // writer that holds the lock while publishing the Managed Settings shield.
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/FamilyShieldAgent/DailyScreenTime.swift")
+        let monitor = try String(contentsOf: source, encoding: .utf8)
+        let readback = try XCTUnwrap(monitor.components(separatedBy: "static func dailyLimitResetsAt").last?
+            .components(separatedBy: "static func clear").first)
+        XCTAssertTrue(readback.contains("DailyScreenTimeState.readSnapshot"))
+        XCTAssertFalse(readback.contains("withState"))
+
         XCTAssertTrue(state.bonuses.record(
             .init(id: "grant", minutes: 15, issuedAt: friday), at: friday, calendar: calendar
         ))
         XCTAssertFalse(state.isExhausted(at: friday, calendar: calendar))
+        try JSONEncoder().encode(state).write(to: snapshotURL, options: .atomic)
+        let granted = try DailyScreenTimeState.readSnapshot(at: snapshotURL)
+        XCTAssertEqual(granted.shieldReadback(pairedDeviceID: "device", at: friday, calendar: calendar), .inactive)
         XCTAssertFalse(state.reach("weekday.5", at: friday, calendar: calendar))
         let extended = state.limits.threshold(at: friday, calendar: calendar, bonuses: state.bonuses)!
         XCTAssertTrue(state.reach(extended.name, at: friday, calendar: calendar))

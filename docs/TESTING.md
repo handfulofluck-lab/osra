@@ -1533,7 +1533,8 @@ First run on Karim's MacBook and iPhone 13, 11 Nov 2026 (#372). The ids are the 
    parent side. An older bundle-id rule still hides its app. **Re-pair** also asks for the PIN.
 
 7. **Daily limits and bonus minutes.** Run the [signed iPhone checks](../apps/child-ios/QA-IOS.md#daily-screen-time-and-bonus-minutes-1179)
-   when daily thresholds, bonus delivery or the Screen Time monitor change.
+   when daily thresholds, bonus delivery or the Screen Time monitor change. For the daily shield, keep Parent on a
+   separate paired device and collect the threshold and shield readback in the same child log interval.
 
 ### iPhone ring (#750): KR01 and the §1 escape rows
 

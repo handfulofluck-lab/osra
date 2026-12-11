@@ -95,6 +95,12 @@ struct DailyScreenTimeLimits: Codable, Equatable {
 }
 
 struct DailyScreenTimeState: Codable, Equatable {
+    enum ShieldReadback: Equatable {
+        case exhausted(resetsAt: Date)
+        case inactive
+        case pairingMismatch
+    }
+
     let deviceID: String
     var limits: DailyScreenTimeLimits
     var bonuses = DailyScreenTimeBonuses()
@@ -113,6 +119,19 @@ struct DailyScreenTimeState: Codable, Equatable {
         return reachedMinutes >= threshold.minutes
     }
 
+    static func readSnapshot(at url: URL) throws -> Self {
+        try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+    }
+
+    func shieldReadback(pairedDeviceID: String?, at date: Date, calendar: Calendar) -> ShieldReadback {
+        guard pairedDeviceID == deviceID else { return .pairingMismatch }
+        guard isExhausted(at: date, calendar: calendar),
+              let resetsAt = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) else {
+            return .inactive
+        }
+        return .exhausted(resetsAt: resetsAt)
+    }
+
     /// A queued callback for the previous allowance must never undo a grant.
     mutating func reach(_ event: String, at date: Date, calendar: Calendar) -> Bool {
         guard let threshold = limits.threshold(at: date, calendar: calendar, bonuses: bonuses),
@@ -128,11 +147,13 @@ import Darwin
 import DeviceActivity
 import FamilyControls
 import ManagedSettings
+import os
 
 @available(iOS 17.4, *)
 enum DailyScreenTimeMonitor {
     static let activity = DeviceActivityName("dailyScreenTime")
     private static let store = ManagedSettingsStore(named: ManagedSettingsStore.Name(activity.rawValue))
+    private static let logger = Logger(subsystem: "com.osratech.child", category: "DailyScreenTime")
 
     private enum StateError: Error {
         case unavailable, pairingChanged
@@ -189,23 +210,35 @@ enum DailyScreenTimeMonitor {
             let calendar = Calendar.current
             guard state.reach(event.rawValue, at: now, calendar: calendar) else { return false }
             try save(state, at: url)
+            logger.info("daily_limit_threshold snapshot_written")
             updateShield(for: state, at: now, calendar: calendar)
             return true
         }) ?? false
     }
 
-    /// U105: whether the child's own daily limit is what holds the shield, and when the day turns over.
-    ///
-    /// Read from the same app-group state the shield is drawn from, so the block screen and the enforcement
-    /// cannot disagree about whether the limit is spent.
-    static func dailyLimitStatus(now: Date = Date(),
-                                 calendar: Calendar = .current) -> (exhausted: Bool, resetsAt: Date) {
-        let resetsAt = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        let exhausted = (try? withState { _, current in
-            guard let state = current, state.deviceID == AlertReporter.pairedDeviceId() else { return false }
-            return state.isExhausted(at: now, calendar: calendar)
-        }) ?? false
-        return (exhausted, resetsAt)
+    /// The monitor publishes the shield after atomically saving the state. The renderer reads that
+    /// snapshot without acquiring the writer's lock, which the monitor can still hold while iOS asks
+    /// the shield extension for its configuration.
+    static func dailyLimitResetsAt(now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AgentIdentityStore.suiteName) else {
+            logger.error("daily_limit_shield container_unavailable")
+            return nil
+        }
+        let url = directory.appendingPathComponent("daily-screen-time.json")
+        guard let snapshot = try? DailyScreenTimeState.readSnapshot(at: url) else {
+            logger.info("daily_limit_shield snapshot_unavailable")
+            return nil
+        }
+        switch snapshot.shieldReadback(pairedDeviceID: AlertReporter.pairedDeviceId(), at: now, calendar: calendar) {
+        case .exhausted(let resetsAt):
+            logger.info("daily_limit_shield exhausted")
+            return resetsAt
+        case .inactive:
+            logger.info("daily_limit_shield inactive")
+        case .pairingMismatch:
+            logger.info("daily_limit_shield pairing_mismatch")
+        }
+        return nil
     }
 
     static func clear() {
@@ -275,7 +308,7 @@ enum DailyScreenTimeMonitor {
         guard flock(descriptor, LOCK_EX) == 0 else { throw StateError.unavailable }
         defer { flock(descriptor, LOCK_UN) }
         let url = directory.appendingPathComponent("daily-screen-time.json")
-        let state = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(DailyScreenTimeState.self, from: $0) }
+        let state = try? DailyScreenTimeState.readSnapshot(at: url)
         return try action(url, state)
     }
 
