@@ -62,8 +62,10 @@ So the current build is usually **in the database**, but:
 6. **Self-update status** (Android Full): the capability report gains an `update` block (`channel`, `lastCheckAt`,
    `lastResult`, `failureCode`) beside `pendingUpdate` (#1646). The release channel stays outside our API.
 7. **OS version is refreshed** from the capability report.
-8. **The parent sees it**: the device card shows the child app's version, build and edition, and "not reported
-   yet" when empty. Wording goes through the Bureaus.
+8. **The parent can find it, quietly.** Karim (11 Dec, 21:45 UAE): "it shouldn't be very visible, might be added
+   to check when i click on the 3 dots on the device card". The device card's three-dots menu gains one entry that
+   opens the child app's version, build, edition and OS version, with "not reported yet" when empty. Nothing is added
+   to the card itself. The UI/UX Bureau rules on the entry and the sheet; wording goes through the Bureaus.
 
 ## Alternatives rejected
 
