@@ -20,13 +20,14 @@ import {
   issueEmailVerificationLink,
   verifyEmailFromRecovery,
 } from "../lib/emailVerification.js";
-import { getSmsSender, normalizeE164Phone } from "../lib/sms/index.js";
+import { getSmsSender, normalizeE164Phone, smsEnabled } from "../lib/sms/index.js";
+import { getOtpSender } from "../lib/otp/index.js";
 import {
   LINK_CHALLENGE_TTL_MS,
   LOGIN_CHALLENGE_TTL_MS,
   PHONE_CHALLENGE_MAX_ATTEMPTS,
+  RESEND_COOLDOWN_SECONDS,
   buildPhoneChangedNoticeSmsBody,
-  buildPhoneVerificationSmsBody,
   claimSmsSendQuotas,
   computePhoneChallengeDigest,
   generateSixDigitCode,
@@ -399,7 +400,7 @@ export async function authRoutes(app: FastifyInstance) {
             recoveryOptions: ["recovery_code", "mfa_reset"],
           });
         }
-        const quota = await claimSmsSendQuotas(parent.id, "login");
+        const quota = await claimSmsSendQuotas(parent.id, "login", process.env);
         if (!quota.ok) {
           return reply.code(429).send({
             error: quota.reason,
@@ -433,13 +434,15 @@ export async function authRoutes(app: FastifyInstance) {
             },
           });
         });
+        const otpSender = getOtpSender();
         let smsStatus: "accepted" | "temporarily_failed" | "permanently_failed" | "disabled" = "temporarily_failed";
         try {
-          const smsRes = await getSmsSender().send({
+          const otpRes = await otpSender.sendOtp({
             to: normalizedPhone,
-            body: buildPhoneVerificationSmsBody(otpCode, "login"),
+            code: otpCode,
+            purpose: "login",
           });
-          smsStatus = smsRes.status;
+          smsStatus = otpRes.status;
         } catch {
           smsStatus = "temporarily_failed";
         }
@@ -453,6 +456,7 @@ export async function authRoutes(app: FastifyInstance) {
           return reply.code(401).send({
             error: "mfa_sms_unavailable",
             deliveryStatus: smsStatus,
+            channel: otpSender.channel,
             recoveryOptions: ["recovery_code", "mfa_reset"],
           });
         }
@@ -461,6 +465,7 @@ export async function authRoutes(app: FastifyInstance) {
           challengeId,
           maskedPhone: safeMaskedPhone(normalizedPhone),
           expiresAt: expiresAt.toISOString(),
+          channel: otpSender.channel,
           recoveryOptions: ["recovery_code", "mfa_reset"],
         });
       } else {
@@ -1922,6 +1927,7 @@ export async function authRoutes(app: FastifyInstance) {
       mfaSmsEnabled: Boolean(parent.mfaSmsEnabled),
       phoneVerified: Boolean(parent.phoneVerifiedAt && parent.phoneNumber),
       maskedPhone: safeMaskedPhone(parent.phoneNumber),
+      otpChannel: getOtpSender().channel,
     };
   });
 
@@ -1953,7 +1959,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (!proof.ok) return reply.code(401).send({ error: proof.error });
     }
 
-    const quota = await claimSmsSendQuotas(parent.id, purpose);
+    const quota = await claimSmsSendQuotas(parent.id, purpose, process.env, normalized);
     if (!quota.ok) return reply.code(429).send({ error: quota.reason });
 
     const now = new Date();
@@ -1985,11 +1991,13 @@ export async function authRoutes(app: FastifyInstance) {
       });
     });
 
+    const otpSender = getOtpSender();
     let smsStatus: "accepted" | "temporarily_failed" | "permanently_failed" | "disabled" = "temporarily_failed";
     try {
-      const res = await getSmsSender().send({
+      const res = await otpSender.sendOtp({
         to: normalized,
-        body: buildPhoneVerificationSmsBody(otpCode, purpose),
+        code: otpCode,
+        purpose,
       });
       smsStatus = res.status;
     } catch {
@@ -2001,13 +2009,17 @@ export async function authRoutes(app: FastifyInstance) {
         .updateMany({ where: { id: challengeId }, data: { invalidatedAt: new Date() } })
         .catch(() => undefined);
       if (smsStatus === "temporarily_failed") {
-        await releaseSmsCooldown(parent.id, purpose);
-        return reply.code(503).send({ error: "sms_temporarily_unavailable", deliveryStatus: smsStatus });
+        await releaseSmsCooldown(parent.id, purpose, normalized, process.env, { refundPhoneDailyCap: true });
+        return reply
+          .code(503)
+          .send({ error: "sms_temporarily_unavailable", deliveryStatus: smsStatus, channel: otpSender.channel });
       }
       if (smsStatus === "disabled") {
-        return reply.code(503).send({ error: "sms_disabled", deliveryStatus: smsStatus });
+        return reply.code(503).send({ error: "sms_disabled", deliveryStatus: smsStatus, channel: otpSender.channel });
       }
-      return reply.code(422).send({ error: "sms_delivery_failed", deliveryStatus: smsStatus });
+      return reply
+        .code(422)
+        .send({ error: "sms_delivery_failed", deliveryStatus: smsStatus, channel: otpSender.channel });
     }
 
     return {
@@ -2016,6 +2028,8 @@ export async function authRoutes(app: FastifyInstance) {
       maskedPhone: safeMaskedPhone(normalized),
       expiresAt: expiresAt.toISOString(),
       deliveryStatus: "accepted" as const,
+      channel: otpSender.channel,
+      resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
     };
   });
 
@@ -2082,7 +2096,7 @@ export async function authRoutes(app: FastifyInstance) {
       await retireParentRefreshIndexBeforeCutoff(parent.id, committedCutoff).catch(() => undefined);
       await publishParentSessionRevoked(parent.id);
 
-      if (previousVerifiedPhone && previousVerifiedPhone !== newPhone) {
+      if (previousVerifiedPhone && previousVerifiedPhone !== newPhone && smsEnabled()) {
         await getSmsSender()
           .send({ to: previousVerifiedPhone, body: buildPhoneChangedNoticeSmsBody() })
           .catch(() => undefined);

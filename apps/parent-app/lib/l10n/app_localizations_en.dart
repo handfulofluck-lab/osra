@@ -5434,4 +5434,67 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'A flagged YouTube video was watched.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'We\'ll send a 6-digit code to this number on WhatsApp.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'We sent a 6-digit code on WhatsApp to the number ending in $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'Send a new code in ${seconds}s';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'Can\'t get it? Try again later.';
+
+  @override
+  String get whatsappLoginTitle => 'Enter the code from WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'We sent a 6-digit code on WhatsApp to the phone ending in $masked. It expires in 5 minutes.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'WhatsApp codes';
+
+  @override
+  String get whatsappSectionBody =>
+      'Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp codes are on';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp codes are off';
+
+  @override
+  String get whatsappTurnOnButton => 'Turn on WhatsApp codes';
+
+  @override
+  String get whatsappTurnOffButton => 'Turn off WhatsApp codes';
+
+  @override
+  String get whatsappErrCountry =>
+      'WhatsApp codes aren\'t available for numbers in that country yet.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'We can\'t send WhatsApp codes right now. Try again in a few minutes.';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp codes are switched off for now.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'We couldn\'t send a WhatsApp code to that number. Check it and try again.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'That code isn\'t right. Check WhatsApp and try again.';
 }
