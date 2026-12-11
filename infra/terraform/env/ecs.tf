@@ -23,7 +23,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = data.terraform_remote_state.base.outputs.execution_role_arn
-  task_role_arn            = local.staging_sms_enabled ? aws_iam_role.staging_api_task[0].arn : null
+  task_role_arn            = local.staging_api_task_enabled ? aws_iam_role.staging_api_task[0].arn : null
 
   # Graviton (ARM64) is roughly 20% cheaper per vCPU on Fargate than x86, and the API image is a
   # multi-arch node:20-alpine build. ADR-0028 also names ARM.
@@ -83,7 +83,7 @@ resource "aws_ecs_task_definition" "api" {
         # #1472 / #617 (Karim 3 Dec): the AI-improvement opt-in is shown in every pre-launch test and is ON
         # only when the parent consents. Production stays parked until counsel clears it (ADR-0059).
         var.environment == "staging" ? [{ name = "CONSENT_AI_IMPROVEMENT_VISIBLE", value = "true" }] : [],
-        local.staging_qa_armed || local.staging_sms_enabled ? [
+        local.staging_qa_armed || local.staging_api_task_enabled ? [
           { name = "OSRA_DEPLOYMENT_SCOPE", value = "staging" },
         ] : [],
         local.staging_qa_armed ? [
@@ -100,6 +100,19 @@ resource "aws_ecs_task_definition" "api" {
         ] : [],
         local.staging_sms_enabled && try(var.staging_sms.allowed_countries, null) != null ? [
           { name = "SMS_ALLOWED_COUNTRIES", value = var.staging_sms.allowed_countries },
+        ] : [],
+        local.staging_whatsapp_enabled ? [
+          { name = "OTP_CHANNEL", value = "whatsapp" },
+          { name = "WHATSAPP_PROVIDER", value = "aws" },
+          { name = "AWS_WHATSAPP_REGION", value = local.staging_whatsapp_region },
+          { name = "WHATSAPP_ORIGINATION_PHONE_NUMBER_ID", value = var.staging_whatsapp.phone_number_id },
+          { name = "WHATSAPP_TEMPLATE_NAME", value = var.staging_whatsapp.template_name },
+          { name = "WHATSAPP_TEMPLATE_LANG", value = var.staging_whatsapp.template_language },
+          # Meta retired Graph API v20.0, the fallback in older API images that support WhatsApp.
+          { name = "WHATSAPP_META_API_VERSION", value = "v25.0" },
+        ] : [],
+        local.staging_whatsapp_enabled && try(length(var.staging_whatsapp.template_languages), 0) > 0 ? [
+          { name = "WHATSAPP_TEMPLATE_LANGS", value = join(",", sort(tolist(var.staging_whatsapp.template_languages))) },
         ] : [],
         # #1319 Task 6: the staging email-verification fixture rides on the armed staging scope only.
         local.staging_qa_armed && try(var.staging_qa_analyzer.email_verification_fixture, false) ? [
@@ -370,6 +383,7 @@ resource "aws_ecs_service" "api" {
     aws_iam_role_policy.staging_qa_api_execution,
     aws_iam_role_policy.staging_api_sms_and_ses,
     aws_iam_role_policy.staging_sms_api_execution,
+    aws_iam_role_policy.staging_api_whatsapp,
   ]
 
   tags = {
