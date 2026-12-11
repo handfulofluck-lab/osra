@@ -19,6 +19,7 @@ import com.familyshield.agent.data.RuleEngine
 import com.familyshield.agent.data.RuleRepository
 import com.familyshield.agent.enforcement.RequestDecisionNotifier
 import com.familyshield.agent.enforcement.RequestReplyPolicy
+import com.familyshield.agent.enforcement.TimeRequestNoticeStore
 import com.familyshield.agent.enforcement.TimeRequestReply
 import com.familyshield.agent.enforcement.TimeRequestReplyKind
 import com.familyshield.agent.network.ApiService
@@ -107,17 +108,26 @@ class AskParentActivity : ComponentActivity() {
             rules.bonusMinutesTodaySnapshot(),
             rules.cachedRules()?.bonusMinutesToday ?: 0,
         )
+        val decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty()
         val resolved = RequestReplyPolicy.resolveTimeRequestReply(
             isWaiting = waiting,
             pendingSentAtMs = effectiveSentAtMs,
             baselineBonusMinutes = baselineBonus,
             currentBonusMinutes = currentBonus,
-            decisions = rules.cachedRules()?.recentRequestDecisions.orEmpty(),
+            decisions = decisions,
             liveGrantedMinutes = liveGrantedMinutes,
             excludedDecisionKeys = pendingSeenDecisionKeys(),
             activeRequestId = pendingRequestId(),
         )
         if (resolved != null && resolved.kind != TimeRequestReplyKind.WAITING) {
+            val activeReqId = pendingRequestId()
+            val matchedKeys = decisions
+                .filter {
+                    it.requestType.equals("time", ignoreCase = true) &&
+                        (activeReqId == null || it.requestId?.trim() == activeReqId)
+                }
+                .map { RequestReplyPolicy.decisionKey(it) }
+            TimeRequestNoticeStore.markHandledInForeground(this, activeReqId, matchedKeys)
             clearPendingRequest(this)
             sendState = AskSendState.IDLE
             sendAttempt = null
@@ -320,11 +330,13 @@ class AskParentActivity : ComponentActivity() {
             }
             result.onSuccess {
                 liveReply = null
+                val sentAtMs = System.currentTimeMillis()
                 val baseline = maxOf(
                     rules.bonusMinutesTodaySnapshot(),
                     rules.cachedRules()?.bonusMinutesToday ?: 0,
                 )
-                recordPendingRequest(normalized, System.currentTimeMillis(), baseline, seenBeforeSend, requestId)
+                recordPendingRequest(normalized, sentAtMs, baseline, seenBeforeSend, requestId)
+                TimeRequestNoticeStore.recordRequestSent(this@AskParentActivity, requestId, sentAtMs, seenBeforeSend)
                 uiCopy = buildCopy()
                 sendState = AskSendState.SENT
             }.onFailure { err ->

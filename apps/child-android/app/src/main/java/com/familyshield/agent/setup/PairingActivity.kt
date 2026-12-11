@@ -2356,6 +2356,10 @@ class PairingActivity : ComponentActivity() {
         if (childHomeSendState.value == com.familyshield.agent.ui.home.TimeRequestSendState.SENDING) return
         childHomeSendState.value = com.familyshield.agent.ui.home.TimeRequestSendState.SENDING
         val nowMs = System.currentTimeMillis()
+        val requestId = java.util.UUID.randomUUID().toString()
+        val seenBeforeSend = com.familyshield.agent.enforcement.RequestReplyPolicy.timeDecisionKeys(
+            rules.cachedRules()?.recentRequestDecisions.orEmpty(),
+        )
         lifecycleScope.launch {
             val succeeded = com.familyshield.agent.ui.home.ChildHomePolicy.submitTimeRequest(
                 minutes = minutes,
@@ -2375,6 +2379,7 @@ class PairingActivity : ComponentActivity() {
                                         "requestType" to "time",
                                         "minutes" to allowed.toString(),
                                         "reason" to "daily_limit",
+                                        "requestId" to requestId,
                                     ),
                                 ),
                             )
@@ -2386,6 +2391,12 @@ class PairingActivity : ComponentActivity() {
                 },
                 persistPending = { pending ->
                     com.familyshield.agent.ui.home.ChildHomeStore.savePendingRequest(this@PairingActivity, pending)
+                    com.familyshield.agent.enforcement.TimeRequestNoticeStore.recordRequestSent(
+                        context = this@PairingActivity,
+                        requestId = requestId,
+                        sentAtMs = nowMs,
+                        seenDecisionKeys = seenBeforeSend,
+                    )
                 },
             )
             if (succeeded) {
@@ -2397,22 +2408,8 @@ class PairingActivity : ComponentActivity() {
         }
     }
 
-    private fun formatChildHomeDuration(totalMinutes: Int): String {
-        val safe = totalMinutes.coerceAtLeast(0)
-        val hours = safe / 60
-        val mins = safe % 60
-        val hoursWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(hours)
-        val minsWestern = com.familyshield.agent.ui.home.ChildHomePolicy.formatWesternInt(mins)
-        return when {
-            hours > 0 && mins > 0 -> getString(
-                R.string.c01_hours_and_minutes,
-                resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern),
-                resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern),
-            )
-            hours > 0 -> resources.getQuantityString(R.plurals.c01_hours, hours, hoursWestern)
-            else -> resources.getQuantityString(R.plurals.c01_minutes, mins, minsWestern)
-        }
-    }
+    private fun formatChildHomeDuration(totalMinutes: Int): String =
+        com.familyshield.agent.enforcement.TimeRequestReplyNotice.formatDuration(this, totalMinutes)
 
     private fun buildChildHomeCopy(): com.familyshield.agent.ui.home.ChildHomeCopy {
         val now = java.time.ZonedDateTime.now()
