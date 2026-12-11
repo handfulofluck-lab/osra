@@ -3298,6 +3298,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleInstallRequest => 'Demande d’installation d’application';
 
   @override
+  String get alertTitleAppFirstUsed =>
+      'Nouvelle application utilisée pour la première fois';
+
+  @override
   String get alertTitleUnknownContact => 'Contact inconnu';
 
   @override
@@ -5486,8 +5490,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Un VPN susceptible de contourner la protection OSRA a été détecté.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Votre enfant a demandé l’autorisation d’installer une application.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'L’application $app a été ouverte pour la première fois sur le téléphone de $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Une nouvelle application a été ouverte pour la première fois sur le téléphone de votre enfant.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'L’application $app a été installée sur le téléphone de $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Une nouvelle application a été installée sur le téléphone de votre enfant.';
 
   @override
   String get alertBodyUnknownContact =>

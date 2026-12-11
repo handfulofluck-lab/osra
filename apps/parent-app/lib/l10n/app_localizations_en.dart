@@ -3245,6 +3245,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleInstallRequest => 'App install request';
 
   @override
+  String get alertTitleAppFirstUsed => 'New app used for the first time';
+
+  @override
   String get alertTitleUnknownContact => 'Unknown contact';
 
   @override
@@ -5400,8 +5403,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'A VPN that may bypass OSRA\'s protection was detected.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Your child requested permission to install an app.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app was opened for the first time on $child\'s phone.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'A new app was opened for the first time on your child\'s phone.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app was installed on $child\'s phone.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'A new app was installed on your child\'s phone.';
 
   @override
   String get alertBodyUnknownContact =>

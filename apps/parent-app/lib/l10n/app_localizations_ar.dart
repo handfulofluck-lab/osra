@@ -3433,6 +3433,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
 
   @override
+  String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';
+
+  @override
   String get alertTitleUnknownContact => 'تواصل من جهة غير معروفة';
 
   @override
@@ -5746,7 +5749,21 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.';
 
   @override
-  String get alertBodyInstallRequest => 'طلب طفلك الإذن لتثبيت تطبيق.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'فُتح $app لأول مرة على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'فُتح تطبيق جديد لأول مرة على هاتف طفلك.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'تم تثبيت $app على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName => 'تم تثبيت تطبيق جديد على هاتف طفلك.';
 
   @override
   String get alertBodyUnknownContact => 'تواصل شخص غير معروف مع طفلك.';

@@ -3276,6 +3276,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
 
   @override
+  String get alertTitleAppFirstUsed => 'نئی ایپ پہلی بار استعمال ہوئی';
+
+  @override
   String get alertTitleUnknownContact => 'نامعلوم رابطہ';
 
   @override
@@ -5451,8 +5454,22 @@ class AppLocalizationsUr extends AppLocalizations {
       'ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔';
 
   @override
-  String get alertBodyInstallRequest =>
-      'آپ کے بچے نے ایک ایپ انسٹال کرنے کی اجازت مانگی ہے۔';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$child کے فون پر $app پہلی بار کھولی گئی۔';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'آپ کے بچے کے فون پر ایک نئی ایپ پہلی بار کھولی گئی۔';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$child کے فون پر $app انسٹال کی گئی۔';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'آپ کے بچے کے فون پر ایک نئی ایپ انسٹال کی گئی۔';
 
   @override
   String get alertBodyUnknownContact =>
