@@ -16,10 +16,16 @@ internal object ChildUpdateSchedule {
 
     fun reportState(context: Context): ChildUpdateReport? =
         if (FullUpdateConfig.forBuild() == null) null
-        else ChildUpdateReport(
-            installPermission = context.packageManager.canRequestPackageInstalls(),
-            stale = FullUpdateState(context).isStale(),
-        )
+        else {
+            val state = FullUpdateState(context)
+            val pendingVersion = state.pendingVersion().takeIf { it > 0L }
+            ChildUpdateReport(
+                installPermission = context.packageManager.canRequestPackageInstalls(),
+                stale = state.isStale(),
+                pendingVersionCode = pendingVersion,
+                pendingDetectedAtMs = if (pendingVersion != null) state.pendingDetectedAtMs() else null,
+            )
+        }
 
     fun schedule(context: Context) {
         if (FullUpdateConfig.forBuild() == null) return

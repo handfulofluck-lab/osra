@@ -5845,4 +5845,67 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateOverdue => 'هاتف الطفل على إصدار قديم من أسرة';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return 'لم يثبّت $childName تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'هاتف $childName يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'يحتاج تحديث إلى ضغطة واحدة على هاتف $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال».';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'على الهاتف: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'جاهز: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'يفحص Google Play Protect التحديث';
+
+  @override
+  String get playProtectStepInstallAnyway => 'اضغط «التثبيت على أي حال»';
+
+  @override
+  String get playProtectStepDone => 'يكتمل التحديث تلقائيًا';
+
+  @override
+  String get playProtectAnimScan => 'فحص Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'التثبيت على أي حال';
+
+  @override
+  String get playProtectAnimDone => 'تم التحديث';
 }

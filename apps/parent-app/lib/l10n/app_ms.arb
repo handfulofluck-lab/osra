@@ -1446,5 +1446,62 @@
   "whatsappErrUnavailable": "Kami tidak dapat menghantar kod WhatsApp buat masa ini. Cuba lagi dalam beberapa minit.",
   "whatsappErrDisabled": "Kod WhatsApp dimatikan buat masa ini.",
   "whatsappErrDeliveryFailed": "Kami tidak dapat menghantar kod WhatsApp ke nombor itu. Semak nombor dan cuba lagi.",
-  "whatsappErrWrongCode": "Kod itu tidak betul. Semak WhatsApp dan cuba lagi."
+  "whatsappErrWrongCode": "Kod itu tidak betul. Semak WhatsApp dan cuba lagi.",
+  "alertCategoryUpdateDeclined": "Kemas kini OSRA",
+  "alertTitleUpdateDeclined": "Kemas kini OSRA tidak dipasang",
+  "alertTitleUpdateOverdue": "OSRA masih versi lama",
+  "alertBodyUpdateDeclined": "{childName} tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "Telefon {childName} menggunakan OSRA versi lama. Versi lama terus melindungi buat masa ini.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
+  "playProtectPairingCardBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.",
+  "playProtectUpdateWaitingTitle": "Kemas kini memerlukan satu ketikan pada telefon {childName}",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\".",
+  "playProtectCurrentVersion": "Pada telefon: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Sedia: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect mengimbas kemas kini",
+  "playProtectStepInstallAnyway": "Ketik \"Pasang juga\"",
+  "playProtectStepDone": "Kemas kini selesai secara automatik",
+  "playProtectAnimScan": "Imbasan Play Protect",
+  "playProtectAnimInstallAnyway": "Pasang juga",
+  "playProtectAnimDone": "Dikemas kini"
 }

@@ -5531,4 +5531,67 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'Bu kod doğru değil. WhatsApp\'ı kontrol edip tekrar deneyin.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA güncellemesi';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA güncellemesi yüklenmedi';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA eski sürümde';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName OSRA güncellemesini yüklemedi. Yüklenene kadar telefon eski sürümde kalır.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName telefonu eski bir OSRA sürümünde. Mevcut sürüm bu sırada korumaya devam eder.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'Google Play Protect sorarsa';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return '$childName telefonunda güncelleme için bir dokunuş gerekiyor';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; Yine de yükle seçeneğine dokunun.';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Telefondaki: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Hazır: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect güncellemeyi tarar';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Yine de yükle seçeneğine dokunun';
+
+  @override
+  String get playProtectStepDone => 'Güncelleme otomatik olarak tamamlanır';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect taraması';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Yine de yükle';
+
+  @override
+  String get playProtectAnimDone => 'Güncellendi';
 }

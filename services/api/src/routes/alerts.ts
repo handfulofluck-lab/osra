@@ -70,6 +70,7 @@ const InternalAlertSchema = z.object({
     "tamper",
     "vpn_detected",
     "install_request",
+    "update_declined",
     "unknown_contact",
     "ring",
   ]),
@@ -470,6 +471,34 @@ export async function alertsRoutes(app: FastifyInstance) {
         )
       : false;
 
+    const isUpdateDeclined = category === "update_declined";
+    const rawTargetBuild = isUpdateDeclined ? acceptedMetadata.targetBuild : undefined;
+    const parsedTargetBuild =
+      typeof rawTargetBuild === "number"
+        ? rawTargetBuild
+        : typeof rawTargetBuild === "string" && /^[1-9]\d*$/.test(rawTargetBuild.trim())
+          ? Number.parseInt(rawTargetBuild.trim(), 10)
+          : null;
+    const updateDeclinedTargetBuild =
+      parsedTargetBuild !== null && Number.isInteger(parsedTargetBuild) && parsedTargetBuild > 0
+        ? parsedTargetBuild
+        : null;
+    const allowedUpdateReasons = new Set(["aborted", "blocked", "failure", "guide_dismissed"]);
+    const updateDeclinedReason =
+      isUpdateDeclined && typeof acceptedMetadata.reason === "string" && allowedUpdateReasons.has(acceptedMetadata.reason)
+        ? acceptedMetadata.reason
+        : "aborted";
+    if (isUpdateDeclined) {
+      acceptedMetadata = {
+        type: "update_declined",
+        ...(updateDeclinedTargetBuild !== null ? { targetBuild: updateDeclinedTargetBuild } : {}),
+        reason: updateDeclinedReason,
+      };
+      if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
+        effectiveDedupeKey = `${effectiveDeviceId}|update_declined|${updateDeclinedTargetBuild}`;
+      }
+    }
+
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
     // host. The parent keeps the attempt; nothing in the row names a site, and the dedupe key groups by day.
     const redactSite = category === "web_threat" && !siteNamesEnabled();
@@ -510,13 +539,23 @@ export async function alertsRoutes(app: FastifyInstance) {
       childId,
       familyId: child.familyId,
       deviceId: effectiveDeviceId,
-      severity,
+      severity: isUpdateDeclined ? "warning" : severity,
       category,
       // A redacted web_threat carries no client text either: the title and body are free text that could
       // name a site, so the server owns both while the flag is off (Fable's blocker B).
-      title: redactSite ? "Blocked site opened" : title,
-      body: redactSite ? "Your child tried to open a blocked site." : body,
-      ...ringAlertFields(category, acceptedMetadata, dedupeKey),
+      title: isUpdateDeclined
+        ? "OSRA update not installed"
+        : redactSite
+          ? "Blocked site opened"
+          : title,
+      body: isUpdateDeclined
+        ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
+        : redactSite
+          ? "Your child tried to open a blocked site."
+          : body,
+      ...(isUpdateDeclined
+        ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
+        : ringAlertFields(category, acceptedMetadata, dedupeKey)),
       // Issue #672: an SOS may carry where it was sent from, as the five flat keys the agent writes.
       // The location is normalised here — or dropped, keeping every other key — and never rejects the
       // alert: an SOS with no usable fix is still an SOS a parent must receive.

@@ -33,6 +33,7 @@ const serverAlertCategories = <String>[
   'tamper',
   'vpn_detected',
   'install_request',
+  'update_declined',
   'unknown_contact',
   'ring',
 ];
@@ -112,6 +113,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => alertCategoryTamper,
         'vpn_detected' => alertCategoryVpnDetected,
         'install_request' => alertCategoryInstallRequest,
+        'update_declined' => alertCategoryUpdateDeclined,
         'unknown_contact' => alertCategoryUnknownContact,
         'device_restarted' => alertCategoryDeviceRestarted,
         'ring' => alertTitleRing,
@@ -169,6 +171,9 @@ extension AppLocalizationsLabels on AppLocalizations {
           },
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
+        'update_declined' => tamperType == 'update_overdue'
+            ? alertTitleUpdateOverdue
+            : alertTitleUpdateDeclined,
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
         'ring' => alertTitleRing,
