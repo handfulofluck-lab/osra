@@ -38,6 +38,7 @@ import '../map/child_location_view.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
+import '../rules/screen_time_today.dart';
 import 'dashboard_screen.dart' show openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
@@ -128,26 +129,35 @@ class HomeTimeSummary {
 /// over-reporting from stale `bonusMinutesToday`.
 HomeTimeSummary computeHomeTimeSummary({
   required int usedMinutes,
+  String? usageDay,
   required RuleSet? rules,
   required DateTime now,
   required int? utcOffsetMinutes,
   required Iterable<DeviceCommand> primaryDeviceHistory,
 }) {
-  final wallNow = familyWallClock(now, utcOffsetMinutes);
-  final isWeekend = wallNow.weekday == DateTime.saturday ||
-      wallNow.weekday == DateTime.sunday;
-  final baseLimit = rules == null
+  final offset = utcOffsetMinutes ?? (usageDay == null ? null : 0);
+  final wallNow = familyWallClock(now, offset);
+  final st = rules?.screenTime;
+  final configuredDays = usageDay == null
+      ? null
+      : st?.schoolDays.where((d) => d >= 1 && d <= 7).toList();
+  final schoolDays = configuredDays == null || configuredDays.isEmpty
+      ? const [1, 2, 3, 4, 5]
+      : configuredDays;
+  final isWeekend =
+      activeLimitKindFor(wallNow, schoolDays) == ScreenTimeLimitKind.weekend;
+  final baseLimit = st == null || (usageDay != null && st.dailyLimitMinutes <= 0)
       ? 0
-      : (isWeekend && rules.screenTime.weekendLimitMinutes > 0
-          ? rules.screenTime.weekendLimitMinutes
-          : rules.screenTime.dailyLimitMinutes);
+      : (isWeekend && st.weekendLimitMinutes > 0
+          ? st.weekendLimitMinutes
+          : st.dailyLimitMinutes);
 
   var ackedBonusToday = 0;
   for (final cmd in primaryDeviceHistory) {
     if (cmd.type != 'bonus_time' || cmd.status != 'acked') continue;
     final stamp = cmd.ackedAt ?? cmd.createdAt;
     if (stamp == null) continue;
-    final wallStamp = familyWallClock(stamp, utcOffsetMinutes);
+    final wallStamp = familyWallClock(stamp, offset);
     if (wallStamp.year == wallNow.year &&
         wallStamp.month == wallNow.month &&
         wallStamp.day == wallNow.day) {
@@ -162,7 +172,12 @@ HomeTimeSummary computeHomeTimeSummary({
   }
 
   final effectiveLimit = baseLimit > 0 ? baseLimit + ackedBonusToday : 0;
-  final safeUsed = usedMinutes < 0 ? 0 : usedMinutes;
+  final reportedDay = usageDay == null ? null : DateTime.tryParse(usageDay);
+  final currentUsage = reportedDay == null ||
+      (reportedDay.year == wallNow.year &&
+          reportedDay.month == wallNow.month &&
+          reportedDay.day == wallNow.day);
+  final safeUsed = currentUsage && usedMinutes > 0 ? usedMinutes : 0;
   final remaining =
       effectiveLimit > safeUsed ? effectiveLimit - safeUsed : 0;
   final progress = effectiveLimit > 0
@@ -1818,6 +1833,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
 
     final timeSummary = computeHomeTimeSummary(
       usedMinutes: child.screenTimeTodayMinutes,
+      usageDay: child.screenTimeUsageDay,
       rules: rules,
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
@@ -1921,7 +1937,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
               ],
             ),
             const SizedBox(height: AppSpace.md),
-            if (iosOnly && child.screenTimeTodayMinutes == 0)
+            if (iosOnly && timeSummary.usedMinutes == 0)
               Text(
                 l10n.homeNotYetOnIphone,
                 key: ValueKey('homeIosTimeNotYet-${child.id}'),

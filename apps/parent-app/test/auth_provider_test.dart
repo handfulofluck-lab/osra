@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +42,9 @@ const _familyMe = {
 /// else → 401). Records the last login body in [loginBody].
 class FakeApiClient extends ApiClient {
   Map<String, dynamic>? loginBody;
+  Map<String, dynamic>? timezoneBody;
+  String? timezoneSource;
+  bool supportsDeviceTimezone = true;
 
   @override
   Dio get raw {
@@ -72,7 +76,31 @@ class FakeApiClient extends ApiClient {
           ));
         }
       } else if (options.path == '/v1/family/me') {
-        handler.resolve(Response(requestOptions: options, data: _familyMe));
+        handler.resolve(Response(requestOptions: options, data: {
+          ..._familyMe,
+          'family': {
+            ..._familyMe['family'] as Map<String, dynamic>,
+            if (timezoneSource != null) 'timezoneSource': timezoneSource,
+          },
+        }));
+      } else if (options.path == '/v1/family/me/device-timezone') {
+        timezoneBody = Map<String, dynamic>.from(options.data as Map);
+        if (!supportsDeviceTimezone) {
+          handler.reject(DioException(
+            requestOptions: options,
+            response: Response(requestOptions: options, statusCode: 404),
+            type: DioExceptionType.badResponse,
+          ));
+          return;
+        }
+        handler.resolve(Response(requestOptions: options, data: {
+          'family': {
+            'id': 'fam-1',
+            'timezone': 'Asia/Dubai',
+            'timezoneSource': 'device',
+            'utcOffsetMinutes': 240,
+          },
+        }));
       } else {
         handler.reject(DioException(
           requestOptions: options,
@@ -105,6 +133,30 @@ void main() {
   Future<void> settle() async {
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(Duration.zero);
+  }
+
+  for (final supportsHint in [true, false]) {
+    test('stored session handles the device timezone hint (API support: $supportsHint)', () async {
+      const channel = MethodChannel('dev.familyshield.parent/family_timezone');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'ianaTimezone');
+        return 'Asia/Dubai';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      FlutterSecureStorage.setMockInitialValues({'jwt': 'stored-token'});
+      api.timezoneSource = 'default';
+      api.supportsDeviceTimezone = supportsHint;
+
+      await container.read(authProvider.notifier).bootstrap();
+
+      // Mutants: skip the device hint on a stored session, or fail sign-in on an older API's 404.
+      expect(api.timezoneBody, {'familyId': 'fam-1', 'timezone': 'Asia/Dubai'});
+      final state = container.read(authProvider);
+      expect(state.isAuthenticated, isTrue);
+      expect(state.family?.timezoneSource, supportsHint ? 'device' : 'default');
+      expect(state.family?.utcOffsetMinutes, supportsHint ? 240 : null);
+    });
   }
 
   test('initial state is logged out', () async {

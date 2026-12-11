@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide Family;
 
@@ -91,6 +92,7 @@ class AuthState {
 }
 
 const _sentinel = Object();
+const _familyTimezoneChannel = MethodChannel('dev.familyshield.parent/family_timezone');
 
 /// Listenable that fires on AuthState changes to trigger GoRouter refresh.
 class AuthRouterListenable extends ChangeNotifier {
@@ -374,8 +376,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final res = await _api.raw.get('/v1/family/me');
       final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
       if (superseded()) return false;
+      final family = await _fillDeviceTimezone(overview);
+      if (superseded() || _loggingOut) return false;
       _loggingOut = false;
-      _setState(AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family));
+      _setState(AuthState(isAuthenticated: true, parent: overview.parent, family: family));
       // #1173: Notification permission prompting and token registration are
       // coordinated by NotificationPermissionController once the parent is
       // signed in and past first-run family setup (never during onboarding or
@@ -404,6 +408,43 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     }
     return false;
+  }
+
+  Future<Family> _fillDeviceTimezone(FamilyOverview overview) async {
+    final family = overview.family;
+    if (family.timezoneSource != 'default' || overview.parent.role != 'owner') return family;
+    try {
+      final zone = await _familyTimezoneChannel.invokeMethod<String>('ianaTimezone');
+      if (zone == null || zone.isEmpty || _disposed || _loggingOut) return family;
+      final response = await _api.raw.patch(
+        '/v1/family/me/device-timezone',
+        data: {'familyId': family.id, 'timezone': zone},
+        options: Options(receiveTimeout: const Duration(seconds: 3)),
+      );
+      final body = response.data;
+      final updated = body is Map ? body['family'] : null;
+      if (updated is! Map || updated['id'] != family.id) return family;
+      final timezone = updated['timezone'];
+      final source = updated['timezoneSource'];
+      final offset = updated['utcOffsetMinutes'];
+      if (timezone is! String || source is! String || offset is! num) return family;
+      return Family(
+        id: family.id,
+        name: family.name,
+        region: family.region,
+        createdAt: family.createdAt,
+        timezone: timezone,
+        timezoneSource: source,
+        utcOffsetMinutes: offset.toInt(),
+      );
+    } on MissingPluginException {
+      return family;
+    } on PlatformException {
+      return family;
+    } on DioException {
+      // Older APIs have no device-fill endpoint, and this hint is optional when offline.
+      return family;
+    }
   }
 
   /// Deletes the stored tokens and resets to the logged-out state.
