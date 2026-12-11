@@ -3694,6 +3694,44 @@
     }
   },
   "alertBodyYouTubeFlagged": "A flagged YouTube video was watched.",
+  "phoneWhatsAppIntro": "We'll send a 6-digit code to this number on WhatsApp.",
+  "phoneWhatsAppCodeSent": "We sent a 6-digit code on WhatsApp to the number ending in {masked}.",
+  "@phoneWhatsAppCodeSent": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneResendIn": "Send a new code in {seconds}s",
+  "@phoneResendIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneWhatsAppFallback": "Can't get it? Try again later.",
+  "whatsappLoginTitle": "Enter the code from WhatsApp",
+  "whatsappLoginBody": "We sent a 6-digit code on WhatsApp to the phone ending in {masked}. It expires in 5 minutes.",
+  "@whatsappLoginBody": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "whatsappSectionTitle": "WhatsApp codes",
+  "whatsappSectionBody": "Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.",
+  "whatsappStatusOn": "WhatsApp codes are on",
+  "whatsappStatusOff": "WhatsApp codes are off",
+  "whatsappTurnOnButton": "Turn on WhatsApp codes",
+  "whatsappTurnOffButton": "Turn off WhatsApp codes",
+  "whatsappErrCountry": "WhatsApp codes aren't available for numbers in that country yet.",
+  "whatsappErrUnavailable": "We can't send WhatsApp codes right now. Try again in a few minutes.",
+  "whatsappErrDisabled": "WhatsApp codes are switched off for now.",
+  "whatsappErrDeliveryFailed": "We couldn't send a WhatsApp code to that number. Check it and try again.",
+  "whatsappErrWrongCode": "That code isn't right. Check WhatsApp and try again.",
   "alertCategoryUpdateDeclined": "OSRA update",
   "alertTitleUpdateDeclined": "OSRA update not installed",
   "alertTitleUpdateOverdue": "OSRA is on an old version",
