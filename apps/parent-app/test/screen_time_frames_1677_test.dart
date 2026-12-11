@@ -42,6 +42,9 @@ void main() {
     // Claude 23:01 point 2: the weekend is its own limit, so this state must show school days at
     // No limit and the weekend at 2 h with its own switch off.
     'mixed': (daily: 1440, weekend: 120),
+    // Bureau 23:50: the ring after a rest-of-today grant, which is the one thing the other frames
+    // cannot show.
+    'granted': (daily: 120, weekend: 240),
   };
 
   for (final locale in const [Locale('en'), Locale('ar')]) {
@@ -57,6 +60,20 @@ void main() {
               ...standardRoutes(),
               'GET /v1/rules/child-1': (_) => rules(daily: entry.value.daily, weekend: entry.value.weekend),
               'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+              'GET /v1/devices/dev-1/commands/history': (_) => {
+                    'items': entry.key == 'granted'
+                        ? [
+                            {
+                              'id': 'cmd-30',
+                              'type': 'bonus_time',
+                              'status': 'acked',
+                              'payload': {'minutes': 30},
+                              'createdAt': '2026-12-11T09:00:00.000Z',
+                              'ackedAt': '2026-12-11T09:00:00.000Z',
+                            }
+                          ]
+                        : <dynamic>[],
+                  },
               'GET /v1/reports/usage': (_) => {
                     'childId': 'child-1',
                     'days': 1,
