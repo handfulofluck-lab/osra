@@ -14,66 +14,76 @@ import org.junit.Test
  */
 class BatteryDropNotice1636Test {
 
+    private fun action(observed: Boolean?, exemptNow: Boolean?, shown: Boolean?, paired: Boolean? = true) =
+        BatteryExemptionWatch.noticeAction(
+            observedExemptBefore = observed,
+            androidExemptNow = exemptNow,
+            noticeShown = shown,
+            paired = paired,
+        )
+
     @Test
-    fun onlyAFreshDropShowsTheNotice() {
-        for (verdict in BatteryExemptionVerdict.values()) {
-            assertEquals(
-                "showsNotice($verdict)",
-                verdict == BatteryExemptionVerdict.DROPPED,
-                BatteryExemptionWatch.showsNotice(verdict),
-            )
-        }
+    fun aDropAfterARecordedExemptionShowsTheNotice() {
+        assertEquals(BatteryNoticeAction.SHOW, action(observed = true, exemptNow = false, shown = false))
     }
 
     @Test
     fun aMiuiFamilyThatNeverHadTheAndroidExemptionIsNeverNagged() {
         // Case A (Codex, #1636): PowerKeeper-attested battery step, Android has always said false.
-        val verdict = BatteryExemptionWatch.evaluate(
-            observedExemptBefore = false,
-            androidExemptNow = false,
-            alreadyLogged = false,
-        )
-        assertFalse(BatteryExemptionWatch.showsNotice(verdict))
+        assertEquals(BatteryNoticeAction.NONE, action(observed = false, exemptNow = false, shown = false))
     }
 
     @Test
     fun oneEpisodeShowsOneNoticeAcrossBootUpdateAndHealthSample() {
-        // First event of the episode reports the drop; the watchdog then persists `battery_drop_logged`.
-        val first = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = false, alreadyLogged = false)
-        assertTrue(BatteryExemptionWatch.showsNotice(first))
-        assertTrue(BatteryExemptionWatch.marksDropLogged(first))
-        // Every later event of the same episode, whichever of the three sources fires it, stays quiet.
-        val later = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = false, alreadyLogged = true)
-        assertFalse(BatteryExemptionWatch.showsNotice(later))
+        // The watchdog persists `battery_drop_notice_shown` before posting; every later read of the episode,
+        // whichever of the three sources fires it, stays quiet.
+        assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = false, shown = true))
+    }
+
+    @Test
+    fun aPhoneUpgradedFromTheDiagnosticBuildStillGetsItsOneNotice() {
+        // #1639 already logged this drop, so the verdict is ALREADY_LOGGED; the notice has its own flag.
+        val verdict = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = false, alreadyLogged = true)
+        assertEquals(BatteryExemptionVerdict.ALREADY_LOGGED, verdict)
+        assertEquals(BatteryNoticeAction.SHOW, action(observed = true, exemptNow = false, shown = false))
     }
 
     @Test
     fun aPositiveReadWithdrawsTheNoticeAndRearmsTheNextDrop() {
-        val held = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = true, alreadyLogged = true)
-        assertTrue(BatteryExemptionWatch.clearsNotice(held))
-        assertFalse(BatteryExemptionWatch.showsNotice(held))
-        assertTrue(BatteryExemptionWatch.authorizesWrites(held))
-        // After the watchdog clears the logged flag on HELD, a new drop is a new notice.
-        val next = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = false, alreadyLogged = false)
-        assertTrue(BatteryExemptionWatch.showsNotice(next))
+        assertEquals(BatteryNoticeAction.WITHDRAW, action(observed = true, exemptNow = true, shown = true))
+        // After the watchdog clears the flag on WITHDRAW, a new drop is a new notice.
+        assertEquals(BatteryNoticeAction.SHOW, action(observed = true, exemptNow = false, shown = false))
     }
 
     @Test
-    fun anUnreadableStateNeitherShowsNorWithdraws() {
-        val unknown = BatteryExemptionWatch.evaluate(observedExemptBefore = true, androidExemptNow = null, alreadyLogged = false)
-        assertFalse(BatteryExemptionWatch.showsNotice(unknown))
-        assertFalse(BatteryExemptionWatch.clearsNotice(unknown))
+    fun anUnpairedPhoneIsNotNotified() {
+        assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = false, shown = false, paired = false))
     }
 
     @Test
-    fun watchdogShowsAndWithdrawsTheNoticeFromTheVerdict() {
+    fun anUnreadableInputNeitherShowsNorWithdraws() {
+        assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = null, shown = false))
+        assertEquals(BatteryNoticeAction.NONE, action(observed = null, exemptNow = false, shown = false))
+        assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = false, shown = null))
+        assertEquals(BatteryNoticeAction.NONE, action(observed = true, exemptNow = true, shown = true, paired = null))
+    }
+
+    @Test
+    fun watchdogPersistsBeforeShowingAndClearsOnWithdraw() {
         val watchdog = readSource("src/main/java/com/familyshield/agent/setup/BatteryExemptionWatchdog.kt")
-        val show = watchdog.indexOf("if (BatteryExemptionWatch.showsNotice(verdict))")
+        val persist = watchdog.indexOf("settings.setBatteryDropNoticeShown()")
         val shown = watchdog.indexOf("BatteryDropNotice.show(context)")
-        val clear = watchdog.indexOf("BatteryExemptionWatch.clearsNotice(verdict)")
+        val clear = watchdog.indexOf("settings.clearBatteryDropNoticeShown()")
         val cancelled = watchdog.indexOf("BatteryDropNotice.cancel(context)")
-        assertTrue("the notice follows showsNotice", show in 0 until shown)
-        assertTrue("the withdrawal follows clearsNotice", clear in 0 until cancelled)
+        assertTrue("the shown flag is written before the notice is posted", persist in 0 until shown)
+        assertTrue("a withdrawal clears the flag and cancels the notice", clear in 0 until cancelled)
+    }
+
+    @Test
+    fun aNewPairingStartsWithNoNoticeShown() {
+        val settings = readSource("src/main/java/com/familyshield/agent/data/AgentSettings.kt")
+        val removals = Regex("it\\.remove\\(KEY_BATTERY_DROP_NOTICE_SHOWN\\)").findAll(settings).count()
+        assertEquals("cleared on both pairing edits", 2, removals)
     }
 
     @Test

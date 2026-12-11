@@ -12,7 +12,7 @@ import com.familyshield.agent.R
  * Issue #1636 (notice row): tells the child phone that Android stopped exempting OSRA from battery limits,
  * which MIUI does after an update or a restart (Ahmed, #1085), and leads back into the app.
  *
- * Shown only for a fresh [BatteryExemptionVerdict.DROPPED] (see [BatteryExemptionWatch.showsNotice]) and
+ * Shown once per drop episode (see [BatteryExemptionWatch.noticeAction]) and
  * withdrawn when Android reports the exemption again. The tap opens OSRA's own launcher entry with no extras:
  * after #1661 a paired phone lands on Child Home, where the battery step sits behind the parent PIN like every
  * other setup step. The notice carries no route of its own into setup (osra-security#138).

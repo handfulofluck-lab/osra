@@ -37,6 +37,9 @@ enum class BatteryExemptionVerdict {
     UNCONFIRMED,
 }
 
+/** #1636 (notice row): see [BatteryExemptionWatch.noticeAction]. */
+enum class BatteryNoticeAction { SHOW, WITHDRAW, NONE }
+
 object BatteryExemptionWatch {
 
     /**
@@ -79,18 +82,29 @@ object BatteryExemptionWatch {
         verdict == BatteryExemptionVerdict.DROPPED
 
     /**
-     * #1636 (notice row): whether the child phone shows the "Battery setting changed" notice for this verdict.
+     * #1636 (notice row): what the child-phone "Battery setting changed" notice does for this read.
      *
-     * Only a fresh `DROPPED` does. `ALREADY_LOGGED` stays quiet so a boot, an update and a health sample in the
-     * same episode show one notice, and `UNCONFIRMED` stays quiet so a MIUI family whose battery step is
-     * parent-attested in PowerKeeper (case A) is never nagged.
+     * Decided from its own `noticeShown` flag, not from the verdict: a phone upgraded from the diagnostic-only
+     * build (#1639) can already have the drop logged (`ALREADY_LOGGED`) for a drop that is still going on, and it
+     * must still get one notice (Codex, #1636, upgrade case).
+     *
+     * - any unreadable input: [BatteryNoticeAction.NONE]; an unknown state neither shows nor withdraws.
+     * - Android reports the exemption: [BatteryNoticeAction.WITHDRAW], which also re-arms the next drop.
+     * - unpaired, or Android never reported it (the PowerKeeper-attested MIUI family, case A): `NONE`.
+     * - already shown for this episode: `NONE`, so boot, update and health sample together show one notice.
      */
-    fun showsNotice(verdict: BatteryExemptionVerdict): Boolean =
-        verdict == BatteryExemptionVerdict.DROPPED
-
-    /** A positive Android read ends the episode, so a notice still on screen is withdrawn. */
-    fun clearsNotice(verdict: BatteryExemptionVerdict): Boolean =
-        verdict == BatteryExemptionVerdict.HELD
+    fun noticeAction(
+        observedExemptBefore: Boolean?,
+        androidExemptNow: Boolean?,
+        noticeShown: Boolean?,
+        paired: Boolean?,
+    ): BatteryNoticeAction = when {
+        observedExemptBefore == null || androidExemptNow == null || noticeShown == null || paired == null ->
+            BatteryNoticeAction.NONE
+        androidExemptNow -> BatteryNoticeAction.WITHDRAW
+        !paired || !observedExemptBefore || noticeShown -> BatteryNoticeAction.NONE
+        else -> BatteryNoticeAction.SHOW
+    }
 
     /** The log line the two receivers write; both events share it so the capture can be grepped once. */
     fun logLine(verdict: BatteryExemptionVerdict, reason: String): String =

@@ -81,10 +81,20 @@ object BatteryExemptionWatchdog {
         Log.i(TAG, BatteryExemptionWatch.logLine(verdict, reason))
         // #1636 (notice row): lead the child phone back to the battery step, once per drop episode. Guarded like
         // every other step here: a notification that cannot be posted must not cost a receiver its broadcast.
-        if (BatteryExemptionWatch.showsNotice(verdict)) {
-            runCatching { BatteryDropNotice.show(context) }
-        } else if (BatteryExemptionWatch.clearsNotice(verdict)) {
-            runCatching { BatteryDropNotice.cancel(context) }
+        val noticeShown = runCatching { settings.batteryDropNoticeShown() }.getOrNull()
+        val paired = runCatching { settings.isPaired() }.getOrNull()
+        when (BatteryExemptionWatch.noticeAction(observedBefore, androidExemptNow, noticeShown, paired)) {
+            BatteryNoticeAction.SHOW -> {
+                // Persist first, and show only if the write succeeded, so a failed write cannot show it twice.
+                if (runCatching { settings.setBatteryDropNoticeShown() }.isSuccess) {
+                    runCatching { BatteryDropNotice.show(context) }
+                }
+            }
+            BatteryNoticeAction.WITHDRAW -> {
+                runCatching { settings.clearBatteryDropNoticeShown() }
+                runCatching { BatteryDropNotice.cancel(context) }
+            }
+            BatteryNoticeAction.NONE -> Unit
         }
         return verdict
     }
