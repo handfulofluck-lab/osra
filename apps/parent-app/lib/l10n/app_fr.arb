@@ -3558,7 +3558,7 @@
   "alertCategoryUpdateDeclined": "Mise à jour OSRA",
   "alertTitleUpdateDeclined": "Mise à jour OSRA non installée",
   "alertTitleUpdateOverdue": "OSRA utilise une ancienne version",
-  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à l’installation.",
+  "alertBodyUpdateDeclined": "{childName} n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.",
   "@alertBodyUpdateDeclined": {
     "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
@@ -3567,7 +3567,7 @@
       }
     }
   },
-  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA. La version actuelle continue de le protéger entre-temps.",
+  "alertBodyUpdateOverdue": "Le téléphone de {childName} utilise une ancienne version d’OSRA. La protection reste active entre-temps.",
   "@alertBodyUpdateOverdue": {
     "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
@@ -3576,9 +3576,9 @@
       }
     }
   },
-  "playProtectPairingCardTitle": "Si Google Play Protect demande",
-  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; touchez Installer quand même lors de l’installation ou des mises à jour.",
-  "playProtectUpdateWaitingTitle": "Une mise à jour attend un appui sur le téléphone de {childName}",
+  "playProtectPairingCardTitle": "Si Google Play Protect s’affiche",
+  "playProtectPairingCardBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.",
+  "playProtectUpdateWaitingTitle": "Une mise à jour est à confirmer sur le téléphone de {childName}",
   "@playProtectUpdateWaitingTitle": {
     "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
     "placeholders": {
@@ -3587,7 +3587,7 @@
       }
     }
   },
-  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; touchez Installer quand même.",
+  "playProtectUpdateGuideBody": "Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».",
   "playProtectCurrentVersion": "Installée : #{version}",
   "@playProtectCurrentVersion": {
     "description": "Installed build badge on the update-waiting card (#1646).",
@@ -3607,7 +3607,7 @@
     }
   },
   "playProtectStepScan": "Google Play Protect analyse la mise à jour",
-  "playProtectStepInstallAnyway": "Touchez Installer quand même",
+  "playProtectStepInstallAnyway": "Appuyez sur « Installer quand même »",
   "playProtectStepDone": "La mise à jour se termine automatiquement",
   "playProtectAnimScan": "Analyse Play Protect",
   "playProtectAnimInstallAnyway": "Installer quand même",

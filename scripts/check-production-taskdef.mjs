@@ -182,6 +182,9 @@ const OPTIONAL = {
   SMS_2FA_GLOBAL_DAILY_CAP: (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10000 ? null : 'global daily SMS 2FA cap: a whole number 1 to 10000 (#1305 item 13)'),
   SMS_2FA_SPIKE_THRESHOLD: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 1000 ? null : 'SMS 2FA spike threshold: a whole number 5 to 1000 (#1305 item 13)'),
   SMS_2FA_ACCOUNT_MAX_ATTEMPTS: (v) => (Number.isInteger(Number(v)) && Number(v) >= 5 && Number(v) <= 30 ? null : 'account-wide SMS 2FA attempt budget: a whole number 5 to 30 (#1305 item 13)'),
+  // #1646: optional fallback release metadata for the 24-hour Child Full old-version backstop on offline devices.
+  FULL_ANDROID_LATEST_BUILD: (v) => (/^[1-9]\d*$/.test(v.trim()) ? null : 'latest Child Full Android versionCode: a positive integer (#1646)'),
+  FULL_ANDROID_LATEST_RELEASED_AT: (v) => (Number.isFinite(Date.parse(v)) && /^\d{4}-\d{2}-\d{2}T/.test(v.trim()) ? null : 'latest Child Full Android release timestamp: an ISO-8601 timestamp (#1646)'),
 };
 
 const KNOWN = new Set([
@@ -521,6 +524,8 @@ function selftest() {
     ['SMS 2FA spike threshold out of range', (t) => setEnv(t, 'SMS_2FA_SPIKE_THRESHOLD', '1'), 'SMS_2FA_SPIKE_THRESHOLD: SMS 2FA spike threshold'],
     ['SMS 2FA account attempt budget out of range', (t) => setEnv(t, 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS', '2'), 'SMS_2FA_ACCOUNT_MAX_ATTEMPTS: account-wide SMS 2FA attempt budget'],
     ['Approval 1 switch forbidden in production (even when true)', (t) => setEnv(t, 'CONSENT_APPROVAL1_ENABLED', 'true'), 'CONSENT_APPROVAL1_ENABLED: not allowed'],
+    ['Full Android latest build not a positive integer', (t) => setEnv(t, 'FULL_ANDROID_LATEST_BUILD', '0'), 'FULL_ANDROID_LATEST_BUILD: latest Child Full Android versionCode'],
+    ['Full Android latest releasedAt not an ISO timestamp', (t) => setEnv(t, 'FULL_ANDROID_LATEST_RELEASED_AT', 'not-a-date'), 'FULL_ANDROID_LATEST_RELEASED_AT: latest Child Full Android release timestamp'],
   ];
 
   let failed = 0;

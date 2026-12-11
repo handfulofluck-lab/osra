@@ -5534,29 +5534,29 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à l’installation.';
+    return '$childName n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.';
   }
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'Le téléphone de $childName utilise une ancienne version d’OSRA. La version actuelle continue de le protéger entre-temps.';
+    return 'Le téléphone de $childName utilise une ancienne version d’OSRA. La protection reste active entre-temps.';
   }
 
   @override
-  String get playProtectPairingCardTitle => 'Si Google Play Protect demande';
+  String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; touchez Installer quand même lors de l’installation ou des mises à jour.';
+      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
-    return 'Une mise à jour attend un appui sur le téléphone de $childName';
+    return 'Une mise à jour est à confirmer sur le téléphone de $childName';
   }
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; touchez Installer quand même.';
+      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5573,7 +5573,8 @@ class AppLocalizationsFr extends AppLocalizations {
       'Google Play Protect analyse la mise à jour';
 
   @override
-  String get playProtectStepInstallAnyway => 'Touchez Installer quand même';
+  String get playProtectStepInstallAnyway =>
+      'Appuyez sur « Installer quand même »';
 
   @override
   String get playProtectStepDone => 'La mise à jour se termine automatiquement';
