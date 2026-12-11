@@ -429,18 +429,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get consentMethodLabel => 'طريقة الموافقة';
 
   @override
-  String get consentMethodSmsPlus => 'رسالة نصية مع تأكيد';
-
-  @override
-  String get consentMethodKba => 'أسئلة معرفية';
-
-  @override
-  String get consentMethodFaceMatch => 'مطابقة الوجه';
-
-  @override
-  String get consentMethodCreditCard => 'بطاقة ائتمان';
-
-  @override
   String get jurisdictionLabel => 'أين تقيم عائلتك؟';
 
   @override
@@ -2783,8 +2771,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.';
 
   @override
-  String get consentRegrantNotice =>
-      'أكّد الطريقة التي تحقّقت بها من أنك وليّ أمر هذا الطفل.';
+  String get consentRegrantNotice => 'أكّد أنك وليّ أمر هذا الطفل.';
 
   @override
   String get consentWithdrawAction => 'سحب الموافقة';
@@ -5974,4 +5961,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'إعداد';
+
+  @override
+  String get consentDeclaredByParent => 'إقرار وليّ الأمر';
 }

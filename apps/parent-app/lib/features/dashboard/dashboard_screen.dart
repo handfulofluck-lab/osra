@@ -699,8 +699,8 @@ void openAddChildFlow(BuildContext context, WidgetRef ref) {
   showDialog(context: context, builder: (_) => const AddChildDialog());
 }
 
-/// Two-step add-child dialog: parental consent first (method + jurisdiction
-/// matching the family region), then the child's details.
+/// Two-step add-child dialog: parental consent first (the parent's declaration tick-box, #1291, and the
+/// jurisdiction matching the family region), then the child's details.
 /// Issue #437 review: the one consent refusal a *creation* dialog can act on. The child does not exist
 /// yet, so "open Parental consent on the child's page" would point at a page that is not there — the
 /// fix is the dialog's own region dropdown, and the sentence names the region the server expected.
@@ -719,7 +719,7 @@ class AddChildDialog extends ConsumerStatefulWidget {
 class _AddChildDialogState extends ConsumerState<AddChildDialog> {
   final _name = TextEditingController();
   final _birthYear = TextEditingController();
-  String _method = kConsentMethods.first;
+  bool _affirmed = false;
   late String _jurisdiction;
   bool _consentDone = false;
   bool _busy = false;
@@ -751,7 +751,7 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       await ref.read(apiClientProvider).raw.post('/v1/family/children', data: {
         'displayName': _name.text.trim(),
         'birthYear': int.tryParse(normalizeDigits(_birthYear.text.trim())) ?? DateTime.now().year,
-        'consent': {'method': _method, 'jurisdiction': _jurisdiction},
+        'consent': {'method': kConsentDeclarationMethod, 'jurisdiction': _jurisdiction},
       });
       ref.invalidate(familyProvider);
       if (mounted) Navigator.of(context).pop();
@@ -778,12 +778,13 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
             if (!_consentDone) ...[
-              // The notice and the method picker are shared with the consent
-              // screen's "give consent again" action (#437 part B), so the
-              // wording cannot drift between the two places a parent consents.
-              ConsentStep(
-                method: _method,
-                onMethodChanged: (m) => setState(() => _method = m),
+              // The notice and the declaration tick-box are shared with the consent screen's "give
+              // consent again" action (#437 part B, #1291), so the wording cannot drift between the
+              // places a parent consents.
+              GuardianDeclaration(
+                affirmed: _affirmed,
+                onChanged: (v) => setState(() => _affirmed = v),
+                notice: l10n.consentNotice,
               ),
               const SizedBox(height: AppSpace.md),
               FieldQuestion(
@@ -841,11 +842,15 @@ class _AddChildDialogState extends ConsumerState<AddChildDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
-          onPressed: _busy ? null : (_consentDone ? _createChild : _recordConsent),
-          child: _busy
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+        // #1291: Continue stays off until the declaration is ticked; a screen reader is told why.
+        Semantics(
+          hint: _affirmed ? null : l10n.p04GuardianRequired,
+          child: FilledButton(
+            onPressed: _busy || !_affirmed ? null : (_consentDone ? _createChild : _recordConsent),
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(_consentDone ? l10n.addChild : l10n.continueLabel),
+          ),
         ),
       ],
     );

@@ -117,10 +117,6 @@
   "childDetails": "Detail anak",
   "consentNotice": "Sebelum menambahkan anak, kami perlu memastikan bahwa Anda adalah orang tua atau walinya.",
   "consentMethodLabel": "Metode persetujuan",
-  "consentMethodSmsPlus": "SMS disertai konfirmasi",
-  "consentMethodKba": "Pertanyaan berbasis pengetahuan",
-  "consentMethodFaceMatch": "Pencocokan wajah",
-  "consentMethodCreditCard": "Kartu kredit",
   "jurisdictionLabel": "Di mana keluarga Anda tinggal?",
   "childNameLabel": "Nama anak",
   "birthYearLabel": "Tahun lahir",
@@ -703,7 +699,7 @@
   "consentGrantBusy": "Menyimpan…",
   "consentRenewTitle": "Perpanjang persetujuan",
   "consentRenewNote": "Persetujuan segera berakhir. Perpanjang sekarang agar pemantauan tetap berjalan tanpa jeda.",
-  "consentRegrantNotice": "Konfirmasi cara Anda memastikan bahwa Anda adalah orang tua atau wali anak ini.",
+  "consentRegrantNotice": "Konfirmasi bahwa Anda adalah orang tua atau wali anak ini.",
   "consentWithdrawAction": "Cabut persetujuan",
   "consentWithdrawOnlyOwner": "Hanya pemilik keluarga yang dapat mencabut persetujuan.",
   "consentWithdrawUnavailable": "Tidak ada catatan persetujuan aktif yang dapat dicabut.",
@@ -1528,5 +1524,6 @@
   "setupRoutineSkip": "Lewati dulu",
   "setupRoutineCardTitle": "Atur rutinitas {child}",
   "setupRoutineCardBody": "Belum ada batas durasi layar, waktu tidur, atau jam sekolah.",
-  "setupRoutineCardAction": "Atur"
+  "setupRoutineCardAction": "Atur",
+  "consentDeclaredByParent": "Dinyatakan oleh orang tua"
 }
