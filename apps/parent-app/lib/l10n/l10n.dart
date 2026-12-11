@@ -89,6 +89,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'proxies_vpn' => categoryProxiesVpn,
         'warez' => categoryWarez,
         'ai_chatbots' => categoryAiChatbots,
+        'lgbt' => categoryLgbt,
         'social_media' => categorySocialMedia,
         'chat' => categoryChat,
         _ => category,
@@ -161,6 +162,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
+            'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,

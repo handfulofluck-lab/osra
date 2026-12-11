@@ -624,6 +624,10 @@ const kRecommendedCategories = [
   'ai_chatbots',
 ];
 
+/// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
+/// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+const kOptionalWebCategories = ['lgbt'];
+
 /// Web-filtering policy. Categories are free-form strings
 /// (e.g. pornography, gambling) matching the server's category list.
 @immutable

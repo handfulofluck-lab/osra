@@ -361,6 +361,7 @@
   "categoryProxiesVpn": "Proksi & VPN",
   "categoryWarez": "Pembajakan",
   "categoryAiChatbots": "Chatbot AI",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Media sosial",
   "categoryChat": "Obrolan",
   "allowedDomainsLabel": "Domain yang diizinkan (pisahkan dengan koma)",
@@ -1502,5 +1503,7 @@
   "playProtectStepDone": "Pembaruan selesai secara otomatis",
   "playProtectAnimScan": "Pemindaian Play Protect",
   "playProtectAnimInstallAnyway": "Tetap instal",
-  "playProtectAnimDone": "Diperbarui"
+  "playProtectAnimDone": "Diperbarui",
+  "alertTitleUnpairedByParentPin": "Ponsel terputus",
+  "alertBodyUnpairedByParentPin": "Ponsel {childName} telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi."
 }
