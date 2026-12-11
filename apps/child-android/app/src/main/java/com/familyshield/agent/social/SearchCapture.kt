@@ -55,6 +55,13 @@ class SearchCapture internal constructor(
     private var lastPackage: String? = null
     private var lastBrowserReadAt = 0L
 
+    /**
+     * Flip4, 11 Dec: the page address each read finds in a browser's unfocused address bar, offered before the
+     * search check. Returning true means the page was blocked ([com.familyshield.agent.vpn.UrlCategoryGuard]) and
+     * this read stops there. Set by the accessibility service; null in tests and before it binds.
+     */
+    @Volatile var onAddressRead: ((pkg: String, address: String?) -> Boolean)? = null
+
     init {
         consent.addListener { paused -> if (paused) tracker.clear() }
     }
@@ -232,6 +239,7 @@ class SearchCapture internal constructor(
                     // A focused address bar is being edited; its text is a draft, not the page the child is on.
                     if (node.isFocused) continue
                     sawUnfocusedListedBar = true
+                    if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
                     val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString())
                         ?: continue
                     sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LISTED, rootTier().wire, fgOverride, nowMs)
@@ -256,6 +264,7 @@ class SearchCapture internal constructor(
                 return
             }
             for (node in candidates) {
+                if (onAddressRead?.invoke(pkg, node.text?.toString()) == true) return
                 val search = SearchQueryPolicy.browserSearch(pkg, node.viewIdResourceName, node.text?.toString(), allowLookalike = true)
                     ?: continue
                 sendBrowserSearch(pkg, search, SearchCaptureDiagPolicy.CaptureSource.BROWSER_LOOKALIKE, rootTier().wire, fgOverride, nowMs)
