@@ -314,6 +314,8 @@
     <string name="miui_autostart_confirm_hint">Ce téléphone ne peut pas vérifier automatiquement « Aucune restriction ». Appuyez ci-dessous une fois que « Démarrage automatique » et « Aucune restriction » sont activés.</string>
     <string name="miui_battery_part2_badge">Partie 2 sur 2</string>
     <string name="miui_battery_saver_title">Batterie : Aucune restriction</string>
+    <string name="battery_drop_notice_title">Paramètre de batterie modifié</string>
+    <string name="battery_drop_notice_body">Votre téléphone a cessé de laisser OSRA fonctionner en arrière-plan. Appuyez pour remettre la batterie sur « Aucune restriction ».</string>
     <string name="miui_battery_saver_why">Le démarrage automatique est activé. Ensuite, choisissez « Aucune restriction » pour qu’OSRA reste actif.</string>
     <string name="miui_battery_saver_button">Ouvrir les paramètres de la batterie</string>
     <string name="miui_battery_confirm_why">Vérifiez que « Démarrage automatique » est activé et que « Aucune restriction » est sélectionné, puis appuyez ci-dessous pour terminer cette étape.</string>

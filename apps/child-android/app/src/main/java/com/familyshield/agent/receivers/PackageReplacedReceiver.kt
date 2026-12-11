@@ -11,6 +11,9 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
 import com.familyshield.agent.security.TamperAlertDedupe
+import com.familyshield.agent.setup.BatteryExemptionNoticeAction
+import com.familyshield.agent.setup.BatteryExemptionRecheckWorker
+import com.familyshield.agent.setup.BatteryExemptionVerdict
 import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
@@ -43,11 +46,16 @@ class PackageReplacedReceiver : BroadcastReceiver() {
                 // Runs after the alert so a battery read cannot delay it, and shares the watchdog's persisted
                 // state with the boot path, so a boot and a replace in the same minute report once.
                 try {
-                    BatteryExemptionWatchdog.check(
+                    val result = BatteryExemptionWatchdog.checkAndNotify(
                         context,
                         entryPoint.agentSettings(),
                         BatteryExemptionWatchdog.REASON_PACKAGE_REPLACED,
                     )
+                    if (result.noticeAction == BatteryExemptionNoticeAction.NOTIFY ||
+                        result.verdict == BatteryExemptionVerdict.DROPPED
+                    ) {
+                        runCatching { entryPoint.usageReporter().reportCapabilitiesIfChanged() }
+                    }
                 } catch (t: Throwable) {
                     Log.e(TAG, "battery exemption check failed after replace", t)
                 }
@@ -75,6 +83,9 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         runCatching { WorkScheduler.scheduleAll(context) }
         runCatching { com.familyshield.agent.services.PendingPingWorker.schedule(context) }
         runCatching { ChildUpdateSchedule.schedule(context) }
+        // #1636: MIUI PowerKeeper drops OSRA from deviceidle ~5 s after `install -r` (osra-security#78).
+        // Re-check once PowerKeeper settles so a transient true during MY_PACKAGE_REPLACED cannot hide the drop.
+        runCatching { BatteryExemptionRecheckWorker.schedulePostUpdate(context) }
         runCatching {
             api.postInternalAlert(
                 AlertDto(

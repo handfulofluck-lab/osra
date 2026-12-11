@@ -289,6 +289,8 @@
     <string name="miui_autostart_confirm_hint">Telefon ini tidak dapat menyemak \"Tiada sekatan\" secara automatik. Ketik di bawah setelah Mula automatik dan Tiada sekatan dihidupkan.</string>
     <string name="miui_battery_part2_badge">Bahagian 2 daripada 2</string>
     <string name="miui_battery_saver_title">Bateri: Tiada sekatan</string>
+    <string name="battery_drop_notice_title">Tetapan bateri berubah</string>
+    <string name="battery_drop_notice_body">Telefon anda berhenti membenarkan OSRA berjalan di latar belakang. Ketik untuk menetapkan bateri kepada \"Tiada sekatan\" semula.</string>
     <string name="miui_battery_saver_why">Mula automatik sudah dihidupkan. Seterusnya, pilih \"Tiada sekatan\" supaya OSRA kekal aktif.</string>
     <string name="miui_battery_saver_button">Buka tetapan bateri</string>
     <string name="miui_battery_confirm_why">Pastikan Mula automatik dihidupkan dan Tiada sekatan dipilih, kemudian ketik di bawah untuk menyelesaikan langkah ini.</string>

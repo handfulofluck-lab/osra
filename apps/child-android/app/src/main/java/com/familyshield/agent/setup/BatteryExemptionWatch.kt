@@ -11,7 +11,7 @@ package com.familyshield.agent.setup
  * The distinction the report needs is a **saved positive observation**: whether Android once said `true` for
  * this install. That is the one fact the app did not keep before this change.
  *
- * Pure, so the four cases are JVM rows rather than a device run.
+ * Pure, so the cases are JVM rows rather than a device run.
  */
 enum class BatteryExemptionVerdict {
     /** Android reports the exemption now. Nothing to say; the observation is recorded. */
@@ -37,13 +37,32 @@ enum class BatteryExemptionVerdict {
     UNCONFIRMED,
 }
 
+/**
+ * Issue #1636 (MIUI child-phone notice): independent notice decision keyed to its own durable
+ * enrolment-scoped `battery_drop_notice_delivered` flag rather than `#1639`'s diagnostic
+ * `battery_drop_logged` flag (Codex, #1636 upgrade case).
+ */
+enum class BatteryExemptionNoticeAction {
+    /** Paired, previously observed exempt, now false, and not yet notified for this drop episode. */
+    NOTIFY,
+
+    /** Android reports exempt now and all inputs are readable: clear suppression and cancel any active notice. */
+    CLEAR,
+
+    /** Unpaired, never observed exempt (MIUI PowerKeeper attestation stays quiet), or already notified. */
+    SUPPRESS,
+
+    /** One or more inputs could not be read: touch neither persisted flags nor notifications. */
+    UNKNOWN,
+}
+
 object BatteryExemptionWatch {
 
     /**
      * @param observedExemptBefore whether Android has ever reported `true` for this install.
      * @param androidExemptNow the current `PowerManager.isIgnoringBatteryOptimizations` read, or `null` when the
      * read threw and the answer is unknown.
-     * @param alreadyLogged whether this drop has already been reported since the last positive observation.
+     * @param alreadyLogged whether this drop has already been logged since the last positive observation.
      */
     fun evaluate(
         observedExemptBefore: Boolean?,
@@ -62,7 +81,30 @@ object BatteryExemptionWatch {
     }
 
     /**
-     * Whether this evaluation may write the stored flags at all.
+     * Decides whether to post or clear the child-phone battery-drop notice.
+     *
+     * Deliberately decoupled from `alreadyLogged` (`battery_drop_logged`) so a phone upgraded from
+     * `#1639`'s diagnostic-only build — where `battery_drop_logged` is already `true` — still delivers
+     * one notice for an ongoing drop, while retries/reboots after delivery stay suppressed until a
+     * genuine `androidExemptNow == true` recovery clears the flag (Codex, #1636 comment 7569972374).
+     */
+    fun evaluateNotice(
+        observedExemptBefore: Boolean?,
+        androidExemptNow: Boolean?,
+        noticeDelivered: Boolean?,
+        isPaired: Boolean?,
+    ): BatteryExemptionNoticeAction = when {
+        observedExemptBefore == null || androidExemptNow == null || noticeDelivered == null || isPaired == null ->
+            BatteryExemptionNoticeAction.UNKNOWN
+        androidExemptNow -> BatteryExemptionNoticeAction.CLEAR
+        !isPaired -> BatteryExemptionNoticeAction.SUPPRESS
+        !observedExemptBefore -> BatteryExemptionNoticeAction.SUPPRESS
+        noticeDelivered -> BatteryExemptionNoticeAction.SUPPRESS
+        else -> BatteryExemptionNoticeAction.NOTIFY
+    }
+
+    /**
+     * Whether this evaluation may write the stored diagnostic/baseline flags at all.
      *
      * Only a `HELD` verdict does: it is the one outcome where every input was readable and the OS answered
      * `true`. Anything else — including a genuine `true` read next to an unreadable reporting flag — leaves both
@@ -72,13 +114,21 @@ object BatteryExemptionWatch {
         verdict == BatteryExemptionVerdict.HELD
 
     /**
-     * Whether a DROPPED verdict should stay suppressed on the next evaluation. Cleared when Android reports the
-     * exemption again, so a new drop after a fresh grant is reported afresh.
+     * Whether a DROPPED verdict should stay suppressed on the next diagnostic evaluation. Cleared when Android
+     * reports the exemption again, so a new drop after a fresh grant is reported afresh.
      */
     fun marksDropLogged(verdict: BatteryExemptionVerdict): Boolean =
         verdict == BatteryExemptionVerdict.DROPPED
 
-    /** The log line the two receivers write; both events share it so the capture can be grepped once. */
+    /** Only a fully known `CLEAR` decision may clear the delivered flag and cancel the notification. */
+    fun authorizesNoticeClear(action: BatteryExemptionNoticeAction): Boolean =
+        action == BatteryExemptionNoticeAction.CLEAR
+
+    /** Only a `NOTIFY` decision persists the delivered claim and posts the child-phone notification. */
+    fun marksNoticeDelivered(action: BatteryExemptionNoticeAction): Boolean =
+        action == BatteryExemptionNoticeAction.NOTIFY
+
+    /** The log line the receivers/workers write; every trigger shares it so captures can grep once. */
     fun logLine(verdict: BatteryExemptionVerdict, reason: String): String =
         "battery_exemption verdict=" + verdict.name.lowercase() + " reason=" + reason
 }

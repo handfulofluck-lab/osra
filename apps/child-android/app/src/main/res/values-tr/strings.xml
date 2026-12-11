@@ -354,6 +354,8 @@
     <string name="miui_autostart_confirm_hint">Bu telefon \"Kısıtlama yok\" ayarını otomatik olarak kontrol edemiyor. Otomatik başlatma ve Kısıtlama yok açıldığında aşağıya dokunun.</string>
     <string name="miui_battery_part2_badge">Bölüm 2 / 2</string>
     <string name="miui_battery_saver_title">Pil: Kısıtlama yok</string>
+    <string name="battery_drop_notice_title">Pil ayarı değişti</string>
+    <string name="battery_drop_notice_body">Telefonunuz OSRA\'nın arka planda çalışmasına izin vermeyi durdurdu. Pili tekrar \"Kısıtlama yok\" olarak ayarlamak için dokunun.</string>
     <string name="miui_battery_saver_why">Otomatik başlatma açık. Şimdi OSRA\'nın etkin kalması için \"Kısıtlama yok\" seçeneğini seçin.</string>
     <string name="miui_battery_saver_button">Pil ayarlarını aç</string>
     <string name="miui_battery_confirm_why">Otomatik başlatma\'nın açık ve Kısıtlama yok seçeneğinin seçili olduğundan emin olun, ardından bu adımı bitirmek için aşağıya dokunun.</string>

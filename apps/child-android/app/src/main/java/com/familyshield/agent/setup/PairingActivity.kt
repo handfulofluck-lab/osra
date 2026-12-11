@@ -379,6 +379,7 @@ class PairingActivity : ComponentActivity() {
         guidedFirstRun = savedInstanceState?.getBoolean(KEY_GUIDED_FIRST_RUN, true) ?: true
         forceChecklistView = savedInstanceState?.getBoolean(KEY_FORCE_CHECKLIST_VIEW, false) ?: false
         awaitingExternalSetupReturn = savedInstanceState?.getBoolean(KEY_AWAITING_EXTERNAL_RETURN, false) ?: false
+        batteryDropRecoveryActive = savedInstanceState?.getBoolean(KEY_BATTERY_DROP_RECOVERY, false) ?: false
         accessibilitySettingsOpened = savedInstanceState?.getBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, false) ?: false
         pendingGuideGrant = savedInstanceState?.getString(KEY_PENDING_GUIDE_GRANT)
             ?.let { name -> OnboardingPolicy.Grant.values().firstOrNull { it.name == name } }
@@ -387,22 +388,25 @@ class PairingActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, guidedBackCallback)
         consumeOpenDeviceSetupIntent(intent)
+        consumeOpenBatteryStepIntent(intent)
         // NOTE: reading the token (not the cache) — a fresh process has empty caches.
         lifecycleScope.launch {
             if (settings.isPaired()) {
                 SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, settings.deviceId())
-                val restoredStage = SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)
-                val stage = if (savedInstanceState == null && isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
-                    SetupResumePolicy.resolvePairedLaunchStage(
-                        pinConfigured = pinStore.isConfigured(),
-                        activeStage = restoredStage,
-                        openDeviceSetup = false,
-                        returningFromSetupPrompt = false,
-                    )
-                } else {
-                    restoredStage
+                if (!openExistingBatteryStepIfRequested()) {
+                    val restoredStage = SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)
+                    val stage = if (savedInstanceState == null && isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
+                        SetupResumePolicy.resolvePairedLaunchStage(
+                            pinConfigured = pinStore.isConfigured(),
+                            activeStage = restoredStage,
+                            openDeviceSetup = false,
+                            returningFromSetupPrompt = false,
+                        )
+                    } else {
+                        restoredStage
+                    }
+                    renderStage(stage)
                 }
-                renderStage(stage)
             } else {
                 SetupCompletionStore.markUpgradeMigrated(this@PairingActivity)
                 val hasTypedOrScanned = restoredScan != null ||
@@ -421,6 +425,12 @@ class PairingActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (consumeOpenBatteryStepIntent(intent)) {
+            lifecycleScope.launch {
+                if (settings.isPaired()) openExistingBatteryStepIfRequested()
+            }
+            return
+        }
         if (consumeOpenDeviceSetupIntent(intent)) {
             lifecycleScope.launch {
                 if (settings.isPaired()) showStatus()
@@ -439,6 +449,7 @@ class PairingActivity : ComponentActivity() {
                     forceLegacyStatusView = false
                     legacyStatusVisible = false
                     awaitingExternalSetupReturn = false
+                    batteryDropRecoveryActive = false
                     renderStage(stage)
                 }
             }
@@ -466,6 +477,41 @@ class PairingActivity : ComponentActivity() {
         return true
     }
 
+    private fun consumeOpenBatteryStepIntent(incoming: Intent?): Boolean {
+        if (incoming?.getBooleanExtra(EXTRA_OPEN_BATTERY_STEP, false) != true) return false
+        incoming.removeExtra(EXTRA_OPEN_BATTERY_STEP)
+        pendingOpenBatteryStep = true
+        return true
+    }
+
+    /**
+     * Issue #1636: tapping the child-phone battery-drop notification opens the existing battery
+     * permission step (never a new screen, never before a PIN is configured).
+     */
+    private fun openExistingBatteryStepIfRequested(): Boolean {
+        if (!pendingOpenBatteryStep) return false
+        pendingOpenBatteryStep = false
+        if (SetupResumePolicy.pairedScreen(pinStore.isConfigured()) == PairedScreen.SET_PIN) {
+            return false
+        }
+        val rows = currentOnboardingRows()
+        val batteryRow = rows.firstOrNull { it.grant == OnboardingPolicy.Grant.BATTERY } ?: return false
+        val exemptNow = isAndroidBatteryExemptNow()
+        if (exemptNow) {
+            batteryDropRecoveryActive = false
+            return false
+        }
+        batteryDropRecoveryActive = true
+        showPermissionStep(rows, batteryRow.copy(granted = false), firstRun = false)
+        return true
+    }
+
+    private fun isAndroidBatteryExemptNow(): Boolean =
+        runCatching {
+            getSystemService(android.os.PowerManager::class.java)
+                ?.isIgnoringBatteryOptimizations(packageName)
+        }.getOrNull() == true
+
     /**
      * True while the paired **status** screen is the one on display (set by [showStatus], cleared by
      * [showForm]). Both refresh paths check it, so neither can replace a half-typed pairing form.
@@ -478,6 +524,8 @@ class PairingActivity : ComponentActivity() {
     private var forceLegacyStatusView = false
     private var legacyStatusVisible = false
     private var awaitingExternalSetupReturn = false
+    private var pendingOpenBatteryStep = false
+    private var batteryDropRecoveryActive = false
     private val skippedPermissionSteps = mutableSetOf<OnboardingPolicy.Grant>()
 
     /**
@@ -500,6 +548,11 @@ class PairingActivity : ComponentActivity() {
     private val guidedBackCallback: androidx.activity.OnBackPressedCallback =
         object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (batteryDropRecoveryActive) {
+                    batteryDropRecoveryActive = false
+                    finishGuidedSetupAndShowStatus()
+                    return
+                }
                 val rows = currentOnboardingRows()
                 val hasRemainingStep = nextUngrantedPermissionStep(rows) != null
                 when (SetupResumePolicy.backAction(activeGuidedStage, guidedFirstRun, hasRemainingStep)) {
@@ -585,6 +638,7 @@ class PairingActivity : ComponentActivity() {
         outState.putBoolean(KEY_GUIDED_FIRST_RUN, guidedFirstRun)
         outState.putBoolean(KEY_FORCE_CHECKLIST_VIEW, forceChecklistView)
         outState.putBoolean(KEY_AWAITING_EXTERNAL_RETURN, awaitingExternalSetupReturn)
+        outState.putBoolean(KEY_BATTERY_DROP_RECOVERY, batteryDropRecoveryActive)
         pendingGuideGrant?.let { outState.putString(KEY_PENDING_GUIDE_GRANT, it.name) }
         outState.putBoolean(KEY_ACCESSIBILITY_SETTINGS_OPENED, accessibilitySettingsOpened)
         if (skippedPermissionSteps.isNotEmpty()) {
@@ -612,8 +666,41 @@ class PairingActivity : ComponentActivity() {
         commsCapture.onPermissionsChanged()
         syncRecentsExclusion()
         lifecycleScope.launch {
+            // Issue #1636 (Claude 7577484854): save a real positive Android battery-exemption
+            // baseline at setup and cancel any standing drop notice when the parent restores it.
+            // `allowNotify = false` avoids popping a redundant banner while already inside setup.
+            runCatching {
+                BatteryExemptionWatchdog.checkAndNotify(
+                    this@PairingActivity,
+                    settings,
+                    BatteryExemptionWatchdog.REASON_SETUP,
+                    allowNotify = false,
+                )
+            }
             if (settings.isPaired()) {
                 startLocationServiceIfPermitted()
+                if (batteryDropRecoveryActive) {
+                    if (isAndroidBatteryExemptNow()) {
+                        batteryDropRecoveryActive = false
+                        runCatching {
+                            dagger.hilt.android.EntryPointAccessors
+                                .fromApplication(applicationContext, com.familyshield.agent.di.WorkerEntryPoint::class.java)
+                                .usageReporter()
+                                .reportCapabilitiesIfChanged()
+                        }
+                        finishGuidedSetupAndShowStatus()
+                    } else {
+                        val rows = currentOnboardingRows()
+                        val batteryRow = rows.firstOrNull { it.grant == OnboardingPolicy.Grant.BATTERY }
+                        if (batteryRow != null) {
+                            showPermissionStep(rows, batteryRow.copy(granted = false), firstRun = false)
+                        } else {
+                            batteryDropRecoveryActive = false
+                            renderStage(SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage))
+                        }
+                    }
+                    return@launch
+                }
                 if (legacyStatusVisible && returningFromExternalSetup) {
                     forceLegacyStatusView = true
                 }
@@ -1605,6 +1692,7 @@ class PairingActivity : ComponentActivity() {
                 },
                 onSkip = if (!row.required) {
                     {
+                        batteryDropRecoveryActive = false
                         skippedPermissionSteps.add(g)
                         val remaining = nextUngrantedPermissionStep(rows)
                         if (remaining != null) showPermissionStep(rows, remaining, firstRun)
@@ -1616,6 +1704,7 @@ class PairingActivity : ComponentActivity() {
                     }
                 } else null,
                 onOpenChecklist = {
+                    batteryDropRecoveryActive = false
                     forceChecklistView = true
                     showChecklist(rows, firstRun)
                 },
@@ -2805,6 +2894,9 @@ class PairingActivity : ComponentActivity() {
         /** Process-local single-use approval token paired with [EXTRA_OPEN_DEVICE_SETUP] (osra-security#138). */
         const val EXTRA_OPEN_DEVICE_SETUP_TOKEN = "open_device_setup_token"
 
+        /** Issue #1636: tapped from the child-phone battery-drop notice to open the existing battery step. */
+        const val EXTRA_OPEN_BATTERY_STEP = "open_battery_step"
+
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         /** Roadmap 3.2: the reviewed payload survives an activity recreation. */
@@ -2819,6 +2911,7 @@ class PairingActivity : ComponentActivity() {
         private const val KEY_GUIDED_FIRST_RUN = "guided_first_run"
         private const val KEY_FORCE_CHECKLIST_VIEW = "force_checklist_view"
         private const val KEY_AWAITING_EXTERNAL_RETURN = "awaiting_external_return"
+        private const val KEY_BATTERY_DROP_RECOVERY = "battery_drop_recovery"
         private const val KEY_PENDING_GUIDE_GRANT = "pending_guide_grant"
         private const val KEY_ACCESSIBILITY_SETTINGS_OPENED = "accessibility_settings_opened"
         private const val KEY_SKIPPED_GRANTS = "skipped_permission_grants"

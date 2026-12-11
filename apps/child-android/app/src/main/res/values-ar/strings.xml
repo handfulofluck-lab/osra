@@ -404,6 +404,8 @@
     <!-- #1541: MIUI battery step stage-2 & one-tap confirm copy (proposed Arabic pending Arabic Bureau review on #650). -->
     <string name="miui_battery_part2_badge">الجزء 2 من 2</string>
     <string name="miui_battery_saver_title">البطارية: بدون قيود</string>
+    <string name="battery_drop_notice_title">تغيّر إعداد البطارية</string>
+    <string name="battery_drop_notice_body">توقّف هاتفك عن السماح لتطبيق أسرة بالعمل في الخلفية. اضغط لضبط البطارية على «بلا قيود» مرة أخرى.</string>
     <string name="miui_battery_saver_why">تم تفعيل التشغيل التلقائي. اختر الآن «بدون قيود» ليبقى تطبيق أسرة يعمل.</string>
     <string name="miui_battery_saver_button">فتح إعدادات البطارية</string>
     <string name="miui_battery_confirm_why">تأكّد من تفعيل التشغيل التلقائي واختيار «بدون قيود»، ثم اضغط أدناه لإنهاء هذه الخطوة.</string>

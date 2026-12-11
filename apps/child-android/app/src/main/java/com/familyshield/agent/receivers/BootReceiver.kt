@@ -9,6 +9,8 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.familyshield.agent.commands.LockActivity
+import com.familyshield.agent.setup.BatteryExemptionNoticeAction
+import com.familyshield.agent.setup.BatteryExemptionVerdict
 import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,11 +50,16 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val entry = EntryPointAccessors.fromApplication(ctx, WorkerEntryPoint::class.java)
-                BatteryExemptionWatchdog.check(
+                val result = BatteryExemptionWatchdog.checkAndNotify(
                     ctx,
                     entry.agentSettings(),
                     BatteryExemptionWatchdog.REASON_BOOT,
                 )
+                if (result.noticeAction == BatteryExemptionNoticeAction.NOTIFY ||
+                    result.verdict == BatteryExemptionVerdict.DROPPED
+                ) {
+                    runCatching { entry.usageReporter().reportCapabilitiesIfChanged() }
+                }
             } catch (t: Throwable) {
                 Log.e(TAG, "boot step failed: battery exemption", t)
             } finally {

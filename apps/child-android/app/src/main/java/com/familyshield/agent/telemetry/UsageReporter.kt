@@ -23,6 +23,7 @@ import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.ActivityEventBatchDto
 import com.familyshield.agent.capabilities.CapabilityReporter
 import com.familyshield.agent.capabilities.CapabilityUploadPolicy
+import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import com.familyshield.agent.network.dto.AppUsageDto
 import com.familyshield.agent.network.dto.TelemetryDto
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -195,6 +196,15 @@ class UsageReporter @Inject constructor(
             val grant = currentLocationGrant()
             // Issue #475: the applied rules version rides every telemetry upload, beside the grant report.
             val appliedRules = settings.appliedRulesVersion()
+            // Issue #1636 (Claude 7577484854): save a real positive Android battery-exemption baseline at
+            // every normal health sample, clear any stale notice on recovery, and catch silent MIUI drops.
+            runCatching {
+                BatteryExemptionWatchdog.checkAndNotify(
+                    context,
+                    settings,
+                    BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE,
+                )
+            }
             val report = capabilities.report()
             api.postTelemetry(
                 deviceId,
