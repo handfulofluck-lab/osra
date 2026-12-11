@@ -3805,5 +3805,15 @@
   "playProtectStepDone": "Update finishes automatically",
   "playProtectAnimScan": "Play Protect scan",
   "playProtectAnimInstallAnyway": "Install anyway",
-  "playProtectAnimDone": "Updated"
+  "playProtectAnimDone": "Updated",
+  "alertTitleUnpairedByParentPin": "Phone disconnected",
+  "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
+  "@alertBodyUnpairedByParentPin": {
+    "description": "Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  }
 }

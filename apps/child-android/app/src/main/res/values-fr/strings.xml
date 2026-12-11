@@ -479,4 +479,8 @@
     <!-- #1148 Draft: Codex 7519731919 French values pending Kimi-Mac Bureau review -->
     <string name="adults_join_two">%1$s et %2$s</string>
     <string name="adults_join_three">%1$s, %2$s et %3$s</string>
+    <string name="repair_confirm_title">Déconnecter et associer à nouveau ?</string>
+    <string name="repair_confirm_body">Ce téléphone ne sera plus protégé ni contrôlé (verrouillage, sonnerie et alertes) tant que vous ne l’aurez pas reconnecté.</string>
+    <string name="repair_confirm_proceed">Déconnecter et associer</string>
+    <string name="repair_confirm_cancel">Annuler</string>
 </resources>

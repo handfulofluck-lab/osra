@@ -75,6 +75,7 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyDataCleared: ["model"],
   alertBodyAppUninstalled: ["childName", "model"],
   alertBodyProtectionRemovedForUninstall: [],
+  alertBodyUnpairedByParentPin: ["childName"],
   alertBodyChildDeleted: ["who", "child"],
   alertBodyRingChildDismissed: ["ringId", "dismissalCount"],
   alertBodyRingPinStopped: ["ringId"],
@@ -111,7 +112,11 @@ function isCriticalPrefsBypassAlert(alert: Pick<Alert, "category" | "metadata"> 
   const meta = alert.metadata;
   if (typeof meta !== "object" || meta === null || Array.isArray(meta)) return false;
   const record = meta as Record<string, unknown>;
-  return record.type === "app_uninstalled" || record.accessibilityState === "enabled_but_not_bound";
+  return (
+    record.type === "app_uninstalled" ||
+    record.type === "unpaired_by_parent_pin" ||
+    record.accessibilityState === "enabled_but_not_bound"
+  );
 }
 
 function withoutReservedAlertBodyFields(

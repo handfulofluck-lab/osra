@@ -172,6 +172,7 @@ String formatGeneralAlertBody(
     'alertBodyDeviceRestarted',
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
+    'alertBodyUnpairedByParentPin',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -217,6 +218,11 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
       return l10n.alertBodyProtectionRemovedForUninstall;
+    case 'alertBodyUnpairedByParentPin':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
+      }
     case 'alertBodyLocationDisabled':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_disabled':
