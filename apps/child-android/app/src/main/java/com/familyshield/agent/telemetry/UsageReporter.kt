@@ -132,7 +132,19 @@ class UsageReporter @Inject constructor(
             selfPackage = context.packageName,
             seeded = settings.firstUseSeeded(),
             alreadySeen = packageId in settings.firstUseSeen(),
+            // #1066 (Fable QA 7626097326 / ADR-0021): the seed reads `getInstalledPackages(0)`, which returns
+            // launcher-visible apps, while the foreground stream also sees the permission dialog, the share
+            // sheet, the package installer and OEM overlays. Those have no launcher entry, so they are not an
+            // app the child opened — remember them silently instead of paging the parent with no name to show.
+            launchable = AppFirstUsedPolicy.isLaunchable(
+                runCatching { context.packageManager.getLaunchIntentForPackage(packageId) }.getOrNull(),
+            ),
         )
+        if (action == AppFirstUsedPolicy.FirstUseAction.REMEMBER_SILENTLY) {
+            // Nothing to post and nothing can fail, so remembering here cannot lose an alert.
+            settings.addFirstUseSeen(packageId)
+            return
+        }
         if (action != AppFirstUsedPolicy.FirstUseAction.ALERT) return
         val childId = settings.childId() ?: return
         // #1066 E blocker (Neon, adcfca98 finding 2): the label, or nothing. PackageManager returns the

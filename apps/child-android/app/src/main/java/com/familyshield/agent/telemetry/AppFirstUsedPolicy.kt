@@ -30,17 +30,28 @@ object AppFirstUsedPolicy {
      * [alreadySeen] is true for a package in the persisted seen set. The caller adds the package only
      * after the alert was accepted, so a failed POST is retried on the next foreground instead of
      * being lost — the server-side [dedupeKey] keeps a retried observation to one row.
+     *
+     * [launchable] is whether the package has a launcher entry, and it exists because the two halves of
+     * this feature see different package sets. The pairing seed reads `getInstalledPackages(0)`, which under
+     * ADR-0021 package visibility returns *launcher-visible* apps; the foreground stream sees every surface
+     * that comes to the front, including the permission dialog, the package installer, the share sheet and
+     * OEM overlays, none of which have a launcher entry and none of which are "an app the child opened".
+     * Alerting on those would page a parent about a system screen with no name to show, and the seed could
+     * never have marked them seen because it cannot see them. So they are **remembered silently**: the seen
+     * set grows, nothing is posted, and the same surface never alerts later either.
      */
     fun decide(
         packageId: String,
         selfPackage: String,
         seeded: Boolean,
         alreadySeen: Boolean,
+        launchable: Boolean,
     ): FirstUseAction {
         if (packageId.isBlank()) return FirstUseAction.IGNORE
         if (packageId == selfPackage) return FirstUseAction.IGNORE
         if (!seeded) return FirstUseAction.IGNORE
-        return if (alreadySeen) FirstUseAction.IGNORE else FirstUseAction.ALERT
+        if (alreadySeen) return FirstUseAction.IGNORE
+        return if (launchable) FirstUseAction.ALERT else FirstUseAction.REMEMBER_SILENTLY
     }
 
     /**
@@ -51,6 +62,16 @@ object AppFirstUsedPolicy {
      */
     fun seedSet(installed: Collection<String>, selfPackage: String): Set<String> =
         installed.filter { it.isNotBlank() && it != selfPackage }.toSet()
+
+    /**
+     * Whether a package is an app the child can open, from the launcher's point of view.
+     *
+     * `getLaunchIntentForPackage` is the same row the launcher itself uses, so it is the closest answer to
+     * "is this one of the child's apps" the platform offers: it is null for the permission controller, the
+     * share sheet, the package installer and most OEM overlays. Kept here as a pure function of the pm call
+     * so a unit row can pin the decision without a device.
+     */
+    fun isLaunchable(launchIntent: Any?): Boolean = launchIntent != null
 
     /**
      * One alert per package, ever — so the key is the package, not the moment.
