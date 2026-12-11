@@ -338,17 +338,11 @@ void main() {
           reason: 'onboardingSignInTitle [${_caseLabel(matrix)}]',
         );
 
-        final expectedMfaLabel = matrix.locale.languageCode == 'ar'
-            ? 'رمز تطبيق المصادقة'
-            : 'Authenticator code';
-        final expectedMfaHelper = matrix.locale.languageCode == 'ar'
-            ? 'مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.'
-            : 'Only if two-step verification is on for your account.';
-
-        expect(l10n.mfaCodeLabel, expectedMfaLabel);
-        expect(l10n.mfaCodeHelper, expectedMfaHelper);
-        expect(find.text(expectedMfaLabel), findsOneWidget);
-        expect(find.text(expectedMfaHelper), findsOneWidget);
+        // #1259: the authenticator code moved to its own second step (covered by
+        // login_mfa_step_1259_test.dart in EN/AR, light/dark, 390 and 320@200%); step 1 no longer
+        // carries the field or its helper line.
+        expect(find.byKey(const ValueKey('mfaLoginStep')), findsNothing);
+        expect(find.text(l10n.mfaCodeFieldLabel), findsNothing);
 
         expectNoOverflow(tester, contextLabel: 'LoginScreen [${_caseLabel(matrix)}]');
       });
