@@ -483,4 +483,7 @@
     <string name="repair_confirm_body">Ce téléphone ne sera plus protégé ni contrôlé (verrouillage, sonnerie et alertes) tant que vous ne l’aurez pas reconnecté.</string>
     <string name="repair_confirm_proceed">Déconnecter et associer</string>
     <string name="repair_confirm_cancel">Annuler</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">Paramètre de batterie modifié</string>
+    <string name="battery_drop_notice_body">Votre téléphone a cessé de laisser OSRA fonctionner en arrière-plan. Appuyez pour remettre la batterie sur « Aucune restriction ».</string>
 </resources>

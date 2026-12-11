@@ -5614,6 +5614,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String socialAppSecondCopy(String app) {
+    return '$app (ikinci kopya)';
+  }
+
+  @override
   String get setupRoutineTitle => 'Günlük rutin';
 
   @override

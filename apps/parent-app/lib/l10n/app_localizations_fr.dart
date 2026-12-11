@@ -5675,6 +5675,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String socialAppSecondCopy(String app) {
+    return '$app (deuxième copie)';
+  }
+
+  @override
   String get setupRoutineTitle => 'Routine quotidienne';
 
   @override

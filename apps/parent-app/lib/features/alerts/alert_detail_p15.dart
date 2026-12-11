@@ -132,7 +132,9 @@ class _AlertDetailP15BodyState extends ConsumerState<AlertDetailP15Body> {
         ? firstStrongIsolate(child.displayName)
         : l10n.childFallback;
     final appKey = alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
-    final appLabel = appKey.isEmpty ? null : socialAppLabel(appKey, l10n);
+    final isSecondCopy = alert.metadata['secondCopy'] == true;
+    final appLabel =
+        appKey.isEmpty ? null : socialAppLabel(appKey, l10n, isSecondCopy);
     final appDisplay = appLabel != null ? ltrIsolate(appLabel) : l10n.tabSocial;
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null

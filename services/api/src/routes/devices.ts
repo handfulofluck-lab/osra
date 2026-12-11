@@ -13,7 +13,11 @@ import { ackDeviceCommand, claimDeviceCommand, claimPendingCommands, enqueueDevi
 import { ATTRIBUTED_COMMANDS, actingAdultName, withByName } from "../lib/actingAdult.js";
 import { BUDGET_WINDOW_MINUTES, RETENTION_MINUTES, countingEnabled, idleBudgetThreshold, readDeviceCounts, summarise, withinBudget } from "../lib/idleBudget.js";
 import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js";
-import { protectionOffAt } from "../lib/deviceSetup.js";
+import {
+  PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
+  protectionOffAt,
+  UNPAIRED_BY_PARENT_PIN_STICKY_MS,
+} from "../lib/deviceSetup.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
   POLL_AFTER_HEADER,
@@ -1097,6 +1101,7 @@ export async function deviceRoutes(app: FastifyInstance) {
         lastBootAt?: Date | null;
         lastBootCount?: number | null;
         protectionRemovedAt?: Date | null;
+        protectionRemovedReason?: string | null;
         child?: { familyId?: string; displayName?: string };
       };
     }).device;
@@ -1242,7 +1247,9 @@ export async function deviceRoutes(app: FastifyInstance) {
     // again or reports the admin granted again.
     const adminGranted = capabilitiesOk && capabilitiesParsed?.grants.device_admin === "granted";
     const priorRemovedAt = (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
-    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted);
+    const priorRemovedReason =
+      (device as unknown as { protectionRemovedReason?: string | null }).protectionRemovedReason ?? null;
+    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted, priorRemovedReason, now);
     // osra-security#115: never write `status` or clear `protectionRemovedAt` from an earlier request
     // snapshot. First write updates metadata only (`lastSeen`, battery, grants, capabilities, boot);
     // second awaited write transitions `status` atomically via a conditional `updateMany` guarded on
@@ -1287,18 +1294,34 @@ export async function deviceRoutes(app: FastifyInstance) {
         where: { id, protectionRemovedAt: { not: null } },
         data: { status: "offline" },
       });
-    } else {
-      // #1419 + osra-security#115: Device Admin granted again ends an already-known suppression ONLY
-      // when `protectionRemovedAt` still equals `priorRemovedAt` at write time; without adminGranted,
-      // `status: "online"` requires `protectionRemovedAt: null` at write time.
+    } else if (adminGranted && priorRemovedAt !== null) {
+      // #1419 + #1647 + osra-security#115: Device Admin granted again ends a `parent_pin` suppression
+      // ONLY when `protectionRemovedAt` still equals `priorRemovedAt` at write time AND either the
+      // row is not `unpaired_by_parent_pin` OR the bounded 60 s handoff window has elapsed (proving
+      // the phone kept its credentials because unpair did not finish).
+      const stickyCutoff = new Date(now.getTime() - UNPAIRED_BY_PARENT_PIN_STICKY_MS);
       await prisma.device.updateMany({
-        where: { id, protectionRemovedAt: adminGranted ? priorRemovedAt : null },
+        where: {
+          id,
+          protectionRemovedAt: priorRemovedAt,
+          OR: [
+            { protectionRemovedReason: null },
+            { protectionRemovedReason: { not: PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN } },
+            { protectionRemovedAt: { lte: stickyCutoff } },
+          ],
+        },
         data: {
           status: "online",
-          ...(adminGranted && priorRemovedAt !== null
-            ? { protectionRemovedAt: null, protectionRemovedReason: null }
-            : {}),
+          protectionRemovedAt: null,
+          protectionRemovedReason: null,
         },
+      });
+    } else {
+      // #1419 + osra-security#115: without adminGranted (or when no prior removal existed),
+      // `status: "online"` requires `protectionRemovedAt: null` at write time.
+      await prisma.device.updateMany({
+        where: { id, protectionRemovedAt: null },
+        data: { status: "online" },
       });
     }
     // ADR-0047: only this authenticated telemetry report may complete setup. Pair-claim and stored

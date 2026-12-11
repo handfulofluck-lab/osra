@@ -1509,6 +1509,15 @@
   "playProtectAnimDone": "Dikemas kini",
   "alertTitleUnpairedByParentPin": "Telefon terputus sambungan",
   "alertBodyUnpairedByParentPin": "Telefon {childName} telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.",
+  "socialAppSecondCopy": "{app} (salinan kedua)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
   "setupRoutineTitle": "Rutin harian",
   "setupRoutineBody": "Pilih apa yang sesuai untuk {child}. Anda boleh menukarnya pada bila-bila masa.",
   "setupRoutineDailyLimit": "Masa skrin harian",

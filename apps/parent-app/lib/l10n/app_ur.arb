@@ -1558,6 +1558,15 @@
   "playProtectAnimDone": "اپ ڈیٹ مکمل",
   "alertTitleUnpairedByParentPin": "فون منقطع ہو گیا",
   "alertBodyUnpairedByParentPin": "{childName} کا فون منقطع ہو گیا ہے۔ دوبارہ منسلک ہونے تک لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔",
+  "socialAppSecondCopy": "{app} (دوسرا نسخہ)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
   "setupRoutineTitle": "روزانہ کا معمول",
   "setupRoutineBody": "منتخب کریں کہ {child} کے لیے کیا لاگو ہوتا ہے۔ آپ اسے کسی بھی وقت تبدیل کر سکتے ہیں۔",
   "setupRoutineDailyLimit": "روزانہ اسکرین ٹائم",

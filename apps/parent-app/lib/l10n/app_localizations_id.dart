@@ -5625,6 +5625,11 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
+
+  @override
   String get setupRoutineTitle => 'Rutinitas harian';
 
   @override

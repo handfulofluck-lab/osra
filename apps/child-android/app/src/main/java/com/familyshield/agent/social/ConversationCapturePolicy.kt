@@ -122,18 +122,20 @@ internal object ConversationCapturePolicy {
             appKey: String,
             nodes: List<VisibleNode>,
             packageId: String = "com.whatsapp",
+            userId: Int = 0,
         ): List<Capture> {
             val conversation = parse(nodes, packageId) ?: return emptyList()
-            return newCaptures(appKey, conversation, packageId)
+            return newCaptures(appKey, conversation, packageId, userId)
         }
 
         fun newCaptures(
             appKey: String,
             conversation: Conversation,
             packageId: String = "com.whatsapp",
+            userId: Int = 0,
         ): List<Capture> {
             prune()
-            val key = conversationKey(appKey, conversation.contact, packageId)
+            val key = conversationKey(appKey, conversation.contact, packageId, userId)
             val previous = seen[key]
             val signatures = previous?.signatures ?: LinkedHashSet()
             var nextId = previous?.nextOccurrenceId ?: 1L
@@ -275,8 +277,12 @@ internal object ConversationCapturePolicy {
 
         fun clear() = seen.clear()
 
-        private fun conversationKey(appKey: String, contact: String?, packageId: String): String =
-            "$packageId\u0000$appKey\u0000${occurrenceSignature(contact.orEmpty())}"
+        private fun conversationKey(appKey: String, contact: String?, packageId: String, userId: Int = 0): String =
+            if (userId == 0) {
+                "$packageId\u0000$appKey\u0000${occurrenceSignature(contact.orEmpty())}"
+            } else {
+                "$packageId\u0000$appKey\u0000u$userId\u0000${occurrenceSignature(contact.orEmpty())}"
+            }
 
         private fun prune() {
             val cutoff = clock() - ttlMs

@@ -8924,6 +8924,12 @@ abstract class AppLocalizations {
   /// **'{childName}\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.'**
   String alertBodyUnpairedByParentPin(String childName);
 
+  /// App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).
+  ///
+  /// In en, this message translates to:
+  /// **'{app} (second copy)'**
+  String socialAppSecondCopy(String app);
+
   /// No description provided for @setupRoutineTitle.
   ///
   /// In en, this message translates to:

@@ -5634,6 +5634,11 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String socialAppSecondCopy(String app) {
+    return '$app (دوسرا نسخہ)';
+  }
+
+  @override
   String get setupRoutineTitle => 'روزانہ کا معمول';
 
   @override
