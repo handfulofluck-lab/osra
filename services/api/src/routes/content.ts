@@ -256,13 +256,14 @@ function buildContentQaProof(
 ) {
   if (!qa) return undefined;
   const ownReceipt = ai.providers?.own;
-  const proofRegion = ownReceipt?.status === "scored" ? ownReceipt.region ?? STAGING_QA_REGION : undefined;
+  const proofRegion = ownReceipt && ownReceipt.status !== "unavailable" ? ownReceipt.region ?? STAGING_QA_REGION : undefined;
   return {
     traceId: qa.traceId,
     fixtureNumber: qa.fixtureNumber,
     mode: qa.providerMode ?? "own",
     region: proofRegion,
     fallback: ai.verdict === null,
+    ...(ownReceipt?.status === "uncertain" ? { uncertain: true } : {}),
     modelFlagged: ai.verdict?.flagged ?? null,
     rulesFlagged: localVerdict.flagged,
     childId,
