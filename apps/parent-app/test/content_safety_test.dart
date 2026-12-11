@@ -17,6 +17,7 @@ import 'package:familyshield_parent/features/onboarding/onboarding_messages.dart
 import 'package:familyshield_parent/providers/auth_provider.dart';
 
 import 'fake_api_client.dart';
+import 'rules_editor_dirty.dart';
 import 'test_app.dart';
 
 void main() {
@@ -372,6 +373,7 @@ void main() {
     await flushFakeHttp(tester);
     await tester.pumpAndSettle();
 
+    await dirtyRulesDraft(tester); // #1221: Save needs a changed form
     await tester.tap(find.text('Save'));
     await flushFakeHttp(tester);
     await tester.pumpAndSettle();
