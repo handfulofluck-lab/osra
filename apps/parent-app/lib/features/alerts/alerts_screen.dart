@@ -362,10 +362,9 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       return;
     }
     // Feature #16: conversation-coach card for AI/social alert categories.
-    // UI/UX Bureau (#760): an operational ring alert needs no coaching.
-    final coachCard = alert.category == 'ring'
-        ? null
-        : coachCardFor(alert.category, _concernTypesOf(alert));
+    // UI/UX Bureau (#760, #1297): only a concern with a dedicated card is coached; ring, a blocked
+    // site or app, requests, tamper and anything unknown get none.
+    final coachCard = coachCardForAlert(alert.category, _concernTypesOf(alert));
     showDialog(
       context: context,
       builder: (dialogContext) {

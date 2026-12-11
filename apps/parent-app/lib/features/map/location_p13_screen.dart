@@ -17,6 +17,7 @@ import '../../providers/world_class_provider.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/error_retry_view.dart';
 import '../children/command_messages.dart';
+import '../children/command_queued_snack.dart';
 import 'child_location_view.dart';
 import 'family_map_screen.dart'
     show fitCameraToChildren, mapIsAvailable, showGeofenceCreateDialog;
@@ -147,14 +148,14 @@ class _LocationP13ScreenState extends ConsumerState<LocationP13Screen> {
         return;
       }
       setState(() => _ringSent = cmd == 'ring');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            l10n.commandQueued(
-              cmd == 'ring' ? l10n.commandRing : l10n.commandStopRing,
-              isolateDeviceLabel(device.effectiveName),
-            ),
-          ),
+      // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
+      showCommandQueuedSnackBar(
+        context,
+        deviceId: device.id,
+        responseBody: body,
+        queuedText: l10n.commandQueued(
+          cmd == 'ring' ? l10n.commandRing : l10n.commandStopRing,
+          isolateDeviceLabel(device.effectiveName),
         ),
       );
     } on DioException catch (e) {
