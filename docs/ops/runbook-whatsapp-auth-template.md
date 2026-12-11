@@ -155,9 +155,13 @@ removing an active locale:
 - For a non-fallback locale (`ar`, `fr`, `id`, `ms`, `tr`, `ur`): remove it from
   `WHATSAPP_TEMPLATE_LANGS` first (so parents fall back cleanly to `en`), delete and recreate it,
   and re-add it only after `get-whatsapp-message-template` shows `APPROVED`.
-- For the fallback locale (`en`): submit and confirm `APPROVED` on a versioned replacement template
-  name (and switch `WHATSAPP_TEMPLATE_NAME` to it) before deleting the live `en` template, so
-  login OTP delivery is never interrupted.
+- For the fallback locale (`en`): because `WHATSAPP_TEMPLATE_NAME` is shared across `en` and every
+  locale in `WHATSAPP_TEMPLATE_LANGS` (`#1692`), before switching `WHATSAPP_TEMPLATE_NAME` to a
+  versioned replacement name, confirm `APPROVED` under that new name for **every** language that
+  remains in `WHATSAPP_TEMPLATE_LANGS` (or temporarily reduce `WHATSAPP_TEMPLATE_LANGS` to the
+  locales already `APPROVED` under the new name, including `en`, so live non-English sends do not
+  hit an unapproved variant). Delete the old `en` template only after the rollout is live on the
+  new name.
 
 To remove a single language variant by `--meta-template-id` (keep `--no-delete-all-languages` so
 other locales remain live) and re-run step 2/3 for that file:
