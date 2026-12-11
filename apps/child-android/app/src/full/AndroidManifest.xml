@@ -20,6 +20,16 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!--
+      #1636 (11 Dec): the battery grant's one-tap Allow dialog, Full only. Without this permission
+      Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS degrades to the app LIST, so a parent taps a
+      list instead of an Allow and OSRA never reaches `deviceidle`. Samsung is the case that proved it: One
+      UI shows "Unrestricted" greyed out for an active device admin while `isIgnoringBatteryOptimizations`
+      stays false, so the phone tells the parent one thing and Doze does another.
+      Full only on purpose: Play's policy limits this permission, and the Play artefact keeps the settings
+      list route. PlayManifestPolicy forbids it, so the split cannot regress silently.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application>
         <receiver android:name=".update.FullUpdater$ResultReceiver" android:exported="false" />
