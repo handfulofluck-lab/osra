@@ -136,15 +136,15 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     _restOfTodayTimer = Timer(const Duration(seconds: 4), () async {
       if (!mounted) return;
       setState(() => _restOfTodayPending = false);
-      await _grant(kNoLimitMinutes);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.homeBonusRestOfTodayGranted)));
+      // _grant owns the messaging: on failure it shows the error and this line never appears, and on
+      // success it shows the rest-of-today sentence instead of "+1440 minutes".
+      await _grant(kNoLimitMinutes, successLine: l10n.homeBonusRestOfTodayGranted);
     });
   }
 
-  Future<void> _grant(int minutes) async {
+  /// Sends one bonus. Returns true only when the server accepted it, and shows [successLine] (or the
+  /// ordinary "+N minutes" line) only on success — a failed grant must never read as a granted one.
+  Future<bool> _grant(int minutes, {String? successLine}) async {
     final l10n = context.l10n;
     final childId = _childId;
     setState(() => _granting = true);
@@ -155,16 +155,23 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
       );
       ref.invalidate(rulesProvider(childId));
       ref.invalidate(familyProvider);
+      // The ring reads today's grants from the command history (computeHomeTimeSummary), so that
+      // provider has to be refreshed too or the number cannot move until the screen is left.
+      for (final device in ref.read(familyProvider).valueOrNull?.devicesFor(childId) ?? const <Device>[]) {
+        ref.invalidate(deviceCommandHistoryProvider(device.id));
+      }
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(l10n.bonusGranted(minutes))));
+          ..showSnackBar(SnackBar(content: Text(successLine ?? l10n.bonusGranted(minutes))));
       }
+      return true;
     } catch (e) {
       if (mounted) {
         showErrorSnackBar(context, friendlyErrorText(l10n, e, () => l10n.bonusFailed),
-            onRetry: () => _grant(minutes));
+            onRetry: () => _grant(minutes, successLine: successLine));
       }
+      return false;
     } finally {
       if (mounted) setState(() => _granting = false);
     }

@@ -428,4 +428,68 @@ void main() {
         reason: 'yesterday\'s grant must not leak into today');
     expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsOneWidget);
   });
+
+  // #1677 (Bureau 23:50): a failed grant must not read as a granted one, and a successful
+  // rest-of-today must never show "+1440".
+  testWidgets('S24 a failed Rest of today shows the error and never the granted line', (tester) async {
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: 120, weekend: 240),
+      'POST /v1/controls/children/child-1/bonus':
+          (_) => const FakeHttpError(503, {'error': 'unavailable'}),
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    await tester.tap(find.byKey(const ValueKey('screenTimeRestOfToday')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text(en.homeBonusRestOfTodayGranted), findsNothing,
+        reason: 'nothing was granted, so the granted line must not appear');
+  });
+
+  testWidgets('S25 a successful Rest of today shows the granted line and never "+1440"',
+      (tester) async {
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: 120, weekend: 240),
+      'POST /v1/controls/children/child-1/bonus': (_) => {'ok': true},
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    await tester.tap(find.byKey(const ValueKey('screenTimeRestOfToday')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text(en.homeBonusRestOfTodayGranted), findsOneWidget);
+    expect(find.textContaining('1440'), findsNothing,
+        reason: 'a parent must never read the raw bonus minutes');
+  });
+
+  // #1677 (Bureau 23:50 item 2): after a grant the ring must move without leaving the screen, which
+  // only works if deviceCommandHistoryProvider is invalidated — it is where the summary reads grants.
+  testWidgets('S26 the ring moves after a grant is acknowledged, without leaving the screen',
+      (tester) async {
+    final grants = <Map<String, dynamic>>[];
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: 120, weekend: 240),
+      'GET /v1/devices/dev-1/commands/history': (_) => {'items': [...grants]},
+      'POST /v1/controls/children/child-1/bonus': (_) {
+        grants.add(grant(minutes: 30, ackedAt: DateTime.utc(2026, 11, 26, 9)));
+        return {'ok': true};
+      },
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    expect(find.textContaining('2 h 30 min'), findsNothing,
+        reason: 'nothing granted yet');
+    await tester.tap(find.byKey(const ValueKey('screenTimeAdd30')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 h 30 min'), findsWidgets,
+        reason: 'the +30 is acknowledged, so the ring must already show it');
+  });
 }
