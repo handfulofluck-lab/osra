@@ -258,6 +258,9 @@ jobs:
           # regenerating OsraTokens.kt is a red job here rather than a wrong colour on a child's phone — the
           # generator's own summary line is what is matched, so a silent exit cannot pass.
           node scripts/gen-android-tokens.mjs --check | tee /dev/stderr | grep -q '^gen-android-tokens: up to date$'
+          # ADR-0041 claim 8: the Windows and Mac pages offer downloads only; no price, buy, subscribe or checkout.
+          node scripts/check-site-no-payment.mjs --selftest | tee /dev/stderr | grep -q '^site no-payment self-test: [0-9]* cases pass$'
+          node scripts/check-site-no-payment.mjs | tee /dev/stderr | grep -q '^site no-payment: [0-9]* computer page(s) offer no way to pay$'
 
       - name: No conflict markers in any tracked file
         # A conflicted merge that is staged and committed leaves `<<<<<<<` in the tree, and no test reads
