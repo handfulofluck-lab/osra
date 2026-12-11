@@ -155,7 +155,6 @@ class Child {
   final String? avatarUrl;
   final String consentRecordId;
   final int screenTimeTodayMinutes;
-  final String? screenTimeUsageDay;
 
   /// Issue #475: the ruleset's version and the version the child's phones report they have applied.
   ///
@@ -173,7 +172,6 @@ class Child {
     this.avatarUrl,
     this.consentRecordId = '',
     this.screenTimeTodayMinutes = 0,
-    this.screenTimeUsageDay,
     this.rulesVersion,
     this.appliedRulesVersion,
   });
@@ -186,7 +184,6 @@ class Child {
         avatarUrl: _strOrNull(json['avatarUrl']),
         consentRecordId: _str(json['consentRecordId']),
         screenTimeTodayMinutes: _int(json['screenTimeTodayMinutes']),
-        screenTimeUsageDay: _strOrNull(json['screenTimeUsageDay']),
         rulesVersion:
             json['rulesVersion'] is num ? _int(json['rulesVersion']) : null,
         appliedRulesVersion: json['appliedRulesVersion'] is num

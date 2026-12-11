@@ -299,10 +299,11 @@ function parseAppRules(raw: unknown): ParsedAppRule[] {
   return rules;
 }
 
-function limitForIsoDay(dayIso: string, weekdayLimit: number, weekendLimit: number, schoolDays: number[]): number {
-  if (weekdayLimit <= 0) return 0;
+function limitForIsoDay(dayIso: string, weekdayLimit: number, weekendLimit: number, schoolDays?: number[]): number {
   const parsed = new Date(`${dayIso}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return weekdayLimit;
+  if (!schoolDays) return parsed.getUTCDay() === 0 || parsed.getUTCDay() === 6 ? weekendLimit : weekdayLimit;
+  if (weekdayLimit <= 0) return 0;
   const isoDay = parsed.getUTCDay() || 7;
   return !schoolDays.includes(isoDay) && weekendLimit > 0 ? weekendLimit : weekdayLimit;
 }
@@ -726,7 +727,7 @@ export async function buildChildInsights(
   const weekdayLimit = ruleSet?.dailyLimitMinutes ?? DEFAULT_DAILY_LIMIT_MINUTES;
   const weekendLimit = ruleSet?.weekendLimitMinutes ?? DEFAULT_WEEKEND_LIMIT_MINUTES;
   const configuredDays = (ruleSet?.schoolDays ?? []).filter((day) => day >= 1 && day <= 7);
-  const schoolDays = configuredDays.length ? configuredDays : [1, 2, 3, 4, 5];
+  const schoolDays = calendar ? (configuredDays.length ? configuredDays : [1, 2, 3, 4, 5]) : undefined;
 
   const dayTotalFor = (d: string) =>
     Math.max(rollupByDay.get(d) ?? 0, eventByDay.get(d) ?? 0, reconciledPerAppSumByDay.get(d) ?? 0);

@@ -123,7 +123,7 @@ export async function familyRoutes(app: FastifyInstance) {
     const children = await Promise.all(
       family.children.map(async (c) => {
         let screenTimeTodayMinutes = 0;
-        const calendar = familyUsageCalendar(family.timezone, c.usageLocalStartDay);
+        const calendar = familyUsageCalendar(family.timezone, c.usageLocalStartDay, family.timezoneSource);
         if (calendar) {
           screenTimeTodayMinutes = await screenTimeTodayFromDb(c.id, now, calendar);
         } else {
@@ -155,7 +155,7 @@ export async function familyRoutes(app: FastifyInstance) {
         return {
           ...child,
           screenTimeTodayMinutes,
-          screenTimeUsageDay: dayKey(usageDay(now, calendar?.timeZone)),
+          ...(calendar ? { screenTimeUsageDay: dayKey(usageDay(now, calendar.timeZone)) } : {}),
           rulesVersion: (c as { ruleSet?: { rulesVersion?: number } | null }).ruleSet?.rulesVersion ?? null,
           // #865: one reduction for the whole app — the same function the telemetry push fires on, so the
           // number a parent is shown and the number the push announces cannot drift apart.
@@ -212,6 +212,25 @@ export async function familyRoutes(app: FastifyInstance) {
       data: { timezone: parsed.data.timezone, timezoneSource: "parent" },
     });
     return { family: { id: family.id, timezone: family.timezone, timezoneSource: family.timezoneSource } };
+  });
+
+  /** ADR-0020: an authenticated owner's phone may fill an unset zone once. */
+  app.patch("/me/device-timezone", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {
+    const parsed = z.object({ familyId: z.string().min(1), timezone: z.string().max(64) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_body" });
+    const { familyId } = req.user as AuthedUser;
+    if (parsed.data.familyId !== familyId) return reply.code(409).send({ error: "family_changed" });
+    if (!isValidTimeZone(parsed.data.timezone)) return reply.code(400).send({ error: "invalid_timezone" });
+    await prisma.family.updateMany({
+      where: { id: familyId, timezoneSource: "default" },
+      data: { timezone: parsed.data.timezone, timezoneSource: "device" },
+    });
+    const family = await prisma.family.findUnique({
+      where: { id: familyId },
+      select: { id: true, timezone: true, timezoneSource: true },
+    });
+    if (!family) return reply.code(404).send({ error: "not_found" });
+    return { family: { ...family, utcOffsetMinutes: utcOffsetMinutes(new Date(), family.timezone) } };
   });
 
   app.post("/children", { preHandler: [requireParent, requireOwner] }, async (req, reply) => {

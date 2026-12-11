@@ -312,14 +312,19 @@ export interface FamilyUsageCalendar {
 export async function readFamilyUsageCalendar(childId: string): Promise<FamilyUsageCalendar | null> {
   const child = await prisma.child.findUnique({
     where: { id: childId },
-    select: { usageLocalStartDay: true, family: { select: { timezone: true } } },
+    select: { usageLocalStartDay: true, family: { select: { timezone: true, timezoneSource: true } } },
   });
-  return familyUsageCalendar(child?.family?.timezone, child?.usageLocalStartDay);
+  return familyUsageCalendar(child?.family?.timezone, child?.usageLocalStartDay, child?.family?.timezoneSource);
 }
 
-export function familyUsageCalendar(timeZone?: string | null, startDay?: Date | null): FamilyUsageCalendar | null {
+export function familyUsageCalendar(
+  timeZone?: string | null,
+  startDay?: Date | null,
+  timezoneSource?: string,
+): FamilyUsageCalendar | null {
+  if (!startDay && timezoneSource === "default") return null;
   const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : "UTC";
-  if (zone === "UTC" && !startDay) return null;
+  if (zone === "UTC" && !startDay && timezoneSource !== "parent" && timezoneSource !== "device") return null;
   return { timeZone: zone, startDay: startDay ?? null };
 }
 

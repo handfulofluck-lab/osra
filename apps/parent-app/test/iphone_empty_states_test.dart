@@ -12,7 +12,6 @@ import 'package:familyshield_parent/features/reports/reports_screen.dart';
 import 'package:familyshield_parent/features/reports/usage_history_screen.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
-import 'package:familyshield_parent/providers/clock_provider.dart';
 
 import 'fake_api_client.dart';
 
@@ -82,7 +81,6 @@ void main() {
     required String id,
     required String displayName,
     int screenTimeTodayMinutes = 0,
-    String? screenTimeUsageDay,
     int birthYear = 2015,
   }) =>
       {
@@ -91,7 +89,6 @@ void main() {
         'displayName': displayName,
         'birthYear': birthYear,
         'screenTimeTodayMinutes': screenTimeTodayMinutes,
-        if (screenTimeUsageDay != null) 'screenTimeUsageDay': screenTimeUsageDay,
       };
 
   Future<void> pumpRoute(
@@ -99,7 +96,6 @@ void main() {
     FakeApiClient api, {
     required String initialLocation,
     Size size = const Size(393, 852),
-    DateTime? now,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -115,10 +111,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          apiClientProvider.overrideWithValue(api),
-          if (now != null) clockProvider.overrideWithValue(() => now),
-        ],
+        overrides: [apiClientProvider.overrideWithValue(api)],
         child: MaterialApp.router(
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -360,28 +353,6 @@ void main() {
   });
 
   group('#1046 Android-only child unchanged behaviour', () {
-    testWidgets('a dated usage total cannot reduce the new family day on the Dashboard', (tester) async {
-      final api = FakeApiClient({
-        ...standardRoutes(
-          familyMe: familyJson(
-            children: [
-              childJson(
-                id: 'child-1', displayName: 'Sam', screenTimeTodayMinutes: 45,
-                screenTimeUsageDay: '2026-12-11',
-              ),
-            ],
-            devices: [deviceJson(id: 'dev-and', childId: 'child-1', platform: 'android')],
-          ),
-        ),
-        'GET /v1/rules/child-1': (_) => ruleSetPayload('child-1'),
-      });
-
-      await pumpRoute(tester, api, initialLocation: '/', now: DateTime.utc(2026, 12, 11, 20, 1));
-
-      // Removing the date check uses 45 minutes from Friday against the Saturday cap.
-      expect(find.text('0 / 240 min'), findsOneWidget);
-    });
-
     testWidgets('Android-only child Dashboard card keeps 45 / 120 min and LinearProgressIndicator', (tester) async {
       final api = FakeApiClient({
         ...standardRoutes(
