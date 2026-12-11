@@ -1284,6 +1284,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get categoryAiChatbots => 'Bot sembang AI';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'Media sosial';
 
   @override
@@ -5602,4 +5605,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Dikemas kini';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Telefon $childName telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.';
+  }
 }

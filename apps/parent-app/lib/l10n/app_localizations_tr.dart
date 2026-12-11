@@ -1282,6 +1282,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get categoryAiChatbots => 'Yapay zeka sohbet botları';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'Sosyal medya';
 
   @override
@@ -5591,4 +5594,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Güncellendi';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.';
+  }
 }

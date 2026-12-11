@@ -28,6 +28,7 @@ class BlocklistStore @Inject constructor(
 ) {
     @Volatile private var cached: Map<String, String> = emptyMap()
     @Volatile private var cachedDomains: Map<String, String> = emptyMap()
+    @Volatile private var cachedPaths: Map<String, String> = emptyMap()
 
     /** Issue #1079: true once a pack has been fetched and stored on this device, even if it merged to {}. */
     @Volatile private var cachedPackStored: Boolean = false
@@ -42,6 +43,7 @@ class BlocklistStore @Inject constructor(
             // A persisted domains JSON is the record that a pack was stored, even when it merged to {}: the
             // file existing and being empty is a different fact from "no pack has ever arrived" (#1079).
             cachedPackStored = domainsJson != null
+            cachedPaths = settings.blocklistPathsJson()?.let { runCatching { mapAdapter().fromJson(it) }.getOrNull() } ?: emptyMap()
         }
     }
 
@@ -53,6 +55,9 @@ class BlocklistStore @Inject constructor(
 
     /** Snapshot of the current domain -> blocked-category map, consumed by the DNS sinkhole (plan 1.4). */
     fun domains(): Map<String, String> = cachedDomains
+
+    /** Flip4, 11 Dec: snapshot of the `host/path` prefix -> blocked-category map, read by the address-bar check. */
+    fun paths(): Map<String, String> = cachedPaths
 
     /**
      * Issue #1079: whether a blocklist pack has been fetched and stored on this device, even if it carried no
@@ -84,6 +89,9 @@ class BlocklistStore @Inject constructor(
         val mergedDomains = mergeDomains(pack, blockedCategories)
         cachedDomains = mergedDomains
         runCatching { settings.saveBlocklistDomainsJson(mapAdapter().toJson(mergedDomains)) }
+        val mergedPaths = mergePaths(pack, blockedCategories)
+        cachedPaths = mergedPaths
+        runCatching { settings.saveBlocklistPathsJson(mapAdapter().toJson(mergedPaths)) }
         cachedPackStored = true
         return true
     }
@@ -128,6 +136,26 @@ class BlocklistStore @Inject constructor(
                 for (d in entry.domains) {
                     val key = d.trim().trimEnd('.').lowercase().removePrefix("*.")
                     if (key.isNotEmpty()) result.putIfAbsent(key, category)
+                }
+            }
+            return result
+        }
+
+        /**
+         * Flip4, 11 Dec: `host/path` prefix -> category for every path of a blocked category, normalised by
+         * [com.familyshield.agent.vpn.UrlCategoryPolicy.normalizeRule]. A malformed entry (no path) is dropped: a
+         * bare host belongs in `domains`, where the DNS filter enforces it.
+         */
+        fun mergePaths(pack: BlocklistPackDto, categories: Collection<String>): Map<String, String> {
+            val blocked = categories.map { it.trim().lowercase() }.toSet()
+            if (blocked.isEmpty()) return emptyMap()
+            val result = LinkedHashMap<String, String>()
+            for (entry in pack.categories) {
+                val category = entry.category.trim().lowercase()
+                if (category !in blocked) continue
+                for (p in entry.paths) {
+                    val key = com.familyshield.agent.vpn.UrlCategoryPolicy.normalizeRule(p) ?: continue
+                    result.putIfAbsent(key, category)
                 }
             }
             return result
