@@ -68,6 +68,12 @@ export const ALERT_BODY_KEYS = [
   "alertBodyRingPinStopped",
   "alertBodyRingParentStopped",
   "alertBodyRingTimedOut",
+  // #1066 B+E: the two app alerts. The server picks the named or the NoName line from the label it has,
+  // so the Parent only needs to render the key it was given.
+  "alertBodyAppFirstUsed",
+  "alertBodyAppFirstUsedNoName",
+  "alertBodyAppInstalled",
+  "alertBodyInstallNoName",
 ] as const;
 export type AlertBodyKey = typeof ALERT_BODY_KEYS[number];
 export type AlertBodyParams = Record<string, string | number | boolean>;

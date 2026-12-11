@@ -135,10 +135,18 @@ class UsageReporter @Inject constructor(
         )
         if (action != AppFirstUsedPolicy.FirstUseAction.ALERT) return
         val childId = settings.childId() ?: return
-        val appName = runCatching {
-            val info = context.packageManager.getApplicationInfo(packageId, 0)
-            context.packageManager.getApplicationLabel(info).toString()
-        }.getOrDefault(packageId)
+        // #1066 E blocker (Neon, adcfca98 finding 2): the label, or nothing. PackageManager returns the
+        // package id for an APK with no `android:label`, and a lookup error used to fall back to it — which
+        // defeats the server's NoName sentence and puts a package id in front of the parent. The Bureau's
+        // rule is that `{app}` is the label, never the package id, so an unusable label is dropped here and
+        // the server sends the NoName line instead.
+        val appLabel = AppLabelPolicy.labelOrNull(
+            raw = runCatching {
+                val info = context.packageManager.getApplicationInfo(packageId, 0)
+                context.packageManager.getApplicationLabel(info).toString()
+            }.getOrNull(),
+            packageId = packageId,
+        )
         runCatching {
             api.postInternalAlert(
                 AlertDto(
@@ -147,8 +155,15 @@ class UsageReporter @Inject constructor(
                     severity = "info",
                     category = "app_first_used",
                     title = "New app used for the first time",
-                    body = "$appName was opened for the first time on this device",
-                    metadata = mapOf("packageId" to packageId, "appName" to appName),
+                    body = if (appLabel != null) {
+                        "$appLabel was opened for the first time on this device"
+                    } else {
+                        "A new app was opened for the first time on this device"
+                    },
+                    metadata = buildMap {
+                        put("packageId", packageId)
+                        if (appLabel != null) put("appName", appLabel)
+                    },
                     dedupeKey = AppFirstUsedPolicy.dedupeKey(packageId),
                 ),
             )

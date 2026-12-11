@@ -75,6 +75,36 @@ String formatChildDeletedAlertTitle(
       : l10n.alertCategoryChildDeleted;
 }
 
+/// The label an app alert carries, or `""` when there is none worth showing.
+///
+/// #1066 E (Neon, adcfca98 finding 2): `PackageManager.getApplicationLabel` returns the package id for an APK
+/// with no label, and older agents fell back to it on any error — so an `appName` equal to the package id is
+/// treated as absent here too. The Bureau's `{app}` is the label or the NoName sentence, never the id.
+String alertAppLabel(Alert alert) {
+  final raw = alert.metadata['appName'];
+  final label = raw is String ? raw.trim() : '';
+  if (label.isEmpty) return '';
+  final packageId = alert.metadata['packageId']?.toString().trim() ?? '';
+  return label.toLowerCase() == packageId.toLowerCase() ? '' : label;
+}
+
+/// `{app} was opened for the first time on {child}'s phone.`, or the Bureau's NoName line.
+///
+/// The named sentence needs both the app and the child: `{child}` is the parent app's family data, so a child
+/// it cannot name yet takes NoName rather than reading "on your child's phone" inside the named sentence.
+String appFirstUsedBody(AppLocalizations l10n, String app, String? childName) {
+  final who = childName?.trim() ?? '';
+  if (app.trim().isEmpty || who.isEmpty) return l10n.alertBodyAppFirstUsedNoName;
+  return l10n.alertBodyAppFirstUsed(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
+}
+
+/// `{app} was installed on {child}'s phone.`, or the Bureau's NoName line — same fallbacks as first use.
+String appInstalledBody(AppLocalizations l10n, String app, String? childName) {
+  final who = childName?.trim() ?? '';
+  if (app.trim().isEmpty || who.isEmpty) return l10n.alertBodyInstallNoName;
+  return l10n.alertBodyAppInstalled(firstStrongIsolate(app.trim()), firstStrongIsolate(who));
+}
+
 /// Shared per-category localized body formatter used by both [AlertsScreen] and
 /// [AlertDetailScreen] so notification-opened details stay consistent with the feed dialog.
 String formatGeneralAlertBody(
@@ -247,25 +277,20 @@ String formatGeneralAlertBody(
     // rule) and for a child the parent app cannot name yet, so a row is never blank in a non-English
     // locale rather than leaking the agent's English sentence.
     case 'alertBodyAppFirstUsed':
-      final app = stringParam('app');
-      final who = childName?.trim() ?? '';
-      if (app.isNotEmpty && who.isNotEmpty) {
-        return l10n.alertBodyAppFirstUsed(
-          firstStrongIsolate(app),
-          firstStrongIsolate(who),
-        );
-      }
+      return appFirstUsedBody(l10n, stringParam('app'), childName);
+    case 'alertBodyAppFirstUsedNoName':
       return l10n.alertBodyAppFirstUsedNoName;
     case 'alertBodyAppInstalled':
-      final app = stringParam('app');
-      final who = childName?.trim() ?? '';
-      if (app.isNotEmpty && who.isNotEmpty) {
-        return l10n.alertBodyAppInstalled(
-          firstStrongIsolate(app),
-          firstStrongIsolate(who),
-        );
-      }
+      return appInstalledBody(l10n, stringParam('app'), childName);
+    case 'alertBodyInstallNoName':
       return l10n.alertBodyInstallNoName;
+    // #1066 E blocker (Neon, adcfca98 finding 1): the server now owns the key, but rows written before it
+    // did — and rows from an older API — carry no `bodyKey` at all. Those are localized from the category and
+    // the label the producer sent, so a stored first-use or install alert is never raw agent English.
+    case null when alert.category == 'app_first_used':
+      return appFirstUsedBody(l10n, alertAppLabel(alert), childName);
+    case null when alert.category == 'install_request':
+      return appInstalledBody(l10n, alertAppLabel(alert), childName);
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':

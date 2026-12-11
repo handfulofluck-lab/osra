@@ -139,6 +139,59 @@ void main() {
     }
   });
 
+  // Neon's adcfca98 finding 1: the unit rows above fabricated `bodyKey`, so they passed while a real alert
+  // rendered the agent's English in all seven locales. These are the shapes the producers actually send —
+  // no `bodyKey`, no `bodyParams`, just `packageId` and maybe `appName` — and the row must still localize.
+  test('a real alert with no bodyKey localizes from its category, per the label the agent sent', () {
+    Alert rawAlert({
+      required String category,
+      String? appName,
+    }) =>
+        Alert(
+          id: 'a-raw',
+          childId: 'child-1',
+          severity: 'info',
+          category: category,
+          title: 'SERVER ENGLISH TITLE',
+          body: 'SERVER ENGLISH BODY',
+          metadata: {
+            'packageId': 'com.example.maps',
+            if (appName != null) 'appName': appName,
+          },
+        );
+
+    for (final code in kSupportedLanguageCodes) {
+      final l10n = catalogs[code]!;
+
+      final firstUse = formatGeneralAlertBody(
+        rawAlert(category: 'app_first_used', appName: 'Maps'),
+        l10n: l10n,
+        localeName: code,
+        childName: 'Sara',
+      );
+      expect(firstUse, contains('⁨Maps⁩'), reason: '$code unkeyed first use');
+      expect(firstUse, isNot('SERVER ENGLISH BODY'), reason: '$code unkeyed first use leaked English');
+
+      final installed = formatGeneralAlertBody(
+        rawAlert(category: 'install_request', appName: 'Maps'),
+        l10n: l10n,
+        localeName: code,
+        childName: 'Sara',
+      );
+      expect(installed, contains('⁨Maps⁩'), reason: '$code unkeyed install');
+      expect(installed, isNot('SERVER ENGLISH BODY'), reason: '$code unkeyed install leaked English');
+
+      // The Bureau's rule, on the row as an older agent sends it: a package id is not an app name.
+      final asPackageId = formatGeneralAlertBody(
+        rawAlert(category: 'app_first_used', appName: 'com.example.maps'),
+        l10n: l10n,
+        localeName: code,
+        childName: 'Sara',
+      );
+      expect(asPackageId, l10n.alertBodyAppFirstUsedNoName, reason: '$code package id as label');
+    }
+  });
+
   test('the retired alertBodyInstallRequest key is gone from every catalog', () {
     for (final code in kSupportedLanguageCodes) {
       final decoded = arb(code);

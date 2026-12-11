@@ -3,7 +3,7 @@ import type { Alert } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
-import { raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
+import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
 import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
@@ -518,6 +518,10 @@ export async function alertsRoutes(app: FastifyInstance) {
       title: redactSite ? "Blocked site opened" : title,
       body: redactSite ? "Your child tried to open a blocked site." : body,
       ...ringAlertFields(category, acceptedMetadata, dedupeKey),
+      // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
+      // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
+      // rendered the agent's English.
+      ...appAlertBodyFields(category, acceptedMetadata),
       // Issue #672: an SOS may carry where it was sent from, as the five flat keys the agent writes.
       // The location is normalised here — or dropped, keeping every other key — and never rejects the
       // alert: an SOS with no usable fix is still an SOS a parent must receive.
