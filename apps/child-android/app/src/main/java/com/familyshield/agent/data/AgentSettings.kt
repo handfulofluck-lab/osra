@@ -371,6 +371,11 @@ class AgentSettings @Inject constructor(
             it[KEY_ENROLLMENT_KEY] = enrollmentKey
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
+            // Flip4, 11 Dec: the server keeps the installed-app list per device record, and a re-pair makes a new
+            // record with no list. Left behind, the old fingerprint made the phone skip the upload for up to 24 h,
+            // so the parent's Social section showed all 14 monitored apps as "not on the phone".
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -413,6 +418,9 @@ class AgentSettings @Inject constructor(
             // Issue #319: the enrolment is new, so the token has to be published to it again. The token
             // itself is kept — an FCM registration token belongs to the install, not to the pairing.
             it.remove(KEY_PUSH_TOKEN_UPLOADED)
+            // Flip4, 11 Dec: the installed-app list belongs to the device record, so the next pairing uploads it again.
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
         }
         // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
         TamperState.clearGuardAttemptWindow(context)
