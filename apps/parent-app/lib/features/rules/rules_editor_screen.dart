@@ -168,10 +168,59 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     _blockedDomains.text = ruleSet.webFilter.blockedDomains.join(', ');
   }
 
+  /// #1221: the form differs from the rules last loaded or saved. Save is offered only then, and
+  /// leaving asks first. Typed domains reach [_draft] on every keystroke, so the draft is the whole form.
+  bool get _dirty {
+    final saved = _saved;
+    return saved != null && _draft.changesFrom(saved).isNotEmpty;
+  }
+
+  /// #1221: Back with unsaved edits asks once. "Leave anyway" drops the edits and leaves; "Stay" keeps
+  /// the form as it is. The wording is the app's existing leave prompt, in every language.
+  Future<void> _confirmDiscard() async {
+    final l10n = context.l10n;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('rules-discard-dialog'),
+        title: Text(l10n.mfaCodesLeaveTitle),
+        actions: [
+          TextButton(
+            key: const ValueKey('rules-discard-stay'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.mfaCodesStay),
+          ),
+          FilledButton(
+            key: const ValueKey('rules-discard-leave'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.mfaCodesLeave),
+          ),
+        ],
+      ),
+    );
+    if (leave != true || !mounted) return;
+    final saved = _saved;
+    setState(() {
+      if (saved != null) {
+        _draft = saved;
+        _allowedDomains.text = saved.webFilter.allowedDomains.join(', ');
+        _blockedDomains.text = saved.webFilter.blockedDomains.join(', ');
+      }
+      _error = null;
+    });
+    // The pop must wait for the rebuild that turns `canPop` back on.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).maybePop();
+    });
+  }
+
   Future<void> _save() async {
     final saved = _saved;
     if (saved == null || _saving) return;
     final submitted = _draft;
+    // #1221: nothing changed, so there is nothing to send; a needless PATCH would bump `rulesVersion`
+    // and push another `rules_updated` to the phone.
+    if (submitted.changesFrom(saved).isEmpty) return;
     final l10n = context.l10n;
     // #1532: capture ProviderContainer and childId before awaiting PATCH so
     // leaving RulesEditorScreen while Save is in flight still invalidates
@@ -250,6 +299,23 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
     final rules = ref.watch(rulesProvider(widget.childId));
     ref.listen(rulesProvider(widget.childId), (_, next) => next.whenData(_applyLoaded));
     final appBarMetrics = _measureAppBarTitle(context, l10n);
+    // #1221: the system Back and the AppBar arrow both come through PopScope, so unsaved edits are never
+    // dropped silently. A save in flight is left alone: `_save` finishes whether or not the screen stays.
+    return PopScope(
+      canPop: !_dirty || _saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: _buildScaffold(context, l10n, rules, appBarMetrics),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context,
+    AppLocalizations l10n,
+    AsyncValue<RuleSet> rules,
+    ({bool fits, double toolbarHeight}) appBarMetrics,
+  ) {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: appBarMetrics.toolbarHeight,
@@ -334,7 +400,8 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(double.infinity, 52),
                   ),
-                  onPressed: (_saved != null && !_saving) ? _save : null,
+                  // #1221: enabled only while the form differs from the saved rules.
+                  onPressed: (_dirty && !_saving) ? _save : null,
                   child: _saving
                       ? SizedBox(
                           width: 18,
