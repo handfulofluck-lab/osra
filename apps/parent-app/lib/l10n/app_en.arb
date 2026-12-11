@@ -1849,6 +1849,7 @@
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
+  "alertTitleAppFirstUsed": "New app used for the first time",
   "alertTitleUnknownContact": "Unknown contact",
   "alertTitleGeneric": "Alert",
   "alertPushBodyGeneric": "Open OSRA to see the details.\nProtecting your family at all times.",
@@ -3658,7 +3659,22 @@
     }
   },
   "alertBodyVpnDetected": "A VPN that may bypass OSRA's protection was detected.",
-  "alertBodyInstallRequest": "Your child requested permission to install an app.",
+  "alertBodyAppFirstUsed": "{app} was opened for the first time on {child}'s phone.",
+  "@alertBodyAppFirstUsed": {
+    "placeholders": {
+      "app": { "type": "String" },
+      "child": { "type": "String" }
+    }
+  },
+  "alertBodyAppFirstUsedNoName": "A new app was opened for the first time on your child's phone.",
+  "alertBodyAppInstalled": "{app} was installed on {child}'s phone.",
+  "@alertBodyAppInstalled": {
+    "placeholders": {
+      "app": { "type": "String" },
+      "child": { "type": "String" }
+    }
+  },
+  "alertBodyInstallNoName": "A new app was installed on your child's phone.",
   "alertBodyUnknownContact": "Your child was contacted by an unknown person.",
   "alertBodyRingGeneric": "There is an update about a phone ring.",
   "alertBodyGeneric": "Open OSRA to review this alert.",

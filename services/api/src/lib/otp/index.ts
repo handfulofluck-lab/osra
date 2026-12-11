@@ -44,6 +44,11 @@ export interface OtpMessage {
   code: string;
   /** Challenge purpose for copy/telemetry (`link_phone`, `change_phone`, `login`). */
   purpose: PhoneChallengePurpose;
+  /**
+   * The parent's app language when the caller knows it (a BCP-47 tag such as `ar` or `fr-FR`). Only the
+   * WhatsApp template sender reads it, to pick the template language (#1691); never logged.
+   */
+  locale?: string | null;
 }
 
 export interface OtpSender {
@@ -56,6 +61,12 @@ export const STAGING_WHATSAPP_MIRROR_SUBJECT = "OSRA staging: your WhatsApp code
 export const DEFAULT_WHATSAPP_TEMPLATE_NAME = "osra_verification_code";
 export const DEFAULT_WHATSAPP_TEMPLATE_LANG = "en";
 export const DEFAULT_WHATSAPP_META_API_VERSION = "v20.0";
+/**
+ * The seven languages the parent app ships, which are also the Meta template language codes of
+ * `osra_verification_code` (#1689 item 2). A template language is used for a send only when it is ALSO
+ * listed in `WHATSAPP_TEMPLATE_LANGS`, because a send in a language Meta has not approved fails (#1691).
+ */
+export const WHATSAPP_APP_TEMPLATE_LANGS = ["en", "ar", "fr", "id", "ms", "tr", "ur"] as const;
 
 const SIX_DIGIT_CODE_RE = /^\d{6}$/;
 const TEMPLATE_NAME_RE = /^[a-z0-9_]{1,64}$/;
@@ -112,6 +123,51 @@ export function normalizeWhatsAppTemplateLang(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   return TEMPLATE_LANG_RE.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * Parses `WHATSAPP_TEMPLATE_LANGS`: the comma-separated template languages Meta has approved for this
+ * number (e.g. `en,ar,fr`). Unset or empty means none, so every send uses the fallback language. Any
+ * entry outside {@link WHATSAPP_APP_TEMPLATE_LANGS} returns `null` (the caller fails closed).
+ */
+export function parseWhatsAppTemplateLangs(raw: unknown): ReadonlySet<string> | null {
+  if (raw === undefined || raw === null) return new Set();
+  if (typeof raw !== "string") return null;
+  const out = new Set<string>();
+  for (const part of raw.split(",")) {
+    const entry = part.trim();
+    if (!entry) continue;
+    if (!(WHATSAPP_APP_TEMPLATE_LANGS as readonly string[]).includes(entry)) return null;
+    out.add(entry);
+  }
+  return out;
+}
+
+/**
+ * The first language of an `Accept-Language` header, or of a bare locale tag, as a lowercase primary
+ * subtag (`ar-AE,ar;q=0.9` → `ar`, `fr_FR` → `fr`). `null` when there is nothing usable.
+ */
+export function primaryLanguageOf(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 256) return null;
+  for (const part of raw.split(",")) {
+    const tag = part.split(";")[0].trim();
+    const m = /^([A-Za-z]{2,3})(?:[-_][A-Za-z0-9]{1,8})*$/.exec(tag);
+    if (m) return m[1].toLowerCase();
+  }
+  return null;
+}
+
+/**
+ * Template language for one send: the parent's app language when its template is enabled, otherwise
+ * the fallback. An unknown, missing or not-yet-approved language never fails the send.
+ */
+export function resolveWhatsAppTemplateLanguage(
+  locale: unknown,
+  enabled: ReadonlySet<string>,
+  fallback: string,
+): string {
+  const lang = primaryLanguageOf(locale);
+  return lang !== null && enabled.has(lang) ? lang : fallback;
 }
 
 /** Validates Meta Graph API version formatted as `v<major>.<minor>` (e.g. `v20.0`). */
@@ -279,7 +335,10 @@ function classifyAwsSocialError(err: unknown): {
 export interface AwsWhatsAppOtpSenderOptions {
   originationPhoneNumberId: string;
   templateName?: string;
+  /** Fallback template language (`WHATSAPP_TEMPLATE_LANG`), used when the parent's language is not enabled. */
   templateLanguage?: string;
+  /** Approved per-language templates (`WHATSAPP_TEMPLATE_LANGS`); empty means fallback only. */
+  templateLanguages?: Iterable<string>;
   metaApiVersion?: string;
 }
 
@@ -300,6 +359,7 @@ export class AwsWhatsAppOtpSender implements OtpSender {
   private readonly originationPhoneNumberId: string;
   private readonly templateName: string;
   private readonly templateLanguage: string;
+  private readonly templateLanguages: ReadonlySet<string>;
   private readonly metaApiVersion: string;
 
   constructor(private readonly transport: AwsSocialTransport, options: AwsWhatsAppOtpSenderOptions) {
@@ -308,6 +368,11 @@ export class AwsWhatsAppOtpSender implements OtpSender {
       normalizeWhatsAppTemplateName(options.templateName) ?? DEFAULT_WHATSAPP_TEMPLATE_NAME;
     this.templateLanguage =
       normalizeWhatsAppTemplateLang(options.templateLanguage) ?? DEFAULT_WHATSAPP_TEMPLATE_LANG;
+    this.templateLanguages = new Set(
+      [...(options.templateLanguages ?? [])].filter((l) =>
+        (WHATSAPP_APP_TEMPLATE_LANGS as readonly string[]).includes(l),
+      ),
+    );
     this.metaApiVersion =
       normalizeWhatsAppMetaApiVersion(options.metaApiVersion) ?? DEFAULT_WHATSAPP_META_API_VERSION;
   }
@@ -331,7 +396,11 @@ export class AwsWhatsAppOtpSender implements OtpSender {
       to: destination,
       code: message.code,
       templateName: this.templateName,
-      templateLanguage: this.templateLanguage,
+      templateLanguage: resolveWhatsAppTemplateLanguage(
+        message.locale,
+        this.templateLanguages,
+        this.templateLanguage,
+      ),
     });
     const input: SendWhatsAppMessageCommandInput = {
       originationPhoneNumberId: this.originationPhoneNumberId,
@@ -530,6 +599,11 @@ function buildAwsWhatsAppSender(region: string, env: NodeJS.ProcessEnv): OtpSend
     console.warn("[otp:whatsapp] WHATSAPP_TEMPLATE_LANG invalid; disabled");
     return new DisabledWhatsAppOtpSender();
   }
+  const templateLanguages = parseWhatsAppTemplateLangs(env.WHATSAPP_TEMPLATE_LANGS);
+  if (!templateLanguages) {
+    console.warn("[otp:whatsapp] WHATSAPP_TEMPLATE_LANGS invalid; disabled");
+    return new DisabledWhatsAppOtpSender();
+  }
   const rawMetaVersion = env.WHATSAPP_META_API_VERSION?.trim();
   if (rawMetaVersion && !normalizeWhatsAppMetaApiVersion(rawMetaVersion)) {
     console.warn("[otp:whatsapp] WHATSAPP_META_API_VERSION invalid; disabled");
@@ -543,6 +617,7 @@ function buildAwsWhatsAppSender(region: string, env: NodeJS.ProcessEnv): OtpSend
       originationPhoneNumberId,
       templateName: rawTemplateName || DEFAULT_WHATSAPP_TEMPLATE_NAME,
       templateLanguage: rawTemplateLang || DEFAULT_WHATSAPP_TEMPLATE_LANG,
+      templateLanguages,
       metaApiVersion: rawMetaVersion || DEFAULT_WHATSAPP_META_API_VERSION,
     },
   );
@@ -562,6 +637,7 @@ function whatsAppEnvCacheKey(env: NodeJS.ProcessEnv): string {
     env.WHATSAPP_ORIGINATION_PHONE_NUMBER_ID?.trim() ?? "",
     env.WHATSAPP_TEMPLATE_NAME?.trim() ?? "",
     env.WHATSAPP_TEMPLATE_LANG?.trim() ?? "",
+    env.WHATSAPP_TEMPLATE_LANGS?.trim() ?? "",
     env.WHATSAPP_META_API_VERSION?.trim() ?? "",
     env.OSRA_DEPLOYMENT_SCOPE?.trim() ?? "",
     env.OSRA_STAGING_SMS_EMAIL_MIRROR?.trim() ?? "",

@@ -53,7 +53,10 @@ const _allServerAlertBodyKeys = <String>[
   'alertBodyLocationRestored',
   'alertBodyDeviceReplaced',
   'alertBodyVpnDetected',
-  'alertBodyInstallRequest',
+  'alertBodyAppFirstUsed',
+  'alertBodyAppFirstUsedNoName',
+  'alertBodyAppInstalled',
+  'alertBodyInstallNoName',
   'alertBodyUnknownContact',
   'alertBodyRingGeneric',
   'alertBodyGeneric',
@@ -89,7 +92,7 @@ void main() {
         },
       );
 
-  test('all 36 #1619 ALERT_BODY_KEYS exist in all 7 ARB catalogs', () {
+  test('all 39 #1619 ALERT_BODY_KEYS exist in all 7 ARB catalogs', () {
     for (final code in kSupportedLanguageCodes) {
       final raw = File('lib/l10n/app_$code.arb').readAsStringSync();
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -114,7 +117,8 @@ void main() {
       ('tamper', 'alertBodyLocationDisabled'),
       ('tamper', 'alertBodyLocationRestored'),
       ('vpn_detected', 'alertBodyVpnDetected'),
-      ('install_request', 'alertBodyInstallRequest'),
+      ('install_request', 'alertBodyAppInstalled'),
+      ('app_first_used', 'alertBodyAppFirstUsed'),
       ('unknown_contact', 'alertBodyUnknownContact'),
       ('unknown_category', 'alertBodyGeneric'),
       ('youtube', 'alertBodyYouTubeFlagged'),
