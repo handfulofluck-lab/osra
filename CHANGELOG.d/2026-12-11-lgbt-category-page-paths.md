@@ -1,4 +1,4 @@
-### Web filter — an optional LGBT category, and pages inside a site (like a subreddit) can be blocked
+### Web filter — an optional LGBT category, and pages inside a site (like a subreddit) can be blocked (#1657)
 - On the Flip4 (11 Dec), Reddit in Chrome opened an LGBT subreddit and the parent got no alert: the DNS filter only
   sees `reddit.com`, and no category covered the page.
 - New optional **LGBT** category in the web filter (Parent app, all 7 languages). It is off by default and is not
