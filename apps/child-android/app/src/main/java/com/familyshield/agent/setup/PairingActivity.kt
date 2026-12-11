@@ -2016,12 +2016,23 @@ class PairingActivity : ComponentActivity() {
                         text = getString(R.string.status_repair)
                         setOnClickListener {
                             requirePin(TamperGuardActivity.REASON_REPAIR) {
-                                lifecycleScope.launch {
-                                    settings.clearPairing()
-                                    activeGuidedStage = null
-                                    skippedPermissionSteps.clear()
-                                    showForm()
-                                }
+                                // #1647 Part 2 (Items B & C): confirm plainly that protection and remote control
+                                // stop until reconnected, and notify the parent before clearing device credentials.
+                                android.app.AlertDialog.Builder(this@PairingActivity)
+                                    .setTitle(R.string.repair_confirm_title)
+                                    .setMessage(R.string.repair_confirm_body)
+                                    .setNegativeButton(R.string.repair_confirm_cancel, null)
+                                    .setPositiveButton(R.string.repair_confirm_proceed) { _, _ ->
+                                        lifecycleScope.launch {
+                                            com.familyshield.agent.security.UninstallAlertNotifier
+                                                .postUnpairedByParentPinBeforeClear(applicationContext)
+                                            settings.clearPairing()
+                                            activeGuidedStage = null
+                                            skippedPermissionSteps.clear()
+                                            showForm()
+                                        }
+                                    }
+                                    .show()
                             }
                         }
                     },

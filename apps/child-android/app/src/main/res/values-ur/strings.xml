@@ -526,6 +526,10 @@
     <string name="call_parent_no_number_body">اپنے والدین سے OSRA والدین ایپ میں اپنا فون نمبر شامل کرنے کو کہیں تاکہ آپ یہاں سے انہیں کال کر سکیں۔ ہنگامی کالز ہمیشہ کام کرتی ہیں۔</string>
     <string name="adults_join_two">%1$s اور %2$s</string>
     <string name="adults_join_three">%1$s، %2$s اور %3$s</string>
+    <string name="repair_confirm_title">منقطع کر کے دوبارہ جوڑیں؟</string>
+    <string name="repair_confirm_body">یہ فون دوبارہ منسلک ہونے تک محفوظ نہیں رہے گا اور لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔</string>
+    <string name="repair_confirm_proceed">منقطع کر کے دوبارہ جوڑیں</string>
+    <string name="repair_confirm_cancel">منسوخ کریں</string>
     <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
     <string name="battery_drop_notice_title">بیٹری کی ترتیب بدل گئی</string>
     <string name="battery_drop_notice_body">آپ کے فون نے OSRA کو پسِ منظر میں چلنے سے روک دیا ہے۔ بیٹری کو دوبارہ \"کوئی پابندی نہیں\" پر سیٹ کرنے کے لیے ٹیپ کریں۔</string>
