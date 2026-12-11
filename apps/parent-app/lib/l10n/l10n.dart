@@ -196,6 +196,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'grooming' || 'grooming_risk' => riskGrooming,
         'violence' => riskViolence,
         'hate_speech' => riskHateSpeech,
+        'gambling' => categoryGambling,
         'ai_concern' => riskAiConcern,
         'late_night' => riskLateNight,
         _ => tag,
