@@ -364,6 +364,7 @@
   "categoryProxiesVpn": "Proksi & VPN",
   "categoryWarez": "Cetak rompak",
   "categoryAiChatbots": "Bot sembang AI",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Media sosial",
   "categoryChat": "Sembang",
   "allowedDomainsLabel": "Domain dibenarkan (dipisahkan dengan koma)",
@@ -1505,5 +1506,7 @@
   "playProtectStepDone": "Kemas kini selesai secara automatik",
   "playProtectAnimScan": "Imbasan Play Protect",
   "playProtectAnimInstallAnyway": "Pasang juga",
-  "playProtectAnimDone": "Dikemas kini"
+  "playProtectAnimDone": "Dikemas kini",
+  "alertTitleUnpairedByParentPin": "Telefon terputus sambungan",
+  "alertBodyUnpairedByParentPin": "Telefon {childName} telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula."
 }

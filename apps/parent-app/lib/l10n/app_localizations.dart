@@ -2292,6 +2292,12 @@ abstract class AppLocalizations {
   /// **'AI chatbots'**
   String get categoryAiChatbots;
 
+  /// No description provided for @categoryLgbt.
+  ///
+  /// In en, this message translates to:
+  /// **'LGBT'**
+  String get categoryLgbt;
+
   /// No description provided for @categorySocialMedia.
   ///
   /// In en, this message translates to:
@@ -8905,6 +8911,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Updated'**
   String get playProtectAnimDone;
+
+  /// No description provided for @alertTitleUnpairedByParentPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone disconnected'**
+  String get alertTitleUnpairedByParentPin;
+
+  /// Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.'**
+  String alertBodyUnpairedByParentPin(String childName);
 }
 
 class _AppLocalizationsDelegate

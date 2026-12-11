@@ -364,6 +364,7 @@
   "categoryProxiesVpn": "پراکسیز اور VPN",
   "categoryWarez": "پائریسی",
   "categoryAiChatbots": "AI چیٹ بوٹس",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "سوشل میڈیا",
   "categoryChat": "چیٹ",
   "allowedDomainsLabel": "اجازت یافتہ ڈومینز (کوما سے الگ)",
@@ -1554,5 +1555,7 @@
   "playProtectStepDone": "اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے",
   "playProtectAnimScan": "Play Protect اسکین",
   "playProtectAnimInstallAnyway": "بہر حال انسٹال کریں",
-  "playProtectAnimDone": "اپ ڈیٹ مکمل"
+  "playProtectAnimDone": "اپ ڈیٹ مکمل",
+  "alertTitleUnpairedByParentPin": "فون منقطع ہو گیا",
+  "alertBodyUnpairedByParentPin": "{childName} کا فون منقطع ہو گیا ہے۔ دوبارہ منسلک ہونے تک لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔"
 }

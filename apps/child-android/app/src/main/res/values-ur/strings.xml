@@ -142,6 +142,8 @@
     <string name="c05_cat_proxies_vpn">پراکسیز اور VPN</string>
     <string name="c05_cat_warez">پائریسی</string>
     <string name="c05_cat_ai_chatbots">AI چیٹ بوٹس</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">یہ صفحہ آپ کے والدین نے بلاک کیا ہے۔</string>
     <string name="c05_cat_social_media">سوشل میڈیا</string>
     <string name="c05_cat_chat">چیٹ</string>
 
@@ -275,6 +277,7 @@
     <string name="pin_gate_reason_remove">تحفظ ہٹانے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
     <string name="pin_gate_reason_ring">گھنٹی بند کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
     <string name="pin_gate_reason_settings">اس ترتیب کو تبدیل کرنے کے لیے آپ کے والدین کا پِن درکار ہے۔\nآپ کے والدین کو مطلع کر دیا گیا ہے۔</string>
+    <string name="pin_gate_reason_parent_settings">والدین کی ترتیبات کھولنے کے لیے آپ کے والدین کا پِن درکار ہے۔</string>
 
     <!-- RingActivity: ring screen, read by the child. -->
     <string name="ring_title">🔔 آپ کے والدین اس فون پر گھنٹی بجا رہے ہیں</string>
@@ -508,6 +511,8 @@
     <!-- #1304: Remove protection reachable in the final UX. -->
     <string name="c01_parent_settings">والدین کی ترتیبات</string>
     <string name="c01_parent_settings_subtitle">دوبارہ جوڑیں یا تحفظ ہٹائیں (والدین کا پِن)</string>
+    <string name="c01_finish_setup_title">سیٹ اپ مکمل کریں</string>
+    <string name="c01_finish_setup_subtitle">آخری مرحلہ باقی ہے — اپنے والدین سے کہیں (والدین کا پِن)</string>
     <string name="pin_gate_settings_unlocked_hint">OSRA ہٹانے کے لیے OSRA کھولیں، پھر والدین کی ترتیبات، پھر تحفظ ہٹائیں۔</string>
 
     <!-- #1438: full-screen block while system Location is turned off. -->
@@ -521,4 +526,8 @@
     <string name="call_parent_no_number_body">اپنے والدین سے OSRA والدین ایپ میں اپنا فون نمبر شامل کرنے کو کہیں تاکہ آپ یہاں سے انہیں کال کر سکیں۔ ہنگامی کالز ہمیشہ کام کرتی ہیں۔</string>
     <string name="adults_join_two">%1$s اور %2$s</string>
     <string name="adults_join_three">%1$s، %2$s اور %3$s</string>
+    <string name="repair_confirm_title">منقطع کر کے دوبارہ جوڑیں؟</string>
+    <string name="repair_confirm_body">یہ فون دوبارہ منسلک ہونے تک محفوظ نہیں رہے گا اور لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔</string>
+    <string name="repair_confirm_proceed">منقطع کر کے دوبارہ جوڑیں</string>
+    <string name="repair_confirm_cancel">منسوخ کریں</string>
 </resources>

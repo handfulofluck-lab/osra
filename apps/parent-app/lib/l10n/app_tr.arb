@@ -364,6 +364,7 @@
   "categoryProxiesVpn": "Proxy ve VPN",
   "categoryWarez": "Korsan içerik",
   "categoryAiChatbots": "Yapay zeka sohbet botları",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Sosyal medya",
   "categoryChat": "Sohbet",
   "allowedDomainsLabel": "İzin verilen alan adları (virgülle ayrılmış)",
@@ -1554,5 +1555,7 @@
   "playProtectStepDone": "Güncelleme otomatik olarak tamamlanır",
   "playProtectAnimScan": "Play Protect taraması",
   "playProtectAnimInstallAnyway": "Yine de yükle",
-  "playProtectAnimDone": "Güncellendi"
+  "playProtectAnimDone": "Güncellendi",
+  "alertTitleUnpairedByParentPin": "Telefon bağlantısı kesildi",
+  "alertBodyUnpairedByParentPin": "{childName} adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz."
 }
