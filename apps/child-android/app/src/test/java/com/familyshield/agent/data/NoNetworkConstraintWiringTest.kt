@@ -78,7 +78,7 @@ class NoNetworkConstraintWiringTest {
         assertFalse("the flush retry no longer uses the old name", flush.contains("= \"scan_flush_retry\""))
         all.entries.singleOrNull { it.key.endsWith("full/java/com/familyshield/agent/update/ChildUpdateSchedule.kt") }?.value?.let { update ->
             assertTrue("the update check cancels its old name", update.contains("cancelUniqueWork(LEGACY_IMMEDIATE_UPDATE)"))
-            assertFalse("and does not reuse it", update.contains("IMMEDIATE_UPDATE = \"full_update_now\""))
+            assertFalse("and does not reuse it", Regex("\\bIMMEDIATE_UPDATE = \"full_update_now\"").containsMatchIn(update))
         }
     }
 
