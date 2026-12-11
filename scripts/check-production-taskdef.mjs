@@ -193,6 +193,9 @@ const OPTIONAL = {
   WHATSAPP_TEMPLATE_NAME: (v) => (/^[a-z0-9_]{1,64}$/.test(v) ? null : 'must be a lowercase alphanumeric/underscore Meta template name (#1645)'),
   WHATSAPP_TEMPLATE_LANG: (v) => (/^[a-z]{2}(?:_[A-Z]{2})?$/.test(v) ? null : 'must be a Meta template language code like "en" or "ar" (#1645)'),
   WHATSAPP_META_API_VERSION: (v) => (/^v\d+\.\d+$/.test(v) ? null : 'must be a Meta Graph API version like "v20.0" (#1645)'),
+  // #1646: optional fallback release metadata for the 24-hour Child Full old-version backstop on offline devices.
+  FULL_ANDROID_LATEST_BUILD: (v) => (/^[1-9]\d*$/.test(v.trim()) ? null : 'latest Child Full Android versionCode: a positive integer (#1646)'),
+  FULL_ANDROID_LATEST_RELEASED_AT: (v) => (Number.isFinite(Date.parse(v)) && /^\d{4}-\d{2}-\d{2}T/.test(v.trim()) ? null : 'latest Child Full Android release timestamp: an ISO-8601 timestamp (#1646)'),
 };
 
 const KNOWN = new Set([
@@ -543,6 +546,8 @@ function selftest() {
     ['WhatsApp AWS provider without explicit AWS_WHATSAPP_REGION', (t) => setEnv(t, 'WHATSAPP_PROVIDER', 'aws'), 'AWS_WHATSAPP_REGION: required when WHATSAPP_PROVIDER is "aws"'],
     ['OTP channel unknown', (t) => setEnv(t, 'OTP_CHANNEL', 'telegram'), 'OTP_CHANNEL: must be "whatsapp" or "sms"'],
     ['OTP per-number daily cap out of range', (t) => setEnv(t, 'OTP_PHONE_DAILY_CAP', '99'), 'OTP_PHONE_DAILY_CAP: per-number daily OTP cap'],
+    ['Full Android latest build not a positive integer', (t) => setEnv(t, 'FULL_ANDROID_LATEST_BUILD', '0'), 'FULL_ANDROID_LATEST_BUILD: latest Child Full Android versionCode'],
+    ['Full Android latest releasedAt not an ISO timestamp', (t) => setEnv(t, 'FULL_ANDROID_LATEST_RELEASED_AT', 'not-a-date'), 'FULL_ANDROID_LATEST_RELEASED_AT: latest Child Full Android release timestamp'],
   ];
 
   let failed = 0;

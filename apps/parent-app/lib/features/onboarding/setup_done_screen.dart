@@ -74,21 +74,28 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
     final l10n = context.l10n;
     final onboarding = ref.watch(onboardingProvider);
     final tokens = context.tokens;
-    return Scaffold(
+    void backFromDone() {
+      if (onboarding.pairingPending) {
+        ref.read(onboardingProvider.notifier).backToPairing();
+        context.go('/setup/pair');
+      } else {
+        ref.read(onboardingProvider.notifier).backToMonitoring();
+        final cid = onboarding.childId;
+        context.go(cid != null && cid.isNotEmpty
+            ? '/setup/monitoring?childId=${Uri.encodeQueryComponent(cid)}'
+            : '/setup/monitoring');
+      }
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) backFromDone();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(l10n.onboardingDoneStepTitle),
-        leading: BackButton(onPressed: () {
-          if (onboarding.pairingPending) {
-            ref.read(onboardingProvider.notifier).backToPairing();
-            context.go('/setup/pair');
-          } else {
-            ref.read(onboardingProvider.notifier).backToMonitoring();
-            final cid = onboarding.childId;
-            context.go(cid != null && cid.isNotEmpty
-                ? '/setup/monitoring?childId=${Uri.encodeQueryComponent(cid)}'
-                : '/setup/monitoring');
-          }
-        }),
+        leading: BackButton(onPressed: backFromDone),
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -208,6 +215,7 @@ class _SetupDoneScreenState extends ConsumerState<SetupDoneScreen> {
                 },
               ),
         ),
+      ),
       ),
     );
   }

@@ -175,11 +175,21 @@ class AppLocalizationsUr extends AppLocalizations {
   String get passwordLabel => 'پاس ورڈ';
 
   @override
-  String get mfaCodeLabel => 'توثیقی کوڈ';
+  String get mfaLoginStepTitle => 'اپنا 6 ہندسوں کا کوڈ درج کریں';
 
   @override
-  String get mfaCodeHelper =>
-      'صرف اس صورت میں جب آپ کے اکاؤنٹ پر دو مرحلہ توثیق آن ہو۔';
+  String get mfaLoginStepBody =>
+      'اس اکاؤنٹ پر دو مرحلہ توثیق آن ہے۔ اپنی توثیق کار ایپ کھولیں اور OSRA کے لیے دکھایا گیا کوڈ درج کریں۔';
+
+  @override
+  String get mfaLoginVerify => 'تصدیق کریں';
+
+  @override
+  String get mfaLoginBack => 'کوئی دوسرا اکاؤنٹ استعمال کریں';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'یہ کوڈ قبول نہیں کیا گیا۔ اپنی ایپ کا تازہ ترین کوڈ درج کریں۔';
 
   @override
   String get signIn => 'سائن ان کریں';
@@ -1281,6 +1291,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'AI چیٹ بوٹس';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'سوشل میڈیا';
@@ -5548,4 +5561,106 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'یہ کوڈ درست نہیں ہے۔ WhatsApp چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA اپ ڈیٹ';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA اپ ڈیٹ انسٹال نہیں ہوئی';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA پرانے ورژن پر ہے';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName نے OSRA اپ ڈیٹ انسٹال نہیں کی۔ انسٹال ہونے تک فون پرانے ورژن پر رہے گا۔';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName کا فون OSRA کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'اگر Google Play Protect پوچھے';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return '$childName کے فون پر اپ ڈیٹ کے لیے ایک ٹیپ درکار ہے';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ بہر حال انسٹال کریں پر ٹیپ کریں۔';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'فون پر: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'تیار: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect اپ ڈیٹ اسکین کرتا ہے';
+
+  @override
+  String get playProtectStepInstallAnyway => 'بہر حال انسٹال کریں پر ٹیپ کریں';
+
+  @override
+  String get playProtectStepDone => 'اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect اسکین';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'بہر حال انسٹال کریں';
+
+  @override
+  String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName کا فون منقطع ہو گیا ہے۔ دوبارہ منسلک ہونے تک لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (دوسرا نسخہ)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'روزانہ کا معمول';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'منتخب کریں کہ $child کے لیے کیا لاگو ہوتا ہے۔ آپ اسے کسی بھی وقت تبدیل کر سکتے ہیں۔';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'روزانہ اسکرین ٹائم';
+
+  @override
+  String get setupRoutineSkip => 'ابھی کے لیے چھوڑیں';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return '$child کا معمول سیٹ کریں';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'ابھی تک اسکرین ٹائم کی حد، سونے کا وقت یا اسکول کے اوقات مقرر نہیں ہیں۔';
+
+  @override
+  String get setupRoutineCardAction => 'سیٹ کریں';
 }

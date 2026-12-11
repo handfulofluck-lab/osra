@@ -148,11 +148,11 @@ void main() {
     expect(api.loginBody!['code'], '123456');
   });
 
-  test('401 with an mfa error shows Invalid authentication code', () async {
+  test('#1259: 401 mfa_required is passed through so the sign-in screen can open its code step', () async {
     await container.read(authProvider.notifier).login('demo@osratech.com', 'mfa-password');
     final state = container.read(authProvider);
     expect(state.isAuthenticated, isFalse);
-    expect(state.error, 'Invalid authentication code');
+    expect(state.error, kAuthMfaRequired);
   });
 
   test('#183: mfa_reenroll_required is reported as a missing authenticator, not a wrong code', () async {

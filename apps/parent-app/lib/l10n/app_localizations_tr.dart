@@ -174,11 +174,21 @@ class AppLocalizationsTr extends AppLocalizations {
   String get passwordLabel => 'Şifre';
 
   @override
-  String get mfaCodeLabel => 'Kimlik doğrulayıcı kodu';
+  String get mfaLoginStepTitle => '6 haneli kodunuzu girin';
 
   @override
-  String get mfaCodeHelper =>
-      'Yalnızca hesabınızda iki adımlı doğrulama açıksa gereklidir.';
+  String get mfaLoginStepBody =>
+      'Bu hesapta iki adımlı doğrulama açık. Kimlik doğrulayıcı uygulamanızı açın ve OSRA için gösterilen kodu girin.';
+
+  @override
+  String get mfaLoginVerify => 'Doğrula';
+
+  @override
+  String get mfaLoginBack => 'Farklı bir hesap kullan';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Bu kod kabul edilmedi. Uygulamanızdaki en yeni kodu girin.';
 
   @override
   String get signIn => 'Giriş yap';
@@ -1280,6 +1290,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Yapay zeka sohbet botları';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Sosyal medya';
@@ -5528,4 +5541,106 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'Bu kod doğru değil. WhatsApp\'ı kontrol edip tekrar deneyin.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA güncellemesi';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA güncellemesi yüklenmedi';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA eski sürümde';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName OSRA güncellemesini yüklemedi. Yüklenene kadar telefon eski sürümde kalır.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName telefonu eski bir OSRA sürümünde. Mevcut sürüm bu sırada korumaya devam eder.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'Google Play Protect sorarsa';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return '$childName telefonunda güncelleme için bir dokunuş gerekiyor';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; Yine de yükle seçeneğine dokunun.';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Telefondaki: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Hazır: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect güncellemeyi tarar';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Yine de yükle seçeneğine dokunun';
+
+  @override
+  String get playProtectStepDone => 'Güncelleme otomatik olarak tamamlanır';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect taraması';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Yine de yükle';
+
+  @override
+  String get playProtectAnimDone => 'Güncellendi';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (ikinci kopya)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Günlük rutin';
+
+  @override
+  String setupRoutineBody(String child) {
+    return '$child için geçerli olanları seçin. Bunları istediğiniz zaman değiştirebilirsiniz.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Günlük ekran süresi';
+
+  @override
+  String get setupRoutineSkip => 'Şimdilik geç';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return '$child için rutini ayarlayın';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Henüz ekran süresi sınırı, uyku vakti veya okul saatleri yok.';
+
+  @override
+  String get setupRoutineCardAction => 'Ayarla';
 }

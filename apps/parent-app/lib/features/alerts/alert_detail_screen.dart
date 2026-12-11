@@ -139,6 +139,9 @@ String formatGeneralAlertBody(
     'alertBodyGeofenceExit',
     'alertBodySocialConcern',
     'alertBodyDeviceRestarted',
+    'alertBodyUpdateDeclined',
+    'alertBodyUpdateOverdue',
+    'alertBodyUnpairedByParentPin',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -184,6 +187,11 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
       return l10n.alertBodyProtectionRemovedForUninstall;
+    case 'alertBodyUnpairedByParentPin':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
+      }
     case 'alertBodyLocationDisabled':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_disabled':
@@ -243,6 +251,16 @@ String formatGeneralAlertBody(
       return l10n.alertBodyVpnDetected;
     case 'alertBodyInstallRequest':
       return l10n.alertBodyInstallRequest;
+    case 'alertBodyUpdateDeclined':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUpdateDeclined(firstStrongIsolate(childName));
+      }
+    case 'alertBodyUpdateOverdue':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUpdateOverdue(firstStrongIsolate(childName));
+      }
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':
@@ -267,9 +285,10 @@ String formatGeneralAlertBody(
       }
     case 'alertBodySocialConcern':
       final app = stringParam('app');
+      final secondCopy = params['secondCopy'] == true;
       if (app.isNotEmpty) {
         return l10n.alertBodySocialConcern(
-          firstStrongIsolate(socialAppLabel(app, l10n)),
+          firstStrongIsolate(socialAppLabel(app, l10n, secondCopy)),
         );
       }
     case 'alertBodyYouTubeFlagged':
@@ -625,7 +644,9 @@ class _SocialAlertDetailBodyState
         : resolveDeviceDisplayName(rawDevice, renameOverrides);
 
     final appKey = alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
-    final appLabel = appKey.isEmpty ? null : socialAppLabel(appKey, l10n);
+    final isSecondCopy = alert.metadata['secondCopy'] == true;
+    final appLabel =
+        appKey.isEmpty ? null : socialAppLabel(appKey, l10n, isSecondCopy);
     final concernTypes = _concernTypesOf(alert);
     final title = alert.hasSocialCountSummary && appLabel != null
         ? l10n.socialAlertCountTitle(
@@ -670,7 +691,8 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
-    final coachCard = alert.category == 'ring' ? null : coachCardFor(alert.category, concernTypes);
+    // #1297: a card only where the category has a dedicated one; routine alerts get none.
+    final coachCard = coachCardForAlert(alert.category, concernTypes);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -1067,9 +1089,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             if (device != null && device.effectiveName.trim().isNotEmpty)
               firstStrongIsolate(device.effectiveName.trim()),
           ];
-    final coachCard = alert.category == 'ring'
-        ? null
-        : coachCardFor(alert.category, const []);
+    // #1297: a card only where the category has a dedicated one; routine alerts get none.
+    final coachCard = coachCardForAlert(alert.category);
     final body = isAppBlocked
         ? appAlertBody(
             alert: alert,

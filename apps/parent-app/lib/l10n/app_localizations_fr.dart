@@ -175,11 +175,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get passwordLabel => 'Mot de passe';
 
   @override
-  String get mfaCodeLabel => 'Code d’authentification';
+  String get mfaLoginStepTitle => 'Saisissez votre code à 6 chiffres';
 
   @override
-  String get mfaCodeHelper =>
-      'Seulement si la vérification en deux étapes est activée pour votre compte.';
+  String get mfaLoginStepBody =>
+      'La vérification en deux étapes est activée pour ce compte. Ouvrez votre application d’authentification et saisissez le code affiché pour OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Vérifier';
+
+  @override
+  String get mfaLoginBack => 'Utiliser un autre compte';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Ce code n’a pas été accepté. Saisissez le code le plus récent de votre application.';
 
   @override
   String get signIn => 'Se connecter';
@@ -1293,6 +1303,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Chatbots IA';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Réseaux sociaux';
@@ -5587,4 +5600,108 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'Ce code est incorrect. Vérifiez WhatsApp et réessayez.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'Mise à jour OSRA';
+
+  @override
+  String get alertTitleUpdateDeclined => 'Mise à jour OSRA non installée';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA utilise une ancienne version';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'Le téléphone de $childName utilise une ancienne version d’OSRA. La protection reste active entre-temps.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'Une mise à jour est à confirmer sur le téléphone de $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Installée : #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Prête : #$version';
+  }
+
+  @override
+  String get playProtectStepScan =>
+      'Google Play Protect analyse la mise à jour';
+
+  @override
+  String get playProtectStepInstallAnyway =>
+      'Appuyez sur « Installer quand même »';
+
+  @override
+  String get playProtectStepDone => 'La mise à jour se termine automatiquement';
+
+  @override
+  String get playProtectAnimScan => 'Analyse Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Installer quand même';
+
+  @override
+  String get playProtectAnimDone => 'Mis à jour';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Le téléphone de $childName a été déconnecté. Le verrouillage, la sonnerie et les alertes ne l’atteindront plus tant que vous ne l’aurez pas reconnecté.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (deuxième copie)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Routine quotidienne';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Choisissez ce qui s’applique à $child. Vous pourrez modifier ces réglages à tout moment.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Temps d’écran quotidien';
+
+  @override
+  String get setupRoutineSkip => 'Passer pour le moment';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Configurer la routine de $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Aucune limite de temps d’écran, d’heure du coucher ni d’heures d’école pour l’instant.';
+
+  @override
+  String get setupRoutineCardAction => 'Configurer';
 }

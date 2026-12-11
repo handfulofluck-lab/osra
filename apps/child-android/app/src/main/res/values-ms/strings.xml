@@ -114,6 +114,8 @@
     <string name="c05_cat_proxies_vpn">Proksi &amp; VPN</string>
     <string name="c05_cat_warez">Cetak rompak</string>
     <string name="c05_cat_ai_chatbots">Bot sembang AI</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">Halaman ini disekat oleh ibu bapa anda.</string>
     <string name="c05_cat_social_media">Media sosial</string>
     <string name="c05_cat_chat">Sembang</string>
     <string name="c05_grant_accessibility_title">Kebolehcapaian</string>
@@ -230,6 +232,7 @@
     <string name="pin_gate_reason_remove">Mengalih keluar perlindungan memerlukan PIN ibu bapa anda.</string>
     <string name="pin_gate_reason_ring">Menghentikan deringan memerlukan PIN ibu bapa anda.</string>
     <string name="pin_gate_reason_settings">Menukar tetapan ini memerlukan PIN ibu bapa anda.\nIbu bapa anda telah dimaklumkan.</string>
+    <string name="pin_gate_reason_parent_settings">Membuka tetapan ibu bapa memerlukan PIN ibu bapa anda.</string>
     <string name="ring_title">🔔 Ibu bapa anda sedang menderingkan telefon ini</string>
     <string name="ring_body">Ia terus berdering sehingga ibu bapa menghentikannya.</string>
     <string name="ring_stop">Hentikan deringan (PIN ibu bapa)</string>
@@ -423,6 +426,8 @@
     <string name="onboarding_grant_updates_button">Buka tetapan</string>
     <string name="c01_parent_settings">Tetapan ibu bapa</string>
     <string name="c01_parent_settings_subtitle">Gandingkan semula atau alih keluar perlindungan (PIN ibu bapa)</string>
+    <string name="c01_finish_setup_title">Selesaikan persediaan</string>
+    <string name="c01_finish_setup_subtitle">Tinggal langkah terakhir — minta ibu bapa anda (PIN ibu bapa)</string>
     <string name="pin_gate_settings_unlocked_hint">Untuk mengalih keluar OSRA, buka OSRA, kemudian Tetapan ibu bapa, kemudian Alih keluar perlindungan.</string>
     <string name="location_off_block_pill">Lokasi dimatikan</string>
     <string name="location_off_block_title">Hidupkan semula Lokasi</string>
@@ -475,4 +480,11 @@
     <string name="lock_emergency_note">Panggilan kecemasan masih berfungsi.</string>
     <string name="adults_join_two">%1$s dan %2$s</string>
     <string name="adults_join_three">%1$s, %2$s dan %3$s</string>
+    <string name="repair_confirm_title">Putuskan sambungan dan gandingkan semula?</string>
+    <string name="repair_confirm_body">Telefon ini akan berhenti dilindungi dan dikawal (Kunci, Dering dan amaran) sehingga anda menyambungkannya semula.</string>
+    <string name="repair_confirm_proceed">Putuskan &amp; gandingkan semula</string>
+    <string name="repair_confirm_cancel">Batal</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">Tetapan bateri berubah</string>
+    <string name="battery_drop_notice_body">Telefon anda berhenti membenarkan OSRA berjalan di latar belakang. Ketik untuk menetapkan bateri kepada \"Tiada sekatan\" semula.</string>
 </resources>

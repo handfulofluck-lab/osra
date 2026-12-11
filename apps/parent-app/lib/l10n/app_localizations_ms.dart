@@ -175,11 +175,21 @@ class AppLocalizationsMs extends AppLocalizations {
   String get passwordLabel => 'Kata laluan';
 
   @override
-  String get mfaCodeLabel => 'Kod pengesah';
+  String get mfaLoginStepTitle => 'Masukkan kod 6 digit anda';
 
   @override
-  String get mfaCodeHelper =>
-      'Hanya jika pengesahan dua langkah dihidupkan untuk akaun anda.';
+  String get mfaLoginStepBody =>
+      'Pengesahan dua langkah dihidupkan untuk akaun ini. Buka aplikasi pengesah anda dan masukkan kod yang dipaparkan untuk OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Sahkan';
+
+  @override
+  String get mfaLoginBack => 'Gunakan akaun lain';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Kod tersebut tidak diterima. Masukkan kod terbaharu daripada aplikasi anda.';
 
   @override
   String get signIn => 'Log masuk';
@@ -1282,6 +1292,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Bot sembang AI';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Media sosial';
@@ -5539,4 +5552,106 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'Kod itu tidak betul. Semak WhatsApp dan cuba lagi.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'Kemas kini OSRA';
+
+  @override
+  String get alertTitleUpdateDeclined => 'Kemas kini OSRA tidak dipasang';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA masih versi lama';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'Telefon $childName menggunakan OSRA versi lama. Versi lama terus melindungi buat masa ini.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'Kemas kini memerlukan satu ketikan pada telefon $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\".';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Pada telefon: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Sedia: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect mengimbas kemas kini';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Ketik \"Pasang juga\"';
+
+  @override
+  String get playProtectStepDone => 'Kemas kini selesai secara automatik';
+
+  @override
+  String get playProtectAnimScan => 'Imbasan Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Pasang juga';
+
+  @override
+  String get playProtectAnimDone => 'Dikemas kini';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Telefon $childName telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Rutin harian';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Pilih apa yang sesuai untuk $child. Anda boleh menukarnya pada bila-bila masa.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Masa skrin harian';
+
+  @override
+  String get setupRoutineSkip => 'Langkau buat masa ini';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Sediakan rutin $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Belum ada had masa skrin, waktu tidur atau waktu sekolah lagi.';
+
+  @override
+  String get setupRoutineCardAction => 'Sediakan';
 }

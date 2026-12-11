@@ -183,11 +183,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get passwordLabel => 'كلمة المرور';
 
   @override
-  String get mfaCodeLabel => 'رمز تطبيق المصادقة';
+  String get mfaLoginStepTitle => 'أدخل الرمز المكوّن من 6 أرقام';
 
   @override
-  String get mfaCodeHelper =>
-      'مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.';
+  String get mfaLoginStepBody =>
+      'التحقق بخطوتين مفعّل في هذا الحساب. افتح تطبيق المصادقة وأدخل الرمز المعروض بجانب OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'تحقّق';
+
+  @override
+  String get mfaLoginBack => 'استخدام حساب آخر';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'لم يُقبل هذا الرمز. أدخل أحدث رمز يعرضه تطبيق المصادقة.';
 
   @override
   String get signIn => 'تسجيل الدخول';
@@ -1326,6 +1336,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'روبوتات الدردشة بالذكاء الاصطناعي';
+
+  @override
+  String get categoryLgbt => 'مجتمع الميم';
 
   @override
   String get categorySocialMedia => 'وسائل التواصل الاجتماعي';
@@ -5842,4 +5855,106 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get whatsappErrWrongCode =>
       'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateOverdue => 'هاتف الطفل على إصدار قديم من أسرة';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return 'لم يثبّت $childName تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'هاتف $childName يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'يحتاج تحديث إلى ضغطة واحدة على هاتف $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال».';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'على الهاتف: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'جاهز: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'يفحص Google Play Protect التحديث';
+
+  @override
+  String get playProtectStepInstallAnyway => 'اضغط «التثبيت على أي حال»';
+
+  @override
+  String get playProtectStepDone => 'يكتمل التحديث تلقائيًا';
+
+  @override
+  String get playProtectAnimScan => 'فحص Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'التثبيت على أي حال';
+
+  @override
+  String get playProtectAnimDone => 'تم التحديث';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'تم فصل هاتف $childName. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (النسخة الثانية)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'الروتين اليومي';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'اختر ما ينطبق على $child. يمكنك تغيير ذلك في أي وقت.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'وقت الشاشة اليومي';
+
+  @override
+  String get setupRoutineSkip => 'التخطي حاليًا';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'إعداد روتين $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'لم يُحدَّد بعد حد لوقت الشاشة ولا وقت للنوم ولا ساعات مدرسية.';
+
+  @override
+  String get setupRoutineCardAction => 'إعداد';
 }

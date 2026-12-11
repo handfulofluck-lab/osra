@@ -46,6 +46,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'web_threat' => Icons.public_off_outlined,
         'app_blocked' => Icons.block_outlined,
         'install_request' => Icons.get_app_outlined,
+        'update_declined' => Icons.system_update_alt_outlined,
         'vpn_detected' => Icons.vpn_lock_outlined,
         'screen_time_exceeded' => Icons.hourglass_bottom_outlined,
         'geofence' => Icons.place_outlined,

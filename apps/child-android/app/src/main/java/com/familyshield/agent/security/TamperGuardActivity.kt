@@ -197,6 +197,7 @@ open class TamperGuardActivity : ComponentActivity() {
                                 REASON_REPAIR -> R.string.pin_gate_reason_repair
                                 REASON_REMOVE -> R.string.pin_gate_reason_remove
                                 REASON_RING -> R.string.pin_gate_reason_ring
+                                REASON_PARENT_SETTINGS -> R.string.pin_gate_reason_parent_settings
                                 else -> R.string.pin_gate_reason_settings
                             },
                         )
@@ -310,6 +311,7 @@ open class TamperGuardActivity : ComponentActivity() {
     }
 
     private fun goHome() {
+        com.familyshield.agent.setup.DeviceSetupHandoffGate.clear()
         if (guardGate) GuardGateState.lastDismissedHomeMs = System.currentTimeMillis()
         setResult(RESULT_CANCELED)
         startActivity(
@@ -341,16 +343,28 @@ open class TamperGuardActivity : ComponentActivity() {
         const val EXTRA_REASON = "reason"
         const val EXTRA_MANAGE_SPACE = "manage_space"
         const val REASON_SETTINGS = "settings"
+        const val REASON_PARENT_SETTINGS = "parent_settings"
         const val REASON_REPAIR = "repair"
         const val REASON_REMOVE = "remove"
         const val REASON_RING = "ring"
 
         internal fun openManagementScreen(context: android.content.Context) {
             runCatching {
+                val deviceId = runCatching {
+                    dagger.hilt.android.EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        com.familyshield.agent.di.WorkerEntryPoint::class.java,
+                    ).agentSettings().deviceIdSync()
+                }.getOrNull()
+                val token = com.familyshield.agent.setup.DeviceSetupHandoffGate.authorize(
+                    deviceId = deviceId,
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                )
                 context.startActivity(
                     android.content.Intent(context, com.familyshield.agent.setup.PairingActivity::class.java)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                        .putExtra(com.familyshield.agent.setup.PairingActivity.EXTRA_OPEN_DEVICE_SETUP, true),
+                        .putExtra(com.familyshield.agent.setup.PairingActivity.EXTRA_OPEN_DEVICE_SETUP, true)
+                        .putExtra(com.familyshield.agent.setup.PairingActivity.EXTRA_OPEN_DEVICE_SETUP_TOKEN, token),
                 )
             }
         }
