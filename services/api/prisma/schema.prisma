@@ -807,6 +807,9 @@ model Alert {
 }
 
 /// G4: an alert-keyed decision written with the bonus grant and alert acknowledgement.
+/// A database CHECK (`TimeRequestResolution_decision`, migrations 0048 and 0064) allows a grant of 15, 30 or
+/// 60 minutes, or a decline with no minutes. Keep it equal to `timeDecisionSchema` (src/lib/timeRequests.ts):
+/// a value added there without a migration makes the grant fail with a 500.
 model TimeRequestResolution {
   alertId    String   @id
   action     String
