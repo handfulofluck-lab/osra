@@ -2274,6 +2274,12 @@ abstract class AppLocalizations {
   /// **'AI chatbots'**
   String get categoryAiChatbots;
 
+  /// No description provided for @categoryLgbt.
+  ///
+  /// In en, this message translates to:
+  /// **'LGBT'**
+  String get categoryLgbt;
+
   /// No description provided for @categorySocialMedia.
   ///
   /// In en, this message translates to:

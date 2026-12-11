@@ -1284,6 +1284,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get categoryAiChatbots => 'Bot sembang AI';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'Media sosial';
 
   @override

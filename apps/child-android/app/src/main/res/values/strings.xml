@@ -168,6 +168,8 @@
     <string name="c05_cat_proxies_vpn">Proxies &amp; VPN</string>
     <string name="c05_cat_warez">Piracy</string>
     <string name="c05_cat_ai_chatbots">AI chatbots</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">This page is blocked by your parent.</string>
     <string name="c05_cat_social_media">Social media</string>
     <string name="c05_cat_chat">Chat</string>
     <!-- C-05 (#1208 B7): child-facing per-step permission titles, explanations, and buttons. -->
