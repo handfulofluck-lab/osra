@@ -911,9 +911,12 @@ export async function deviceRoutes(app: FastifyInstance) {
       await evaluateDeviceSetupIncomplete(device as unknown as SetupTransitionDevice, new Date())
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup timeout evaluation failed (command poll)"));
     }
-    const ackCapable = (req.query as { ack?: string })?.ack === "1";
+    const ack = (req.query as { ack?: string })?.ack;
+    const ackCapable = ack === "1";
     const peek = (req.query as { peek?: string })?.peek === "1";
-    const commands = peek ? await peekPendingCommands(id) : await claimPendingCommands(id, { ackCapable });
+    const commands = peek
+      ? await peekPendingCommands(id)
+      : await claimPendingCommands(id, { ackCapable, bonusAckCapable: ack === "bonus_time" });
     if (!peek && commands.length > 0) {
       // #1305 item 27: status-only fetch logging (no payloads, reset codes, or PII) and
       // best-effort `command_delivered` family event so parent apps move off "Pending" right away.

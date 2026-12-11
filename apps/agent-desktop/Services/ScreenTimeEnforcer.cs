@@ -92,7 +92,7 @@ public sealed class ScreenTimeEnforcer : BackgroundService
             return;
         }
 
-        var limit = EffectiveLimit(rules, now.DayOfWeek);
+        var limit = EffectiveLimit(rules, now.DayOfWeek, _store.BonusMinutesOn(now));
         if (limit <= 0 || limit >= RuleSetSnapshot.NoDailyLimitMinutes)
         {
             HideOverlay();
@@ -141,13 +141,14 @@ public sealed class ScreenTimeEnforcer : BackgroundService
     }
 
     /// <summary>
-    /// Effective daily cap for <paramref name="day"/>: the weekday/weekend base limit plus the
-    /// bonus minutes granted today (Feature #10). The API republishes the rules payload with
-    /// the running bonusMinutesToday total on every grant, so the 60 s rule poll picks grants
-    /// up within one cycle. internal so the limit math is unit-testable.
+    /// Effective cap for <paramref name="day"/>, including grants recorded for that day.
     /// </summary>
-    internal static int EffectiveLimit(RuleSetSnapshot rules, DayOfWeek day) =>
-        rules.EffectiveDailyLimit(day) + Math.Max(0, rules.BonusMinutesToday);
+    internal static int EffectiveLimit(RuleSetSnapshot rules, DayOfWeek day, int bonusMinutes)
+    {
+        var baseline = rules.EffectiveDailyLimit(day);
+        if (baseline <= 0) return 0;
+        return (int)Math.Min(RuleSetSnapshot.NoDailyLimitMinutes, (long)baseline + Math.Max(0, bonusMinutes));
+    }
 
     [DllImport("user32.dll")]
     private static extern bool LockWorkStation();

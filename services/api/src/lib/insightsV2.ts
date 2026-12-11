@@ -1,5 +1,7 @@
 import { prisma } from "../db.js";
 import { isAutoBlockedAppDomainHidden } from "./appDomains.js";
+import { effectiveDeviceStatus } from "./deviceStatus.js";
+import { isValidTimeZone, localParts } from "./digestSchedule.js";
 import { hostOf, isExcludedSiteHost } from "./siteNames.js";
 import { dayKey, usageSeries, utcDay, type UsageDay } from "./usageModel.js";
 
@@ -94,6 +96,7 @@ export interface ChildInsightsV2 {
 }
 
 const MS_PER_DAY = 86_400_000;
+const NO_DAILY_LIMIT_MINUTES = 1440;
 const DEFAULT_DAILY_LIMIT_MINUTES = 180;
 const DEFAULT_WEEKEND_LIMIT_MINUTES = 300;
 const TIMELINE_LIMIT = 50;
@@ -303,6 +306,56 @@ function limitForIsoDay(dayIso: string, weekdayLimit: number, weekendLimit: numb
   return dow === 0 || dow === 6 ? weekendLimit : weekdayLimit;
 }
 
+async function acknowledgedDailyExtraTime(childId: string, now: Date): Promise<number> {
+  const child = await prisma.child.findUnique({
+    where: { id: childId },
+    select: {
+      family: { select: { timezone: true } },
+      devices: {
+        where: { pairedAt: { not: null } },
+        orderBy: [{ lastSeen: "desc" }, { id: "asc" }],
+        select: { id: true, platform: true, status: true, lastSeen: true, protectionRemovedAt: true },
+      },
+    },
+  });
+  const devices = child?.devices ?? [];
+  const nonIos = devices.filter((device) => device.platform.toLowerCase() !== "ios");
+  // Match the Home card's primary-device preference. Each grant is fanned out to
+  // every device, so summing every device's acknowledgments would multiply it.
+  const candidates = nonIos.length > 0 ? nonIos : devices;
+  const primary = candidates.find((device) => effectiveDeviceStatus(device, now) === "online") ?? candidates[0];
+  if (!primary) return 0;
+
+  const familyZone = child?.family?.timezone;
+  const zone = familyZone && isValidTimeZone(familyZone) ? familyZone : "UTC";
+  const today = localParts(now, zone).date;
+  const grants = await prisma.deviceCommand.findMany({
+    where: {
+      deviceId: primary.id,
+      type: "bonus_time",
+      status: "acked",
+      // The index on deviceId/createdAt bounds the query. The calendar check below
+      // handles local midnight, including days whose length changes with DST.
+      createdAt: { gte: new Date(now.getTime() - 2 * MS_PER_DAY), lte: now },
+      OR: [{ ackedAt: { lte: now } }, { ackedAt: null }],
+    },
+    select: { createdAt: true, payload: true },
+  });
+
+  let minutes = 0;
+  for (const grant of grants) {
+    if (localParts(grant.createdAt, zone).date !== today) continue;
+    const payload = grant.payload;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) continue;
+    const raw = payload.minutes;
+    const amount = typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) continue;
+    minutes += Math.min(amount, NO_DAILY_LIMIT_MINUTES - minutes);
+    if (minutes === NO_DAILY_LIMIT_MINUTES) break;
+  }
+  return minutes;
+}
+
 /**
  * Build the complete Insights v2 payload for one child over the trailing `days` window.
  *
@@ -327,11 +380,12 @@ export async function buildChildInsights(
   const includeSocial = options.includeSocial !== false;
   const readWeb = siteNames && includeSocial;
 
-  const [rawEvents, series, deviceApps, ruleSet, webRows, socialRows] = await Promise.all([
+  const [rawEvents, series, deviceApps, ruleSet, bonusMinutes, webRows, socialRows] = await Promise.all([
     prisma.activityEvent.findMany({ where: { childId, ts: { gte: since } } }),
     usageSeries(childId, days, now),
     prisma.deviceApp.findMany({ where: { device: { childId } }, select: { packageId: true, label: true } }),
     prisma.ruleSet.findUnique({ where: { childId } }),
+    acknowledgedDailyExtraTime(childId, now),
     readWeb
       ? prisma.webVisit.findMany({
           where: { childId, ts: { gte: since } },
@@ -662,7 +716,6 @@ export async function buildChildInsights(
   // Build daily trend series (oldest first) with weekday/weekend limits.
   const weekdayLimit = ruleSet?.dailyLimitMinutes ?? DEFAULT_DAILY_LIMIT_MINUTES;
   const weekendLimit = ruleSet?.weekendLimitMinutes ?? DEFAULT_WEEKEND_LIMIT_MINUTES;
-  const bonusMinutes = Math.max(0, ruleSet?.bonusMinutesToday ?? 0);
 
   const dayTotalFor = (d: string) =>
     Math.max(rollupByDay.get(d) ?? 0, eventByDay.get(d) ?? 0, reconciledPerAppSumByDay.get(d) ?? 0);
@@ -767,7 +820,9 @@ export async function buildChildInsights(
         usedMinutes: todayUsedMinutes,
         limitMinutes: todayLimitMinutes,
         bonusMinutes,
-        effectiveLimitMinutes: todayLimitMinutes > 0 ? todayLimitMinutes + bonusMinutes : 0,
+        effectiveLimitMinutes: todayLimitMinutes > 0
+          ? Math.min(NO_DAILY_LIMIT_MINUTES, todayLimitMinutes + bonusMinutes)
+          : 0,
       },
       apps: appLimitRings,
     },
