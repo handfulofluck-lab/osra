@@ -175,11 +175,21 @@ class AppLocalizationsId extends AppLocalizations {
   String get passwordLabel => 'Kata sandi';
 
   @override
-  String get mfaCodeLabel => 'Kode autentikator';
+  String get mfaLoginStepTitle => 'Masukkan kode 6 digit Anda';
 
   @override
-  String get mfaCodeHelper =>
-      'Hanya jika verifikasi dua langkah aktif di akun Anda.';
+  String get mfaLoginStepBody =>
+      'Verifikasi dua langkah aktif di akun ini. Buka aplikasi autentikator Anda dan masukkan kode yang ditampilkan untuk OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Verifikasi';
+
+  @override
+  String get mfaLoginBack => 'Gunakan akun lain';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Kode tersebut tidak diterima. Masukkan kode terbaru dari aplikasi Anda.';
 
   @override
   String get signIn => 'Masuk';
@@ -1281,6 +1291,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Chatbot AI';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Media sosial';
@@ -5602,4 +5615,12 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Diperbarui';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Ponsel terputus';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Ponsel $childName telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.';
+  }
 }

@@ -175,11 +175,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get passwordLabel => 'Mot de passe';
 
   @override
-  String get mfaCodeLabel => 'Code d’authentification';
+  String get mfaLoginStepTitle => 'Saisissez votre code à 6 chiffres';
 
   @override
-  String get mfaCodeHelper =>
-      'Seulement si la vérification en deux étapes est activée pour votre compte.';
+  String get mfaLoginStepBody =>
+      'La vérification en deux étapes est activée pour ce compte. Ouvrez votre application d’authentification et saisissez le code affiché pour OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Vérifier';
+
+  @override
+  String get mfaLoginBack => 'Utiliser un autre compte';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Ce code n’a pas été accepté. Saisissez le code le plus récent de votre application.';
 
   @override
   String get signIn => 'Se connecter';
@@ -1293,6 +1303,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Chatbots IA';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Réseaux sociaux';
@@ -5652,4 +5665,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Mis à jour';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Le téléphone de $childName a été déconnecté. Le verrouillage, la sonnerie et les alertes ne l’atteindront plus tant que vous ne l’aurez pas reconnecté.';
+  }
 }

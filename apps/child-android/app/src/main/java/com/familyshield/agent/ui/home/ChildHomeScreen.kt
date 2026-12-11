@@ -118,6 +118,12 @@ data class ChildHomeCopy(
      */
     val parentSettingsTitle: String = "",
     val parentSettingsSubtitle: String = "",
+    /**
+     * #1647 Item A: compact row shown on Child Home only when the last setup page (Step 3 of 3) was
+     * left unfinished or required grants are still missing. Tapping asks for the parent PIN first.
+     */
+    val finishSetupTitle: String = "",
+    val finishSetupSubtitle: String = "",
     val activityItems: List<ChildActivityItemUi>,
     val activityEmptyLine: String,
     val dialogCloseLabel: String,
@@ -138,6 +144,7 @@ fun ChildHomeScreen(
     onRequestMoreTime: (Int) -> Unit,
     onSendSos: () -> Unit,
     onOpenDeviceSetup: () -> Unit,
+    onFinishSetup: () -> Unit = onOpenDeviceSetup,
     requestSendState: TimeRequestSendState = TimeRequestSendState.IDLE,
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
@@ -194,6 +201,7 @@ fun ChildHomeScreen(
                             onOpenActivity = { showActivityDialog = true },
                             onSendSos = onSendSos,
                             onOpenParentSettings = onOpenDeviceSetup,
+                            onFinishSetup = onFinishSetup,
                         )
                         ChildHomeTab.REQUESTS -> RequestsTabContent(
                             copy = copy,
@@ -378,6 +386,7 @@ private fun TodayTabContent(
     onOpenActivity: () -> Unit,
     onSendSos: () -> Unit,
     onOpenParentSettings: () -> Unit = {},
+    onFinishSetup: () -> Unit = {},
 ) {
     val palette = OsraTheme.LocalOsraPalette.current
     val spaces = OsraTokens.spaces
@@ -414,6 +423,23 @@ private fun TodayTabContent(
                 text = copy.windDownBanner,
                 modifier = Modifier.padding(spaces.lg),
                 style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+            )
+        }
+    }
+
+    // #1647 Item A: compact row shown only when the last setup page was left unfinished or required grants are missing.
+    if (copy.finishSetupTitle.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = cardShape,
+            color = palette.card,
+            border = cardBorder,
+        ) {
+            NavigationListRow(
+                title = copy.finishSetupTitle,
+                subtitle = copy.finishSetupSubtitle,
+                actionLabel = copy.openLabel,
+                onClick = onFinishSetup,
             )
         }
     }

@@ -175,11 +175,21 @@ class AppLocalizationsMs extends AppLocalizations {
   String get passwordLabel => 'Kata laluan';
 
   @override
-  String get mfaCodeLabel => 'Kod pengesah';
+  String get mfaLoginStepTitle => 'Masukkan kod 6 digit anda';
 
   @override
-  String get mfaCodeHelper =>
-      'Hanya jika pengesahan dua langkah dihidupkan untuk akaun anda.';
+  String get mfaLoginStepBody =>
+      'Pengesahan dua langkah dihidupkan untuk akaun ini. Buka aplikasi pengesah anda dan masukkan kod yang dipaparkan untuk OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Sahkan';
+
+  @override
+  String get mfaLoginBack => 'Gunakan akaun lain';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Kod tersebut tidak diterima. Masukkan kod terbaharu daripada aplikasi anda.';
 
   @override
   String get signIn => 'Log masuk';
@@ -1282,6 +1292,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Bot sembang AI';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Media sosial';
@@ -5602,4 +5615,12 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Dikemas kini';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Telefon $childName telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.';
+  }
 }

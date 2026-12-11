@@ -174,11 +174,21 @@ class AppLocalizationsTr extends AppLocalizations {
   String get passwordLabel => 'Şifre';
 
   @override
-  String get mfaCodeLabel => 'Kimlik doğrulayıcı kodu';
+  String get mfaLoginStepTitle => '6 haneli kodunuzu girin';
 
   @override
-  String get mfaCodeHelper =>
-      'Yalnızca hesabınızda iki adımlı doğrulama açıksa gereklidir.';
+  String get mfaLoginStepBody =>
+      'Bu hesapta iki adımlı doğrulama açık. Kimlik doğrulayıcı uygulamanızı açın ve OSRA için gösterilen kodu girin.';
+
+  @override
+  String get mfaLoginVerify => 'Doğrula';
+
+  @override
+  String get mfaLoginBack => 'Farklı bir hesap kullan';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Bu kod kabul edilmedi. Uygulamanızdaki en yeni kodu girin.';
 
   @override
   String get signIn => 'Giriş yap';
@@ -1280,6 +1290,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Yapay zeka sohbet botları';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Sosyal medya';
@@ -5591,4 +5604,12 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Güncellendi';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Telefon bağlantısı kesildi';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.';
+  }
 }

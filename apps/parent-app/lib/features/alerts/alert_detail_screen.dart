@@ -141,6 +141,7 @@ String formatGeneralAlertBody(
     'alertBodyDeviceRestarted',
     'alertBodyUpdateDeclined',
     'alertBodyUpdateOverdue',
+    'alertBodyUnpairedByParentPin',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -186,6 +187,11 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'protection_removed_for_uninstall':
       return l10n.alertBodyProtectionRemovedForUninstall;
+    case 'alertBodyUnpairedByParentPin':
+      final childName = stringParam('childName');
+      if (childName.isNotEmpty) {
+        return l10n.alertBodyUnpairedByParentPin(firstStrongIsolate(childName));
+      }
     case 'alertBodyLocationDisabled':
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_disabled':
@@ -682,7 +688,8 @@ class _SocialAlertDetailBodyState
     final availability = resolveSocialPreviewAvailability(alert, eventsAsync,
         exactConcernId: concernId);
     final latestSourceEventId = socialVoteEventId(alert);
-    final coachCard = alert.category == 'ring' ? null : coachCardFor(alert.category, concernTypes);
+    // #1297: a card only where the category has a dedicated one; routine alerts get none.
+    final coachCard = coachCardForAlert(alert.category, concernTypes);
 
     return ListView(
       key: const ValueKey('alertDetailScroll'),
@@ -1079,9 +1086,8 @@ class _GeneralAlertDetailBody extends ConsumerWidget {
             if (device != null && device.effectiveName.trim().isNotEmpty)
               firstStrongIsolate(device.effectiveName.trim()),
           ];
-    final coachCard = alert.category == 'ring'
-        ? null
-        : coachCardFor(alert.category, const []);
+    // #1297: a card only where the category has a dedicated one; routine alerts get none.
+    final coachCard = coachCardForAlert(alert.category);
     final body = isAppBlocked
         ? appAlertBody(
             alert: alert,

@@ -175,11 +175,21 @@ class AppLocalizationsUr extends AppLocalizations {
   String get passwordLabel => 'پاس ورڈ';
 
   @override
-  String get mfaCodeLabel => 'توثیقی کوڈ';
+  String get mfaLoginStepTitle => 'اپنا 6 ہندسوں کا کوڈ درج کریں';
 
   @override
-  String get mfaCodeHelper =>
-      'صرف اس صورت میں جب آپ کے اکاؤنٹ پر دو مرحلہ توثیق آن ہو۔';
+  String get mfaLoginStepBody =>
+      'اس اکاؤنٹ پر دو مرحلہ توثیق آن ہے۔ اپنی توثیق کار ایپ کھولیں اور OSRA کے لیے دکھایا گیا کوڈ درج کریں۔';
+
+  @override
+  String get mfaLoginVerify => 'تصدیق کریں';
+
+  @override
+  String get mfaLoginBack => 'کوئی دوسرا اکاؤنٹ استعمال کریں';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'یہ کوڈ قبول نہیں کیا گیا۔ اپنی ایپ کا تازہ ترین کوڈ درج کریں۔';
 
   @override
   String get signIn => 'سائن ان کریں';
@@ -1281,6 +1291,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'AI چیٹ بوٹس';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'سوشل میڈیا';
@@ -5611,4 +5624,12 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName کا فون منقطع ہو گیا ہے۔ دوبارہ منسلک ہونے تک لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔';
+  }
 }

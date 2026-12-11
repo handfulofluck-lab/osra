@@ -175,11 +175,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordLabel => 'Password';
 
   @override
-  String get mfaCodeLabel => 'Authenticator code';
+  String get mfaLoginStepTitle => 'Enter your 6-digit code';
 
   @override
-  String get mfaCodeHelper =>
-      'Only if two-step verification is on for your account.';
+  String get mfaLoginStepBody =>
+      'Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Verify';
+
+  @override
+  String get mfaLoginBack => 'Use a different account';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'That code didn\'t work. Enter the newest code from your app.';
 
   @override
   String get signIn => 'Sign in';
@@ -1277,6 +1287,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'AI chatbots';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Social media';
@@ -5560,4 +5573,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Updated';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Phone disconnected';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.';
+  }
 }

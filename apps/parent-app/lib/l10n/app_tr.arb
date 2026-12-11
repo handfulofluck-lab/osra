@@ -48,8 +48,11 @@
   "invalidServer": "Geçerli bir sunucu girin, örn. http://192.168.1.5:3000",
   "emailLabel": "E-posta",
   "passwordLabel": "Şifre",
-  "mfaCodeLabel": "Kimlik doğrulayıcı kodu",
-  "mfaCodeHelper": "Yalnızca hesabınızda iki adımlı doğrulama açıksa gereklidir.",
+  "mfaLoginStepTitle": "6 haneli kodunuzu girin",
+  "mfaLoginStepBody": "Bu hesapta iki adımlı doğrulama açık. Kimlik doğrulayıcı uygulamanızı açın ve OSRA için gösterilen kodu girin.",
+  "mfaLoginVerify": "Doğrula",
+  "mfaLoginBack": "Farklı bir hesap kullan",
+  "mfaLoginCodeWrong": "Bu kod kabul edilmedi. Uygulamanızdaki en yeni kodu girin.",
   "signIn": "Giriş yap",
   "createAccount": "Hesap oluştur",
   "consentRequired": "Hesap oluşturmak için lütfen bu kutuyu işaretleyin.",
@@ -361,6 +364,7 @@
   "categoryProxiesVpn": "Proxy ve VPN",
   "categoryWarez": "Korsan içerik",
   "categoryAiChatbots": "Yapay zeka sohbet botları",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Sosyal medya",
   "categoryChat": "Sohbet",
   "allowedDomainsLabel": "İzin verilen alan adları (virgülle ayrılmış)",
@@ -1551,5 +1555,7 @@
   "playProtectStepDone": "Güncelleme otomatik olarak tamamlanır",
   "playProtectAnimScan": "Play Protect taraması",
   "playProtectAnimInstallAnyway": "Yine de yükle",
-  "playProtectAnimDone": "Güncellendi"
+  "playProtectAnimDone": "Güncellendi",
+  "alertTitleUnpairedByParentPin": "Telefon bağlantısı kesildi",
+  "alertBodyUnpairedByParentPin": "{childName} adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz."
 }

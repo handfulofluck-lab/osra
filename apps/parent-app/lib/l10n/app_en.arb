@@ -69,8 +69,11 @@
   "invalidServer": "Enter a valid server, e.g. http://192.168.1.5:3000",
   "emailLabel": "Email",
   "passwordLabel": "Password",
-  "mfaCodeLabel": "Authenticator code",
-  "mfaCodeHelper": "Only if two-step verification is on for your account.",
+  "mfaLoginStepTitle": "Enter your 6-digit code",
+  "mfaLoginStepBody": "Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.",
+  "mfaLoginVerify": "Verify",
+  "mfaLoginBack": "Use a different account",
+  "mfaLoginCodeWrong": "That code didn't work. Enter the newest code from your app.",
   "signIn": "Sign in",
   "createAccount": "Create account",
   "consentRequired": "To create an account, please tick this box.",
@@ -765,6 +768,7 @@
   "categoryProxiesVpn": "Proxies & VPN",
   "categoryWarez": "Piracy",
   "categoryAiChatbots": "AI chatbots",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Social media",
   "categoryChat": "Chat",
   "allowedDomainsLabel": "Allowed domains (comma-separated)",
@@ -3788,5 +3792,15 @@
   "playProtectStepDone": "Update finishes automatically",
   "playProtectAnimScan": "Play Protect scan",
   "playProtectAnimInstallAnyway": "Install anyway",
-  "playProtectAnimDone": "Updated"
+  "playProtectAnimDone": "Updated",
+  "alertTitleUnpairedByParentPin": "Phone disconnected",
+  "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
+  "@alertBodyUnpairedByParentPin": {
+    "description": "Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  }
 }

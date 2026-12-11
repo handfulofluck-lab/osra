@@ -55,8 +55,11 @@
   "invalidServer": "أدخل عنوان خادم صالحًا، مثل http://192.168.1.5:3000",
   "emailLabel": "البريد الإلكتروني",
   "passwordLabel": "كلمة المرور",
-  "mfaCodeLabel": "رمز تطبيق المصادقة",
-  "mfaCodeHelper": "مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.",
+  "mfaLoginStepTitle": "أدخل الرمز المكوّن من 6 أرقام",
+  "mfaLoginStepBody": "التحقق بخطوتين مفعّل في هذا الحساب. افتح تطبيق المصادقة وأدخل الرمز المعروض بجانب OSRA.",
+  "mfaLoginVerify": "تحقّق",
+  "mfaLoginBack": "استخدام حساب آخر",
+  "mfaLoginCodeWrong": "لم يُقبل هذا الرمز. أدخل أحدث رمز يعرضه تطبيق المصادقة.",
   "signIn": "تسجيل الدخول",
   "createAccount": "إنشاء حساب",
   "consentRequired": "لإنشاء حساب، يُرجى وضع علامة في هذه الخانة.",
@@ -378,6 +381,7 @@
   "categoryProxiesVpn": "الوكلاء وشبكات VPN",
   "categoryWarez": "القرصنة",
   "categoryAiChatbots": "روبوتات الدردشة بالذكاء الاصطناعي",
+  "categoryLgbt": "مجتمع الميم",
   "categorySocialMedia": "وسائل التواصل الاجتماعي",
   "categoryChat": "الدردشة",
   "allowedDomainsLabel": "النطاقات المسموح بها (مفصولة بفواصل)",
@@ -2053,5 +2057,7 @@
   "playProtectStepDone": "يكتمل التحديث تلقائيًا",
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
-  "playProtectAnimDone": "تم التحديث"
+  "playProtectAnimDone": "تم التحديث",
+  "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
+  "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه."
 }
