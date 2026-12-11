@@ -8,7 +8,7 @@ export type AlertCategoryExtended =
   | "web_threat" | "app_blocked" | "screen_time_exceeded" | "geofence" | "sos"
   | "ai_concern" | "cyberbullying" | "self_harm" | "grooming"
   | "social_concern" | "gaming_chat" | "call_sms" | "tamper" | "vpn_detected"
-  | "install_request" | "unknown_contact" | "bonus_granted" | "wind_down" | "ring";
+  | "install_request" | "app_first_used" | "unknown_contact" | "bonus_granted" | "wind_down" | "ring";
 
 /** Recommended default categories, applied to every new child (Feature #1). */
 export const DEFAULT_BLOCKED_CATEGORIES = [

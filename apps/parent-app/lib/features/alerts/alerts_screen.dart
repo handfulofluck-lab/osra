@@ -412,6 +412,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                       l10n: l10n,
                       localeName: dialogContext.localeName,
                       now: widget.nowProvider?.call(),
+                      childName: childName,
                     );
                     if (localizedBody.isEmpty) return const SizedBox.shrink();
                     return Text(localizedBody);
@@ -505,6 +506,14 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
                 child: Text(l10n.blockThisApp),
               ),
             ],
+            // #1066 Part E: a first-use alert is not a request — the app is installed and already
+            // open — so it offers only Block. Allow would be a promise the app can keep only by
+            // rewriting a rule the child already obeyed.
+            if (alert.category == 'app_first_used')
+              FilledButton(
+                onPressed: () => _blockRequestedApp(dialogContext, alert),
+                child: Text(l10n.blockThisApp),
+              ),
             // #672 UI/UX: an SOS that carried a fix gets one tap to the place, on the same family map the
             // tab shows. One **filled** button, and it is the one that works (#743 UI/UX review): on a build
             // #672/#743 UI/UX: the one filled button is the one that works, and the stacked order is set in
@@ -591,7 +600,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen> {
       final body = ruleSet.toJson();
       final pkg = '${alert.metadata['packageId'] ?? ''}'.trim();
       if (pkg.isEmpty)
-        throw StateError('install_request alert has no packageId');
+        throw StateError('${alert.category} alert has no packageId');
       (body['appRules'] as List).add({
         'packageId': pkg,
         'appName': '${alert.metadata['appName'] ?? pkg}',
