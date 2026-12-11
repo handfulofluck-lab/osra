@@ -321,23 +321,21 @@ export async function claimPendingCommands(
     UPDATE "DeviceCommand" SET "status" = 'expired'
     WHERE "deviceId" = ${deviceId} AND "status" = 'pending' AND "expiresAt" <= ${now}`;
   const redeliverCutoff = new Date(now.getTime() - REDELIVER_AFTER_SECONDS * 1000);
-  const rows = opts.ackCapable
+  const rows = opts.ackCapable || opts.bonusAckCapable
     ? await prisma.$queryRaw<Row[]>`
         UPDATE "DeviceCommand"
         SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
         WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND (
           "status" = 'pending'
-          OR ("status" = 'delivered' AND "ackedAt" IS NULL AND "deliveredAt" < ${redeliverCutoff} AND "attempts" < ${MAX_ATTEMPTS})
+          OR ((${opts.ackCapable === true} OR "type" = 'bonus_time')
+              AND "status" = 'delivered' AND "ackedAt" IS NULL
+              AND "deliveredAt" < ${redeliverCutoff} AND "attempts" < ${MAX_ATTEMPTS})
         )
         RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`
     : await prisma.$queryRaw<Row[]>`
         UPDATE "DeviceCommand"
         SET "status" = 'delivered', "deliveredAt" = ${now}, "attempts" = "attempts" + 1
-        WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND (
-          "status" = 'pending'
-          OR (${opts.bonusAckCapable === true} AND "type" = 'bonus_time' AND "status" = 'delivered'
-              AND "ackedAt" IS NULL AND "deliveredAt" < ${redeliverCutoff} AND "attempts" < ${MAX_ATTEMPTS})
-        )
+        WHERE "deviceId" = ${deviceId} AND "expiresAt" > ${now} AND "status" = 'pending'
         RETURNING "id", "deviceId", "type", "payload", "status", "createdAt", "expiresAt", "attempts"`;
   return rows
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())

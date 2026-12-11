@@ -115,7 +115,7 @@ describeDatabase("Insights daily extra time on Postgres (#1700)", () => {
     const grant = await prisma.deviceCommand.create({
       data: { ...delivered, type: "bonus_time", payload: { minutes: 15 } },
     });
-    await prisma.deviceCommand.create({ data: { ...delivered, type: "lock" } });
+    const lock = await prisma.deviceCommand.create({ data: { ...delivered, type: "lock" } });
 
     // Mutants: replay every command in the bonus-only drain, or reject duplicate bonus acknowledgments.
     expect(await claimPendingCommands(device.id)).toEqual([]);
@@ -126,5 +126,7 @@ describeDatabase("Insights daily extra time on Postgres (#1700)", () => {
     expect(await ackDeviceCommand(device.id, grant.id, "ok")).toEqual(originalAck);
     expect(await ackDeviceCommand(device.id, grant.id, "failed")).toBeNull();
     expect(await claimPendingCommands(device.id, { bonusAckCapable: true })).toEqual([]);
+    const fullRetry = await claimPendingCommands(device.id, { ackCapable: true });
+    expect(fullRetry.map((command) => command.id)).toEqual([lock.id]);
   });
 });
