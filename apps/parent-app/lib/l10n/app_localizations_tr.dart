@@ -5738,11 +5738,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String get stWeekend => 'Hafta sonu';
 
   @override
-  String get stWeekendNeedsSchool => 'Önce bir okul günü sınırı ayarlayın';
-
-  @override
   String get stWhereTimeWent => 'Bugünkü kullanım dağılımı';
 
   @override
   String get screenTimeOpenDesc => 'Sınırlar, ek süre ve bugünkü kullanım';
+
+  @override
+  String get stRestOfTodayHold => 'Günün kalanı için sınır kaldırılıyor';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Günün kalanı için ekran süresi sınırını kaldır';
+
+  @override
+  String get stRestOfTodayHint =>
+      'Uyku saati ve engellenen uygulamalar geçerli olmaya devam eder.';
 }

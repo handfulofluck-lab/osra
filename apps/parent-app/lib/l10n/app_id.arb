@@ -1548,7 +1548,9 @@
   "stUsedToday": "{used} terpakai hari ini",
   "stView": "Lihat",
   "stWeekend": "Akhir pekan",
-  "stWeekendNeedsSchool": "Atur batas hari sekolah terlebih dahulu",
   "stWhereTimeWent": "Penggunaan waktu hari ini",
-  "screenTimeOpenDesc": "Batas, waktu tambahan, dan penggunaan hari ini"
+  "screenTimeOpenDesc": "Batas, waktu tambahan, dan penggunaan hari ini",
+  "stRestOfTodayHold": "Menghapus batas untuk sisa hari ini",
+  "stRestOfTodayLabel": "Hapus batas waktu layar untuk sisa hari ini",
+  "stRestOfTodayHint": "Waktu tidur dan aplikasi yang diblokir tetap berlaku."
 }

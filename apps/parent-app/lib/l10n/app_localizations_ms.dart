@@ -5749,11 +5749,18 @@ class AppLocalizationsMs extends AppLocalizations {
   String get stWeekend => 'Hujung minggu';
 
   @override
-  String get stWeekendNeedsSchool => 'Tetapkan had hari persekolahan dahulu';
-
-  @override
   String get stWhereTimeWent => 'Ke mana masa hari ini digunakan';
 
   @override
   String get screenTimeOpenDesc => 'Had, masa tambahan dan penggunaan hari ini';
+
+  @override
+  String get stRestOfTodayHold => 'Membuang had untuk baki hari ini';
+
+  @override
+  String get stRestOfTodayLabel => 'Buang had masa skrin untuk baki hari ini';
+
+  @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan apl yang disekat masih terpakai.';
 }

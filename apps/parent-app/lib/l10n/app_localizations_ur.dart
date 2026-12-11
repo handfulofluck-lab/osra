@@ -5758,11 +5758,19 @@ class AppLocalizationsUr extends AppLocalizations {
   String get stWeekend => 'ویک اینڈ';
 
   @override
-  String get stWeekendNeedsSchool => 'پہلے اسکول کے دنوں کی حد مقرر کریں';
-
-  @override
   String get stWhereTimeWent => 'آج کا وقت کہاں گزرا';
 
   @override
   String get screenTimeOpenDesc => 'حدود، اضافی وقت اور آج کا استعمال';
+
+  @override
+  String get stRestOfTodayHold => 'آج کے بقیہ وقت کے لیے حد ہٹائی جا رہی ہے';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'آج کے بقیہ وقت کے لیے اسکرین ٹائم کی حد ہٹائیں';
+
+  @override
+  String get stRestOfTodayHint =>
+      'سونے کا وقت اور بلاک شدہ ایپس بدستور لاگو رہیں گے۔';
 }

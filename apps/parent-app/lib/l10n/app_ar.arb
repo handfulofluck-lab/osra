@@ -2099,7 +2099,6 @@
   "stUsedToday": "المستخدم اليوم: {used}",
   "stView": "عرض",
   "stWeekend": "عطلة نهاية الأسبوع",
-  "stWeekendNeedsSchool": "اضبط حد أيام الدراسة أولًا",
   "stWhereTimeWent": "توزيع وقت اليوم",
   "@stHoursMinutes": {
     "placeholders": {
@@ -2163,5 +2162,8 @@
       }
     }
   },
-  "screenTimeOpenDesc": "الحدود والوقت الإضافي واستخدام اليوم"
+  "screenTimeOpenDesc": "الحدود والوقت الإضافي واستخدام اليوم",
+  "stRestOfTodayHold": "إزالة حد وقت الشاشة لبقية اليوم",
+  "stRestOfTodayLabel": "إزالة حد وقت الشاشة لبقية اليوم",
+  "stRestOfTodayHint": "يبقى وقت النوم والتطبيقات المحظورة كما هي."
 }

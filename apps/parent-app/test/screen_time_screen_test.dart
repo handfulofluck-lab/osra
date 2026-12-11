@@ -134,11 +134,12 @@ void main() {
 
     expect(find.text('45 min used today'), findsOneWidget);
     expect(find.text('No daily limit is set'), findsOneWidget);
-    expect(find.text('Set a school-day limit first'), findsOneWidget);
+    // #1677 (Claude 23:01): the "weekend waits for a school-day limit" sentence is gone. A weekend
+    // stored at 0 still means "same as school days", so it inherits the school-day state here; the two
+    // limits are independent the moment the parent sets one.
+    expect(find.textContaining('Set a school-day limit'), findsNothing);
     final less = tester.widget<IconButton>(find.byKey(const ValueKey('screenTimeLess-weekend')));
-    final more = tester.widget<IconButton>(find.byKey(const ValueKey('screenTimeMore-weekend')));
-    expect(less.onPressed, isNull);
-    expect(more.onPressed, isNull);
+    expect(less.onPressed, isNull, reason: 'inherited No limit, so the stepper is greyed');
   });
 
   testWidgets('S5 a weekend left at 0 reads as the school-day limit', (tester) async {
@@ -316,5 +317,61 @@ void main() {
     for (final m in const [15, 30, 60, 120]) {
       expect(find.byKey(ValueKey('screenTimeAdd$m')), findsOneWidget, reason: '+$m must be offered');
     }
+  });
+
+  // #1677 round 2 (Claude 23:01): the fifth "Rest of today" choice, and the weekend limit that no
+  // longer hides behind the school-day one.
+  testWidgets('S18 school days No limit leaves the weekend row independent at 2 h with its switch off',
+      (tester) async {
+    var daily = 1440;
+    var weekend = 120;
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: daily, weekend: weekend),
+      'PATCH /v1/rules/child-1': (req) {
+        final st = req.body['screenTime'] as Map;
+        daily = (st['dailyLimitMinutes'] as int?) ?? daily;
+        weekend = (st['weekendLimitMinutes'] as int?) ?? weekend;
+        return {'ok': true};
+      },
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    final weekendValue = tester.widget<Text>(find.byKey(const ValueKey('screenTimeValue-weekend')));
+    expect(weekendValue.data, formatScreenMinutes(en, 120),
+        reason: 'weekend 120 must read 2 h even while school days are No limit');
+    final sw = tester.widget<Switch>(find.byKey(const ValueKey('screenTimeNoLimit-weekend')));
+    expect(sw.value, isFalse, reason: 'the weekend switch is its own, so it reads off at 120');
+    expect(find.textContaining('Set a school-day limit'), findsNothing,
+        reason: 'the "set a school-day limit first" sentence is gone; the rows are independent');
+  });
+
+  testWidgets('S19 Rest of today is offered while today still has a limit',
+      (tester) async {
+    await pump(tester, api(ruleSet: rules(daily: 120, weekend: 240)));
+    expect(find.byKey(const ValueKey('screenTimeRestOfToday')), findsOneWidget);
+  });
+
+  testWidgets('S20 Rest of today is a 1440 bonus after the undo window, and Undo cancels it',
+      (tester) async {
+    var posted = 0;
+    final client = FakeApiClient({
+      ...standardRoutes(),
+      'GET /v1/rules/child-1': (_) => rules(daily: 120, weekend: 240),
+      'POST /v1/controls/children/child-1/bonus': (_) {
+        posted += 1;
+        return {'ok': true};
+      },
+      'GET /v1/controls/children/child-1/status': (_) => {'paused': false},
+      'GET /v1/reports/usage': (_) => usage(const []),
+    });
+    await pump(tester, client);
+    await tester.tap(find.byKey(const ValueKey('screenTimeRestOfToday')));
+    await tester.pump();
+    expect(posted, 0, reason: 'held behind Undo, nothing sent yet');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(posted, 1, reason: 'the grant goes after the undo window');
   });
 }

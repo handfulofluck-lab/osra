@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -98,7 +100,47 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
   /// #1677 finding 2: what to restore when a No limit switch goes off. Seeded from the stored
   /// values the first time the loaded rules arrive, and updated whenever a limited value is saved.
   int? _lastDailyLimited;
+
+  /// #1677 (Claude 23:01): "Rest of today" is a 1440 bonus on the existing route, held for the same
+  /// undo window as the home card's extras before it is sent.
+  bool _restOfTodayPending = false;
+  Timer? _restOfTodayTimer;
+
+  @override
+  void dispose() {
+    _restOfTodayTimer?.cancel();
+    super.dispose();
+  }
   int? _lastWeekendLimited;
+
+  /// Holds the rest-of-today grant behind an Undo, the same shape as the home card's extras.
+  void _scheduleRestOfToday() {
+    if (_restOfTodayPending || _granting) return;
+    final l10n = context.l10n;
+    setState(() => _restOfTodayPending = true);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 4),
+        content: Text(l10n.stRestOfTodayHold),
+        action: SnackBarAction(
+          label: l10n.undo,
+          onPressed: () {
+            _restOfTodayTimer?.cancel();
+            if (mounted) setState(() => _restOfTodayPending = false);
+          },
+        ),
+      ));
+    _restOfTodayTimer = Timer(const Duration(seconds: 4), () async {
+      if (!mounted) return;
+      setState(() => _restOfTodayPending = false);
+      await _grant(kNoLimitMinutes);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.homeBonusRestOfTodayGranted)));
+    });
+  }
 
   Future<void> _grant(int minutes) async {
     final l10n = context.l10n;
@@ -274,7 +316,10 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
     // #1677 findings 1 and 2: "no limit" is kNoLimitMinutes (or the legacy 0) for either row, and the
     // switch restores the last limited value rather than dropping the parent to a made-up default.
     final dailyNoLimit = daily == 0 || daily >= kNoLimitMinutes;
-    final weekendNoLimit = dailyNoLimit || weekendStored == 0 || weekendStored >= kNoLimitMinutes;
+    // The weekend is its own limit (Claude 23:01). Only the legacy `0` means "same as school days",
+    // and only then does it inherit the school-day state.
+    final weekendNoLimit =
+        weekendStored == 0 ? dailyNoLimit : weekendStored >= kNoLimitMinutes;
     _lastDailyLimited ??= dailyNoLimit ? null : daily;
     _lastWeekendLimited ??= weekendStored > 0 && weekendStored < kNoLimitMinutes ? weekendStored : null;
     final schoolDays = st.schoolDays;
@@ -315,6 +360,26 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
                   ),
                 ],
               ),
+              // #1677 (Claude 23:01): the fifth choice, full width. A 1440 bonus on the existing route,
+              // which lifts today's limit only — bedtime and blocked apps are separate rules and stay on.
+              // Hidden when today is already unlimited, since removing a limit that is not there is noise.
+              if (limit > 0) ...[
+                const SizedBox(height: AppSpace.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    key: const ValueKey('screenTimeRestOfToday'),
+                    style: buttonStyle,
+                    onPressed: _granting || _restOfTodayPending ? null : _scheduleRestOfToday,
+                    child: Semantics(
+                      button: true,
+                      label: l10n.stRestOfTodayLabel,
+                      hint: l10n.stRestOfTodayHint,
+                      child: Text(l10n.homeBonusRestOfToday, textAlign: TextAlign.center),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -358,14 +423,15 @@ class _ScreenTimeScreenState extends ConsumerState<ScreenTimeScreen> {
               _LimitStepper(
                 keyName: 'weekend',
                 label: l10n.stWeekend,
-                range: dailyNoLimit
-                    ? l10n.stWeekendNeedsSchool
-                    : weekendStored == 0
-                        ? '${screenTimeDaysText(context, l10n, otherDays)} · ${l10n.stSameAsSchoolDays}'
-                        : screenTimeDaysText(context, l10n, otherDays),
+                // #1677 (Claude 23:01): the two limits are independent on main
+                // (`ChildHomePolicyTest.kt:88-93`: weekday 1440, weekend 180 stays 180), so P-10 never
+                // hides the weekend row or asks for a school-day limit first.
+                range: weekendStored == 0
+                    ? '${screenTimeDaysText(context, l10n, otherDays)} · ${l10n.stSameAsSchoolDays}'
+                    : screenTimeDaysText(context, l10n, otherDays),
                 value: weekendNoLimit ? l10n.stNoLimit : formatScreenMinutes(l10n, weekend),
                 noLimit: weekendNoLimit,
-                onNoLimit: _saving || dailyNoLimit
+                onNoLimit: _saving
                     ? null
                     : (on) => on
                         ? _saveLimit(weekend: kNoLimitMinutes)

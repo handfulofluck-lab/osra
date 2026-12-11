@@ -3858,7 +3858,6 @@
   "stUsedToday": "{used} used today",
   "stView": "View",
   "stWeekend": "Weekend",
-  "stWeekendNeedsSchool": "Set a school-day limit first",
   "stWhereTimeWent": "Where today's time went",
   "@stHoursMinutes": {
     "placeholders": {
@@ -3922,5 +3921,8 @@
       }
     }
   },
-  "screenTimeOpenDesc": "Limits, extra time and today's use"
+  "screenTimeOpenDesc": "Limits, extra time and today's use",
+  "stRestOfTodayHold": "Removing the limit for the rest of today",
+  "stRestOfTodayLabel": "Remove the screen time limit for the rest of today",
+  "stRestOfTodayHint": "Bedtime and blocked apps still apply."
 }

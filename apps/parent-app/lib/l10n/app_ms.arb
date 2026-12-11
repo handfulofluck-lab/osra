@@ -1548,7 +1548,9 @@
   "stUsedToday": "{used} digunakan hari ini",
   "stView": "Lihat",
   "stWeekend": "Hujung minggu",
-  "stWeekendNeedsSchool": "Tetapkan had hari persekolahan dahulu",
   "stWhereTimeWent": "Ke mana masa hari ini digunakan",
-  "screenTimeOpenDesc": "Had, masa tambahan dan penggunaan hari ini"
+  "screenTimeOpenDesc": "Had, masa tambahan dan penggunaan hari ini",
+  "stRestOfTodayHold": "Membuang had untuk baki hari ini",
+  "stRestOfTodayLabel": "Buang had masa skrin untuk baki hari ini",
+  "stRestOfTodayHint": "Waktu tidur dan apl yang disekat masih terpakai."
 }

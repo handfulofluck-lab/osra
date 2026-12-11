@@ -3674,7 +3674,9 @@
   "stUsedToday": "Temps utilisé aujourd’hui : {used}",
   "stView": "Afficher",
   "stWeekend": "Week-end",
-  "stWeekendNeedsSchool": "Définissez d’abord une limite pour les jours d’école",
   "stWhereTimeWent": "Répartition du temps aujourd’hui",
-  "screenTimeOpenDesc": "Limites, temps supplémentaire et utilisation du jour"
+  "screenTimeOpenDesc": "Limites, temps supplémentaire et utilisation du jour",
+  "stRestOfTodayHold": "Suppression de la limite pour le reste de la journée",
+  "stRestOfTodayLabel": "Supprimer la limite de temps d’écran pour le reste de la journée",
+  "stRestOfTodayHint": "L’heure du coucher et les applis bloquées restent en place."
 }

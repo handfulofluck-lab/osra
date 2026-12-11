@@ -5750,12 +5750,20 @@ class AppLocalizationsId extends AppLocalizations {
   String get stWeekend => 'Akhir pekan';
 
   @override
-  String get stWeekendNeedsSchool => 'Atur batas hari sekolah terlebih dahulu';
-
-  @override
   String get stWhereTimeWent => 'Penggunaan waktu hari ini';
 
   @override
   String get screenTimeOpenDesc =>
       'Batas, waktu tambahan, dan penggunaan hari ini';
+
+  @override
+  String get stRestOfTodayHold => 'Menghapus batas untuk sisa hari ini';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Hapus batas waktu layar untuk sisa hari ini';
+
+  @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan aplikasi yang diblokir tetap berlaku.';
 }

@@ -39,6 +39,9 @@ void main() {
   final states = <String, ({int daily, int weekend})>{
     'limited': (daily: 120, weekend: 240),
     'nolimit': (daily: 1440, weekend: 1440),
+    // Claude 23:01 point 2: the weekend is its own limit, so this state must show school days at
+    // No limit and the weekend at 2 h with its own switch off.
+    'mixed': (daily: 1440, weekend: 120),
   };
 
   for (final locale in const [Locale('en'), Locale('ar')]) {

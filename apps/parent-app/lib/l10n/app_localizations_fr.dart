@@ -5801,13 +5801,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get stWeekend => 'Week-end';
 
   @override
-  String get stWeekendNeedsSchool =>
-      'Définissez d’abord une limite pour les jours d’école';
-
-  @override
   String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
 
   @override
   String get screenTimeOpenDesc =>
       'Limites, temps supplémentaire et utilisation du jour';
+
+  @override
+  String get stRestOfTodayHold =>
+      'Suppression de la limite pour le reste de la journée';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Supprimer la limite de temps d’écran pour le reste de la journée';
+
+  @override
+  String get stRestOfTodayHint =>
+      'L’heure du coucher et les applis bloquées restent en place.';
 }

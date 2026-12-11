@@ -1597,7 +1597,9 @@
   "stUsedToday": "آج {used} استعمال ہوا",
   "stView": "دیکھیں",
   "stWeekend": "ویک اینڈ",
-  "stWeekendNeedsSchool": "پہلے اسکول کے دنوں کی حد مقرر کریں",
   "stWhereTimeWent": "آج کا وقت کہاں گزرا",
-  "screenTimeOpenDesc": "حدود، اضافی وقت اور آج کا استعمال"
+  "screenTimeOpenDesc": "حدود، اضافی وقت اور آج کا استعمال",
+  "stRestOfTodayHold": "آج کے بقیہ وقت کے لیے حد ہٹائی جا رہی ہے",
+  "stRestOfTodayLabel": "آج کے بقیہ وقت کے لیے اسکرین ٹائم کی حد ہٹائیں",
+  "stRestOfTodayHint": "سونے کا وقت اور بلاک شدہ ایپس بدستور لاگو رہیں گے۔"
 }

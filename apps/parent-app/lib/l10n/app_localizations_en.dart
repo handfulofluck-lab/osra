@@ -5706,11 +5706,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stWeekend => 'Weekend';
 
   @override
-  String get stWeekendNeedsSchool => 'Set a school-day limit first';
-
-  @override
   String get stWhereTimeWent => 'Where today\'s time went';
 
   @override
   String get screenTimeOpenDesc => 'Limits, extra time and today\'s use';
+
+  @override
+  String get stRestOfTodayHold => 'Removing the limit for the rest of today';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Remove the screen time limit for the rest of today';
+
+  @override
+  String get stRestOfTodayHint => 'Bedtime and blocked apps still apply.';
 }

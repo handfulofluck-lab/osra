@@ -6054,11 +6054,17 @@ class AppLocalizationsAr extends AppLocalizations {
   String get stWeekend => 'عطلة نهاية الأسبوع';
 
   @override
-  String get stWeekendNeedsSchool => 'اضبط حد أيام الدراسة أولًا';
-
-  @override
   String get stWhereTimeWent => 'توزيع وقت اليوم';
 
   @override
   String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
+
+  @override
+  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
 }

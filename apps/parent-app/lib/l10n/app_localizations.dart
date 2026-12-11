@@ -9110,12 +9110,6 @@ abstract class AppLocalizations {
   /// **'Weekend'**
   String get stWeekend;
 
-  /// No description provided for @stWeekendNeedsSchool.
-  ///
-  /// In en, this message translates to:
-  /// **'Set a school-day limit first'**
-  String get stWeekendNeedsSchool;
-
   /// No description provided for @stWhereTimeWent.
   ///
   /// In en, this message translates to:
@@ -9127,6 +9121,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Limits, extra time and today\'s use'**
   String get screenTimeOpenDesc;
+
+  /// No description provided for @stRestOfTodayHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing the limit for the rest of today'**
+  String get stRestOfTodayHold;
+
+  /// No description provided for @stRestOfTodayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the screen time limit for the rest of today'**
+  String get stRestOfTodayLabel;
+
+  /// No description provided for @stRestOfTodayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Bedtime and blocked apps still apply.'**
+  String get stRestOfTodayHint;
 }
 
 class _AppLocalizationsDelegate
