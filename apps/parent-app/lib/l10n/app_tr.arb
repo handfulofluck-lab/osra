@@ -1552,5 +1552,12 @@
   "playProtectStepDone": "Güncelleme otomatik olarak tamamlanır",
   "playProtectAnimScan": "Play Protect taraması",
   "playProtectAnimInstallAnyway": "Yine de yükle",
-  "playProtectAnimDone": "Güncellendi"
+  "playProtectAnimDone": "Güncellendi",
+  "setupRoutineTitle": "Günlük rutin",
+  "setupRoutineBody": "{child} için geçerli olanları seçin. Bunları istediğiniz zaman değiştirebilirsiniz.",
+  "setupRoutineDailyLimit": "Günlük ekran süresi",
+  "setupRoutineSkip": "Şimdilik geç",
+  "setupRoutineCardTitle": "{child} için rutini ayarlayın",
+  "setupRoutineCardBody": "Henüz ekran süresi sınırı, uyku vakti veya okul saatleri yok.",
+  "setupRoutineCardAction": "Ayarla"
 }

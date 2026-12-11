@@ -51,7 +51,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
 
   void _continueWithExisting(String childId) {
     ref.read(onboardingProvider.notifier).childAdded(childId);
-    context.go('/setup/pair');
+    context.go('/setup/routine');
   }
 
   Future<void> _createChild() async {
@@ -93,7 +93,7 @@ class _SetupChildScreenState extends ConsumerState<SetupChildScreen> {
       ref.invalidate(familyProvider);
       if (!mounted) return;
       ref.read(onboardingProvider.notifier).childAdded(childId);
-      context.go('/setup/pair');
+      context.go('/setup/routine');
     } on DioException catch (e) {
       if (mounted) setState(() => _error = onboardingChildError(l10n, e));
     } catch (_) {

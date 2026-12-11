@@ -480,6 +480,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(add);
     await flush(tester);
+
+    // #1290: the parent confirms the daily routine before pairing.
+    await waitFor(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    expect(currentPath(), '/setup/routine');
+    await scrollTo(tester, find.byKey(const ValueKey('setupRoutineContinue')));
+    await tester.tap(find.byKey(const ValueKey('setupRoutineContinue')));
+    await flush(tester);
     await waitFor(tester, find.text('482916'));
 
     expect(currentPath(), '/setup/pair');
@@ -528,9 +535,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final rulePatches = api.calls('PATCH', '/v1/rules/child-new');
-    expect(rulePatches, hasLength(1));
+    // #1290: the routine step saved first (this fake stores school hours on, the step offers them off),
+    // then the monitored-app choice.
+    expect(rulePatches, hasLength(2));
+    expect(rulePatches.first.body, {
+      'screenTime': {'schoolHoursEnabled': false},
+    });
     final sentMap = Map<String, dynamic>.from(
-        rulePatches.single.body['socialMonitoring'] as Map);
+        rulePatches.last.body['socialMonitoring'] as Map);
     expect(sentMap['instagram'], isFalse);
     expect(sentMap['whatsapp'], isTrue);
 

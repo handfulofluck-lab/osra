@@ -3789,5 +3789,28 @@
   "playProtectStepDone": "Update finishes automatically",
   "playProtectAnimScan": "Play Protect scan",
   "playProtectAnimInstallAnyway": "Install anyway",
-  "playProtectAnimDone": "Updated"
+  "playProtectAnimDone": "Updated",
+  "setupRoutineTitle": "Daily routine",
+  "setupRoutineBody": "Choose what applies to {child}. You can change these any time.",
+  "@setupRoutineBody": {
+    "description": "#1290 setup routine step; child is the child's display name, isolated by the caller.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineDailyLimit": "Daily screen time",
+  "setupRoutineSkip": "Skip for now",
+  "setupRoutineCardTitle": "Set up {child}'s routine",
+  "@setupRoutineCardTitle": {
+    "description": "#1290 setup routine step; child is the child's display name, isolated by the caller.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineCardBody": "No screen time limit, bedtime or school hours yet.",
+  "setupRoutineCardAction": "Set up"
 }

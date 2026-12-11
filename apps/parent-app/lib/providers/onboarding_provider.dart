@@ -15,12 +15,13 @@ const kPairingPendingKey = 'pairing_pending';
 /// [none] means the wizard has never been started (a fresh install, or a
 /// signed-in account that predates it). [welcome] and [signIn] are the
 /// unauthenticated half; the rest need a session.
-enum OnboardingStep { none, welcome, signIn, addChild, pair, monitoring, done }
+enum OnboardingStep { none, welcome, signIn, addChild, routine, pair, monitoring, done }
 
 OnboardingStep onboardingStepFromName(String? name) => switch (name) {
       'welcome' => OnboardingStep.welcome,
       'sign_in' => OnboardingStep.signIn,
       'add_child' => OnboardingStep.addChild,
+      'routine' => OnboardingStep.routine,
       'pair' => OnboardingStep.pair,
       'monitoring' => OnboardingStep.monitoring,
       'done' => OnboardingStep.done,
@@ -31,6 +32,7 @@ String onboardingStepName(OnboardingStep step) => switch (step) {
       OnboardingStep.welcome => 'welcome',
       OnboardingStep.signIn => 'sign_in',
       OnboardingStep.addChild => 'add_child',
+      OnboardingStep.routine => 'routine',
       OnboardingStep.pair => 'pair',
       OnboardingStep.monitoring => 'monitoring',
       OnboardingStep.done => 'done',
@@ -152,7 +154,10 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
 
   /// The child was created (or an existing one was chosen).
   Future<void> childAdded(String childId) =>
-      _update(step: OnboardingStep.pair, childId: childId.isEmpty ? null : childId);
+      _update(step: OnboardingStep.routine, childId: childId.isEmpty ? null : childId);
+
+  /// #1290: the parent confirmed (or skipped) the daily routine; advance to pairing.
+  Future<void> routineFinished() => _update(step: OnboardingStep.pair);
 
   /// Back from pairing to the child step.
   Future<void> backToChild() => _update(step: OnboardingStep.addChild);

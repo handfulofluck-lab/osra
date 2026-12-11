@@ -20,6 +20,7 @@ import 'features/onboarding/setup_child_screen.dart';
 import 'features/onboarding/setup_done_screen.dart';
 import 'features/onboarding/setup_monitoring_screen.dart';
 import 'features/onboarding/setup_pair_screen.dart';
+import 'features/onboarding/setup_routine_screen.dart';
 import 'features/onboarding/startup_screen.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'features/pairing/pair_qr_screen.dart';
@@ -53,7 +54,7 @@ import 'push/notification_permission_service.dart';
 import 'push/notification_tap.dart';
 import 'theme/app_theme.dart';
 
-const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/pair', '/setup/monitoring', '/setup/done'};
+const _setupRoutes = {'/verify-email', '/welcome', '/sign-in', '/create-account', '/setup/child', '/setup/routine', '/setup/pair', '/setup/monitoring', '/setup/done'};
 
 bool _isSetupRoute(String location) => _setupRoutes.contains(location);
 
@@ -65,6 +66,7 @@ final List<RouteBase> appRoutes = [
   GoRoute(path: '/sign-in', builder: (_, __) => const LoginScreen(onboarding: true)),
   GoRoute(path: '/create-account', builder: (_, __) => const CreateAccountScreen(onboarding: true)),
   GoRoute(path: '/setup/child', builder: (_, __) => const SetupChildScreen()),
+  GoRoute(path: '/setup/routine', builder: (_, __) => const SetupRoutineScreen()),
   GoRoute(path: '/setup/pair', builder: (_, __) => const SetupPairScreen()),
   // Play decision 14 A: the parent picks the monitored apps here, between pairing and the hand-over, so the
   // first thing the family sees is a choice they made rather than a default.
@@ -270,6 +272,7 @@ final router = GoRouter(
 
     final target = switch (onboarding.step) {
       OnboardingStep.welcome || OnboardingStep.signIn || OnboardingStep.addChild => '/setup/child',
+      OnboardingStep.routine => '/setup/routine',
       OnboardingStep.pair => '/setup/pair',
       OnboardingStep.monitoring => '/setup/monitoring',
       OnboardingStep.done => '/setup/done',

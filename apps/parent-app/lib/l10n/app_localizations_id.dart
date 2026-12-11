@@ -5605,4 +5605,30 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Diperbarui';
+
+  @override
+  String get setupRoutineTitle => 'Rutinitas harian';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Pilih yang berlaku untuk $child. Anda dapat mengubahnya kapan saja.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Durasi layar harian';
+
+  @override
+  String get setupRoutineSkip => 'Lewati dulu';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Atur rutinitas $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Belum ada batas durasi layar, waktu tidur, atau jam sekolah.';
+
+  @override
+  String get setupRoutineCardAction => 'Atur';
 }
