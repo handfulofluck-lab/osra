@@ -5617,4 +5617,30 @@ class AppLocalizationsTr extends AppLocalizations {
   String socialAppSecondCopy(String app) {
     return '$app (ikinci kopya)';
   }
+
+  @override
+  String get setupRoutineTitle => 'Günlük rutin';
+
+  @override
+  String setupRoutineBody(String child) {
+    return '$child için geçerli olanları seçin. Bunları istediğiniz zaman değiştirebilirsiniz.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Günlük ekran süresi';
+
+  @override
+  String get setupRoutineSkip => 'Şimdilik geç';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return '$child için rutini ayarlayın';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Henüz ekran süresi sınırı, uyku vakti veya okul saatleri yok.';
+
+  @override
+  String get setupRoutineCardAction => 'Ayarla';
 }

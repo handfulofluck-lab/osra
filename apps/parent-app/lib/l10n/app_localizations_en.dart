@@ -5586,4 +5586,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String socialAppSecondCopy(String app) {
     return '$app (second copy)';
   }
+
+  @override
+  String get setupRoutineTitle => 'Daily routine';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Choose what applies to $child. You can change these any time.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Daily screen time';
+
+  @override
+  String get setupRoutineSkip => 'Skip for now';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Set up $child\'s routine';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'No screen time limit, bedtime or school hours yet.';
+
+  @override
+  String get setupRoutineCardAction => 'Set up';
 }

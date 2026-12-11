@@ -3643,5 +3643,12 @@
         "type": "String"
       }
     }
-  }
+  },
+  "setupRoutineTitle": "Routine quotidienne",
+  "setupRoutineBody": "Choisissez ce qui s’applique à {child}. Vous pourrez modifier ces réglages à tout moment.",
+  "setupRoutineDailyLimit": "Temps d’écran quotidien",
+  "setupRoutineSkip": "Passer pour le moment",
+  "setupRoutineCardTitle": "Configurer la routine de {child}",
+  "setupRoutineCardBody": "Aucune limite de temps d’écran, d’heure du coucher ni d’heures d’école pour l’instant.",
+  "setupRoutineCardAction": "Configurer"
 }

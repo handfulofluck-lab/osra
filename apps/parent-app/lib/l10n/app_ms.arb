@@ -1517,5 +1517,12 @@
         "type": "String"
       }
     }
-  }
+  },
+  "setupRoutineTitle": "Rutin harian",
+  "setupRoutineBody": "Pilih apa yang sesuai untuk {child}. Anda boleh menukarnya pada bila-bila masa.",
+  "setupRoutineDailyLimit": "Masa skrin harian",
+  "setupRoutineSkip": "Langkau buat masa ini",
+  "setupRoutineCardTitle": "Sediakan rutin {child}",
+  "setupRoutineCardBody": "Belum ada had masa skrin, waktu tidur atau waktu sekolah lagi.",
+  "setupRoutineCardAction": "Sediakan"
 }

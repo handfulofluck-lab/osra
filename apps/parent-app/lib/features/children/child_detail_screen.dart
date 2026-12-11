@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../onboarding/setup_routine_screen.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/command_in_flight.dart';
@@ -433,6 +434,12 @@ class _OverviewTab extends ConsumerWidget {
                     ],
                   ),
                 ),
+            // #1290: owed after a skipped "Daily routine" step; renders nothing otherwise. Below the devices,
+            // which stay first on Overview (Karim, 5 Dec).
+            if (child != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              SetupRoutineCard(childId: childId, childName: child.displayName),
+            ],
             const SizedBox(height: AppSpace.sm),
             if (child != null) ...[
               Card(
@@ -2502,8 +2509,11 @@ class _NonBreakingTitle extends StatelessWidget {
 /// newly claimed device shows up in the Overview tab.
 Future<void> _pairDevice(
     BuildContext context, WidgetRef ref, String childId) async {
+  // #1290: a child still owed the "Daily routine" step gets it first; no pairing with an unconfirmed limit.
   await Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => PairingQrScreen(childId: childId)),
+    MaterialPageRoute(
+      builder: (_) => RoutineBeforePairing(childId: childId, child: PairingQrScreen(childId: childId)),
+    ),
   );
   ref.invalidate(familyProvider);
 }

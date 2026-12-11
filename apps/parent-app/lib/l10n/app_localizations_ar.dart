@@ -5931,4 +5931,30 @@ class AppLocalizationsAr extends AppLocalizations {
   String socialAppSecondCopy(String app) {
     return '$app (النسخة الثانية)';
   }
+
+  @override
+  String get setupRoutineTitle => 'الروتين اليومي';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'اختر ما ينطبق على $child. يمكنك تغيير ذلك في أي وقت.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'وقت الشاشة اليومي';
+
+  @override
+  String get setupRoutineSkip => 'التخطي حاليًا';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'إعداد روتين $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'لم يُحدَّد بعد حد لوقت الشاشة ولا وقت للنوم ولا ساعات مدرسية.';
+
+  @override
+  String get setupRoutineCardAction => 'إعداد';
 }

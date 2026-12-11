@@ -8929,6 +8929,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{app} (second copy)'**
   String socialAppSecondCopy(String app);
+
+  /// No description provided for @setupRoutineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily routine'**
+  String get setupRoutineTitle;
+
+  /// #1290 setup routine step; child is the child's display name, isolated by the caller.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what applies to {child}. You can change these any time.'**
+  String setupRoutineBody(String child);
+
+  /// No description provided for @setupRoutineDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily screen time'**
+  String get setupRoutineDailyLimit;
+
+  /// No description provided for @setupRoutineSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip for now'**
+  String get setupRoutineSkip;
+
+  /// #1290 setup routine step; child is the child's display name, isolated by the caller.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up {child}\'s routine'**
+  String setupRoutineCardTitle(String child);
+
+  /// No description provided for @setupRoutineCardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No screen time limit, bedtime or school hours yet.'**
+  String get setupRoutineCardBody;
+
+  /// No description provided for @setupRoutineCardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get setupRoutineCardAction;
 }
 
 class _AppLocalizationsDelegate

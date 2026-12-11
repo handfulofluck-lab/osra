@@ -5637,4 +5637,30 @@ class AppLocalizationsUr extends AppLocalizations {
   String socialAppSecondCopy(String app) {
     return '$app (دوسرا نسخہ)';
   }
+
+  @override
+  String get setupRoutineTitle => 'روزانہ کا معمول';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'منتخب کریں کہ $child کے لیے کیا لاگو ہوتا ہے۔ آپ اسے کسی بھی وقت تبدیل کر سکتے ہیں۔';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'روزانہ اسکرین ٹائم';
+
+  @override
+  String get setupRoutineSkip => 'ابھی کے لیے چھوڑیں';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return '$child کا معمول سیٹ کریں';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'ابھی تک اسکرین ٹائم کی حد، سونے کا وقت یا اسکول کے اوقات مقرر نہیں ہیں۔';
+
+  @override
+  String get setupRoutineCardAction => 'سیٹ کریں';
 }

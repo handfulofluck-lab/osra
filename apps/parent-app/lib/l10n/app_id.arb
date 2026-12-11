@@ -1517,5 +1517,12 @@
         "type": "String"
       }
     }
-  }
+  },
+  "setupRoutineTitle": "Rutinitas harian",
+  "setupRoutineBody": "Pilih yang berlaku untuk {child}. Anda dapat mengubahnya kapan saja.",
+  "setupRoutineDailyLimit": "Durasi layar harian",
+  "setupRoutineSkip": "Lewati dulu",
+  "setupRoutineCardTitle": "Atur rutinitas {child}",
+  "setupRoutineCardBody": "Belum ada batas durasi layar, waktu tidur, atau jam sekolah.",
+  "setupRoutineCardAction": "Atur"
 }
