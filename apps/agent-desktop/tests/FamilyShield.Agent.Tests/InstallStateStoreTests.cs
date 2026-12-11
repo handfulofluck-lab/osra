@@ -79,7 +79,9 @@ public sealed class InstallStateStoreTests : IDisposable
         var read = store.InstallLastAlert("Mozilla.Firefox");
         Assert.NotNull(read);
         Assert.Equal(at.ToUniversalTime(), read!.Value.ToUniversalTime());
-        Assert.True(store.InstallSeededKnown("mozilla.firefox"));
+        // And the lookup is case-insensitive — but this app is *alerted*, not seeded, which is the
+        // distinction the 24 h throttle depends on.
+        Assert.False(store.InstallSeededKnown("mozilla.firefox"));
     }
 
     [Fact]
