@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3340,8 +3341,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'Position relevée il y a $n min. Touchez pour l’afficher sur la carte.',
-      one:
-          'Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.',
+      one: 'Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.',
     );
     return '$_temp0';
   }
@@ -3353,8 +3353,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'Position relevée il y a plus de $n heures. Touchez pour l’afficher sur la carte.',
-      one:
-          'Position relevée il y a plus d’une heure. Touchez pour l’afficher sur la carte.',
+      one: 'Position relevée il y a plus d’une heure. Touchez pour l’afficher sur la carte.',
     );
     return '$_temp0';
   }
@@ -3608,8 +3607,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'L’alerte de sonnerie a été fermée $countString fois sur le téléphone. Il sonne toujours.',
-      one:
-          'L’alerte de sonnerie a été fermée sur le téléphone. Il sonne à nouveau.',
+      one: 'L’alerte de sonnerie a été fermée sur le téléphone. Il sonne à nouveau.',
     );
     return '$_temp0';
   }
@@ -3748,7 +3746,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4157,7 +4158,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor a maintenu le blocage de $app$timeSuffix';
   }
 
@@ -5827,4 +5831,37 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
+
+  @override
+  String get aboutDeviceMenu => 'À propos de cet appareil';
+
+  @override
+  String get aboutDeviceRowApp => 'Application OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Version';
+
+  @override
+  String get aboutDeviceRowEdition => 'Édition';
+
+  @override
+  String get aboutDeviceEditionFull => 'Complète';
+
+  @override
+  String get aboutDeviceEditionStore => 'Store';
+
+  @override
+  String get aboutDeviceRowSystem => 'Système';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Application mise à jour le $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

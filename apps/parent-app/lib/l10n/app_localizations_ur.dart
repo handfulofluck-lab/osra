@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1707,8 +1708,7 @@ class AppLocalizationsUr extends AppLocalizations {
       locale: localeName,
       other:
           'یہ کوڈ صرف ایک بار کام کرتا ہے اور $minutes منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
-      one:
-          'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
+      one: 'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
     );
     return '$_temp0';
   }
@@ -3716,7 +3716,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4128,7 +4131,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor نے $app کو بلاک رکھا$timeSuffix';
   }
 
@@ -5781,4 +5787,37 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'آج کا وقت کہاں گزرا';
+
+  @override
+  String get aboutDeviceMenu => 'اس ڈیوائس کے بارے میں';
+
+  @override
+  String get aboutDeviceRowApp => 'OSRA ایپ';
+
+  @override
+  String get aboutDeviceRowVersion => 'ورژن';
+
+  @override
+  String get aboutDeviceRowEdition => 'ایڈیشن';
+
+  @override
+  String get aboutDeviceEditionFull => 'مکمل';
+
+  @override
+  String get aboutDeviceEditionStore => 'اسٹور';
+
+  @override
+  String get aboutDeviceRowSystem => 'سسٹم';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'ایپ اپ ڈیٹ ہوئی: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'ابھی اطلاع نہیں ملی۔ اس ڈیوائس کے اگلی بار جڑنے پر یہاں نظر آئے گی۔';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

@@ -3658,24 +3658,16 @@
   "alertBodyAppFirstUsed": "{app} was opened for the first time on {child}'s phone.",
   "@alertBodyAppFirstUsed": {
     "placeholders": {
-      "app": {
-        "type": "String"
-      },
-      "child": {
-        "type": "String"
-      }
+      "app": { "type": "String" },
+      "child": { "type": "String" }
     }
   },
   "alertBodyAppFirstUsedNoName": "A new app was opened for the first time on your child's phone.",
   "alertBodyAppInstalled": "{app} was installed on {child}'s phone.",
   "@alertBodyAppInstalled": {
     "placeholders": {
-      "app": {
-        "type": "String"
-      },
-      "child": {
-        "type": "String"
-      }
+      "app": { "type": "String" },
+      "child": { "type": "String" }
     }
   },
   "alertBodyInstallNoName": "A new app was installed on your child's phone.",
@@ -3945,5 +3937,22 @@
         "type": "String"
       }
     }
-  }
+  },
+  "aboutDeviceMenu": "About this device",
+  "aboutDeviceRowApp": "OSRA app",
+  "aboutDeviceRowVersion": "Version",
+  "aboutDeviceRowEdition": "Edition",
+  "aboutDeviceEditionFull": "Full",
+  "aboutDeviceEditionStore": "Store",
+  "aboutDeviceRowSystem": "System",
+  "aboutDeviceAppUpdated": "App updated {date}",
+  "@aboutDeviceAppUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
+  "aboutDeviceAppKids": "OSRA Kids"
 }

@@ -44,6 +44,7 @@ import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
 import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
+import 'about_device_sheet.dart';
 import 'rename_device_sheet.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
@@ -291,14 +292,17 @@ class _OverviewTab extends ConsumerWidget {
                           ),
                           key: ValueKey('deviceCardSubtitle-${d.id}'),
                         ),
-                        trailing: canManageDevices
-                            ? PopupMenuButton<String>(
+                        // #1687: every parent who sees the card reaches "About this device"; the
+                        // manage entries appear only for a parent who can manage devices.
+                        trailing: PopupMenuButton<String>(
                                 key: ValueKey('deviceActionsMenu-${d.id}'),
                                 tooltip: MaterialLocalizations.of(context)
                                     .showMenuTooltip,
                                 icon: const Icon(Icons.more_vert),
                                 onSelected: (value) {
-                                  if (value == 'rename') {
+                                  if (value == 'about') {
+                                    showAboutDeviceSheet(context, d);
+                                  } else if (value == 'rename') {
                                     _renameDevice(context, ref, d);
                                   } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
@@ -308,7 +312,8 @@ class _OverviewTab extends ConsumerWidget {
                                   final errorColor = Theme.of(menuContext)
                                       .colorScheme
                                       .error;
-                                  return [
+                                  return <PopupMenuEntry<String>>[
+                                    if (canManageDevices)
                                     PopupMenuItem(
                                       key: ValueKey('renameDeviceMenuItem-${d.id}'),
                                       value: 'rename',
@@ -321,6 +326,20 @@ class _OverviewTab extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
+                                    PopupMenuItem(
+                                      key: ValueKey('aboutDeviceMenuItem-${d.id}'),
+                                      value: 'about',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.info_outline, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.aboutDeviceMenu)),
+                                        ],
+                                      ),
+                                    ),
+                                    if (canManageDevices) const PopupMenuDivider(),
+                                    if (canManageDevices)
                                     PopupMenuItem(
                                       key: ValueKey('removeDeviceMenuItem-${d.id}'),
                                       value: 'remove',
@@ -341,8 +360,7 @@ class _OverviewTab extends ConsumerWidget {
                                     ),
                                   ];
                                 },
-                              )
-                            : null,
+                              ),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(

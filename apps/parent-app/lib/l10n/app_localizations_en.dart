@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3683,7 +3684,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4089,7 +4093,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor kept $app blocked$timeSuffix';
   }
 
@@ -5728,4 +5735,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Where today\'s time went';
+
+  @override
+  String get aboutDeviceMenu => 'About this device';
+
+  @override
+  String get aboutDeviceRowApp => 'OSRA app';
+
+  @override
+  String get aboutDeviceRowVersion => 'Version';
+
+  @override
+  String get aboutDeviceRowEdition => 'Edition';
+
+  @override
+  String get aboutDeviceEditionFull => 'Full';
+
+  @override
+  String get aboutDeviceEditionStore => 'Store';
+
+  @override
+  String get aboutDeviceRowSystem => 'System';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'App updated $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Not reported yet. It shows after this device next connects.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

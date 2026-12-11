@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3321,8 +3322,7 @@ class AppLocalizationsId extends AppLocalizations {
       locale: localeName,
       other:
           'Lokasi dari lebih dari $n jam yang lalu. Ketuk untuk melihat di peta.',
-      one:
-          'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
+      one: 'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
     );
     return '$_temp0';
   }
@@ -3712,7 +3712,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4118,7 +4121,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor tetap memblokir $app$timeSuffix';
   }
 
@@ -5775,4 +5781,37 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Penggunaan waktu hari ini';
+
+  @override
+  String get aboutDeviceMenu => 'Tentang perangkat ini';
+
+  @override
+  String get aboutDeviceRowApp => 'Aplikasi OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Versi';
+
+  @override
+  String get aboutDeviceRowEdition => 'Edisi';
+
+  @override
+  String get aboutDeviceEditionFull => 'Lengkap';
+
+  @override
+  String get aboutDeviceEditionStore => 'Toko';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Aplikasi diperbarui $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Belum dilaporkan. Akan muncul setelah perangkat ini terhubung lagi.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

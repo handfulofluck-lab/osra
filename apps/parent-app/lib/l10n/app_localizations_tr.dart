@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -3703,7 +3704,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4112,7 +4116,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor, $app uygulamasını engelli bıraktı$timeSuffix';
   }
 
@@ -5761,4 +5768,37 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Bugünkü kullanım dağılımı';
+
+  @override
+  String get aboutDeviceMenu => 'Bu cihaz hakkında';
+
+  @override
+  String get aboutDeviceRowApp => 'OSRA uygulaması';
+
+  @override
+  String get aboutDeviceRowVersion => 'Sürüm';
+
+  @override
+  String get aboutDeviceRowEdition => 'Sürüm türü';
+
+  @override
+  String get aboutDeviceEditionFull => 'Tam';
+
+  @override
+  String get aboutDeviceEditionStore => 'Mağaza';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Uygulama güncellendi: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Henüz bildirilmedi. Bu cihaz yeniden bağlandığında burada gösterilir.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }
