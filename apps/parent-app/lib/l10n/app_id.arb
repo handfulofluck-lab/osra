@@ -1504,6 +1504,8 @@
   "playProtectAnimScan": "Pemindaian Play Protect",
   "playProtectAnimInstallAnyway": "Tetap instal",
   "playProtectAnimDone": "Diperbarui",
+  "alertTitleUnpairedByParentPin": "Ponsel terputus",
+  "alertBodyUnpairedByParentPin": "Ponsel {childName} telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.",
   "socialAppSecondCopy": "{app} (salinan kedua)",
   "@socialAppSecondCopy": {
     "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",

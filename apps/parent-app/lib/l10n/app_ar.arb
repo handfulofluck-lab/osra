@@ -2055,6 +2055,8 @@
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
   "playProtectAnimDone": "تم التحديث",
+  "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
+  "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.",
   "socialAppSecondCopy": "{app} (النسخة الثانية)",
   "@socialAppSecondCopy": {
     "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",

@@ -1553,6 +1553,8 @@
   "playProtectAnimScan": "Play Protect taraması",
   "playProtectAnimInstallAnyway": "Yine de yükle",
   "playProtectAnimDone": "Güncellendi",
+  "alertTitleUnpairedByParentPin": "Telefon bağlantısı kesildi",
+  "alertBodyUnpairedByParentPin": "{childName} adlı çocuğun telefon bağlantısı kesildi. Tekrar bağlayana kadar Kilitle, Çaldır ve uyarılar telefona ulaşmaz.",
   "socialAppSecondCopy": "{app} (ikinci kopya)",
   "@socialAppSecondCopy": {
     "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
