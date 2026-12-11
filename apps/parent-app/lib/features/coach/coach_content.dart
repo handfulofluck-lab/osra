@@ -361,3 +361,15 @@ CoachCard coachCardFor(String category,
   }
   return _categoryCards[cat] ?? _default;
 }
+
+/// The card an **alert** shows, or `null` when the alert gets none (UI/UX Bureau, #1297): coaching
+/// belongs on a real concern, so only a category with a dedicated card has one. A blocked site or app,
+/// an app request, tamper, data cleared, ring and anything unknown show no card, and the generic
+/// "A calm first conversation" card never appears on an alert. `social_concern` still resolves
+/// through [concernTypes].
+CoachCard? coachCardForAlert(String category,
+    [List<String> concernTypes = const []]) {
+  final cat = category.trim().toLowerCase();
+  if (!_categoryCards.containsKey(cat)) return null;
+  return coachCardFor(cat, concernTypes);
+}
