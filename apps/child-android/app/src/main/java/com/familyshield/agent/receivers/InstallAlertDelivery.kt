@@ -7,6 +7,7 @@ import android.util.Log
 import com.familyshield.agent.data.InstallAlertState
 import com.familyshield.agent.network.ApiService
 import com.familyshield.agent.network.dto.AlertDto
+import com.familyshield.agent.telemetry.AppLabelPolicy
 
 /**
  * #1066 part A — the one path that raises an `install_request` alert.
@@ -86,7 +87,10 @@ class InstallAlertDelivery(
             return Outcome.SETTLED
         }
         val childId = settings.childId() ?: return Outcome.SETTLED
-        val appName = appLabel(info, packageId)
+        // #1066 E blocker (Neon, adcfca98 finding 2): the label, or nothing — never the package id in the
+        // position where the parent reads an app's name. When it is unusable the server sends the Bureau's
+        // NoName sentence, and the English body keeps the package id in the parenthesised detail only.
+        val appLabel = appLabel(info, packageId)
         return try {
             api.postInternalAlert(
                 AlertDto(
@@ -95,8 +99,15 @@ class InstallAlertDelivery(
                     severity = "info",
                     category = "install_request",
                     title = "New app installed",
-                    body = "$appName ($packageId) was installed on this device",
-                    metadata = mapOf("packageId" to packageId, "appName" to appName),
+                    body = if (appLabel != null) {
+                        "$appLabel ($packageId) was installed on this device"
+                    } else {
+                        "A new app ($packageId) was installed on this device"
+                    },
+                    metadata = buildMap {
+                        put("packageId", packageId)
+                        if (appLabel != null) put("appName", appLabel)
+                    },
                     // #1638 (Codex): one install event, one key, from every producer — so a duplicate
                     // observation, or a POST the server accepted whose response was lost, is a no-op
                     // instead of a second page.
@@ -133,9 +144,19 @@ class InstallAlertDelivery(
         Facts.Retryable
     }
 
-    private fun appLabel(info: PackageInfo, fallback: String): String {
-        val appInfo = info.applicationInfo ?: return fallback
-        return runCatching { context.packageManager.getApplicationLabel(appInfo).toString() }.getOrDefault(fallback)
+    /**
+     * The app's label, or null when there is none worth showing (#1066 E blocker, Neon adcfca98 finding 2).
+     *
+     * `getApplicationLabel` returns the package id for an APK with no `android:label`, and a lookup error used
+     * to fall back to it. Either way the caller would have put a package id where the parent reads a name, and
+     * the Bureau's `{app}` is the label or the NoName sentence — never the id.
+     */
+    private fun appLabel(info: PackageInfo, packageId: String): String? {
+        val appInfo = info.applicationInfo ?: return null
+        return AppLabelPolicy.labelOrNull(
+            raw = runCatching { context.packageManager.getApplicationLabel(appInfo).toString() }.getOrNull(),
+            packageId = packageId,
+        )
     }
 
     private companion object {
