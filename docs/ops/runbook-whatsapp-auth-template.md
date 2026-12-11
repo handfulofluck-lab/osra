@@ -42,12 +42,13 @@ Run every command below in **`eu-central-1`** (never `eu-north-1`), because a li
 a single AWS Region.
 
 Prerequisite: AWS CLI v2 with `social-messaging:ListLinkedWhatsAppBusinessAccounts`,
+`social-messaging:GetLinkedWhatsAppBusinessAccount`,
 `social-messaging:CreateWhatsAppMessageTemplate`, `social-messaging:ListWhatsAppMessageTemplates`,
 and `social-messaging:GetWhatsAppMessageTemplate` permissions in the target account.
 
 ## Steps
 
-### 1. Find the linked WABA ID
+### 1. Find the linked AWS WABA ID and phone-number record
 
 ```bash
 AWS_REGION=eu-central-1
@@ -56,10 +57,25 @@ aws socialmessaging list-linked-whatsapp-business-accounts \
   --region "$AWS_REGION"
 ```
 
-Record the `wabaId` (or `arn`) for OSRA's linked WABA as `WABA_ID` (format `waba-...`), and record
-the linked phone number's `originationPhoneNumberId` (format `phone-number-id-...`) for the ECS
-task definition (`WHATSAPP_ORIGINATION_PHONE_NUMBER_ID`). Never commit either ID or any real
-phone number to git.
+From the response, take **`linkedAccounts[].id`** (format `waba-...`) as `WABA_ID` — do **not** use
+`linkedAccounts[].wabaId`, which is Meta's numeric WABA ID and fails AWS CLI `--id` calls. Because
+`list-linked-whatsapp-business-accounts` does not return phone numbers, fetch the account details:
+
+```bash
+WABA_ID="<linkedAccounts[].id-from-above>"
+
+aws socialmessaging get-linked-whatsapp-business-account \
+  --region "$AWS_REGION" \
+  --id "$WABA_ID"
+```
+
+From `account.phoneNumbers[]`, record:
+- `account.phoneNumbers[].phoneNumberId` (format `phone-number-id-...`) for the ECS task definition
+  setting `WHATSAPP_ORIGINATION_PHONE_NUMBER_ID`.
+- `account.phoneNumbers[].arn` (format `arn:aws:social-messaging:eu-central-1:<account>:phone-number-id/<id>`)
+  to compare verbatim against the planned IAM policy `Resource` in `#1693`.
+
+Never commit any WABA ID, phone number ID, ARN, or real phone number to git.
 
 ### 2. Submit the English template first (unblocks tonight's real send)
 
@@ -132,9 +148,19 @@ switch `WHATSAPP_PROVIDER=aws` until `en` shows `APPROVED`.
 
 ### 5. Delete and recreate if a locale needs a change
 
-Meta restricts editing approved authentication templates; to replace a single locale, delete that
-variant by `--meta-template-id` (keep `--no-delete-all-languages` so other locales remain live) and
-re-run step 2/3 for that file:
+Meta restricts editing approved authentication templates, and deleting an active template interrupts
+OTP delivery for any parent using that locale until a replacement reaches `APPROVED`. Before
+removing an active locale:
+
+- For a non-fallback locale (`ar`, `fr`, `id`, `ms`, `tr`, `ur`): remove it from
+  `WHATSAPP_TEMPLATE_LANGS` first (so parents fall back cleanly to `en`), delete and recreate it,
+  and re-add it only after `get-whatsapp-message-template` shows `APPROVED`.
+- For the fallback locale (`en`): submit and confirm `APPROVED` on a versioned replacement template
+  name (and switch `WHATSAPP_TEMPLATE_NAME` to it) before deleting the live `en` template, so
+  login OTP delivery is never interrupted.
+
+To remove a single language variant by `--meta-template-id` (keep `--no-delete-all-languages` so
+other locales remain live) and re-run step 2/3 for that file:
 
 ```bash
 aws socialmessaging delete-whatsapp-message-template \
