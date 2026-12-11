@@ -197,8 +197,9 @@ class RuleEngine {
             screenTime: com.familyshield.agent.network.dto.ScreenTimeRuleDto,
             local: LocalDateTime,
         ): Boolean {
-            val configured = (screenTime.schoolDays.ifEmpty { screenTime.schoolHours.days })
+            val configured = screenTime.schoolDays
                 .filter { it in 1..7 }
+                .ifEmpty { screenTime.schoolHours.days.filter { it in 1..7 } }
             return if (configured.isEmpty()) {
                 local.dayOfWeek == DayOfWeek.SATURDAY || local.dayOfWeek == DayOfWeek.SUNDAY
             } else {

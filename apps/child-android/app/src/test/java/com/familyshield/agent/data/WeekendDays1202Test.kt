@@ -139,6 +139,12 @@ class WeekendDays1202Test {
         val invalid = ruleSet(schoolHourDays = listOf(0, 8), schoolDays = listOf(-1, 99))
         assertFalse(RuleEngine.isWeekend(invalid.screenTime, dayAt(1).toLocalDateTime()))
         assertTrue(RuleEngine.isWeekend(invalid.screenTime, dayAt(6).toLocalDateTime()))
+
+        // Explicit schoolDays with only invalid entries falls back to valid legacy schoolHours.days
+        // (matching iOS #1699 shared fallback contract).
+        val invalidExplicitValidLegacy = ruleSet(schoolHourDays = listOf(7, 1, 2, 3, 4), schoolDays = listOf(0, 8))
+        assertTrue("Friday is weekend via legacy Sun-Thu days", RuleEngine.isWeekend(invalidExplicitValidLegacy.screenTime, dayAt(5).toLocalDateTime()))
+        assertFalse("Sunday is weekday via legacy Sun-Thu days", RuleEngine.isWeekend(invalidExplicitValidLegacy.screenTime, dayAt(7).toLocalDateTime()))
     }
 
     @Test
