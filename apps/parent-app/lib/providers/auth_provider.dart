@@ -376,10 +376,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final res = await _api.raw.get('/v1/family/me');
       final overview = FamilyOverview.fromJson(Map<String, dynamic>.from(res.data as Map));
       if (superseded()) return false;
-      final family = await _fillDeviceTimezone(overview);
-      if (superseded() || _loggingOut) return false;
       _loggingOut = false;
-      _setState(AuthState(isAuthenticated: true, parent: overview.parent, family: family));
+      final session = AuthState(isAuthenticated: true, parent: overview.parent, family: overview.family);
+      _setState(session);
+      unawaited(_fillDeviceTimezone(session));
       // #1173: Notification permission prompting and token registration are
       // coordinated by NotificationPermissionController once the parent is
       // signed in and past first-run family setup (never during onboarding or
@@ -410,40 +410,45 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return false;
   }
 
-  Future<Family> _fillDeviceTimezone(FamilyOverview overview) async {
-    final family = overview.family;
-    if (family.timezoneSource != 'default' || overview.parent.role != 'owner') return family;
+  Future<void> _fillDeviceTimezone(AuthState session) async {
+    final family = session.family;
+    if (family == null || family.timezoneSource != 'default' || session.parent?.role != 'owner') return;
+
+    bool sessionIsCurrent() => !_disposed && !_loggingOut && identical(state, session);
+
     try {
-      final zone = await _familyTimezoneChannel.invokeMethod<String>('ianaTimezone');
-      if (zone == null || zone.isEmpty || _disposed || _loggingOut) return family;
+      final zone = await _familyTimezoneChannel.invokeMethod<Object?>('ianaTimezone');
+      if (zone is! String || zone.isEmpty || !sessionIsCurrent()) return;
       final response = await _api.raw.patch(
         '/v1/family/me/device-timezone',
         data: {'familyId': family.id, 'timezone': zone},
         options: Options(receiveTimeout: const Duration(seconds: 3)),
       );
+      if (!sessionIsCurrent()) return;
       final body = response.data;
       final updated = body is Map ? body['family'] : null;
-      if (updated is! Map || updated['id'] != family.id) return family;
+      if (updated is! Map || updated['id'] != family.id) return;
       final timezone = updated['timezone'];
       final source = updated['timezoneSource'];
       final offset = updated['utcOffsetMinutes'];
-      if (timezone is! String || source is! String || offset is! num) return family;
-      return Family(
-        id: family.id,
-        name: family.name,
-        region: family.region,
-        createdAt: family.createdAt,
-        timezone: timezone,
-        timezoneSource: source,
-        utcOffsetMinutes: offset.toInt(),
-      );
+      if (timezone is! String || source is! String || offset is! num) return;
+      _setState(session.copyWith(
+        family: Family(
+          id: family.id,
+          name: family.name,
+          region: family.region,
+          createdAt: family.createdAt,
+          timezone: timezone,
+          timezoneSource: source,
+          utcOffsetMinutes: offset.toInt(),
+        ),
+      ));
     } on MissingPluginException {
-      return family;
+      // The family session is already usable without a native zone.
     } on PlatformException {
-      return family;
+      // Keep the family session if the device cannot provide a zone.
     } on DioException {
-      // Older APIs have no device-fill endpoint, and this hint is optional when offline.
-      return family;
+      // An older API or offline phone can still use the loaded family session.
     }
   }
 

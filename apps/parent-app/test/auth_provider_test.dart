@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -45,11 +47,13 @@ class FakeApiClient extends ApiClient {
   Map<String, dynamic>? timezoneBody;
   String? timezoneSource;
   bool supportsDeviceTimezone = true;
+  Completer<void>? timezoneRequestStarted;
+  Future<void>? timezoneResponseGate;
 
   @override
   Dio get raw {
     final dio = Dio(BaseOptions(baseUrl: 'http://testserver'));
-    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
       if (options.path == '/v1/auth/login') {
         loginBody = Map<String, dynamic>.from((options.data as Map?) ?? const {});
         final password = loginBody!['password'];
@@ -85,6 +89,10 @@ class FakeApiClient extends ApiClient {
         }));
       } else if (options.path == '/v1/family/me/device-timezone') {
         timezoneBody = Map<String, dynamic>.from(options.data as Map);
+        final started = timezoneRequestStarted;
+        if (started != null && !started.isCompleted) started.complete();
+        final gate = timezoneResponseGate;
+        if (gate != null) await gate;
         if (!supportsDeviceTimezone) {
           handler.reject(DioException(
             requestOptions: options,
@@ -147,8 +155,12 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({'jwt': 'stored-token'});
       api.timezoneSource = 'default';
       api.supportsDeviceTimezone = supportsHint;
+      final requestStarted = Completer<void>();
+      api.timezoneRequestStarted = requestStarted;
 
-      await container.read(authProvider.notifier).bootstrap();
+      container.read(authProvider);
+      await requestStarted.future.timeout(const Duration(seconds: 5));
+      await settle();
 
       // Mutants: skip the device hint on a stored session, or fail sign-in on an older API's 404.
       expect(api.timezoneBody, {'familyId': 'fam-1', 'timezone': 'Asia/Dubai'});
@@ -158,6 +170,34 @@ void main() {
       expect(state.family?.utcOffsetMinutes, supportsHint ? 240 : null);
     });
   }
+
+  test('a slow device timezone hint leaves sign-in usable and cannot restore a logged-out session', () async {
+    const channel = MethodChannel('dev.familyshield.parent/family_timezone');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => 'Asia/Dubai');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    api.timezoneSource = 'default';
+    final started = Completer<void>();
+    final response = Completer<void>();
+    api.timezoneRequestStarted = started;
+    api.timezoneResponseGate = response.future;
+
+    final auth = container.read(authProvider.notifier);
+    await settle();
+    final signIn = auth.login('demo@osratech.com', 'good-password');
+    await started.future;
+    try {
+      // Mutants: await the optional PATCH before publishing the session, or apply its response after logout.
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+      await auth.logout();
+    } finally {
+      response.complete();
+      await signIn;
+    }
+    await settle();
+    expect(container.read(authProvider).isAuthenticated, isFalse);
+    expect(container.read(authProvider).family, isNull);
+  });
 
   test('initial state is logged out', () async {
     await settle();
