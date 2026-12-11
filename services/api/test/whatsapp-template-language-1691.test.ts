@@ -193,7 +193,7 @@ describe("WhatsApp template language per parent (#1691)", () => {
     expect(primaryLanguageOf("*, tr;q=0.5")).toBe("tr");
     expect(primaryLanguageOf("x".repeat(300))).toBeNull();
     expect(primaryLanguageOf(42)).toBeNull();
-    expect(primaryLanguageOf("../../etc")).toBeNull();
+    expect(primaryLanguageOf("en/fr")).toBeNull();
     expect(resolveWhatsAppTemplateLanguage({}, new Set(ALL), "en")).toBe("en");
   });
 
