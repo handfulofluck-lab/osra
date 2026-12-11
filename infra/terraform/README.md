@@ -400,6 +400,25 @@ the separately reviewed staging **env** plan. Publishing does not start the anal
 arm capture, or change the API. Provision the approved prompt, fixture approval and QA
 pairing through the separate private runtime configuration.
 
+### Live WhatsApp verification on staging (#1689)
+
+Link the staging sender in AWS End User Messaging Social in Frankfurt and confirm that its
+authentication template is approved. In private staging tfvars, set `staging_whatsapp.phone_number_id`
+to the linked AWS phone number ID. Use the approved template name and language, which default to
+`osra_verification_code` and `en`.
+
+Review the task definition diff against the last healthy revision before the rollout. The API sets
+`OTP_CHANNEL=whatsapp`, `WHATSAPP_PROVIDER=aws`, `AWS_WHATSAPP_REGION=eu-central-1`,
+`WHATSAPP_ORIGINATION_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` and `WHATSAPP_TEMPLATE_LANG`.
+The runtime role gets `social-messaging:SendWhatsAppMessage` for the linked phone number only.
+Preserve the existing SMS/SOS, QA and secret settings. Use the last healthy task revision for
+rollback if the verification flow fails.
+
+Use the authorized staging recipient to confirm delivery in WhatsApp, a successful code entry, a
+refused wrong code and the resend timer. If the existing staging email mirror covers the recipient,
+AWS accepts the WhatsApp send first and the API then attempts the email copy. A mirror receipt
+alone does not establish that the message arrived in WhatsApp.
+
 ## Seed data is part of `up`, and mandatory
 
 The database does not survive `down`, and the API exits at boot when its Prisma client and the
