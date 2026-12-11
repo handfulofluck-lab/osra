@@ -166,7 +166,7 @@ keep authentication pricing eligibility.
 
 | Element | Editable by OSRA / Bureaus? | Details |
 |---|---|---|
-| Main body sentence (`<123456> is your verification code.`) | **No (Meta-locked)** | Hard-coded and translated by Meta per locale. Supplying custom `BODY.text`, links, media, or emojis causes Meta to reject the submission. |
+| Main body sentence (`{{1}} is your verification code.`) | **No (Meta-locked)** | Hard-coded and translated by Meta per locale. Supplying custom `BODY.text`, links, media, or emojis causes Meta to reject the submission. |
 | Security recommendation text (`For your security, do not share this code.`) | **Toggle only** (`add_security_recommendation: true \| false`) | Wording is fixed by Meta per locale. OSRA keeps `true`. |
 | Footer expiry sentence (`This code expires in 5 minutes.`) | **Number / presence only** (`code_expiration_minutes`: integer `1`–`90`, or omit `FOOTER`) | Wording is fixed by Meta per locale. Must stay `<= 5` (`LOGIN_CHALLENGE_TTL_MS / 60_000`) while one template serves both login and phone link/change. |
 | `COPY_CODE` button label (`buttons[0].text`) | **Yes (max 25 chars, or omit for Meta default)** | Bureaus may adjust `buttons[0].text` within 25 characters (or omit `text` to fall back to Meta's built-in localized label). Currently matches `copyCode` in `apps/parent-app/lib/l10n/app_<lang>.arb`. |

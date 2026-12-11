@@ -14,7 +14,7 @@ name: API
 # family_plan_alarms.tf is read by `services/api/test/family-plan-alarms.test.ts` (#816), which pins the
 # production alarm patterns to the events entitlement.ts writes.
 # infra/whatsapp/** and apps/parent-app/lib/l10n/** are read by `services/api/test/whatsapp-auth-template-1689.test.ts`
-# (#1689), which pins the 7 Meta/AWS authentication template files to buildWhatsAppAuthTemplatePayload and copyCode ARBs.
+# (#1689), which checks the 7 Meta/AWS authentication template files against buildWhatsAppAuthTemplatePayload and copyCode ARBs.
 on:
   push:
     branches: [main]
