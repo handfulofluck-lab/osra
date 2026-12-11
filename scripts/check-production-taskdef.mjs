@@ -192,6 +192,8 @@ const OPTIONAL = {
   WHATSAPP_ORIGINATION_PHONE_NUMBER_ID: (v) => (v.trim().length > 0 ? null : 'must be a non-empty AWS End User Messaging Social phone number ID (#1645)'),
   WHATSAPP_TEMPLATE_NAME: (v) => (/^[a-z0-9_]{1,64}$/.test(v) ? null : 'must be a lowercase alphanumeric/underscore Meta template name (#1645)'),
   WHATSAPP_TEMPLATE_LANG: (v) => (/^[a-z]{2}(?:_[A-Z]{2})?$/.test(v) ? null : 'must be a Meta template language code like "en" or "ar" (#1645)'),
+  // #1691: the per-language templates Meta has approved; the API uses the parent's language only when it is listed here.
+  WHATSAPP_TEMPLATE_LANGS: (v) => (v.split(',').map((x) => x.trim()).filter(Boolean).every((x) => ['en', 'ar', 'fr', 'id', 'ms', 'tr', 'ur'].includes(x)) ? null : 'must be a comma-separated list drawn from en, ar, fr, id, ms, tr, ur (#1691)'),
   WHATSAPP_META_API_VERSION: (v) => (/^v\d+\.\d+$/.test(v) ? null : 'must be a Meta Graph API version like "v20.0" (#1645)'),
   // #1646: optional fallback release metadata for the 24-hour Child Full old-version backstop on offline devices.
   FULL_ANDROID_LATEST_BUILD: (v) => (/^[1-9]\d*$/.test(v.trim()) ? null : 'latest Child Full Android versionCode: a positive integer (#1646)'),
@@ -609,7 +611,14 @@ function selftest() {
   setEnv(waOk, 'WHATSAPP_ORIGINATION_PHONE_NUMBER_ID', 'phone-number-id-0123456789abcdef');
   say(checkTaskDefinition(waOk).findings.length === 0, 'WHATSAPP_PROVIDER=aws with EU AWS_WHATSAPP_REGION passes');
 
-  console.log(failed === 0 ? `selftest: ${cases.length + 11} checks pass` : `selftest: ${failed} check(s) FAILED`);
+  // #1691: the enabled template languages must be drawn from the seven the app ships.
+  const waLangs = goodTask();
+  setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,ar,fr,id,ms,tr,ur');
+  say(checkTaskDefinition(waLangs).findings.length === 0, 'WHATSAPP_TEMPLATE_LANGS with the seven app languages passes');
+  setEnv(waLangs, 'WHATSAPP_TEMPLATE_LANGS', 'en,de');
+  say(checkTaskDefinition(waLangs).findings.some((f) => f.includes('WHATSAPP_TEMPLATE_LANGS')), 'WHATSAPP_TEMPLATE_LANGS with a language the app does not ship fails');
+
+  console.log(failed === 0 ? `selftest: ${cases.length + 13} checks pass` : `selftest: ${failed} check(s) FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
