@@ -13,6 +13,7 @@ import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
 
 import 'fake_api_client.dart';
+import 'rules_editor_dirty.dart';
 
 Future<void> _loadBundledFonts() async {
   final sep = Platform.pathSeparator;
@@ -75,6 +76,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // #1221: Save is offered only for a changed form, so every row here starts from one edit.
+    await dirtyRulesDraft(tester);
   }
 
   testWidgets('offline save keeps edits intact, shows saveFailed inline banner above 52dp Save, and Retry succeeds', (tester) async {
