@@ -170,11 +170,28 @@ export async function retireSupersededDevices(
           data: { deviceId: current.id },
         });
 
-        // Preserve command history while ensuring un-acked commands from the retired enrollment
-        // never fire on the freshly paired phone.
+        // #1647 Part 2 (Item D) + osra-security#114: record any un-acked commands from the retired
+        // enrollment as explicitly `expired` with `reason: "not_delivered"` so stale Lock/Ring commands
+        // never ambush a freshly paired phone AND never sit silently pending on a dead record.
+        const unackedRaw =
+          typeof tx.deviceCommand.findMany === "function"
+            ? await tx.deviceCommand.findMany({
+                where: { deviceId: old.id, status: { in: ["pending", "delivered"] } },
+                select: { id: true, type: true },
+              })
+            : [];
+        const unacked = Array.isArray(unackedRaw) ? unackedRaw : [];
+        const notDeliveredTypes = Array.from(new Set(unacked.map((c) => c.type).filter(Boolean)));
         await tx.deviceCommand.updateMany({
           where: { deviceId: old.id, status: { in: ["pending", "delivered"] } },
-          data: { status: "expired" },
+          data: {
+            status: "expired",
+            result: {
+              reason: "not_delivered",
+              cause: "device_repaired",
+              supersededDeviceId: old.id,
+            },
+          },
         });
         await tx.deviceCommand.updateMany({
           where: { deviceId: old.id },
@@ -194,6 +211,10 @@ export async function retireSupersededDevices(
         if (familyId) {
           const replacedName = deviceDisplayName(old, "previous device");
           const newName = deviceDisplayName(current, "new device");
+          const notDeliveredSuffix =
+            unacked.length > 0
+              ? ` ${unacked.length} pending command${unacked.length === 1 ? "" : "s"} (${notDeliveredTypes.join(", ")}) were not delivered before re-pair.`
+              : "";
           const stored = await storeAlertOnce(
             {
               childId: current.childId,
@@ -202,13 +223,19 @@ export async function retireSupersededDevices(
               severity: "warning",
               category: "tamper",
               title: "Device enrollment replaced",
-              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.`,
+              body: `A newly paired ${newName} replaced the previous ${replacedName} enrollment and revoked its access. If you did not re-pair this phone, check your child's devices.${notDeliveredSuffix}`,
               metadata: {
                 type: "device_replaced",
                 replacedDeviceId: old.id,
                 replacedModel: replacedName,
                 newDeviceId: current.id,
                 newModel: newName,
+                ...(unacked.length > 0
+                  ? {
+                      notDeliveredCommandCount: unacked.length,
+                      notDeliveredCommandTypes: notDeliveredTypes,
+                    }
+                  : {}),
               },
               dedupeKey: `device_replaced|${current.id}|${old.id}`,
               childName: current.child?.displayName,

@@ -480,4 +480,8 @@
     <string name="lock_emergency_note">Panggilan darurat tetap berfungsi.</string>
     <string name="adults_join_two">%1$s dan %2$s</string>
     <string name="adults_join_three">%1$s, %2$s, dan %3$s</string>
+    <string name="repair_confirm_title">Putuskan dan pasangkan ulang?</string>
+    <string name="repair_confirm_body">Ponsel ini tidak akan lagi terlindungi atau dapat dikontrol (Kunci, Dering, dan peringatan) sampai Anda menghubungkannya kembali.</string>
+    <string name="repair_confirm_proceed">Putuskan &amp; pasangkan ulang</string>
+    <string name="repair_confirm_cancel">Batal</string>
 </resources>
