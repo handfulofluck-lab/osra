@@ -2506,10 +2506,10 @@ class _NonBreakingTitle extends StatelessWidget {
 Future<void> _pairDevice(
     BuildContext context, WidgetRef ref, String childId) async {
   // #1290: a child still owed the "Daily routine" step gets it first; no pairing with an unconfirmed limit.
-  if (!await confirmRoutineBeforePairing(context, childId)) return;
-  if (!context.mounted) return;
   await Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => PairingQrScreen(childId: childId)),
+    MaterialPageRoute(
+      builder: (_) => RoutineBeforePairing(childId: childId, child: PairingQrScreen(childId: childId)),
+    ),
   );
   ref.invalidate(familyProvider);
 }

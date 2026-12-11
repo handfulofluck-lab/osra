@@ -86,29 +86,22 @@ class _Launcher extends StatelessWidget {
 }
 
 /// The dashboard's "Pair a device" button: the gate, then pairing (a marker page here).
-class _PairLauncher extends StatefulWidget {
+class _PairLauncher extends StatelessWidget {
   const _PairLauncher();
-
-  @override
-  State<_PairLauncher> createState() => _PairLauncherState();
-}
-
-class _PairLauncherState extends State<_PairLauncher> {
-  bool _paired = false;
 
   @override
   Widget build(BuildContext context) => Scaffold(
         body: Center(
-          child: _paired
-              ? const Text('PAIRING')
-              : TextButton(
+          child: TextButton(
                   key: const ValueKey('pair'),
-                  onPressed: () async {
-                    final ok = await confirmRoutineBeforePairing(context, 'child-1');
-                    if (ok && mounted) setState(() => _paired = true);
-                  },
-                  child: const Text('pair'),
-                ),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const RoutineBeforePairing(
+                      childId: 'child-1',
+                      child: Scaffold(body: Center(child: Text('PAIRING'))),
+                    ),
+                  )),
+            child: const Text('pair'),
+          ),
         ),
       );
 }
@@ -308,9 +301,26 @@ void main() {
     expect(api.calls('PATCH', '/v1/rules/child-1').last.data, _neutral);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('PAIRING'), findsOneWidget);
+    expect(find.text('PAIRING'), findsNothing);
     expect(prefs.getBool(_owedKey), isNull);
+    await tester.tap(find.byKey(const ValueKey('pair')));
+    await tester.pumpAndSettle();
+    expect(find.text('PAIRING'), findsOneWidget);
+    expect(find.byType(SetupRoutineScreen), findsNothing);
     expect(prefs.getBool(_cardKey), isTrue);
+  });
+
+  testWidgets('#1290 6g: Continue on the step shown by the pairing gate carries straight on to pairing', (tester) async {
+    SharedPreferences.setMockInitialValues({_owedKey: true});
+    final api = FakeApiClient({...standardRoutes(), 'GET /v1/rules/child-1': (_) => _rules()});
+    await tester.pumpWidget(_app(api, const _PairLauncher()));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('pair')));
+    await tester.pumpAndSettle();
+    expect(find.text('PAIRING'), findsNothing);
+    await _tap(tester, 'setupRoutineContinue');
+    expect(find.text('PAIRING'), findsOneWidget);
+    expect(api.calls('PATCH', '/v1/rules/child-1'), hasLength(2));
   });
 
   testWidgets('#1290 6f: a child that owes nothing goes straight to pairing', (tester) async {

@@ -69,15 +69,42 @@ Future<bool> isSetupRoutineOwed(String childId) async {
 
 /// The dashboard's gate before pairing (#1290, Codex on #1672): a child created on this phone whose
 /// stored daily limit could not yet be replaced by "nothing on" (the write failed, or the parent pressed
-/// Back while it was running) must not reach pairing with a limit nobody confirmed. Such a child gets the
-/// "Daily routine" step again first; pairing goes ahead only once the step is no longer owed.
-Future<bool> confirmRoutineBeforePairing(BuildContext context, String childId) async {
-  if (!await isSetupRoutineOwed(childId)) return true;
-  if (!context.mounted) return false;
-  await Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => SetupRoutineScreen(childId: childId, wizard: false)),
-  );
-  return !await isSetupRoutineOwed(childId);
+/// Back while it was running) must not reach pairing with a limit nobody confirmed. While the step is
+/// owed this shows the "Daily routine" step in place of [child] (the pairing screen); [child] is built
+/// only once the step is no longer owed. Wraps the shared `/child/:id/pair` route, so every dashboard
+/// entry to pairing passes through it. The wizard has its own gate (it routes on the same flag).
+class RoutineBeforePairing extends StatefulWidget {
+  const RoutineBeforePairing({super.key, required this.childId, required this.child});
+
+  final String childId;
+  final Widget child;
+
+  @override
+  State<RoutineBeforePairing> createState() => _RoutineBeforePairingState();
+}
+
+class _RoutineBeforePairingState extends State<RoutineBeforePairing> {
+  bool? _owed;
+
+  @override
+  void initState() {
+    super.initState();
+    isSetupRoutineOwed(widget.childId).then((owed) {
+      if (mounted) setState(() => _owed = owed);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final owed = _owed;
+    if (owed == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (!owed) return widget.child;
+    return SetupRoutineScreen(
+      childId: widget.childId,
+      wizard: false,
+      onDone: () => setState(() => _owed = false),
+    );
+  }
 }
 
 /// True when none of the three routine rules is on.
@@ -127,7 +154,11 @@ ScreenTimeRule setupRoutineSkipped(ScreenTimeRule stored) => _with(
     );
 
 class SetupRoutineScreen extends ConsumerStatefulWidget {
-  const SetupRoutineScreen({super.key, this.childId, this.wizard = true, this.pickTime});
+  const SetupRoutineScreen({super.key, this.childId, this.wizard = true, this.pickTime, this.onDone});
+
+  /// Dashboard path only: called after Continue or Skip instead of popping the route (the pairing gate
+  /// shows the step in place of the pairing screen and then carries on to it).
+  final VoidCallback? onDone;
 
   /// The child being set up. Null in the wizard, which reads it from [onboardingProvider].
   final String? childId;
@@ -182,7 +213,7 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
         }
         await setSetupRoutineCardPending(childId, true);
         // From the dashboard the step is no longer owed once "nothing on" is stored: Back is then the
-        // same as Skip. Until it is stored the child stays owed, and `confirmRoutineBeforePairing` keeps
+        // same as Skip. Until it is stored the child stays owed, and `RoutineBeforePairing` keeps
         // it away from pairing. The wizard keeps the flag until Continue or Skip (it routes on it).
         if (!widget.wizard) await setSetupRoutineOwed(childId, false);
         if (mounted) ref.invalidate(setupRoutineCardPendingProvider(childId));
@@ -233,6 +264,8 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
       if (widget.wizard) {
         await ref.read(onboardingProvider.notifier).routineFinished();
         if (mounted) context.go('/setup/pair');
+      } else if (widget.onDone != null) {
+        widget.onDone!();
       } else {
         Navigator.of(context).pop();
       }
@@ -459,7 +492,7 @@ class _SetupRoutineScreenState extends ConsumerState<SetupRoutineScreen> {
     // the child step, which offers "continue with this child" and comes straight back here while the
     // step is owed. From the dashboard Back simply leaves: once "nothing on" is stored that is the same
     // as Skip for now, and until it is stored the child stays owed and cannot reach pairing
-    // (`confirmRoutineBeforePairing`).
+    // (`RoutineBeforePairing`).
     return PopScope(
       canPop: !widget.wizard,
       onPopInvokedWithResult: (didPop, _) {

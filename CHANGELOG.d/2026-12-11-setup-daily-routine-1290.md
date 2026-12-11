@@ -13,6 +13,7 @@
   nothing time-based is on until the parent taps Continue. Leaving the step by Back or closing the app is the
   same as Skip. Continuing first-run setup with a child that already existed skips the step and never changes
   that child's rules.
-- If that first save fails (or the parent presses Back while it runs), the child stays owed the step: "Pair a
-  device" on the child's page opens the step again and reaches pairing only once nothing time-based is stored
-  (`confirmRoutineBeforePairing`, rows 6e and 6f).
+- If that first save fails (or the parent presses Back while it runs), the child stays owed the step: every
+  dashboard way into pairing (the shared `/child/:id/pair` route used by the home banner and the dashboard, and
+  "Pair a device" on the child's page) shows the step first and reaches pairing only once nothing time-based is
+  stored (`RoutineBeforePairing`, rows 6e to 6g and the router row in `onboarding_test.dart`).

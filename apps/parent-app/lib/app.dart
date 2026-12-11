@@ -107,7 +107,14 @@ final List<RouteBase> appRoutes = [
       initialTab: s.uri.queryParameters['tab'] == 'location' ? ChildDetailScreen.locationTab : 0,
     ),
   ),
-  GoRoute(path: '/child/:id/pair', builder: (_, s) => PairingQrScreen(childId: s.pathParameters['id']!)),
+  // #1290: every dashboard entry to pairing passes the routine gate (home banner, dashboard, child page).
+  GoRoute(
+    path: '/child/:id/pair',
+    builder: (_, s) => RoutineBeforePairing(
+      childId: s.pathParameters['id']!,
+      child: PairingQrScreen(childId: s.pathParameters['id']!),
+    ),
+  ),
   GoRoute(path: '/child/:id/commands', builder: (_, s) => CommandHistoryScreen(childId: s.pathParameters['id']!)),
   GoRoute(path: '/child/:id/consent', builder: (_, s) => ConsentScreen(childId: s.pathParameters['id']!)),
   GoRoute(
