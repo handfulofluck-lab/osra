@@ -23,6 +23,8 @@ import org.junit.Test
  * - M-T2: include raw `texts` in `formatGuardDecisionLog` -> canary zero-PII log assertion fails.
  * - M-T3: revert `guardProtectionScreens` to bare `rootInActiveWindow` or drop `formatGuardDecisionLog` ->
  *         service wiring test fails.
+ * - M-T4: remove `UsbDetailsActivity` / `UsbModeChooserActivity` / `UsbDefaultActivity` from `NEVER_CLASSES` ->
+ *         USB chooser immunity test fails.
  */
 class TamperGuardDecisionLogTest {
 
@@ -51,12 +53,12 @@ class TamperGuardDecisionLogTest {
         // Word match: Settings window naming OSRA + uninstall verb without force-stop verb
         val uninstallByWords = TamperScreenPolicy.classifyWithReason(
             packageName = "com.android.settings",
-            texts = listOf("USB preferences", "OSRA", "Uninstall"),
+            texts = listOf("App details", "OSRA", "Uninstall"),
             agentLabel = agentLabel,
             adminLabel = adminLabel,
             agentPackage = agentPackage,
             ourAdminActive = true,
-            windowClass = "com.android.settings.Settings\$UsbDetailsActivity",
+            windowClass = "com.android.settings.SubSettings",
         )
         assertEquals(TamperScreen.UNINSTALL, uninstallByWords.screen)
         assertEquals("words", uninstallByWords.ruleKind)
@@ -151,13 +153,13 @@ class TamperGuardDecisionLogTest {
             adminLabel = adminLabel,
             agentPackage = agentPackage,
             ourAdminActive = true,
-            windowClass = "com.android.settings.Settings\$UsbDetailsActivity",
+            windowClass = "com.android.settings.SubSettings",
         )
         val line = TamperScreenPolicy.formatGuardDecisionLog(
             classification = classification,
             packageName = "com.android.settings",
             rootPackageName = "com.android.settings",
-            windowClass = "com.android.settings.Settings\$UsbDetailsActivity",
+            windowClass = "com.android.settings.SubSettings",
             source = "active",
         )
 
@@ -165,12 +167,51 @@ class TamperGuardDecisionLogTest {
         assertTrue(line.contains("screen=UNINSTALL"))
         assertTrue(line.contains("pkg=com.android.settings"))
         assertTrue(line.contains("rootPkg=com.android.settings"))
-        assertTrue(line.contains("windowClass=UsbDetailsActivity"))
+        assertTrue(line.contains("windowClass=SubSettings"))
         assertTrue(line.contains("ruleKind=words"))
         assertTrue(line.contains("rule=WORDS_UNINSTALL"))
         assertTrue(line.contains("wordList=UNINSTALL_VERBS"))
         assertFalse("raw screen text must never enter the guard decision log", line.contains(sampleText))
         assertFalse("raw screen text must never enter the guard decision log", line.contains(agentLabel))
+    }
+
+    @Test
+    fun `USB chooser activities launched on USB_STATE are never classified as uninstall or tamper screens`() {
+        // Redmi 13:38 (#1206 7617798274): plugging/unplugging a charger launches Settings USB chooser pages.
+        // Even if OSRA and an uninstall verb appear in the hierarchy, USB chooser classes are never guarded.
+        val usbClasses = listOf(
+            "com.android.settings.Settings\$UsbDetailsActivity",
+            "com.android.settings.connecteddevice.usb.UsbDetailsActivity",
+            "com.android.settings.deviceinfo.UsbModeChooserActivity",
+            "com.android.settings.Settings\$UsbDefaultActivity",
+        )
+        for (cls in usbClasses) {
+            val res = TamperScreenPolicy.classifyWithReason(
+                packageName = "com.android.settings",
+                texts = listOf("USB Preferences", agentLabel, "Uninstall"),
+                agentLabel = agentLabel,
+                adminLabel = adminLabel,
+                agentPackage = agentPackage,
+                ourAdminActive = true,
+                windowClass = cls,
+            )
+            assertEquals("USB chooser $cls must never classify as tamper", TamperScreen.NONE, res.screen)
+            assertEquals("none", res.ruleKind)
+            assertEquals(TamperMatchRule.NONE, res.rule)
+        }
+
+        // Control: generic Settings SubSettings with OSRA + Uninstall still guards normally.
+        val control = TamperScreenPolicy.classifyWithReason(
+            packageName = "com.android.settings",
+            texts = listOf(agentLabel, "Uninstall"),
+            agentLabel = agentLabel,
+            adminLabel = adminLabel,
+            agentPackage = agentPackage,
+            ourAdminActive = true,
+            windowClass = "com.android.settings.SubSettings",
+        )
+        assertEquals(TamperScreen.UNINSTALL, control.screen)
+        assertEquals(TamperMatchRule.WORDS_UNINSTALL, control.rule)
     }
 
     @Test

@@ -143,6 +143,11 @@ object TamperScreenPolicy {
         "SecAccessibilityInstalledAppsActivity",
         "AccessibilitySettingsActivity",
         "GrantPermissionsActivity",
+        // Redmi 04:44 & 13:38 (#1206 7617798274): USB preference/mode chooser pages launched by Settings on
+        // USB_STATE (plugging/unplugging a charger) are never uninstall or protection screens.
+        "UsbDetailsActivity",
+        "UsbModeChooserActivity",
+        "UsbDefaultActivity",
     )
     internal val UNINSTALL_CLASSES = setOf("UninstallerActivity")
     internal val APP_INFO_CLASSES = setOf(
