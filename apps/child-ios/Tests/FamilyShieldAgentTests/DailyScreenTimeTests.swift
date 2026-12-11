@@ -182,4 +182,91 @@ final class DailyScreenTimeTests: XCTestCase {
         XCTAssertFalse(state.reach(extended.name, at: date(28), calendar: calendar))
         XCTAssertTrue(state.reach("weekend.30", at: date(28), calendar: calendar))
     }
+
+    // MARK: - #1607: the shield reads the saved snapshot, not the writer
+
+    /// The saved snapshot answers the shield on its own: spent limit for this pairing and this day only.
+    func testShieldReadbackNamesTheDailyLimitOnlyForThisPairingAndDay() throws {
+        let friday = date(27)
+        var state = DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 60, weekendMinutes: 120))
+        XCTAssertTrue(state.reach("weekday.60", at: friday, calendar: calendar))
+        let url = try saved(state)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let snapshot = try DailyScreenTimeState.readSnapshot(at: url)
+        XCTAssertEqual(snapshot.shieldReadback(pairedDeviceID: "device", at: friday, calendar: calendar),
+                       .exhausted(resetsAt: calendar.startOfDay(for: date(28))))
+        XCTAssertEqual(snapshot.shieldReadback(pairedDeviceID: "other-device", at: friday, calendar: calendar),
+                       .pairingMismatch)
+        XCTAssertEqual(snapshot.shieldReadback(pairedDeviceID: "device", at: date(28), calendar: calendar), .inactive)
+
+        XCTAssertEqual(DailyScreenTimeState.dailyLimitResetsAt(snapshot: snapshot, pairedDeviceID: "device",
+                                                               now: friday, calendar: calendar),
+                       calendar.startOfDay(for: date(28)))
+        XCTAssertNil(DailyScreenTimeState.dailyLimitResetsAt(snapshot: snapshot, pairedDeviceID: "other-device",
+                                                             now: friday, calendar: calendar))
+        XCTAssertNil(DailyScreenTimeState.dailyLimitResetsAt(snapshot: nil, pairedDeviceID: "device",
+                                                             now: friday, calendar: calendar))
+    }
+
+    /// A grant the parent sends must take the name away from the shield on the next read.
+    func testShieldReadbackGoesInactiveWhenAGrantRaisesTheThreshold() throws {
+        let friday = date(27)
+        var state = DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 5, weekendMinutes: 30))
+        XCTAssertTrue(state.reach("weekday.5", at: friday, calendar: calendar))
+        XCTAssertTrue(state.bonuses.record(.init(id: "grant", minutes: 15, issuedAt: friday),
+                                           at: friday, calendar: calendar))
+        let url = try saved(state)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(try DailyScreenTimeState.readSnapshot(at: url)
+            .shieldReadback(pairedDeviceID: "device", at: friday, calendar: calendar), .inactive)
+    }
+
+    /// Mutant, shield read: `dailyLimitResetsAt` calls the writer-locked `withState` again. The renderer would
+    /// then queue on the lock that `reached` holds while publishing the shield (#1607).
+    func testDailyShieldReadPathDoesNotTakeTheWriterLock() throws {
+        let monitor = try monitorSource()
+        let readback = try XCTUnwrap(section(of: "static func dailyLimitResetsAt(now: Date = Date()",
+                                             until: "static func clear", in: monitor))
+        XCTAssertTrue(readback.contains("DailyScreenTimeState.readSnapshot"))
+        XCTAssertFalse(readback.contains("withState"))
+    }
+
+    /// Mutant, publish: an `updateShield(for:` call goes back inside a `withState` closure, so the shield is
+    /// published while the exclusive lock is held and the extension's read is starved (#1607).
+    func testDailyShieldIsPublishedAfterTheWriterLockIsReleased() throws {
+        let monitor = try monitorSource()
+        // Each pair: the function to inspect, the text that opens the next one, and the marker that closes the
+        // locked section in the fixed shape of that function.
+        let cases = [
+            ("static func reached(", "/// U105: the daily limit's reset time", "}) ?? nil"),
+            ("static func configure(", "static func grant(", "return state"),
+            ("static func grant(", "static func intervalChanged(", ".applied, state)"),
+            ("static func intervalChanged(", "static func reached(", "}) ?? nil"),
+        ]
+        for (start, end, unlockMarker) in cases {
+            let text = try XCTUnwrap(section(of: start, until: end, in: monitor), start)
+            let publish = try XCTUnwrap(text.range(of: "updateShield(for:"), start)
+            let unlocked = try XCTUnwrap(text.range(of: unlockMarker), "\(start) has no \(unlockMarker)")
+            XCTAssertGreaterThan(publish.lowerBound, unlocked.upperBound,
+                                 "\(start) publishes the shield before its locked section ends")
+        }
+    }
+
+    private func saved(_ state: DailyScreenTimeState) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try JSONEncoder().encode(state).write(to: url, options: .atomic)
+        return url
+    }
+
+    private func monitorSource() throws -> String {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/FamilyShieldAgent/DailyScreenTime.swift")
+        return try String(contentsOf: source, encoding: .utf8)
+    }
+
+    private func section(of start: String, until end: String, in source: String) -> String? {
+        source.components(separatedBy: start).last?.components(separatedBy: end).first
+    }
 }

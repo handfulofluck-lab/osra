@@ -1,0 +1,1 @@
+- The iPhone daily-limit shield no longer queues on the screen-time monitor's writer lock: the shield is published after the lock is released, and the block screen reads the atomically saved limit snapshot without taking it (#1607).
