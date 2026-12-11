@@ -32,7 +32,7 @@ public sealed class AppInstallReporterTests : IDisposable
 
     private sealed class FakeApi : ApiClient
     {
-        public bool Ok { get; init; } = true;
+        public bool Ok { get; set; } = true;
         public List<AlertDto> Posted { get; } = [];
         public FakeApi() : base(new HttpClient(), new AgentConfig()) { }
 
