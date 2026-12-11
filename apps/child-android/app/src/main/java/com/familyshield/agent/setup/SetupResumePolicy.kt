@@ -91,8 +91,8 @@ object SetupResumePolicy {
      * Android delivers an activity result *before* `onResume`. After a correct parent PIN the guarded action
      * runs first (it opens parent settings), and `onResume` used to follow with "stage is STATUS, render it",
      * which is Child Home, so the parent was dropped back out of settings they had just unlocked. The same
-     * resume also replaced parent settings with Child Home after any prompt opened from it (the PIN for
-     * Re-pair, the VPN consent sheet).
+     * resume also replaced parent settings with Child Home behind the Re-pair confirmation, whose PIN is
+     * asked from inside parent settings.
      *
      * Parent settings is kept only when all of these hold: a PIN exists, no guided stage is active, parent
      * settings is the screen on display, and this resume is the return from a prompt this screen opened

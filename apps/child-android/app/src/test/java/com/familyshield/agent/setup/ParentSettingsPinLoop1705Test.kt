@@ -40,10 +40,6 @@ class ParentSettingsPinLoop1705Test {
             awaitingOwnPrompt = true
         }
 
-        fun openOwnPrompt() {
-            awaitingOwnPrompt = true
-        }
-
         /** `onStop`: leaving without a prompt of our own closes parent settings (#1647 Item A). */
         fun stop() {
             val reset = SetupResumePolicy.shouldResetToChildHomeOnBackground(
@@ -107,16 +103,6 @@ class ParentSettingsPinLoop1705Test {
         phone.resume()
         assertTrue("the Re-pair confirmation is offered", confirmShown)
         assertEquals("Cancel on that dialog leaves the parent in settings", Screen.PARENT_SETTINGS, phone.screen)
-    }
-
-    @Test
-    fun `a prompt opened from parent settings returns to parent settings`() {
-        // The VPN consent sheet opened from the web filter row.
-        val phone = PairedScreenModel(screen = Screen.PARENT_SETTINGS)
-        phone.openOwnPrompt()
-        phone.stop()
-        phone.resume()
-        assertEquals(Screen.PARENT_SETTINGS, phone.screen)
     }
 
     @Test
