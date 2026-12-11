@@ -144,8 +144,39 @@ internal class FullUpdateState(context: Context) {
     fun clearPending(installedVersion: Long) {
         val accepted = prefs.getLong("accepted_version", 0L)
         if (installedVersion <= 0L || accepted <= installedVersion) {
-            prefs.edit().remove("pending_detected_at").apply()
+            prefs.edit()
+                .remove("pending_detected_at")
+                .remove("confirmation_prompted_session_id")
+                .remove("confirmation_prompted_version")
+                .apply()
         }
+    }
+
+    /**
+     * Records that Android delivered `STATUS_PENDING_USER_ACTION` for this session so a
+     * subsequent `STATUS_FAILURE_ABORTED` / `STATUS_FAILURE_BLOCKED` can be attributed to
+     * user/Play Protect dismissal rather than a pre-prompt OEM refusal (e.g. MIUI `PKMSImpl`).
+     */
+    fun markConfirmationPrompted(sessionId: Int, targetVersion: Long) {
+        prefs.edit()
+            .putInt("confirmation_prompted_session_id", sessionId)
+            .putLong("confirmation_prompted_version", targetVersion)
+            .commit()
+    }
+
+    fun wasConfirmationPrompted(sessionId: Int, targetVersion: Long): Boolean =
+        FullUpdateResultPolicy.matchesPromptedSession(
+            storedSessionId = prefs.getInt("confirmation_prompted_session_id", -1),
+            storedVersion = prefs.getLong("confirmation_prompted_version", 0L),
+            sessionId = sessionId,
+            targetVersion = targetVersion,
+        )
+
+    fun clearConfirmationPrompted() {
+        prefs.edit()
+            .remove("confirmation_prompted_session_id")
+            .remove("confirmation_prompted_version")
+            .apply()
     }
 
     fun claimDeclinedAlert(targetVersion: Long): Boolean = synchronized(declinedLock) {

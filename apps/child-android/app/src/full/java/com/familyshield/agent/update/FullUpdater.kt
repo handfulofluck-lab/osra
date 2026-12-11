@@ -76,6 +76,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val callback = PendingIntent.getBroadcast(context, sessionId, result, flags)
+                FullUpdateState(context).clearConfirmationPrompted()
                 session.commit(callback.intentSender)
                 committed = true
             }
@@ -134,13 +135,17 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
     class ResultReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != RESULT_ACTION) return
+            val state = FullUpdateState(context)
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-            val targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, FullUpdateState(context).pendingVersion())
-            val classification = FullUpdateResultPolicy.classify(status)
+            val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            val targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, state.pendingVersion())
+            val confirmationShown = state.wasConfirmationPrompted(sessionId, targetVersion)
+            val classification = FullUpdateResultPolicy.classify(status, confirmationShown = confirmationShown)
             when (classification.outcome) {
                 FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION -> {
                     val confirmation = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                         ?: return
+                    state.markConfirmationPrompted(sessionId, targetVersion)
                     // #1646: always route through the short Play Protect walkthrough right before
                     // the system installer opens (every update that needs a tap, not only the first).
                     val guide = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion)
@@ -148,9 +153,11 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 }
                 FullUpdateResultPolicy.Outcome.INSTALLED -> {
                     FullUpdateNotice.cancel(context)
-                    FullUpdateState(context).clearPending(targetVersion)
+                    state.clearConfirmationPrompted()
+                    state.clearPending(targetVersion)
                 }
                 FullUpdateResultPolicy.Outcome.DECLINED -> {
+                    state.clearConfirmationPrompted()
                     Log.w(TAG, "update_install_declined")
                     UpdateDeclinedNotifier.reportDeclined(
                         context = context,
@@ -158,7 +165,10 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                         reason = classification.reason ?: FullUpdateResultPolicy.REASON_ABORTED,
                     )
                 }
-                FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE -> Log.w(TAG, "update_install_failed")
+                FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE -> {
+                    state.clearConfirmationPrompted()
+                    Log.w(TAG, "update_install_failed")
+                }
             }
         }
     }

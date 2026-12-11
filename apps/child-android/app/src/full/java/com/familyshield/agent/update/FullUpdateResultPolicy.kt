@@ -32,23 +32,46 @@ internal object FullUpdateResultPolicy {
     /**
      * Maps every [PackageInstaller] `EXTRA_STATUS` value to an [Outcome].
      *
-     * User-caused refusals (`STATUS_FAILURE_ABORTED`, `STATUS_FAILURE_BLOCKED`, and generic
-     * `STATUS_FAILURE` emitted by some OEM installers when confirmation is dismissed) alert the
-     * parent at once. Purely non-user device/package failures (`CONFLICT`, `INCOMPATIBLE`,
-     * `INVALID`, `STORAGE`) are logged without blaming the child.
+     * User-caused refusals (`STATUS_FAILURE_ABORTED`, `STATUS_FAILURE_BLOCKED`) alert the parent
+     * at once **only** when [confirmationShown] is true — i.e. Android actually delivered
+     * `STATUS_PENDING_USER_ACTION` for this session so a confirmation screen reached the user.
+     * Pre-prompt OS/OEM refusals (e.g. MIUI `PKMSImpl: assertCallerAndPackage: Permission denied`
+     * emitting `INSTALL_FAILED_ABORTED` before any prompt), generic `STATUS_FAILURE`, and
+     * device/package errors (`CONFLICT`, `INCOMPATIBLE`, `INVALID`, `STORAGE`) classify as
+     * [Outcome.SYSTEM_FAILURE] so the child is never falsely accused; the 24 h old-version
+     * backstop covers those devices honestly.
      */
-    fun classify(status: Int): Classification = when (status) {
+    fun classify(status: Int, confirmationShown: Boolean = false): Classification = when (status) {
         PackageInstaller.STATUS_PENDING_USER_ACTION -> Classification(Outcome.NEEDS_CONFIRMATION)
         PackageInstaller.STATUS_SUCCESS -> Classification(Outcome.INSTALLED)
-        PackageInstaller.STATUS_FAILURE_ABORTED -> Classification(Outcome.DECLINED, REASON_ABORTED)
-        PackageInstaller.STATUS_FAILURE_BLOCKED -> Classification(Outcome.DECLINED, REASON_BLOCKED)
-        PackageInstaller.STATUS_FAILURE -> Classification(Outcome.DECLINED, REASON_FAILURE)
+        PackageInstaller.STATUS_FAILURE_ABORTED ->
+            if (confirmationShown) Classification(Outcome.DECLINED, REASON_ABORTED)
+            else Classification(Outcome.SYSTEM_FAILURE)
+        PackageInstaller.STATUS_FAILURE_BLOCKED ->
+            if (confirmationShown) Classification(Outcome.DECLINED, REASON_BLOCKED)
+            else Classification(Outcome.SYSTEM_FAILURE)
+        PackageInstaller.STATUS_FAILURE,
         PackageInstaller.STATUS_FAILURE_CONFLICT,
         PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
         PackageInstaller.STATUS_FAILURE_INVALID,
         PackageInstaller.STATUS_FAILURE_STORAGE,
         -> Classification(Outcome.SYSTEM_FAILURE)
         else -> Classification(Outcome.SYSTEM_FAILURE)
+    }
+
+    /**
+     * Returns true only when `STATUS_PENDING_USER_ACTION` was recorded for this exact install
+     * session (and target build), so an earlier prompted session can never taint a subsequent
+     * pre-prompt OEM refusal for the same build.
+     */
+    fun matchesPromptedSession(
+        storedSessionId: Int,
+        storedVersion: Long,
+        sessionId: Int,
+        targetVersion: Long,
+    ): Boolean {
+        if (storedVersion <= 0L || storedVersion != targetVersion) return false
+        return if (sessionId >= 0 && storedSessionId >= 0) storedSessionId == sessionId else true
     }
 
     /** One-alert-per-version rule: never repeat the declined alert for the same [targetVersion]. */
