@@ -1861,6 +1861,12 @@ The [staging acceptance procedure](QA/staging-model-smoke.md) describes the priv
 
 For an approved Stockholm CPU-only window, verify the scored receipt identifies Stockholm for both the concerning and harmless controls. Check the matching parent alert metadata for the same region and confirm the harmless control produces no alert. A Stockholm response must be rejected in Bedrock and combined-provider modes.
 
+For #1654, run `pytest -q tests/test_staging_qa.py -k uncalibrated_without_outage` in `services/ai-engine`
+and `pnpm --filter @familyshield/api exec vitest run test/stagingProviderOutcomes.test.ts test/staging-ai-social-route.test.ts`
+from the repository root. Emoji, digits and Cyrillic without a calibrated route produce an
+`uncertain` receipt without a checkpoint score. The API records `fallback: false` and still runs
+local rules. A malformed receipt or a failed provider continues to count as unavailable.
+
 ## 6. Traps that have cost real time here
 
 | Trap | What happened | Rule |

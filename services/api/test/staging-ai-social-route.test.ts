@@ -205,6 +205,25 @@ describe("staging own-model scoring for opted-in pairings", () => {
     });
   }
 
+  it("saves the uncertain receipt without marking an outage or disabling local rules", async () => {
+    // Mutant: returning a null verdict for uncertainty would emit a fallback alarm.
+    const own = { status: "uncertain", reason: "uncalibrated_language" };
+    respondWith({ own });
+    const quiet = await scan(pairs[0], "синтетика");
+    expect(quiet.json()).toMatchObject({ flagged: false, concernTypes: [] });
+    expect(prismaMock.stagingScanOutcome.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ providers: { own: { ...own, region: "eu-north-1" } } }),
+    });
+    expect(ownLogs()[0]).toMatchObject({ fallback: false, uncertain: true, modelFlagged: false, rulesFlagged: false });
+    expect(ownLogs()[0]).not.toHaveProperty("own");
+
+    respondWith({ own });
+    const flagged = await scan(pairs[0], ruleFixture);
+    expect(flagged.json()).toMatchObject({ flagged: true, concernTypes: ["cyberbullying"] });
+    expect(allLogs().filter(({ msg }) => msg === AI_FALLBACK_LOG_MSG)).toHaveLength(0);
+    expect(logs.join("")).not.toContain("синтетика");
+  });
+
   it("#1227: a quiet scan logs the validated own score and language, never the text", async () => {
     respondWith({ own: { status: "scored", model: "v9", flagged: false, severity: "info", flagged_categories: [],
       categories: { ...scores, cyberbullying: 0.41234, violence: 0.2 }, language: "en" } });

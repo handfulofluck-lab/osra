@@ -1500,4 +1500,47 @@ void main() {
       expect(find.text('السبت، 14 نوفمبر 2026'), findsOneWidget);
     });
   });
+
+  testWidgets(
+      'a phone that has not reported its app list says so, instead of listing every app as not on the phone (#1650)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...socialRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) => installedAppsPayload(apps: const [], reportedAt: null),
+    });
+    await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+
+    expect(find.byKey(const ValueKey('socialInventoryPending')), findsOneWidget);
+    expect(find.byKey(const ValueKey('socialNotInstalledGroup')), findsNothing);
+    for (final app in kSocialApps) {
+      expect(find.byKey(ValueKey('socialAppRow-${app.appKey}')), findsOneWidget);
+    }
+  });
+
+  testWidgets('a phone that reported an empty list still shows every app as not on the phone (#1650)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...socialRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) =>
+          installedAppsPayload(apps: const [], reportedAt: '2026-10-19T08:30:00.000Z'),
+    });
+    await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+
+    expect(find.byKey(const ValueKey('socialInventoryPending')), findsNothing);
+    expect(find.byKey(const ValueKey('socialNotInstalledGroup')), findsOneWidget);
+    expect(find.byKey(const ValueKey('socialAppRow-whatsapp')), findsNothing);
+  });
+
+  testWidgets('a report with apps but no timestamp is treated as reported, not pending (#1650)',
+      (tester) async {
+    final api = FakeApiClient({
+      ...socialRoutes(),
+      'GET /v1/devices/dev-1/apps': (_) =>
+          installedAppsPayload(apps: socialInventory({'whatsapp'}), reportedAt: null),
+    });
+    await pumpScreen(tester, const SocialScreen(childId: 'child-1'), api, tall: true);
+
+    expect(find.byKey(const ValueKey('socialInventoryPending')), findsNothing);
+    expect(find.byKey(const ValueKey('socialAppRow-whatsapp')), findsOneWidget);
+  });
 }

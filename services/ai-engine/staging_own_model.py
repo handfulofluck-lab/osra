@@ -176,6 +176,23 @@ async def score_cpu(text, trace, expires, deadline, expected_region):
     reply = json.loads(response.content, object_pairs_hook=_unique)
     if reply["trace_id"] != trace or reply["region"] != expected_region:
         raise ValueError("Unmatched CPU receipt")
+    status = reply.get("status", "scored")
+    if status == "uncertain":
+        if (
+            expected_region != STOCKHOLM_REGION
+            or reply.get("model") != "uncalibrated"
+            or reply.get("lang") != "unknown"
+            or reply.get("flagged") is not False
+            or reply.get("severity") != "info"
+            or reply.get("categories") != {}
+            or reply.get("flagged_categories") != []
+            or reply.get("model_sha256") != ""
+            or reply.get("thresholds_sha256") not in {thresholds for _, thresholds in pins.values()}
+        ):
+            raise ValueError("Invalid uncertain CPU receipt")
+        return {"status": "uncertain", "reason": "uncalibrated_language"}
+    if status != "scored":
+        raise ValueError("Invalid CPU receipt status")
     version = MODEL_NAMES_TO_TAG[reply["model"]]
     if version not in allowed_languages or reply["lang"] not in allowed_languages[version]:
         raise ValueError("Unexpected CPU checkpoint language")
