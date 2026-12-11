@@ -46,6 +46,7 @@ export const NOTIFICATION_CATEGORIES = [
   "app_blocked",
   "install_request",
   "app_first_used",
+  "update_declined",
   "vpn_detected",
   "screen_time_exceeded",
   "geofence",

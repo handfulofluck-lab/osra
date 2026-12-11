@@ -14,6 +14,7 @@ import '../../core/digits.dart';
 import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/play_protect_update_card.dart';
 import '../../l10n/l10n.dart';
 import 'command_messages.dart';
 import '../../providers/auth_provider.dart';
@@ -370,6 +371,17 @@ class _OverviewTab extends ConsumerWidget {
                         ),
                       ),
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
+                      // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
+                      // with current vs ready version directly on the device card.
+                      if (d.setup?.pendingUpdate case final pending?)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                              AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
+                          child: PlayProtectUpdateCard.updateWaiting(
+                            childName: child?.displayName,
+                            pendingUpdate: pending,
+                          ),
+                        ),
                       // ADR-0037 PR B3c: the iPhone's app groups, each with a Block switch.
                       AppGroupsSection(device: d),
                       // Plan 3.6: the latest command's real state, straight from the

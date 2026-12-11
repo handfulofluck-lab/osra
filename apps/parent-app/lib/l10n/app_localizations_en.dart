@@ -1279,6 +1279,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get categoryAiChatbots => 'AI chatbots';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'Social media';
 
   @override
@@ -5451,4 +5454,130 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'A flagged YouTube video was watched.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'We\'ll send a 6-digit code to this number on WhatsApp.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'We sent a 6-digit code on WhatsApp to the number ending in $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'Send a new code in ${seconds}s';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'Can\'t get it? Try again later.';
+
+  @override
+  String get whatsappLoginTitle => 'Enter the code from WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'We sent a 6-digit code on WhatsApp to the phone ending in $masked. It expires in 5 minutes.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'WhatsApp codes';
+
+  @override
+  String get whatsappSectionBody =>
+      'Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp codes are on';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp codes are off';
+
+  @override
+  String get whatsappTurnOnButton => 'Turn on WhatsApp codes';
+
+  @override
+  String get whatsappTurnOffButton => 'Turn off WhatsApp codes';
+
+  @override
+  String get whatsappErrCountry =>
+      'WhatsApp codes aren\'t available for numbers in that country yet.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'We can\'t send WhatsApp codes right now. Try again in a few minutes.';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp codes are switched off for now.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'We couldn\'t send a WhatsApp code to that number. Check it and try again.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'That code isn\'t right. Check WhatsApp and try again.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA update';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA update not installed';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA is on an old version';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'If Google Play Protect asks';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'An update needs one tap on $childName\'s phone';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'On phone: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Ready: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect scans the update';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Tap Install anyway';
+
+  @override
+  String get playProtectStepDone => 'Update finishes automatically';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect scan';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Install anyway';
+
+  @override
+  String get playProtectAnimDone => 'Updated';
 }

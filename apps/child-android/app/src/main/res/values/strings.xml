@@ -168,6 +168,8 @@
     <string name="c05_cat_proxies_vpn">Proxies &amp; VPN</string>
     <string name="c05_cat_warez">Piracy</string>
     <string name="c05_cat_ai_chatbots">AI chatbots</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">This page is blocked by your parent.</string>
     <string name="c05_cat_social_media">Social media</string>
     <string name="c05_cat_chat">Chat</string>
     <!-- C-05 (#1208 B7): child-facing per-step permission titles, explanations, and buttons. -->
@@ -315,6 +317,7 @@
     <string name="pin_gate_reason_remove">Removing protection needs your parent\'s PIN.</string>
     <string name="pin_gate_reason_ring">Stopping the ring needs your parent\'s PIN.</string>
     <string name="pin_gate_reason_settings">Changing this setting needs your parent\'s PIN.\nYour parent has been notified.</string>
+    <string name="pin_gate_reason_parent_settings">Opening parent settings needs your parent\'s PIN.</string>
 
     <!-- RingActivity: the ring screen, read by the child. -->
     <string name="ring_title">🔔 Your parent is ringing this phone</string>
@@ -554,6 +557,8 @@
     <!-- #1304: Remove protection reachable in the final UX -->
     <string name="c01_parent_settings">Parent settings</string>
     <string name="c01_parent_settings_subtitle">Re-pair or remove protection (parent PIN)</string>
+    <string name="c01_finish_setup_title">Finish setup</string>
+    <string name="c01_finish_setup_subtitle">Last step left — ask your parent (parent PIN)</string>
     <string name="pin_gate_settings_unlocked_hint">To remove OSRA, open OSRA, then Parent settings, then Remove protection.</string>
 
     <!-- #1438: full-screen block while system Location is turned off (Bureau copy 7380626903). -->

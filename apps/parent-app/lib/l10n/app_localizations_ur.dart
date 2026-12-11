@@ -1283,6 +1283,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get categoryAiChatbots => 'AI چیٹ بوٹس';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'سوشل میڈیا';
 
   @override
@@ -5502,4 +5505,130 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'ایک نشان زد YouTube ویڈیو دیکھی گئی۔';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'ہم اس نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return '$seconds سیکنڈ میں نیا کوڈ بھیجیں';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'کوڈ نہیں ملا؟ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappLoginTitle => 'WhatsApp سے کوڈ درج کریں';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے فون پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'WhatsApp کوڈز';
+
+  @override
+  String get whatsappSectionBody =>
+      'WhatsApp پر 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے تصدیقی ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ طلب کرے گا۔';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp کوڈز آن ہیں';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp کوڈز بند ہیں';
+
+  @override
+  String get whatsappTurnOnButton => 'WhatsApp کوڈز آن کریں';
+
+  @override
+  String get whatsappTurnOffButton => 'WhatsApp کوڈز بند کریں';
+
+  @override
+  String get whatsappErrCountry =>
+      'اس ملک کے نمبروں کے لیے WhatsApp کوڈز ابھی دستیاب نہیں ہیں۔';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'ہم ابھی WhatsApp کوڈز نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp کوڈز فی الحال بند ہیں۔';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'اس نمبر پر WhatsApp کوڈ نہیں بھیجا جا سکا۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'یہ کوڈ درست نہیں ہے۔ WhatsApp چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA اپ ڈیٹ';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA اپ ڈیٹ انسٹال نہیں ہوئی';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA پرانے ورژن پر ہے';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName نے OSRA اپ ڈیٹ انسٹال نہیں کی۔ انسٹال ہونے تک فون پرانے ورژن پر رہے گا۔';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName کا فون OSRA کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'اگر Google Play Protect پوچھے';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return '$childName کے فون پر اپ ڈیٹ کے لیے ایک ٹیپ درکار ہے';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ بہر حال انسٹال کریں پر ٹیپ کریں۔';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'فون پر: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'تیار: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect اپ ڈیٹ اسکین کرتا ہے';
+
+  @override
+  String get playProtectStepInstallAnyway => 'بہر حال انسٹال کریں پر ٹیپ کریں';
+
+  @override
+  String get playProtectStepDone => 'اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect اسکین';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'بہر حال انسٹال کریں';
+
+  @override
+  String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
 }

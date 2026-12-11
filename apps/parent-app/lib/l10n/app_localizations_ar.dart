@@ -1328,6 +1328,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get categoryAiChatbots => 'روبوتات الدردشة بالذكاء الاصطناعي';
 
   @override
+  String get categoryLgbt => 'مجتمع الميم';
+
+  @override
   String get categorySocialMedia => 'وسائل التواصل الاجتماعي';
 
   @override
@@ -5796,4 +5799,130 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'تمت مشاهدة فيديو مقلق على يوتيوب.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'سنرسل رمزًا من 6 أرقام إلى هذا الرقم عبر واتساب.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'إرسال رمز جديد خلال $seconds ث';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'لم يصلك الرمز؟ حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get whatsappLoginTitle => 'أدخِل الرمز من واتساب';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الهاتف المنتهي بـ $masked. ينتهي خلال 5 دقائق.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'رموز واتساب';
+
+  @override
+  String get whatsappSectionBody =>
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+
+  @override
+  String get whatsappStatusOn => 'رموز واتساب مفعّلة';
+
+  @override
+  String get whatsappStatusOff => 'رموز واتساب متوقفة';
+
+  @override
+  String get whatsappTurnOnButton => 'تفعيل رموز واتساب';
+
+  @override
+  String get whatsappTurnOffButton => 'إيقاف رموز واتساب';
+
+  @override
+  String get whatsappErrCountry =>
+      'رموز واتساب غير متاحة للأرقام في هذا البلد بعد.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'تعذّر إرسال رموز واتساب الآن. حاول مرة أخرى خلال دقائق.';
+
+  @override
+  String get whatsappErrDisabled => 'رموز واتساب متوقفة حاليًا.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateDeclined => 'لم يُثبَّت تحديث أسرة';
+
+  @override
+  String get alertTitleUpdateOverdue => 'هاتف الطفل على إصدار قديم من أسرة';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return 'لم يثبّت $childName تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'هاتف $childName يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'إذا ظهر تنبيه Google Play Protect';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'يحتاج تحديث إلى ضغطة واحدة على هاتف $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال».';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'على الهاتف: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'جاهز: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'يفحص Google Play Protect التحديث';
+
+  @override
+  String get playProtectStepInstallAnyway => 'اضغط «التثبيت على أي حال»';
+
+  @override
+  String get playProtectStepDone => 'يكتمل التحديث تلقائيًا';
+
+  @override
+  String get playProtectAnimScan => 'فحص Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'التثبيت على أي حال';
+
+  @override
+  String get playProtectAnimDone => 'تم التحديث';
 }

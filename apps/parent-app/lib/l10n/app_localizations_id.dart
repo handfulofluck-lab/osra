@@ -1283,6 +1283,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get categoryAiChatbots => 'Chatbot AI';
 
   @override
+  String get categoryLgbt => 'LGBT';
+
+  @override
   String get categorySocialMedia => 'Media sosial';
 
   @override
@@ -5494,4 +5497,130 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get alertBodyYouTubeFlagged =>
       'Video YouTube yang ditandai telah ditonton.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'Kami akan mengirim kode 6 digit ke nomor ini melalui WhatsApp.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'Kirim kode baru dalam $seconds dtk';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'Tidak menerima kode? Coba lagi nanti.';
+
+  @override
+  String get whatsappLoginTitle => 'Masukkan kode dari WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked. Kode kedaluwarsa dalam 5 menit.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'Kode WhatsApp';
+
+  @override
+  String get whatsappSectionBody =>
+      'Dapatkan kode masuk 6 digit melalui WhatsApp. Jika Anda juga menyiapkan aplikasi autentikator, OSRA akan meminta kodenya.';
+
+  @override
+  String get whatsappStatusOn => 'Kode WhatsApp aktif';
+
+  @override
+  String get whatsappStatusOff => 'Kode WhatsApp nonaktif';
+
+  @override
+  String get whatsappTurnOnButton => 'Aktifkan kode WhatsApp';
+
+  @override
+  String get whatsappTurnOffButton => 'Nonaktifkan kode WhatsApp';
+
+  @override
+  String get whatsappErrCountry =>
+      'Kode WhatsApp belum tersedia untuk nomor di negara tersebut.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Kami tidak dapat mengirim kode WhatsApp saat ini. Coba lagi dalam beberapa menit.';
+
+  @override
+  String get whatsappErrDisabled => 'Kode WhatsApp sedang dinonaktifkan.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Kami tidak dapat mengirim kode WhatsApp ke nomor tersebut. Periksa nomornya lalu coba lagi.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Kode tidak benar. Periksa WhatsApp Anda lalu coba lagi.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'Pembaruan OSRA';
+
+  @override
+  String get alertTitleUpdateDeclined => 'Pembaruan OSRA tidak dipasang';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA masih versi lama';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName tidak memasang pembaruan OSRA. Ponselnya tetap di versi lama sampai pembaruan dipasang.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'Ponsel $childName menggunakan OSRA versi lama. Versi lama tetap melindungi sementara ini.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\" saat instalasi atau pembaruan.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'Pembaruan perlu satu ketukan di ponsel $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\".';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Di ponsel: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Siap: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect memindai pembaruan';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Ketuk \"Tetap instal\"';
+
+  @override
+  String get playProtectStepDone => 'Pembaruan selesai secara otomatis';
+
+  @override
+  String get playProtectAnimScan => 'Pemindaian Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Tetap instal';
+
+  @override
+  String get playProtectAnimDone => 'Diperbarui';
 }

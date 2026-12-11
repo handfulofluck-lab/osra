@@ -3,10 +3,8 @@ package com.familyshield.agent.security
 import android.content.Context
 import android.util.Log
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -99,7 +97,7 @@ class ProtectionRemovedWorker(
         }
 
         /**
-         * Persists [pending] bound to the originating enrolment and enqueues expedited connected
+         * Persists [pending] bound to the originating enrolment and enqueues expedited
          * work under [UNIQUE_WORK_NAME] so duplicate triggers coalesce and offline retries deliver
          * once only. Carries no input-data timestamp fallback so clearing [TamperState] is final.
          */
@@ -110,13 +108,10 @@ class ProtectionRemovedWorker(
             }
             TamperState.setPendingProtectionRemoved(appContext, pending)
             val request = OneTimeWorkRequestBuilder<ProtectionRemovedWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build(),
-                )
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                // #1658: no network constraint (it could stall for hours with OSRA's VPN up). RETRY never gives up,
+                // and linear backoff keeps the next try within minutes of a reconnect.
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 60, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,

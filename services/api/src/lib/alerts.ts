@@ -87,6 +87,8 @@ const ALERT_BODY_REQUIRED_PARAMS = {
   alertBodyAppFirstUsedNoName: [],
   alertBodyAppInstalled: ["app"],
   alertBodyInstallNoName: [],
+  alertBodyUpdateDeclined: ["childName"],
+  alertBodyUpdateOverdue: ["childName"],
 } as const satisfies Record<AlertBodyKey, readonly string[]>;
 
 /**

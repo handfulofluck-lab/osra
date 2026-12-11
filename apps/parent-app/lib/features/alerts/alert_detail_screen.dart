@@ -170,6 +170,8 @@ String formatGeneralAlertBody(
     'alertBodyGeofenceExit',
     'alertBodySocialConcern',
     'alertBodyDeviceRestarted',
+    'alertBodyUpdateDeclined',
+    'alertBodyUpdateOverdue',
   };
 
   String fallback() => isEnglish || !parameterizedNonEnglishFailClosed.contains(bodyKey)
@@ -291,6 +293,18 @@ String formatGeneralAlertBody(
       return appFirstUsedBody(l10n, alertAppLabel(alert), childName);
     case null when alert.category == 'install_request':
       return appInstalledBody(l10n, alertAppLabel(alert), childName);
+    // #1646 arrived on main while this branch was open. Its locals are named apart from this function's
+    // `childName` parameter on purpose: a shadowing local reads as the same thing and is not.
+    case 'alertBodyUpdateDeclined':
+      final declinedChild = stringParam('childName');
+      if (declinedChild.isNotEmpty) {
+        return l10n.alertBodyUpdateDeclined(firstStrongIsolate(declinedChild));
+      }
+    case 'alertBodyUpdateOverdue':
+      final overdueChild = stringParam('childName');
+      if (overdueChild.isNotEmpty) {
+        return l10n.alertBodyUpdateOverdue(firstStrongIsolate(overdueChild));
+      }
     case 'alertBodyUnknownContact':
       return l10n.alertBodyUnknownContact;
     case 'alertBodyRingGeneric':

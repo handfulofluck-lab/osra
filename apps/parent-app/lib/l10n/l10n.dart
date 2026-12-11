@@ -34,6 +34,7 @@ const serverAlertCategories = <String>[
   'vpn_detected',
   'install_request',
   'app_first_used',
+  'update_declined',
   'unknown_contact',
   'ring',
 ];
@@ -89,6 +90,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'proxies_vpn' => categoryProxiesVpn,
         'warez' => categoryWarez,
         'ai_chatbots' => categoryAiChatbots,
+        'lgbt' => categoryLgbt,
         'social_media' => categorySocialMedia,
         'chat' => categoryChat,
         _ => category,
@@ -115,6 +117,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         // #1066 Part E: Claude's ruling (10 Dec) — no new English for the category label; it points
         // at the title the Bureau already signed, so it cannot drift from the alert it describes.
         'app_first_used' => alertTitleAppFirstUsed,
+        'update_declined' => alertCategoryUpdateDeclined,
         'unknown_contact' => alertCategoryUnknownContact,
         'device_restarted' => alertCategoryDeviceRestarted,
         'ring' => alertTitleRing,
@@ -173,6 +176,9 @@ extension AppLocalizationsLabels on AppLocalizations {
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
         'app_first_used' => alertTitleAppFirstUsed,
+        'update_declined' => tamperType == 'update_overdue'
+            ? alertTitleUpdateOverdue
+            : alertTitleUpdateDeclined,
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
         'ring' => alertTitleRing,
@@ -196,6 +202,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'grooming' || 'grooming_risk' => riskGrooming,
         'violence' => riskViolence,
         'hate_speech' => riskHateSpeech,
+        'gambling' => categoryGambling,
         'ai_concern' => riskAiConcern,
         'late_night' => riskLateNight,
         _ => tag,

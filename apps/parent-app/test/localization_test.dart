@@ -867,8 +867,9 @@ void main() {
         expect(arTitle, isNot(ar.alertTitleGeneric), reason: 'ar "$category" fell through to the generic title');
         expect(arTitle, isNot('SERVER TITLE'), reason: 'ar "$category" leaked the server English title');
       }
-      // #1066 parts B+E: app_first_used joins the server enum, so the count moves with it.
-      expect(serverAlertCategories, hasLength(15));
+      // #1066 parts B+E: app_first_used joins the server enum, so the count moves with it; so does
+      // #1646's update_declined, which arrived on main while this branch was open.
+      expect(serverAlertCategories, hasLength(16));
     });
 
     /// `serverAlertCategories` is a copy of the server's enum, so it is checked
@@ -928,6 +929,23 @@ void main() {
       expect(en.searchRiskCategory('late_night'), 'Late at night');
       expect(en.searchRiskCategory('future_tag'), 'future_tag');
       expect(ar.searchRiskCategory('future_tag'), 'future_tag');
+    });
+
+    test('#1637 gambling search risk tag is localized across all 7 OSRA locales', () async {
+      final expected = <String, String>{
+        'en': 'Gambling',
+        'ar': 'المقامرة',
+        'fr': 'Jeux d’argent',
+        'id': 'Perjudian',
+        'ms': 'Perjudian',
+        'tr': 'Kumar',
+        'ur': 'جوا',
+      };
+      for (final entry in expected.entries) {
+        final loc = await AppLocalizations.delegate.load(Locale(entry.key));
+        expect(loc.searchRiskCategory('gambling'), entry.value, reason: 'locale=${entry.key}');
+        expect(loc.searchRiskCategory(' GAMBLING '), entry.value, reason: 'trimmed locale=${entry.key}');
+      }
     });
   });
 

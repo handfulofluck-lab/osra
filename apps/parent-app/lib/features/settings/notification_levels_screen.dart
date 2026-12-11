@@ -48,6 +48,7 @@ class NotificationLevelsScreen extends ConsumerWidget {
         'install_request' => Icons.get_app_outlined,
         // #1066 Part E: a used app, not a download request — same family, different event.
         'app_first_used' => Icons.play_circle_outline,
+        'update_declined' => Icons.system_update_alt_outlined,
         'vpn_detected' => Icons.vpn_lock_outlined,
         'screen_time_exceeded' => Icons.hourglass_bottom_outlined,
         'geofence' => Icons.place_outlined,

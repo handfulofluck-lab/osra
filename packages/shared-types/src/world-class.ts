@@ -16,12 +16,24 @@ export const DEFAULT_BLOCKED_CATEGORIES = [
   "dating", "social_media_nsfw", "chat_random", "proxies_vpn", "warez", "ai_chatbots",
 ] as const;
 
+/**
+ * Flip4, 11 Dec (Karim): categories the pack carries that are **not** on by default. A parent turns each on
+ * for a child in the web filter; `DEFAULT_BLOCKED_CATEGORIES` and "recommended protection" leave them alone.
+ */
+export const OPTIONAL_BLOCK_CATEGORIES = ["lgbt"] as const;
+
 export interface BlocklistPack {
   version: number;
   updatedAt: string;
   categories: Array<{
     category: string;
     domains: string[];
+    /**
+     * Flip4, 11 Dec: `host/path` prefixes for pages a DNS filter cannot tell apart from the rest of a site
+     * (`reddit.com/r/lgbt`). Matched on the browser's address bar by the Android agent; a host matches its
+     * subdomains and a path matches whole segments. Optional, so an older client ignores it.
+     */
+    paths?: string[];
     appsAndroid: string[];
     appsWindows: string[];
   }>;

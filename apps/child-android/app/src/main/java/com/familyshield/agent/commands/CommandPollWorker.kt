@@ -5,11 +5,9 @@ import android.app.NotificationManager
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
-import androidx.work.NetworkType
 import com.familyshield.agent.R
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
@@ -86,7 +84,8 @@ class CommandPollWorker(
          * because WorkManager's unique-name space is shared: enqueuing one-shot work under
          * `command_poll` would collide with (and replace) the periodic poll itself.
          */
-        const val WAKE_WORK_NAME: String = "command_poll_wake"
+        // #1658: renamed from "command_poll_wake", whose old network-constrained work WorkScheduler cancels.
+        const val WAKE_WORK_NAME: String = "command_poll_wake_v2"
 
         /** Input-data flag set by [requestFetchNow]: a push woke this run, so it fetches even while [LocationService] runs. */
         const val KEY_WAKE: String = "wake"
@@ -110,15 +109,14 @@ class CommandPollWorker(
          * `RUN_AS_NON_EXPEDITED` fallback when the expedited quota is spent. `KEEP` rather than
          * `REPLACE`: a burst of pushes collapses into the one pending/running fetch (it drains the
          * whole queue anyway), and the fallback must not cancel a fetch that is already under way.
-         * Network-constrained like the periodic poll, because a fetch without network can only fail.
+         * No network constraint (#1658): with OSRA's VPN up, Android can leave a constrained job waiting for hours
+         * while the phone is online. A fetch that fails offline retries with backoff instead.
          */
         fun requestFetchNow(context: Context) {
-            val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 WAKE_WORK_NAME,
                 ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<CommandPollWorker>()
-                    .setConstraints(network)
                     .setInputData(workDataOf(KEY_WAKE to true))
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .build(),

@@ -227,4 +227,39 @@ class CapabilitiesPolicyTest {
         assertNull(CapabilitiesPolicy.report("0.2.0-rc1", 2, "full", facts()))
         assertNull(CapabilitiesPolicy.report(null, 2, "full", facts()))
     }
+
+    @Test
+    fun `pendingUpdate travels only for Full builds when readyBuild exceeds installed version`() {
+        val detectedAtMs = 1_765_400_000_000L
+        val fullPending = CapabilitiesPolicy.report(
+            "0.2.0",
+            1688,
+            "full",
+            facts(fullBuild = true).copy(
+                pendingUpdateBuild = 1719L,
+                pendingUpdateDetectedAtMs = detectedAtMs,
+            ),
+        )!!
+        @Suppress("UNCHECKED_CAST")
+        val pending = fullPending["pendingUpdate"] as Map<String, Any?>
+        assertEquals(1688, pending["currentBuild"])
+        assertEquals(1719L, pending["readyBuild"])
+        assertEquals(java.time.Instant.ofEpochMilli(detectedAtMs).toString(), pending["detectedAt"])
+
+        val notNewer = CapabilitiesPolicy.report(
+            "0.2.0",
+            1719,
+            "full",
+            facts(fullBuild = true).copy(pendingUpdateBuild = 1719L),
+        )!!
+        assertTrue("equal version must not report pendingUpdate", "pendingUpdate" !in notNewer)
+
+        val playPending = CapabilitiesPolicy.report(
+            "0.2.0",
+            1688,
+            "play",
+            facts(fullBuild = false).copy(pendingUpdateBuild = 1719L),
+        )!!
+        assertTrue("Play build must never emit pendingUpdate", "pendingUpdate" !in playPending)
+    }
 }

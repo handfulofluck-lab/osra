@@ -765,6 +765,7 @@
   "categoryProxiesVpn": "Proxies & VPN",
   "categoryWarez": "Piracy",
   "categoryAiChatbots": "AI chatbots",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Social media",
   "categoryChat": "Chat",
   "allowedDomainsLabel": "Allowed domains (comma-separated)",
@@ -2268,12 +2269,20 @@
   "iphoneAppDetailsTitle": "App details stay on {child}'s iPhone",
   "@iphoneAppDetailsTitle": {
     "description": "#1046, UI/UX Bureau 7120870405: neutral empty-state card title for iPhone children on Apps and Reports.",
-    "placeholders": { "child": { "type": "String" } }
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
   },
   "iphoneAppDetailsBody": "Apple doesn't share the list of apps or minutes used with other apps. You can still block apps and set limits from {child}'s iPhone.",
   "@iphoneAppDetailsBody": {
     "description": "#1046, UI/UX Bureau 7120870405: neutral empty-state card body for iPhone children on Apps and Reports.",
-    "placeholders": { "child": { "type": "String" } }
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
   },
   "iphoneAppDetailsHowItWorks": "How it works",
   "@iphoneAppDetailsHowItWorks": {
@@ -2282,7 +2291,11 @@
   "screenTimeShownOnIphone": "Screen time: shown on {child}'s iPhone",
   "@screenTimeShownOnIphone": {
     "description": "#1046, UI/UX Bureau 7120870405: replaces the screen-time bar on Dashboard and child profile for iPhone-only children.",
-    "placeholders": { "child": { "type": "String" } }
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
   },
   "iphoneHowItWorksTitle": "How app control works on iPhone",
   "@iphoneHowItWorksTitle": {
@@ -2291,7 +2304,11 @@
   "iphoneHowItWorksStep1": "Open OSRA on {child}'s iPhone and group the apps you want to manage.",
   "@iphoneHowItWorksStep1": {
     "description": "#1046: step 1 in the How it works sheet.",
-    "placeholders": { "child": { "type": "String" } }
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
   },
   "iphoneHowItWorksStep2": "Each app group appears in OSRA on your phone so you can block or allow it anytime.",
   "@iphoneHowItWorksStep2": {
@@ -2300,7 +2317,11 @@
   "iphoneHowItWorksStep3": "To check minutes used per app, open Settings > Screen Time on {child}'s iPhone.",
   "@iphoneHowItWorksStep3": {
     "description": "#1046: step 3 in the How it works sheet.",
-    "placeholders": { "child": { "type": "String" } }
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
   },
   "appAboutThisApp": "About this app",
   "appBlockedNamedSnack": "{app} blocked",
@@ -3689,5 +3710,100 @@
       }
     }
   },
-  "alertBodyYouTubeFlagged": "A flagged YouTube video was watched."
+  "alertBodyYouTubeFlagged": "A flagged YouTube video was watched.",
+  "phoneWhatsAppIntro": "We'll send a 6-digit code to this number on WhatsApp.",
+  "phoneWhatsAppCodeSent": "We sent a 6-digit code on WhatsApp to the number ending in {masked}.",
+  "@phoneWhatsAppCodeSent": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "phoneResendIn": "Send a new code in {seconds}s",
+  "@phoneResendIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneWhatsAppFallback": "Can't get it? Try again later.",
+  "whatsappLoginTitle": "Enter the code from WhatsApp",
+  "whatsappLoginBody": "We sent a 6-digit code on WhatsApp to the phone ending in {masked}. It expires in 5 minutes.",
+  "@whatsappLoginBody": {
+    "placeholders": {
+      "masked": {
+        "type": "String"
+      }
+    }
+  },
+  "whatsappSectionTitle": "WhatsApp codes",
+  "whatsappSectionBody": "Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.",
+  "whatsappStatusOn": "WhatsApp codes are on",
+  "whatsappStatusOff": "WhatsApp codes are off",
+  "whatsappTurnOnButton": "Turn on WhatsApp codes",
+  "whatsappTurnOffButton": "Turn off WhatsApp codes",
+  "whatsappErrCountry": "WhatsApp codes aren't available for numbers in that country yet.",
+  "whatsappErrUnavailable": "We can't send WhatsApp codes right now. Try again in a few minutes.",
+  "whatsappErrDisabled": "WhatsApp codes are switched off for now.",
+  "whatsappErrDeliveryFailed": "We couldn't send a WhatsApp code to that number. Check it and try again.",
+  "whatsappErrWrongCode": "That code isn't right. Check WhatsApp and try again.",
+  "alertCategoryUpdateDeclined": "OSRA update",
+  "alertTitleUpdateDeclined": "OSRA update not installed",
+  "alertTitleUpdateOverdue": "OSRA is on an old version",
+  "alertBodyUpdateDeclined": "{childName} didn't install the OSRA update. Their phone stays on the old version until it's installed.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "{childName}'s phone is on an old OSRA version. The old version keeps protecting meanwhile.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "If Google Play Protect asks",
+  "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.",
+  "playProtectUpdateWaitingTitle": "An update needs one tap on {childName}'s phone",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.",
+  "playProtectCurrentVersion": "On phone: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Ready: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect scans the update",
+  "playProtectStepInstallAnyway": "Tap Install anyway",
+  "playProtectStepDone": "Update finishes automatically",
+  "playProtectAnimScan": "Play Protect scan",
+  "playProtectAnimInstallAnyway": "Install anyway",
+  "playProtectAnimDone": "Updated"
 }

@@ -79,6 +79,7 @@ class AccessibilityMonitorService : AccessibilityService() {
     @Inject lateinit var usage: UsageReporter
     @Inject lateinit var social: SocialCapture
     @Inject lateinit var searches: com.familyshield.agent.social.SearchCapture
+    @Inject lateinit var urlGuard: com.familyshield.agent.vpn.UrlCategoryGuard
     @Inject lateinit var settings: AgentSettings
     @Inject lateinit var consentState: ConsentState
     @Inject lateinit var pinStore: ParentPinStore
@@ -476,6 +477,23 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Flip4, 11 Dec: a page a blocked category lists by path (reddit.com/r/lgbt) is left with Back, then Home
+        // if Back did not leave it; the guard has already reported the attempt to the parent.
+        searches.onAddressRead = { _, address ->
+            when (urlGuard.check(address)) {
+                com.familyshield.agent.vpn.UrlCategoryGuard.Action.NONE -> false
+                com.familyshield.agent.vpn.UrlCategoryGuard.Action.BACK -> {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    showPageBlockedToast()
+                    true
+                }
+                com.familyshield.agent.vpn.UrlCategoryGuard.Action.HOME -> {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    showPageBlockedToast()
+                    true
+                }
+            }
+        }
         // Issue #231 review: this callback is the system telling us it has bound the service, so it
         // is the authoritative "accessibility is running" for EnforceabilityPolicy — not the
         // ENABLED_ACCESSIBILITY_SERVICES setting, which stays true while the service is not alive.
@@ -1852,6 +1870,14 @@ class AccessibilityMonitorService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    private fun showPageBlockedToast() {
+        main.post {
+            runCatching {
+                android.widget.Toast.makeText(this, com.familyshield.agent.R.string.site_page_blocked, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     companion object {
         private const val TAG = "AccessibilityMonitor"
