@@ -60,7 +60,8 @@ export interface OtpSender {
 export const STAGING_WHATSAPP_MIRROR_SUBJECT = "OSRA staging: your WhatsApp code";
 export const DEFAULT_WHATSAPP_TEMPLATE_NAME = "osra_verification_code";
 export const DEFAULT_WHATSAPP_TEMPLATE_LANG = "en";
-export const DEFAULT_WHATSAPP_META_API_VERSION = "v20.0";
+// Meta retired Graph API v20.0; v25.0 matches the staging task definition (infra/terraform/env/ecs.tf, #1689).
+export const DEFAULT_WHATSAPP_META_API_VERSION = "v25.0";
 /**
  * The seven languages the parent app ships, which are also the Meta template language codes of
  * `osra_verification_code` (#1689 item 2). A template language is used for a send only when it is ALSO
@@ -170,7 +171,7 @@ export function resolveWhatsAppTemplateLanguage(
   return lang !== null && enabled.has(lang) ? lang : fallback;
 }
 
-/** Validates Meta Graph API version formatted as `v<major>.<minor>` (e.g. `v20.0`). */
+/** Validates Meta Graph API version formatted as `v<major>.<minor>` (e.g. `v25.0`). */
 export function normalizeWhatsAppMetaApiVersion(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
