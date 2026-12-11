@@ -21,7 +21,7 @@ import {
   verifyEmailFromRecovery,
 } from "../lib/emailVerification.js";
 import { getSmsSender, normalizeE164Phone, smsEnabled } from "../lib/sms/index.js";
-import { getOtpSender } from "../lib/otp/index.js";
+import { getOtpSender, primaryLanguageOf } from "../lib/otp/index.js";
 import {
   LINK_CHALLENGE_TTL_MS,
   LOGIN_CHALLENGE_TTL_MS,
@@ -114,6 +114,33 @@ const RegisterSchema = z.object({
     marketingEmail: z.boolean().optional(),
   }),
 });
+
+/**
+ * The parent's app language for a sign-in code message (#1691): the request's `Accept-Language` (the
+ * parent app sends its current language), else the language stored with the parent's newest consent
+ * record (older app builds), else `null` and the sender uses its fallback. Never fails the send.
+ */
+async function otpLocaleFor(
+  req: FastifyRequest,
+  parentId: string,
+  channel: "whatsapp" | "sms",
+): Promise<string | null> {
+  // Only the WhatsApp template has a language; the SMS path stays free of the extra read.
+  if (channel !== "whatsapp") return null;
+  const header = req.headers["accept-language"];
+  const fromHeader = primaryLanguageOf(Array.isArray(header) ? header[0] : header);
+  if (fromHeader) return fromHeader;
+  try {
+    const row = await prisma.parentConsentEvent.findFirst({
+      where: { parentId },
+      orderBy: { createdAt: "desc" },
+      select: { locale: true },
+    });
+    return primaryLanguageOf(row?.locale);
+  } catch {
+    return null;
+  }
+}
 
 const LoginSchema = z.object({
   email: z.string().email().transform((e) => e.trim().toLowerCase()),
@@ -441,6 +468,7 @@ export async function authRoutes(app: FastifyInstance) {
             to: normalizedPhone,
             code: otpCode,
             purpose: "login",
+            locale: await otpLocaleFor(req, parent.id, otpSender.channel),
           });
           smsStatus = otpRes.status;
         } catch {
@@ -1998,6 +2026,7 @@ export async function authRoutes(app: FastifyInstance) {
         to: normalized,
         code: otpCode,
         purpose,
+        locale: await otpLocaleFor(req, parent.id, otpSender.channel),
       });
       smsStatus = res.status;
     } catch {

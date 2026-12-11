@@ -376,6 +376,8 @@ class AgentSettings @Inject constructor(
             // so the parent's Social section showed all 14 monitored apps as "not on the phone".
             it.remove(KEY_INSTALLED_APPS_HASH)
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -421,6 +423,8 @@ class AgentSettings @Inject constructor(
             // Flip4, 11 Dec: the installed-app list belongs to the device record, so the next pairing uploads it again.
             it.remove(KEY_INSTALLED_APPS_HASH)
             it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
+            // #1636: the battery notice belongs to the enrolment; a new pairing starts with none shown.
+            it.remove(KEY_BATTERY_DROP_NOTICE_SHOWN)
         }
         // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
         TamperState.clearGuardAttemptWindow(context)
@@ -683,6 +687,42 @@ class AgentSettings @Inject constructor(
     }
 
     /**
+     * #1066 B: the packages whose first foreground use has already been seen — either because they
+     * were installed at the pairing seed, or because their first-use alert was accepted.
+     *
+     * Same `\u0000`-separated representation as the future-SMS set: the list is bounded by the apps on
+     * one phone, it is written from one place, and a Room table for it would migrate a schema to
+     * carry a set of package ids that the inventory already knows about.
+     */
+    suspend fun firstUseSeen(): Set<String> =
+        read(KEY_FIRST_USE_SEEN)
+            ?.split('\u0000')
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
+
+    /** Adds one package to the seen set. Called only after its alert was accepted. */
+    suspend fun addFirstUseSeen(packageId: String) {
+        if (packageId.isBlank()) return
+        val next = firstUseSeen() + packageId
+        store.edit { it[KEY_FIRST_USE_SEEN] = next.joinToString("\u0000") }
+    }
+
+    /**
+     * Whether the install inventory has been recorded as the first-use baseline. Until it is, nothing
+     * alerts: the apps already on the phone are not the child's use of a new app.
+     */
+    suspend fun firstUseSeeded(): Boolean = read(KEY_FIRST_USE_SEEDED) == "true"
+
+    /** Records the baseline in one write, so a crash cannot leave "seeded" without the packages. */
+    suspend fun seedFirstUseSeen(packages: Set<String>) {
+        store.edit {
+            it[KEY_FIRST_USE_SEEN] = packages.joinToString("\u0000")
+            it[KEY_FIRST_USE_SEEDED] = "true"
+        }
+    }
+
+    /**
      * Issue #225: the last observation of whether the OSRA accessibility service was effectively
      * enabled, or null when it has never been observed. The tamper alert is raised only on a
      * recorded true -> false edge, so a fresh install that has not granted accessibility yet stays
@@ -814,6 +854,26 @@ class AgentSettings @Inject constructor(
         store.edit { it[KEY_BATTERY_DROP_LOGGED] = false }
     }
 
+    /**
+     * Issue #1636 (notice row): whether the child-phone notice was already shown for the current drop episode.
+     *
+     * Its own flag, not [batteryDropLogged]: a phone that ran the diagnostic-only build (#1639) may already carry
+     * `battery_drop_logged = true` for a drop that is still going on, and it must still get its one notice
+     * (Codex, #1636, upgrade case). Belongs to the enrolment, so both pairing edits clear it.
+     */
+    suspend fun batteryDropNoticeShown(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_NOTICE_SHOWN] ?: false
+
+    /** Written before the notice is posted, so a crash between the two cannot show it twice. */
+    suspend fun setBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = true }
+    }
+
+    /** Cleared once Android reports the exemption again, so the next drop is a new notice. */
+    suspend fun clearBatteryDropNoticeShown() {
+        store.edit { it[KEY_BATTERY_DROP_NOTICE_SHOWN] = false }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {
@@ -824,6 +884,7 @@ class AgentSettings @Inject constructor(
         /** Issue #1636: the two facts the battery-exemption watch needs to outlive a process restart. */
         private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
         private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
+        private val KEY_BATTERY_DROP_NOTICE_SHOWN = booleanPreferencesKey("battery_drop_notice_shown")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
@@ -877,6 +938,8 @@ class AgentSettings @Inject constructor(
         private val KEY_INSTALLED_APPS_REPORTED_AT = stringPreferencesKey("installed_apps_reported_at")
         // Issue #264 (F1): future-dated texts already imported (`\u0000`-separated `date|id|digest`).
         private val KEY_FUTURE_SMS_SEEN = stringPreferencesKey("comms_sms_future_seen")
+        private val KEY_FIRST_USE_SEEN = stringPreferencesKey("app_first_use_seen") // #1066 B
+        private val KEY_FIRST_USE_SEEDED = stringPreferencesKey("app_first_use_seeded") // #1066 B
         // Issue #319: the FCM registration token this install received, and the one the server last took.
         private val KEY_PUSH_TOKEN = stringPreferencesKey("push_token")
         private val KEY_PUSH_TOKEN_UPLOADED = stringPreferencesKey("push_token_uploaded")

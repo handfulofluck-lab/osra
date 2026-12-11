@@ -396,17 +396,35 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
-  /// No description provided for @mfaCodeLabel.
+  /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:
-  /// **'Authenticator code'**
-  String get mfaCodeLabel;
+  /// **'Enter your 6-digit code'**
+  String get mfaLoginStepTitle;
 
-  /// No description provided for @mfaCodeHelper.
+  /// No description provided for @mfaLoginStepBody.
   ///
   /// In en, this message translates to:
-  /// **'Only if two-step verification is on for your account.'**
-  String get mfaCodeHelper;
+  /// **'Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.'**
+  String get mfaLoginStepBody;
+
+  /// No description provided for @mfaLoginVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get mfaLoginVerify;
+
+  /// No description provided for @mfaLoginBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a different account'**
+  String get mfaLoginBack;
+
+  /// No description provided for @mfaLoginCodeWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'That code didn\'t work. Enter the newest code from your app.'**
+  String get mfaLoginCodeWrong;
 
   /// No description provided for @signIn.
   ///
@@ -791,30 +809,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Consent method'**
   String get consentMethodLabel;
-
-  /// No description provided for @consentMethodSmsPlus.
-  ///
-  /// In en, this message translates to:
-  /// **'Text message plus confirmation'**
-  String get consentMethodSmsPlus;
-
-  /// No description provided for @consentMethodKba.
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge-based questions'**
-  String get consentMethodKba;
-
-  /// No description provided for @consentMethodFaceMatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Face match'**
-  String get consentMethodFaceMatch;
-
-  /// No description provided for @consentMethodCreditCard.
-  ///
-  /// In en, this message translates to:
-  /// **'Credit card'**
-  String get consentMethodCreditCard;
 
   /// No description provided for @jurisdictionLabel.
   ///
@@ -4329,7 +4323,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentRegrantNotice.
   ///
   /// In en, this message translates to:
-  /// **'Confirm how you checked that you are this child\'s parent or guardian.'**
+  /// **'Confirm that you are this child\'s parent or guardian.'**
   String get consentRegrantNotice;
 
   /// No description provided for @consentWithdrawAction.
@@ -5340,6 +5334,12 @@ abstract class AppLocalizations {
   /// **'App blocked'**
   String get alertTitleAppBlocked;
 
+  /// Generic lock-screen and notification title for a child's request for more screen time (no child name or details).
+  ///
+  /// In en, this message translates to:
+  /// **'Request for more time'**
+  String get alertTitleTimeRequest;
+
   /// No description provided for @alertTitleGeofence.
   ///
   /// In en, this message translates to:
@@ -5417,6 +5417,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'App install request'**
   String get alertTitleInstallRequest;
+
+  /// No description provided for @alertTitleAppFirstUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'New app used for the first time'**
+  String get alertTitleAppFirstUsed;
 
   /// No description provided for @alertTitleUnknownContact.
   ///
@@ -8636,11 +8642,29 @@ abstract class AppLocalizations {
   /// **'A VPN that may bypass OSRA\'s protection was detected.'**
   String get alertBodyVpnDetected;
 
-  /// No description provided for @alertBodyInstallRequest.
+  /// No description provided for @alertBodyAppFirstUsed.
   ///
   /// In en, this message translates to:
-  /// **'Your child requested permission to install an app.'**
-  String get alertBodyInstallRequest;
+  /// **'{app} was opened for the first time on {child}\'s phone.'**
+  String alertBodyAppFirstUsed(String app, String child);
+
+  /// No description provided for @alertBodyAppFirstUsedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was opened for the first time on your child\'s phone.'**
+  String get alertBodyAppFirstUsedNoName;
+
+  /// No description provided for @alertBodyAppInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} was installed on {child}\'s phone.'**
+  String alertBodyAppInstalled(String app, String child);
+
+  /// No description provided for @alertBodyInstallNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was installed on your child\'s phone.'**
+  String get alertBodyInstallNoName;
 
   /// No description provided for @alertBodyUnknownContact.
   ///
@@ -8893,6 +8917,300 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Updated'**
   String get playProtectAnimDone;
+
+  /// No description provided for @alertTitleUnpairedByParentPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone disconnected'**
+  String get alertTitleUnpairedByParentPin;
+
+  /// Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.'**
+  String alertBodyUnpairedByParentPin(String childName);
+
+  /// App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).
+  ///
+  /// In en, this message translates to:
+  /// **'{app} (second copy)'**
+  String socialAppSecondCopy(String app);
+
+  /// No description provided for @setupRoutineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily routine'**
+  String get setupRoutineTitle;
+
+  /// #1290 setup routine step; child is the child's display name, isolated by the caller.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what applies to {child}. You can change these any time.'**
+  String setupRoutineBody(String child);
+
+  /// No description provided for @setupRoutineDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily screen time'**
+  String get setupRoutineDailyLimit;
+
+  /// No description provided for @setupRoutineSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip for now'**
+  String get setupRoutineSkip;
+
+  /// #1290 setup routine step; child is the child's display name, isolated by the caller.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up {child}\'s routine'**
+  String setupRoutineCardTitle(String child);
+
+  /// No description provided for @setupRoutineCardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No screen time limit, bedtime or school hours yet.'**
+  String get setupRoutineCardBody;
+
+  /// No description provided for @setupRoutineCardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get setupRoutineCardAction;
+
+  /// No description provided for @consentDeclaredByParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Declared by parent'**
+  String get consentDeclaredByParent;
+
+  /// No description provided for @screenTimeOpenDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits, extra time and today\'s use'**
+  String get screenTimeOpenDesc;
+
+  /// No description provided for @stAddTimeHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Add time · today only'**
+  String get stAddTimeHeader;
+
+  /// No description provided for @stEveryWeekHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Every week'**
+  String get stEveryWeekHeader;
+
+  /// No description provided for @stHoursMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} {minutes}'**
+  String stHoursMinutes(String hours, String minutes);
+
+  /// No description provided for @stIphoneNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet available on iPhone: time used and daily limits work on Android phones only.'**
+  String get stIphoneNotYet;
+
+  /// No description provided for @stLeftToday.
+  ///
+  /// In en, this message translates to:
+  /// **'{left} left today'**
+  String stLeftToday(String left);
+
+  /// No description provided for @stLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Less time on {label}'**
+  String stLess(String label);
+
+  /// No description provided for @stLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load screen time.'**
+  String get stLoadFailed;
+
+  /// No description provided for @stMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More time on {label}'**
+  String stMore(String label);
+
+  /// No description provided for @stNeverCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Never counted'**
+  String get stNeverCounted;
+
+  /// No description provided for @stNeverCountedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app is always allowed} other{{count} apps are always allowed}}'**
+  String stNeverCountedCount(int count);
+
+  /// No description provided for @stNeverCountedNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps are always allowed yet'**
+  String get stNeverCountedNone;
+
+  /// No description provided for @stNoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit'**
+  String get stNoLimit;
+
+  /// No description provided for @stNoLimitSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily limit is set'**
+  String get stNoLimitSet;
+
+  /// No description provided for @stNoUseYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No app use reported yet today'**
+  String get stNoUseYet;
+
+  /// No description provided for @stOverLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'{over} over today\'s limit'**
+  String stOverLimit(String over);
+
+  /// No description provided for @stRestOfTodayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Bedtime and blocked apps still apply.'**
+  String get stRestOfTodayHint;
+
+  /// No description provided for @stRestOfTodayHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing the limit for the rest of today'**
+  String get stRestOfTodayHold;
+
+  /// No description provided for @stRestOfTodayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the screen time limit for the rest of today'**
+  String get stRestOfTodayLabel;
+
+  /// No description provided for @stSameAsSchoolDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as school days'**
+  String get stSameAsSchoolDays;
+
+  /// No description provided for @stSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the limit.'**
+  String get stSaveFailed;
+
+  /// No description provided for @stSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. The phone picks it up when it next checks in.'**
+  String get stSaved;
+
+  /// No description provided for @stSchoolDays.
+  ///
+  /// In en, this message translates to:
+  /// **'School days'**
+  String get stSchoolDays;
+
+  /// No description provided for @stUsedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used of {limit}'**
+  String stUsedOf(String used, String limit);
+
+  /// No description provided for @stUsedToday.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used today'**
+  String stUsedToday(String used);
+
+  /// No description provided for @stView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get stView;
+
+  /// No description provided for @stWeekend.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get stWeekend;
+
+  /// No description provided for @stWhereTimeWent.
+  ///
+  /// In en, this message translates to:
+  /// **'Where today\'s time went'**
+  String get stWhereTimeWent;
+
+  /// No description provided for @aboutDeviceMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'About this device'**
+  String get aboutDeviceMenu;
+
+  /// No description provided for @aboutDeviceRowApp.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA app'**
+  String get aboutDeviceRowApp;
+
+  /// No description provided for @aboutDeviceRowVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get aboutDeviceRowVersion;
+
+  /// No description provided for @aboutDeviceRowEdition.
+  ///
+  /// In en, this message translates to:
+  /// **'Edition'**
+  String get aboutDeviceRowEdition;
+
+  /// No description provided for @aboutDeviceEditionFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get aboutDeviceEditionFull;
+
+  /// No description provided for @aboutDeviceEditionStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Store'**
+  String get aboutDeviceEditionStore;
+
+  /// No description provided for @aboutDeviceRowSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get aboutDeviceRowSystem;
+
+  /// No description provided for @aboutDeviceAppUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'App updated {date}'**
+  String aboutDeviceAppUpdated(String date);
+
+  /// No description provided for @aboutDeviceNotReported.
+  ///
+  /// In en, this message translates to:
+  /// **'Not reported yet. It shows after this device next connects.'**
+  String get aboutDeviceNotReported;
+
+  /// No description provided for @aboutDeviceAppKids.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA Kids'**
+  String get aboutDeviceAppKids;
 }
 
 class _AppLocalizationsDelegate

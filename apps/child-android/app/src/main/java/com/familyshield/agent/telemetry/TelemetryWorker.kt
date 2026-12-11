@@ -7,6 +7,7 @@ import com.familyshield.agent.di.WorkerEntryPoint
 import com.familyshield.agent.receivers.InstallCatchUp
 import com.familyshield.agent.recovery.ServiceRecovery
 import com.familyshield.agent.recovery.ServiceRecoveryPolicy
+import com.familyshield.agent.setup.BatteryExemptionWatchdog
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.delay
 
@@ -50,6 +51,18 @@ class TelemetryWorker(
                 settings = entryPoint.agentSettings(),
             ).scan()
             entryPoint.commsCapture().flush() // Feature #6 backstop alongside the 5-min in-process loop
+            // #1636: the baseline and the late-drop read. Last, and guarded, so a battery read can never fail or
+            // delay the upload above; only paired phones are watched.
+            runCatching {
+                val settings = entryPoint.agentSettings()
+                if (settings.isPaired()) {
+                    BatteryExemptionWatchdog.check(
+                        applicationContext,
+                        settings,
+                        BatteryExemptionWatchdog.REASON_HEALTH_SAMPLE,
+                    )
+                }
+            }
             Result.success()
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.failure()

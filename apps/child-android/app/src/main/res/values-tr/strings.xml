@@ -529,4 +529,11 @@
     <string name="call_parent_no_number_body">Buradan arayabilmen için bir ebeveyninden OSRA ebeveyn uygulamasına telefon numarasını eklemesini iste. Acil aramalar her zaman çalışır.</string>
     <string name="adults_join_two">%1$s ve %2$s</string>
     <string name="adults_join_three">%1$s, %2$s ve %3$s</string>
+    <string name="repair_confirm_title">Bağlantıyı kesip yeniden eşleştir?</string>
+    <string name="repair_confirm_body">Bu telefon tekrar bağlanana kadar korunmayı ve uzaktan kontrolü (Kilitle, Çaldır ve uyarılar) durdurur.</string>
+    <string name="repair_confirm_proceed">Bağlantıyı kes ve eşleştir</string>
+    <string name="repair_confirm_cancel">İptal</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">Pil ayarı değişti</string>
+    <string name="battery_drop_notice_body">Telefonunuz OSRA\'nın arka planda çalışmasına izin vermeyi durdurdu. Pili tekrar \"Kısıtlama yok\" olarak ayarlamak için dokunun.</string>
 </resources>

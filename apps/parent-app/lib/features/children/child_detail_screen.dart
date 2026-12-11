@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../onboarding/setup_routine_screen.dart';
 import '../../api/models.dart';
 import '../../api/permission_errors.dart';
 import '../../core/command_in_flight.dart';
@@ -41,7 +42,9 @@ import 'child_platform.dart';
 import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
+import 'command_queued_snack.dart';
 import 'pending_command_watcher.dart';
+import 'about_device_sheet.dart';
 import 'rename_device_sheet.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
@@ -289,14 +292,17 @@ class _OverviewTab extends ConsumerWidget {
                           ),
                           key: ValueKey('deviceCardSubtitle-${d.id}'),
                         ),
-                        trailing: canManageDevices
-                            ? PopupMenuButton<String>(
+                        // #1687: every parent who sees the card reaches "About this device"; the
+                        // manage entries appear only for a parent who can manage devices.
+                        trailing: PopupMenuButton<String>(
                                 key: ValueKey('deviceActionsMenu-${d.id}'),
                                 tooltip: MaterialLocalizations.of(context)
                                     .showMenuTooltip,
                                 icon: const Icon(Icons.more_vert),
                                 onSelected: (value) {
-                                  if (value == 'rename') {
+                                  if (value == 'about') {
+                                    showAboutDeviceSheet(context, d);
+                                  } else if (value == 'rename') {
                                     _renameDevice(context, ref, d);
                                   } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
@@ -306,7 +312,8 @@ class _OverviewTab extends ConsumerWidget {
                                   final errorColor = Theme.of(menuContext)
                                       .colorScheme
                                       .error;
-                                  return [
+                                  return <PopupMenuEntry<String>>[
+                                    if (canManageDevices)
                                     PopupMenuItem(
                                       key: ValueKey('renameDeviceMenuItem-${d.id}'),
                                       value: 'rename',
@@ -319,6 +326,20 @@ class _OverviewTab extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
+                                    PopupMenuItem(
+                                      key: ValueKey('aboutDeviceMenuItem-${d.id}'),
+                                      value: 'about',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.info_outline, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.aboutDeviceMenu)),
+                                        ],
+                                      ),
+                                    ),
+                                    if (canManageDevices) const PopupMenuDivider(),
+                                    if (canManageDevices)
                                     PopupMenuItem(
                                       key: ValueKey('removeDeviceMenuItem-${d.id}'),
                                       value: 'remove',
@@ -339,8 +360,7 @@ class _OverviewTab extends ConsumerWidget {
                                     ),
                                   ];
                                 },
-                              )
-                            : null,
+                              ),
                       ),
                       Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
@@ -432,6 +452,12 @@ class _OverviewTab extends ConsumerWidget {
                     ],
                   ),
                 ),
+            // #1290: owed after a skipped "Daily routine" step; renders nothing otherwise. Below the devices,
+            // which stay first on Overview (Karim, 5 Dec).
+            if (child != null) ...[
+              const SizedBox(height: AppSpace.sm),
+              SetupRoutineCard(childId: childId, childName: child.displayName),
+            ],
             const SizedBox(height: AppSpace.sm),
             if (child != null) ...[
               Card(
@@ -518,6 +544,19 @@ class _OverviewTab extends ConsumerWidget {
                 subtitle: Text(l10n.consentRecordSummary),
                 trailing: const Icon(Icons.arrow_forward, size: 18),
                 onTap: () => context.push('/child/$childId/consent'),
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            // P-10: the new Screen time screen, right after the consent card as the PR had it, so no card
+            // above moves and main's owner-only remove-child block stays last.
+            Card(
+              child: ListTile(
+                key: const ValueKey('screenTimeScreenTile'),
+                leading: const Icon(Icons.hourglass_bottom),
+                title: Text(l10n.screenTime),
+                subtitle: Text(l10n.screenTimeOpenDesc),
+                trailing: const Icon(Icons.arrow_forward, size: 18),
+                onTap: () => context.push('/child/$childId/screen-time'),
               ),
             ),
             // #1129: owner-only Remove child entry point (UI/UX Bureau 7168391355).
@@ -1071,10 +1110,12 @@ Future<void> _postCommand(
     // the same older fix — a wasted request dressed up as a refresh. The fresh fix arrives when the phone
     // publishes its ping: the `location` message on `/v1/ws` calls `invalidateLocation` (`family_provider.dart`
     // `applyRealtimeMessage`), which is what a parent sees the tab update on.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text(
-              l10n.commandQueued(l10n.commandType(command), device.effectiveName))),
+    // #1293: the snackbar follows this command; it stops saying "not confirmed" once the phone acks.
+    showCommandQueuedSnackBar(
+      context,
+      deviceId: device.id,
+      responseBody: body,
+      queuedText: l10n.commandQueued(l10n.commandType(command), device.effectiveName),
     );
   } on DioException catch (e) {
     if (context.mounted) {
@@ -1728,7 +1769,8 @@ class AlertTile extends ConsumerWidget {
     if (alert.hasSocialCountSummary) {
       final appKey =
           alert.metadata['app']?.toString().trim().toLowerCase() ?? '';
-      final appLabel = ltrIsolate(socialAppLabel(appKey, l10n));
+      final isSecondCopy = alert.metadata['secondCopy'] == true;
+      final appLabel = ltrIsolate(socialAppLabel(appKey, l10n, isSecondCopy));
       titleText =
           l10n.socialAlertCountTitle(alert.socialMessageCount, appLabel);
       final latestAt = alert.effectiveTimestamp;
@@ -2498,8 +2540,11 @@ class _NonBreakingTitle extends StatelessWidget {
 /// newly claimed device shows up in the Overview tab.
 Future<void> _pairDevice(
     BuildContext context, WidgetRef ref, String childId) async {
+  // #1290: a child still owed the "Daily routine" step gets it first; no pairing with an unconfirmed limit.
   await Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => PairingQrScreen(childId: childId)),
+    MaterialPageRoute(
+      builder: (_) => RoutineBeforePairing(childId: childId, child: PairingQrScreen(childId: childId)),
+    ),
   );
   ref.invalidate(familyProvider);
 }

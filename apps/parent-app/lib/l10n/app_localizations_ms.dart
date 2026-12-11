@@ -175,11 +175,21 @@ class AppLocalizationsMs extends AppLocalizations {
   String get passwordLabel => 'Kata laluan';
 
   @override
-  String get mfaCodeLabel => 'Kod pengesah';
+  String get mfaLoginStepTitle => 'Masukkan kod 6 digit anda';
 
   @override
-  String get mfaCodeHelper =>
-      'Hanya jika pengesahan dua langkah dihidupkan untuk akaun anda.';
+  String get mfaLoginStepBody =>
+      'Pengesahan dua langkah dihidupkan untuk akaun ini. Buka aplikasi pengesah anda dan masukkan kod yang dipaparkan untuk OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Sahkan';
+
+  @override
+  String get mfaLoginBack => 'Gunakan akaun lain';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Kod tersebut tidak diterima. Masukkan kod terbaharu daripada aplikasi anda.';
 
   @override
   String get signIn => 'Log masuk';
@@ -397,18 +407,6 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'Kaedah persetujuan';
-
-  @override
-  String get consentMethodSmsPlus => 'Mesej teks dan pengesahan';
-
-  @override
-  String get consentMethodKba => 'Soalan berasaskan pengetahuan';
-
-  @override
-  String get consentMethodFaceMatch => 'Padanan wajah';
-
-  @override
-  String get consentMethodCreditCard => 'Kad kredit';
 
   @override
   String get jurisdictionLabel => 'Di manakah keluarga anda tinggal?';
@@ -2603,7 +2601,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Sahkan cara anda mengesahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
+      'Sahkan bahawa anda ialah ibu bapa atau penjaga anak ini.';
 
   @override
   String get consentWithdrawAction => 'Tarik balik persetujuan';
@@ -3231,6 +3229,9 @@ class AppLocalizationsMs extends AppLocalizations {
   String get alertTitleAppBlocked => 'Apl disekat';
 
   @override
+  String get alertTitleTimeRequest => 'Permintaan masa tambahan';
+
+  @override
   String get alertTitleGeofence => 'Amaran tempat';
 
   @override
@@ -3270,6 +3271,9 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get alertTitleInstallRequest => 'Permintaan pemasangan apl';
+
+  @override
+  String get alertTitleAppFirstUsed => 'Apl baharu digunakan buat kali pertama';
 
   @override
   String get alertTitleUnknownContact => 'Kenalan tidak dikenali';
@@ -5442,8 +5446,22 @@ class AppLocalizationsMs extends AppLocalizations {
       'VPN yang mungkin memintas perlindungan OSRA telah dikesan.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Anak anda meminta kebenaran untuk memasang aplikasi.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app telah dibuka buat kali pertama pada telefon $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Apl baharu telah dibuka buat kali pertama pada telefon anak anda.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app telah dipasang pada telefon $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Apl baharu telah dipasang pada telefon anak anda.';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5605,4 +5623,188 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'Dikemas kini';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Telefon terputus sambungan';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Telefon $childName telah diputuskan sambungan. Kunci, Dering dan amaran tidak akan sampai sehingga anda menyambungkannya semula.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Rutin harian';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Pilih apa yang sesuai untuk $child. Anda boleh menukarnya pada bila-bila masa.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Masa skrin harian';
+
+  @override
+  String get setupRoutineSkip => 'Langkau buat masa ini';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Sediakan rutin $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Belum ada had masa skrin, waktu tidur atau waktu sekolah lagi.';
+
+  @override
+  String get setupRoutineCardAction => 'Sediakan';
+
+  @override
+  String get consentDeclaredByParent => 'Diakui oleh ibu bapa';
+
+  @override
+  String get screenTimeOpenDesc => 'Had, masa tambahan dan penggunaan hari ini';
+
+  @override
+  String get stAddTimeHeader => 'Tambah masa · hari ini sahaja';
+
+  @override
+  String get stEveryWeekHeader => 'Setiap minggu';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'Belum tersedia pada iPhone: masa digunakan dan had harian hanya berfungsi pada telefon Android.';
+
+  @override
+  String stLeftToday(String left) {
+    return '$left berbaki hari ini';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'Kurangkan masa untuk $label';
+  }
+
+  @override
+  String get stLoadFailed => 'Tidak dapat memuatkan masa skrin.';
+
+  @override
+  String stMore(String label) {
+    return 'Tambah masa untuk $label';
+  }
+
+  @override
+  String get stNeverCounted => 'Sentiasa dibenarkan';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apl sentiasa dibenarkan',
+      one: '1 apl sentiasa dibenarkan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'Belum ada apl yang sentiasa dibenarkan';
+
+  @override
+  String get stNoLimit => 'Tiada had';
+
+  @override
+  String get stNoLimitSet => 'Tiada had harian ditetapkan';
+
+  @override
+  String get stNoUseYet => 'Tiada penggunaan apl dilaporkan hari ini lagi';
+
+  @override
+  String stOverLimit(String over) {
+    return '$over melebihi had hari ini';
+  }
+
+  @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan apl yang disekat masih terpakai.';
+
+  @override
+  String get stRestOfTodayHold => 'Membuang had untuk baki hari ini';
+
+  @override
+  String get stRestOfTodayLabel => 'Buang had masa skrin untuk baki hari ini';
+
+  @override
+  String get stSameAsSchoolDays => 'Sama seperti hari persekolahan';
+
+  @override
+  String get stSaveFailed => 'Tidak dapat menyimpan had.';
+
+  @override
+  String get stSaved =>
+      'Disimpan. Telefon akan menerima had ini semasa semakan seterusnya.';
+
+  @override
+  String get stSchoolDays => 'Hari persekolahan';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$used digunakan daripada $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return '$used digunakan hari ini';
+  }
+
+  @override
+  String get stView => 'Lihat';
+
+  @override
+  String get stWeekend => 'Hujung minggu';
+
+  @override
+  String get stWhereTimeWent => 'Ke mana masa hari ini digunakan';
+
+  @override
+  String get aboutDeviceMenu => 'Perihal peranti ini';
+
+  @override
+  String get aboutDeviceRowApp => 'Aplikasi OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'Versi';
+
+  @override
+  String get aboutDeviceRowEdition => 'Edisi';
+
+  @override
+  String get aboutDeviceEditionFull => 'Penuh';
+
+  @override
+  String get aboutDeviceEditionStore => 'Kedai';
+
+  @override
+  String get aboutDeviceRowSystem => 'Sistem';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'Aplikasi dikemas kini $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'Belum dilaporkan. Ia akan dipaparkan selepas peranti ini bersambung semula.';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

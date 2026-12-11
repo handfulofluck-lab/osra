@@ -42,6 +42,8 @@ object NotificationCapturePolicy {
         /** True when this snapshot came from `onNotificationRemoved`. */
         val isRemoved: Boolean = false,
         val postedAtMs: Long = 0L,
+        /** #1642: Android user profile id (`0` = primary, `95`/`999` = Dual Messenger / Dual Apps clone). */
+        val userId: Int = 0,
     )
 
     /** One thing worth scanning: the app key the backend knows, the sender, and the newest line. */
@@ -52,10 +54,16 @@ object NotificationCapturePolicy {
         val key: String,
         val postedAtMs: Long,
         val occurrenceId: String = "",
-    )
+        /** #1642: Android user profile id (`0` = primary, `> 0` = second app copy). */
+        val userId: Int = 0,
+    ) {
+        val secondCopy: Boolean get() = userId > 0
+    }
 
     fun occurrenceIdOf(capture: Capture): String =
-        capture.occurrenceId.ifBlank { "${capture.key}:${capture.postedAtMs}" }
+        capture.occurrenceId.ifBlank {
+            if (capture.userId == 0) "${capture.key}:${capture.postedAtMs}" else "u${capture.userId}:${capture.key}:${capture.postedAtMs}"
+        }
 
     /** One `EXTRA_MESSAGES` entry as the adapter hands it over: the line, its time and sender. */
     data class Entry(val text: CharSequence?, val atMs: Long?, val sender: CharSequence? = null)
@@ -127,7 +135,14 @@ object NotificationCapturePolicy {
             // fromNotification takes CharSequence, so the upcast is explicit rather than positional.
             snapshot.messages.map { it as CharSequence? },
         ) ?: return null
-        return Capture(appKey = appKey, contact = contact, text = body, key = snapshot.key, postedAtMs = snapshot.postedAtMs)
+        return Capture(
+            appKey = appKey,
+            contact = contact,
+            text = body,
+            key = snapshot.key,
+            postedAtMs = snapshot.postedAtMs,
+            userId = snapshot.userId,
+        )
     }
 
     /**
@@ -151,7 +166,7 @@ object NotificationCapturePolicy {
     ): List<Capture> {
         val appKey = MonitoredApps.appKeyFor(snapshot.packageId) ?: return emptyList()
         if (snapshot.isRemoved) {
-            tracker.forget(snapshot.key)
+            tracker.forget(snapshot.key, snapshot.userId)
             return emptyList()
         }
         if (snapshot.isGroupSummary) return emptyList()
@@ -159,7 +174,7 @@ object NotificationCapturePolicy {
         // Issue #1035: a parent's per-app OFF stops the scan *and* releases what this notification left behind,
         // so turning an app off cannot leave its text in memory until the tracker's lifetime runs out.
         if (!monitoringEnabled(appKey)) {
-            tracker.forget(snapshot.key)
+            tracker.forget(snapshot.key, snapshot.userId)
             return emptyList()
         }
         val authorized = authorizedSnapshot(snapshot, appKey, eligible) ?: return emptyList()
@@ -249,9 +264,12 @@ object NotificationCapturePolicy {
         val trackedKeys: Int get() = seen.size
 
         /** Release everything this notification produced; called on removal and available to the service. */
-        fun forget(key: String) {
-            seen.remove(key)
+        fun forget(key: String, userId: Int = 0) {
+            seen.remove(trackerKey(key, userId))
         }
+
+        private fun trackerKey(key: String, userId: Int): String =
+            if (userId == 0) key else "u$userId:$key"
 
         /** Every line of [snapshot] that has not been scanned yet, oldest first. */
         fun newCaptures(snapshot: Snapshot): List<Capture> {
@@ -263,9 +281,10 @@ object NotificationCapturePolicy {
             val lines = linesOf(snapshot)
             if (lines.isEmpty()) return emptyList()
 
-            val state = seen[snapshot.key]
+            val stateKey = trackerKey(snapshot.key, snapshot.userId)
+            val state = seen[stateKey]
             if (lines.any { it.atMs != null }) {
-                return newTimestampedCaptures(snapshot, state, lines, appKey)
+                return newTimestampedCaptures(snapshot, stateKey, state, lines, appKey)
             }
 
             // No timestamps on this platform path: compare occurrence ids, so repeated text at a new
@@ -283,7 +302,7 @@ object NotificationCapturePolicy {
                 occurrences.addLast(Occurrence(occurrenceId = occurrenceId(snapshot, line.index)))
             }
             remember(
-                snapshot.key,
+                stateKey,
                 Seen(
                     lastAtMs = lastAt,
                     touchedAtMs = clock(),
@@ -300,6 +319,7 @@ object NotificationCapturePolicy {
                     key = snapshot.key,
                     postedAtMs = indexed.value.atMs ?: snapshot.postedAtMs,
                     occurrenceId = occurrenceId(snapshot, indexed.index),
+                    userId = snapshot.userId,
                 )
             }
         }
@@ -315,6 +335,7 @@ object NotificationCapturePolicy {
 
         private fun newTimestampedCaptures(
             snapshot: Snapshot,
+            stateKey: String,
             state: Seen?,
             lines: List<Line>,
             appKey: String,
@@ -362,7 +383,7 @@ object NotificationCapturePolicy {
             }
             val newestAt = current.maxOf { it.atMs }
             remember(
-                snapshot.key,
+                stateKey,
                 Seen(
                     lastAtMs = maxOf(lastAt, newestAt),
                     touchedAtMs = clock(),
@@ -379,6 +400,7 @@ object NotificationCapturePolicy {
                     key = snapshot.key,
                     postedAtMs = line.atMs,
                     occurrenceId = occurrence.occurrenceId,
+                    userId = snapshot.userId,
                 )
             }
         }
@@ -402,11 +424,12 @@ object NotificationCapturePolicy {
 
         private fun occurrenceId(snapshot: Snapshot, index: Int): String {
             val line = linesOf(snapshot)[index]
-            return "${snapshot.key}:fallback:$index:${ConversationCapturePolicy.occurrenceSignature(line.text)}"
+            val prefix = trackerKey(snapshot.key, snapshot.userId)
+            return "$prefix:fallback:$index:${ConversationCapturePolicy.occurrenceSignature(line.text)}"
         }
 
         private fun timestampedOccurrenceId(snapshot: Snapshot, line: TimestampedLine, sequence: Long): String =
-            "${snapshot.key}:${line.atMs}:$sequence:${line.textSignature}"
+            "${trackerKey(snapshot.key, snapshot.userId)}:${line.atMs}:$sequence:${line.textSignature}"
 
         /** Drops entries older than [ttlMs]; called on every access so an idle key cannot outlive its use. */
         private fun prune() {

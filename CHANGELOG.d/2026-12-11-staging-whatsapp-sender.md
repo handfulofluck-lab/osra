@@ -1,0 +1,1 @@
+- Staging can use a linked WhatsApp Business sender in Frankfurt for phone verification and sign-in codes. The optional Terraform setting grants the staging API permission to send from one AWS phone number. Handset delivery remains pending sender and template onboarding. (#1689)

@@ -3,13 +3,18 @@ import type { Alert } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { registerRawBodyParser, authenticateInternalRequest } from "../lib/internalAuth.js";
-import { raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
+import { appAlertBodyFields, raiseAlertOnce, ringAlertFields, type RaiseAlertInput } from "../lib/alerts.js";
 import { ackRingCommandOnReport } from "../lib/deviceCommands.js";
 import { redactedBlockedSiteKey, redactBlockedSiteHost, siteNamesEnabled } from "../lib/siteNames.js";
 import { publishFamilyEvent } from "../realtime/gateway.js";
 import { stripReservedSosMetadata } from "../lib/sosDelivery.js";
 import { recordBlockedAttempt } from "../lib/blockedAttemptWindow.js";
-import { incompleteDedupeKey, shouldHoldTamperDuringSetup, type SetupDevice } from "../lib/deviceSetup.js";
+import {
+  incompleteDedupeKey,
+  PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
+  shouldHoldTamperDuringSetup,
+  type SetupDevice,
+} from "../lib/deviceSetup.js";
 import { AWAIT_REPORT, raisePhoneSetupNotice } from "../lib/deviceSetupTransitions.js";
 import { sanitizeAlertMetadata, withoutAlertLocation } from "../lib/alertLocation.js";
 import { assertProcessingAllowed } from "../lib/consent.js";
@@ -70,6 +75,7 @@ const InternalAlertSchema = z.object({
     "tamper",
     "vpn_detected",
     "install_request",
+    "app_first_used",
     "update_declined",
     "unknown_contact",
     "ring",
@@ -398,6 +404,17 @@ export async function alertsRoutes(app: FastifyInstance) {
     } = parsed.data.metadata ?? {};
     const metadata = stripReservedSosMetadata(rawClientMetadata) ?? {};
 
+    // #1647 follow-up: reserve `unpaired_by_parent_pin` strictly for its device-authenticated
+    // `tamper` producer before generic alert metadata is accepted.
+    if (metadata.type === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN) {
+      if (!auth.device) {
+        return reply.code(403).send({ error: "unpaired_by_parent_pin_device_only" });
+      }
+      if (category !== "tamper") {
+        return reply.code(400).send({ error: "unpaired_by_parent_pin_requires_tamper" });
+      }
+    }
+
     if (auth.device) {
       // Revocation is not checked here: sessionGuard refuses device JWTs, and an unpaired phone has no
       // row to sign with (#351).
@@ -499,6 +516,48 @@ export async function alertsRoutes(app: FastifyInstance) {
       }
     }
 
+    // #1647 Part 2 (Item C): child phone clearing its pairing via the parent PIN posts
+    // `unpaired_by_parent_pin` right before `clearPairing()`. Mark the enrollment offline/disconnected,
+    // backfill `deviceFingerprint` if it was previously null (so the next re-pair from the same
+    // physical phone retires this row cleanly under #1409), strip the fingerprint from alert metadata,
+    // and emit an immediate critical tamper alert to the parent.
+    const isUnpairedByParentPin =
+      category === "tamper" && acceptedMetadata.type === "unpaired_by_parent_pin" && Boolean(auth.device);
+    let effectiveTitle = title;
+    let effectiveBody = body;
+    let effectiveSeverity = severity;
+    if (isUnpairedByParentPin && effectiveDeviceId) {
+      const rawFp = acceptedMetadata.deviceFingerprint;
+      const validFp = typeof rawFp === "string" && /^[0-9a-f]{64}$/.test(rawFp) ? rawFp : null;
+      const nowUnpaired = new Date();
+      try {
+        await prisma.device.update({
+          where: { id: effectiveDeviceId },
+          data: {
+            status: "offline",
+            protectionRemovedAt: nowUnpaired,
+            protectionRemovedReason: "unpaired_by_parent_pin",
+          },
+        });
+        if (validFp) {
+          await prisma.device.updateMany({
+            where: { id: effectiveDeviceId, deviceFingerprint: null },
+            data: { deviceFingerprint: validFp },
+          });
+        }
+      } catch (err) {
+        req.log.warn({ err, deviceId: effectiveDeviceId }, "unpaired_by_parent_pin device update failed");
+      }
+      acceptedMetadata = {
+        type: "unpaired_by_parent_pin",
+        titleKey: "alertTitleUnpairedByParentPin",
+        bodyKey: "alertBodyUnpairedByParentPin",
+      };
+      effectiveTitle = "Phone disconnected";
+      effectiveBody = `${child.displayName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.`;
+      effectiveSeverity = "critical";
+    }
+
     // Claude's ruling on #841 finding 5: while the site-name flag is off, a blocked site is a count with no
     // host. The parent keeps the attempt; nothing in the row names a site, and the dedupe key groups by day.
     const redactSite = category === "web_threat" && !siteNamesEnabled();
@@ -539,7 +598,7 @@ export async function alertsRoutes(app: FastifyInstance) {
       childId,
       familyId: child.familyId,
       deviceId: effectiveDeviceId,
-      severity: isUpdateDeclined ? "warning" : severity,
+      severity: isUpdateDeclined ? "warning" : effectiveSeverity,
       category,
       // A redacted web_threat carries no client text either: the title and body are free text that could
       // name a site, so the server owns both while the flag is off (Fable's blocker B).
@@ -547,15 +606,22 @@ export async function alertsRoutes(app: FastifyInstance) {
         ? "OSRA update not installed"
         : redactSite
           ? "Blocked site opened"
-          : title,
+          : effectiveTitle,
       body: isUpdateDeclined
         ? `${child.displayName} didn't install the OSRA update. Their phone stays on the old version until it's installed.`
         : redactSite
           ? "Your child tried to open a blocked site."
-          : body,
+          : effectiveBody,
       ...(isUpdateDeclined
         ? { bodyKey: "alertBodyUpdateDeclined" as const, params: { childName: child.displayName } }
-        : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+        : isUnpairedByParentPin
+          ? { bodyKey: "alertBodyUnpairedByParentPin" as const, params: { childName: child.displayName } }
+          : ringAlertFields(category, acceptedMetadata, dedupeKey)),
+      // #1066 B+E: the app alerts' body key is server-owned, because raiseAlert strips one a caller
+      // supplies. Neon's adcfca98 finding 1: without this the row carried no key and every locale
+      // rendered the agent's English. `appAlertBodyFields` returns {} for every other category, so it
+      // cannot collide with the update-declined or unpaired pairs above.
+      ...appAlertBodyFields(category, acceptedMetadata),
       // Issue #672: an SOS may carry where it was sent from, as the five flat keys the agent writes.
       // The location is normalised here — or dropped, keeping every other key — and never rejects the
       // alert: an SOS with no usable fix is still an SOS a parent must receive.

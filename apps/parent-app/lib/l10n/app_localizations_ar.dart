@@ -183,11 +183,21 @@ class AppLocalizationsAr extends AppLocalizations {
   String get passwordLabel => 'كلمة المرور';
 
   @override
-  String get mfaCodeLabel => 'رمز تطبيق المصادقة';
+  String get mfaLoginStepTitle => 'أدخل الرمز المكوّن من 6 أرقام';
 
   @override
-  String get mfaCodeHelper =>
-      'مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.';
+  String get mfaLoginStepBody =>
+      'التحقق بخطوتين مفعّل في هذا الحساب. افتح تطبيق المصادقة وأدخل الرمز المعروض بجانب OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'تحقّق';
+
+  @override
+  String get mfaLoginBack => 'استخدام حساب آخر';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'لم يُقبل هذا الرمز. أدخل أحدث رمز يعرضه تطبيق المصادقة.';
 
   @override
   String get signIn => 'تسجيل الدخول';
@@ -417,18 +427,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'طريقة الموافقة';
-
-  @override
-  String get consentMethodSmsPlus => 'رسالة نصية مع تأكيد';
-
-  @override
-  String get consentMethodKba => 'أسئلة معرفية';
-
-  @override
-  String get consentMethodFaceMatch => 'مطابقة الوجه';
-
-  @override
-  String get consentMethodCreditCard => 'بطاقة ائتمان';
 
   @override
   String get jurisdictionLabel => 'أين تقيم عائلتك؟';
@@ -2773,8 +2771,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.';
 
   @override
-  String get consentRegrantNotice =>
-      'أكّد الطريقة التي تحقّقت بها من أنك وليّ أمر هذا الطفل.';
+  String get consentRegrantNotice => 'أكّد أنك وليّ أمر هذا الطفل.';
 
   @override
   String get consentWithdrawAction => 'سحب الموافقة';
@@ -3395,6 +3392,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppBlocked => 'تم حظر تطبيق';
 
   @override
+  String get alertTitleTimeRequest => 'طلب وقت إضافي';
+
+  @override
   String get alertTitleGeofence => 'تنبيه دخول أو مغادرة مكان';
 
   @override
@@ -3434,6 +3434,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
+
+  @override
+  String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';
 
   @override
   String get alertTitleUnknownContact => 'تواصل من جهة غير معروفة';
@@ -5749,7 +5752,21 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.';
 
   @override
-  String get alertBodyInstallRequest => 'طلب طفلك الإذن لتثبيت تطبيق.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'فُتح $app لأول مرة على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'فُتح تطبيق جديد لأول مرة على هاتف طفلك.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'تم تثبيت $app على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName => 'تم تثبيت تطبيق جديد على هاتف طفلك.';
 
   @override
   String get alertBodyUnknownContact => 'تواصل شخص غير معروف مع طفلك.';
@@ -5908,4 +5925,189 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get playProtectAnimDone => 'تم التحديث';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'تم فصل الهاتف';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'تم فصل هاتف $childName. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (النسخة الثانية)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'الروتين اليومي';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'اختر ما ينطبق على $child. يمكنك تغيير ذلك في أي وقت.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'وقت الشاشة اليومي';
+
+  @override
+  String get setupRoutineSkip => 'التخطي حاليًا';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'إعداد روتين $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'لم يُحدَّد بعد حد لوقت الشاشة ولا وقت للنوم ولا ساعات مدرسية.';
+
+  @override
+  String get setupRoutineCardAction => 'إعداد';
+
+  @override
+  String get consentDeclaredByParent => 'إقرار وليّ الأمر';
+
+  @override
+  String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
+
+  @override
+  String get stAddTimeHeader => 'إضافة وقت · لليوم فقط';
+
+  @override
+  String get stEveryWeekHeader => 'كل أسبوع';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours و$minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'غير متاح بعد على آيفون: الوقت المستخدم والحدود اليومية تعمل على هواتف أندرويد فقط.';
+
+  @override
+  String stLeftToday(String left) {
+    return 'المتبقي اليوم: $left';
+  }
+
+  @override
+  String stLess(String label) {
+    return 'تقليل حد $label';
+  }
+
+  @override
+  String get stLoadFailed => 'تعذّر تحميل وقت الشاشة.';
+
+  @override
+  String stMore(String label) {
+    return 'زيادة حد $label';
+  }
+
+  @override
+  String get stNeverCounted => 'تطبيقات لا يُحتسب وقتها';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count تطبيق مسموح دائمًا',
+      many: '$count تطبيقًا مسموحًا دائمًا',
+      few: '$count تطبيقات مسموحة دائمًا',
+      two: 'تطبيقان مسموحان دائمًا',
+      one: 'تطبيق واحد مسموح دائمًا',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'لا توجد تطبيقات مسموحة دائمًا بعد';
+
+  @override
+  String get stNoLimit => 'بلا حد';
+
+  @override
+  String get stNoLimitSet => 'لم يُضبط حد يومي';
+
+  @override
+  String get stNoUseYet => 'لم يُبلَّغ عن استخدام أي تطبيق اليوم بعد';
+
+  @override
+  String stOverLimit(String over) {
+    return 'الزيادة على حد اليوم: $over';
+  }
+
+  @override
+  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
+
+  @override
+  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stSameAsSchoolDays => 'مثل أيام الدراسة';
+
+  @override
+  String get stSaveFailed => 'تعذّر حفظ الحد.';
+
+  @override
+  String get stSaved => 'تم الحفظ. يطبّقه الهاتف عند اتصاله التالي.';
+
+  @override
+  String get stSchoolDays => 'أيام الدراسة';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return 'المستخدم: $used · الحد: $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'المستخدم اليوم: $used';
+  }
+
+  @override
+  String get stView => 'عرض';
+
+  @override
+  String get stWeekend => 'عطلة نهاية الأسبوع';
+
+  @override
+  String get stWhereTimeWent => 'توزيع وقت اليوم';
+
+  @override
+  String get aboutDeviceMenu => 'حول هذا الجهاز';
+
+  @override
+  String get aboutDeviceRowApp => 'تطبيق OSRA';
+
+  @override
+  String get aboutDeviceRowVersion => 'الإصدار';
+
+  @override
+  String get aboutDeviceRowEdition => 'النسخة';
+
+  @override
+  String get aboutDeviceEditionFull => 'الكاملة';
+
+  @override
+  String get aboutDeviceEditionStore => 'المتجر';
+
+  @override
+  String get aboutDeviceRowSystem => 'النظام';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'تاريخ تحديث التطبيق: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'لم يصل بعد. يظهر عند اتصال هذا الجهاز في المرة القادمة.';
+
+  @override
+  String get aboutDeviceAppKids => 'أسرة للأطفال';
 }

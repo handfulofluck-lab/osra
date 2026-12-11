@@ -55,8 +55,11 @@
   "invalidServer": "أدخل عنوان خادم صالحًا، مثل http://192.168.1.5:3000",
   "emailLabel": "البريد الإلكتروني",
   "passwordLabel": "كلمة المرور",
-  "mfaCodeLabel": "رمز تطبيق المصادقة",
-  "mfaCodeHelper": "مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.",
+  "mfaLoginStepTitle": "أدخل الرمز المكوّن من 6 أرقام",
+  "mfaLoginStepBody": "التحقق بخطوتين مفعّل في هذا الحساب. افتح تطبيق المصادقة وأدخل الرمز المعروض بجانب OSRA.",
+  "mfaLoginVerify": "تحقّق",
+  "mfaLoginBack": "استخدام حساب آخر",
+  "mfaLoginCodeWrong": "لم يُقبل هذا الرمز. أدخل أحدث رمز يعرضه تطبيق المصادقة.",
   "signIn": "تسجيل الدخول",
   "createAccount": "إنشاء حساب",
   "consentRequired": "لإنشاء حساب، يُرجى وضع علامة في هذه الخانة.",
@@ -121,10 +124,6 @@
   "childDetails": "بيانات الطفل",
   "consentNotice": "قبل إضافة طفل، نحتاج إلى التأكّد من أنك وليّ أمره.",
   "consentMethodLabel": "طريقة الموافقة",
-  "consentMethodSmsPlus": "رسالة نصية مع تأكيد",
-  "consentMethodKba": "أسئلة معرفية",
-  "consentMethodFaceMatch": "مطابقة الوجه",
-  "consentMethodCreditCard": "بطاقة ائتمان",
   "jurisdictionLabel": "أين تقيم عائلتك؟",
   "childNameLabel": "اسم الطفل",
   "birthYearLabel": "سنة الميلاد",
@@ -861,7 +860,7 @@
   "consentGrantBusy": "جارٍ الحفظ…",
   "consentRenewTitle": "تجديد الموافقة",
   "consentRenewNote": "تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.",
-  "consentRegrantNotice": "أكّد الطريقة التي تحقّقت بها من أنك وليّ أمر هذا الطفل.",
+  "consentRegrantNotice": "أكّد أنك وليّ أمر هذا الطفل.",
   "consentWithdrawAction": "سحب الموافقة",
   "consentWithdrawOnlyOwner": "مالك العائلة فقط يمكنه سحب الموافقة.",
   "consentWithdrawUnavailable": "لا يوجد سجل موافقة سارٍ لسحبه.",
@@ -1065,6 +1064,7 @@
   "blockedSiteNamesNotCollected": "لا تُجمع أسماء المواقع حاليًا، لذا يظهر الحظر فقط.",
   "alertTitleDailyLimit": "تم بلوغ الحد اليومي",
   "alertTitleAppBlocked": "تم حظر تطبيق",
+  "alertTitleTimeRequest": "طلب وقت إضافي",
   "alertTitleGeofence": "تنبيه دخول أو مغادرة مكان",
   "alertTitleAiConcern": "محتوى مثير للقلق",
   "alertTitleCyberbullying": "تنمّر إلكتروني محتمل",
@@ -1078,6 +1078,7 @@
   "alertTitleProtectionRemovedForUninstall": "أُوقفت حماية OSRA",
   "alertTitleVpnDetected": "تم اكتشاف شبكة VPN",
   "alertTitleInstallRequest": "طلب تثبيت تطبيق",
+  "alertTitleAppFirstUsed": "استُخدم تطبيق جديد لأول مرة",
   "alertTitleUnknownContact": "تواصل من جهة غير معروفة",
   "alertTitleGeneric": "تنبيه",
   "alertPushBodyGeneric": "افتح تطبيق أسرة لمشاهدة التفاصيل\nحماية لعائلتك بكل الأوقات",
@@ -1972,7 +1973,10 @@
   "alertBodyAgentUpdated": "تم تحديث تطبيق أسرة للأطفال على أحد الهواتف.",
   "alertBodyDeviceReplaced": "استُبدل الجهاز السابق {replacedModel} بالجهاز المقترن حديثًا {newModel}، وأُلغي وصول الجهاز السابق. إذا لم تُعِد إقران هذا الهاتف، فتحقّق من أجهزة طفلك.",
   "alertBodyVpnDetected": "تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.",
-  "alertBodyInstallRequest": "طلب طفلك الإذن لتثبيت تطبيق.",
+  "alertBodyAppFirstUsed": "فُتح {app} لأول مرة على هاتف {child}.",
+  "alertBodyAppFirstUsedNoName": "فُتح تطبيق جديد لأول مرة على هاتف طفلك.",
+  "alertBodyAppInstalled": "تم تثبيت {app} على هاتف {child}.",
+  "alertBodyInstallNoName": "تم تثبيت تطبيق جديد على هاتف طفلك.",
   "alertBodyUnknownContact": "تواصل شخص غير معروف مع طفلك.",
   "alertBodyRingGeneric": "يوجد تحديث بخصوص رنين الهاتف.",
   "alertBodyGeneric": "افتح تطبيق أسرة لمراجعة هذا التنبيه.",
@@ -2054,5 +2058,124 @@
   "playProtectStepDone": "يكتمل التحديث تلقائيًا",
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
-  "playProtectAnimDone": "تم التحديث"
+  "playProtectAnimDone": "تم التحديث",
+  "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
+  "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.",
+  "socialAppSecondCopy": "{app} (النسخة الثانية)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineTitle": "الروتين اليومي",
+  "setupRoutineBody": "اختر ما ينطبق على {child}. يمكنك تغيير ذلك في أي وقت.",
+  "setupRoutineDailyLimit": "وقت الشاشة اليومي",
+  "setupRoutineSkip": "التخطي حاليًا",
+  "setupRoutineCardTitle": "إعداد روتين {child}",
+  "setupRoutineCardBody": "لم يُحدَّد بعد حد لوقت الشاشة ولا وقت للنوم ولا ساعات مدرسية.",
+  "setupRoutineCardAction": "إعداد",
+  "consentDeclaredByParent": "إقرار وليّ الأمر",
+  "aboutDeviceMenu": "حول هذا الجهاز",
+  "aboutDeviceRowApp": "تطبيق OSRA",
+  "aboutDeviceRowVersion": "الإصدار",
+  "aboutDeviceRowEdition": "النسخة",
+  "aboutDeviceEditionFull": "الكاملة",
+  "aboutDeviceEditionStore": "المتجر",
+  "aboutDeviceRowSystem": "النظام",
+  "aboutDeviceAppUpdated": "تاريخ تحديث التطبيق: {date}",
+  "aboutDeviceNotReported": "لم يصل بعد. يظهر عند اتصال هذا الجهاز في المرة القادمة.",
+  "aboutDeviceAppKids": "أسرة للأطفال",
+  "screenTimeOpenDesc": "الحدود والوقت الإضافي واستخدام اليوم",
+  "stAddTimeHeader": "إضافة وقت · لليوم فقط",
+  "stEveryWeekHeader": "كل أسبوع",
+  "stHoursMinutes": "{hours} و{minutes}",
+  "stIphoneNotYet": "غير متاح بعد على آيفون: الوقت المستخدم والحدود اليومية تعمل على هواتف أندرويد فقط.",
+  "stLeftToday": "المتبقي اليوم: {left}",
+  "stLess": "تقليل حد {label}",
+  "stLoadFailed": "تعذّر تحميل وقت الشاشة.",
+  "stMore": "زيادة حد {label}",
+  "stNeverCounted": "تطبيقات لا يُحتسب وقتها",
+  "stNeverCountedCount": "{count, plural, =1{تطبيق واحد مسموح دائمًا} =2{تطبيقان مسموحان دائمًا} few{{count} تطبيقات مسموحة دائمًا} many{{count} تطبيقًا مسموحًا دائمًا} other{{count} تطبيق مسموح دائمًا}}",
+  "stNeverCountedNone": "لا توجد تطبيقات مسموحة دائمًا بعد",
+  "stNoLimit": "بلا حد",
+  "stNoLimitSet": "لم يُضبط حد يومي",
+  "stNoUseYet": "لم يُبلَّغ عن استخدام أي تطبيق اليوم بعد",
+  "stOverLimit": "الزيادة على حد اليوم: {over}",
+  "stRestOfTodayHint": "يبقى وقت النوم والتطبيقات المحظورة كما هي.",
+  "stRestOfTodayHold": "إزالة حد وقت الشاشة لبقية اليوم",
+  "stRestOfTodayLabel": "إزالة حد وقت الشاشة لبقية اليوم",
+  "stSameAsSchoolDays": "مثل أيام الدراسة",
+  "stSaveFailed": "تعذّر حفظ الحد.",
+  "stSaved": "تم الحفظ. يطبّقه الهاتف عند اتصاله التالي.",
+  "stSchoolDays": "أيام الدراسة",
+  "stUsedOf": "المستخدم: {used} · الحد: {limit}",
+  "stUsedToday": "المستخدم اليوم: {used}",
+  "stView": "عرض",
+  "stWeekend": "عطلة نهاية الأسبوع",
+  "stWhereTimeWent": "توزيع وقت اليوم",
+  "@stHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "@stLeftToday": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "@stLess": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@stMore": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@stNeverCountedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@stOverLimit": {
+    "placeholders": {
+      "over": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedOf": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedToday": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  }
 }

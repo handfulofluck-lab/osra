@@ -595,4 +595,11 @@
     <!-- #1148: Arabic Language Bureau 7191839045 rule (space before waw, none after; no commas). -->
     <string name="adults_join_two">%1$s و%2$s</string>
     <string name="adults_join_three">%1$s و%2$s و%3$s</string>
+    <string name="repair_confirm_title">فصل الهاتف وإعادة إقرانه؟</string>
+    <string name="repair_confirm_body">ستتوقف حماية هذا الهاتف والتحكم فيه (القفل والرنين والتنبيهات) حتى تعيد إقرانه.</string>
+    <string name="repair_confirm_proceed">فصل وإعادة الإقران</string>
+    <string name="repair_confirm_cancel">إلغاء</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">تغيّر إعداد البطارية</string>
+    <string name="battery_drop_notice_body">توقّف هاتفك عن السماح لتطبيق أسرة بالعمل في الخلفية. اضغط لضبط البطارية على «بلا قيود» مرة أخرى.</string>
 </resources>

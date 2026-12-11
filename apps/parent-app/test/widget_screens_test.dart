@@ -97,8 +97,10 @@ void main() {
       expect(fieldByLabel('Server'), findsOneWidget);
       expect(fieldByLabel('Email'), findsOneWidget);
       expect(fieldByLabel('Password'), findsOneWidget);
-      expect(fieldByLabel('Authenticator code'), findsOneWidget);
-      expect(find.text('Only if two-step verification is on for your account.'), findsOneWidget);
+      // #1259: the authenticator code is asked for on its own second step, only when the account
+      // has two-step verification on. The first step never shows it.
+      expect(fieldByLabel('Authenticator code'), findsNothing);
+      expect(find.text('Only if two-step verification is on for your account.'), findsNothing);
       expect(find.text('Sign in'), findsOneWidget);
     });
 
@@ -247,6 +249,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Parental consent'), findsOneWidget);
 
+      // #1291: the parent ticks the declaration before Continue does anything.
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Child details'), findsOneWidget);
@@ -261,6 +266,7 @@ void main() {
       expect(posts.single.body['displayName'], 'New Kid');
       expect(posts.single.body['consent'], isA<Map>());
       expect((posts.single.body['consent'] as Map)['jurisdiction'], 'US');
+      expect((posts.single.body['consent'] as Map)['method'], 'checkbox_attestation');
       // Dialog closed and the family was refetched.
       expect(find.byType(AlertDialog), findsNothing);
       expect(api.calls('GET', '/v1/family/me').length, greaterThanOrEqualTo(2));

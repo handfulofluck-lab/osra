@@ -33,6 +33,7 @@ const serverAlertCategories = <String>[
   'tamper',
   'vpn_detected',
   'install_request',
+  'app_first_used',
   'update_declined',
   'unknown_contact',
   'ring',
@@ -66,14 +67,6 @@ extension AppLocalizationsLabels on AppLocalizations {
     final names = [for (final day in ordered) weekdayShort(day)];
     return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
   }
-
-  String consentMethod(String method) => switch (method) {
-        'sms_plus' => consentMethodSmsPlus,
-        'kba' => consentMethodKba,
-        'face_match' => consentMethodFaceMatch,
-        'credit_card' => consentMethodCreditCard,
-        _ => method,
-      };
 
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
@@ -113,6 +106,9 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => alertCategoryTamper,
         'vpn_detected' => alertCategoryVpnDetected,
         'install_request' => alertCategoryInstallRequest,
+        // #1066 Part E: Claude's ruling (10 Dec) — no new English for the category label; it points
+        // at the title the Bureau already signed, so it cannot drift from the alert it describes.
+        'app_first_used' => alertTitleAppFirstUsed,
         'update_declined' => alertCategoryUpdateDeclined,
         'unknown_contact' => alertCategoryUnknownContact,
         'device_restarted' => alertCategoryDeviceRestarted,
@@ -162,6 +158,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
             'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
             'device_admin_removed' => alertTitleAdminRemoved,
+            'unpaired_by_parent_pin' => alertTitleUnpairedByParentPin,
             'protection_screen_opened' => alertTitleRemovalAttempt,
             'parent_pin_locked' => alertTitlePinLocked,
             'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
@@ -171,6 +168,7 @@ extension AppLocalizationsLabels on AppLocalizations {
           },
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
+        'app_first_used' => alertTitleAppFirstUsed,
         'update_declined' => tamperType == 'update_overdue'
             ? alertTitleUpdateOverdue
             : alertTitleUpdateDeclined,

@@ -48,6 +48,14 @@ describe("notification levels: pure rules", () => {
       app_blocked: "app_only",
     });
   });
+
+  it("#1066 B: app_first_used is notifiable and not locked", () => {
+    // Additive category: a parent who has never chosen gets the safe default (a push), and the
+    // first-use notice is ordinary news rather than a safety event, so it can be quieted.
+    expect(NOTIFICATION_CATEGORIES).toContain("app_first_used");
+    expect(levelFor({}, "app_first_used")).toBe("alert");
+    expect(levelFor({ app_first_used: "app_only" }, "app_first_used")).toBe("app_only");
+  });
 });
 
 describe("GET/PUT /v1/me/notification-levels", () => {
