@@ -208,7 +208,11 @@ class PairingActivity : ComponentActivity() {
     private val guardLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val action = pendingGuardedAction
         pendingGuardedAction = null
-        if (result.resultCode == RESULT_OK) action?.invoke()
+        if (result.resultCode == RESULT_OK) {
+            action?.invoke()
+        } else {
+            DeviceSetupHandoffGate.clear()
+        }
     }
 
     // NOTE: READ_CALL_LOG/READ_SMS are dangerous permissions; the request is optional (the agent
@@ -388,7 +392,7 @@ class PairingActivity : ComponentActivity() {
             if (settings.isPaired()) {
                 SetupCompletionStore.seedUpgradeLatchIfNeeded(this@PairingActivity, settings.deviceId())
                 val restoredStage = SetupResumePolicy.resolvePairedStage(pinStore.isConfigured(), activeGuidedStage)
-                val stage = if (isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
+                val stage = if (savedInstanceState == null && isLauncherIntent(intent) && !forceLegacyStatusView && !awaitingExternalSetupReturn) {
                     SetupResumePolicy.resolvePairedLaunchStage(
                         pinConfigured = pinStore.isConfigured(),
                         activeStage = restoredStage,
@@ -446,7 +450,18 @@ class PairingActivity : ComponentActivity() {
 
     private fun consumeOpenDeviceSetupIntent(incoming: Intent?): Boolean {
         if (incoming?.getBooleanExtra(EXTRA_OPEN_DEVICE_SETUP, false) != true) return false
+        val token = incoming.getStringExtra(EXTRA_OPEN_DEVICE_SETUP_TOKEN)
         incoming.removeExtra(EXTRA_OPEN_DEVICE_SETUP)
+        incoming.removeExtra(EXTRA_OPEN_DEVICE_SETUP_TOKEN)
+        val authorized = DeviceSetupHandoffGate.consumeIfAuthorized(
+            token = token,
+            currentDeviceId = settings.deviceIdSync(),
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+        )
+        if (!authorized) {
+            forceLegacyStatusView = false
+            return false
+        }
         forceLegacyStatusView = true
         return true
     }
@@ -555,6 +570,7 @@ class PairingActivity : ComponentActivity() {
                 awaitingExternalSetupReturn = awaitingExternalSetupReturn,
             )
         ) {
+            DeviceSetupHandoffGate.clear()
             forceLegacyStatusView = false
             legacyStatusVisible = false
             activeGuidedStage = GuidedStage.STATUS
@@ -2786,6 +2802,8 @@ class PairingActivity : ComponentActivity() {
     companion object {
         /** Launched after a parent-PIN-verified `manageSpaceActivity` gate to open OSRA's reset/setup controls. */
         const val EXTRA_OPEN_DEVICE_SETUP = "open_device_setup"
+        /** Process-local single-use approval token paired with [EXTRA_OPEN_DEVICE_SETUP] (osra-security#138). */
+        const val EXTRA_OPEN_DEVICE_SETUP_TOKEN = "open_device_setup_token"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 

@@ -149,3 +149,53 @@ object SetupResumePolicy {
         else -> BackAction.SYSTEM_DEFAULT
     }
 }
+
+/**
+ * Process-local, device-bound, single-use approval for opening the parent setup/status view
+ * after an internal parent-PIN check (osra-security#138).
+ *
+ * Because `PairingActivity` is exported as the launcher, intent extras alone are untrusted.
+ * `TamperGuardActivity.openManagementScreen` calls [authorize] with a single-use token bound to
+ * the current paired `deviceId`; `PairingActivity.consumeOpenDeviceSetupIntent` calls
+ * [consumeIfAuthorized], which atomically clears any pending approval on read and rejects
+ * missing, mismatched, expired, or replayed handoffs so unauthorized callers land on Child Home.
+ */
+object DeviceSetupHandoffGate {
+    const val HANDOFF_TTL_MS: Long = 30_000L
+
+    private data class Approval(
+        val token: String,
+        val deviceId: String?,
+        val issuedAtElapsedMs: Long,
+    )
+
+    private val pending = java.util.concurrent.atomic.AtomicReference<Approval?>(null)
+
+    fun authorize(
+        deviceId: String?,
+        nowElapsedMs: Long,
+        token: String = java.util.UUID.randomUUID().toString(),
+    ): String {
+        val normalizedDeviceId = deviceId?.trim()?.takeIf { it.isNotEmpty() }
+        pending.set(Approval(token = token, deviceId = normalizedDeviceId, issuedAtElapsedMs = nowElapsedMs))
+        return token
+    }
+
+    fun consumeIfAuthorized(
+        token: String?,
+        currentDeviceId: String?,
+        nowElapsedMs: Long,
+    ): Boolean {
+        val approval = pending.getAndSet(null) ?: return false
+        val presented = token?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        if (presented != approval.token) return false
+        val normalizedCurrent = currentDeviceId?.trim()?.takeIf { it.isNotEmpty() }
+        if (approval.deviceId != null && approval.deviceId != normalizedCurrent) return false
+        val ageMs = nowElapsedMs - approval.issuedAtElapsedMs
+        return ageMs in 0L..HANDOFF_TTL_MS
+    }
+
+    fun clear() {
+        pending.set(null)
+    }
+}

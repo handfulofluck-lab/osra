@@ -196,6 +196,104 @@ class LaunchScreenPolicy1647Test {
         assertTrue(activity.contains("SetupResumePolicy.shouldShowFinishSetupRow("))
         assertTrue(activity.contains("SetupCompletionStore.markFinalPagePending(this, settings.deviceIdSync())"))
         assertTrue(activity.contains("SetupCompletionStore.markFinalPageFinished(this, settings.deviceIdSync())"))
+        assertTrue(
+            "onCreate must apply resolvePairedLaunchStage only on fresh launch (savedInstanceState == null)",
+            activity.contains("if (savedInstanceState == null && isLauncherIntent(intent)"),
+        )
+        val consumeBlock = activity.substringAfter("private fun consumeOpenDeviceSetupIntent(", "")
+            .substringBefore("/**", "")
+        assertTrue(
+            "consumeOpenDeviceSetupIntent must validate DeviceSetupHandoffGate",
+            consumeBlock.contains("DeviceSetupHandoffGate.consumeIfAuthorized("),
+        )
+        val guard = readSource("src/main/java/com/familyshield/agent/security/TamperGuardActivity.kt")
+        assertTrue(
+            "openManagementScreen must authorize a single-use DeviceSetupHandoffGate token",
+            guard.contains("DeviceSetupHandoffGate.authorize("),
+        )
+        assertTrue(
+            "TamperGuardActivity.goHome must clear any pending DeviceSetupHandoffGate approval",
+            guard.contains("DeviceSetupHandoffGate.clear()"),
+        )
+    }
+
+    @Test
+    fun `external device-setup handoff without internal approval is rejected and routes to Child Home`() {
+        DeviceSetupHandoffGate.clear()
+        assertFalse(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = null,
+                currentDeviceId = "dev-1",
+                nowElapsedMs = 1_000L,
+            ),
+        )
+        assertFalse(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = "forged-token",
+                currentDeviceId = "dev-1",
+                nowElapsedMs = 1_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `internal device-setup handoff is device-bound, single-use, bounded by TTL, and cleared on cancel`() {
+        DeviceSetupHandoffGate.clear()
+        val token = DeviceSetupHandoffGate.authorize(deviceId = "dev-1", nowElapsedMs = 10_000L, token = "tok-1")
+        // Valid within TTL for the same device succeeds once.
+        assertTrue(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = token,
+                currentDeviceId = "dev-1",
+                nowElapsedMs = 12_000L,
+            ),
+        )
+        // Replay with the same token fails.
+        assertFalse(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = token,
+                currentDeviceId = "dev-1",
+                nowElapsedMs = 12_500L,
+            ),
+        )
+
+        // Device mismatch is rejected and burns the pending approval.
+        val token2 = DeviceSetupHandoffGate.authorize(deviceId = "dev-1", nowElapsedMs = 20_000L, token = "tok-2")
+        assertFalse(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = token2,
+                currentDeviceId = "dev-other",
+                nowElapsedMs = 21_000L,
+            ),
+        )
+        assertFalse(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = token2,
+                currentDeviceId = "dev-1",
+                nowElapsedMs = 21_500L,
+            ),
+        )
+
+        // Expired token is rejected.
+        val token3 = DeviceSetupHandoffGate.authorize(deviceId = "dev-1", nowElapsedMs = 30_000L, token = "tok-3")
+        assertFalse(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = token3,
+                currentDeviceId = "dev-1",
+                nowElapsedMs = 30_000L + DeviceSetupHandoffGate.HANDOFF_TTL_MS + 1L,
+            ),
+        )
+
+        // Cancellation clears any pending transition.
+        val token4 = DeviceSetupHandoffGate.authorize(deviceId = "dev-1", nowElapsedMs = 40_000L, token = "tok-4")
+        DeviceSetupHandoffGate.clear()
+        assertFalse(
+            DeviceSetupHandoffGate.consumeIfAuthorized(
+                token = token4,
+                currentDeviceId = "dev-1",
+                nowElapsedMs = 40_500L,
+            ),
+        )
     }
 
     @Test
