@@ -1,6 +1,6 @@
 # ADR-0060: The server always knows which build each device runs, and the team can ask it
 
-- Status: proposed (draft PR; for the combined build after 11 Dec 2026)
+- Status: proposed (PR #1688; for the combined build after 11 Dec 2026)
 - Date: 2026-12-11 (UAE)
 - Requested by: Karim (11 Dec 2026, 21:43 UAE): "the backend should always know the version the child is running,
   this allows us to know how many of our users are on which versions, this is critical information that might save us
@@ -17,10 +17,11 @@ On 11 Dec nobody could say from the server whether the Flip4 had moved from Chil
 - Every client can name its build in `X-OSRA-Client: <app>/<version>+<build> (<flavour>)`
   (`services/api/src/lib/clientHeader.ts`). `middleware/clientHeader.ts` stores it on `Device.clientApp`,
   `clientVersion`, `clientBuild`, `clientFlavour` when a **device-JWT** request shows a changed value, and on
-  `ParentPushToken` (build only) for a parent.
+  `ParentPushToken` (`clientApp`, `clientBuild`, `clientFlavour`; not the version string) for a parent.
 - Who sends it: Android child, both editions, on every API call (`di/NetworkModule.kt:60`); Windows on every call
-  (`ApiClient.cs:27`); the parent app on every call (`client_identity.dart:38`); iPhone child only on pairing and
-  telemetry (`PairingClient.swift:103`, `Location.swift:164`); the Mac daemon only on pairing and heartbeat
+  (`ApiClient.cs:27`); the parent app on every call (`client_identity.dart:38`); iPhone child on telemetry
+  only (`Location.swift:164`; its pairing claim sends no header, `PairingClient.swift:154-156`); the Mac daemon only
+  on pairing (`MacDevice.swift:35` into `PairingClient.swift:103`) and heartbeat
   (`Heartbeat.swift:28`).
 - Android posts a tamper alert right after an in-place update (`PackageReplacedReceiver`), so the new build
   normally reaches the server within seconds.
