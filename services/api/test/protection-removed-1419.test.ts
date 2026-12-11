@@ -239,6 +239,7 @@ describe("#1419 protection removed — telemetry keeps it off the online list", 
           OR: [
             { protectionRemovedReason: null },
             { protectionRemovedReason: { not: "unpaired_by_parent_pin" } },
+            { protectionRemovedAt: { lte: expect.any(Date) } },
           ],
         },
         data: expect.objectContaining({ status: "online", protectionRemovedAt: null, protectionRemovedReason: null }),

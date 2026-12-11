@@ -16,6 +16,7 @@ import { LOCATION_GRANT_STATES, locateNowRefusal } from "../lib/locationGrant.js
 import {
   PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN,
   protectionOffAt,
+  UNPAIRED_BY_PARENT_PIN_STICKY_MS,
 } from "../lib/deviceSetup.js";
 import { commandRefusal, parseCapabilities, setupFor, withStoredGroups, withStoredProfiles } from "../lib/capabilities.js";
 import {
@@ -1248,7 +1249,7 @@ export async function deviceRoutes(app: FastifyInstance) {
     const priorRemovedAt = (device as unknown as { protectionRemovedAt?: Date | null }).protectionRemovedAt ?? null;
     const priorRemovedReason =
       (device as unknown as { protectionRemovedReason?: string | null }).protectionRemovedReason ?? null;
-    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted, priorRemovedReason);
+    const protectionOff = protectionOffAt(priorRemovedAt, adminGranted, priorRemovedReason, now);
     // osra-security#115: never write `status` or clear `protectionRemovedAt` from an earlier request
     // snapshot. First write updates metadata only (`lastSeen`, battery, grants, capabilities, boot);
     // second awaited write transitions `status` atomically via a conditional `updateMany` guarded on
@@ -1295,8 +1296,10 @@ export async function deviceRoutes(app: FastifyInstance) {
       });
     } else if (adminGranted && priorRemovedAt !== null) {
       // #1419 + #1647 + osra-security#115: Device Admin granted again ends a `parent_pin` suppression
-      // ONLY when `protectionRemovedAt` still equals `priorRemovedAt` at write time AND the row has
-      // not been marked `unpaired_by_parent_pin`.
+      // ONLY when `protectionRemovedAt` still equals `priorRemovedAt` at write time AND either the
+      // row is not `unpaired_by_parent_pin` OR the bounded 60 s handoff window has elapsed (proving
+      // the phone kept its credentials because unpair did not finish).
+      const stickyCutoff = new Date(now.getTime() - UNPAIRED_BY_PARENT_PIN_STICKY_MS);
       await prisma.device.updateMany({
         where: {
           id,
@@ -1304,6 +1307,7 @@ export async function deviceRoutes(app: FastifyInstance) {
           OR: [
             { protectionRemovedReason: null },
             { protectionRemovedReason: { not: PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN } },
+            { protectionRemovedAt: { lte: stickyCutoff } },
           ],
         },
         data: {

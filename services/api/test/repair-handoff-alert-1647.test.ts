@@ -313,12 +313,15 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
     await app.close();
   });
 
-  it("keeps unpaired_by_parent_pin sticky offline when adminGranted telemetry arrives, while preserving parent_pin admin recovery", async () => {
-    const removedAt = new Date("2026-12-11T10:00:00.000Z");
-    expect(protectionOffAt(removedAt, true, "unpaired_by_parent_pin")).toBe(true);
-    expect(protectionOffAt(removedAt, true, "parent_pin")).toBe(false);
-    expect(protectionOffAt(removedAt, false, "parent_pin")).toBe(true);
-    expect(protectionOffAt(null, true, "unpaired_by_parent_pin")).toBe(false);
+  it("keeps unpaired_by_parent_pin sticky offline during the 60 s handoff window (+5 s), recovers after +90 s if unpair was interrupted, and preserves parent_pin recovery", async () => {
+    const nowMs = Date.now();
+    const recentRemovedAt = new Date(nowMs - 5_000);
+    const elapsedRemovedAt = new Date(nowMs - 90_000);
+    expect(protectionOffAt(recentRemovedAt, true, "unpaired_by_parent_pin", new Date(nowMs))).toBe(true);
+    expect(protectionOffAt(elapsedRemovedAt, true, "unpaired_by_parent_pin", new Date(nowMs))).toBe(false);
+    expect(protectionOffAt(recentRemovedAt, true, "parent_pin", new Date(nowMs))).toBe(false);
+    expect(protectionOffAt(recentRemovedAt, false, "parent_pin", new Date(nowMs))).toBe(true);
+    expect(protectionOffAt(null, true, "unpaired_by_parent_pin", new Date(nowMs))).toBe(false);
 
     const matchWhere = (row: Record<string, unknown>, where: Record<string, unknown>): boolean => {
       if (where.id !== undefined && row.id !== where.id) return false;
@@ -326,12 +329,13 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
       if (where.protectionRemovedAt instanceof Date) {
         const cur = row.protectionRemovedAt as Date | null;
         if (!cur || cur.getTime() !== where.protectionRemovedAt.getTime()) return false;
-      } else if (
-        where.protectionRemovedAt &&
-        typeof where.protectionRemovedAt === "object" &&
-        "not" in where.protectionRemovedAt
-      ) {
-        if (row.protectionRemovedAt === null) return false;
+      } else if (where.protectionRemovedAt && typeof where.protectionRemovedAt === "object") {
+        const cond = where.protectionRemovedAt as { not?: unknown; lte?: Date };
+        if ("not" in cond && row.protectionRemovedAt === null) return false;
+        if (cond.lte instanceof Date) {
+          const cur = row.protectionRemovedAt as Date | null;
+          if (!cur || cur.getTime() > cond.lte.getTime()) return false;
+        }
       }
       if (where.protectionRemovedReason === null && row.protectionRemovedReason !== null) return false;
       if (
@@ -348,15 +352,27 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
       return true;
     };
 
-    const unpairedRow: Record<string, unknown> = {
-      id: "dev-unpaired-1",
+    const unpairedRecentRow: Record<string, unknown> = {
+      id: "dev-unpaired-5s",
       childId: "child-1",
       platform: "android",
       model: "SM-F721B",
       status: "offline",
-      pairedAt: new Date("2026-12-10T10:00:00.000Z"),
-      setupCompletedAt: new Date("2026-12-10T10:05:00.000Z"),
-      protectionRemovedAt: removedAt,
+      pairedAt: new Date(nowMs - 86_400_000),
+      setupCompletedAt: new Date(nowMs - 86_000_000),
+      protectionRemovedAt: recentRemovedAt,
+      protectionRemovedReason: "unpaired_by_parent_pin",
+      child: { id: "child-1", familyId: "fam-1", displayName: "Zayd" },
+    };
+    const unpairedElapsedRow: Record<string, unknown> = {
+      id: "dev-unpaired-90s",
+      childId: "child-1",
+      platform: "android",
+      model: "SM-F721B",
+      status: "offline",
+      pairedAt: new Date(nowMs - 86_400_000),
+      setupCompletedAt: new Date(nowMs - 86_000_000),
+      protectionRemovedAt: elapsedRemovedAt,
       protectionRemovedReason: "unpaired_by_parent_pin",
       child: { id: "child-1", familyId: "fam-1", displayName: "Zayd" },
     };
@@ -366,9 +382,9 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
       platform: "android",
       model: "SM-F721B",
       status: "offline",
-      pairedAt: new Date("2026-12-10T10:00:00.000Z"),
-      setupCompletedAt: new Date("2026-12-10T10:05:00.000Z"),
-      protectionRemovedAt: removedAt,
+      pairedAt: new Date(nowMs - 86_400_000),
+      setupCompletedAt: new Date(nowMs - 86_000_000),
+      protectionRemovedAt: recentRemovedAt,
       protectionRemovedReason: "parent_pin",
       child: { id: "child-1", familyId: "fam-1", displayName: "Zayd" },
     };
@@ -378,14 +394,15 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
       platform: "android",
       model: "SM-F721B",
       status: "offline",
-      pairedAt: new Date("2026-12-10T10:00:00.000Z"),
-      setupCompletedAt: new Date("2026-12-10T10:05:00.000Z"),
-      protectionRemovedAt: removedAt,
+      pairedAt: new Date(nowMs - 86_400_000),
+      setupCompletedAt: new Date(nowMs - 86_000_000),
+      protectionRemovedAt: recentRemovedAt,
       protectionRemovedReason: "unpaired_by_parent_pin",
       child: { id: "child-1", familyId: "fam-1", displayName: "Zayd" },
     };
     const rows = new Map<string, Record<string, unknown>>([
-      [String(unpairedRow.id), unpairedRow],
+      [String(unpairedRecentRow.id), unpairedRecentRow],
+      [String(unpairedElapsedRow.id), unpairedElapsedRow],
       [String(pinRemovedRow.id), pinRemovedRow],
       [String(raceRow.id), raceRow],
     ]);
@@ -413,19 +430,32 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
 
     const app = await buildApp(deviceRoutes, "/v1/devices");
 
-    // 1. Direct adminGranted telemetry on an `unpaired_by_parent_pin` device stays offline and preserves marker.
-    const res1 = await app.inject({
+    // 1. Report at +5 s with adminGranted stays offline and preserves the disconnect marker.
+    const res5s = await app.inject({
       method: "POST",
-      url: "/v1/devices/dev-unpaired-1/telemetry",
-      headers: deviceHeader(app, { deviceId: "dev-unpaired-1", childId: "child-1", familyId: "fam-1" }),
+      url: "/v1/devices/dev-unpaired-5s/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-unpaired-5s", childId: "child-1", familyId: "fam-1" }),
       payload: { batteryPct: 80, capabilities: ADMIN_GRANTED_CAPS },
     });
-    expect(res1.statusCode, res1.body).toBe(202);
-    expect(unpairedRow.status).toBe("offline");
-    expect(unpairedRow.protectionRemovedAt).toEqual(removedAt);
-    expect(unpairedRow.protectionRemovedReason).toBe("unpaired_by_parent_pin");
+    expect(res5s.statusCode, res5s.body).toBe(202);
+    expect(unpairedRecentRow.status).toBe("offline");
+    expect(unpairedRecentRow.protectionRemovedAt).toEqual(recentRemovedAt);
+    expect(unpairedRecentRow.protectionRemovedReason).toBe("unpaired_by_parent_pin");
 
-    // 2. Concurrent race: pre-read saw `parent_pin` at the same timestamp, but DB transitioned to
+    // 2. Report at +90 s with adminGranted proves the phone kept its credentials (unpair interrupted)
+    //    and recovers to online, clearing protectionRemovedAt / protectionRemovedReason atomically.
+    const res90s = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dev-unpaired-90s/telemetry",
+      headers: deviceHeader(app, { deviceId: "dev-unpaired-90s", childId: "child-1", familyId: "fam-1" }),
+      payload: { batteryPct: 81, capabilities: ADMIN_GRANTED_CAPS },
+    });
+    expect(res90s.statusCode, res90s.body).toBe(202);
+    expect(unpairedElapsedRow.status).toBe("online");
+    expect(unpairedElapsedRow.protectionRemovedAt).toBeNull();
+    expect(unpairedElapsedRow.protectionRemovedReason).toBeNull();
+
+    // 3. Concurrent race at +5 s: pre-read saw `parent_pin`, but DB transitioned to
     //    `unpaired_by_parent_pin` before the conditional `updateMany` ran — marker MUST NOT be cleared.
     prismaMock.device.findUnique.mockResolvedValueOnce({
       ...raceRow,
@@ -439,17 +469,17 @@ describe("#1647 Part 2: unpaired_by_parent_pin alert + pending Lock/Ring disposi
     });
     expect(resRace.statusCode, resRace.body).toBe(202);
     expect(raceRow.status).toBe("offline");
-    expect(raceRow.protectionRemovedAt).toEqual(removedAt);
+    expect(raceRow.protectionRemovedAt).toEqual(recentRemovedAt);
     expect(raceRow.protectionRemovedReason).toBe("unpaired_by_parent_pin");
 
-    // 3. Control (#1419): `parent_pin` removal with `adminGranted: true` still recovers to online.
-    const res2 = await app.inject({
+    // 4. Control (#1419): `parent_pin` removal at +5 s with `adminGranted: true` still recovers immediately.
+    const resPin = await app.inject({
       method: "POST",
       url: "/v1/devices/dev-pin-removed-1/telemetry",
       headers: deviceHeader(app, { deviceId: "dev-pin-removed-1", childId: "child-1", familyId: "fam-1" }),
       payload: { batteryPct: 85, capabilities: ADMIN_GRANTED_CAPS },
     });
-    expect(res2.statusCode, res2.body).toBe(202);
+    expect(resPin.statusCode, resPin.body).toBe(202);
     expect(pinRemovedRow.status).toBe("online");
     expect(pinRemovedRow.protectionRemovedAt).toBeNull();
     expect(pinRemovedRow.protectionRemovedReason).toBeNull();

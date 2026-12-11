@@ -83,24 +83,34 @@ export function shouldHoldTamperDuringSetup(
 /**
  * #1647: protectionRemovedReason recorded when the child phone clears its own pairing via parent PIN
  * (Re-pair). Unlike `parent_pin` (Device Admin removed for uninstall), Device Admin remains granted
- * on Android during Re-pair, so an in-flight `adminGranted` telemetry upload must never clear this
- * disconnect marker or flip the retired enrollment back to `online`.
+ * on Android during Re-pair, so an in-flight `adminGranted` telemetry upload must not clear this
+ * disconnect marker during the handoff window. After `UNPAIRED_BY_PARENT_PIN_STICKY_MS` (60 s — well
+ * above the child's 3.5 s pre-clear POST timeout), an authenticated `adminGranted` telemetry upload
+ * proves the pairing was never cleared (e.g., Activity destroyed before `clearPairing()`) and allows
+ * `#1419` recovery so the phone never stays permanently stuck offline.
  */
 export const PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN = "unpaired_by_parent_pin";
+export const UNPAIRED_BY_PARENT_PIN_STICKY_MS = 60_000;
 
 /**
  * #1419 / #1647: the parent's device list must not call a phone "online" while its protection was
- * removed with the PIN and Device Admin is still gone — or after an explicit parent-PIN disconnect
- * (`unpaired_by_parent_pin`), even if an in-flight telemetry report still sees Device Admin granted.
- * One pure rule, shared with the telemetry writer.
+ * removed with the PIN and Device Admin is still gone — or during the bounded 60 s handoff window
+ * after an explicit parent-PIN disconnect (`unpaired_by_parent_pin`), even if an in-flight telemetry
+ * report still sees Device Admin granted. One pure rule, shared with the telemetry writer.
  */
 export function protectionOffAt(
   protectionRemovedAt: Date | null | undefined,
   adminGranted: boolean,
   protectionRemovedReason?: string | null,
+  now: Date = new Date(),
 ): boolean {
   if (protectionRemovedAt == null) return false;
-  if (protectionRemovedReason === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN) return true;
+  if (
+    protectionRemovedReason === PROTECTION_REMOVED_REASON_UNPAIRED_BY_PARENT_PIN &&
+    now.getTime() - protectionRemovedAt.getTime() < UNPAIRED_BY_PARENT_PIN_STICKY_MS
+  ) {
+    return true;
+  }
   return !adminGranted;
 }
 

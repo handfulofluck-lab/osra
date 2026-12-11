@@ -393,6 +393,7 @@ describe("#1454 item 1: check-ins, command acks, and activity refresh lastSeen &
         OR: [
           { protectionRemovedReason: null },
           { protectionRemovedReason: { not: "unpaired_by_parent_pin" } },
+          { protectionRemovedAt: { lte: expect.any(Date) } },
         ],
       },
       data: { status: "online", protectionRemovedAt: null, protectionRemovedReason: null },
