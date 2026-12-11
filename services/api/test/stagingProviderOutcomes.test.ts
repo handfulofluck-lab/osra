@@ -10,6 +10,31 @@ const both = { trace_id: trace, region: "eu-central-1", mode: "both", outcomes: 
 const unavailable = { status: "unavailable", reason: "unavailable" };
 
 describe("private provider receipts", () => {
+  const uncertain = { status: "uncertain", reason: "uncalibrated_language" };
+  const stockholm = { ...both, region: "eu-north-1", mode: "own", outcomes: { own: uncertain } };
+
+  it("records a completed uncertain CPU receipt without attributing a model finding", () => {
+    // Mutant: treating an uncalibrated receipt as an outage or as a calibrated score.
+    const result = readProviderAnalysis(stockholm, "own", trace);
+    expect(result.providers.own).toEqual({ ...uncertain, region: "eu-north-1" });
+    expect(result.verdict).toEqual({ flagged: false, severity: "info", concernTypes: [] });
+    expect(readOwnScanScoreReceipt(stockholm, result.providers.own)).toBeUndefined();
+    expect(readProviderModelSnapshot(stockholm, result.providers.own)).toBeUndefined();
+    expect(flaggedProviders(result.providers)).toEqual({});
+  });
+
+  it.each([
+    { trace_id: "different-trace" },
+    { region: "eu-central-1" },
+    { outcomes: { own: { ...uncertain, flagged: true } } },
+    { outcomes: { own: { ...uncertain, reason: "unavailable" } } },
+    { outcomes: { own: unavailable } },
+  ])("rejects an unauthenticated or malformed uncertain receipt %j", (change) => {
+    expect(readProviderAnalysis({ ...stockholm, ...change }, "own", trace)).toEqual({
+      providers: { own: unavailable }, verdict: null,
+    });
+  });
+
   it("retains Stockholm on the staged own-model outcome and parent alert attribution", () => {
     const outcome = readProviderAnalysis({ ...both, region: "eu-north-1", mode: "own", outcomes: { own } }, "own", trace);
     expect(outcome.providers.own).toMatchObject({ status: "scored", region: "eu-north-1" });
