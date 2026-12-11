@@ -1812,6 +1812,7 @@
   "blockedSiteNamesNotCollected": "Les noms des sites ne sont pas encore collectés ; seul le blocage est donc affiché.",
   "alertTitleDailyLimit": "Limite quotidienne atteinte",
   "alertTitleAppBlocked": "App bloquée",
+  "alertTitleTimeRequest": "Demande de temps supplémentaire",
   "alertTitleGeofence": "Alerte de lieu",
   "alertTitleAiConcern": "Contenu préoccupant",
   "alertTitleCyberbullying": "Cyberharcèlement possible",
