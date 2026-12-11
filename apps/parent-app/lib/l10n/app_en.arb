@@ -3852,6 +3852,96 @@
   "setupRoutineCardBody": "No screen time limit, bedtime or school hours yet.",
   "setupRoutineCardAction": "Set up",
   "consentDeclaredByParent": "Declared by parent",
+  "screenTimeOpenDesc": "Limits, extra time and today's use",
+  "stAddTimeHeader": "Add time · today only",
+  "stEveryWeekHeader": "Every week",
+  "stHoursMinutes": "{hours} {minutes}",
+  "stIphoneNotYet": "Not yet available on iPhone: time used and daily limits work on Android phones only.",
+  "stLeftToday": "{left} left today",
+  "stLess": "Less time on {label}",
+  "stLoadFailed": "Couldn't load screen time.",
+  "stMore": "More time on {label}",
+  "stNeverCounted": "Never counted",
+  "stNeverCountedCount": "{count, plural, =1{1 app is always allowed} other{{count} apps are always allowed}}",
+  "stNeverCountedNone": "No apps are always allowed yet",
+  "stNoLimit": "No limit",
+  "stNoLimitSet": "No daily limit is set",
+  "stNoUseYet": "No app use reported yet today",
+  "stOverLimit": "{over} over today's limit",
+  "stRestOfTodayHint": "Bedtime and blocked apps still apply.",
+  "stRestOfTodayHold": "Removing the limit for the rest of today",
+  "stRestOfTodayLabel": "Remove the screen time limit for the rest of today",
+  "stSameAsSchoolDays": "Same as school days",
+  "stSaveFailed": "Couldn't save the limit.",
+  "stSaved": "Saved. The phone picks it up when it next checks in.",
+  "stSchoolDays": "School days",
+  "stUsedOf": "{used} used of {limit}",
+  "stUsedToday": "{used} used today",
+  "stView": "View",
+  "stWeekend": "Weekend",
+  "stWhereTimeWent": "Where today's time went",
+  "@stHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "@stLeftToday": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "@stLess": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@stMore": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@stNeverCountedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@stOverLimit": {
+    "placeholders": {
+      "over": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedOf": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedToday": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
   "aboutDeviceMenu": "About this device",
   "aboutDeviceRowApp": "OSRA app",
   "aboutDeviceRowVersion": "Version",

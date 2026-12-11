@@ -5656,6 +5656,116 @@ class AppLocalizationsTr extends AppLocalizations {
   String get consentDeclaredByParent => 'Ebeveyn beyanı';
 
   @override
+  String get screenTimeOpenDesc => 'Sınırlar, ek süre ve bugünkü kullanım';
+
+  @override
+  String get stAddTimeHeader => 'Süre ekle · yalnızca bugün';
+
+  @override
+  String get stEveryWeekHeader => 'Her hafta';
+
+  @override
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
+
+  @override
+  String get stIphoneNotYet =>
+      'iPhone\'da henüz kullanılamıyor: kullanılan süre ve günlük sınırlar yalnızca Android telefonlarda çalışır.';
+
+  @override
+  String stLeftToday(String left) {
+    return 'Bugün $left kaldı';
+  }
+
+  @override
+  String stLess(String label) {
+    return '$label için süreyi azalt';
+  }
+
+  @override
+  String get stLoadFailed => 'Ekran süresi yüklenemedi.';
+
+  @override
+  String stMore(String label) {
+    return '$label için süreyi artır';
+  }
+
+  @override
+  String get stNeverCounted => 'Her zaman izinli';
+
+  @override
+  String stNeverCountedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uygulama her zaman izinli',
+      one: '1 uygulama her zaman izinli',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get stNeverCountedNone => 'Henüz her zaman izinli uygulama yok';
+
+  @override
+  String get stNoLimit => 'Sınır yok';
+
+  @override
+  String get stNoLimitSet => 'Günlük sınır ayarlanmadı';
+
+  @override
+  String get stNoUseYet => 'Bugün henüz uygulama kullanımı bildirilmedi';
+
+  @override
+  String stOverLimit(String over) {
+    return 'Bugünkü sınırı $over aştı';
+  }
+
+  @override
+  String get stRestOfTodayHint =>
+      'Uyku vakti ve engellenen uygulamalar geçerli olmaya devam eder.';
+
+  @override
+  String get stRestOfTodayHold => 'Bugünün geri kalanı için sınır kaldırılıyor';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Bugünün geri kalanı için ekran süresi sınırını kaldır';
+
+  @override
+  String get stSameAsSchoolDays => 'Okul günleriyle aynı';
+
+  @override
+  String get stSaveFailed => 'Sınır kaydedilemedi.';
+
+  @override
+  String get stSaved =>
+      'Kaydedildi. Telefon bir sonraki bağlantısında bunu uygular.';
+
+  @override
+  String get stSchoolDays => 'Okul günleri';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$limit sınırının $used kadarı kullanıldı';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'Bugün $used kullanıldı';
+  }
+
+  @override
+  String get stView => 'Görüntüle';
+
+  @override
+  String get stWeekend => 'Hafta sonu';
+
+  @override
+  String get stWhereTimeWent => 'Bugünkü kullanım dağılımı';
+
+  @override
   String get aboutDeviceMenu => 'Bu cihaz hakkında';
 
   @override
