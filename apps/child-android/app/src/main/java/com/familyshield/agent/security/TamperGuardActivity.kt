@@ -145,7 +145,7 @@ open class TamperGuardActivity : ComponentActivity() {
                     // One alert per lockout: the parent is told the gate is closed, not told again for each
                     // further attempt inside the same closed gate.
                     attemptStore.write(PinLockout.markedAlerted(failed))
-                    TamperAlertWorker.enqueue(
+                    TamperAlertWorker.enqueueAndPostImmediately(
                         this,
                         // #792 (Antigravity B1): the lockout has its own type. Sent as TYPE_GUARD_TRIGGERED it
                         // carried a window of 5+ and TamperAlertWorker.bodyFor replaced this sentence with the

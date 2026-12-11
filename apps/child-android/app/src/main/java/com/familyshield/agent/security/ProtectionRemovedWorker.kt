@@ -30,28 +30,32 @@ class ProtectionRemovedWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val outcome = dispatchNow(applicationContext)
-        return when (outcome) {
-            ProtectionRemovedDispatchOutcome.SENT -> {
-                Log.i(TAG, "PIN-authorized protection-removed event delivered")
-                Result.success()
+        return try {
+            val outcome = dispatchNow(applicationContext)
+            when (outcome) {
+                ProtectionRemovedDispatchOutcome.SENT -> {
+                    Log.i(TAG, "PIN-authorized protection-removed event delivered")
+                    Result.success()
+                }
+                ProtectionRemovedDispatchOutcome.ALREADY_DONE,
+                ProtectionRemovedDispatchOutcome.DROP_NOT_PAIRED,
+                ProtectionRemovedDispatchOutcome.DROP_ENROLLMENT_MISMATCH,
+                ProtectionRemovedDispatchOutcome.DROP_PIN_NOT_CONFIGURED,
+                ProtectionRemovedDispatchOutcome.DROP_ADMIN_REENABLED -> {
+                    Log.i(TAG, "protection-removed upload skipped ($outcome)")
+                    Result.success()
+                }
+                ProtectionRemovedDispatchOutcome.RETRY -> {
+                    Log.w(TAG, "protection-removed upload failed transiently; retrying")
+                    Result.retry()
+                }
+                ProtectionRemovedDispatchOutcome.PERMANENT_FAILURE -> {
+                    Log.w(TAG, "protection-removed upload permanently rejected; stopping retries")
+                    Result.failure()
+                }
             }
-            ProtectionRemovedDispatchOutcome.ALREADY_DONE,
-            ProtectionRemovedDispatchOutcome.DROP_NOT_PAIRED,
-            ProtectionRemovedDispatchOutcome.DROP_ENROLLMENT_MISMATCH,
-            ProtectionRemovedDispatchOutcome.DROP_PIN_NOT_CONFIGURED,
-            ProtectionRemovedDispatchOutcome.DROP_ADMIN_REENABLED -> {
-                Log.i(TAG, "protection-removed upload skipped ($outcome)")
-                Result.success()
-            }
-            ProtectionRemovedDispatchOutcome.RETRY -> {
-                Log.w(TAG, "protection-removed upload failed transiently; retrying")
-                Result.retry()
-            }
-            ProtectionRemovedDispatchOutcome.PERMANENT_FAILURE -> {
-                Log.w(TAG, "protection-removed upload permanently rejected; stopping retries")
-                Result.failure()
-            }
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
         }
     }
 

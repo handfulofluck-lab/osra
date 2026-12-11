@@ -38,6 +38,14 @@ import java.util.concurrent.TimeUnit
 class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        return try {
+            doWorkInternal()
+        } finally {
+            com.familyshield.agent.recovery.WorkerHeartbeat.recordWorkerCompleted()
+        }
+    }
+
+    private suspend fun doWorkInternal(): Result {
         val type = inputData.getString(KEY_TYPE) ?: return Result.success()
         val detail = inputData.getString(KEY_DETAIL) ?: ""
         val app = inputData.getString(KEY_APP).orEmpty()
@@ -133,7 +141,9 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // osra-security#29 review (Claude): the unbind alert never gives up. The poll cannot take over — the
             // state is written before the POST — so a capped retry would mean an offline phone tells nobody. The
             // dedupe key makes a repeat safe.
-            if (shouldRetry(type, runAttemptCount, networkError = e is java.io.IOException)) Result.retry() else Result.failure()
+            val tlsError = isTlsException(e)
+            val networkError = !tlsError && e is java.io.IOException
+            if (shouldRetry(type, runAttemptCount, networkError = networkError, tlsError = tlsError)) Result.retry() else Result.failure()
         }
     }
 
@@ -277,19 +287,49 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         /**
-         * Whether failing attempt N is worth another try. The unbind alert never gives up: the poll reads the state
-         * this worker writes, so a capped retry would leave an offline phone telling nobody.
+         * #1658 Part B (Ahmed 7619096332): distinguishes TLS/SSL failures (`SSLException`, a subclass
+         * of `IOException`) from plain offline/connectivity `IOException` so a broken TLS path caps
+         * retries instead of spinning every 60 s forever.
          */
-        internal fun shouldRetry(type: String, runAttemptCount: Int, networkError: Boolean = false): Boolean =
-            // #1658: with no network constraint an offline phone fails every try, so a network failure never
-            // counts toward the cap. Only an answer from the server (or another error) can end the retries.
-            networkError || type == TYPE_ACCESSIBILITY_OFF || runAttemptCount < MAX_ATTEMPTS_PER_ALERT
+        internal fun isTlsException(error: Throwable): Boolean {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 8) {
+                if (current is javax.net.ssl.SSLException) return true
+                current = current.cause
+                depth += 1
+            }
+            return false
+        }
+
+        /**
+         * Whether failing attempt N is worth another try.
+         *
+         * - Plain offline/network failures (`networkError = true`, `tlsError = false`) never count
+         *   toward the cap, so an offline phone delivers the alert whenever connectivity returns.
+         * - TLS/SSL failures (`tlsError = true`, Ahmed's #1659 note 7619096332) cap at
+         *   [MAX_TLS_ATTEMPTS_PER_ALERT] so a broken TLS path cannot drain battery indefinitely.
+         * - The unbind alert (`TYPE_ACCESSIBILITY_OFF`) never gives up on non-TLS errors: the poll
+         *   reads the state this worker writes, so a capped retry would leave an offline phone silent.
+         */
+        internal fun shouldRetry(
+            type: String,
+            runAttemptCount: Int,
+            networkError: Boolean = false,
+            tlsError: Boolean = false,
+        ): Boolean {
+            if (tlsError) return runAttemptCount < MAX_TLS_ATTEMPTS_PER_ALERT
+            return networkError || type == TYPE_ACCESSIBILITY_OFF || runAttemptCount < MAX_ATTEMPTS_PER_ALERT
+        }
 
         /** #1658: linear retry step, so an offline phone tries again within minutes of reconnecting. */
         internal const val RETRY_BACKOFF_SECONDS = 60L
 
         /** How many times an ordinary tamper alert retries before giving up. */
         internal const val MAX_ATTEMPTS_PER_ALERT = 5
+
+        /** #1658 Part B (Ahmed 7619096332): cap for TLS/SSL failures at 60 s linear backoff (~10 min). */
+        internal const val MAX_TLS_ATTEMPTS_PER_ALERT = 10
 
         /**
          * Issue #227 D1 (Claude's review): one unique name per type meant a new window's enqueue
@@ -587,6 +627,122 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                         }
                     }
                 }.onFailure { Log.w(TAG, "direct location tamper alert '$type' failed; expedited worker will retry", it) }
+            }
+        }
+
+        /**
+         * #1658 Part B (item 3): direct-POST-first helper for the 5 tamper alert types that
+         * previously relied solely on WorkManager (`TYPE_VPN_REVOKED`, `TYPE_ACCESSIBILITY_OFF`,
+         * `TYPE_BLOCK_BYPASS`, `TYPE_PIN_LOCKOUT`, `TYPE_SETUP_INCOMPLETE`).
+         *
+         * Always enqueues the durable expedited [TamperAlertWorker] first for offline/retry safety,
+         * then launches a bounded (`4 s`) direct HTTP POST sharing [DISPATCH_MUTEX],
+         * [TamperAlertDispatcher], and the exact same `dedupeKey`/`postKey` and setup guards as
+         * [doWork]. If the direct POST lands first, the queued worker skips via `TamperState`.
+         */
+        fun enqueueAndPostImmediately(
+            context: Context,
+            type: String,
+            detail: String = "",
+            eventAtMs: Long = 0L,
+            attemptCount: Int = 0,
+            app: String = "",
+            layout: String = "",
+            accessibilityState: String = "",
+            recoveryRoute: String = "",
+        ) {
+            val appContext = context.applicationContext
+            runCatching {
+                enqueue(
+                    context = appContext,
+                    type = type,
+                    detail = detail,
+                    eventAtMs = eventAtMs,
+                    attemptCount = attemptCount,
+                    app = app,
+                    layout = layout,
+                    accessibilityState = accessibilityState,
+                    recoveryRoute = recoveryRoute,
+                )
+            }.onFailure { Log.w(TAG, "could not enqueue expedited tamper alert '$type'", it) }
+
+            directAlertScope.launch {
+                runCatching {
+                    kotlinx.coroutines.withTimeout(DIRECT_ALERT_TIMEOUT_MS) {
+                        val entry = EntryPointAccessors.fromApplication(appContext, WorkerEntryPoint::class.java)
+                        val settings = entry.agentSettings()
+                        val childId = settings.childId() ?: return@withTimeout
+                        val deviceId = settings.deviceId()
+                        com.familyshield.agent.setup.SetupCompletionStore.seedUpgradeLatchIfNeeded(appContext, deviceId)
+                        val setupCompleted = com.familyshield.agent.setup.SetupCompletionStore.isCompletedForDevice(appContext, deviceId)
+                        val upgradeSeeded = com.familyshield.agent.setup.SetupCompletionStore.isUpgradeSeededForDevice(appContext, deviceId)
+                        if (type == TYPE_SETUP_INCOMPLETE &&
+                            com.familyshield.agent.setup.FirstRunOrderPolicy.shouldDropSetupIncompleteAtSendTime(
+                                setupCompletedOnce = setupCompleted,
+                                upgradeSeededWithMissingGrants = upgradeSeeded,
+                            )
+                        ) {
+                            return@withTimeout
+                        }
+                        if (type != TYPE_SETUP_INCOMPLETE && !setupCompleted) {
+                            return@withTimeout
+                        }
+                        val dedupeKey = dedupeKeyFor(
+                            type = type,
+                            deviceId = deviceId,
+                            guardWindow = null,
+                            app = app,
+                            layout = layout,
+                            eventAtMs = eventAtMs,
+                            adminRemovedAtMs = 0L,
+                            attemptCount = attemptCount,
+                        )
+                        val postKey = when {
+                            type == TYPE_SETUP_INCOMPLETE && dedupeKey != null ->
+                                "$dedupeKey:${app.ifBlank { detail }}"
+                            else -> dedupeKey
+                        }
+                        if (type == TYPE_ACCESSIBILITY_OFF) {
+                            runCatching {
+                                settings.recordAccessibilityEnabled(false)
+                                settings.recordTamperAlert(
+                                    com.familyshield.agent.receivers.AccessibilityOffPolicy.TYPE,
+                                    eventAtMs,
+                                )
+                            }
+                        }
+                        val dispatcher = TamperAlertDispatcher(
+                            wasPosted = { TamperState.isTamperAlertPosted(appContext, it) },
+                            recordPosted = { TamperState.markTamperAlertPosted(appContext, it) },
+                        )
+                        DISPATCH_MUTEX.withLock {
+                            val postedNow = dispatcher.dispatch(postKey) {
+                                entry.apiService().postInternalAlert(
+                                    AlertDto(
+                                        childId = childId,
+                                        deviceId = deviceId,
+                                        severity = severityFor(type),
+                                        category = "tamper",
+                                        title = TITLES[type] ?: "Protection was changed",
+                                        body = bodyFor(type, detail, null),
+                                        metadata = metadataFor(type, app, layout, accessibilityState, recoveryRoute),
+                                        dedupeKey = dedupeKey,
+                                        attemptCount = when (type) {
+                                            TYPE_PIN_LOCKOUT -> attemptCount.takeIf { it > 0 }
+                                            else -> null
+                                        },
+                                    ),
+                                )
+                            }
+                            if (postedNow) {
+                                Log.i(
+                                    TAG,
+                                    "tamper alert '$type' sent directly (dedupeKey=${TamperAlertDedupe.maskDedupeKey(dedupeKey, deviceId)})",
+                                )
+                            }
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "direct tamper alert '$type' failed; expedited worker will retry", it) }
             }
         }
     }

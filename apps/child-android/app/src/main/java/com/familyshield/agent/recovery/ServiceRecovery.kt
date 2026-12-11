@@ -24,7 +24,7 @@ import dagger.hilt.android.EntryPointAccessors
  * Issue #1085: re-establish what the OS took away, on the work tick that already exists.
  *
  * The phone's own cleaner kills the process (`OneKeyClean` on MIUI), the VPN unbinds and Android leaves the
- * accessibility service marked crashed. WorkManager is the one thing that still starts us — the 60-second
+ * accessibility service marked crashed. WorkManager is the one thing that still starts us — the 15-minute
  * command poll and the 15-minute telemetry tick both begin a fresh process — so the recovery runs there
  * rather than on a new timer: nothing new to schedule, nothing new for the battery to pay, and it is exactly
  * the moment we learn that the last process died.
@@ -130,7 +130,7 @@ object ServiceRecovery {
         }
         val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(context)
         if (bindingState != com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND) return
-        com.familyshield.agent.security.TamperAlertWorker.enqueue(
+        com.familyshield.agent.security.TamperAlertWorker.enqueueAndPostImmediately(
             context = context,
             type = com.familyshield.agent.security.TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
             detail = "The OSRA accessibility service was turned off on this device",

@@ -150,7 +150,7 @@ class AccessibilityMonitorService : AccessibilityService() {
                 com.familyshield.agent.setup.SetupCompletionStore.recordNotifiedMissingFingerprint(this, deviceId, fingerprint)
                 val labels = missing.map { getString(it.titleRes) }
                 runCatching {
-                    TamperAlertWorker.enqueue(
+                    TamperAlertWorker.enqueueAndPostImmediately(
                         this,
                         TamperAlertWorker.TYPE_SETUP_INCOMPLETE,
                         detail = com.familyshield.agent.setup.FirstRunOrderPolicy.missingPermissionsAlertBody(labels),
@@ -595,7 +595,7 @@ class AccessibilityMonitorService : AccessibilityService() {
             val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(this)
             val isEnabledButNotBound = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
             runCatching {
-                TamperAlertWorker.enqueue(
+                TamperAlertWorker.enqueueAndPostImmediately(
                     this,
                     TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
                     detail = "The OSRA accessibility service was turned off on this device",
@@ -1060,7 +1060,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         }
         if (step.reportBypass) {
             Log.w(TAG, "block overlay: $pkg still visible in ${layout.name.lowercase()} after the raises; telling the parent (#175)")
-            TamperAlertWorker.enqueue(
+            TamperAlertWorker.enqueueAndPostImmediately(
                 this,
                 TamperAlertWorker.TYPE_BLOCK_BYPASS,
                 eventAtMs = step.episodeStartMs,
