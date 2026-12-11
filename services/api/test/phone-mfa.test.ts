@@ -380,6 +380,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
       mfaSmsEnabled: false,
       phoneVerified: true,
       maskedPhone: "***33",
+      otpChannel: "sms",
     });
     expect(status.body).not.toContain("501112233");
 
@@ -745,7 +746,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
 
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      const makeParent = (id: string, email: string) => ({
+      const makeParent = (id: string, email: string, phoneNumber: string) => ({
         id,
         familyId: "fam-1",
         email,
@@ -754,13 +755,13 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
         role: "owner",
         mfaEnabled: true,
         mfaSecret: null,
-        phoneNumber: "+971501112233",
+        phoneNumber,
         phoneVerifiedAt: new Date("2026-11-28T00:00:00Z"),
         mfaSmsEnabled: true,
         sessionVersion: 0,
       });
 
-      const p1 = makeParent("p-cap-1", "p1@example.invalid");
+      const p1 = makeParent("p-cap-1", "p1@example.invalid", "+971501112233");
       prismaMock.parent.findUnique.mockResolvedValue(p1);
 
       // 2 login sends consume p1's daily cap=2.
@@ -785,12 +786,12 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
       expect(thirdP1.json().error).toBe("sms_daily_limit_reached");
 
       // Other parents push global daily count to 5 (triggering spike threshold=5), then 6th hits global cap.
-      for (const [id, email] of [
-        ["p-cap-2", "p2@example.invalid"],
-        ["p-cap-3", "p3@example.invalid"],
-        ["p-cap-4", "p4@example.invalid"],
+      for (const [id, email, phone] of [
+        ["p-cap-2", "p2@example.invalid", "+971501112234"],
+        ["p-cap-3", "p3@example.invalid", "+971501112235"],
+        ["p-cap-4", "p4@example.invalid", "+971501112236"],
       ]) {
-        prismaMock.parent.findUnique.mockResolvedValue(makeParent(id, email));
+        prismaMock.parent.findUnique.mockResolvedValue(makeParent(id, email, phone));
         const r = await app.inject({
           method: "POST",
           url: "/v1/auth/login",
@@ -801,7 +802,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
       }
 
       // 6th global send -> 429 sms_global_limit_reached.
-      prismaMock.parent.findUnique.mockResolvedValue(makeParent("p-cap-5", "p5@example.invalid"));
+      prismaMock.parent.findUnique.mockResolvedValue(makeParent("p-cap-5", "p5@example.invalid", "+971501112237"));
       const globalBlocked = await app.inject({
         method: "POST",
         url: "/v1/auth/login",
@@ -851,6 +852,7 @@ describe("Item 13 (ADR-0052): parent phone verification & phone-code (SMS) 2FA",
     expect(disabledLogin.json()).toEqual({
       error: "mfa_sms_unavailable",
       deliveryStatus: "disabled",
+      channel: "sms",
       recoveryOptions: ["recovery_code", "mfa_reset"],
     });
 

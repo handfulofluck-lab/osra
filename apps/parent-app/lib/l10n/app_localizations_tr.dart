@@ -465,6 +465,42 @@ class AppLocalizationsTr extends AppLocalizations {
   String get noDevicesRegistered => 'Kayıtlı cihaz yok';
 
   @override
+  String get renameDevice => 'Cihazı yeniden adlandır';
+
+  @override
+  String get renameDeviceTitle => 'Cihazı yeniden adlandır';
+
+  @override
+  String get deviceNameLabel => 'Cihaz adı';
+
+  @override
+  String get deviceNameHint => 'örn. Okul telefonu';
+
+  @override
+  String get deviceNameHelper =>
+      'Bu adı yalnızca siz ve diğer ebeveyn görürsünüz.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Model adını kullan ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Cihaz için bir ad girin.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'En fazla $max karakter kullanın.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Cihaz yeniden adlandırıldı';
+
+  @override
+  String get renameDeviceFailed =>
+      'Cihaz yeniden adlandırılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
   String get removeDevice => 'Cihazı kaldır';
 
   @override
@@ -3837,6 +3873,42 @@ class AppLocalizationsTr extends AppLocalizations {
   String get appsNotYetOnIphone => 'iPhone\'da henüz kullanılamıyor';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Uygulama ayrıntıları $child adlı çocuğun iPhone\'unda kalır';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple, uygulama listesini ve kullanım dakikalarını diğer uygulamalarla paylaşmaz. Yine de $child adlı çocuğun iPhone\'undan uygulamaları engelleyebilir ve sınır koyabilirsiniz.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Nasıl çalışır';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Ekran süresi: $child adlı çocuğun iPhone\'unda gösterilir';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle =>
+      'iPhone\'da uygulama kontrolü nasıl çalışır';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child adlı çocuğun iPhone\'unda OSRA\'yı açın ve yönetmek istediğiniz uygulamaları gruplayın.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Her uygulama grubu telefonunuzdaki OSRA\'da görünür; dilediğiniz zaman engelleyebilir veya izin verebilirsiniz.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Uygulama başına kullanım dakikalarını görmek için $child adlı çocuğun iPhone\'unda Ayarlar > Ekran Süresi\'ni açın.';
+  }
+
+  @override
   String get appAboutThisApp => 'Bu uygulama hakkında';
 
   @override
@@ -5268,4 +5340,255 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'Bu ailedeki rolünüz uyarıları kapsamadığı için bu telefona uyarı bildirimi gelmez. Aile sahibi bunu değiştirebilir.';
+
+  @override
+  String get alertTitleAgentUpdated => 'OSRA bir telefonda güncellendi';
+
+  @override
+  String get alertTitleDeviceSilent =>
+      'Bir telefon bildirim göndermeyi durdurdu';
+
+  @override
+  String get alertTitleProtectionOff => 'OSRA koruması kapatıldı';
+
+  @override
+  String get alertTitleAdminRemoved => 'Kaldırma koruması kapatıldı';
+
+  @override
+  String get alertTitleRemovalAttempt => 'Birisi korumayı kaldırmaya çalıştı';
+
+  @override
+  String get alertTitlePinLocked => 'Çok fazla hatalı ebeveyn PIN denemesi';
+
+  @override
+  String get alertTitleFilterOff => 'Web filtresinin bağlantısı kesildi';
+
+  @override
+  String get alertTitleFilterBypassed => 'Web filtresi atlatıldı';
+
+  @override
+  String get alertTitleOverlayRevoked => 'Engelleme ekranı izni kaldırıldı';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model yeniden başlatıldı.';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'Çocuğunuz engellenmiş bir uygulamayı açmaya çalıştı.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'Çocuğunuz ekran süresi sınırına ulaştı.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.';
+
+  @override
+  String get alertBodySos =>
+      'Çocuğunuz bir SOS uyarısı gönderdi. Durumunu kontrol etmek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'Endişe verici içerik algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'Olası siber zorbalık algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'Olası kendine zarar verme riski algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyGrooming =>
+      'Olası istismar amaçlı yaklaşım algılandı. İncelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyTamper =>
+      'OSRA koruması ilginizi gerektiriyor. Ne olduğunu incelemek için OSRA\'yı açın.';
+
+  @override
+  String get alertBodyAgentUpdated => 'OSRA bir telefonda güncellendi.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return 'Yeni eşleştirilen $newModel, önceki $replacedModel kaydının yerini aldı ve erişimini iptal etti. Bu telefonu siz yeniden eşleştirmediyseniz çocuğunuzun cihazlarını kontrol edin.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'OSRA korumasını atlatabilecek bir VPN algılandı.';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'Çocuğunuz bir uygulama yüklemek için izin istedi.';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'Bilinmeyen bir kişi çocuğunuzla iletişime geçti.';
+
+  @override
+  String get alertBodyRingGeneric =>
+      'Telefon çaldırma hakkında bir güncelleme var.';
+
+  @override
+  String get alertBodyGeneric => 'Bu uyarıyı incelemek için OSRA\'yı açın.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model, $minutes dakikadır bildirim göndermedi.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'Çocuğunuz $label konumuna girdi.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'Çocuğunuz $label konumundan ayrıldı.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return '$app içinde bir güvenlik endişesi algılandı.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged =>
+      'İşaretlenmiş bir YouTube videosu izlendi.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'Bu numaraya WhatsApp üzerinden 6 haneli bir kod göndereceğiz.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return '$masked ile biten numaraya WhatsApp üzerinden 6 haneli bir kod gönderdik.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return '$seconds sn içinde yeni kod gönder';
+  }
+
+  @override
+  String get phoneWhatsAppFallback =>
+      'Kodu alamıyor musunuz? Daha sonra tekrar deneyin.';
+
+  @override
+  String get whatsappLoginTitle => 'WhatsApp ile gelen kodu girin';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return '$masked ile biten telefona WhatsApp üzerinden 6 haneli bir kod gönderdik. Kod 5 dakika içinde geçerliliğini yitirir.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'WhatsApp kodları';
+
+  @override
+  String get whatsappSectionBody =>
+      'WhatsApp üzerinden 6 haneli giriş kodu alın. Ayrıca bir doğrulayıcı uygulaması kurduysanız OSRA onun kodunu ister.';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp kodları açık';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp kodları kapalı';
+
+  @override
+  String get whatsappTurnOnButton => 'WhatsApp kodlarını aç';
+
+  @override
+  String get whatsappTurnOffButton => 'WhatsApp kodlarını kapat';
+
+  @override
+  String get whatsappErrCountry =>
+      'WhatsApp kodları bu ülkedeki numaralar için henüz kullanılamıyor.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Şu anda WhatsApp kodu gönderemiyoruz. Birkaç dakika sonra tekrar deneyin.';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp kodları şimdilik kapalı.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Bu numaraya WhatsApp kodu gönderilemedi. Kontrol edip tekrar deneyin.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Bu kod doğru değil. WhatsApp\'ı kontrol edip tekrar deneyin.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA güncellemesi';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA güncellemesi yüklenmedi';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA eski sürümde';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName OSRA güncellemesini yüklemedi. Yüklenene kadar telefon eski sürümde kalır.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName telefonu eski bir OSRA sürümünde. Mevcut sürüm bu sırada korumaya devam eder.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'Google Play Protect sorarsa';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return '$childName telefonunda güncelleme için bir dokunuş gerekiyor';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; Yine de yükle seçeneğine dokunun.';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Telefondaki: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Hazır: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect güncellemeyi tarar';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Yine de yükle seçeneğine dokunun';
+
+  @override
+  String get playProtectStepDone => 'Güncelleme otomatik olarak tamamlanır';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect taraması';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Yine de yükle';
+
+  @override
+  String get playProtectAnimDone => 'Güncellendi';
 }

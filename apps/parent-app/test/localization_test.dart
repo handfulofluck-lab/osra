@@ -807,12 +807,48 @@ void main() {
       final en = await AppLocalizations.delegate.load(const Locale('en'));
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'block_bypass'), 'An app got around the block');
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'agent_data_cleared'), "OSRA's data was cleared on a phone");
-      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleTamper);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'protection_screen_opened'), en.alertTitleRemovalAttempt);
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'some_future_type'), en.alertTitleTamper);
       expect(en.alertTitleFor('tamper', 'x', isEnglish: true), en.alertTitleTamper);
       expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: 'block_bypass'), ar.alertTitleBlockBypass);
       expect(ar.alertTitleBlockBypass, isNot(en.alertTitleBlockBypass));
       // The type only refines a tamper alert; another category ignores it.
       expect(en.alertTitleFor('sos', 'x', isEnglish: true, tamperType: 'block_bypass'), en.alertTitleSos);
+    });
+
+    // Karim, 23 Nov (#1010): every tamper type an agent or the server sends has its own title in all 7 locales.
+    test('every tamper type the agents and the server send has its own title in EN and AR', () async {
+      final ar = await arabic();
+      final en = await AppLocalizations.delegate.load(const Locale('en'));
+      const types = <String>[
+        'block_bypass',
+        'agent_data_cleared',
+        'app_uninstalled',
+        'protection_removed_for_uninstall',
+        'setup_complete',
+        'setup_incomplete',
+        'location_disabled',
+        'location_restored',
+        'replaced',
+        'device_silent',
+        'accessibility',
+        'accessibility_off',
+        'device_admin_removed',
+        'protection_screen_opened',
+        'parent_pin_locked',
+        'content_filter_disconnected',
+        'proxy_failed',
+        'private_dns_bypass',
+        'proxy_disabled',
+        'overlay_revoked',
+      ];
+      for (final t in types) {
+        expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: t), isNot(en.alertTitleTamper), reason: t);
+        expect(ar.alertTitleFor('tamper', 'x', isEnglish: false, tamperType: t), isNot(ar.alertTitleTamper), reason: t);
+      }
+      expect(en.alertTitleFor('tamper', 'Agent updated', isEnglish: true, tamperType: 'replaced'), 'OSRA was updated on a phone');
+      expect(ar.alertTitleFor('tamper', 'Agent updated', isEnglish: false, tamperType: 'replaced'), 'تم تحديث تطبيق أسرة للأطفال على أحد الهواتف');
+      expect(en.alertTitleFor('tamper', 'x', isEnglish: true, tamperType: 'device_silent'), 'A phone stopped reporting');
     });
 
     /// The drift guard for the blocking finding: the fixture, the mapping and
@@ -831,7 +867,7 @@ void main() {
         expect(arTitle, isNot(ar.alertTitleGeneric), reason: 'ar "$category" fell through to the generic title');
         expect(arTitle, isNot('SERVER TITLE'), reason: 'ar "$category" leaked the server English title');
       }
-      expect(serverAlertCategories, hasLength(14));
+      expect(serverAlertCategories, hasLength(15));
     });
 
     /// `serverAlertCategories` is a copy of the server's enum, so it is checked
@@ -891,6 +927,23 @@ void main() {
       expect(en.searchRiskCategory('late_night'), 'Late at night');
       expect(en.searchRiskCategory('future_tag'), 'future_tag');
       expect(ar.searchRiskCategory('future_tag'), 'future_tag');
+    });
+
+    test('#1637 gambling search risk tag is localized across all 7 OSRA locales', () async {
+      final expected = <String, String>{
+        'en': 'Gambling',
+        'ar': 'المقامرة',
+        'fr': 'Jeux d’argent',
+        'id': 'Perjudian',
+        'ms': 'Perjudian',
+        'tr': 'Kumar',
+        'ur': 'جوا',
+      };
+      for (final entry in expected.entries) {
+        final loc = await AppLocalizations.delegate.load(Locale(entry.key));
+        expect(loc.searchRiskCategory('gambling'), entry.value, reason: 'locale=${entry.key}');
+        expect(loc.searchRiskCategory(' GAMBLING '), entry.value, reason: 'trimmed locale=${entry.key}');
+      }
     });
   });
 

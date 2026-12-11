@@ -14,6 +14,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/play_protect_update_card.dart';
 import 'pair_qr_payload.dart';
 import 'pair_qr_screen.dart' show pairClaimDeviceLabel;
 
@@ -766,6 +767,8 @@ class _PairP05ScreenState extends ConsumerState<PairP05Screen> {
                   ),
               ],
               const SizedBox(height: AppSpace.lg),
+              PlayProtectUpdateCard.pairing(childName: childName),
+              const SizedBox(height: AppSpace.md),
               OutlinedButton.icon(
                 key: const ValueKey('p05SendInstallLinkButton'),
                 onPressed: _sendInstallLink,

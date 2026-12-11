@@ -207,6 +207,10 @@ class Device {
   final String childId;
   final String platform;
   final String model;
+
+  /// #1574: optional parent-chosen label for this device (1–30 chars, family-scoped).
+  /// Null uses the reported hardware [model].
+  final String? displayName;
   final String osVersion;
   final String status;
   final int batteryPct;
@@ -238,6 +242,7 @@ class Device {
     required this.childId,
     required this.platform,
     required this.model,
+    this.displayName,
     required this.osVersion,
     required this.status,
     required this.batteryPct,
@@ -255,6 +260,10 @@ class Device {
         childId: _str(json['childId']),
         platform: _str(json['platform']),
         model: _str(json['model']),
+        displayName: () {
+          final raw = _strOrNull(json['displayName'])?.trim();
+          return (raw == null || raw.isEmpty) ? null : raw;
+        }(),
         osVersion: _str(json['osVersion']),
         status: _str(json['status'], 'offline'),
         batteryPct: _int(json['batteryPct']),
@@ -306,6 +315,39 @@ class Device {
   /// "no report yet". A setup that failed to parse comes back the same way
   /// (`services/api/src/lib/capabilities.ts` `setupFor`), so this is the one test both cases share.
   bool get hasCapabilityReport => setup?.reportedAt != null;
+
+  /// #1574: whether a parent-chosen custom name distinct from [model] is currently set.
+  bool get hasCustomName {
+    final custom = displayName?.trim();
+    if (custom == null || custom.isEmpty) return false;
+    return custom != model.trim();
+  }
+
+  /// #1574: single source of truth for the parent-facing device label across every surface.
+  String get effectiveName {
+    final custom = displayName?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    return model;
+  }
+
+  /// #1574: returns a copy with an updated [displayName] (pass null to reset to hardware [model]).
+  Device withDisplayName(String? nextDisplayName) => Device(
+        id: id,
+        childId: childId,
+        platform: platform,
+        model: model,
+        displayName: nextDisplayName,
+        osVersion: osVersion,
+        status: status,
+        batteryPct: batteryPct,
+        lastSeen: lastSeen,
+        pushToken: pushToken,
+        setup: setup,
+        capabilityGrants: capabilityGrants,
+        capabilityFlavour: capabilityFlavour,
+        setupCompletedAt: setupCompletedAt,
+        hasSetupCompletedAtField: hasSetupCompletedAtField,
+      );
 }
 
 /// ADR-0034 decision 3 — the "Phone setup" answer for one device.
@@ -327,6 +369,7 @@ class DeviceSetup {
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
   final bool updateStale;
+  final PendingUpdate? pendingUpdate;
 
   const DeviceSetup({
     this.reportedAt,
@@ -336,12 +379,17 @@ class DeviceSetup {
     this.profiles,
     this.groups,
     this.updateStale = false,
+    this.pendingUpdate,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        pendingUpdate: json['pendingUpdate'] is Map
+            ? PendingUpdate.tryFromJson(
+                Map<String, dynamic>.from(json['pendingUpdate'] as Map))
+            : null,
         features: json['features'] is Map
             ? {
                 for (final e in (json['features'] as Map).entries)
@@ -372,6 +420,34 @@ class DeviceSetup {
   /// `not_supported` (the server's word), so an absent key is "the phone did not say", and the screen says
   /// nothing rather than something false.
   String? feature(String key) => features[key];
+}
+
+/// #1646: current vs ready build codes for a waiting Child Full over-the-air update.
+class PendingUpdate {
+  final int currentBuild;
+  final int readyBuild;
+  final DateTime? detectedAt;
+
+  const PendingUpdate({
+    required this.currentBuild,
+    required this.readyBuild,
+    this.detectedAt,
+  });
+
+  static PendingUpdate? tryFromJson(Map<String, dynamic> json) {
+    final current = json['currentBuild'];
+    final ready = json['readyBuild'];
+    final currentInt = current is num ? current.toInt() : null;
+    final readyInt = ready is num ? ready.toInt() : null;
+    if (currentInt == null || readyInt == null || currentInt <= 0 || readyInt <= currentInt) {
+      return null;
+    }
+    return PendingUpdate(
+      currentBuild: currentInt,
+      readyBuild: readyInt,
+      detectedAt: DateTime.tryParse(_str(json['detectedAt'])),
+    );
+  }
 }
 
 /// osra-security#6 item 2 — how many other users or profiles the phone holds, and of what kinds.

@@ -2,10 +2,9 @@ package com.familyshield.agent.security
 
 import android.content.Context
 import android.util.Log
-import androidx.work.Constraints
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
@@ -16,6 +15,7 @@ import com.familyshield.agent.network.dto.AlertDto
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.TimeUnit
 
 /**
  * Posts one `tamper` alert to the parent (ADR-0010 §4). Enqueued as expedited work by
@@ -133,7 +133,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             // osra-security#29 review (Claude): the unbind alert never gives up. The poll cannot take over — the
             // state is written before the POST — so a capped retry would mean an offline phone tells nobody. The
             // dedupe key makes a repeat safe.
-            if (shouldRetry(type, runAttemptCount)) Result.retry() else Result.failure()
+            if (shouldRetry(type, runAttemptCount, networkError = e is java.io.IOException)) Result.retry() else Result.failure()
         }
     }
 
@@ -280,8 +280,13 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
          * Whether failing attempt N is worth another try. The unbind alert never gives up: the poll reads the state
          * this worker writes, so a capped retry would leave an offline phone telling nobody.
          */
-        internal fun shouldRetry(type: String, runAttemptCount: Int): Boolean =
-            type == TYPE_ACCESSIBILITY_OFF || runAttemptCount < MAX_ATTEMPTS_PER_ALERT
+        internal fun shouldRetry(type: String, runAttemptCount: Int, networkError: Boolean = false): Boolean =
+            // #1658: with no network constraint an offline phone fails every try, so a network failure never
+            // counts toward the cap. Only an answer from the server (or another error) can end the retries.
+            networkError || type == TYPE_ACCESSIBILITY_OFF || runAttemptCount < MAX_ATTEMPTS_PER_ALERT
+
+        /** #1658: linear retry step, so an offline phone tries again within minutes of reconnecting. */
+        internal const val RETRY_BACKOFF_SECONDS = 60L
 
         /** How many times an ordinary tamper alert retries before giving up. */
         internal const val MAX_ATTEMPTS_PER_ALERT = 5
@@ -358,10 +363,12 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             recoveryRoute: String = "",
         ) {
             val request = OneTimeWorkRequestBuilder<TamperAlertWorker>()
-                // Review of osra-security#29 (Claude): without this the worker keeps failing while the phone is
-                // offline, and with the capped exponential backoff the first successful attempt can land hours
-                // after reconnect. A constraint makes WorkManager wait for the network instead of burning retries.
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                // #1658: no network constraint. With OSRA's VPN up, Android can leave a CONNECTED job waiting for
+                // hours while the phone is online (Redmi 4 and 10 Dec), so the alert never went out. The worker tries
+                // the POST instead. A network failure always retries (see shouldRetry), and linear backoff keeps the
+                // first try after a reconnect within minutes, not the hours exponential backoff reaches
+                // (osra-security#29).
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setInputData(
                     workDataOf(

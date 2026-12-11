@@ -464,6 +464,42 @@ class AppLocalizationsId extends AppLocalizations {
   String get noDevicesRegistered => 'Belum ada perangkat terdaftar';
 
   @override
+  String get renameDevice => 'Ganti nama perangkat';
+
+  @override
+  String get renameDeviceTitle => 'Ganti nama perangkat';
+
+  @override
+  String get deviceNameLabel => 'Nama perangkat';
+
+  @override
+  String get deviceNameHint => 'mis. Ponsel sekolah';
+
+  @override
+  String get deviceNameHelper =>
+      'Hanya Anda dan orang tua pendamping yang melihat nama ini.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Gunakan nama model ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Masukkan nama untuk perangkat ini.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'Gunakan maksimal $max karakter.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Nama perangkat diperbarui';
+
+  @override
+  String get renameDeviceFailed =>
+      'Tidak dapat mengganti nama perangkat. Periksa koneksi internet Anda lalu coba lagi.';
+
+  @override
   String get removeDevice => 'Hapus perangkat';
 
   @override
@@ -3845,6 +3881,41 @@ class AppLocalizationsId extends AppLocalizations {
   String get appsNotYetOnIphone => 'Belum tersedia di iPhone';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Detail aplikasi tetap di iPhone $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple tidak membagikan daftar aplikasi maupun menit penggunaan ke aplikasi lain. Anda tetap dapat memblokir aplikasi dan menetapkan batas dari iPhone $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Cara kerjanya';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Waktu layar: ditampilkan di iPhone $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'Cara kerja kontrol aplikasi di iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Buka OSRA di iPhone $child dan kelompokkan aplikasi yang ingin Anda kelola.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Setiap grup aplikasi muncul di OSRA pada ponsel Anda sehingga Anda dapat memblokir atau mengizinkannya kapan saja.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Untuk melihat menit penggunaan per aplikasi, buka Pengaturan > Durasi Layar di iPhone $child.';
+  }
+
+  @override
   String get appAboutThisApp => 'Tentang aplikasi ini';
 
   @override
@@ -5280,4 +5351,255 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get notifyLevelsNoAlertAccess =>
       'Peran Anda di keluarga ini tidak mencakup peringatan, sehingga ponsel ini tidak menerima notifikasi peringatan. Pemilik keluarga dapat mengubahnya.';
+
+  @override
+  String get alertTitleAgentUpdated => 'OSRA diperbarui di sebuah ponsel';
+
+  @override
+  String get alertTitleDeviceSilent => 'Sebuah ponsel berhenti melapor';
+
+  @override
+  String get alertTitleProtectionOff => 'Perlindungan OSRA dimatikan';
+
+  @override
+  String get alertTitleAdminRemoved =>
+      'Perlindungan penghapusan instalasi dimatikan';
+
+  @override
+  String get alertTitleRemovalAttempt =>
+      'Seseorang mencoba menghapus perlindungan';
+
+  @override
+  String get alertTitlePinLocked =>
+      'Terlalu banyak percobaan PIN orang tua yang salah';
+
+  @override
+  String get alertTitleFilterOff => 'Filter web terputus';
+
+  @override
+  String get alertTitleFilterBypassed => 'Filter web dilewati';
+
+  @override
+  String get alertTitleOverlayRevoked => 'Izin layar pemblokiran dicabut';
+
+  @override
+  String alertBodyDeviceRestarted(String model) {
+    return '$model dimulai ulang.';
+  }
+
+  @override
+  String get alertBodyWebThreat =>
+      'Anak Anda mencoba membuka situs yang diblokir.';
+
+  @override
+  String get alertBodyAppBlocked =>
+      'Anak Anda mencoba membuka aplikasi yang diblokir.';
+
+  @override
+  String get alertBodyScreenTimeExceeded =>
+      'Anak Anda telah mencapai batas waktu layar.';
+
+  @override
+  String get alertBodyGeofenceGeneric =>
+      'Lokasi anak Anda berubah di sekitar tempat tersimpan.';
+
+  @override
+  String get alertBodySos =>
+      'Anak Anda mengirim peringatan SOS. Buka OSRA untuk memeriksanya.';
+
+  @override
+  String get alertBodyAiConcern =>
+      'Konten yang mengkhawatirkan terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodyCyberbullying =>
+      'Kemungkinan perundungan siber terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodySelfHarm =>
+      'Kemungkinan risiko melukai diri terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodyGrooming =>
+      'Kemungkinan grooming terdeteksi. Buka OSRA untuk meninjaunya.';
+
+  @override
+  String get alertBodyTamper =>
+      'Perlindungan OSRA memerlukan perhatian Anda. Buka OSRA untuk meninjau apa yang terjadi.';
+
+  @override
+  String get alertBodyAgentUpdated => 'OSRA diperbarui di sebuah ponsel.';
+
+  @override
+  String alertBodyDeviceReplaced(String newModel, String replacedModel) {
+    return '$newModel yang baru dipasangkan menggantikan pendaftaran $replacedModel sebelumnya dan mencabut aksesnya. Jika Anda tidak memasangkan ulang ponsel ini, periksa perangkat anak Anda.';
+  }
+
+  @override
+  String get alertBodyVpnDetected =>
+      'VPN yang dapat melewati perlindungan OSRA terdeteksi.';
+
+  @override
+  String get alertBodyInstallRequest =>
+      'Anak Anda meminta izin untuk menginstal aplikasi.';
+
+  @override
+  String get alertBodyUnknownContact =>
+      'Anak Anda dihubungi oleh orang yang tidak dikenal.';
+
+  @override
+  String get alertBodyRingGeneric => 'Ada pembaruan tentang dering ponsel.';
+
+  @override
+  String get alertBodyGeneric => 'Buka OSRA untuk meninjau peringatan ini.';
+
+  @override
+  String alertBodyDeviceSilent(String model, int minutes) {
+    return '$model belum melapor selama $minutes menit.';
+  }
+
+  @override
+  String alertBodyGeofenceEnter(String label) {
+    return 'Anak Anda memasuki $label.';
+  }
+
+  @override
+  String alertBodyGeofenceExit(String label) {
+    return 'Anak Anda meninggalkan $label.';
+  }
+
+  @override
+  String alertBodySocialConcern(String app) {
+    return 'Masalah keamanan terdeteksi di $app.';
+  }
+
+  @override
+  String get alertBodyYouTubeFlagged =>
+      'Video YouTube yang ditandai telah ditonton.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'Kami akan mengirim kode 6 digit ke nomor ini melalui WhatsApp.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'Kirim kode baru dalam $seconds dtk';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'Tidak menerima kode? Coba lagi nanti.';
+
+  @override
+  String get whatsappLoginTitle => 'Masukkan kode dari WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked. Kode kedaluwarsa dalam 5 menit.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'Kode WhatsApp';
+
+  @override
+  String get whatsappSectionBody =>
+      'Dapatkan kode masuk 6 digit melalui WhatsApp. Jika Anda juga menyiapkan aplikasi autentikator, OSRA akan meminta kodenya.';
+
+  @override
+  String get whatsappStatusOn => 'Kode WhatsApp aktif';
+
+  @override
+  String get whatsappStatusOff => 'Kode WhatsApp nonaktif';
+
+  @override
+  String get whatsappTurnOnButton => 'Aktifkan kode WhatsApp';
+
+  @override
+  String get whatsappTurnOffButton => 'Nonaktifkan kode WhatsApp';
+
+  @override
+  String get whatsappErrCountry =>
+      'Kode WhatsApp belum tersedia untuk nomor di negara tersebut.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Kami tidak dapat mengirim kode WhatsApp saat ini. Coba lagi dalam beberapa menit.';
+
+  @override
+  String get whatsappErrDisabled => 'Kode WhatsApp sedang dinonaktifkan.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Kami tidak dapat mengirim kode WhatsApp ke nomor tersebut. Periksa nomornya lalu coba lagi.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Kode tidak benar. Periksa WhatsApp Anda lalu coba lagi.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'Pembaruan OSRA';
+
+  @override
+  String get alertTitleUpdateDeclined => 'Pembaruan OSRA tidak dipasang';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA masih versi lama';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName tidak memasang pembaruan OSRA. Ponselnya tetap di versi lama sampai pembaruan dipasang.';
+  }
+
+  @override
+  String alertBodyUpdateOverdue(String childName) {
+    return 'Ponsel $childName menggunakan OSRA versi lama. Versi lama tetap melindungi sementara ini.';
+  }
+
+  @override
+  String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\" saat instalasi atau pembaruan.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'Pembaruan perlu satu ketukan di ponsel $childName';
+  }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\".';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Di ponsel: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Siap: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect memindai pembaruan';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Ketuk \"Tetap instal\"';
+
+  @override
+  String get playProtectStepDone => 'Pembaruan selesai secara otomatis';
+
+  @override
+  String get playProtectAnimScan => 'Pemindaian Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Tetap instal';
+
+  @override
+  String get playProtectAnimDone => 'Diperbarui';
 }

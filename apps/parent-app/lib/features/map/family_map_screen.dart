@@ -239,16 +239,17 @@ class ChildMapSheet extends ConsumerWidget {
       ref.invalidate(deviceCommandHistoryProvider(device.id));
       if (!context.mounted) return;
       final body = response.data;
+      final label = device.effectiveName;
       if (body is Map && body['status'] == 'failed') {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandRefusalText(l10n, command, device.model, body['reason']))),
+          SnackBar(content: Text(commandRefusalText(l10n, command, label, body['reason']))),
         );
         return;
       }
       final queued = switch (command) {
-        'lock' => l10n.familyMapLockQueued(device.model),
-        'ring' => l10n.familyMapRingQueued(device.model),
-        _ => l10n.commandQueued(l10n.commandType(command), device.model),
+        'lock' => l10n.familyMapLockQueued(label),
+        'ring' => l10n.familyMapRingQueued(label),
+        _ => l10n.commandQueued(l10n.commandType(command), label),
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(queued)));
     } on DioException catch (e) {
@@ -256,7 +257,7 @@ class ChildMapSheet extends ConsumerWidget {
         // #434: the keys are the shapes the routes actually send — a `permission_required` 403,
         // a Fastify 429, an agent reason, or a code nobody knows (kept verbatim).
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(commandErrorText(l10n, command, device.model, e))),
+          SnackBar(content: Text(commandErrorText(l10n, command, device.effectiveName, e))),
         );
       }
     }

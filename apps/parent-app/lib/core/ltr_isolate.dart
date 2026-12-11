@@ -21,3 +21,12 @@ String ltrIsolateHost(String value) => ltrIsolate(value.replaceAll('.', '.\u{200
 /// PR #902 (Arabic Language Bureau): narrow 320 px / 200 % rows break inside `.com` unless given a
 /// zero-width break after `@`. Keeping `ltrIsolate` around the address preserves Latin ordering in RTL.
 String ltrIsolateEmail(String value) => ltrIsolate(value.replaceAll('@', '@\u{200B}'));
+
+final RegExp _rtlScriptPattern = RegExp(r'[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]');
+
+/// Directional isolate for a device label (either a hardware model or a parent-authored name, #1574).
+///
+/// Arabic/RTL custom names use FSI (`U+2068..U+2069`) so they are never forced LTR; Latin models and
+/// English names keep LRI (`U+2066..U+2069`) so embedded digits/brands stay LTR inside Arabic text.
+String isolateDeviceLabel(String value) =>
+    _rtlScriptPattern.hasMatch(value) ? firstStrongIsolate(value) : ltrIsolate(value);

@@ -14,6 +14,7 @@ import '../../core/digits.dart';
 import '../../core/limit_duration.dart';
 import '../../core/ltr_isolate.dart';
 import '../../widgets/error_retry_view.dart';
+import '../../widgets/play_protect_update_card.dart';
 import '../../l10n/l10n.dart';
 import 'command_messages.dart';
 import '../../providers/auth_provider.dart';
@@ -36,9 +37,12 @@ import '../social/chat_identity_uncertainty.dart';
 import '../map/child_location_view.dart';
 import 'app_groups_section.dart';
 import 'child_apps_list.dart';
+import 'child_platform.dart';
+import 'iphone_app_details_card.dart';
 import 'command_history_screen.dart' show formatCommandTime;
 import 'device_control_state.dart';
 import 'pending_command_watcher.dart';
+import 'rename_device_sheet.dart';
 
 /// Glyph size of the three top-bar actions (Reports, Search safety, Edit rules). Karim 5 Dec, build 1881.
 const double _kTopBarIconSize = 30;
@@ -60,8 +64,12 @@ class ChildDetailScreen extends ConsumerWidget {
     // #935: keep the live /v1/ws channel subscribed so `command_acked` updates delivery status immediately.
     ref.watch(wsProvider);
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
-    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final devices = [
+      for (final d in overview?.devicesFor(childId) ?? const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
     final rulesBehind = child != null &&
         child.rulesVersion != null &&
         child.appliedRulesVersion != null &&
@@ -201,8 +209,15 @@ class _OverviewTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final overview = ref.watch(familyProvider).valueOrNull;
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
     final child = overview?.children.where((c) => c.id == childId).firstOrNull;
-    final devices = overview?.devicesFor(childId) ?? const <Device>[];
+    final devices = [
+      for (final d in overview?.devicesFor(childId) ?? const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
+    final iphoneOnly = isIphoneOnlyChild(devices);
+    final rules = ref.watch(rulesProvider(childId)).valueOrNull;
+    final dailyLimit = rules?.screenTime.dailyLimitMinutes ?? 0;
     final canManageDevices = overview?.parent.role == 'owner' ||
         overview?.parent.permissions.contains('devices') == true;
     if (overview == null)
@@ -261,29 +276,69 @@ class _OverviewTab extends ConsumerWidget {
                           'ios' => Icons.apple,
                           _ => Icons.devices_other,
                         }),
-                        title: Text(d.model),
-                        subtitle: Text(switch (formatDevicePlatformLabel(
-                            d.platform, d.osVersion)) {
-                          '' => _statusLabel(context, d),
-                          final platformLabel =>
-                            '$platformLabel · ${_statusLabel(context, d)}',
-                        }),
+                        title: Text(
+                          d.effectiveName,
+                          key: ValueKey('deviceCardTitle-${d.id}'),
+                        ),
+                        subtitle: Text(
+                          formatDeviceCardSubtitle(
+                            device: d,
+                            platformLabel: formatDevicePlatformLabel(
+                                d.platform, d.osVersion),
+                            statusLabel: _statusLabel(context, d),
+                          ),
+                          key: ValueKey('deviceCardSubtitle-${d.id}'),
+                        ),
                         trailing: canManageDevices
                             ? PopupMenuButton<String>(
                                 key: ValueKey('deviceActionsMenu-${d.id}'),
-                                tooltip: l10n.removeDevice,
+                                tooltip: MaterialLocalizations.of(context)
+                                    .showMenuTooltip,
                                 icon: const Icon(Icons.more_vert),
                                 onSelected: (value) {
-                                  if (value == 'remove') {
+                                  if (value == 'rename') {
+                                    _renameDevice(context, ref, d);
+                                  } else if (value == 'remove') {
                                     _confirmRemoveDevice(context, ref, d);
                                   }
                                 },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 'remove',
-                                    child: Text(l10n.removeDevice),
-                                  ),
-                                ],
+                                itemBuilder: (menuContext) {
+                                  final errorColor = Theme.of(menuContext)
+                                      .colorScheme
+                                      .error;
+                                  return [
+                                    PopupMenuItem(
+                                      key: ValueKey('renameDeviceMenuItem-${d.id}'),
+                                      value: 'rename',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.edit_outlined, size: 20),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(child: Text(l10n.renameDevice)),
+                                        ],
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      key: ValueKey('removeDeviceMenuItem-${d.id}'),
+                                      value: 'remove',
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.delete_outline,
+                                              size: 20, color: errorColor),
+                                          const SizedBox(width: AppSpace.sm),
+                                          Flexible(
+                                            child: Text(
+                                              l10n.removeDevice,
+                                              style: TextStyle(color: errorColor),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ];
+                                },
                               )
                             : null,
                       ),
@@ -316,6 +371,17 @@ class _OverviewTab extends ConsumerWidget {
                         ),
                       ),
                       // M4 (#1305): device permission list (PhoneSetupSection) moved to Settings > Permissions.
+                      // #1646: when a Child Full update is waiting, show the Play Protect walkthrough card
+                      // with current vs ready version directly on the device card.
+                      if (d.setup?.pendingUpdate case final pending?)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                              AppSpace.lg, AppSpace.xs, AppSpace.lg, AppSpace.sm),
+                          child: PlayProtectUpdateCard.updateWaiting(
+                            childName: child?.displayName,
+                            pendingUpdate: pending,
+                          ),
+                        ),
                       // ADR-0037 PR B3c: the iPhone's app groups, each with a Block switch.
                       AppGroupsSection(device: d),
                       // Plan 3.6: the latest command's real state, straight from the
@@ -326,7 +392,7 @@ class _OverviewTab extends ConsumerWidget {
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: _DeviceDeliverySummary(
-                              deviceId: d.id, deviceModel: d.model),
+                              deviceId: d.id, deviceModel: d.effectiveName),
                         ),
                       ),
                       Padding(
@@ -375,6 +441,51 @@ class _OverviewTab extends ConsumerWidget {
                   subtitle: Text(l10n.bornYear(child.birthYear)),
                 ),
               ),
+              if (iphoneOnly) ...[
+                const SizedBox(height: AppSpace.sm),
+                // #1046 (UI/UX Bureau 7120870405): on the child profile, show the plain iPhone
+                // screen-time line and keep the daily limit visible.
+                Card(
+                  key: const ValueKey('childProfileIphoneScreenTimeCard'),
+                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  elevation: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpace.md),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.phone_iphone,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.screenTimeShownOnIphone(firstStrongIsolate(child.displayName)),
+                                key: const ValueKey('childProfileIphoneScreenTime'),
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              if (dailyLimit > 0) ...[
+                                const SizedBox(height: AppSpace.xxs),
+                                Text(
+                                  l10n.appStateLimit(formatAppLimit(l10n, dailyLimit)),
+                                  key: const ValueKey('childProfileDailyLimit'),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpace.sm),
               FilledButton.tonal(
                 key: const ValueKey('overviewEditRulesButton'),
@@ -963,12 +1074,12 @@ Future<void> _postCommand(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
           content: Text(
-              l10n.commandQueued(l10n.commandType(command), device.model))),
+              l10n.commandQueued(l10n.commandType(command), device.effectiveName))),
     );
   } on DioException catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(commandErrorText(l10n, command, device.model, e))));
+          content: Text(commandErrorText(l10n, command, device.effectiveName, e))));
     }
   } catch (e) {
     if (context.mounted) {
@@ -984,7 +1095,7 @@ Future<void> _postCommand(
 /// mapping, so the parent is never told two different things about one command.
 String _refusalMessage(
         AppLocalizations l10n, String command, Device device, Object? reason) =>
-    commandRefusalText(l10n, command, device.model, reason);
+    commandRefusalText(l10n, command, device.effectiveName, reason);
 
 class _AppsTab extends ConsumerWidget {
   final String childId;
@@ -996,8 +1107,9 @@ class _AppsTab extends ConsumerWidget {
     final rules = ref.watch(rulesProvider(childId));
     final overview = ref.watch(familyProvider).valueOrNull;
     final devices = overview?.devicesFor(childId) ?? const <Device>[];
-    final childHasIphone = devices.any((d) => d.platform == 'ios');
-    final childHasAndroid = devices.any((d) => d.platform == 'android');
+    final childHasIphone = hasIphoneDevice(devices);
+    final childHasAndroid = hasAndroidDevice(devices);
+    final iphoneOnly = isIphoneOnlyChild(devices);
     // U40 (#953): headings exist only for a child who has both phones. With one platform the tab is
     // about one list, and a heading over the only list says nothing a parent cannot see.
     final mixedFamily = childHasAndroid && childHasIphone;
@@ -1054,39 +1166,24 @@ class _AppsTab extends ConsumerWidget {
                   ),
                 ),
               const SizedBox(height: AppSpace.sm),
-            ] else if (childHasIphone) ...[
-              // U42 (#953): the iPhone empty state, so a parent is never told about a PIN or where a
-              // group was made. The child's name is isolated because it is Latin inside an Arabic line.
-              Card(
-                key: const ValueKey('appsTabIphoneSetupCard'),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(l10n.appPickerIosEmptyTitle,
-                          style: Theme.of(context).textTheme.titleSmall),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(l10n.appPickerIosEmptyBody(ltrIsolate(childName)),
-                          style: Theme.of(context).textTheme.bodySmall),
-                      // P-09 (Fix 8): the iPhone app list is not read from the phone yet, and a parent must
-                      // be told that here rather than discover an empty list and guess why.
-                      const SizedBox(height: AppSpace.sm),
-                      Row(
-                        key: const ValueKey('appsTabIphoneNotYet'),
-                        children: [
-                          Icon(Icons.schedule, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          const SizedBox(width: AppSpace.xs),
-                          Flexible(
-                            child: Text(l10n.appsNotYetOnIphone,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+              if (iphoneOnly) ...[
+                // #1046 (UI/UX Bureau 7120870405): keep the plain explanation visible beneath the
+                // iPhone app groups so an iPhone-only child never reads as missing a per-app list.
+                IphoneAppDetailsCard(
+                  key: const ValueKey('appsTabIphoneSetupCard'),
+                  childName: childName,
+                  showNotYetNote: true,
                 ),
+                const SizedBox(height: AppSpace.sm),
+              ],
+            ] else if (childHasIphone) ...[
+              // #1046 (UI/UX Bureau 7120870405): neutral iPhone empty-state card with phone_iphone
+              // icon, surfaceContainer colour, "How it works" 3-step sheet (no PIN copy, U42),
+              // and P-09 Fix 8 "Not yet available on iPhone" note.
+              IphoneAppDetailsCard(
+                key: const ValueKey('appsTabIphoneSetupCard'),
+                childName: childName,
+                showNotYetNote: true,
               ),
               const SizedBox(height: AppSpace.sm),
             ],
@@ -1125,7 +1222,7 @@ class _AppsTab extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
                 child: Center(child: Text(l10n.noPerAppRules)),
               )
-            else if (ruleSet.appRules.isNotEmpty)
+            else if (canManagePerAppRules && ruleSet.appRules.isNotEmpty)
               for (final r in ruleSet.appRules)
                 ListTile(
                   leading: Icon(switch (r.action) {
@@ -1224,9 +1321,12 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
     // F2 (review 7039886009): a child can have more than one phone. One unlabelled button wired to the first
     // device would leave every other device unreachable, and the parent could not tell which phone was asked,
     // so there is one button per device and each names its phone when there is more than one.
-    final devices =
-        ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ??
-            const <Device>[];
+    final renameOverrides = ref.watch(deviceDisplayNameOverridesProvider);
+    final devices = [
+      for (final d in ref.watch(familyProvider).valueOrNull?.devicesFor(childId) ??
+          const <Device>[])
+        resolveDeviceDisplayName(d, renameOverrides),
+    ];
     final locate = devices.isEmpty
         ? null
         : Wrap(
@@ -1245,7 +1345,7 @@ class _LocationTabState extends ConsumerState<_LocationTab> {
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(devices.length == 1
                       ? l10n.commandLocateNow
-                      : '${l10n.commandLocateNow} (${ltrIsolate(d.model)})'),
+                      : '${l10n.commandLocateNow} (${isolateDeviceLabel(d.effectiveName)})'),
                 ),
             ],
           );
@@ -1852,10 +1952,95 @@ String removeDeviceErrorText(AppLocalizations l10n, Object error) {
 bool shouldUseFullScreenRemoveDevice(Size size, TextScaler textScaler) =>
     size.width < 360 || textScaler.scale(1.0) >= 2.0;
 
+/// #1574: opens the Rename device bottom sheet, updates the device card at once,
+/// and shows a 4 s Undo snackbar on success or rolls back on failure.
+Future<void> _renameDevice(
+    BuildContext context, WidgetRef ref, Device device) async {
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.of(context);
+  final api = ref.read(apiClientProvider).raw;
+  final overridesNotifier = ref.read(deviceDisplayNameOverridesProvider.notifier);
+
+  final result = await showRenameDeviceSheet(context, device: device);
+  if (result == null) return;
+
+  final previousDisplayName = device.displayName;
+  final nextDisplayName = result.displayName;
+  final hadPreviousOverride =
+      overridesNotifier.state.containsKey(device.id);
+  final previousOverrideValue = overridesNotifier.state[device.id];
+
+  void setOverride(String? value) {
+    overridesNotifier.state = {
+      ...overridesNotifier.state,
+      device.id: value,
+    };
+  }
+
+  void restoreOverride() {
+    final next = Map<String, String?>.from(overridesNotifier.state);
+    if (hadPreviousOverride) {
+      next[device.id] = previousOverrideValue;
+    } else {
+      next.remove(device.id);
+    }
+    overridesNotifier.state = next;
+  }
+
+  setOverride(nextDisplayName);
+  try {
+    await api.patch(
+      '/v1/devices/${device.id}',
+      data: {'displayName': nextDisplayName},
+    );
+    ref.invalidate(familyProvider);
+    if (!context.mounted) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: kRenameDeviceUndoWindow,
+        content: Text(l10n.renameDeviceSuccess),
+        action: SnackBarAction(
+          label: l10n.undo,
+          onPressed: () {
+            setOverride(previousDisplayName);
+            unawaited(() async {
+              try {
+                await api.patch(
+                  '/v1/devices/${device.id}',
+                  data: {'displayName': previousDisplayName},
+                );
+                ref.invalidate(familyProvider);
+              } catch (e) {
+                setOverride(nextDisplayName);
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+                    ),
+                  ),
+                );
+              }
+            }());
+          },
+        ),
+      ),
+    );
+  } catch (e) {
+    restoreOverride();
+    if (context.mounted) {
+      showErrorSnackBar(
+        context,
+        friendlyErrorText(l10n, e, () => l10n.renameDeviceFailed),
+      );
+    }
+  }
+}
+
 Future<void> _confirmRemoveDevice(
     BuildContext context, WidgetRef ref, Device device) async {
   final l10n = context.l10n;
-  final isolatedModel = firstStrongIsolate(device.model);
+  final isolatedModel = firstStrongIsolate(device.effectiveName);
   final mq = MediaQuery.of(context);
   final fullScreen = shouldUseFullScreenRemoveDevice(mq.size, mq.textScaler);
   final removed = fullScreen

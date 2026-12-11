@@ -33,6 +33,7 @@ const serverAlertCategories = <String>[
   'tamper',
   'vpn_detected',
   'install_request',
+  'update_declined',
   'unknown_contact',
   'ring',
 ];
@@ -111,6 +112,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'tamper' => alertCategoryTamper,
         'vpn_detected' => alertCategoryVpnDetected,
         'install_request' => alertCategoryInstallRequest,
+        'update_declined' => alertCategoryUpdateDeclined,
         'unknown_contact' => alertCategoryUnknownContact,
         'device_restarted' => alertCategoryDeviceRestarted,
         'ring' => alertTitleRing,
@@ -142,8 +144,8 @@ extension AppLocalizationsLabels on AppLocalizations {
         'cyberbullying' => alertTitleCyberbullying,
         'self_harm' => alertTitleSelfHarm,
         'grooming' => alertTitleGrooming,
-        // #443 / #453: a tamper alert's `metadata.type` names what happened, where a title says more than
-        // "protection tampered with". Unknown types keep the generic tamper title.
+        // #443 / #453 / #1010: a tamper alert's `metadata.type` names what happened, where a title says more
+        // than "protection tampered with". Unknown types keep the generic tamper title.
         'tamper' => switch (tamperType) {
             'block_bypass' => alertTitleBlockBypass,
             'agent_data_cleared' => alertTitleDataCleared,
@@ -154,10 +156,23 @@ extension AppLocalizationsLabels on AppLocalizations {
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
+            'replaced' => alertTitleAgentUpdated,
+            'device_silent' => alertTitleDeviceSilent,
+            // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.
+            'accessibility' || 'accessibility_off' => alertTitleProtectionOff,
+            'device_admin_removed' => alertTitleAdminRemoved,
+            'protection_screen_opened' => alertTitleRemovalAttempt,
+            'parent_pin_locked' => alertTitlePinLocked,
+            'content_filter_disconnected' || 'proxy_failed' => alertTitleFilterOff,
+            'private_dns_bypass' || 'proxy_disabled' => alertTitleFilterBypassed,
+            'overlay_revoked' => alertTitleOverlayRevoked,
             _ => alertTitleTamper,
           },
         'vpn_detected' => alertTitleVpnDetected,
         'install_request' => alertTitleInstallRequest,
+        'update_declined' => tamperType == 'update_overdue'
+            ? alertTitleUpdateOverdue
+            : alertTitleUpdateDeclined,
         'unknown_contact' => alertTitleUnknownContact,
         'device_restarted' => alertDeviceRestartedTitle,
         'ring' => alertTitleRing,
@@ -181,6 +196,7 @@ extension AppLocalizationsLabels on AppLocalizations {
         'grooming' || 'grooming_risk' => riskGrooming,
         'violence' => riskViolence,
         'hate_speech' => riskHateSpeech,
+        'gambling' => categoryGambling,
         'ai_concern' => riskAiConcern,
         'late_night' => riskLateNight,
         _ => tag,
@@ -224,11 +240,13 @@ extension AppLocalizationsLabels on AppLocalizations {
 
 String alertBodyFor(Alert alert, AppLocalizations l10n) {
   if (alert.category != 'ring') return alert.body;
+  final bodyKey = alert.metadata['bodyKey'];
+  if (bodyKey == 'alertBodyRingGeneric') return l10n.alertBodyRingGeneric;
   final params = alert.metadata['bodyParams'];
   final values = params is Map ? params : const <String, dynamic>{};
   final ringId = values['ringId']?.toString() ?? '';
   if (ringId.isEmpty) return alert.body;
-  switch (alert.metadata['bodyKey']) {
+  switch (bodyKey) {
     case 'alertBodyRingChildDismissed':
       final count = values['dismissalCount'] is num
           ? (values['dismissalCount'] as num).toInt()

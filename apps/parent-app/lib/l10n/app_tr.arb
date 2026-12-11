@@ -135,6 +135,16 @@
   "devices": "Cihazlar",
   "pairADevice": "Cihaz eşleştir",
   "noDevicesRegistered": "Kayıtlı cihaz yok",
+  "renameDevice": "Cihazı yeniden adlandır",
+  "renameDeviceTitle": "Cihazı yeniden adlandır",
+  "deviceNameLabel": "Cihaz adı",
+  "deviceNameHint": "örn. Okul telefonu",
+  "deviceNameHelper": "Bu adı yalnızca siz ve diğer ebeveyn görürsünüz.",
+  "deviceNameUseModel": "Model adını kullan ({model})",
+  "deviceNameEmpty": "Cihaz için bir ad girin.",
+  "deviceNameTooLong": "En fazla {max} karakter kullanın.",
+  "renameDeviceSuccess": "Cihaz yeniden adlandırıldı",
+  "renameDeviceFailed": "Cihaz yeniden adlandırılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.",
   "removeDevice": "Cihazı kaldır",
   "removeDeviceConfirmTitle": "{device} kaldırılsın mı?",
   "removeDeviceConfirmBody": "Bu telefonun koruması durdurulacak. Tekrar kullanmak için yeniden eşleştirmeniz gerekir.",
@@ -1017,6 +1027,14 @@
   "appsNoMatch": "Eşleşen uygulama yok",
   "appsSentToPhone": "Telefona gönderildi",
   "appsNotYetOnIphone": "iPhone'da henüz kullanılamıyor",
+  "iphoneAppDetailsTitle": "Uygulama ayrıntıları {child} adlı çocuğun iPhone'unda kalır",
+  "iphoneAppDetailsBody": "Apple, uygulama listesini ve kullanım dakikalarını diğer uygulamalarla paylaşmaz. Yine de {child} adlı çocuğun iPhone'undan uygulamaları engelleyebilir ve sınır koyabilirsiniz.",
+  "iphoneAppDetailsHowItWorks": "Nasıl çalışır",
+  "screenTimeShownOnIphone": "Ekran süresi: {child} adlı çocuğun iPhone'unda gösterilir",
+  "iphoneHowItWorksTitle": "iPhone'da uygulama kontrolü nasıl çalışır",
+  "iphoneHowItWorksStep1": "{child} adlı çocuğun iPhone'unda OSRA'yı açın ve yönetmek istediğiniz uygulamaları gruplayın.",
+  "iphoneHowItWorksStep2": "Her uygulama grubu telefonunuzdaki OSRA'da görünür; dilediğiniz zaman engelleyebilir veya izin verebilirsiniz.",
+  "iphoneHowItWorksStep3": "Uygulama başına kullanım dakikalarını görmek için {child} adlı çocuğun iPhone'unda Ayarlar > Ekran Süresi'ni açın.",
   "appAboutThisApp": "Bu uygulama hakkında",
   "appBlockedNamedSnack": "{app} engellendi",
   "socialCheckMessagesIn": "Mesajların kontrol edileceği uygulamalar",
@@ -1427,5 +1445,111 @@
   },
   "socialMuteSenderMuted": "Bu göndericiden gelen yinelenen kısa mesaj bildirimleri sessize alındı.",
   "socialMuteTemplateSuppressed": "Bu göndericiden gelen ve bu mesajla eşleşen mesajların bildirimleri 7 gün boyunca sessize alındı.",
-  "socialMuteNone": "Teşekkürler, yanıtınız kaydedildi. Hiçbir bildirim sessize alınmadı."
+  "socialMuteNone": "Teşekkürler, yanıtınız kaydedildi. Hiçbir bildirim sessize alınmadı.",
+  "alertTitleAgentUpdated": "OSRA bir telefonda güncellendi",
+  "alertTitleDeviceSilent": "Bir telefon bildirim göndermeyi durdurdu",
+  "alertTitleProtectionOff": "OSRA koruması kapatıldı",
+  "alertTitleAdminRemoved": "Kaldırma koruması kapatıldı",
+  "alertTitleRemovalAttempt": "Birisi korumayı kaldırmaya çalıştı",
+  "alertTitlePinLocked": "Çok fazla hatalı ebeveyn PIN denemesi",
+  "alertTitleFilterOff": "Web filtresinin bağlantısı kesildi",
+  "alertTitleFilterBypassed": "Web filtresi atlatıldı",
+  "alertTitleOverlayRevoked": "Engelleme ekranı izni kaldırıldı",
+  "alertBodyDeviceRestarted": "{model} yeniden başlatıldı.",
+  "alertBodyWebThreat": "Çocuğunuz engellenmiş bir siteyi açmaya çalıştı.",
+  "alertBodyAppBlocked": "Çocuğunuz engellenmiş bir uygulamayı açmaya çalıştı.",
+  "alertBodyScreenTimeExceeded": "Çocuğunuz ekran süresi sınırına ulaştı.",
+  "alertBodyGeofenceGeneric": "Çocuğunuzun konumu kayıtlı bir yerin yakınında değişti.",
+  "alertBodySos": "Çocuğunuz bir SOS uyarısı gönderdi. Durumunu kontrol etmek için OSRA'yı açın.",
+  "alertBodyAiConcern": "Endişe verici içerik algılandı. İncelemek için OSRA'yı açın.",
+  "alertBodyCyberbullying": "Olası siber zorbalık algılandı. İncelemek için OSRA'yı açın.",
+  "alertBodySelfHarm": "Olası kendine zarar verme riski algılandı. İncelemek için OSRA'yı açın.",
+  "alertBodyGrooming": "Olası istismar amaçlı yaklaşım algılandı. İncelemek için OSRA'yı açın.",
+  "alertBodyTamper": "OSRA koruması ilginizi gerektiriyor. Ne olduğunu incelemek için OSRA'yı açın.",
+  "alertBodyAgentUpdated": "OSRA bir telefonda güncellendi.",
+  "alertBodyDeviceReplaced": "Yeni eşleştirilen {newModel}, önceki {replacedModel} kaydının yerini aldı ve erişimini iptal etti. Bu telefonu siz yeniden eşleştirmediyseniz çocuğunuzun cihazlarını kontrol edin.",
+  "alertBodyVpnDetected": "OSRA korumasını atlatabilecek bir VPN algılandı.",
+  "alertBodyInstallRequest": "Çocuğunuz bir uygulama yüklemek için izin istedi.",
+  "alertBodyUnknownContact": "Bilinmeyen bir kişi çocuğunuzla iletişime geçti.",
+  "alertBodyRingGeneric": "Telefon çaldırma hakkında bir güncelleme var.",
+  "alertBodyGeneric": "Bu uyarıyı incelemek için OSRA'yı açın.",
+  "alertBodyDeviceSilent": "{model}, {minutes} dakikadır bildirim göndermedi.",
+  "alertBodyGeofenceEnter": "Çocuğunuz {label} konumuna girdi.",
+  "alertBodyGeofenceExit": "Çocuğunuz {label} konumundan ayrıldı.",
+  "alertBodySocialConcern": "{app} içinde bir güvenlik endişesi algılandı.",
+  "alertBodyYouTubeFlagged": "İşaretlenmiş bir YouTube videosu izlendi.",
+  "phoneWhatsAppIntro": "Bu numaraya WhatsApp üzerinden 6 haneli bir kod göndereceğiz.",
+  "phoneWhatsAppCodeSent": "{masked} ile biten numaraya WhatsApp üzerinden 6 haneli bir kod gönderdik.",
+  "phoneResendIn": "{seconds} sn içinde yeni kod gönder",
+  "phoneWhatsAppFallback": "Kodu alamıyor musunuz? Daha sonra tekrar deneyin.",
+  "whatsappLoginTitle": "WhatsApp ile gelen kodu girin",
+  "whatsappLoginBody": "{masked} ile biten telefona WhatsApp üzerinden 6 haneli bir kod gönderdik. Kod 5 dakika içinde geçerliliğini yitirir.",
+  "whatsappSectionTitle": "WhatsApp kodları",
+  "whatsappSectionBody": "WhatsApp üzerinden 6 haneli giriş kodu alın. Ayrıca bir doğrulayıcı uygulaması kurduysanız OSRA onun kodunu ister.",
+  "whatsappStatusOn": "WhatsApp kodları açık",
+  "whatsappStatusOff": "WhatsApp kodları kapalı",
+  "whatsappTurnOnButton": "WhatsApp kodlarını aç",
+  "whatsappTurnOffButton": "WhatsApp kodlarını kapat",
+  "whatsappErrCountry": "WhatsApp kodları bu ülkedeki numaralar için henüz kullanılamıyor.",
+  "whatsappErrUnavailable": "Şu anda WhatsApp kodu gönderemiyoruz. Birkaç dakika sonra tekrar deneyin.",
+  "whatsappErrDisabled": "WhatsApp kodları şimdilik kapalı.",
+  "whatsappErrDeliveryFailed": "Bu numaraya WhatsApp kodu gönderilemedi. Kontrol edip tekrar deneyin.",
+  "whatsappErrWrongCode": "Bu kod doğru değil. WhatsApp'ı kontrol edip tekrar deneyin.",
+  "alertCategoryUpdateDeclined": "OSRA güncellemesi",
+  "alertTitleUpdateDeclined": "OSRA güncellemesi yüklenmedi",
+  "alertTitleUpdateOverdue": "OSRA eski sürümde",
+  "alertBodyUpdateDeclined": "{childName} OSRA güncellemesini yüklemedi. Yüklenene kadar telefon eski sürümde kalır.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "{childName} telefonu eski bir OSRA sürümünde. Mevcut sürüm bu sırada korumaya devam eder.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "Google Play Protect sorarsa",
+  "playProtectPairingCardBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.",
+  "playProtectUpdateWaitingTitle": "{childName} telefonunda güncelleme için bir dokunuş gerekiyor",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; Yine de yükle seçeneğine dokunun.",
+  "playProtectCurrentVersion": "Telefondaki: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Hazır: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect güncellemeyi tarar",
+  "playProtectStepInstallAnyway": "Yine de yükle seçeneğine dokunun",
+  "playProtectStepDone": "Güncelleme otomatik olarak tamamlanır",
+  "playProtectAnimScan": "Play Protect taraması",
+  "playProtectAnimInstallAnyway": "Yine de yükle",
+  "playProtectAnimDone": "Güncellendi"
 }

@@ -95,6 +95,21 @@ class LocationService : Service() {
     private val pingLock = Any()
     private val memoryPings = ArrayList<LocationPingDto>()
     private val accessibilityOffReceiver = AccessibilityOffReceiver()
+
+    /** #1066 A: this service hears PACKAGE_ADDED at runtime, because the manifest receiver cannot. */
+    @Volatile private var installReceiverRegistered = false
+    private val installAddedReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_PACKAGE_ADDED) return
+            val packageId = intent.data?.schemeSpecificPart ?: return
+            val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            val appContext = applicationContext
+            serviceScope.launch {
+                com.familyshield.agent.receivers.InstallAlertDelivery(appContext, api, settings)
+                    .deliverFromBroadcast(packageId, replacing)
+            }
+        }
+    }
     private var locationModeReceiverRegistered = false
     private val locationModeReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
@@ -167,6 +182,23 @@ class LocationService : Service() {
                     androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
                 )
                 locationModeReceiverRegistered = true
+            }
+        }
+        // #1066 A: the agent's foreground service also hears PACKAGE_ADDED, so the install alert fires
+        // even while the accessibility service is unbound. Same delivery object as every other producer.
+        if (!installReceiverRegistered) {
+            val installFilter = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addDataScheme("package")
+            }
+            runCatching {
+                androidx.core.content.ContextCompat.registerReceiver(
+                    this,
+                    installAddedReceiver,
+                    installFilter,
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+                )
+                installReceiverRegistered = true
             }
         }
         runCatching {
@@ -265,6 +297,10 @@ class LocationService : Service() {
         if (locationModeReceiverRegistered) {
             runCatching { unregisterReceiver(locationModeReceiver) }
             locationModeReceiverRegistered = false
+        }
+        if (installReceiverRegistered) {
+            runCatching { unregisterReceiver(installAddedReceiver) }
+            installReceiverRegistered = false
         }
         com.familyshield.agent.security.UnboundTamperWatch.stopIfNoHostRunning()
         runCatching {

@@ -1,6 +1,12 @@
 locals {
   staging_sms_enabled = var.environment == "staging" && var.staging_sms != null
   staging_sms_account = try(tolist(var.allowed_account_ids)[0], "")
+  staging_sms_region  = coalesce(try(var.staging_sms.sms_region, null), var.region)
+  # Secrets the execution role must read for the SMS sender: the email mirror and the SMS code HMAC key.
+  staging_sms_secret_arns = local.staging_sms_enabled ? compact([
+    try(var.staging_sms.email_mirror_secret_arn, null),
+    try(var.staging_sms.code_hmac_secret_arn, null),
+  ]) : []
 }
 
 resource "aws_iam_role" "staging_api_task" {
@@ -34,12 +40,13 @@ resource "aws_iam_role_policy" "staging_api_sms_and_ses" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "SendStagingSimulatorSms"
+        # Simulator in Stockholm, or real sandbox SMS from Frankfurt to verified destination numbers.
+        Sid      = "SendStagingSms"
         Effect   = "Allow"
         Action   = ["sms-voice:SendTextMessage"]
-        Resource = ["arn:aws:sms-voice:${var.region}:${local.staging_sms_account}:*"]
+        Resource = ["arn:aws:sms-voice:${local.staging_sms_region}:${local.staging_sms_account}:*"]
         Condition = {
-          StringEquals = { "aws:RequestedRegion" = var.region }
+          StringEquals = { "aws:RequestedRegion" = local.staging_sms_region }
         }
       },
       {
@@ -56,7 +63,7 @@ resource "aws_iam_role_policy" "staging_api_sms_and_ses" {
 }
 
 resource "aws_iam_role_policy" "staging_sms_api_execution" {
-  count = local.staging_sms_enabled ? 1 : 0
+  count = length(local.staging_sms_secret_arns) > 0 ? 1 : 0
 
   role = data.terraform_remote_state.base.outputs.execution_role_name
   name = "ReadStagingSmsEmailMirrorSecret"
@@ -65,7 +72,7 @@ resource "aws_iam_role_policy" "staging_sms_api_execution" {
     Statement = [{
       Effect   = "Allow"
       Action   = "secretsmanager:GetSecretValue"
-      Resource = [var.staging_sms.email_mirror_secret_arn]
+      Resource = local.staging_sms_secret_arns
     }]
   })
 }
