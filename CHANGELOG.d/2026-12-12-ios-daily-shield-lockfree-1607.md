@@ -1,1 +1,1 @@
-- The iPhone daily-limit shield no longer queues on the screen-time monitor's writer lock: the shield is published after the lock is released, and the block screen reads the atomically saved limit snapshot without taking it (#1607).
+- The iPhone daily-limit shield no longer waits on the screen-time monitor's writer lock: the block screen reads the atomically saved limit snapshot, while every state change still publishes the Managed Settings store inside that lock, so the store can never be left on an older allowance (#1607, osra-security#141, #142).

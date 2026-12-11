@@ -228,29 +228,86 @@ final class DailyScreenTimeTests: XCTestCase {
         let monitor = try monitorSource()
         let readback = try XCTUnwrap(section(of: "static func dailyLimitResetsAt(now: Date = Date()",
                                              until: "static func clear", in: monitor))
-        XCTAssertTrue(readback.contains("DailyScreenTimeState.readSnapshot"))
+        XCTAssertTrue(readback.contains("loadSnapshot"), "the read must not go through a lock-taking helper")
         XCTAssertFalse(readback.contains("withState"))
     }
 
-    /// Mutant, publish: an `updateShield(for:` call goes back inside a `withState` closure, so the shield is
-    /// published while the exclusive lock is held and the extension's read is starved (#1607).
-    func testDailyShieldIsPublishedAfterTheWriterLockIsReleased() throws {
+    /// osra-security#141: every path that changes the shared store does it **inside** the writer lock, so a
+    /// process that read an older allowance cannot publish after a newer grant, threshold or cleanup.
+    ///
+    /// Mutant: move any `updateShield(for:` call out of its `withState` closure — the locked-section check below
+    /// then fails for that entry point, which is the shape the review found at `455c33e2`.
+    func testDailyShieldPublishesInsideTheWriterLock() throws {
         let monitor = try monitorSource()
-        // Each pair: the function to inspect, the text that opens the next one, and the marker that closes the
-        // locked section in the fixed shape of that function.
         let cases = [
-            ("static func reached(", "/// U105: the daily limit's reset time", "}) ?? nil"),
-            ("static func configure(", "static func grant(", "return state"),
-            ("static func grant(", "static func intervalChanged(", ".applied, state)"),
-            ("static func intervalChanged(", "static func reached(", "}) ?? nil"),
+            ("static func configure(", "static func grant("),
+            ("static func grant(", "static func intervalChanged("),
+            ("static func intervalChanged(", "static func reached("),
+            ("static func reached(", "/// U105: the daily limit's reset time"),
         ]
-        for (start, end, unlockMarker) in cases {
+        for (start, end) in cases {
             let text = try XCTUnwrap(section(of: start, until: end, in: monitor), start)
-            let publish = try XCTUnwrap(text.range(of: "updateShield(for:"), start)
-            let unlocked = try XCTUnwrap(text.range(of: unlockMarker), "\(start) has no \(unlockMarker)")
-            XCTAssertGreaterThan(publish.lowerBound, unlocked.upperBound,
-                                 "\(start) publishes the shield before its locked section ends")
+            let locked = try XCTUnwrap(lockedSection(of: text), "\(start) has no withState closure")
+            XCTAssertTrue(locked.contains("updateShield(for:"),
+                          "\(start) publishes the store outside the writer lock")
         }
+    }
+
+    /// osra-security#142: when the writer lock cannot be taken, the body does not run — so no publisher can clear
+    /// a limit the phone is still owed just because this process could not read the state.
+    func testDailyShieldPublishesNothingWhenTheWriterLockCannotBeTaken() throws {
+        let store = DailyScreenTimeFileStore(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent("no-such-dir-\(UUID().uuidString)"))
+        var published = false
+        XCTAssertThrowsError(try store.withLock { _, _ in published = true }) { error in
+            XCTAssertEqual(error as? DailyScreenTimeFileStore.StoreError, .unavailable)
+        }
+        XCTAssertFalse(published, "a failed lock must not reach the publisher")
+    }
+
+    /// osra-security#141, concurrency: eight writers, ten read-modify-write-and-publish rounds each. Every
+    /// publication is inside the critical section that read the state it commits, so the sequence of published
+    /// allowances is strictly increasing and the file ends on the last one — no older allowance ever lands after
+    /// a newer commit. Mutant: move `save` or the publish outside `withLock` and the sequence stops being ordered.
+    func testDailyShieldWritesKeepCommitOrderAcrossWriters() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = DailyScreenTimeFileStore(directory: directory)
+        let start = DailyScreenTimeState(deviceID: "device", limits: .init(weekdayMinutes: 60, weekendMinutes: 120))
+        try store.save(start)
+
+        let published = NSMutableArray()
+        let guardPublished = NSLock()
+        let group = DispatchGroup()
+        // A read-modify-write that is not serialised loses updates the moment two writers overlap, so the
+        // section holds for long enough for a second writer to be inside it if the lock were not taken.
+        let startTogether = DispatchSemaphore(value: 0)
+        for _ in 0..<12 {
+            DispatchQueue.global().async(group: group) {
+                _ = startTogether.wait(timeout: .now() + 5)   // all writers enter together
+                for _ in 0..<20 {
+                    _ = try? store.withLock { _, current in
+                        var next = current ?? start
+                        usleep(2000)
+                        let minutes = (next.limits.weekdayMinutes) + 1
+                        next.limits = DailyScreenTimeLimits(weekdayMinutes: minutes, weekendMinutes: 120)
+                        try store.save(next)
+                        guardPublished.lock()
+                        published.add(minutes)
+                        guardPublished.unlock()
+                    }
+                }
+            }
+        }
+        for _ in 0..<12 { startTogether.signal() }
+        XCTAssertEqual(group.wait(timeout: .now() + 120), .success)
+
+        let values = published.compactMap { $0 as? Int }
+        XCTAssertEqual(values.count, 240)
+        XCTAssertEqual(values, values.sorted(), "a writer published out of commit order")
+        XCTAssertEqual(Set(values).count, values.count, "two writers published the same allowance")
+        XCTAssertEqual(try store.loadSnapshot().limits.weekdayMinutes, 300)
     }
 
     private func saved(_ state: DailyScreenTimeState) throws -> URL {
@@ -268,5 +325,24 @@ final class DailyScreenTimeTests: XCTestCase {
 
     private func section(of start: String, until end: String, in source: String) -> String? {
         source.components(separatedBy: start).last?.components(separatedBy: end).first
+    }
+
+    /// The text inside the first `withState {` closure of `text`, found by matching its braces.
+    private func lockedSection(of text: String) -> String? {
+        guard let open = text.range(of: "withState {") else { return nil }
+        let body = text[open.upperBound...]
+        var depth = 1
+        var index = body.startIndex
+        while index < body.endIndex {
+            switch body[index] {
+            case "{": depth += 1
+            case "}":
+                depth -= 1
+                if depth == 0 { return String(body[body.startIndex..<index]) }
+            default: break
+            }
+            index = body.index(after: index)
+        }
+        return nil
     }
 }

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 /// An authenticated bonus command belongs to the local day on which it was issued.
 struct DailyScreenTimeGrant: Codable, Equatable {
@@ -170,6 +173,52 @@ struct DailyScreenTimeState: Codable, Equatable {
     }
 }
 
+/// The daily-limit state file and the single writer lock that both the app and the activity-monitor extension
+/// take (#1720 review, osra-security#141).
+///
+/// **Ordering rule.** The shared `ManagedSettings` store is published *inside* `withLock`, so the last thing the
+/// device store is told is always the last state committed: a process that read an older allowance cannot publish
+/// after a newer grant, threshold or cleanup. The shield renderer never takes this lock — it reads
+/// `loadSnapshot()`, and `save` replaces the file atomically, so an unlocked read sees a whole snapshot.
+struct DailyScreenTimeFileStore {
+    enum StoreError: Error { case unavailable }
+
+    let directory: URL
+
+    var stateURL: URL { directory.appendingPathComponent("daily-screen-time.json") }
+    var lockURL: URL { directory.appendingPathComponent("daily-screen-time.lock") }
+
+    /// Runs `body` while holding the exclusive lock. The body sees the state as committed at that moment; a
+    /// failure to open or lock the file throws **without running the body**, which is what keeps a caller from
+    /// publishing a `nil` state over a limit it merely could not read (osra-security#142).
+    func withLock<T>(_ body: (URL, DailyScreenTimeState?) throws -> T) throws -> T {
+        let descriptor = open(lockURL.path, O_CREAT | O_RDWR, mode_t(S_IRUSR | S_IWUSR))
+        guard descriptor >= 0 else { throw StoreError.unavailable }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX) == 0 else { throw StoreError.unavailable }
+        defer { flock(descriptor, LOCK_UN) }
+        return try body(stateURL, try? DailyScreenTimeState.readSnapshot(at: stateURL))
+    }
+
+    func save(_ state: DailyScreenTimeState) throws {
+        try JSONEncoder().encode(state).write(to: stateURL, options: writeOptions)
+    }
+
+    /// The saved snapshot as the writer left it. Never takes the lock: an atomic replace means a reader sees the
+    /// previous or the new file, and this is the path the shield renderer uses.
+    func loadSnapshot() throws -> DailyScreenTimeState {
+        try DailyScreenTimeState.readSnapshot(at: stateURL)
+    }
+
+    private var writeOptions: Data.WritingOptions {
+        #if os(iOS)
+        [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        #else
+        .atomic
+        #endif
+    }
+}
+
 #if os(iOS)
 import Darwin
 import DeviceActivity
@@ -191,15 +240,15 @@ enum DailyScreenTimeMonitor {
         let limits = DailyScreenTimeLimits(rules.screenTime)
         let now = Date()
         let calendar = Calendar.current
-        let published = try withState { url, current -> DailyScreenTimeState in
+        try withState { url, current in
             guard !deviceID.isEmpty, AlertReporter.pairedDeviceId() == deviceID else { throw StateError.pairingChanged }
             var state = current.flatMap { $0.deviceID == deviceID ? $0 : nil }
                 ?? DailyScreenTimeState(deviceID: deviceID, limits: limits)
             state.limits = limits
             try saveAndRegister(state, previous: current, at: url, now: now, calendar: calendar)
-            return state
+            // #1720 review: published inside the lock, so the store cannot be left on an older allowance.
+            updateShield(for: state, at: now, calendar: calendar)
         }
-        updateShield(for: published, at: now, calendar: calendar)
     }
 
     static func grant(_ grant: DailyScreenTimeGrant, for identity: AgentIdentity,
@@ -212,42 +261,49 @@ enum DailyScreenTimeMonitor {
         let now = Date()
         let calendar = Calendar.current
         do {
-            let step = try withState { url, current
-                -> (outcome: DailyScreenTimeGrantOutcome, publish: DailyScreenTimeState?) in
-                guard AlertReporter.pairedDeviceId() == identity.deviceId else { return (.refused("pairing_changed"), nil) }
-                guard var state = current, state.deviceID == identity.deviceId, state.limits == limits else { return (.retry, nil) }
-                guard state.bonuses.record(grant, at: now, calendar: calendar) else { return (.refused("invalid_bonus_grant"), nil) }
+            return try withState { url, current in
+                guard AlertReporter.pairedDeviceId() == identity.deviceId else { return .refused("pairing_changed") }
+                guard var state = current, state.deviceID == identity.deviceId, state.limits == limits else { return .retry }
+                guard state.bonuses.record(grant, at: now, calendar: calendar) else { return .refused("invalid_bonus_grant") }
                 try saveAndRegister(state, previous: current, at: url, now: now, calendar: calendar)
-                return (.applied, state)
+                // #1720 review: the grant's store change happens inside the lock that ordered the grant.
+                updateShield(for: state, at: now, calendar: calendar)
+                return .applied
             }
-            if let state = step.publish { updateShield(for: state, at: now, calendar: calendar) }
-            return step.outcome
         } catch {
             return .retry
         }
     }
 
+    /// A day boundary, a stop or a start of the daily activity: re-apply the limit the saved state describes.
+    ///
+    /// #1720 review, osra-security#142: a read that **failed** is not a phone with no limit. The store is left
+    /// exactly as it is and the failure is logged, instead of publishing `nil` and clearing a shield the phone
+    /// is still owed. A successful read of "nothing applies" still clears it, as before.
     static func intervalChanged() {
         let now = Date()
         let calendar = Calendar.current
-        let current = (try? withState { _, state in
-            state.flatMap { $0.deviceID == AlertReporter.pairedDeviceId() ? $0 : nil }
-        }) ?? nil
-        updateShield(for: current, at: now, calendar: calendar)
+        do {
+            try withState { _, state in
+                let current = state.flatMap { $0.deviceID == AlertReporter.pairedDeviceId() ? $0 : nil }
+                updateShield(for: current, at: now, calendar: calendar)
+            }
+        } catch {
+            logger.error("daily_limit_refresh state_unavailable")
+        }
     }
 
     static func reached(_ event: DeviceActivityEvent.Name) -> Bool {
         let now = Date()
         let calendar = Calendar.current
-        let published = (try? withState { url, current -> DailyScreenTimeState? in
-            guard var state = current, state.deviceID == AlertReporter.pairedDeviceId() else { return nil }
-            guard state.reach(event.rawValue, at: now, calendar: calendar) else { return nil }
+        return (try? withState { url, current in
+            guard var state = current, state.deviceID == AlertReporter.pairedDeviceId() else { return false }
+            guard state.reach(event.rawValue, at: now, calendar: calendar) else { return false }
             try save(state, at: url)
-            return state
-        }) ?? nil
-        guard let published else { return false }
-        updateShield(for: published, at: now, calendar: calendar)
-        return true
+            // #1720 review: the threshold and the store change are one commit, inside the lock.
+            updateShield(for: state, at: now, calendar: calendar)
+            return true
+        }) ?? false
     }
 
     /// U105: the daily limit's reset time when the limit is what holds the shield, or nil.
@@ -262,8 +318,7 @@ enum DailyScreenTimeMonitor {
             logger.error("daily_limit_shield container_unavailable")
             return nil
         }
-        let url = directory.appendingPathComponent("daily-screen-time.json")
-        guard let snapshot = try? DailyScreenTimeState.readSnapshot(at: url) else {
+        guard let snapshot = try? DailyScreenTimeFileStore(directory: directory).loadSnapshot() else {
             logger.info("daily_limit_shield snapshot_unavailable")
             return nil
         }
@@ -337,17 +392,10 @@ enum DailyScreenTimeMonitor {
     /// Both the app and the activity extension update this state. Use a separate lock file so atomic
     /// replacement of the state file never replaces a lock another process is waiting on.
     private static func withState<T>(_ action: (URL, DailyScreenTimeState?) throws -> T) throws -> T {
-        guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AgentIdentityStore.suiteName)
+        guard let directory = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: AgentIdentityStore.suiteName)
         else { throw StateError.unavailable }
-        let lock = directory.appendingPathComponent("daily-screen-time.lock")
-        let descriptor = open(lock.path, O_CREAT | O_RDWR, mode_t(S_IRUSR | S_IWUSR))
-        guard descriptor >= 0 else { throw StateError.unavailable }
-        defer { close(descriptor) }
-        guard flock(descriptor, LOCK_EX) == 0 else { throw StateError.unavailable }
-        defer { flock(descriptor, LOCK_UN) }
-        let url = directory.appendingPathComponent("daily-screen-time.json")
-        let state = try? DailyScreenTimeState.readSnapshot(at: url)
-        return try action(url, state)
+        return try DailyScreenTimeFileStore(directory: directory).withLock(action)
     }
 
     private static func save(_ state: DailyScreenTimeState, at url: URL) throws {
