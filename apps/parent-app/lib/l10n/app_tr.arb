@@ -1573,5 +1573,15 @@
   "setupRoutineSkip": "Şimdilik geç",
   "setupRoutineCardTitle": "{child} için rutini ayarlayın",
   "setupRoutineCardBody": "Henüz ekran süresi sınırı, uyku vakti veya okul saatleri yok.",
-  "setupRoutineCardAction": "Ayarla"
+  "setupRoutineCardAction": "Ayarla",
+  "aboutDeviceMenu": "Bu cihaz hakkında",
+  "aboutDeviceRowApp": "OSRA uygulaması",
+  "aboutDeviceRowVersion": "Sürüm",
+  "aboutDeviceRowEdition": "Sürüm türü",
+  "aboutDeviceEditionFull": "Tam",
+  "aboutDeviceEditionStore": "Mağaza",
+  "aboutDeviceRowSystem": "Sistem",
+  "aboutDeviceAppUpdated": "Uygulama güncellendi: {date}",
+  "aboutDeviceNotReported": "Henüz bildirilmedi. Bu cihaz bir sonraki bağlantısında görünür.",
+  "aboutDeviceAppKids": "OSRA Kids"
 }

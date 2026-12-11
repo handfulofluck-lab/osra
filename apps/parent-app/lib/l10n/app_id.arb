@@ -1524,5 +1524,15 @@
   "setupRoutineSkip": "Lewati dulu",
   "setupRoutineCardTitle": "Atur rutinitas {child}",
   "setupRoutineCardBody": "Belum ada batas durasi layar, waktu tidur, atau jam sekolah.",
-  "setupRoutineCardAction": "Atur"
+  "setupRoutineCardAction": "Atur",
+  "aboutDeviceMenu": "Tentang perangkat ini",
+  "aboutDeviceRowApp": "Aplikasi OSRA",
+  "aboutDeviceRowVersion": "Versi",
+  "aboutDeviceRowEdition": "Edisi",
+  "aboutDeviceEditionFull": "Lengkap",
+  "aboutDeviceEditionStore": "Toko",
+  "aboutDeviceRowSystem": "Sistem",
+  "aboutDeviceAppUpdated": "Aplikasi diperbarui {date}",
+  "aboutDeviceNotReported": "Belum dilaporkan. Akan muncul setelah perangkat ini terhubung lagi.",
+  "aboutDeviceAppKids": "OSRA Kids"
 }

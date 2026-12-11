@@ -3650,5 +3650,15 @@
   "setupRoutineSkip": "Passer pour le moment",
   "setupRoutineCardTitle": "Configurer la routine de {child}",
   "setupRoutineCardBody": "Aucune limite de temps d’écran, d’heure du coucher ni d’heures d’école pour l’instant.",
-  "setupRoutineCardAction": "Configurer"
+  "setupRoutineCardAction": "Configurer",
+  "aboutDeviceMenu": "À propos de cet appareil",
+  "aboutDeviceRowApp": "Application OSRA",
+  "aboutDeviceRowVersion": "Version",
+  "aboutDeviceRowEdition": "Édition",
+  "aboutDeviceEditionFull": "Complète",
+  "aboutDeviceEditionStore": "Store",
+  "aboutDeviceRowSystem": "Système",
+  "aboutDeviceAppUpdated": "Application mise à jour le {date}",
+  "aboutDeviceNotReported": "Pas encore communiqué. L’information s’affichera à la prochaine connexion de cet appareil.",
+  "aboutDeviceAppKids": "OSRA Kids"
 }

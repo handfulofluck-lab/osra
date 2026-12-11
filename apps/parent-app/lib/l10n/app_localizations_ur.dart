@@ -5663,4 +5663,37 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'سیٹ کریں';
+
+  @override
+  String get aboutDeviceMenu => 'اس آلے کے بارے میں';
+
+  @override
+  String get aboutDeviceRowApp => 'OSRA ایپ';
+
+  @override
+  String get aboutDeviceRowVersion => 'ورژن';
+
+  @override
+  String get aboutDeviceRowEdition => 'ایڈیشن';
+
+  @override
+  String get aboutDeviceEditionFull => 'مکمل';
+
+  @override
+  String get aboutDeviceEditionStore => 'اسٹور';
+
+  @override
+  String get aboutDeviceRowSystem => 'سسٹم';
+
+  @override
+  String aboutDeviceAppUpdated(String date) {
+    return 'ایپ اپ ڈیٹ ہوئی: $date';
+  }
+
+  @override
+  String get aboutDeviceNotReported =>
+      'ابھی اطلاع نہیں ملی۔ یہ آلہ اگلی بار جڑے گا تو یہ ظاہر ہوگا۔';
+
+  @override
+  String get aboutDeviceAppKids => 'OSRA Kids';
 }

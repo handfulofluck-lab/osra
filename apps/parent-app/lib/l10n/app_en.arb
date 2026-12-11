@@ -3834,5 +3834,22 @@
     }
   },
   "setupRoutineCardBody": "No screen time limit, bedtime or school hours yet.",
-  "setupRoutineCardAction": "Set up"
+  "setupRoutineCardAction": "Set up",
+  "aboutDeviceMenu": "About this device",
+  "aboutDeviceRowApp": "OSRA app",
+  "aboutDeviceRowVersion": "Version",
+  "aboutDeviceRowEdition": "Edition",
+  "aboutDeviceEditionFull": "Full",
+  "aboutDeviceEditionStore": "Store",
+  "aboutDeviceRowSystem": "System",
+  "aboutDeviceAppUpdated": "App updated {date}",
+  "@aboutDeviceAppUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDeviceNotReported": "Not reported yet. It shows after this device next connects.",
+  "aboutDeviceAppKids": "OSRA Kids"
 }
