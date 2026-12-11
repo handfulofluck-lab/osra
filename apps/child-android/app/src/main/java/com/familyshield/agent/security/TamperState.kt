@@ -21,6 +21,7 @@ object TamperState {
      * for one switch-off instead of two pages.
      */
     private const val KEY_ACCESSIBILITY_DISABLED_AT = "accessibility_disabled_at_ms"
+    private const val KEY_ACCESSIBILITY_REBOUND_AT = "accessibility_rebound_at_ms"
     private const val KEY_ACCESSIBILITY_OFF_REPORTED_AT = "accessibility_off_reported_at_ms"
     private const val KEY_PENDING_ACCESSIBILITY_OFF_WORK = "pending_accessibility_off_work"
     private const val KEY_OVERLAY_REVOKED_AT_MS = "overlay_revoked_at_ms"
@@ -138,7 +139,19 @@ object TamperState {
             at
         }
 
-    /** #1706: tracks the unique WorkManager name of a delayed brief-unbind check so rebinding cancels it. */
+    /** #1706: records when the accessibility service last rebound so delayed workers compare against the grace window. */
+    fun setAccessibilityReboundAt(context: Context, atMs: Long) {
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            prefs(context).edit().putLong(KEY_ACCESSIBILITY_REBOUND_AT, atMs).apply()
+        }
+    }
+
+    fun accessibilityReboundAtMs(context: Context): Long =
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            prefs(context).getLong(KEY_ACCESSIBILITY_REBOUND_AT, 0L)
+        }
+
+    /** #1706: tracks the unique WorkManager name of a delayed brief-unbind check so rebinding inside grace cancels it. */
     fun setPendingAccessibilityOffWorkName(context: Context, workName: String) {
         synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
             prefs(context).edit().putString(KEY_PENDING_ACCESSIBILITY_OFF_WORK, workName).apply()
@@ -154,6 +167,17 @@ object TamperState {
             }
             name
         }
+
+    /** Clears the stored pending work name once that worker passes its grace re-check so retries are never cancelled. */
+    fun clearPendingAccessibilityOffWorkNameIfMatches(context: Context, expectedWorkName: String) {
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            val p = prefs(context)
+            val current = p.getString(KEY_PENDING_ACCESSIBILITY_OFF_WORK, null)
+            if (current == expectedWorkName) {
+                p.edit().remove(KEY_PENDING_ACCESSIBILITY_OFF_WORK).apply()
+            }
+        }
+    }
 
     /** #1305 Item 30: pending overlay-revoked instant reused across lost-response retries; `0` when granted. */
     fun overlayRevokedAtMs(context: Context): Long =

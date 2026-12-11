@@ -1341,6 +1341,8 @@
   "alertBodyLocationDisabled": "اس ڈیوائس پر مقام کی خدمات بند کر دی گئی ہیں۔ جب تک مقام دوبارہ آن نہ کیا جائے دیگر ایپس بلاک رہیں گی۔",
   "alertTitleLocationRestored": "مقام دوبارہ آن ہو گیا",
   "alertBodyLocationRestored": "اس ڈیوائس پر مقام دوبارہ آن ہو گیا ہے۔ معمول کا استعمال بحال ہو گیا ہے۔",
+  "alertTitleAccessibilityRestored": "رسائی کی سہولت دوبارہ آن ہو گئی",
+  "alertBodyAccessibilityRestored": "اس ڈیوائس پر رسائی کی سہولت دوبارہ آن ہو گئی ہے۔ تحفظ بحال ہو گیا ہے۔",
   "commandRefusedLocationServicesDisabled": "{command} نہیں چل سکا کیونکہ {device} پر مقام بند ہے۔ فون کی ترتیبات میں مقام آن کریں اور دوبارہ کوشش کریں۔",
   "homeAddPhoneTitle": "اپنا فون نمبر شامل کریں",
   "homeAddPhoneBody": "ایک تصدیق شدہ فون نمبر شامل کریں تاکہ آپ کا بچہ \"والدین کو کال کریں\" پر ٹیپ کر کے آپ سے رابطہ کر سکے۔",

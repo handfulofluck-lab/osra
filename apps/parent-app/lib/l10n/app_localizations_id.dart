@@ -5147,6 +5147,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Lokasi kembali aktif untuk perangkat ini. Penggunaan normal dilanjutkan.';
 
   @override
+  String get alertTitleAccessibilityRestored =>
+      'Aksesibilitas diaktifkan kembali';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'Aksesibilitas kembali aktif untuk perangkat ini. Perlindungan dilanjutkan.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command tidak dapat dijalankan karena Lokasi nonaktif di $device. Aktifkan Lokasi di pengaturan ponsel lalu coba lagi.';
   }

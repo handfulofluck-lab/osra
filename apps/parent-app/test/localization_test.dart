@@ -829,6 +829,7 @@ void main() {
         'setup_incomplete',
         'location_disabled',
         'location_restored',
+        'accessibility_restored',
         'replaced',
         'device_silent',
         'accessibility',

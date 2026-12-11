@@ -10,12 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #1706: brief accessibility unbind grace period (10 s when Settings still lists OSRA as enabled)
- * and at-most-once "back on" recovery update after a reported off episode.
+ * #1706: brief accessibility unbind grace period (10 s when Settings still lists OSRA as enabled),
+ * never dropping a real off past 10 s (offline retry or Doze-delayed worker), quick child off-and-on
+ * alerting immediately, and at-most-once calm "back on" update per off/on pair.
  *
  * Mutants:
  * - Return `0L` for `ENABLED_BUT_NOT_BOUND` in `unbindAlertDelaySeconds`: `briefUnbindWithSettingStillOnWaitsGraceWindowAndRealSwitchOffAlertsImmediately` fails.
- * - Return `false` unconditionally in `shouldSuppressUnbindAlert`: `rebindWithinGraceWindowSuppressesAlertWhilePersistentUnbindStillAlerts` fails.
+ * - Drop `reboundWithinGrace` from `shouldSuppressUnbindAlert` or `shouldCancelPendingOnRebind`:
+ *   `offlinePastGraceAndDozeDelayedRealOffAreNeverDropped` fails.
  * - Ignore `ENABLED_BUT_NOT_BOUND` grace in `shouldDeferPollUnbound`: `pollDefersTransientUnboundInsideGraceWindowAndAlertsAfterGraceOrRealSwitchOff` fails.
  * - Drop `TYPE_ACCESSIBILITY_RESTORED` dedupe key or retry policy: `restoredUpdateKeyedOncePerOffEpisodeAndRetriesOffline` fails.
  * - Combine `setExpedited` with `setInitialDelay` in `TamperAlertWorker.enqueue`: `delayedWorkNeverCombinesExpeditedFlagAndSourceWiringIsIntact` fails.
@@ -42,30 +44,28 @@ class AccessibilityUnbindRecovery1706Test {
     }
 
     @Test
-    fun rebindWithinGraceWindowSuppressesAlertWhilePersistentUnbindStillAlerts() {
-        // Service rebound (isRunning = true) before the 10 s grace worker fires -> suppress.
+    fun briefUnbind2sIsCancelledAndSuppressedWhilePersistentUnbindStillAlerts() {
+        val t0 = 1_765_500_000_000L
+
+        // Unbound 2 s with setting still enabled: rebind inside 10 s grace -> cancelled and suppressed.
+        assertTrue(AccessibilityRecoveryPolicy.shouldCancelPendingOnRebind(disabledAtMs = t0, reboundAtMs = t0 + 2_000L))
         assertTrue(
             AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
                 recheckBeforeSend = true,
                 runAttemptCount = 0,
+                eventAtMs = t0,
+                reboundAtMs = t0 + 2_000L,
                 isServiceRunning = true,
                 bindingState = AccessibilityBindingState.ENABLED_AND_BOUND,
             ),
         )
-        // Binding state already ENABLED_AND_BOUND -> suppress even if flag races.
-        assertTrue(
-            AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
-                recheckBeforeSend = true,
-                runAttemptCount = 0,
-                isServiceRunning = false,
-                bindingState = AccessibilityBindingState.ENABLED_AND_BOUND,
-            ),
-        )
-        // Still unbound after 10 s grace (MIUI Reject RestartService) -> must NOT suppress.
+        // Still unbound after 10 s grace (MIUI Reject RestartService, reboundAtMs = 0) -> must NOT suppress.
         assertFalse(
             AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
                 recheckBeforeSend = true,
                 runAttemptCount = 0,
+                eventAtMs = t0,
+                reboundAtMs = 0L,
                 isServiceRunning = false,
                 bindingState = AccessibilityBindingState.ENABLED_BUT_NOT_BOUND,
             ),
@@ -75,24 +75,58 @@ class AccessibilityUnbindRecovery1706Test {
             AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
                 recheckBeforeSend = true,
                 runAttemptCount = 0,
+                eventAtMs = t0,
+                reboundAtMs = 0L,
                 isServiceRunning = false,
                 bindingState = AccessibilityBindingState.DISABLED,
             ),
         )
-        // Real switch-off (recheckBeforeSend = false) -> never suppressed.
-        assertFalse(
-            AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
-                recheckBeforeSend = false,
-                runAttemptCount = 0,
-                isServiceRunning = true,
-                bindingState = AccessibilityBindingState.ENABLED_AND_BOUND,
-            ),
-        )
-        // Retry after an already-confirmed off episode (runAttemptCount > 0) -> do not drop offline retry.
+    }
+
+    @Test
+    fun offlinePastGraceAndDozeDelayedRealOffAreNeverDropped() {
+        val t0 = 1_765_500_000_000L
+
+        // Fable/Claude row 1: unbound 15 s (offline, POST retrying) then rebound at +15 s ->
+        // must NOT cancel pending retry on rebind, and retry (runAttemptCount > 0) must NOT suppress.
+        assertFalse(AccessibilityRecoveryPolicy.shouldCancelPendingOnRebind(disabledAtMs = t0, reboundAtMs = t0 + 15_000L))
         assertFalse(
             AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
                 recheckBeforeSend = true,
                 runAttemptCount = 1,
+                eventAtMs = t0,
+                reboundAtMs = t0 + 15_000L,
+                isServiceRunning = true,
+                bindingState = AccessibilityBindingState.ENABLED_AND_BOUND,
+            ),
+        )
+
+        // Fable/Claude row 2: unbound 15 min, delayed worker held by Doze until min 15 after
+        // service rebound at min 14 (first run, runAttemptCount == 0) -> rebind was past 10 s grace,
+        // so neither onServiceConnected nor doWork may drop the real off alert.
+        val reboundAt14Min = t0 + 14 * 60_000L
+        assertFalse(AccessibilityRecoveryPolicy.shouldCancelPendingOnRebind(disabledAtMs = t0, reboundAtMs = reboundAt14Min))
+        assertFalse(
+            AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
+                recheckBeforeSend = true,
+                runAttemptCount = 0,
+                eventAtMs = t0,
+                reboundAtMs = reboundAt14Min,
+                isServiceRunning = true,
+                bindingState = AccessibilityBindingState.ENABLED_AND_BOUND,
+            ),
+        )
+
+        // Claude row 4: quick off-and-on by child (DISABLED in Settings, turned back on 1 s later) ->
+        // immediate 0 s enqueue (`recheckBeforeSend = false`), NEVER suppressed even if rebound in 1 s.
+        assertEquals(0L, AccessibilityRecoveryPolicy.unbindAlertDelaySeconds(AccessibilityBindingState.DISABLED))
+        assertFalse(AccessibilityRecoveryPolicy.requiresRecheckBeforeSend(AccessibilityBindingState.DISABLED))
+        assertFalse(
+            AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
+                recheckBeforeSend = false,
+                runAttemptCount = 0,
+                eventAtMs = t0,
+                reboundAtMs = t0 + 1_000L,
                 isServiceRunning = true,
                 bindingState = AccessibilityBindingState.ENABLED_AND_BOUND,
             ),
@@ -179,11 +213,13 @@ class AccessibilityUnbindRecovery1706Test {
 
         val workerSrc = sourceFile("app/src/main/java/com/familyshield/agent/security/TamperAlertWorker.kt")
         assertTrue("worker checks shouldSuppressUnbindAlert before posting", workerSrc.contains("shouldSuppressUnbindAlert"))
+        assertTrue("worker clears pending work name once grace passes", workerSrc.contains("clearPendingAccessibilityOffWorkNameIfMatches"))
         assertTrue("worker guards expedited vs initialDelay", workerSrc.contains("shouldUseExpeditedWork(initialDelaySeconds)"))
         assertTrue("worker records reported off episode", workerSrc.contains("setAccessibilityOffReportedAt"))
 
         val serviceSrc = sourceFile("app/src/main/java/com/familyshield/agent/services/AccessibilityMonitorService.kt")
-        assertTrue("onServiceConnected cancels pending grace work", serviceSrc.contains("consumePendingAccessibilityOffWorkName"))
+        assertTrue("onServiceConnected cancels pending work only inside grace", serviceSrc.contains("shouldCancelPendingOnRebind"))
+        assertTrue("onServiceConnected records rebind timestamp", serviceSrc.contains("setAccessibilityReboundAt"))
         assertTrue("onServiceConnected consumes reported off episode once", serviceSrc.contains("consumeAccessibilityOffReportedAt"))
         assertTrue("onServiceConnected enqueues TYPE_ACCESSIBILITY_RESTORED", serviceSrc.contains("TYPE_ACCESSIBILITY_RESTORED"))
         assertTrue("onUnbind uses unbindAlertDelaySeconds", serviceSrc.contains("unbindAlertDelaySeconds"))

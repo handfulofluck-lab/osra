@@ -37,18 +37,39 @@ object AccessibilityRecoveryPolicy {
         bindingState == AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
 
     /**
+     * #1706 (Fable/Claude review): true ONLY when the service rebound inside [BRIEF_UNBIND_GRACE_MS]
+     * of the unbind instant. A rebind past 10 s (offline phone or delayed work held by Doze) was a
+     * real protection gap and must NEVER suppress or cancel the off alert.
+     */
+    fun reboundWithinGrace(disabledAtMs: Long, reboundAtMs: Long): Boolean =
+        disabledAtMs > 0L && reboundAtMs >= disabledAtMs && (reboundAtMs - disabledAtMs) <= BRIEF_UNBIND_GRACE_MS
+
+    /**
+     * Evaluated in `onServiceConnected()`: cancel a pending delayed brief-unbind work ONLY when the
+     * rebind occurred within [BRIEF_UNBIND_GRACE_MS]. Past the grace window, leave the work running
+     * so an offline retry or Doze-delayed worker still delivers the real off alert.
+     */
+    fun shouldCancelPendingOnRebind(disabledAtMs: Long, reboundAtMs: Long): Boolean =
+        reboundWithinGrace(disabledAtMs, reboundAtMs)
+
+    /**
      * Evaluated inside `TamperAlertWorker.doWork()` before recording off or POSTing `accessibility_off`.
-     * Returns `true` to suppress the alert when a delayed transient-unbind check wakes up and finds
-     * the service is already bound again.
+     * Returns `true` to suppress the alert ONLY when a delayed transient-unbind check wakes up for
+     * its first attempt AND the service rebound inside [BRIEF_UNBIND_GRACE_MS]. If Doze delayed the
+     * worker past 10 s and the service rebound at minute 14, [reboundWithinGrace] is false and the
+     * real off alert is still delivered.
      */
     fun shouldSuppressUnbindAlert(
         recheckBeforeSend: Boolean,
         runAttemptCount: Int,
+        eventAtMs: Long,
+        reboundAtMs: Long,
         isServiceRunning: Boolean,
         bindingState: AccessibilityBindingState,
     ): Boolean = recheckBeforeSend &&
         runAttemptCount == 0 &&
-        (isServiceRunning || bindingState == AccessibilityBindingState.ENABLED_AND_BOUND)
+        (isServiceRunning || bindingState == AccessibilityBindingState.ENABLED_AND_BOUND) &&
+        reboundWithinGrace(eventAtMs, reboundAtMs)
 
     /**
      * Evaluated inside `AccessibilityOffReceiver.checkOnce()` (60 s poll). A real switch-off
@@ -78,8 +99,8 @@ object AccessibilityRecoveryPolicy {
     }
 
     /**
-     * True when `onServiceConnected()` should emit a "back on" recovery update to clear the parent's
-     * accessibility-off status: only when paired and an off alert was actually reported for this episode.
+     * True when `onServiceConnected()` should emit a "back on" recovery update:
+     * only when paired and an off alert was actually reported for this episode.
      */
     fun shouldSendRestoredUpdate(paired: Boolean, reportedOffAtMs: Long): Boolean =
         paired && reportedOffAtMs > 0L

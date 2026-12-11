@@ -511,10 +511,17 @@ class AccessibilityMonitorService : AccessibilityService() {
                 "retrieveInteractiveWindows=$hasRetrieveWindows reportViewIds=$hasReportViewIds " +
                 "since_first_bind_ms=${(nowElapsed - firstElapsed).coerceAtLeast(0L)}",
         )
-        // Back on: cancel any pending brief-unbind grace check, clear the shared moment, and if an
-        // off alert was actually reported for this episode, send one "back on" update + immediate telemetry (#1706).
-        TamperState.consumePendingAccessibilityOffWorkName(this)?.let { pendingWork ->
-            runCatching { androidx.work.WorkManager.getInstance(this).cancelUniqueWork(pendingWork) }
+        // Back on (#1706): record rebind instant; cancel pending delayed unbind work ONLY when the
+        // rebind came inside the 10 s grace window (never cancel a real off alert retrying offline
+        // or delayed by Doze). If an off alert was reported for this episode, emit one calm "back on"
+        // update + immediate telemetry so the parent's capability status clears right away.
+        val reboundAtMs = System.currentTimeMillis()
+        val disabledAtMs = TamperState.accessibilityDisabledAtMs(this)
+        TamperState.setAccessibilityReboundAt(this, reboundAtMs)
+        if (com.familyshield.agent.security.AccessibilityRecoveryPolicy.shouldCancelPendingOnRebind(disabledAtMs, reboundAtMs)) {
+            TamperState.consumePendingAccessibilityOffWorkName(this)?.let { pendingWork ->
+                runCatching { androidx.work.WorkManager.getInstance(this).cancelUniqueWork(pendingWork) }
+            }
         }
         TamperState.setAccessibilityDisabledAt(this, 0L)
         val reportedOffAtMs = TamperState.consumeAccessibilityOffReportedAt(this)
@@ -623,6 +630,7 @@ class AccessibilityMonitorService : AccessibilityService() {
         // Antigravity's fix on osra-security#29: stamp the moment synchronously, so the poll (which may run first on
         // reconnect) and this alert share one dedupe key instead of paging twice.
         TamperState.setAccessibilityDisabledAt(this, unboundAt)
+        TamperState.setAccessibilityReboundAt(this, 0L)
         // U2a (Antigravity): a parent who turned accessibility off inside the PIN's grace window, or a phone that
         // was never paired, must not produce a critical alert — that is the parent's own action.
         if (com.familyshield.agent.receivers.AccessibilityOffPolicy.shouldTellParent(

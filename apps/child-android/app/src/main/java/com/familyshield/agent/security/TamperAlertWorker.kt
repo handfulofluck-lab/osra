@@ -66,16 +66,30 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         if (type != TYPE_SETUP_INCOMPLETE && !setupCompleted) {
             return Result.success()
         }
-        if (type == TYPE_ACCESSIBILITY_OFF &&
-            AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
-                recheckBeforeSend = recheckBeforeSend,
-                runAttemptCount = runAttemptCount,
-                isServiceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
-                bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(applicationContext),
+        if (type == TYPE_ACCESSIBILITY_OFF) {
+            val eventAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L)
+            if (AccessibilityRecoveryPolicy.shouldSuppressUnbindAlert(
+                    recheckBeforeSend = recheckBeforeSend,
+                    runAttemptCount = runAttemptCount,
+                    eventAtMs = eventAtMs,
+                    reboundAtMs = TamperState.accessibilityReboundAtMs(applicationContext),
+                    isServiceRunning = com.familyshield.agent.services.AccessibilityMonitorService.isRunning,
+                    bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(applicationContext),
+                )
+            ) {
+                TamperState.clearPendingAccessibilityOffWorkNameIfMatches(
+                    applicationContext,
+                    uniqueWorkName(TYPE_ACCESSIBILITY_OFF, eventAtMs),
+                )
+                Log.i(TAG, "accessibility_off suppressed: service rebound within brief-unbind grace window (#1706)")
+                return Result.success()
+            }
+            // Past the grace window (or a real DISABLED switch-off): clear the pending-cancel slot so
+            // an offline retry can never be cancelled by a later rebind (Fable/Claude #1726 review).
+            TamperState.clearPendingAccessibilityOffWorkNameIfMatches(
+                applicationContext,
+                uniqueWorkName(TYPE_ACCESSIBILITY_OFF, eventAtMs),
             )
-        ) {
-            Log.i(TAG, "accessibility_off suppressed: service rebound within brief-unbind grace window (#1706)")
-            return Result.success()
         }
         val guardWindow = guardWindow()
         val dedupeKey = dedupeKeyFor(
@@ -140,9 +154,15 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
                 if (type == TYPE_ACCESSIBILITY_OFF) {
                     val offAtMs = inputData.getLong(KEY_EVENT_AT_MS, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
                     if (com.familyshield.agent.services.AccessibilityMonitorService.isRunning) {
-                        // Service already rebound while an offline off-alert retry was in flight: clear parent status now.
+                        // Service already rebound while an offline or Doze-delayed off alert was pending:
+                        // emit the calm "back on" update + immediate telemetry right behind it.
                         TamperState.consumeAccessibilityOffReportedAt(applicationContext)
                         enqueue(applicationContext, TYPE_ACCESSIBILITY_RESTORED, eventAtMs = offAtMs)
+                        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                            "telemetry_accessibility_restored",
+                            ExistingWorkPolicy.REPLACE,
+                            OneTimeWorkRequestBuilder<com.familyshield.agent.telemetry.TelemetryWorker>().build(),
+                        )
                     } else {
                         TamperState.setAccessibilityOffReportedAt(applicationContext, offAtMs)
                     }
@@ -235,7 +255,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
             TYPE_GUARD_TRIGGERED to "Someone tried to remove protection",
             TYPE_VPN_REVOKED to "Content filter was disconnected",
             TYPE_ACCESSIBILITY_OFF to "Protection was disabled",
-            TYPE_ACCESSIBILITY_RESTORED to "Protection is back on",
+            TYPE_ACCESSIBILITY_RESTORED to "Accessibility turned back on",
             TYPE_BLOCK_BYPASS to "A blocked app stayed on screen",
             TYPE_PIN_LOCKOUT to "Too many wrong parent-PIN tries",
             TYPE_SETUP_INCOMPLETE to "Setup is not finished yet",
@@ -244,7 +264,7 @@ class TamperAlertWorker(context: Context, params: WorkerParameters) : CoroutineW
         )
         private val BODIES = mapOf(
             TYPE_ACCESSIBILITY_OFF to "The OSRA accessibility service was turned off on this device",
-            TYPE_ACCESSIBILITY_RESTORED to "The OSRA accessibility service is back on for this device.",
+            TYPE_ACCESSIBILITY_RESTORED to "Accessibility is back on for this device. Protection has resumed.",
             TYPE_ADMIN_REMOVED to "OSRA's device-admin rights were turned off on this device. Uninstall is no longer blocked.",
             TYPE_GUARD_TRIGGERED to "A protection-removal screen was opened on this device and the PIN was asked for.",
             TYPE_VPN_REVOKED to "OSRA's web filter (VPN) was disconnected on this device — another VPN app took over or it was turned off in Settings. Web filtering is off until it is reconnected.",

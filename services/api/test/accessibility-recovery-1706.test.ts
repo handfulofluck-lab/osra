@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signV2 } from "../src/lib/internalAuth.js";
 import { alertsRoutes } from "../src/routes/alerts.js";
-import { clearOpenAccessibilityOffAlerts } from "../src/lib/accessibilityRecovery.js";
+import { markOpenAccessibilityOffAlertsRestored } from "../src/lib/accessibilityRecovery.js";
 import { buildApp, prismaMock, resetPrismaMock } from "./helpers.js";
 
 vi.mock("../src/db.js", async () => {
@@ -19,27 +19,31 @@ vi.mock("../src/realtime/gateway.js", () => ({
 }));
 
 /**
- * #1706: When accessibility comes back on after a reported off alert, the server clears open
- * `accessibility_off` / `accessibility` tamper alerts for that device (idempotently, without
- * creating a bogus unlocalized alert or touching unrelated tamper alerts) and broadcasts the
- * cleared alert state to parent clients.
+ * #1706 (Claude ruling 7638064433): When accessibility comes back on after a reported off episode:
+ * 1. The child phone NEVER sets `acknowledged: true` on open `accessibility_off` / `accessibility`
+ *    alerts — critical tamper alerts remain unread until a parent reviews them.
+ * 2. Open accessibility-off alerts are stamped with `metadata.restoredAt` + `metadata.restoredBy`
+ *    once (unrelated tamper alerts like `device_admin_removed` untouched).
+ * 3. One calm `severity: "info"` alert (`alertTitleAccessibilityRestored` /
+ *    `alertBodyAccessibilityRestored`) is stored once per off/on pair (deduped by `dedupeKey`).
  *
  * Mutants:
- * - Remove the `accessibility_restored` branch in `services/api/src/routes/alerts.ts`:
- *   `clears open accessibility_off alerts on accessibility_restored without inserting a new alert row` fails.
- * - Drop the `isAccessibilityOffTamperAlert` filter in `clearOpenAccessibilityOffAlerts`:
- *   unrelated tamper alert `device_admin_removed` gets cleared and the assertion fails.
+ * - Set `acknowledged: true` inside `markOpenAccessibilityOffAlertsRestored`:
+ *   `keeps open accessibility_off alerts unacknowledged, stamps restoredAt once, and stores one calm info alert` fails.
+ * - Drop the `isAccessibilityRestored` canonicalization in `alerts.ts`:
+ *   `bodyKey` / `severity: "info"` / `restoredAt` assertions fail.
  */
-describe("#1706 accessibility_restored clears parent accessibility-off status", () => {
+describe("#1706 accessibility_restored preserves unread off alerts, stamps restoredAt, and records one calm info update", () => {
   beforeEach(() => {
     resetPrismaMock();
     publishFamilyEvent.mockClear();
   });
 
-  it("clears open accessibility_off and accessibility tamper alerts without touching unrelated alerts or creating a new alert row", async () => {
+  it("keeps open accessibility_off alerts unacknowledged, stamps restoredAt once, and stores one calm info alert", async () => {
     const childId = "child-1706";
     const familyId = "fam-1706";
     const deviceId = "dev-1706";
+    const createdAt = new Date("2026-12-12T00:10:00Z");
 
     prismaMock.device.findUnique.mockResolvedValue({
       id: deviceId,
@@ -57,21 +61,41 @@ describe("#1706 accessibility_restored clears parent accessibility-off status", 
       family: { timezone: "Asia/Qatar" },
     });
 
-    const openAlerts = [
+    const openAlerts: Array<{
+      id: string;
+      category: string;
+      acknowledged: boolean;
+      metadata: Record<string, unknown>;
+    }> = [
       { id: "a-off", category: "tamper", acknowledged: false, metadata: { type: "accessibility_off" } },
       { id: "a-poll", category: "tamper", acknowledged: false, metadata: { type: "accessibility" } },
       { id: "a-admin", category: "tamper", acknowledged: false, metadata: { type: "device_admin_removed" } },
     ];
     prismaMock.alert.findMany.mockResolvedValue(openAlerts);
-    prismaMock.alert.updateMany.mockImplementation(async ({ where }: { where: { id: string } }) => {
-      const target = openAlerts.find((r) => r.id === where.id && !r.acknowledged);
-      if (!target) return { count: 0 };
-      target.acknowledged = true;
-      return { count: 1 };
-    });
+    prismaMock.alert.updateMany.mockImplementation(
+      async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const target = openAlerts.find((r) => r.id === where.id && !r.acknowledged);
+        if (!target) return { count: 0 };
+        expect(data.acknowledged).toBeUndefined();
+        target.metadata = (data.metadata ?? target.metadata) as Record<string, unknown>;
+        return { count: 1 };
+      },
+    );
     prismaMock.alert.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => {
-      const target = openAlerts.find((r) => r.id === where.id);
-      return target ?? null;
+      return openAlerts.find((r) => r.id === where.id) ?? null;
+    });
+
+    let storedRestored: Record<string, unknown> | null = null;
+    prismaMock.alert.findFirst.mockImplementation(async () => storedRestored);
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      storedRestored = {
+        id: "a-restored",
+        createdAt,
+        lastActivityAt: createdAt,
+        acknowledged: false,
+        ...data,
+      };
+      return storedRestored;
     });
 
     const app = await buildApp(alertsRoutes, "/v1/alerts");
@@ -80,10 +104,10 @@ describe("#1706 accessibility_restored clears parent accessibility-off status", 
     const body = {
       childId,
       deviceId,
-      severity: "info",
+      severity: "critical", // even if caller sends critical, server forces calm info
       category: "tamper",
       title: "Protection is back on",
-      body: "The OSRA accessibility service is back on for this device.",
+      body: "Back on",
       metadata: { type: "accessibility_restored" },
       dedupeKey: `${deviceId}|accessibility_restored|1765500000000`,
     };
@@ -95,20 +119,30 @@ describe("#1706 accessibility_restored clears parent accessibility-off status", 
       payload: raw,
     });
 
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ restored: true, cleared: 2 });
-    // Must not insert a new tamper alert row.
-    expect(prismaMock.alert.create).not.toHaveBeenCalled();
-    // Both accessibility alerts acknowledged; unrelated device_admin_removed untouched.
-    expect(openAlerts.find((a) => a.id === "a-off")!.acknowledged).toBe(true);
-    expect(openAlerts.find((a) => a.id === "a-poll")!.acknowledged).toBe(true);
-    expect(openAlerts.find((a) => a.id === "a-admin")!.acknowledged).toBe(false);
-    // Parent realtime clients notified for each cleared alert.
-    expect(publishFamilyEvent).toHaveBeenCalledTimes(2);
+    expect(res.statusCode).toBe(201);
+    const alert = res.json().alert;
+    expect(alert.severity).toBe("info");
+    expect(alert.title).toBe("Accessibility turned back on");
+    expect(alert.body).toBe("Accessibility is back on for this device. Protection has resumed.");
+    expect(alert.metadata).toEqual(
+      expect.objectContaining({
+        type: "accessibility_restored",
+      }),
+    );
 
-    // Second call (retry / duplicate rebind) is idempotent: 0 cleared, 0 extra broadcasts.
-    publishFamilyEvent.mockClear();
-    prismaMock.alert.findMany.mockResolvedValue(openAlerts.filter((a) => !a.acknowledged));
+    // Off alerts MUST stay unread (`acknowledged: false`) — child phone never marks an alert reviewed.
+    expect(openAlerts.find((a) => a.id === "a-off")!.acknowledged).toBe(false);
+    expect(openAlerts.find((a) => a.id === "a-poll")!.acknowledged).toBe(false);
+    expect(openAlerts.find((a) => a.id === "a-admin")!.acknowledged).toBe(false);
+    // Both accessibility off alerts carry `restoredAt` + `restoredBy`; unrelated admin alert untouched.
+    expect(typeof openAlerts.find((a) => a.id === "a-off")!.metadata.restoredAt).toBe("string");
+    expect(openAlerts.find((a) => a.id === "a-off")!.metadata.restoredBy).toBe("accessibility_restored");
+    expect(typeof openAlerts.find((a) => a.id === "a-poll")!.metadata.restoredAt).toBe("string");
+    expect(openAlerts.find((a) => a.id === "a-admin")!.metadata.restoredAt).toBeUndefined();
+
+    // Repeat delivery for the same off/on pair dedupes (200) and does not re-stamp or create a second row.
+    prismaMock.alert.updateMany.mockClear();
+    prismaMock.alert.create.mockClear();
     const res2 = await app.inject({
       method: "POST",
       url: "/v1/alerts/internal",
@@ -116,42 +150,45 @@ describe("#1706 accessibility_restored clears parent accessibility-off status", 
       payload: raw,
     });
     expect(res2.statusCode).toBe(200);
-    expect(res2.json()).toEqual({ restored: true, cleared: 0 });
-    expect(publishFamilyEvent).not.toHaveBeenCalled();
+    expect(prismaMock.alert.create).not.toHaveBeenCalled();
+    expect(prismaMock.alert.updateMany).not.toHaveBeenCalled();
   });
 
-  it("clearOpenAccessibilityOffAlerts stamps restoredBy=telemetry when invoked from telemetry backstop", async () => {
+  it("markOpenAccessibilityOffAlertsRestored stamps restoredBy=telemetry without touching acknowledged", async () => {
     const restoredAt = new Date("2026-12-12T00:10:00Z");
     prismaMock.alert.findMany.mockResolvedValue([
       { id: "a-tel", category: "tamper", acknowledged: false, metadata: { type: "accessibility_off" } },
+      {
+        id: "a-already",
+        category: "tamper",
+        acknowledged: false,
+        metadata: { type: "accessibility_off", restoredAt: "2026-12-12T00:05:00Z" },
+      },
     ]);
     prismaMock.alert.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.alert.findUnique.mockResolvedValue({
       id: "a-tel",
       category: "tamper",
-      acknowledged: true,
+      acknowledged: false,
       metadata: { type: "accessibility_off", restoredAt: restoredAt.toISOString(), restoredBy: "telemetry" },
     });
 
-    const cleared = await clearOpenAccessibilityOffAlerts({
+    const stamped = await markOpenAccessibilityOffAlertsRestored({
       deviceId: "dev-1706",
       familyId: "fam-1706",
       restoredAt,
       source: "telemetry",
     });
 
-    expect(cleared).toBe(1);
-    expect(prismaMock.alert.updateMany).toHaveBeenCalledWith(
+    expect(stamped).toBe(1);
+    expect(prismaMock.alert.updateMany).toHaveBeenCalledTimes(1);
+    const callData = prismaMock.alert.updateMany.mock.calls[0][0].data as Record<string, unknown>;
+    expect(callData.acknowledged).toBeUndefined();
+    expect(callData.metadata).toEqual(
       expect.objectContaining({
-        where: { id: "a-tel", acknowledged: false },
-        data: expect.objectContaining({
-          acknowledged: true,
-          metadata: expect.objectContaining({
-            type: "accessibility_off",
-            restoredAt: restoredAt.toISOString(),
-            restoredBy: "telemetry",
-          }),
-        }),
+        type: "accessibility_off",
+        restoredAt: restoredAt.toISOString(),
+        restoredBy: "telemetry",
       }),
     );
     expect(publishFamilyEvent).toHaveBeenCalledTimes(1);

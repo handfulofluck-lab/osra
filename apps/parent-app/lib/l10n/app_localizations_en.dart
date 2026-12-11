@@ -5111,6 +5111,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Location is back on for this device. Normal use has resumed.';
 
   @override
+  String get alertTitleAccessibilityRestored => 'Accessibility turned back on';
+
+  @override
+  String get alertBodyAccessibilityRestored =>
+      'Accessibility is back on for this device. Protection has resumed.';
+
+  @override
   String commandRefusedLocationServicesDisabled(String command, String device) {
     return '$command couldn\'t run because Location is turned off on $device. Turn Location on in the phone\'s settings and try again.';
   }

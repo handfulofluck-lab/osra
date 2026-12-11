@@ -153,6 +153,7 @@ extension AppLocalizationsLabels on AppLocalizations {
             'setup_incomplete' => alertTitleSetupIncomplete,
             'location_disabled' => alertTitleLocationDisabled,
             'location_restored' => alertTitleLocationRestored,
+            'accessibility_restored' => alertTitleAccessibilityRestored,
             'replaced' => alertTitleAgentUpdated,
             'device_silent' => alertTitleDeviceSilent,
             // `AccessibilityOffReceiver` sends 'accessibility'; `TamperAlertWorker` sends 'accessibility_off'.

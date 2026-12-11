@@ -50,7 +50,7 @@ import {
   type SetupTransitionDevice,
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
-import { clearOpenAccessibilityOffAlerts } from "../lib/accessibilityRecovery.js";
+import { markOpenAccessibilityOffAlertsRestored } from "../lib/accessibilityRecovery.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -1342,12 +1342,12 @@ export async function deviceRoutes(app: FastifyInstance) {
         capabilitiesParsed.grants.accessibility === "granted" &&
         capabilitiesParsed.features.app_blocking === "ready"
       ) {
-        await clearOpenAccessibilityOffAlerts({
+        await markOpenAccessibilityOffAlertsRestored({
           deviceId: id,
           familyId: recoveryFamilyId,
           restoredAt: now,
           source: "telemetry",
-        }).catch((err) => req.log.warn({ err, deviceId: id }, "accessibility recovery alert clear failed (telemetry)"));
+        }).catch((err) => req.log.warn({ err, deviceId: id }, "accessibility recovery metadata stamp failed (telemetry)"));
       }
     }
     if (boot.kind === "new_boot" && bootFamilyId) {

@@ -231,6 +231,10 @@ String formatGeneralAlertBody(
     case null when alert.category == 'tamper' &&
         alert.metadata['type'] == 'location_restored':
       return l10n.alertBodyLocationRestored;
+    case 'alertBodyAccessibilityRestored':
+    case null when alert.category == 'tamper' &&
+        alert.metadata['type'] == 'accessibility_restored':
+      return l10n.alertBodyAccessibilityRestored;
     case 'alertBodyChildDeleted':
       final who = stringParam('who');
       final child = stringParam('child');

@@ -20,15 +20,16 @@ export function isAccessibilityOffTamperAlert(
 }
 
 /**
- * #1706: clears any open (`acknowledged: false`) accessibility-off tamper alerts for [deviceId]
- * when the child phone reports that accessibility is bound and protecting again (via
- * `accessibility_restored` or an authenticated telemetry capabilities upload), and broadcasts the
- * updated alert state to connected parent clients so the parent's status clears immediately.
+ * #1706 (Claude ruling 7638064433): the child's phone NEVER marks an alert as reviewed
+ * (`acknowledged` stays `false` until a parent reviews it). Instead, when accessibility comes
+ * back on (via `accessibility_restored` or a healthy telemetry capabilities upload), stamp
+ * `metadata.restoredAt` + `metadata.restoredBy` once on any open `accessibility_off` /
+ * `accessibility` tamper alert that does not already carry `restoredAt`, and publish the updated
+ * alert metadata. The device's protection status clears from the capability report.
  *
- * Idempotent: calling twice for the same off/on pair clears 0 rows and publishes 0 events on the
- * second call.
+ * Idempotent: alerts already carrying `restoredAt` are skipped (0 updates, 0 extra broadcasts).
  */
-export async function clearOpenAccessibilityOffAlerts(input: {
+export async function markOpenAccessibilityOffAlertsRestored(input: {
   deviceId: string;
   familyId: string;
   restoredAt?: Date;
@@ -48,12 +49,14 @@ export async function clearOpenAccessibilityOffAlerts(input: {
     },
   });
 
-  const matching = candidates.filter((row) =>
-    isAccessibilityOffTamperAlert(row.category, row.metadata),
-  );
+  const matching = candidates.filter((row) => {
+    if (!isAccessibilityOffTamperAlert(row.category, row.metadata)) return false;
+    const meta = metadataRecord(row.metadata);
+    return typeof meta.restoredAt !== "string" || meta.restoredAt.trim() === "";
+  });
   if (matching.length === 0) return 0;
 
-  let cleared = 0;
+  let stamped = 0;
   for (const row of matching) {
     const nextMetadata = {
       ...metadataRecord(row.metadata),
@@ -63,12 +66,11 @@ export async function clearOpenAccessibilityOffAlerts(input: {
     const transitioned = await prisma.alert.updateMany({
       where: { id: row.id, acknowledged: false },
       data: {
-        acknowledged: true,
         metadata: nextMetadata,
       },
     });
     if (transitioned.count > 0) {
-      cleared += transitioned.count;
+      stamped += transitioned.count;
       const updated = await prisma.alert.findUnique({ where: { id: row.id } });
       if (updated) {
         await publishFamilyEvent(input.familyId, {
@@ -79,5 +81,5 @@ export async function clearOpenAccessibilityOffAlerts(input: {
       }
     }
   }
-  return cleared;
+  return stamped;
 }
