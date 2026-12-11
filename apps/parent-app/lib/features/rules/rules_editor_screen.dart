@@ -184,16 +184,19 @@ class _RulesEditorScreenState extends ConsumerState<RulesEditorScreen> {
       builder: (ctx) => AlertDialog(
         key: const ValueKey('rules-discard-dialog'),
         title: Text(l10n.mfaCodesLeaveTitle),
+        // UI/UX Bureau (#1664): Stay is the default action, so it is the filled button and holds focus;
+        // leaving is the deliberate, quieter choice.
         actions: [
           TextButton(
-            key: const ValueKey('rules-discard-stay'),
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.mfaCodesStay),
-          ),
-          FilledButton(
             key: const ValueKey('rules-discard-leave'),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l10n.mfaCodesLeave),
+          ),
+          FilledButton(
+            key: const ValueKey('rules-discard-stay'),
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.mfaCodesStay),
           ),
         ],
       ),
