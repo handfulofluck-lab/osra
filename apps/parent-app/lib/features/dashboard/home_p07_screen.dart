@@ -33,12 +33,13 @@ import '../settings/settings_screen.dart'
 import '../alerts/time_request_actions.dart';
 import '../auth/mfa_reset_approval_screen.dart';
 import '../auth/mfa_reset_messages.dart';
+import '../children/internet_state.dart';
 import '../family/family_screen.dart';
 import '../map/child_location_view.dart';
 import '../pairing/pair_qr_screen.dart' show pairClaimDeviceLabel;
 import '../rules/active_window.dart';
 import '../rules/rules_editor_screen.dart' show kNoLimitMinutes;
-import 'dashboard_screen.dart' show openAddChildFlow;
+import 'dashboard_screen.dart' show childInternetReceiptLabel, openAddChildFlow;
 
 /// Feature switch for UX Final Decisions P-07 Home + P-07-RTL (#1179).
 ///
@@ -433,6 +434,7 @@ class _HomeP07ScreenState extends ConsumerState<HomeP07Screen> {
           onRefresh: () async {
             ref.invalidate(familyProvider);
             ref.invalidate(mfaResetPendingProvider);
+            ref.invalidate(childInternetStatusProvider);
             ref.invalidate(unacknowledgedAlertsProvider);
             ref.invalidate(unacknowledgedCountProvider);
             final session = ref.read(activePairingSessionProvider);
@@ -1792,8 +1794,11 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
             const <DeviceCommand>[])
         : const <DeviceCommand>[];
 
-    final internetPaused =
-        ref.watch(internetPausedProvider(child.id)).valueOrNull ?? false;
+    final internetStatus =
+        ref.watch(childInternetStatusProvider(child.id)).valueOrNull ??
+            const ChildInternetStatus();
+    final internetPaused = internetStatus.paused;
+    final internetReceipt = childInternetReceiptLabel(l10n, internetStatus);
     final rules = ref.watch(rulesProvider(child.id)).valueOrNull;
     final locationValue = ref.watch(locationProvider(child.id));
     final location = locationValue.valueOrNull;
@@ -1810,7 +1815,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
 
     final stateLabel = resolveHomeChildStateLabel(
       l10n: l10n,
-      pausedOrLocked: internetPaused || isLocked,
+      pausedOrLocked: isLocked,
       rules: rules,
       now: now,
       utcOffsetMinutes: widget.overview.family.utcOffsetMinutes,
@@ -1863,7 +1868,7 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                             stateLabel,
                             key: ValueKey('homeChildState-${child.id}'),
                             style: text.labelMedium?.copyWith(
-                              color: (internetPaused || isLocked)
+                              color: isLocked
                                   ? tokens.warn
                                   : tokens.onSurfaceVariant,
                             ),
@@ -2002,6 +2007,28 @@ class _HomeP07ChildCardState extends ConsumerState<HomeP07ChildCard> {
                   );
               },
             ),
+            if (internetReceipt != null) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                internetReceipt,
+                key: ValueKey('homeInternetReceipt-${child.id}'),
+                style: text.bodySmall?.copyWith(
+                  color: switch (internetStatus.state) {
+                    InternetState.partial => tokens.severityWarningText,
+                    InternetState.confirmed when internetPaused => tokens.danger,
+                    _ => tokens.onSurfaceVariant,
+                  },
+                ),
+              ),
+              if (internetStatus.state == InternetState.partial)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => context.push('/child/${child.id}/commands'),
+                    child: Text(l10n.commandDeliveryTitle),
+                  ),
+                ),
+            ],
             // #1275: an iPhone Lock or Pause lifts by itself after 24 hours (force-quit safety net); UI/UX
             // 7223625900: one bodySmall line under the row, only while one of them is live.
             if (iosLockReady || iosInternetReady) ...[

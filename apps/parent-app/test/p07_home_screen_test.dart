@@ -25,6 +25,7 @@ import 'package:familyshield_parent/l10n/app_localizations.dart';
 import 'package:familyshield_parent/providers/alerts_bulk_provider.dart';
 import 'package:familyshield_parent/providers/auth_provider.dart';
 import 'package:familyshield_parent/providers/clock_provider.dart';
+import 'package:familyshield_parent/providers/controls_provider.dart';
 import 'package:familyshield_parent/providers/onboarding_provider.dart';
 import 'package:familyshield_parent/providers/pairing_session_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
@@ -163,6 +164,14 @@ void main() {
           path: '/child/:id',
           builder: (_, s) =>
               ChildDetailScreen(childId: s.pathParameters['id']!),
+          routes: [
+            GoRoute(
+              path: 'commands',
+              builder: (_, s) => Scaffold(
+                key: ValueKey('commands-${s.pathParameters['id']}'),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -1200,6 +1209,51 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls('POST', '/v1/controls/children/child-1/bonus').last.body,
           {'minutes': 120});
+    });
+
+    // Displaying the requested pause Boolean as an outcome would fail the waiting and partial rows.
+    testWidgets('child-wide internet receipt follows device acknowledgements on Home', (tester) async {
+      var action = 'pause';
+      var statuses = ['delivered', 'pending'];
+      final api = FakeApiClient({
+        ...p07Routes(),
+        'GET /v1/controls/children/child-1/status': (_) => {
+          'paused': action == 'pause',
+          'internetRequest': {
+            'action': action,
+            'devices': [for (final status in statuses) {'status': status}],
+          },
+        },
+      });
+      await tester.pumpWidget(buildP07App(
+        api: api, size: const Size(320, 640), textScale: 2,
+      ));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+
+      final receipt = find.byKey(const ValueKey('homeInternetReceipt-child-1'));
+      expect(tester.widget<Text>(receipt).data, 'Pausing internet…');
+      expect(find.text('Internet paused'), findsNothing);
+      final container = ProviderScope.containerOf(tester.element(receipt), listen: false);
+      statuses = ['acked', 'acked'];
+      container.invalidate(childInternetStatusProvider('child-1'));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(receipt).data, 'Internet paused');
+
+      action = 'resume';
+      statuses = ['acked', 'expired'];
+      container.invalidate(childInternetStatusProvider('child-1'));
+      await flushHttp(tester);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(receipt).data, 'Resumed on some devices');
+      final delivery = find.text('Command delivery');
+      await tester.scrollUntilVisible(delivery, 120, scrollable: homeVerticalScrollable());
+      await tester.pumpAndSettle();
+      await tester.tap(delivery);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('commands-child-1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     /// Mutant: wire child-card Lock to pause or omit Undo unlock, and device

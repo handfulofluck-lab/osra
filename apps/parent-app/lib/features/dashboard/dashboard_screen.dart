@@ -27,6 +27,7 @@ import '../children/add_child_p04_screen.dart';
 import '../children/child_apps_list.dart' show formatAppLimit;
 import '../children/child_platform.dart';
 import '../children/consent_step.dart';
+import '../children/internet_state.dart';
 import '../map/child_location_view.dart';
 import '../settings/settings_screen.dart' show p22SettingsEnabledProvider;
 import 'home_p07_screen.dart';
@@ -192,6 +193,7 @@ class DashboardScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(familyProvider);
               ref.invalidate(mfaResetPendingProvider);
+              ref.invalidate(childInternetStatusProvider);
               ref.invalidate(wellbeingProvider);
             },
             child: banners.isEmpty
@@ -610,21 +612,35 @@ class WellbeingRow extends StatelessWidget {
   }
 }
 
-/// One-tap "pause the internet" pill (Feature #11): red "Paused" when the
-/// child's internet is sinkholed, green "Internet" otherwise. Tapping toggles
-/// via a confirm dialog; the flip is optimistic and reverts on error.
+String? childInternetReceiptLabel(AppLocalizations l10n, ChildInternetStatus status) => switch (status.state) {
+      InternetState.inactive => null,
+      InternetState.waiting => status.paused ? l10n.internetPausing : l10n.internetResuming,
+      InternetState.confirmed => status.paused ? l10n.internetPauseConfirmed : l10n.internetResumeConfirmed,
+      InternetState.partial => status.hasAcknowledgedDevice
+          ? (status.paused ? l10n.internetPausePartial : l10n.internetResumePartial)
+          : (status.paused ? l10n.internetPauseUnconfirmed : l10n.internetResumeUnconfirmed),
+    };
+
+/// Shows the outcome of the latest child-wide pause or resume request.
 class InternetPill extends ConsumerWidget {
   final Child child;
   const InternetPill({super.key, required this.child});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final paused = ref.watch(internetPausedProvider(child.id)).valueOrNull ?? false;
+    final status = ref.watch(childInternetStatusProvider(child.id)).valueOrNull ?? const ChildInternetStatus();
+    final l10n = context.l10n;
     final tokens = context.tokens;
-    final color = paused ? tokens.danger : tokens.ok;
-    return InkWell(
+    final label = childInternetReceiptLabel(l10n, status) ?? l10n.internet;
+    final (color, icon) = switch (status.state) {
+      InternetState.inactive => (tokens.ok, Icons.wifi),
+      InternetState.waiting => (tokens.onSurfaceVariant, Icons.hourglass_empty),
+      InternetState.confirmed => status.paused ? (tokens.danger, Icons.wifi_off) : (tokens.ok, Icons.wifi),
+      InternetState.partial => (tokens.severityWarningText, Icons.warning_amber),
+    };
+    final pill = InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
-      onTap: () => toggleInternetWithConfirm(context, ref, child, paused),
+      onTap: () => toggleInternetWithConfirm(context, ref, child, status.paused),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: AppSpace.xs),
         decoration: BoxDecoration(
@@ -635,12 +651,24 @@ class InternetPill extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(paused ? Icons.wifi_off : Icons.wifi, size: 14, color: color),
+            Icon(icon, size: 14, color: color),
             const SizedBox(width: AppSpace.xs),
-            Text(paused ? context.l10n.paused : context.l10n.internet, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
+            Flexible(child: Text(label, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color))),
           ],
         ),
       ),
+    );
+    if (status.state != InternetState.partial) return pill;
+    return Wrap(
+      spacing: AppSpace.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        pill,
+        TextButton(
+          onPressed: () => context.push('/child/${child.id}/commands'),
+          child: Text(l10n.commandDeliveryTitle),
+        ),
+      ],
     );
   }
 }
