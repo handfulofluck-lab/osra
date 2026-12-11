@@ -810,30 +810,6 @@ abstract class AppLocalizations {
   /// **'Consent method'**
   String get consentMethodLabel;
 
-  /// No description provided for @consentMethodSmsPlus.
-  ///
-  /// In en, this message translates to:
-  /// **'Text message plus confirmation'**
-  String get consentMethodSmsPlus;
-
-  /// No description provided for @consentMethodKba.
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge-based questions'**
-  String get consentMethodKba;
-
-  /// No description provided for @consentMethodFaceMatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Face match'**
-  String get consentMethodFaceMatch;
-
-  /// No description provided for @consentMethodCreditCard.
-  ///
-  /// In en, this message translates to:
-  /// **'Credit card'**
-  String get consentMethodCreditCard;
-
   /// No description provided for @jurisdictionLabel.
   ///
   /// In en, this message translates to:
@@ -4347,7 +4323,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentRegrantNotice.
   ///
   /// In en, this message translates to:
-  /// **'Confirm how you checked that you are this child\'s parent or guardian.'**
+  /// **'Confirm that you are this child\'s parent or guardian.'**
   String get consentRegrantNotice;
 
   /// No description provided for @consentWithdrawAction.
@@ -8995,6 +8971,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set up'**
   String get setupRoutineCardAction;
+
+  /// No description provided for @consentDeclaredByParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Declared by parent'**
+  String get consentDeclaredByParent;
 
   /// No description provided for @aboutDeviceMenu.
   ///

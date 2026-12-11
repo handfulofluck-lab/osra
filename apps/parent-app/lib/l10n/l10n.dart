@@ -68,14 +68,6 @@ extension AppLocalizationsLabels on AppLocalizations {
     return localeName.startsWith('ar') ? names.join(' و') : names.join(', ');
   }
 
-  String consentMethod(String method) => switch (method) {
-        'sms_plus' => consentMethodSmsPlus,
-        'kba' => consentMethodKba,
-        'face_match' => consentMethodFaceMatch,
-        'credit_card' => consentMethodCreditCard,
-        _ => method,
-      };
-
   String webCategory(String category) => switch (category) {
         'pornography' => categoryPornography,
         'gambling' => categoryGambling,

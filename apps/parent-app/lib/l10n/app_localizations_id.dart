@@ -409,18 +409,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get consentMethodLabel => 'Metode persetujuan';
 
   @override
-  String get consentMethodSmsPlus => 'SMS disertai konfirmasi';
-
-  @override
-  String get consentMethodKba => 'Pertanyaan berbasis pengetahuan';
-
-  @override
-  String get consentMethodFaceMatch => 'Pencocokan wajah';
-
-  @override
-  String get consentMethodCreditCard => 'Kartu kredit';
-
-  @override
   String get jurisdictionLabel => 'Di mana keluarga Anda tinggal?';
 
   @override
@@ -2616,7 +2604,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Konfirmasi cara Anda memastikan bahwa Anda adalah orang tua atau wali anak ini.';
+      'Konfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
 
   @override
   String get consentWithdrawAction => 'Cabut persetujuan';
@@ -5672,6 +5660,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Atur';
+
+  @override
+  String get consentDeclaredByParent => 'Dinyatakan oleh orang tua';
 
   @override
   String get aboutDeviceMenu => 'Tentang perangkat ini';
