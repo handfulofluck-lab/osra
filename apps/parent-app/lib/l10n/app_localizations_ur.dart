@@ -466,6 +466,42 @@ class AppLocalizationsUr extends AppLocalizations {
   String get noDevicesRegistered => 'کوئی ڈیوائس رجسٹرڈ نہیں';
 
   @override
+  String get renameDevice => 'ڈیوائس کا نام بدلیں';
+
+  @override
+  String get renameDeviceTitle => 'ڈیوائس کا نام بدلیں';
+
+  @override
+  String get deviceNameLabel => 'ڈیوائس کا نام';
+
+  @override
+  String get deviceNameHint => 'مثلاً اسکول کا فون';
+
+  @override
+  String get deviceNameHelper =>
+      'یہ نام صرف آپ اور آپ کے شریک والدین کو نظر آتا ہے۔';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'ماڈل کا نام استعمال کریں ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'ڈیوائس کے لیے ایک نام درج کریں۔';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'زیادہ سے زیادہ $max حروف استعمال کریں۔';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'ڈیوائس کا نام بدل دیا گیا';
+
+  @override
+  String get renameDeviceFailed =>
+      'ڈیوائس کا نام نہیں بدلا جا سکا۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
   String get removeDevice => 'ڈیوائس ہٹائیں';
 
   @override
@@ -3856,6 +3892,41 @@ class AppLocalizationsUr extends AppLocalizations {
   String get appsNotYetOnIphone => 'ابھی iPhone پر دستیاب نہیں';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'ایپ کی تفصیلات $child کے iPhone پر رہتی ہیں';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple ایپس کی فہرست یا استعمال کے منٹ دوسری ایپس کے ساتھ شیئر نہیں کرتا۔ آپ اب بھی $child کے iPhone سے ایپس بلاک کر سکتے ہیں اور حدود مقرر کر سکتے ہیں۔';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'یہ کیسے کام کرتا ہے';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'اسکرین ٹائم: $child کے iPhone پر دکھایا جاتا ہے';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'iPhone پر ایپ کنٹرول کیسے کام کرتا ہے';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child کے iPhone پر OSRA کھولیں اور ان ایپس کے گروپ بنائیں جنہیں آپ منظم کرنا چاہتے ہیں۔';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'ہر ایپ گروپ آپ کے فون پر OSRA میں ظاہر ہوتا ہے تاکہ آپ اسے کسی بھی وقت بلاک یا اجازت دے سکیں۔';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'فی ایپ استعمال کے منٹ دیکھنے کے لیے $child کے iPhone پر Settings > Screen Time کھولیں۔';
+  }
+
+  @override
   String get appAboutThisApp => 'اس ایپ کے بارے میں';
 
   @override
@@ -5414,4 +5485,67 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'ایک نشان زد YouTube ویڈیو دیکھی گئی۔';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'ہم اس نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return '$seconds سیکنڈ میں نیا کوڈ بھیجیں';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'کوڈ نہیں ملا؟ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappLoginTitle => 'WhatsApp سے کوڈ درج کریں';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے فون پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'WhatsApp کوڈز';
+
+  @override
+  String get whatsappSectionBody =>
+      'WhatsApp پر 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے تصدیقی ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ طلب کرے گا۔';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp کوڈز آن ہیں';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp کوڈز بند ہیں';
+
+  @override
+  String get whatsappTurnOnButton => 'WhatsApp کوڈز آن کریں';
+
+  @override
+  String get whatsappTurnOffButton => 'WhatsApp کوڈز بند کریں';
+
+  @override
+  String get whatsappErrCountry =>
+      'اس ملک کے نمبروں کے لیے WhatsApp کوڈز ابھی دستیاب نہیں ہیں۔';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'ہم ابھی WhatsApp کوڈز نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp کوڈز فی الحال بند ہیں۔';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'اس نمبر پر WhatsApp کوڈ نہیں بھیجا جا سکا۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'یہ کوڈ درست نہیں ہے۔ WhatsApp چیک کریں اور دوبارہ کوشش کریں۔';
 }

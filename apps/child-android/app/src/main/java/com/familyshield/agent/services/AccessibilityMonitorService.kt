@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.familyshield.agent.network.ApiService
+import com.familyshield.agent.receivers.InstallAlertDelivery
 import com.familyshield.agent.data.AgentSettings
 import com.familyshield.agent.data.ConsentState
 import com.familyshield.agent.data.RuleRepository
@@ -84,6 +86,9 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /** Issue #83 review F1 / #165: what the OS says a package is, shared with [AppBlocker]'s overlay guard. */
     @Inject lateinit var packageFacts: PackageFacts
+
+    /** #1066 A: the install alert raised from this service's runtime PACKAGE_ADDED registration. */
+    @Inject lateinit var api: ApiService
 
     /** Issue #1174 & osra-security#80: live grant state + one-way completion latch so enforcement
      *  waits ONLY until required grants finish the first time for this device id, never weakening
@@ -344,7 +349,18 @@ class AccessibilityMonitorService : AccessibilityService() {
 
     /** Issue #83 review F1: the dialer/system flags are cached for the hot path, so refresh on package changes. */
     private val packageChangeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) = packageFacts.refresh()
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            packageFacts.refresh()
+            // #1066 A: since Android 8 a manifest receiver does not get PACKAGE_ADDED, so this runtime
+            // registration is the path that makes the install alert actually fire. It goes through the
+            // same delivery object as the catch-up, so one install cannot be checked two ways.
+            if (intent?.action != Intent.ACTION_PACKAGE_ADDED) return
+            val packageId = intent.data?.schemeSpecificPart ?: return
+            val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            serviceScope.launch {
+                InstallAlertDelivery(applicationContext, api, settings).deliverFromBroadcast(packageId, replacing)
+            }
+        }
     }
 
     /** #830 row 5 / #1445: periodic local foreground heartbeat while interactive; also reconciles bedtime lock state. */

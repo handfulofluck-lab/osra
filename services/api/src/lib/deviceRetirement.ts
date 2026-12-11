@@ -2,6 +2,7 @@ import type { FastifyRequest } from "fastify";
 import { prisma } from "../db.js";
 import { publishJson } from "../redis.js";
 import { storeAlertOnce, type AlertStore } from "./alerts.js";
+import { deviceDisplayName } from "./deviceDisplayName.js";
 import { markDeviceRevoked } from "./deviceRevocation.js";
 
 /** Internal rollback sentinel thrown inside `$transaction` when a guarded delete matches 0 rows. */
@@ -16,6 +17,7 @@ export interface RetirementCandidate {
   childId: string;
   platform: string;
   model: string;
+  displayName?: string | null;
   pairedAt: Date | string | null;
   deviceFingerprint: string | null;
 }
@@ -25,6 +27,7 @@ export interface NewlyPairedDevice {
   childId: string;
   platform: string;
   model: string;
+  displayName?: string | null;
   pairedAt: Date | string | null;
   deviceFingerprint: string | null;
 }
@@ -108,6 +111,7 @@ export async function retireSupersededDevices(
       childId: true,
       platform: true,
       model: true,
+      displayName: true,
       pairedAt: true,
       deviceFingerprint: true,
       child: { select: { familyId: true, displayName: true } },
@@ -128,6 +132,7 @@ export async function retireSupersededDevices(
       childId: true,
       platform: true,
       model: true,
+      displayName: true,
       pairedAt: true,
       deviceFingerprint: true,
     },
@@ -187,8 +192,8 @@ export async function retireSupersededDevices(
         let dispatch: (() => Promise<void>) | null = null;
         const familyId = current.child?.familyId;
         if (familyId) {
-          const replacedName = old.model.trim() || "previous device";
-          const newName = current.model.trim() || "new device";
+          const replacedName = deviceDisplayName(old, "previous device");
+          const newName = deviceDisplayName(current, "new device");
           const stored = await storeAlertOnce(
             {
               childId: current.childId,

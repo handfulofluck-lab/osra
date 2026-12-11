@@ -33,7 +33,7 @@ class AgentSettings @Inject constructor(
     private val secure: com.familyshield.agent.security.SecureStore,
     /** osra-security#24: the wrong-PIN count, cleared with the pairing that owned it (#792, Antigravity B2). */
     private val pinAttempts: com.familyshield.agent.security.PinAttemptStore,
-) {
+) : com.familyshield.agent.data.InstallAlertState {
     private val store = context.familyShieldDataStore
 
     /**
@@ -68,7 +68,7 @@ class AgentSettings @Inject constructor(
     @Volatile private var unlinkPendingLoaded: Boolean = false
 
     /** Returns the enrolled device id, or null when not yet provisioned. */
-    suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
+    override suspend fun deviceId(): String? = read(KEY_DEVICE_ID).also {
         deviceIdCache = it
         deviceIdLoaded = true
     }
@@ -130,7 +130,7 @@ class AgentSettings @Inject constructor(
     }
 
     /** Returns the enrolled child id, or null when not yet provisioned. */
-    suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
+    override suspend fun childId(): String? = read(KEY_CHILD_ID).also { childIdCache = it }
 
     /** Returns the device JWT used for device-authenticated calls, or null. */
     suspend fun deviceToken(): String? = readSecret(KEY_DEVICE_TOKEN, SECURE_DEVICE_TOKEN).also {
@@ -457,12 +457,47 @@ class AgentSettings @Inject constructor(
     }
 
     /** Returns the epoch-ms of the last install_request alert for [packageId], or null (Feature #8). */
-    suspend fun installAlertTimestamp(packageId: String): Long? =
+    override suspend fun installAlertTimestamp(packageId: String): Long? =
         read(stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId)))?.toLongOrNull()
 
     /** Records that an install_request alert was raised for [packageId] at [nowMs] (Feature #8). */
-    suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
+    override suspend fun recordInstallAlert(packageId: String, nowMs: Long) {
         store.edit { it[stringPreferencesKey(InstallAlertPolicy.throttleKey(packageId))] = nowMs.toString() }
+    }
+
+    /**
+     * #1066 A: when the install change feed was last consumed, or null before the first scan. The null
+     * is what makes the first run a seed rather than a page-full of alerts for apps already installed.
+     */
+    override suspend fun installScanAtMs(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_AT))?.toLongOrNull()
+
+    /** #1066 A: the `PackageManager` change sequence consumed so far, or null before the first scan. */
+    override suspend fun installScanSequence(): Long? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_SEQ))?.toLongOrNull()
+
+    /**
+     * #1066 A / #1638: the boot the persisted sequence belongs to, or null when unknown. The platform
+     * counter resets on every boot, so the sequence is only meaningful next to this.
+     */
+    override suspend fun installScanBoot(): Int? =
+        read(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))?.toIntOrNull()
+
+    /**
+     * #1066 A: records one consumed install-feed tick. The sequence is kept when the feed reported
+     * none. A null [bootCount] clears the stored boot rather than leaving a stale one: an unknown
+     * boot makes the next query start from 0, which is quiet thanks to the seed rule and never lossy.
+     */
+    override suspend fun recordInstallScan(scanAtMs: Long, sequence: Long?, bootCount: Int?) {
+        store.edit { prefs ->
+            prefs[stringPreferencesKey(KEY_INSTALL_SCAN_AT)] = scanAtMs.toString()
+            if (sequence != null) prefs[stringPreferencesKey(KEY_INSTALL_SCAN_SEQ)] = sequence.toString()
+            if (bootCount != null) {
+                prefs[stringPreferencesKey(KEY_INSTALL_SCAN_BOOT)] = bootCount.toString()
+            } else {
+                prefs.remove(stringPreferencesKey(KEY_INSTALL_SCAN_BOOT))
+            }
+        }
     }
 
     /** #1357 (M6): when the newest location fix was uploaded, or null before the first one. */
@@ -730,6 +765,40 @@ class AgentSettings @Inject constructor(
         runBlocking { markSetupAdminGranted() }
     }
 
+    /**
+     * Issue #1636: whether Android has ever reported `true` for the battery exemption on this install.
+     *
+     * The only durable evidence that the exemption existed. On MIUI a parent-completed battery step is defined
+     * as `isIgnoringBatteryOptimizations == false`, so the current read alone cannot tell a family who never
+     * granted it from one whose grant PowerKeeper removed on the last update.
+     */
+    suspend fun batteryExemptObserved(): Boolean =
+        store.data.first()[KEY_BATTERY_EXEMPT_OBSERVED] ?: false
+
+    /** Records a positive Android observation; see [batteryExemptObserved]. */
+    suspend fun setBatteryExemptObserved() {
+        store.edit { it[KEY_BATTERY_EXEMPT_OBSERVED] = true }
+    }
+
+    /**
+     * Whether the loss of that observation has already been **logged** since it was last held.
+     *
+     * Named for what the diagnostic cut actually does — it logs, it does not notify. A future notice needs its own
+     * durable pending event keyed to the drop episode, not this flag (Codex, #1636, upgrade case).
+     */
+    suspend fun batteryDropLogged(): Boolean =
+        store.data.first()[KEY_BATTERY_DROP_LOGGED] ?: false
+
+    /** Marks the drop logged, so the second of the two events cannot log it again (Codex, #1636, case B). */
+    suspend fun setBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = true }
+    }
+
+    /** Clears the suppression once Android reports the exemption again, so a later drop is a new drop. */
+    suspend fun clearBatteryDropLogged() {
+        store.edit { it[KEY_BATTERY_DROP_LOGGED] = false }
+    }
+
     private suspend fun read(key: Preferences.Key<String>): String? = store.data.first()[key]
 
     companion object {
@@ -737,6 +806,9 @@ class AgentSettings @Inject constructor(
         const val USAGE_UNIT_MS: String = "ms"
 
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
+        /** Issue #1636: the two facts the battery-exemption watch needs to outlive a process restart. */
+        private val KEY_BATTERY_EXEMPT_OBSERVED = booleanPreferencesKey("battery_exempt_observed")
+        private val KEY_BATTERY_DROP_LOGGED = booleanPreferencesKey("battery_drop_logged")
         private val KEY_ENROLLMENT_KEY = stringPreferencesKey("enrollment_key")
         private val KEY_CHILD_ID = stringPreferencesKey("child_id")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
@@ -754,6 +826,9 @@ class AgentSettings @Inject constructor(
         private val KEY_FIRST_REVOKED_AT = longPreferencesKey("first_revoked_at")
         /** #1357 (M6): when the newest location fix was uploaded, epoch ms. */
         private const val KEY_LAST_LOCATION_FIX_AT = "location_last_fix_at"
+        private const val KEY_INSTALL_SCAN_AT = "install_scan_at" // #1066 A
+        private const val KEY_INSTALL_SCAN_SEQ = "install_scan_seq" // #1066 A
+        private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")

@@ -484,6 +484,41 @@ class AppLocalizationsAr extends AppLocalizations {
   String get noDevicesRegistered => 'لا توجد أجهزة مسجّلة';
 
   @override
+  String get renameDevice => 'إعادة تسمية الجهاز';
+
+  @override
+  String get renameDeviceTitle => 'إعادة تسمية الجهاز';
+
+  @override
+  String get deviceNameLabel => 'اسم الجهاز';
+
+  @override
+  String get deviceNameHint => 'مثلًا: هاتف المدرسة';
+
+  @override
+  String get deviceNameHelper => 'يظهر هذا الاسم لك وللوالد المشارك فقط.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'استخدام اسم الطراز ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'يلزم إدخال اسم للجهاز.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'يجب ألا يزيد الاسم على $max حرفًا.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'تمت إعادة تسمية الجهاز';
+
+  @override
+  String get renameDeviceFailed =>
+      'تعذّرت إعادة تسمية الجهاز. تحقّق من اتصال الإنترنت ثم حاول مرة أخرى.';
+
+  @override
   String get removeDevice => 'إزالة الجهاز';
 
   @override
@@ -4043,6 +4078,41 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appsNotYetOnIphone => 'غير متاح بعد على آيفون';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'تبقى تفاصيل التطبيقات على آيفون $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'لا تشارك Apple قائمة التطبيقات ولا دقائق الاستخدام مع التطبيقات الأخرى. ولكن يمكنك حظر التطبيقات وتحديد الحدود من آيفون $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'كيف يعمل ذلك';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'وقت الشاشة: يُعرض على آيفون $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'كيف يعمل التحكم بالتطبيقات على آيفون';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'افتح تطبيق أسرة للأطفال على آيفون $child وأضف التطبيقات التي تريد إدارتها إلى مجموعات.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'تظهر كل مجموعة تطبيقات هنا، لتتمكن من حظرها أو السماح بها في أي وقت.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'لمعرفة دقائق استخدام كل تطبيق، افتح «الإعدادات» ثم «مدة استخدام الجهاز» على آيفون $child.';
+  }
+
+  @override
   String get appAboutThisApp => 'عن هذا التطبيق';
 
   @override
@@ -5709,4 +5779,67 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'تمت مشاهدة فيديو مقلق على يوتيوب.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'سنرسل رمزًا من 6 أرقام إلى هذا الرقم عبر واتساب.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'إرسال رمز جديد خلال $seconds ث';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'لم يصلك الرمز؟ حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get whatsappLoginTitle => 'أدخِل الرمز من واتساب';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الهاتف المنتهي بـ $masked. ينتهي خلال 5 دقائق.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'رموز واتساب';
+
+  @override
+  String get whatsappSectionBody =>
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+
+  @override
+  String get whatsappStatusOn => 'رموز واتساب مفعّلة';
+
+  @override
+  String get whatsappStatusOff => 'رموز واتساب متوقفة';
+
+  @override
+  String get whatsappTurnOnButton => 'تفعيل رموز واتساب';
+
+  @override
+  String get whatsappTurnOffButton => 'إيقاف رموز واتساب';
+
+  @override
+  String get whatsappErrCountry =>
+      'رموز واتساب غير متاحة للأرقام في هذا البلد بعد.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'تعذّر إرسال رموز واتساب الآن. حاول مرة أخرى خلال دقائق.';
+
+  @override
+  String get whatsappErrDisabled => 'رموز واتساب متوقفة حاليًا.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
 }

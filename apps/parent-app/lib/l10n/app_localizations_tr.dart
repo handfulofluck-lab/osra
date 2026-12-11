@@ -465,6 +465,42 @@ class AppLocalizationsTr extends AppLocalizations {
   String get noDevicesRegistered => 'Kayıtlı cihaz yok';
 
   @override
+  String get renameDevice => 'Cihazı yeniden adlandır';
+
+  @override
+  String get renameDeviceTitle => 'Cihazı yeniden adlandır';
+
+  @override
+  String get deviceNameLabel => 'Cihaz adı';
+
+  @override
+  String get deviceNameHint => 'örn. Okul telefonu';
+
+  @override
+  String get deviceNameHelper =>
+      'Bu adı yalnızca siz ve diğer ebeveyn görürsünüz.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Model adını kullan ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Cihaz için bir ad girin.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'En fazla $max karakter kullanın.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Cihaz yeniden adlandırıldı';
+
+  @override
+  String get renameDeviceFailed =>
+      'Cihaz yeniden adlandırılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+
+  @override
   String get removeDevice => 'Cihazı kaldır';
 
   @override
@@ -3837,6 +3873,42 @@ class AppLocalizationsTr extends AppLocalizations {
   String get appsNotYetOnIphone => 'iPhone\'da henüz kullanılamıyor';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Uygulama ayrıntıları $child adlı çocuğun iPhone\'unda kalır';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple, uygulama listesini ve kullanım dakikalarını diğer uygulamalarla paylaşmaz. Yine de $child adlı çocuğun iPhone\'undan uygulamaları engelleyebilir ve sınır koyabilirsiniz.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Nasıl çalışır';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Ekran süresi: $child adlı çocuğun iPhone\'unda gösterilir';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle =>
+      'iPhone\'da uygulama kontrolü nasıl çalışır';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return '$child adlı çocuğun iPhone\'unda OSRA\'yı açın ve yönetmek istediğiniz uygulamaları gruplayın.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Her uygulama grubu telefonunuzdaki OSRA\'da görünür; dilediğiniz zaman engelleyebilir veya izin verebilirsiniz.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Uygulama başına kullanım dakikalarını görmek için $child adlı çocuğun iPhone\'unda Ayarlar > Ekran Süresi\'ni açın.';
+  }
+
+  @override
   String get appAboutThisApp => 'Bu uygulama hakkında';
 
   @override
@@ -5392,4 +5464,68 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyYouTubeFlagged =>
       'İşaretlenmiş bir YouTube videosu izlendi.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'Bu numaraya WhatsApp üzerinden 6 haneli bir kod göndereceğiz.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return '$masked ile biten numaraya WhatsApp üzerinden 6 haneli bir kod gönderdik.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return '$seconds sn içinde yeni kod gönder';
+  }
+
+  @override
+  String get phoneWhatsAppFallback =>
+      'Kodu alamıyor musunuz? Daha sonra tekrar deneyin.';
+
+  @override
+  String get whatsappLoginTitle => 'WhatsApp ile gelen kodu girin';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return '$masked ile biten telefona WhatsApp üzerinden 6 haneli bir kod gönderdik. Kod 5 dakika içinde geçerliliğini yitirir.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'WhatsApp kodları';
+
+  @override
+  String get whatsappSectionBody =>
+      'WhatsApp üzerinden 6 haneli giriş kodu alın. Ayrıca bir doğrulayıcı uygulaması kurduysanız OSRA onun kodunu ister.';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp kodları açık';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp kodları kapalı';
+
+  @override
+  String get whatsappTurnOnButton => 'WhatsApp kodlarını aç';
+
+  @override
+  String get whatsappTurnOffButton => 'WhatsApp kodlarını kapat';
+
+  @override
+  String get whatsappErrCountry =>
+      'WhatsApp kodları bu ülkedeki numaralar için henüz kullanılamıyor.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Şu anda WhatsApp kodu gönderemiyoruz. Birkaç dakika sonra tekrar deneyin.';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp kodları şimdilik kapalı.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Bu numaraya WhatsApp kodu gönderilemedi. Kontrol edip tekrar deneyin.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Bu kod doğru değil. WhatsApp\'ı kontrol edip tekrar deneyin.';
 }

@@ -464,6 +464,42 @@ class AppLocalizationsMs extends AppLocalizations {
   String get noDevicesRegistered => 'Tiada peranti didaftarkan';
 
   @override
+  String get renameDevice => 'Tukar nama peranti';
+
+  @override
+  String get renameDeviceTitle => 'Tukar nama peranti';
+
+  @override
+  String get deviceNameLabel => 'Nama peranti';
+
+  @override
+  String get deviceNameHint => 'cth. Telefon sekolah';
+
+  @override
+  String get deviceNameHelper =>
+      'Hanya anda dan ibu bapa bersama dapat melihat nama ini.';
+
+  @override
+  String deviceNameUseModel(String model) {
+    return 'Gunakan nama model ($model)';
+  }
+
+  @override
+  String get deviceNameEmpty => 'Masukkan nama untuk peranti ini.';
+
+  @override
+  String deviceNameTooLong(int max) {
+    return 'Gunakan sehingga $max aksara.';
+  }
+
+  @override
+  String get renameDeviceSuccess => 'Nama peranti ditukar';
+
+  @override
+  String get renameDeviceFailed =>
+      'Tidak dapat menukar nama peranti. Semak sambungan internet anda dan cuba lagi.';
+
+  @override
   String get removeDevice => 'Alih keluar peranti';
 
   @override
@@ -3844,6 +3880,41 @@ class AppLocalizationsMs extends AppLocalizations {
   String get appsNotYetOnIphone => 'Belum tersedia pada iPhone';
 
   @override
+  String iphoneAppDetailsTitle(String child) {
+    return 'Butiran apl kekal pada iPhone $child';
+  }
+
+  @override
+  String iphoneAppDetailsBody(String child) {
+    return 'Apple tidak berkongsi senarai apl atau minit penggunaan dengan apl lain. Anda masih boleh menyekat apl dan menetapkan had daripada iPhone $child.';
+  }
+
+  @override
+  String get iphoneAppDetailsHowItWorks => 'Cara ia berfungsi';
+
+  @override
+  String screenTimeShownOnIphone(String child) {
+    return 'Masa skrin: dipaparkan pada iPhone $child';
+  }
+
+  @override
+  String get iphoneHowItWorksTitle => 'Cara kawalan apl berfungsi pada iPhone';
+
+  @override
+  String iphoneHowItWorksStep1(String child) {
+    return 'Buka OSRA pada iPhone $child dan kumpulkan apl yang ingin anda uruskan.';
+  }
+
+  @override
+  String get iphoneHowItWorksStep2 =>
+      'Setiap kumpulan apl dipaparkan dalam OSRA pada telefon anda supaya anda boleh menyekat atau membenarkannya pada bila-bila masa.';
+
+  @override
+  String iphoneHowItWorksStep3(String child) {
+    return 'Untuk menyemak minit penggunaan bagi setiap apl, buka Seting > Masa Skrin pada iPhone $child.';
+  }
+
+  @override
   String get appAboutThisApp => 'Perihal apl ini';
 
   @override
@@ -5405,4 +5476,67 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get alertBodyYouTubeFlagged =>
       'Video YouTube yang ditandai telah ditonton.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'Kami akan menghantar kod 6 digit ke nombor ini melalui WhatsApp.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'Kami telah menghantar kod 6 digit melalui WhatsApp ke nombor yang berakhir dengan $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'Hantar kod baharu dalam ${seconds}s';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'Tidak menerimanya? Cuba lagi nanti.';
+
+  @override
+  String get whatsappLoginTitle => 'Masukkan kod daripada WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'Kami telah menghantar kod 6 digit melalui WhatsApp ke nombor yang berakhir dengan $masked. Kod ini tamat tempoh dalam 5 minit.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'Kod WhatsApp';
+
+  @override
+  String get whatsappSectionBody =>
+      'Terima kod log masuk 6 digit melalui WhatsApp. Jika anda juga menyediakan aplikasi pengesah, OSRA akan meminta kod daripada aplikasi itu.';
+
+  @override
+  String get whatsappStatusOn => 'Kod WhatsApp dihidupkan';
+
+  @override
+  String get whatsappStatusOff => 'Kod WhatsApp dimatikan';
+
+  @override
+  String get whatsappTurnOnButton => 'Hidupkan kod WhatsApp';
+
+  @override
+  String get whatsappTurnOffButton => 'Matikan kod WhatsApp';
+
+  @override
+  String get whatsappErrCountry =>
+      'Kod WhatsApp belum tersedia untuk nombor di negara itu.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Kami tidak dapat menghantar kod WhatsApp buat masa ini. Cuba lagi dalam beberapa minit.';
+
+  @override
+  String get whatsappErrDisabled => 'Kod WhatsApp dimatikan buat masa ini.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Kami tidak dapat menghantar kod WhatsApp ke nombor itu. Semak nombor dan cuba lagi.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Kod itu tidak betul. Semak WhatsApp dan cuba lagi.';
 }
