@@ -273,7 +273,10 @@ class _CurrentRecordCard extends StatelessWidget {
             const SizedBox(height: AppSpace.sm),
             _Detail(
               label: l10n.consentMethodLabel,
-              value: l10n.consentMethod(record.method),
+              // #1291: every record reads as the parent's declaration, including older ones stored as
+              // `sms_plus`, `kba`, `face_match` or `credit_card`. No check ran for those either.
+              // Display only: the stored rows are not rewritten.
+              value: l10n.consentDeclaredByParent,
             ),
             _Detail(
               label: l10n.consentJurisdictionLabel,
@@ -336,7 +339,7 @@ class _HistoryCard extends StatelessWidget {
             for (final record in earlier) ...[
               Text(
                 l10n.consentHistoryGranted(
-                  l10n.consentMethod(record.method),
+                  l10n.consentDeclaredByParent,
                   formatConsentTime(context, record.grantedAt),
                 ),
                 style: Theme.of(context).textTheme.bodyMedium,
@@ -447,9 +450,8 @@ class _GrantCard extends ConsumerWidget {
   }
 }
 
-/// The confirmation step of granting consent: the shared [ConsentStep] plus the
-/// region the record will carry. It stays open on a failure so the parent can
-/// retry without re-picking a method.
+/// The confirmation step of granting consent: the shared [GuardianDeclaration] tick-box plus the
+/// region the record will carry (#1291). It stays open on a failure so the parent can retry.
 class _GrantDialog extends ConsumerStatefulWidget {
   final String childId;
   final String jurisdiction;
@@ -466,11 +468,12 @@ class _GrantDialog extends ConsumerStatefulWidget {
 }
 
 class _GrantDialogState extends ConsumerState<_GrantDialog> {
-  String _method = kConsentMethods.first;
+  bool _affirmed = false;
   bool _busy = false;
   String? _error;
 
   Future<void> _submit() async {
+    if (!_affirmed) return;
     final l10n = context.l10n;
     setState(() {
       _busy = true;
@@ -481,7 +484,7 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
             '/v1/family/children/${widget.childId}/consent',
             // No region choice: the route refuses any other jurisdiction
             // (`428 consent_jurisdiction_mismatch`), so the family's is sent.
-            data: {'method': _method, 'jurisdiction': widget.jurisdiction},
+            data: {'method': kConsentDeclarationMethod, 'jurisdiction': widget.jurisdiction},
           );
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (e) {
@@ -515,12 +518,11 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ConsentStep(
-            method: _method,
-            onMethodChanged: (m) => setState(() => _method = m),
-            // The add-child notice says "before you add a child", which is false
-            // on this screen: the child exists and already has a record. The
-            // override is the neutral line; the legal wording stays English.
+          GuardianDeclaration(
+            affirmed: _affirmed,
+            onChanged: _busy ? null : (v) => setState(() => _affirmed = v),
+            // The add-child notice says "before you add a child", which is false on this screen: the
+            // child exists and already has a record.
             notice: l10n.consentRegrantNotice,
           ),
           const SizedBox(height: AppSpace.md),
@@ -547,7 +549,8 @@ class _GrantDialogState extends ConsumerState<_GrantDialog> {
         ),
         FilledButton(
           key: const ValueKey('consentGrantConfirm'),
-          onPressed: _busy ? null : _submit,
+          // #1291: nothing is recorded until the parent has ticked the declaration.
+          onPressed: _busy || !_affirmed ? null : _submit,
           child: Text(_busy
               ? l10n.consentGrantBusy
               : widget.renewal

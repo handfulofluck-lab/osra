@@ -414,18 +414,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get consentMethodLabel => 'Mode de vérification du consentement';
 
   @override
-  String get consentMethodSmsPlus => 'SMS suivi d’une confirmation';
-
-  @override
-  String get consentMethodKba => 'Questions de vérification d’identité';
-
-  @override
-  String get consentMethodFaceMatch => 'Comparaison des visages';
-
-  @override
-  String get consentMethodCreditCard => 'Carte bancaire';
-
-  @override
   String get jurisdictionLabel => 'Où vit votre famille ?';
 
   @override
@@ -2638,7 +2626,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirmez la méthode utilisée pour vérifier que vous êtes le parent ou le représentant légal de cet enfant.';
+      'Confirmez que vous êtes le parent ou le représentant légal de cet enfant.';
 
   @override
   String get consentWithdrawAction => 'Retirer le consentement';
@@ -5704,4 +5692,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Configurer';
+
+  @override
+  String get consentDeclaredByParent => 'Déclaré par le parent';
 }

@@ -411,18 +411,6 @@ class AppLocalizationsUr extends AppLocalizations {
   String get consentMethodLabel => 'رضامندی کا طریقہ';
 
   @override
-  String get consentMethodSmsPlus => 'ٹیکسٹ میسج اور تصدیق';
-
-  @override
-  String get consentMethodKba => 'معلومات پر مبنی سوالات';
-
-  @override
-  String get consentMethodFaceMatch => 'چہرے کی مطابقت';
-
-  @override
-  String get consentMethodCreditCard => 'کریڈٹ کارڈ';
-
-  @override
   String get jurisdictionLabel => 'آپ کا خاندان کہاں رہتا ہے؟';
 
   @override
@@ -2627,7 +2615,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'تصدیق کریں کہ آپ نے یہ کیسے جانچا کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+      'تصدیق کریں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
   String get consentWithdrawAction => 'رضامندی واپس لیں';
@@ -5663,4 +5651,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'سیٹ کریں';
+
+  @override
+  String get consentDeclaredByParent => 'والدین کا اقرار';
 }

@@ -410,18 +410,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String get consentMethodLabel => 'Onay yöntemi';
 
   @override
-  String get consentMethodSmsPlus => 'SMS ve onay';
-
-  @override
-  String get consentMethodKba => 'Bilgi tabanlı sorular';
-
-  @override
-  String get consentMethodFaceMatch => 'Yüz eşleştirme';
-
-  @override
-  String get consentMethodCreditCard => 'Kredi kartı';
-
-  @override
   String get jurisdictionLabel => 'Aileniz nerede yaşıyor?';
 
   @override
@@ -2610,7 +2598,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Bu çocuğun ebeveyni veya velisi olduğunuzu nasıl doğruladığınızı onaylayın.';
+      'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylayın.';
 
   @override
   String get consentWithdrawAction => 'Onayı geri çek';
@@ -5643,4 +5631,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Ayarla';
+
+  @override
+  String get consentDeclaredByParent => 'Ebeveyn beyanı';
 }

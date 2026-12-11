@@ -408,18 +408,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get consentMethodLabel => 'Consent method';
 
   @override
-  String get consentMethodSmsPlus => 'Text message plus confirmation';
-
-  @override
-  String get consentMethodKba => 'Knowledge-based questions';
-
-  @override
-  String get consentMethodFaceMatch => 'Face match';
-
-  @override
-  String get consentMethodCreditCard => 'Credit card';
-
-  @override
   String get jurisdictionLabel => 'Where does your family live?';
 
   @override
@@ -2597,7 +2585,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirm how you checked that you are this child\'s parent or guardian.';
+      'Confirm that you are this child\'s parent or guardian.';
 
   @override
   String get consentWithdrawAction => 'Withdraw consent';
@@ -5612,4 +5600,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setupRoutineCardAction => 'Set up';
+
+  @override
+  String get consentDeclaredByParent => 'Declared by parent';
 }

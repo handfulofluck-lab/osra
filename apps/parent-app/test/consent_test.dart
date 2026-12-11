@@ -172,7 +172,9 @@ void main() {
       await pumpScreen(tester, const ConsentScreen(childId: 'child-1'), api);
 
       expect(stateLabel(tester), 'Active');
-      expect(find.text('Knowledge-based questions'), findsOneWidget);
+      // #1291: an old `kba` record reads as the parent's declaration; the old label is gone.
+      expect(find.text('Declared by parent'), findsOneWidget);
+      expect(find.text('Knowledge-based questions'), findsNothing);
       // R-ID-4: the field renders the place, not the code.
       expect(find.text('United States'), findsOneWidget);
       expect(find.text('US'), findsNothing);
@@ -233,7 +235,9 @@ void main() {
       await pumpScreen(tester, const ConsentScreen(childId: 'child-1'), api);
 
       expect(stateLabel(tester), 'Withdrawn');
-      expect(find.text('Credit card'), findsOneWidget);
+      // #1291: an old `credit_card` record reads as the parent's declaration too.
+      expect(find.text('Declared by parent'), findsOneWidget);
+      expect(find.text('Credit card'), findsNothing);
       expect(find.textContaining('Consent was withdrawn on'), findsOneWidget);
       expect(find.text('Not withdrawn'), findsNothing);
       expect(find.byKey(const ValueKey('consentRevokeButton')), findsNothing);
@@ -429,7 +433,7 @@ void main() {
   });
 
   // Issue #437 part B: the owner can restore a lapsed record. Claude's decision of 2026-10-29 chose
-  // option 1, a narrow `ConsentStep`, so the notice a parent reads here is the same widget the
+  // option 1, a narrow shared widget (now `GuardianDeclaration`, #1291), so what a parent reads here is the same widget the
   // add-child flow renders (its own row lives in `content_safety_test.dart`).
   //
   // Every row names the mutant that must turn it red; the suite is the whole point of the extraction,
@@ -505,11 +509,23 @@ void main() {
 
       // The shared step, not a second copy of the notice — and the notice is the
       // re-grant line, because this child already exists (#448 review).
-      expect(find.byType(ConsentStep), findsOneWidget);
+      expect(find.byType(GuardianDeclaration), findsOneWidget);
       expect(
-          find.text(
-              "Confirm how you checked that you are this child's parent or guardian."),
+          find.text("Confirm that you are this child's parent or guardian."),
           findsOneWidget);
+      // #1291: the declaration is the tick-box, unticked, and there is no method picker. Until it is
+      // ticked the confirm button is off and nothing is posted. Mutants: start it ticked, or leave
+      // the button enabled.
+      expect(find.text("I'm this child's parent or legal guardian."), findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('guardianDeclaration'))).value, isFalse);
+      expect(find.text("Tick the box to confirm you're this child's parent or guardian."), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('consentGrantConfirm'))).onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('consentGrantConfirm')));
+      await flushFakeHttp(tester);
+      expect(api.calls('POST', '/v1/family/children/child-1/consent'), isEmpty);
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('guardianDeclarationRequired')), findsNothing);
       expect(
           find.text(
               'Before you add a child, we need to confirm that you are their parent or guardian.'),
@@ -520,7 +536,7 @@ void main() {
           find.textContaining(
               "Recorded with your family's region (European Union)"),
           findsOneWidget);
-      expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
 
       expect(api.calls('GET', '/v1/family/me'), hasLength(1));
 
@@ -530,7 +546,7 @@ void main() {
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'sms_plus', 'jurisdiction': 'EU'});
+      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
       expect(stateLabel(tester), 'Active');
       expect(find.textContaining('Consent recorded'), findsOneWidget);
       // #448 review item 3: the overview carries the child's consent record id, so a grant must
@@ -624,13 +640,15 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consentGrantConfirm')));
       await flushFakeHttp(tester);
       await tester.pumpAndSettle();
 
       final post =
           api.calls('POST', '/v1/family/children/child-1/consent').single;
-      expect(post.body, {'method': 'sms_plus', 'jurisdiction': 'EU'});
+      expect(post.body, {'method': 'checkbox_attestation', 'jurisdiction': 'EU'});
       expect(stateLabel(tester), 'Active');
     });
 
@@ -643,6 +661,8 @@ void main() {
       await pumpScreen(tester, const ConsentScreen(childId: 'child-1'), api);
 
       await tester.tap(find.byKey(const ValueKey('consentGrantButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('guardianDeclaration')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consentGrantConfirm')));
       await flushFakeHttp(tester);
@@ -721,7 +741,7 @@ void main() {
 
     expect(find.text('موافقة الوالدين'), findsOneWidget);
     expect(stateLabel(tester), 'تنتهي قريبًا');
-    expect(find.text('أسئلة معرفية'), findsOneWidget);
+    expect(find.text('بإقرار وليّ الأمر'), findsOneWidget);
     expect(Directionality.of(tester.element(find.byType(Scaffold))),
         TextDirection.rtl);
     expect(drainExceptions(tester), isEmpty);
