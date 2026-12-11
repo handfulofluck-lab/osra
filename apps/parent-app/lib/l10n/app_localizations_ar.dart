@@ -3392,6 +3392,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleAppBlocked => 'تم حظر تطبيق';
 
   @override
+  String get alertTitleTimeRequest => 'طلب وقت إضافي';
+
+  @override
   String get alertTitleGeofence => 'تنبيه دخول أو مغادرة مكان';
 
   @override
