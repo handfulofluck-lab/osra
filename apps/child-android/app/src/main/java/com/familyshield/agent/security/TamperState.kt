@@ -21,6 +21,8 @@ object TamperState {
      * for one switch-off instead of two pages.
      */
     private const val KEY_ACCESSIBILITY_DISABLED_AT = "accessibility_disabled_at_ms"
+    private const val KEY_ACCESSIBILITY_OFF_REPORTED_AT = "accessibility_off_reported_at_ms"
+    private const val KEY_PENDING_ACCESSIBILITY_OFF_WORK = "pending_accessibility_off_work"
     private const val KEY_OVERLAY_REVOKED_AT_MS = "overlay_revoked_at_ms"
     private const val KEY_PRIVATE_DNS_BYPASS_AT_MS = "private_dns_bypass_at_ms"
     private const val KEY_LAST_TIER = "last_tier"
@@ -40,6 +42,7 @@ object TamperState {
 
     /** Serializes read/write/compare-and-clear on the protection-removed queue across threads. */
     private val PROTECTION_REMOVED_LOCK = Any()
+    private val ACCESSIBILITY_RECOVERY_LOCK = Any()
 
     /** Issue #1539: bounded in-process window while OSRA is waiting on its own runtime permission prompt. */
     internal const val OWN_PERMISSION_PROMPT_TIMEOUT_MS = 60_000L
@@ -108,6 +111,49 @@ object TamperState {
 
     fun accessibilityDisabledAtMs(context: Context): Long =
         prefs(context).getLong(KEY_ACCESSIBILITY_DISABLED_AT, 0L)
+
+    /**
+     * #1706: records the off-episode instant once an `accessibility_off` / `accessibility` alert has
+     * actually been POSTed, so rebinding sends at most one "back on" update for that off/on pair.
+     */
+    fun setAccessibilityOffReportedAt(context: Context, atMs: Long) {
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            prefs(context).edit().putLong(KEY_ACCESSIBILITY_OFF_REPORTED_AT, atMs).apply()
+        }
+    }
+
+    fun accessibilityOffReportedAtMs(context: Context): Long =
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            prefs(context).getLong(KEY_ACCESSIBILITY_OFF_REPORTED_AT, 0L)
+        }
+
+    /** Atomically reads and clears the reported off-episode instant so concurrent rebinds emit at most once. */
+    fun consumeAccessibilityOffReportedAt(context: Context): Long =
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            val p = prefs(context)
+            val at = p.getLong(KEY_ACCESSIBILITY_OFF_REPORTED_AT, 0L)
+            if (at > 0L) {
+                p.edit().remove(KEY_ACCESSIBILITY_OFF_REPORTED_AT).apply()
+            }
+            at
+        }
+
+    /** #1706: tracks the unique WorkManager name of a delayed brief-unbind check so rebinding cancels it. */
+    fun setPendingAccessibilityOffWorkName(context: Context, workName: String) {
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            prefs(context).edit().putString(KEY_PENDING_ACCESSIBILITY_OFF_WORK, workName).apply()
+        }
+    }
+
+    fun consumePendingAccessibilityOffWorkName(context: Context): String? =
+        synchronized(ACCESSIBILITY_RECOVERY_LOCK) {
+            val p = prefs(context)
+            val name = p.getString(KEY_PENDING_ACCESSIBILITY_OFF_WORK, null)?.takeIf { it.isNotBlank() }
+            if (name != null) {
+                p.edit().remove(KEY_PENDING_ACCESSIBILITY_OFF_WORK).apply()
+            }
+            name
+        }
 
     /** #1305 Item 30: pending overlay-revoked instant reused across lost-response retries; `0` when granted. */
     fun overlayRevokedAtMs(context: Context): Long =

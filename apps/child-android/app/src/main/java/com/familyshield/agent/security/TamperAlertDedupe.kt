@@ -41,6 +41,13 @@ object TamperAlertDedupe {
         "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_ACCESSIBILITY_OFF}|$unboundAtMs"
 
     /**
+     * #1706: one recovery update per reported accessibility-off episode. Keyed on the off episode's
+     * timestamp so retries and duplicate rebinds send at most one "back on" update per off/on pair.
+     */
+    fun accessibilityRestoredKey(deviceId: String?, offEpisodeAtMs: Long): String =
+        "${deviceId ?: "unknown"}|${TamperAlertWorker.TYPE_ACCESSIBILITY_RESTORED}|$offEpisodeAtMs"
+
+    /**
      * Issue #175: one blocked app that stayed visible in picture-in-picture or split screen after the
      * agent's raises. The episode (package + layout + when it began) is the identity, so the parent
      * hears once per episode and a WorkManager retry is a no-op.

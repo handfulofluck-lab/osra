@@ -50,6 +50,7 @@ import {
   type SetupTransitionDevice,
 } from "../lib/deviceSetupTransitions.js";
 import { encryptSecret } from "../lib/secretVault.js";
+import { clearOpenAccessibilityOffAlerts } from "../lib/accessibilityRecovery.js";
 // Re-exported for existing importers/tests; the constant and its contract live in lib/deviceToken.ts.
 export { DEVICE_TOKEN_TTL_SECONDS };
 
@@ -1335,6 +1336,19 @@ export async function deviceRoutes(app: FastifyInstance) {
         .catch((err) => req.log.warn({ err, deviceId: id }, "device setup completion failed (telemetry)"));
       await alertMissingPermissionsFromReport(device as unknown as SetupTransitionDevice, capabilitiesParsed, now)
         .catch((err) => req.log.warn({ err, deviceId: id }, "device permission notice failed (telemetry)"));
+      const recoveryFamilyId = (device as unknown as SetupTransitionDevice).child?.familyId;
+      if (
+        recoveryFamilyId &&
+        capabilitiesParsed.grants.accessibility === "granted" &&
+        capabilitiesParsed.features.app_blocking === "ready"
+      ) {
+        await clearOpenAccessibilityOffAlerts({
+          deviceId: id,
+          familyId: recoveryFamilyId,
+          restoredAt: now,
+          source: "telemetry",
+        }).catch((err) => req.log.warn({ err, deviceId: id }, "accessibility recovery alert clear failed (telemetry)"));
+      }
     }
     if (boot.kind === "new_boot" && bootFamilyId) {
       // Issue #867 / #889: the restart itself, reported by the phone because the 30-minute silence window

@@ -35,6 +35,7 @@ import {
 } from "../lib/searchAlertWindow.js";
 import { guardianPermissions, requireFamily, requireGuardianRead, requireParent, requirePermission } from "../middleware/requireFamily.js";
 import { withoutSearchUrl } from "../lib/searchAlertPublic.js";
+import { clearOpenAccessibilityOffAlerts } from "../lib/accessibilityRecovery.js";
 
 function isAppAccessRequestAlert(alert: {
   category?: unknown;
@@ -514,6 +515,23 @@ export async function alertsRoutes(app: FastifyInstance) {
       if (effectiveDeviceId && updateDeclinedTargetBuild !== null) {
         effectiveDedupeKey = `${effectiveDeviceId}|update_declined|${updateDeclinedTargetBuild}`;
       }
+    }
+
+    // #1706: when the child accessibility service rebinds after a reported off episode, clear any
+    // open accessibility_off / accessibility tamper alerts for this device (idempotent, at most once
+    // per off/on pair) and broadcast the update to parent clients instead of storing an unlocalized row.
+    if (
+      category === "tamper" &&
+      acceptedMetadata.type === "accessibility_restored" &&
+      effectiveDeviceId
+    ) {
+      const cleared = await clearOpenAccessibilityOffAlerts({
+        deviceId: effectiveDeviceId,
+        familyId: child.familyId,
+        restoredAt: new Date(),
+        source: "accessibility_restored",
+      });
+      return reply.code(200).send({ restored: true, cleared });
     }
 
     // #1647 Part 2 (Item C): child phone clearing its pairing via the parent PIN posts

@@ -511,8 +511,31 @@ class AccessibilityMonitorService : AccessibilityService() {
                 "retrieveInteractiveWindows=$hasRetrieveWindows reportViewIds=$hasReportViewIds " +
                 "since_first_bind_ms=${(nowElapsed - firstElapsed).coerceAtLeast(0L)}",
         )
-        // Back on: the shared moment is cleared, the next switch-off starts a new alert.
+        // Back on: cancel any pending brief-unbind grace check, clear the shared moment, and if an
+        // off alert was actually reported for this episode, send one "back on" update + immediate telemetry (#1706).
+        TamperState.consumePendingAccessibilityOffWorkName(this)?.let { pendingWork ->
+            runCatching { androidx.work.WorkManager.getInstance(this).cancelUniqueWork(pendingWork) }
+        }
         TamperState.setAccessibilityDisabledAt(this, 0L)
+        val reportedOffAtMs = TamperState.consumeAccessibilityOffReportedAt(this)
+        if (com.familyshield.agent.security.AccessibilityRecoveryPolicy.shouldSendRestoredUpdate(
+                paired = settings.isPairedSync(),
+                reportedOffAtMs = reportedOffAtMs,
+            )
+        ) {
+            runCatching {
+                TamperAlertWorker.enqueue(
+                    context = this,
+                    type = TamperAlertWorker.TYPE_ACCESSIBILITY_RESTORED,
+                    eventAtMs = reportedOffAtMs,
+                )
+                androidx.work.WorkManager.getInstance(this).enqueueUniqueWork(
+                    "telemetry_accessibility_restored",
+                    androidx.work.ExistingWorkPolicy.REPLACE,
+                    androidx.work.OneTimeWorkRequestBuilder<com.familyshield.agent.telemetry.TelemetryWorker>().build(),
+                )
+            }.onFailure { Log.w(TAG, "could not enqueue accessibility-restored update (#1706)", it) }
+        }
         // U2b: the poll compares the last observation with the current one, so a bind has to record "on" — without
         // it a re-enable never clears the state and the next unbind is silent.
         serviceScope.launch { runCatching { settings.recordAccessibilityEnabled(true) } }
@@ -611,25 +634,37 @@ class AccessibilityMonitorService : AccessibilityService() {
             // U2b: the state the poll reads is now written inside the worker, before its POST. Doing it here on a
             // scope that onDestroy() cancels was a race that could drop both writes and let the poll repeat it.
             val bindingState = com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.readBindingState(this)
-            val isEnabledButNotBound = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
-            runCatching {
-                TamperAlertWorker.enqueue(
-                    this,
-                    TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
-                    detail = "The OSRA accessibility service was turned off on this device",
-                    eventAtMs = unboundAt,
-                    accessibilityState = if (isEnabledButNotBound) {
-                        com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND
-                    } else {
-                        ""
-                    },
-                    recoveryRoute = if (isEnabledButNotBound) {
-                        com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(this, bindingState)
-                    } else {
-                        ""
-                    },
-                )
-            }.onFailure { Log.w(TAG, "could not enqueue the accessibility-off alert (#29)", it) }
+            val delaySeconds = com.familyshield.agent.security.AccessibilityRecoveryPolicy.unbindAlertDelaySeconds(bindingState)
+            if (delaySeconds != null) {
+                val isEnabledButNotBound = bindingState == com.familyshield.agent.setup.AccessibilityBindingState.ENABLED_BUT_NOT_BOUND
+                val recheckBeforeSend = com.familyshield.agent.security.AccessibilityRecoveryPolicy.requiresRecheckBeforeSend(bindingState)
+                runCatching {
+                    TamperAlertWorker.enqueue(
+                        this,
+                        TamperAlertWorker.TYPE_ACCESSIBILITY_OFF,
+                        detail = "The OSRA accessibility service was turned off on this device",
+                        eventAtMs = unboundAt,
+                        accessibilityState = if (isEnabledButNotBound) {
+                            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.ACCESSIBILITY_STATE_ENABLED_BUT_NOT_BOUND
+                        } else {
+                            ""
+                        },
+                        recoveryRoute = if (isEnabledButNotBound) {
+                            com.familyshield.agent.setup.MiuiAccessibilityRecoveryPolicy.recoveryRouteForDevice(this, bindingState)
+                        } else {
+                            ""
+                        },
+                        initialDelaySeconds = delaySeconds,
+                        recheckBeforeSend = recheckBeforeSend,
+                    )
+                    if (recheckBeforeSend) {
+                        TamperState.setPendingAccessibilityOffWorkName(
+                            this,
+                            TamperAlertWorker.uniqueWorkName(TamperAlertWorker.TYPE_ACCESSIBILITY_OFF, unboundAt),
+                        )
+                    }
+                }.onFailure { Log.w(TAG, "could not enqueue the accessibility-off alert (#29)", it) }
+            }
         }
         return super.onUnbind(intent)
     }
