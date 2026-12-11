@@ -3227,6 +3227,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleAppBlocked => 'Aplikasi diblokir';
 
   @override
+  String get alertTitleTimeRequest => 'Permintaan waktu tambahan';
+
+  @override
   String get alertTitleGeofence => 'Peringatan tempat';
 
   @override
