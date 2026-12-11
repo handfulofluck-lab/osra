@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -408,18 +409,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'Onay yöntemi';
-
-  @override
-  String get consentMethodSmsPlus => 'SMS ve onay';
-
-  @override
-  String get consentMethodKba => 'Bilgi tabanlı sorular';
-
-  @override
-  String get consentMethodFaceMatch => 'Yüz eşleştirme';
-
-  @override
-  String get consentMethodCreditCard => 'Kredi kartı';
 
   @override
   String get jurisdictionLabel => 'Aileniz nerede yaşıyor?';
@@ -2610,7 +2599,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Bu çocuğun ebeveyni veya velisi olduğunuzu nasıl doğruladığınızı onaylayın.';
+      'Bu çocuğun ebeveyni veya velisi olduğunuzu onaylayın.';
 
   @override
   String get consentWithdrawAction => 'Onayı geri çek';
@@ -3273,6 +3262,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alertTitleInstallRequest => 'Uygulama yükleme isteği';
 
   @override
+  String get alertTitleAppFirstUsed => 'Yeni uygulama ilk kez kullanıldı';
+
+  @override
   String get alertTitleUnknownContact => 'Bilinmeyen kişi';
 
   @override
@@ -3712,7 +3704,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4121,7 +4116,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor, $app uygulamasını engelli bıraktı$timeSuffix';
   }
 
@@ -5440,8 +5438,22 @@ class AppLocalizationsTr extends AppLocalizations {
       'OSRA korumasını atlatabilecek bir VPN algılandı.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Çocuğunuz bir uygulama yüklemek için izin istedi.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app, $child adlı çocuğunuzun telefonunda ilk kez açıldı.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Çocuğunuzun telefonunda yeni bir uygulama ilk kez açıldı.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app, $child adlı çocuğunuzun telefonuna yüklendi.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Çocuğunuzun telefonuna yeni bir uygulama yüklendi.';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5645,6 +5657,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get setupRoutineCardAction => 'Ayarla';
 
   @override
+  String get consentDeclaredByParent => 'Ebeveyn beyanı';
+
+  @override
+  String get screenTimeOpenDesc => 'Sınırlar, ek süre ve bugünkü kullanım';
+
+  @override
   String get stAddTimeHeader => 'Süre ekle · yalnızca bugün';
 
   @override
@@ -5709,6 +5727,17 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint =>
+      'Uyku saati ve engellenen uygulamalar geçerli olmaya devam eder.';
+
+  @override
+  String get stRestOfTodayHold => 'Günün kalanı için sınır kaldırılıyor';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Günün kalanı için ekran süresi sınırını kaldır';
+
+  @override
   String get stSameAsSchoolDays => 'Okul günleriyle aynı';
 
   @override
@@ -5739,18 +5768,4 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Bugünkü kullanım dağılımı';
-
-  @override
-  String get screenTimeOpenDesc => 'Sınırlar, ek süre ve bugünkü kullanım';
-
-  @override
-  String get stRestOfTodayHold => 'Günün kalanı için sınır kaldırılıyor';
-
-  @override
-  String get stRestOfTodayLabel =>
-      'Günün kalanı için ekran süresi sınırını kaldır';
-
-  @override
-  String get stRestOfTodayHint =>
-      'Uyku saati ve engellenen uygulamalar geçerli olmaya devam eder.';
 }

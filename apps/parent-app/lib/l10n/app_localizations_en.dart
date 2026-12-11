@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -406,18 +407,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'Consent method';
-
-  @override
-  String get consentMethodSmsPlus => 'Text message plus confirmation';
-
-  @override
-  String get consentMethodKba => 'Knowledge-based questions';
-
-  @override
-  String get consentMethodFaceMatch => 'Face match';
-
-  @override
-  String get consentMethodCreditCard => 'Credit card';
 
   @override
   String get jurisdictionLabel => 'Where does your family live?';
@@ -2597,7 +2586,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirm how you checked that you are this child\'s parent or guardian.';
+      'Confirm that you are this child\'s parent or guardian.';
 
   @override
   String get consentWithdrawAction => 'Withdraw consent';
@@ -3257,6 +3246,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertTitleInstallRequest => 'App install request';
 
   @override
+  String get alertTitleAppFirstUsed => 'New app used for the first time';
+
+  @override
   String get alertTitleUnknownContact => 'Unknown contact';
 
   @override
@@ -3692,7 +3684,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4098,7 +4093,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor kept $app blocked$timeSuffix';
   }
 
@@ -5412,8 +5410,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'A VPN that may bypass OSRA\'s protection was detected.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Your child requested permission to install an app.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app was opened for the first time on $child\'s phone.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'A new app was opened for the first time on your child\'s phone.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app was installed on $child\'s phone.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'A new app was installed on your child\'s phone.';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5614,6 +5626,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setupRoutineCardAction => 'Set up';
 
   @override
+  String get consentDeclaredByParent => 'Declared by parent';
+
+  @override
+  String get screenTimeOpenDesc => 'Limits, extra time and today\'s use';
+
+  @override
   String get stAddTimeHeader => 'Add time · today only';
 
   @override
@@ -5678,6 +5696,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint => 'Bedtime and blocked apps still apply.';
+
+  @override
+  String get stRestOfTodayHold => 'Removing the limit for the rest of today';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Remove the screen time limit for the rest of today';
+
+  @override
   String get stSameAsSchoolDays => 'Same as school days';
 
   @override
@@ -5707,17 +5735,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Where today\'s time went';
-
-  @override
-  String get screenTimeOpenDesc => 'Limits, extra time and today\'s use';
-
-  @override
-  String get stRestOfTodayHold => 'Removing the limit for the rest of today';
-
-  @override
-  String get stRestOfTodayLabel =>
-      'Remove the screen time limit for the rest of today';
-
-  @override
-  String get stRestOfTodayHint => 'Bedtime and blocked apps still apply.';
 }

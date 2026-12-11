@@ -68,7 +68,7 @@ import 'app_localizations_ur.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -91,11 +91,11 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
@@ -105,7 +105,7 @@ abstract class AppLocalizations {
     Locale('id'),
     Locale('ms'),
     Locale('tr'),
-    Locale('ur')
+    Locale('ur'),
   ];
 
   /// No description provided for @appName.
@@ -809,30 +809,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Consent method'**
   String get consentMethodLabel;
-
-  /// No description provided for @consentMethodSmsPlus.
-  ///
-  /// In en, this message translates to:
-  /// **'Text message plus confirmation'**
-  String get consentMethodSmsPlus;
-
-  /// No description provided for @consentMethodKba.
-  ///
-  /// In en, this message translates to:
-  /// **'Knowledge-based questions'**
-  String get consentMethodKba;
-
-  /// No description provided for @consentMethodFaceMatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Face match'**
-  String get consentMethodFaceMatch;
-
-  /// No description provided for @consentMethodCreditCard.
-  ///
-  /// In en, this message translates to:
-  /// **'Credit card'**
-  String get consentMethodCreditCard;
 
   /// No description provided for @jurisdictionLabel.
   ///
@@ -4347,7 +4323,7 @@ abstract class AppLocalizations {
   /// No description provided for @consentRegrantNotice.
   ///
   /// In en, this message translates to:
-  /// **'Confirm how you checked that you are this child\'s parent or guardian.'**
+  /// **'Confirm that you are this child\'s parent or guardian.'**
   String get consentRegrantNotice;
 
   /// No description provided for @consentWithdrawAction.
@@ -5436,6 +5412,12 @@ abstract class AppLocalizations {
   /// **'App install request'**
   String get alertTitleInstallRequest;
 
+  /// No description provided for @alertTitleAppFirstUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'New app used for the first time'**
+  String get alertTitleAppFirstUsed;
+
   /// No description provided for @alertTitleUnknownContact.
   ///
   /// In en, this message translates to:
@@ -6095,7 +6077,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device} restarted {when} and was back {minutes, plural, =0{in less than a minute} =1{after 1 minute} other{after {minutes} minutes}}.'**
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes);
+    String device,
+    String when,
+    int minutes,
+  );
 
   /// No description provided for @alertDeviceRestartedBodyHours.
   ///
@@ -6600,7 +6585,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{actor} kept {app} blocked{timeSuffix}'**
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix);
+    String actor,
+    String app,
+    String timeSuffix,
+  );
 
   /// No description provided for @accessRequestAllowedByYou.
   ///
@@ -8654,11 +8642,29 @@ abstract class AppLocalizations {
   /// **'A VPN that may bypass OSRA\'s protection was detected.'**
   String get alertBodyVpnDetected;
 
-  /// No description provided for @alertBodyInstallRequest.
+  /// No description provided for @alertBodyAppFirstUsed.
   ///
   /// In en, this message translates to:
-  /// **'Your child requested permission to install an app.'**
-  String get alertBodyInstallRequest;
+  /// **'{app} was opened for the first time on {child}\'s phone.'**
+  String alertBodyAppFirstUsed(String app, String child);
+
+  /// No description provided for @alertBodyAppFirstUsedNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was opened for the first time on your child\'s phone.'**
+  String get alertBodyAppFirstUsedNoName;
+
+  /// No description provided for @alertBodyAppInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} was installed on {child}\'s phone.'**
+  String alertBodyAppInstalled(String app, String child);
+
+  /// No description provided for @alertBodyInstallNoName.
+  ///
+  /// In en, this message translates to:
+  /// **'A new app was installed on your child\'s phone.'**
+  String get alertBodyInstallNoName;
 
   /// No description provided for @alertBodyUnknownContact.
   ///
@@ -8972,6 +8978,18 @@ abstract class AppLocalizations {
   /// **'Set up'**
   String get setupRoutineCardAction;
 
+  /// No description provided for @consentDeclaredByParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Declared by parent'**
+  String get consentDeclaredByParent;
+
+  /// No description provided for @screenTimeOpenDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits, extra time and today\'s use'**
+  String get screenTimeOpenDesc;
+
   /// No description provided for @stAddTimeHeader.
   ///
   /// In en, this message translates to:
@@ -9062,6 +9080,24 @@ abstract class AppLocalizations {
   /// **'{over} over today\'s limit'**
   String stOverLimit(String over);
 
+  /// No description provided for @stRestOfTodayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Bedtime and blocked apps still apply.'**
+  String get stRestOfTodayHint;
+
+  /// No description provided for @stRestOfTodayHold.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing the limit for the rest of today'**
+  String get stRestOfTodayHold;
+
+  /// No description provided for @stRestOfTodayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the screen time limit for the rest of today'**
+  String get stRestOfTodayLabel;
+
   /// No description provided for @stSameAsSchoolDays.
   ///
   /// In en, this message translates to:
@@ -9115,30 +9151,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Where today\'s time went'**
   String get stWhereTimeWent;
-
-  /// No description provided for @screenTimeOpenDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Limits, extra time and today\'s use'**
-  String get screenTimeOpenDesc;
-
-  /// No description provided for @stRestOfTodayHold.
-  ///
-  /// In en, this message translates to:
-  /// **'Removing the limit for the rest of today'**
-  String get stRestOfTodayHold;
-
-  /// No description provided for @stRestOfTodayLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove the screen time limit for the rest of today'**
-  String get stRestOfTodayLabel;
-
-  /// No description provided for @stRestOfTodayHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Bedtime and blocked apps still apply.'**
-  String get stRestOfTodayHint;
 }
 
 class _AppLocalizationsDelegate
@@ -9152,14 +9164,14 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) => <String>[
-        'ar',
-        'en',
-        'fr',
-        'id',
-        'ms',
-        'tr',
-        'ur'
-      ].contains(locale.languageCode);
+    'ar',
+    'en',
+    'fr',
+    'id',
+    'ms',
+    'tr',
+    'ur',
+  ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -9185,8 +9197,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -412,18 +413,6 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'Mode de vérification du consentement';
-
-  @override
-  String get consentMethodSmsPlus => 'SMS suivi d’une confirmation';
-
-  @override
-  String get consentMethodKba => 'Questions de vérification d’identité';
-
-  @override
-  String get consentMethodFaceMatch => 'Comparaison des visages';
-
-  @override
-  String get consentMethodCreditCard => 'Carte bancaire';
 
   @override
   String get jurisdictionLabel => 'Où vit votre famille ?';
@@ -2638,7 +2627,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Confirmez la méthode utilisée pour vérifier que vous êtes le parent ou le représentant légal de cet enfant.';
+      'Confirmez que vous êtes le parent ou le représentant légal de cet enfant.';
 
   @override
   String get consentWithdrawAction => 'Retirer le consentement';
@@ -3310,6 +3299,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get alertTitleInstallRequest => 'Demande d’installation d’application';
 
   @override
+  String get alertTitleAppFirstUsed =>
+      'Nouvelle application utilisée pour la première fois';
+
+  @override
   String get alertTitleUnknownContact => 'Contact inconnu';
 
   @override
@@ -3348,8 +3341,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'Position relevée il y a $n min. Touchez pour l’afficher sur la carte.',
-      one:
-          'Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.',
+      one: 'Position relevée il y a 1 min. Touchez pour l’afficher sur la carte.',
     );
     return '$_temp0';
   }
@@ -3361,8 +3353,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'Position relevée il y a plus de $n heures. Touchez pour l’afficher sur la carte.',
-      one:
-          'Position relevée il y a plus d’une heure. Touchez pour l’afficher sur la carte.',
+      one: 'Position relevée il y a plus d’une heure. Touchez pour l’afficher sur la carte.',
     );
     return '$_temp0';
   }
@@ -3616,8 +3607,7 @@ class AppLocalizationsFr extends AppLocalizations {
       locale: localeName,
       other:
           'L’alerte de sonnerie a été fermée $countString fois sur le téléphone. Il sonne toujours.',
-      one:
-          'L’alerte de sonnerie a été fermée sur le téléphone. Il sonne à nouveau.',
+      one: 'L’alerte de sonnerie a été fermée sur le téléphone. Il sonne à nouveau.',
     );
     return '$_temp0';
   }
@@ -3756,7 +3746,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4165,7 +4158,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor a maintenu le blocage de $app$timeSuffix';
   }
 
@@ -5498,8 +5494,22 @@ class AppLocalizationsFr extends AppLocalizations {
       'Un VPN susceptible de contourner la protection OSRA a été détecté.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Votre enfant a demandé l’autorisation d’installer une application.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'L’application $app a été ouverte pour la première fois sur le téléphone de $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Une nouvelle application a été ouverte pour la première fois sur le téléphone de votre enfant.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'L’application $app a été installée sur le téléphone de $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Une nouvelle application a été installée sur le téléphone de votre enfant.';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5706,6 +5716,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get setupRoutineCardAction => 'Configurer';
 
   @override
+  String get consentDeclaredByParent => 'Déclaré par le parent';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Limites, temps supplémentaire et utilisation du jour';
+
+  @override
   String get stAddTimeHeader => 'Ajouter du temps · aujourd’hui uniquement';
 
   @override
@@ -5772,6 +5789,18 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint =>
+      'L’heure du coucher et les applis bloquées restent en place.';
+
+  @override
+  String get stRestOfTodayHold =>
+      'Suppression de la limite pour le reste de la journée';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Supprimer la limite de temps d’écran pour le reste de la journée';
+
+  @override
   String get stSameAsSchoolDays => 'Identique aux jours d’école';
 
   @override
@@ -5802,20 +5831,4 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
-
-  @override
-  String get screenTimeOpenDesc =>
-      'Limites, temps supplémentaire et utilisation du jour';
-
-  @override
-  String get stRestOfTodayHold =>
-      'Suppression de la limite pour le reste de la journée';
-
-  @override
-  String get stRestOfTodayLabel =>
-      'Supprimer la limite de temps d’écran pour le reste de la journée';
-
-  @override
-  String get stRestOfTodayHint =>
-      'L’heure du coucher et les applis bloquées restent en place.';
 }

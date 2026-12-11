@@ -179,10 +179,6 @@
   "childDetails": "Child details",
   "consentNotice": "Before you add a child, we need to confirm that you are their parent or guardian.",
   "consentMethodLabel": "Consent method",
-  "consentMethodSmsPlus": "Text message plus confirmation",
-  "consentMethodKba": "Knowledge-based questions",
-  "consentMethodFaceMatch": "Face match",
-  "consentMethodCreditCard": "Credit card",
   "jurisdictionLabel": "Where does your family live?",
   "childNameLabel": "Child name",
   "birthYearLabel": "Birth year",
@@ -1532,7 +1528,7 @@
   "consentGrantBusy": "Saving…",
   "consentRenewTitle": "Renew consent",
   "consentRenewNote": "Consent ends soon. Renewing now keeps monitoring running without a gap.",
-  "consentRegrantNotice": "Confirm how you checked that you are this child's parent or guardian.",
+  "consentRegrantNotice": "Confirm that you are this child's parent or guardian.",
   "consentWithdrawAction": "Withdraw consent",
   "consentWithdrawOnlyOwner": "Only the family owner can withdraw consent.",
   "consentWithdrawUnavailable": "There is no active consent record to withdraw.",
@@ -1849,6 +1845,7 @@
   "alertTitleProtectionRemovedForUninstall": "OSRA protection turned off",
   "alertTitleVpnDetected": "VPN detected",
   "alertTitleInstallRequest": "App install request",
+  "alertTitleAppFirstUsed": "New app used for the first time",
   "alertTitleUnknownContact": "Unknown contact",
   "alertTitleGeneric": "Alert",
   "alertPushBodyGeneric": "Open OSRA to see the details.\nProtecting your family at all times.",
@@ -3658,7 +3655,30 @@
     }
   },
   "alertBodyVpnDetected": "A VPN that may bypass OSRA's protection was detected.",
-  "alertBodyInstallRequest": "Your child requested permission to install an app.",
+  "alertBodyAppFirstUsed": "{app} was opened for the first time on {child}'s phone.",
+  "@alertBodyAppFirstUsed": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyAppFirstUsedNoName": "A new app was opened for the first time on your child's phone.",
+  "alertBodyAppInstalled": "{app} was installed on {child}'s phone.",
+  "@alertBodyAppInstalled": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyInstallNoName": "A new app was installed on your child's phone.",
   "alertBodyUnknownContact": "Your child was contacted by an unknown person.",
   "alertBodyRingGeneric": "There is an update about a phone ring.",
   "alertBodyGeneric": "Open OSRA to review this alert.",
@@ -3835,6 +3855,8 @@
   },
   "setupRoutineCardBody": "No screen time limit, bedtime or school hours yet.",
   "setupRoutineCardAction": "Set up",
+  "consentDeclaredByParent": "Declared by parent",
+  "screenTimeOpenDesc": "Limits, extra time and today's use",
   "stAddTimeHeader": "Add time · today only",
   "stEveryWeekHeader": "Every week",
   "stHoursMinutes": "{hours} {minutes}",
@@ -3850,6 +3872,9 @@
   "stNoLimitSet": "No daily limit is set",
   "stNoUseYet": "No app use reported yet today",
   "stOverLimit": "{over} over today's limit",
+  "stRestOfTodayHint": "Bedtime and blocked apps still apply.",
+  "stRestOfTodayHold": "Removing the limit for the rest of today",
+  "stRestOfTodayLabel": "Remove the screen time limit for the rest of today",
   "stSameAsSchoolDays": "Same as school days",
   "stSaveFailed": "Couldn't save the limit.",
   "stSaved": "Saved. The phone picks it up when it next checks in.",
@@ -3920,9 +3945,5 @@
         "type": "String"
       }
     }
-  },
-  "screenTimeOpenDesc": "Limits, extra time and today's use",
-  "stRestOfTodayHold": "Removing the limit for the rest of today",
-  "stRestOfTodayLabel": "Remove the screen time limit for the rest of today",
-  "stRestOfTodayHint": "Bedtime and blocked apps still apply."
+  }
 }

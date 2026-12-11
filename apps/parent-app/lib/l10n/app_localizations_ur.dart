@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -409,18 +410,6 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'رضامندی کا طریقہ';
-
-  @override
-  String get consentMethodSmsPlus => 'ٹیکسٹ میسج اور تصدیق';
-
-  @override
-  String get consentMethodKba => 'معلومات پر مبنی سوالات';
-
-  @override
-  String get consentMethodFaceMatch => 'چہرے کی مطابقت';
-
-  @override
-  String get consentMethodCreditCard => 'کریڈٹ کارڈ';
 
   @override
   String get jurisdictionLabel => 'آپ کا خاندان کہاں رہتا ہے؟';
@@ -1719,8 +1708,7 @@ class AppLocalizationsUr extends AppLocalizations {
       locale: localeName,
       other:
           'یہ کوڈ صرف ایک بار کام کرتا ہے اور $minutes منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
-      one:
-          'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
+      one: 'یہ کوڈ صرف ایک بار کام کرتا ہے اور 1 منٹ بعد اس کی میعاد ختم ہو جاتی ہے۔',
     );
     return '$_temp0';
   }
@@ -2627,7 +2615,7 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'تصدیق کریں کہ آپ نے یہ کیسے جانچا کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
+      'تصدیق کریں کہ آپ اس بچے کے والدین یا سرپرست ہیں۔';
 
   @override
   String get consentWithdrawAction => 'رضامندی واپس لیں';
@@ -3288,6 +3276,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertTitleInstallRequest => 'ایپ انسٹال کرنے کی درخواست';
 
   @override
+  String get alertTitleAppFirstUsed => 'نئی ایپ پہلی بار استعمال ہوئی';
+
+  @override
   String get alertTitleUnknownContact => 'نامعلوم رابطہ';
 
   @override
@@ -3725,7 +3716,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4137,7 +4131,10 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor نے $app کو بلاک رکھا$timeSuffix';
   }
 
@@ -5463,8 +5460,22 @@ class AppLocalizationsUr extends AppLocalizations {
       'ایک ایسا VPN ملا ہے جو OSRA کے تحفظ کو بائی پاس کر سکتا ہے۔';
 
   @override
-  String get alertBodyInstallRequest =>
-      'آپ کے بچے نے ایک ایپ انسٹال کرنے کی اجازت مانگی ہے۔';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$child کے فون پر $app پہلی بار کھولی گئی۔';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'آپ کے بچے کے فون پر ایک نئی ایپ پہلی بار کھولی گئی۔';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$child کے فون پر $app انسٹال کی گئی۔';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'آپ کے بچے کے فون پر ایک نئی ایپ انسٹال کی گئی۔';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5665,6 +5676,12 @@ class AppLocalizationsUr extends AppLocalizations {
   String get setupRoutineCardAction => 'سیٹ کریں';
 
   @override
+  String get consentDeclaredByParent => 'والدین کا اقرار';
+
+  @override
+  String get screenTimeOpenDesc => 'حدود، اضافی وقت اور آج کا استعمال';
+
+  @override
   String get stAddTimeHeader => 'وقت شامل کریں · صرف آج کے لیے';
 
   @override
@@ -5729,6 +5746,17 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint =>
+      'سونے کا وقت اور بلاک شدہ ایپس بدستور لاگو رہیں گے۔';
+
+  @override
+  String get stRestOfTodayHold => 'آج کے بقیہ وقت کے لیے حد ہٹائی جا رہی ہے';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'آج کے بقیہ وقت کے لیے اسکرین ٹائم کی حد ہٹائیں';
+
+  @override
   String get stSameAsSchoolDays => 'اسکول کے دنوں جیسا';
 
   @override
@@ -5759,18 +5787,4 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'آج کا وقت کہاں گزرا';
-
-  @override
-  String get screenTimeOpenDesc => 'حدود، اضافی وقت اور آج کا استعمال';
-
-  @override
-  String get stRestOfTodayHold => 'آج کے بقیہ وقت کے لیے حد ہٹائی جا رہی ہے';
-
-  @override
-  String get stRestOfTodayLabel =>
-      'آج کے بقیہ وقت کے لیے اسکرین ٹائم کی حد ہٹائیں';
-
-  @override
-  String get stRestOfTodayHint =>
-      'سونے کا وقت اور بلاک شدہ ایپس بدستور لاگو رہیں گے۔';
 }

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -407,18 +408,6 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'Metode persetujuan';
-
-  @override
-  String get consentMethodSmsPlus => 'SMS disertai konfirmasi';
-
-  @override
-  String get consentMethodKba => 'Pertanyaan berbasis pengetahuan';
-
-  @override
-  String get consentMethodFaceMatch => 'Pencocokan wajah';
-
-  @override
-  String get consentMethodCreditCard => 'Kartu kredit';
 
   @override
   String get jurisdictionLabel => 'Di mana keluarga Anda tinggal?';
@@ -2616,7 +2605,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get consentRegrantNotice =>
-      'Konfirmasi cara Anda memastikan bahwa Anda adalah orang tua atau wali anak ini.';
+      'Konfirmasi bahwa Anda adalah orang tua atau wali anak ini.';
 
   @override
   String get consentWithdrawAction => 'Cabut persetujuan';
@@ -3280,6 +3269,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get alertTitleInstallRequest => 'Permintaan pasang aplikasi';
 
   @override
+  String get alertTitleAppFirstUsed =>
+      'Aplikasi baru digunakan untuk pertama kali';
+
+  @override
   String get alertTitleUnknownContact => 'Kontak tidak dikenal';
 
   @override
@@ -3329,8 +3322,7 @@ class AppLocalizationsId extends AppLocalizations {
       locale: localeName,
       other:
           'Lokasi dari lebih dari $n jam yang lalu. Ketuk untuk melihat di peta.',
-      one:
-          'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
+      one: 'Lokasi dari lebih dari 1 jam yang lalu. Ketuk untuk melihat di peta.',
     );
     return '$_temp0';
   }
@@ -3720,7 +3712,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4126,7 +4121,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return '$actor tetap memblokir $app$timeSuffix';
   }
 
@@ -5453,8 +5451,22 @@ class AppLocalizationsId extends AppLocalizations {
       'VPN yang dapat melewati perlindungan OSRA terdeteksi.';
 
   @override
-  String get alertBodyInstallRequest =>
-      'Anak Anda meminta izin untuk menginstal aplikasi.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return '$app dibuka untuk pertama kali di ponsel $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'Aplikasi baru dibuka untuk pertama kali di ponsel anak Anda.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return '$app dipasang di ponsel $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName =>
+      'Aplikasi baru dipasang di ponsel anak Anda.';
 
   @override
   String get alertBodyUnknownContact =>
@@ -5656,6 +5668,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get setupRoutineCardAction => 'Atur';
 
   @override
+  String get consentDeclaredByParent => 'Dinyatakan oleh orang tua';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Batas, waktu tambahan, dan penggunaan hari ini';
+
+  @override
   String get stAddTimeHeader => 'Tambah waktu · hari ini saja';
 
   @override
@@ -5721,6 +5740,17 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint =>
+      'Waktu tidur dan aplikasi yang diblokir tetap berlaku.';
+
+  @override
+  String get stRestOfTodayHold => 'Menghapus batas untuk sisa hari ini';
+
+  @override
+  String get stRestOfTodayLabel =>
+      'Hapus batas waktu layar untuk sisa hari ini';
+
+  @override
   String get stSameAsSchoolDays => 'Sama dengan hari sekolah';
 
   @override
@@ -5751,19 +5781,4 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'Penggunaan waktu hari ini';
-
-  @override
-  String get screenTimeOpenDesc =>
-      'Batas, waktu tambahan, dan penggunaan hari ini';
-
-  @override
-  String get stRestOfTodayHold => 'Menghapus batas untuk sisa hari ini';
-
-  @override
-  String get stRestOfTodayLabel =>
-      'Hapus batas waktu layar untuk sisa hari ini';
-
-  @override
-  String get stRestOfTodayHint =>
-      'Waktu tidur dan aplikasi yang diblokir tetap berlaku.';
 }

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -427,18 +428,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get consentMethodLabel => 'طريقة الموافقة';
-
-  @override
-  String get consentMethodSmsPlus => 'رسالة نصية مع تأكيد';
-
-  @override
-  String get consentMethodKba => 'أسئلة معرفية';
-
-  @override
-  String get consentMethodFaceMatch => 'مطابقة الوجه';
-
-  @override
-  String get consentMethodCreditCard => 'بطاقة ائتمان';
 
   @override
   String get jurisdictionLabel => 'أين تقيم عائلتك؟';
@@ -2783,8 +2772,7 @@ class AppLocalizationsAr extends AppLocalizations {
       'تنتهي الموافقة قريبًا. التجديد الآن يُبقي المراقبة مستمرة دون انقطاع.';
 
   @override
-  String get consentRegrantNotice =>
-      'أكّد الطريقة التي تحقّقت بها من أنك وليّ أمر هذا الطفل.';
+  String get consentRegrantNotice => 'أكّد أنك وليّ أمر هذا الطفل.';
 
   @override
   String get consentWithdrawAction => 'سحب الموافقة';
@@ -3446,6 +3434,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alertTitleInstallRequest => 'طلب تثبيت تطبيق';
 
   @override
+  String get alertTitleAppFirstUsed => 'استُخدم تطبيق جديد لأول مرة';
+
+  @override
   String get alertTitleUnknownContact => 'تواصل من جهة غير معروفة';
 
   @override
@@ -3894,7 +3885,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alertDeviceRestartedBodyMinutes(
-      String device, String when, int minutes) {
+    String device,
+    String when,
+    int minutes,
+  ) {
     String _temp0 = intl.Intl.pluralLogic(
       minutes,
       locale: localeName,
@@ -4340,7 +4334,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String accessRequestKeptBlockedBy(
-      String actor, String app, String timeSuffix) {
+    String actor,
+    String app,
+    String timeSuffix,
+  ) {
     return 'بقي $app محظورًا بقرار من $actor$timeSuffix';
   }
 
@@ -5759,7 +5756,21 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم رصد شبكة VPN قد تتجاوز حماية تطبيق أسرة.';
 
   @override
-  String get alertBodyInstallRequest => 'طلب طفلك الإذن لتثبيت تطبيق.';
+  String alertBodyAppFirstUsed(String app, String child) {
+    return 'فُتح $app لأول مرة على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyAppFirstUsedNoName =>
+      'فُتح تطبيق جديد لأول مرة على هاتف طفلك.';
+
+  @override
+  String alertBodyAppInstalled(String app, String child) {
+    return 'تم تثبيت $app على هاتف $child.';
+  }
+
+  @override
+  String get alertBodyInstallNoName => 'تم تثبيت تطبيق جديد على هاتف طفلك.';
 
   @override
   String get alertBodyUnknownContact => 'تواصل شخص غير معروف مع طفلك.';
@@ -5959,6 +5970,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get setupRoutineCardAction => 'إعداد';
 
   @override
+  String get consentDeclaredByParent => 'إقرار وليّ الأمر';
+
+  @override
+  String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
+
+  @override
   String get stAddTimeHeader => 'إضافة وقت · لليوم فقط';
 
   @override
@@ -6026,6 +6043,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
+
+  @override
+  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
+  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
+
+  @override
   String get stSameAsSchoolDays => 'مثل أيام الدراسة';
 
   @override
@@ -6055,16 +6081,4 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get stWhereTimeWent => 'توزيع وقت اليوم';
-
-  @override
-  String get screenTimeOpenDesc => 'الحدود والوقت الإضافي واستخدام اليوم';
-
-  @override
-  String get stRestOfTodayHold => 'إزالة حد وقت الشاشة لبقية اليوم';
-
-  @override
-  String get stRestOfTodayLabel => 'إزالة حد وقت الشاشة لبقية اليوم';
-
-  @override
-  String get stRestOfTodayHint => 'يبقى وقت النوم والتطبيقات المحظورة كما هي.';
 }
