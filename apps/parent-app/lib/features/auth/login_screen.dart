@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +26,9 @@ import '../settings/phone_verify_screen.dart' show kCodeFieldErrors, phoneEnding
 /// [onboarding] is the first-run wizard's account step: it adds a back route
 /// to Welcome and names the causes a non-engineer can fix (wrong password,
 /// unreachable server) instead of showing the API's raw code.
+/// #1259: exactly six Western digits, after `normalizeDigits`.
+final RegExp _sixDigits = RegExp(r'^[0-9]{6}$');
+
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.onboarding = false, this.debug, this.builtIn});
 
@@ -408,7 +412,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// server answers the password with `mfa_required`; the email and password are resent with the code.
   Future<void> _verifyMfaCode() async {
     final code = normalizeDigits(_code.text.trim());
-    if (code.length != 6 || ref.read(authProvider).loading) return;
+    // Codex (#1670 claim 4): six digits, not six characters. The field filters what is typed or pasted,
+    // and this guard holds whatever reaches the controller.
+    if (!_sixDigits.hasMatch(code) || ref.read(authProvider).loading) return;
     await _submit(() => ref.read(authProvider.notifier).login(_email.text.trim(), _password.text, code));
     if (!mounted) return;
     final error = ref.read(authProvider).error;
@@ -468,6 +474,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 focusNode: _codeFocus,
                 autofocus: true,
                 keyboardType: TextInputType.number,
+                // A numeric keyboard does not restrict paste; Western, Arabic-Indic and Persian digits pass.
+                inputFormatters: [FilteringTextInputFormatter.allow(anyDigitPattern)],
                 autofillHints: const [AutofillHints.oneTimeCode],
                 maxLength: 6,
                 textDirection: TextDirection.ltr,
@@ -482,7 +490,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 onChanged: (value) {
                   if (_mfaCodeWrong) setState(() => _mfaCodeWrong = false);
                   // The sixth digit submits; the button below does the same.
-                  if (normalizeDigits(value.trim()).length == 6) _verifyMfaCode();
+                  if (_sixDigits.hasMatch(normalizeDigits(value.trim()))) _verifyMfaCode();
                 },
                 onSubmitted: loading ? null : (_) => _verifyMfaCode(),
               ),

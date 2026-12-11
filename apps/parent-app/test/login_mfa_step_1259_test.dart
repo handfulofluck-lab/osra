@@ -200,6 +200,29 @@ void main() {
     expect(container.read(authProvider).isAuthenticated, isTrue);
   });
 
+  testWidgets('#1259 8: six pasted letters are not a code: nothing is sent, by paste or by Verify', (tester) async {
+    // Codex's finding on #1670: the field checked length only, and a numeric keyboard does not restrict
+    // paste. Mutant: drop the formatter and the six-digit guard -> a second sign-in request is sent.
+    final api = mfaServer();
+    await pumpLogin(tester, api);
+    await signIn(tester, en);
+    final before = api.calls('POST', '/v1/auth/login').length;
+
+    await tester.enterText(codeField, 'abcdef');
+    await flush(tester);
+    expect(api.calls('POST', '/v1/auth/login'), hasLength(before));
+    expect(tester.widget<TextField>(codeField).controller!.text, isEmpty);
+
+    // Mixed paste keeps only the digits; five digits are not a code either.
+    await tester.enterText(codeField, '12a3 4-5');
+    await flush(tester);
+    expect(tester.widget<TextField>(codeField).controller!.text, '12345');
+    await tapKey(tester, 'mfaLoginVerify');
+    await flush(tester);
+    expect(api.calls('POST', '/v1/auth/login'), hasLength(before));
+    expect(step, findsOneWidget);
+  });
+
   testWidgets('#1259 7: a wrong password stays on step 1 with the wrong-password line', (tester) async {
     await pumpLogin(tester, mfaServer());
     await signIn(tester, en, password: 'bad-password');
