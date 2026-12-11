@@ -4,9 +4,9 @@
     <string name="full_update_install">OSRA perlu dikemas kini. Ketik untuk memasang.</string>
     <string name="full_update_permission">OSRA memerlukan kebenaran untuk memasang kemas kininya. Ketik untuk membuka Tetapan.</string>
     <string name="full_update_guide_title">Kemas kini OSRA</string>
-    <string name="full_update_guide_body">Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik Pasang juga pada skrin seterusnya.</string>
+    <string name="full_update_guide_body">Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" pada skrin seterusnya.</string>
     <string name="full_update_guide_step_scan">Google Play Protect mengimbas kemas kini</string>
-    <string name="full_update_guide_step_install_anyway">Ketik Pasang juga</string>
+    <string name="full_update_guide_step_install_anyway">Ketik \"Pasang juga\"</string>
     <string name="full_update_guide_step_done">Kemas kini selesai secara automatik</string>
     <string name="full_update_guide_anim_scan_title">Imbasan Play Protect</string>
     <string name="full_update_guide_anim_tap_button">Pasang juga</string>

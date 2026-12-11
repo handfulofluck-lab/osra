@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:familyshield_parent/api/models.dart';
 import 'package:familyshield_parent/features/alerts/alert_detail_screen.dart';
+import 'package:familyshield_parent/features/children/phone_setup_section.dart';
 import 'package:familyshield_parent/l10n/l10n.dart';
 import 'package:familyshield_parent/providers/locale_provider.dart';
 import 'package:familyshield_parent/theme/app_theme.dart';
@@ -219,5 +220,61 @@ void main() {
         }
       }
     }
+
+    testWidgets(
+      'PhoneSetupSection renders PlayProtectUpdateCard.updateWaiting only when setup.pendingUpdate is present',
+      (tester) async {
+        Device makeDevice({required bool withPending}) => Device.fromJson({
+              'id': 'dev-1',
+              'childId': 'child-1',
+              'platform': 'android',
+              'model': 'Redmi 15C',
+              'osVersion': '15',
+              'status': 'online',
+              'batteryPct': 80,
+              'setupCompletedAt': '2026-12-10T09:00:00.000Z',
+              'setup': {
+                'reportedAt': '2026-12-11T09:00:00.000Z',
+                'stale': false,
+                'features': <String, String>{'lock_screen': 'ready'},
+                'missing': <String>[],
+                if (withPending)
+                  'pendingUpdate': {
+                    'currentBuild': 1688,
+                    'readyBuild': 1719,
+                    'detectedAt': '2026-12-10T08:00:00.000Z',
+                  },
+              },
+            });
+
+        await pumpCard(
+          tester,
+          card: PhoneSetupSection(
+            device: makeDevice(withPending: true),
+            childName: 'Zayd',
+          ),
+          locale: const Locale('en'),
+          brightness: Brightness.light,
+          size: const Size(390, 900),
+          textScale: 1.0,
+        );
+        expect(find.byKey(const ValueKey('playProtectUpdateWaitingCard')), findsOneWidget);
+        expect(find.textContaining('1688'), findsOneWidget);
+        expect(find.textContaining('1719'), findsOneWidget);
+
+        await pumpCard(
+          tester,
+          card: PhoneSetupSection(
+            device: makeDevice(withPending: false),
+            childName: 'Zayd',
+          ),
+          locale: const Locale('en'),
+          brightness: Brightness.light,
+          size: const Size(390, 900),
+          textScale: 1.0,
+        );
+        expect(find.byKey(const ValueKey('playProtectUpdateWaitingCard')), findsNothing);
+      },
+    );
   });
 }

@@ -5493,15 +5493,15 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String alertBodyUpdateOverdue(String childName) {
-    return 'Ponsel $childName memakai OSRA versi lama. Versi lama tetap melindungi sementara ini.';
+    return 'Ponsel $childName menggunakan OSRA versi lama. Versi lama tetap melindungi sementara ini.';
   }
 
   @override
-  String get playProtectPairingCardTitle => 'Jika Google Play Protect bertanya';
+  String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk Tetap instal saat pemasangan atau pembaruan.';
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\" saat instalasi atau pembaruan.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
@@ -5510,7 +5510,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk Tetap instal.';
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\".';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5526,7 +5526,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get playProtectStepScan => 'Google Play Protect memindai pembaruan';
 
   @override
-  String get playProtectStepInstallAnyway => 'Ketuk Tetap instal';
+  String get playProtectStepInstallAnyway => 'Ketuk \"Tetap instal\"';
 
   @override
   String get playProtectStepDone => 'Pembaruan selesai secara otomatis';

@@ -5488,7 +5488,7 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String alertBodyUpdateDeclined(String childName) {
-    return '$childName tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga dipasang.';
+    return '$childName tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.';
   }
 
   @override
@@ -5497,20 +5497,20 @@ class AppLocalizationsMs extends AppLocalizations {
   }
 
   @override
-  String get playProtectPairingCardTitle => 'Jika Google Play Protect bertanya';
+  String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
 
   @override
   String get playProtectPairingCardBody =>
-      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik Pasang juga semasa pemasangan atau kemas kini.';
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.';
 
   @override
   String playProtectUpdateWaitingTitle(String childName) {
-    return 'Kemas kini perlukan satu ketikan pada telefon $childName';
+    return 'Kemas kini memerlukan satu ketikan pada telefon $childName';
   }
 
   @override
   String get playProtectUpdateGuideBody =>
-      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik Pasang juga.';
+      'Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\".';
 
   @override
   String playProtectCurrentVersion(String version) {
@@ -5526,7 +5526,7 @@ class AppLocalizationsMs extends AppLocalizations {
   String get playProtectStepScan => 'Google Play Protect mengimbas kemas kini';
 
   @override
-  String get playProtectStepInstallAnyway => 'Ketik Pasang juga';
+  String get playProtectStepInstallAnyway => 'Ketik \"Pasang juga\"';
 
   @override
   String get playProtectStepDone => 'Kemas kini selesai secara automatik';

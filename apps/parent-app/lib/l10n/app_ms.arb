@@ -1432,7 +1432,7 @@
   "alertCategoryUpdateDeclined": "Kemas kini OSRA",
   "alertTitleUpdateDeclined": "Kemas kini OSRA tidak dipasang",
   "alertTitleUpdateOverdue": "OSRA masih versi lama",
-  "alertBodyUpdateDeclined": "{childName} tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga dipasang.",
+  "alertBodyUpdateDeclined": "{childName} tidak memasang kemas kini OSRA. Telefonnya kekal pada versi lama sehingga kemas kini dipasang.",
   "@alertBodyUpdateDeclined": {
     "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
@@ -1450,9 +1450,9 @@
       }
     }
   },
-  "playProtectPairingCardTitle": "Jika Google Play Protect bertanya",
-  "playProtectPairingCardBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik Pasang juga semasa pemasangan atau kemas kini.",
-  "playProtectUpdateWaitingTitle": "Kemas kini perlukan satu ketikan pada telefon {childName}",
+  "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
+  "playProtectPairingCardBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\" semasa pemasangan atau kemas kini.",
+  "playProtectUpdateWaitingTitle": "Kemas kini memerlukan satu ketikan pada telefon {childName}",
   "@playProtectUpdateWaitingTitle": {
     "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
     "placeholders": {
@@ -1461,7 +1461,7 @@
       }
     }
   },
-  "playProtectUpdateGuideBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik Pasang juga.",
+  "playProtectUpdateGuideBody": "Google menyemak apl yang dipasang di luar Play Store. OSRA selamat; ketik \"Pasang juga\".",
   "playProtectCurrentVersion": "Pada telefon: #{version}",
   "@playProtectCurrentVersion": {
     "description": "Installed build badge on the update-waiting card (#1646).",
@@ -1481,7 +1481,7 @@
     }
   },
   "playProtectStepScan": "Google Play Protect mengimbas kemas kini",
-  "playProtectStepInstallAnyway": "Ketik Pasang juga",
+  "playProtectStepInstallAnyway": "Ketik \"Pasang juga\"",
   "playProtectStepDone": "Kemas kini selesai secara automatik",
   "playProtectAnimScan": "Imbasan Play Protect",
   "playProtectAnimInstallAnyway": "Pasang juga",
