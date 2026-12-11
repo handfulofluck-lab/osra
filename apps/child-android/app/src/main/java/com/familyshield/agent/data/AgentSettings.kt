@@ -288,6 +288,13 @@ class AgentSettings @Inject constructor(
 
     suspend fun blocklistDomainsJson(): String? = read(KEY_BLOCKLIST_DOMAINS_JSON)
 
+    /** Flip4, 11 Dec: persisted `host/path` prefix -> blocked category map for the address-bar check. */
+    suspend fun saveBlocklistPathsJson(json: String) {
+        store.edit { it[KEY_BLOCKLIST_PATHS_JSON] = json }
+    }
+
+    suspend fun blocklistPathsJson(): String? = read(KEY_BLOCKLIST_PATHS_JSON)
+
     /**
      * Synchronous snapshot of the device JWT for interceptors.
      * // NOTE: blocking read once per process — interceptors cannot suspend. Without this, a cold
@@ -364,6 +371,11 @@ class AgentSettings @Inject constructor(
             it[KEY_ENROLLMENT_KEY] = enrollmentKey
             it[KEY_CHILD_ID] = childId
             if (hmacSecret != null) it.remove(KEY_HMAC_SECRET)
+            // Flip4, 11 Dec: the server keeps the installed-app list per device record, and a re-pair makes a new
+            // record with no list. Left behind, the old fingerprint made the phone skip the upload for up to 24 h,
+            // so the parent's Social section showed all 14 monitored apps as "not on the phone".
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
         }
         TamperState.clearProtectionRemovedForRepair(context)
         runCatching { com.familyshield.agent.security.ProtectionRemovedWorker.cancel(context) }
@@ -406,6 +418,9 @@ class AgentSettings @Inject constructor(
             // Issue #319: the enrolment is new, so the token has to be published to it again. The token
             // itself is kept — an FCM registration token belongs to the install, not to the pairing.
             it.remove(KEY_PUSH_TOKEN_UPLOADED)
+            // Flip4, 11 Dec: the installed-app list belongs to the device record, so the next pairing uploads it again.
+            it.remove(KEY_INSTALLED_APPS_HASH)
+            it.remove(KEY_INSTALLED_APPS_REPORTED_AT)
         }
         // Issue #227: a re-pair is a new device enrolment; its first guard attempt opens a new window.
         TamperState.clearGuardAttemptWindow(context)
@@ -831,6 +846,7 @@ class AgentSettings @Inject constructor(
         private const val KEY_INSTALL_SCAN_BOOT = "install_scan_boot" // #1066 A / #1638
         private val KEY_BLOCKLIST_JSON = stringPreferencesKey("blocklist_json")
         private val KEY_BLOCKLIST_DOMAINS_JSON = stringPreferencesKey("blocklist_domains_json")
+        private val KEY_BLOCKLIST_PATHS_JSON = stringPreferencesKey("blocklist_paths_json")
         private val KEY_BASE_URL = stringPreferencesKey("base_url")
         private val KEY_TODAY_USAGE_DATE = stringPreferencesKey("today_usage_date")
         private val KEY_TODAY_USAGE_JSON = stringPreferencesKey("today_usage_json")

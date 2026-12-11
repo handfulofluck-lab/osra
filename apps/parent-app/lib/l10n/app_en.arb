@@ -765,6 +765,7 @@
   "categoryProxiesVpn": "Proxies & VPN",
   "categoryWarez": "Piracy",
   "categoryAiChatbots": "AI chatbots",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Social media",
   "categoryChat": "Chat",
   "allowedDomainsLabel": "Allowed domains (comma-separated)",
@@ -3731,5 +3732,62 @@
   "whatsappErrUnavailable": "We can't send WhatsApp codes right now. Try again in a few minutes.",
   "whatsappErrDisabled": "WhatsApp codes are switched off for now.",
   "whatsappErrDeliveryFailed": "We couldn't send a WhatsApp code to that number. Check it and try again.",
-  "whatsappErrWrongCode": "That code isn't right. Check WhatsApp and try again."
+  "whatsappErrWrongCode": "That code isn't right. Check WhatsApp and try again.",
+  "alertCategoryUpdateDeclined": "OSRA update",
+  "alertTitleUpdateDeclined": "OSRA update not installed",
+  "alertTitleUpdateOverdue": "OSRA is on an old version",
+  "alertBodyUpdateDeclined": "{childName} didn't install the OSRA update. Their phone stays on the old version until it's installed.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "{childName}'s phone is on an old OSRA version. The old version keeps protecting meanwhile.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "If Google Play Protect asks",
+  "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.",
+  "playProtectUpdateWaitingTitle": "An update needs one tap on {childName}'s phone",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.",
+  "playProtectCurrentVersion": "On phone: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Ready: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect scans the update",
+  "playProtectStepInstallAnyway": "Tap Install anyway",
+  "playProtectStepDone": "Update finishes automatically",
+  "playProtectAnimScan": "Play Protect scan",
+  "playProtectAnimInstallAnyway": "Install anyway",
+  "playProtectAnimDone": "Updated"
 }

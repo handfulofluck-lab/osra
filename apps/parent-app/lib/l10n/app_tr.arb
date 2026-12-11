@@ -361,6 +361,7 @@
   "categoryProxiesVpn": "Proxy ve VPN",
   "categoryWarez": "Korsan içerik",
   "categoryAiChatbots": "Yapay zeka sohbet botları",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Sosyal medya",
   "categoryChat": "Sohbet",
   "allowedDomainsLabel": "İzin verilen alan adları (virgülle ayrılmış)",
@@ -1494,5 +1495,62 @@
   "whatsappErrUnavailable": "Şu anda WhatsApp kodu gönderemiyoruz. Birkaç dakika sonra tekrar deneyin.",
   "whatsappErrDisabled": "WhatsApp kodları şimdilik kapalı.",
   "whatsappErrDeliveryFailed": "Bu numaraya WhatsApp kodu gönderilemedi. Kontrol edip tekrar deneyin.",
-  "whatsappErrWrongCode": "Bu kod doğru değil. WhatsApp'ı kontrol edip tekrar deneyin."
+  "whatsappErrWrongCode": "Bu kod doğru değil. WhatsApp'ı kontrol edip tekrar deneyin.",
+  "alertCategoryUpdateDeclined": "OSRA güncellemesi",
+  "alertTitleUpdateDeclined": "OSRA güncellemesi yüklenmedi",
+  "alertTitleUpdateOverdue": "OSRA eski sürümde",
+  "alertBodyUpdateDeclined": "{childName} OSRA güncellemesini yüklemedi. Yüklenene kadar telefon eski sürümde kalır.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "{childName} telefonu eski bir OSRA sürümünde. Mevcut sürüm bu sırada korumaya devam eder.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "Google Play Protect sorarsa",
+  "playProtectPairingCardBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; kurulum veya güncelleme sırasında Yine de yükle seçeneğine dokunun.",
+  "playProtectUpdateWaitingTitle": "{childName} telefonunda güncelleme için bir dokunuş gerekiyor",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google, Play Store dışından yüklenen uygulamaları kontrol eder. OSRA güvenlidir; Yine de yükle seçeneğine dokunun.",
+  "playProtectCurrentVersion": "Telefondaki: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Hazır: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect güncellemeyi tarar",
+  "playProtectStepInstallAnyway": "Yine de yükle seçeneğine dokunun",
+  "playProtectStepDone": "Güncelleme otomatik olarak tamamlanır",
+  "playProtectAnimScan": "Play Protect taraması",
+  "playProtectAnimInstallAnyway": "Yine de yükle",
+  "playProtectAnimDone": "Güncellendi"
 }

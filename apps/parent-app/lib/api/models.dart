@@ -369,6 +369,7 @@ class DeviceSetup {
   /// ADR-0037: the iPhone's app groups, null until the phone has reported any (and always for Android).
   final List<AppGroupReport>? groups;
   final bool updateStale;
+  final PendingUpdate? pendingUpdate;
 
   const DeviceSetup({
     this.reportedAt,
@@ -378,12 +379,17 @@ class DeviceSetup {
     this.profiles,
     this.groups,
     this.updateStale = false,
+    this.pendingUpdate,
   });
 
   factory DeviceSetup.fromJson(Map<String, dynamic> json) => DeviceSetup(
         reportedAt: DateTime.tryParse(_str(json['reportedAt'])),
         stale: json['stale'] == true,
         updateStale: json['updateStatus'] == 'update_stale',
+        pendingUpdate: json['pendingUpdate'] is Map
+            ? PendingUpdate.tryFromJson(
+                Map<String, dynamic>.from(json['pendingUpdate'] as Map))
+            : null,
         features: json['features'] is Map
             ? {
                 for (final e in (json['features'] as Map).entries)
@@ -414,6 +420,34 @@ class DeviceSetup {
   /// `not_supported` (the server's word), so an absent key is "the phone did not say", and the screen says
   /// nothing rather than something false.
   String? feature(String key) => features[key];
+}
+
+/// #1646: current vs ready build codes for a waiting Child Full over-the-air update.
+class PendingUpdate {
+  final int currentBuild;
+  final int readyBuild;
+  final DateTime? detectedAt;
+
+  const PendingUpdate({
+    required this.currentBuild,
+    required this.readyBuild,
+    this.detectedAt,
+  });
+
+  static PendingUpdate? tryFromJson(Map<String, dynamic> json) {
+    final current = json['currentBuild'];
+    final ready = json['readyBuild'];
+    final currentInt = current is num ? current.toInt() : null;
+    final readyInt = ready is num ? ready.toInt() : null;
+    if (currentInt == null || readyInt == null || currentInt <= 0 || readyInt <= currentInt) {
+      return null;
+    }
+    return PendingUpdate(
+      currentBuild: currentInt,
+      readyBuild: readyInt,
+      detectedAt: DateTime.tryParse(_str(json['detectedAt'])),
+    );
+  }
 }
 
 /// osra-security#6 item 2 — how many other users or profiles the phone holds, and of what kinds.
@@ -589,6 +623,10 @@ const kRecommendedCategories = [
   'warez',
   'ai_chatbots',
 ];
+
+/// Flip4, 11 Dec (Karim): categories a parent can turn on that are **not** part of recommended protection or
+/// any default. Mirror of `OPTIONAL_BLOCK_CATEGORIES` in packages/shared-types/src/world-class.ts.
+const kOptionalWebCategories = ['lgbt'];
 
 /// Web-filtering policy. Categories are free-form strings
 /// (e.g. pornography, gambling) matching the server's category list.

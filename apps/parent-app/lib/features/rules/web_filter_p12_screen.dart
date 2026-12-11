@@ -405,10 +405,14 @@ class WebFilterP12Screen extends ConsumerWidget {
     // category turned on by an older build stays visible and switchable.
     final categories = [
       ...kRecommendedCategories,
+      ...kOptionalWebCategories,
       for (final c in kLegacyWebCategories)
         if (!kRecommendedCategories.contains(c)) c,
       for (final c in webFilter.blockedCategories)
-        if (!kRecommendedCategories.contains(c) && !kLegacyWebCategories.contains(c)) c,
+        if (!kRecommendedCategories.contains(c) &&
+            !kOptionalWebCategories.contains(c) &&
+            !kLegacyWebCategories.contains(c))
+          c,
     ];
     return Card(
       child: Padding(
