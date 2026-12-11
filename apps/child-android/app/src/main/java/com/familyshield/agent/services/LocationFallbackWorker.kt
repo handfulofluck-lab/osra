@@ -2,10 +2,8 @@ package com.familyshield.agent.services
 
 import android.content.Context
 import android.util.Log
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -144,7 +142,7 @@ class LocationFallbackWorker(
             val delayMs = LocationCadencePolicy.rearmDelayMs(lastFix, System.currentTimeMillis(), cooldown)
             val request = OneTimeWorkRequestBuilder<LocationFallbackWorker>()
                 .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                // No network constraint (#1658): the run tries the upload and its own retry policy handles failure.
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
         }
