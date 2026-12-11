@@ -3629,5 +3629,7 @@
   "playProtectStepDone": "La mise à jour se termine automatiquement",
   "playProtectAnimScan": "Analyse Play Protect",
   "playProtectAnimInstallAnyway": "Installer quand même",
-  "playProtectAnimDone": "Mis à jour"
+  "playProtectAnimDone": "Mis à jour",
+  "alertTitleUnpairedByParentPin": "Téléphone déconnecté",
+  "alertBodyUnpairedByParentPin": "Le téléphone de {childName} a été déconnecté. Le verrouillage, la sonnerie et les alertes ne l’atteindront plus tant que vous ne l’aurez pas reconnecté."
 }

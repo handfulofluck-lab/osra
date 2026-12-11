@@ -480,4 +480,8 @@
     <string name="lock_emergency_note">Panggilan kecemasan masih berfungsi.</string>
     <string name="adults_join_two">%1$s dan %2$s</string>
     <string name="adults_join_three">%1$s, %2$s dan %3$s</string>
+    <string name="repair_confirm_title">Putuskan sambungan dan gandingkan semula?</string>
+    <string name="repair_confirm_body">Telefon ini akan berhenti dilindungi dan dikawal (Kunci, Dering dan amaran) sehingga anda menyambungkannya semula.</string>
+    <string name="repair_confirm_proceed">Putuskan &amp; gandingkan semula</string>
+    <string name="repair_confirm_cancel">Batal</string>
 </resources>
