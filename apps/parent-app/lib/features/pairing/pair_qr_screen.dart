@@ -13,6 +13,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/family_provider.dart';
 import '../../providers/pairing_session_provider.dart';
 import '../../theme/app_tokens.dart';
+import '../../widgets/play_protect_update_card.dart';
 import 'pair_p05_screen.dart';
 import 'pair_qr_payload.dart';
 
@@ -460,6 +461,10 @@ class _PairingQrScreenState extends ConsumerState<PairingQrScreen> {
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+            ],
+            if (!_loading) ...[
+              const SizedBox(height: AppSpace.lg),
+              PlayProtectUpdateCard.pairing(childName: widget.childName),
             ],
           ],
         ),
