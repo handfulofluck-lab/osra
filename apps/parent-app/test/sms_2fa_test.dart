@@ -40,12 +40,19 @@ void main() {
     }
   }
 
-  Map<String, dynamic> status({bool verified = false, bool sms = false, bool totp = false}) => {
+  Map<String, dynamic> status({
+    bool verified = false,
+    bool sms = false,
+    bool totp = false,
+    String otpChannel = 'sms',
+  }) =>
+      {
         'mfaEnabled': sms || totp,
         'totpEnabled': totp,
         'mfaSmsEnabled': sms,
         'phoneVerified': verified,
         'maskedPhone': verified ? '***23' : null,
+        'otpChannel': otpChannel,
       };
 
   Map<String, FakeRoute> routes({
@@ -67,6 +74,8 @@ void main() {
                   'maskedPhone': '***23',
                   'expiresAt': '2026-11-30T08:10:00.000Z',
                   'deliveryStatus': 'accepted',
+                  'channel': 'sms',
+                  'resendAfterSeconds': 60,
                 },
         'POST /v1/auth/phone/confirm': confirm ??
             (req) => req.body['code'] == '123456'
@@ -232,7 +241,7 @@ void main() {
       final api = FakeApiClient(routes(
         mfaStatus: status(verified: true),
         start: (req) => req.body['password'] == 'good-password'
-            ? {'challengeId': 'ch-2', 'purpose': 'change_phone', 'maskedPhone': '***99'}
+            ? {'challengeId': 'ch-2', 'purpose': 'change_phone', 'maskedPhone': '***99', 'channel': 'sms'}
             : const FakeHttpError(401, {'error': 'reauth_required'}),
         confirm: (_) => {'ok': true, 'phoneVerified': true, 'maskedPhone': '***99', 'sessionsRevoked': true},
       ));
@@ -254,7 +263,7 @@ void main() {
       final api = FakeApiClient(routes(
         mfaStatus: status(verified: true),
         start: (req) => req.body['password'] == 'good-password'
-            ? {'challengeId': 'ch-3', 'purpose': 'change_phone', 'maskedPhone': '***99'}
+            ? {'challengeId': 'ch-3', 'purpose': 'change_phone', 'maskedPhone': '***99', 'channel': 'sms'}
             : const FakeHttpError(401, {'error': 'reauth_required'}),
         confirm: (_) => const FakeHttpError(401, {'error': 'invalid_or_expired_challenge'}),
       ));
@@ -312,6 +321,7 @@ void main() {
             'challengeId': 'login-ch',
             'maskedPhone': '***23',
             'expiresAt': '2026-11-30T08:05:00.000Z',
+            'channel': 'sms',
             'recoveryOptions': ['recovery_code', 'mfa_reset'],
           })
         : const FakeHttpError(401, {'error': 'invalid_credentials'});

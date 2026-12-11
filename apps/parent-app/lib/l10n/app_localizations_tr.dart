@@ -5467,4 +5467,68 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get alertBodyYouTubeFlagged =>
       'İşaretlenmiş bir YouTube videosu izlendi.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'Bu numaraya WhatsApp üzerinden 6 haneli bir kod göndereceğiz.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return '$masked ile biten numaraya WhatsApp üzerinden 6 haneli bir kod gönderdik.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return '$seconds sn içinde yeni kod gönder';
+  }
+
+  @override
+  String get phoneWhatsAppFallback =>
+      'Kodu alamıyor musunuz? Daha sonra tekrar deneyin.';
+
+  @override
+  String get whatsappLoginTitle => 'WhatsApp ile gelen kodu girin';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return '$masked ile biten telefona WhatsApp üzerinden 6 haneli bir kod gönderdik. Kod 5 dakika içinde geçerliliğini yitirir.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'WhatsApp kodları';
+
+  @override
+  String get whatsappSectionBody =>
+      'WhatsApp üzerinden 6 haneli giriş kodu alın. Ayrıca bir doğrulayıcı uygulaması kurduysanız OSRA onun kodunu ister.';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp kodları açık';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp kodları kapalı';
+
+  @override
+  String get whatsappTurnOnButton => 'WhatsApp kodlarını aç';
+
+  @override
+  String get whatsappTurnOffButton => 'WhatsApp kodlarını kapat';
+
+  @override
+  String get whatsappErrCountry =>
+      'WhatsApp kodları bu ülkedeki numaralar için henüz kullanılamıyor.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Şu anda WhatsApp kodu gönderemiyoruz. Birkaç dakika sonra tekrar deneyin.';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp kodları şimdilik kapalı.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Bu numaraya WhatsApp kodu gönderilemedi. Kontrol edip tekrar deneyin.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Bu kod doğru değil. WhatsApp\'ı kontrol edip tekrar deneyin.';
 }

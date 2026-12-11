@@ -5782,4 +5782,67 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get alertBodyYouTubeFlagged => 'تمت مشاهدة فيديو مقلق على يوتيوب.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'سنرسل رمزًا من 6 أرقام إلى هذا الرقم عبر واتساب.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الرقم المنتهي بـ $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'إرسال رمز جديد خلال $seconds ث';
+  }
+
+  @override
+  String get phoneWhatsAppFallback => 'لم يصلك الرمز؟ حاول مرة أخرى لاحقًا.';
+
+  @override
+  String get whatsappLoginTitle => 'أدخِل الرمز من واتساب';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الهاتف المنتهي بـ $masked. ينتهي خلال 5 دقائق.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'رموز واتساب';
+
+  @override
+  String get whatsappSectionBody =>
+      'احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.';
+
+  @override
+  String get whatsappStatusOn => 'رموز واتساب مفعّلة';
+
+  @override
+  String get whatsappStatusOff => 'رموز واتساب متوقفة';
+
+  @override
+  String get whatsappTurnOnButton => 'تفعيل رموز واتساب';
+
+  @override
+  String get whatsappTurnOffButton => 'إيقاف رموز واتساب';
+
+  @override
+  String get whatsappErrCountry =>
+      'رموز واتساب غير متاحة للأرقام في هذا البلد بعد.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'تعذّر إرسال رموز واتساب الآن. حاول مرة أخرى خلال دقائق.';
+
+  @override
+  String get whatsappErrDisabled => 'رموز واتساب متوقفة حاليًا.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.';
 }

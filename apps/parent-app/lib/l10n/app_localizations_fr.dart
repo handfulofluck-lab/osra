@@ -5525,4 +5525,69 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get alertBodyYouTubeFlagged =>
       'Une vidéo YouTube signalée a été regardée.';
+
+  @override
+  String get phoneWhatsAppIntro =>
+      'Nous enverrons un code à 6 chiffres à ce numéro sur WhatsApp.';
+
+  @override
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'Nous avons envoyé un code à 6 chiffres sur WhatsApp au numéro se terminant par $masked.';
+  }
+
+  @override
+  String phoneResendIn(int seconds) {
+    return 'Envoyer un nouveau code dans $seconds s';
+  }
+
+  @override
+  String get phoneWhatsAppFallback =>
+      'Vous ne le recevez pas ? Réessayez plus tard.';
+
+  @override
+  String get whatsappLoginTitle => 'Saisissez le code reçu sur WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'Nous avons envoyé un code à 6 chiffres sur WhatsApp au numéro se terminant par $masked. Il expire dans 5 minutes.';
+  }
+
+  @override
+  String get whatsappSectionTitle => 'Codes WhatsApp';
+
+  @override
+  String get whatsappSectionBody =>
+      'Recevez un code de connexion à 6 chiffres sur WhatsApp. Si vous utilisez aussi une application d\'authentification, OSRA vous demande son code à la place.';
+
+  @override
+  String get whatsappStatusOn => 'Les codes WhatsApp sont activés';
+
+  @override
+  String get whatsappStatusOff => 'Les codes WhatsApp sont désactivés';
+
+  @override
+  String get whatsappTurnOnButton => 'Activer les codes WhatsApp';
+
+  @override
+  String get whatsappTurnOffButton => 'Désactiver les codes WhatsApp';
+
+  @override
+  String get whatsappErrCountry =>
+      'Les codes WhatsApp ne sont pas encore disponibles pour les numéros de ce pays.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Impossible d\'envoyer des codes WhatsApp pour le moment. Réessayez dans quelques minutes.';
+
+  @override
+  String get whatsappErrDisabled =>
+      'Les codes WhatsApp sont désactivés pour le moment.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Impossible d\'envoyer un code WhatsApp à ce numéro. Vérifiez-le et réessayez.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Ce code est incorrect. Vérifiez WhatsApp et réessayez.';
 }

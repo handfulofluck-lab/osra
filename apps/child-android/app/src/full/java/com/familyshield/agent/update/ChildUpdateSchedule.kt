@@ -1,17 +1,18 @@
 package com.familyshield.agent.update
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 internal object ChildUpdateSchedule {
-    private const val IMMEDIATE_UPDATE = "full_update_now"
+    // #1658: renamed from "full_update_now". Work an older build enqueued under the old name carries a network
+    // constraint and can stall forever with OSRA's VPN up; KEEP would then never queue a new check.
+    private const val IMMEDIATE_UPDATE = "full_update_now_v2"
+    private const val LEGACY_IMMEDIATE_UPDATE = "full_update_now"
 
     fun reportState(context: Context): ChildUpdateReport? =
         if (FullUpdateConfig.forBuild() == null) null
@@ -22,30 +23,30 @@ internal object ChildUpdateSchedule {
 
     fun schedule(context: Context) {
         if (FullUpdateConfig.forBuild() == null) return
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        // #1658: no network constraint; FullUpdateWorker retries a failed check itself.
         val work = WorkManager.getInstance(context)
+        work.cancelUniqueWork(LEGACY_IMMEDIATE_UPDATE)
         work.enqueueUniquePeriodicWork(
             "full_update_periodic",
-            ExistingPeriodicWorkPolicy.KEEP,
+            // UPDATE, not KEEP (#1658): replaces the network constraint on work an older build enqueued.
+            ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<FullUpdateWorker>(12, TimeUnit.HOURS)
                 .setInitialDelay(12, TimeUnit.HOURS)
-                .setConstraints(constraints)
                 .build(),
         )
         work.enqueueUniqueWork(
             IMMEDIATE_UPDATE,
             ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<FullUpdateWorker>().setConstraints(constraints).build(),
+            OneTimeWorkRequestBuilder<FullUpdateWorker>().build(),
         )
     }
 
     fun channelChanged(context: Context) {
         // Follow a running check so a channel switch cannot be dropped before its next periodic run.
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             IMMEDIATE_UPDATE,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequestBuilder<FullUpdateWorker>().setConstraints(constraints).build(),
+            OneTimeWorkRequestBuilder<FullUpdateWorker>().build(),
         )
     }
 }

@@ -1,10 +1,8 @@
 package com.familyshield.agent.services
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -60,16 +58,15 @@ class PendingPingWorker(
         /** Unique work name for the periodic pending-ping flush. */
         const val WORK_NAME: String = "pending_ping_flush"
 
-        /** Enqueues (or keeps) a 30-min network-constrained flush job. */
+        /**
+         * Enqueues a 30-min flush job. No network constraint and UPDATE, not KEEP (#1658): an empty queue returns
+         * at once, and a phone that updates drops the constraint an older build put on this work.
+         */
         fun schedule(context: Context) {
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<PendingPingWorker>(30, TimeUnit.MINUTES)
-                    .setConstraints(
-                        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
-                    )
-                    .build(),
+                ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<PendingPingWorker>(30, TimeUnit.MINUTES).build(),
             )
         }
     }
