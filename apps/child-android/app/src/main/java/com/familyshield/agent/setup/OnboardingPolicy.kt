@@ -231,6 +231,7 @@ object OnboardingPolicy {
         "proxies_vpn" -> R.string.c05_cat_proxies_vpn
         "warez" -> R.string.c05_cat_warez
         "ai_chatbots" -> R.string.c05_cat_ai_chatbots
+        "lgbt" -> R.string.c05_cat_lgbt
         "social_media" -> R.string.c05_cat_social_media
         "chat" -> R.string.c05_cat_chat
         else -> null

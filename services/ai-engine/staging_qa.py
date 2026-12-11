@@ -99,6 +99,11 @@ def requires_hybrid_second_look(lang: str | None, config=None) -> bool:
     return lang in config.hybrid_second_look_langs
 
 
+class UncertainOutcome(BaseModel):
+    status: Literal["uncertain"] = "uncertain"
+    reason: Literal["uncalibrated_language"] = "uncalibrated_language"
+
+
 class UnavailableOutcome(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -113,7 +118,7 @@ class ProviderResponse(BaseModel):
     trace_id: UUID4
     mode: Literal["bedrock", "own", "both"]
     region: Literal["eu-central-1", "eu-north-1"] = REGION
-    outcomes: dict[Literal["bedrock", "own"], ScoredOutcome | UnavailableOutcome]
+    outcomes: dict[Literal["bedrock", "own"], ScoredOutcome | UncertainOutcome | UnavailableOutcome]
     hybrid_second_look: bool | None = None
 
 
@@ -277,6 +282,8 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
             result = await asyncio.to_thread(score_own, data.text, trace, expires_at, deadline)
         else:
             raise ValueError("Invalid OSRA serving mode")
+        if result.get("status") == "uncertain":
+            return UncertainOutcome()
         flagged = bool(result["flagged_categories"])
         # OSRA supplies calibrated flags, not severity. Use ordinary warning severity for its alerts.
         return ScoredOutcome(**result, flagged=flagged, severity="warning" if flagged else "info")
@@ -292,7 +299,7 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
     if mode == "own" and not consented and _hybrid_second_look_enabled():
         own_result = results.get("own")
         if own_result is not None and own_result.verdict is not None:
-            resolved_lang = own_result.verdict.language
+            resolved_lang = own_result.verdict.language if isinstance(own_result.verdict, ScoredOutcome) else None
         else:
             from own_model_service import detect_language
             resolved_lang = detect_language(data.text)
@@ -313,8 +320,12 @@ async def _provider_receipts(data, mode, expires_at, system_prompt, started):
                            trace, provider, outcome.reason)
         else:
             outcome = result.verdict
-            logger.info("staging QA provider scored trace_id=%s provider=%s model=%s",
-                        trace, provider, outcome.model)
+            if isinstance(outcome, UncertainOutcome):
+                logger.info("staging QA provider uncertain trace_id=%s provider=%s reason=%s",
+                            trace, provider, outcome.reason)
+            else:
+                logger.info("staging QA provider scored trace_id=%s provider=%s model=%s",
+                            trace, provider, outcome.model)
         outcomes[provider] = outcome
     return ProviderResponse(
         trace_id=data.trace_id,

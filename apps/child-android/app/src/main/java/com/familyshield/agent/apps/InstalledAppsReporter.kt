@@ -20,8 +20,8 @@ import kotlinx.coroutines.CancellationException
  * Cadence — why it piggybacks on the telemetry worker instead of a new one. The list changes only
  * on install/uninstall/rename, which is rare, while a new periodic worker costs another wake-up,
  * another network constraint and another scheduler row on a battery-sensitive child device. The
- * existing 15-minute [com.familyshield.agent.telemetry.TelemetryWorker] already runs with
- * `NetworkType.CONNECTED`, so this reporter rides that tick and uploads only when the list's
+ * existing 15-minute [com.familyshield.agent.telemetry.TelemetryWorker] already runs (with no network
+ * constraint since #1658; a failed upload retries), so this reporter rides that tick and uploads only when the list's
  * fingerprint differs from the last successful upload. One forced refresh per [MAX_AGE_MS] keeps a
  * missed install broadcast or a stale server from staying wrong forever; an unchanged list costs a
  * local PackageManager query and no network.

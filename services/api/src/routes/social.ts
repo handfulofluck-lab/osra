@@ -40,6 +40,8 @@ const ScanSchema = z.object({
   source: z.enum(["screen", "notification", "sms"]).optional(),
   /** Uncertain identity never suppresses scanning; it permits only isolated source-scoped context, never verified-chat joining. */
   contactUncertain: z.boolean().optional().default(false),
+  /** #1642: true when captured from a second app copy (Samsung Dual Messenger / Xiaomi Dual Apps). */
+  secondCopy: z.boolean().optional().default(false),
 });
 
 /**
@@ -317,7 +319,7 @@ async function recordScanUsage(
 async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest["log"], batchDeadline = Infinity): Promise<ScanItemResult> {
   const parsed = ScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid_item", status: 400, body: { error: parsed.error.flatten() } };
-  const { childId, deviceId, app: appName, contact, text, source, contactUncertain } = parsed.data;
+  const { childId, deviceId, app: appName, contact, text, source, contactUncertain, secondCopy } = parsed.data;
   const isSmsApp = appName.trim().toLowerCase() === "sms";
   const isSmsSource = source === "sms";
   if (isSmsApp !== isSmsSource) {
@@ -400,7 +402,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   }
   const ownReceipt = ai.providers?.own;
   const proofRegion = qa?.providerMode === "own"
-    ? (ownReceipt?.status === "scored" ? ownReceipt.region ?? STAGING_QA_REGION : undefined)
+    ? (ownReceipt && ownReceipt.status !== "unavailable" ? ownReceipt.region ?? STAGING_QA_REGION : undefined)
     : STAGING_QA_REGION;
   const qaProof = qa && {
     traceId: qa.traceId,
@@ -408,6 +410,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     ...(qa.providerMode ? { mode: qa.providerMode } : { model: STAGING_QA_MODEL }),
     region: proofRegion,
     fallback: ai.verdict === null,
+    ...(ownReceipt?.status === "uncertain" ? { uncertain: true } : {}),
     modelFlagged: ai.verdict?.flagged ?? null,
     rulesFlagged: local.flagged,
     // Ahmed's 26 Nov test: language, top score and cut-off for every scan, and the length of what was
@@ -460,7 +463,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
   const mutedBy = mayMute(verdict.severity, verdict.concernTypes)
     ? await findActiveMute({
         childId,
-        senderKey: socialContactKey(childId, contact, process.env, contactUncertain),
+        senderKey: socialContactKey(childId, contact, process.env, contactUncertain, secondCopy),
         app: appName,
         templateHash: templateHash(childId, text),
       })
@@ -486,6 +489,7 @@ async function scanOne(input: unknown, device: ScanDevice, log?: FastifyRequest[
     appName,
     contact,
     contactUncertain,
+    secondCopy,
     category,
     severity: verdict.severity,
     concernTypes: verdict.concernTypes,

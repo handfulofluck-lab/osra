@@ -175,11 +175,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordLabel => 'Password';
 
   @override
-  String get mfaCodeLabel => 'Authenticator code';
+  String get mfaLoginStepTitle => 'Enter your 6-digit code';
 
   @override
-  String get mfaCodeHelper =>
-      'Only if two-step verification is on for your account.';
+  String get mfaLoginStepBody =>
+      'Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Verify';
+
+  @override
+  String get mfaLoginBack => 'Use a different account';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'That code didn\'t work. Enter the newest code from your app.';
 
   @override
   String get signIn => 'Sign in';
@@ -1277,6 +1287,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'AI chatbots';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Social media';
@@ -5436,35 +5449,169 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertBodyYouTubeFlagged => 'A flagged YouTube video was watched.';
 
   @override
-  String get screenTimeOpenDesc => 'Limits, extra time and today\'s use';
+  String get phoneWhatsAppIntro =>
+      'We\'ll send a 6-digit code to this number on WhatsApp.';
 
   @override
-  String stLeftToday(String left) {
-    return '$left left today';
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'We sent a 6-digit code on WhatsApp to the number ending in $masked.';
   }
 
   @override
-  String stOverLimit(String over) {
-    return '$over over today\'s limit';
+  String phoneResendIn(int seconds) {
+    return 'Send a new code in ${seconds}s';
   }
 
   @override
-  String stUsedOf(String used, String limit) {
-    return '$used used of $limit';
+  String get phoneWhatsAppFallback => 'Can\'t get it? Try again later.';
+
+  @override
+  String get whatsappLoginTitle => 'Enter the code from WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'We sent a 6-digit code on WhatsApp to the phone ending in $masked. It expires in 5 minutes.';
   }
 
   @override
-  String stUsedToday(String used) {
-    return '$used used today';
+  String get whatsappSectionTitle => 'WhatsApp codes';
+
+  @override
+  String get whatsappSectionBody =>
+      'Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp codes are on';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp codes are off';
+
+  @override
+  String get whatsappTurnOnButton => 'Turn on WhatsApp codes';
+
+  @override
+  String get whatsappTurnOffButton => 'Turn off WhatsApp codes';
+
+  @override
+  String get whatsappErrCountry =>
+      'WhatsApp codes aren\'t available for numbers in that country yet.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'We can\'t send WhatsApp codes right now. Try again in a few minutes.';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp codes are switched off for now.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'We couldn\'t send a WhatsApp code to that number. Check it and try again.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'That code isn\'t right. Check WhatsApp and try again.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA update';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA update not installed';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA is on an old version';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.';
   }
 
   @override
-  String get stNoLimitSet => 'No daily limit is set';
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.';
+  }
 
   @override
-  String stHoursMinutes(String hours, String minutes) {
-    return '$hours $minutes';
+  String get playProtectPairingCardTitle => 'If Google Play Protect asks';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'An update needs one tap on $childName\'s phone';
   }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'On phone: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Ready: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect scans the update';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Tap Install anyway';
+
+  @override
+  String get playProtectStepDone => 'Update finishes automatically';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect scan';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Install anyway';
+
+  @override
+  String get playProtectAnimDone => 'Updated';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Phone disconnected';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (second copy)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Daily routine';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Choose what applies to $child. You can change these any time.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Daily screen time';
+
+  @override
+  String get setupRoutineSkip => 'Skip for now';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Set up $child\'s routine';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'No screen time limit, bedtime or school hours yet.';
+
+  @override
+  String get setupRoutineCardAction => 'Set up';
 
   @override
   String get stAddTimeHeader => 'Add time · today only';
@@ -5473,30 +5620,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stEveryWeekHeader => 'Every week';
 
   @override
-  String get stSchoolDays => 'School days';
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
 
   @override
-  String get stSchoolDaysRange => 'Monday to Friday';
+  String get stIphoneNotYet =>
+      'Not yet available on iPhone: time used and daily limits work on Android phones only.';
 
   @override
-  String get stWeekend => 'Weekend';
-
-  @override
-  String get stWeekendRange => 'Saturday and Sunday';
-
-  @override
-  String get stNoLimit => 'No limit';
-
-  @override
-  String get stSameAsSchoolDays => 'Same as school days';
-
-  @override
-  String get stWeekendNeedsSchool => 'Set a school-day limit first';
+  String stLeftToday(String left) {
+    return '$left left today';
+  }
 
   @override
   String stLess(String label) {
     return 'Less time on $label';
   }
+
+  @override
+  String get stLoadFailed => 'Couldn\'t load screen time.';
 
   @override
   String stMore(String label) {
@@ -5521,24 +5664,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stNeverCountedNone => 'No apps are always allowed yet';
 
   @override
-  String get stView => 'View';
+  String get stNoLimit => 'No limit';
 
   @override
-  String get stWhereTimeWent => 'Where today\'s time went';
+  String get stNoLimitSet => 'No daily limit is set';
 
   @override
   String get stNoUseYet => 'No app use reported yet today';
 
   @override
-  String get stSaved => 'Saved. The phone picks it up when it next checks in.';
+  String stOverLimit(String over) {
+    return '$over over today\'s limit';
+  }
+
+  @override
+  String get stSameAsSchoolDays => 'Same as school days';
 
   @override
   String get stSaveFailed => 'Couldn\'t save the limit.';
 
   @override
-  String get stLoadFailed => 'Couldn\'t load screen time.';
+  String get stSaved => 'Saved. The phone picks it up when it next checks in.';
 
   @override
-  String get stIphoneNotYet =>
-      'Not yet available on iPhone: time used and daily limits work on Android phones only.';
+  String get stSchoolDays => 'School days';
+
+  @override
+  String get stSchoolDaysRange => 'Monday to Friday';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$used used of $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return '$used used today';
+  }
+
+  @override
+  String get stView => 'View';
+
+  @override
+  String get stWeekend => 'Weekend';
+
+  @override
+  String get stWeekendNeedsSchool => 'Set a school-day limit first';
+
+  @override
+  String get stWeekendRange => 'Saturday and Sunday';
+
+  @override
+  String get stWhereTimeWent => 'Where today\'s time went';
+
+  @override
+  String get screenTimeOpenDesc => 'Limits, extra time and today\'s use';
 }

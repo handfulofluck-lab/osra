@@ -175,11 +175,21 @@ class AppLocalizationsUr extends AppLocalizations {
   String get passwordLabel => 'پاس ورڈ';
 
   @override
-  String get mfaCodeLabel => 'توثیقی کوڈ';
+  String get mfaLoginStepTitle => 'اپنا 6 ہندسوں کا کوڈ درج کریں';
 
   @override
-  String get mfaCodeHelper =>
-      'صرف اس صورت میں جب آپ کے اکاؤنٹ پر دو مرحلہ توثیق آن ہو۔';
+  String get mfaLoginStepBody =>
+      'اس اکاؤنٹ پر دو مرحلہ توثیق آن ہے۔ اپنی توثیق کار ایپ کھولیں اور OSRA کے لیے دکھایا گیا کوڈ درج کریں۔';
+
+  @override
+  String get mfaLoginVerify => 'تصدیق کریں';
+
+  @override
+  String get mfaLoginBack => 'کوئی دوسرا اکاؤنٹ استعمال کریں';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'یہ کوڈ قبول نہیں کیا گیا۔ اپنی ایپ کا تازہ ترین کوڈ درج کریں۔';
 
   @override
   String get signIn => 'سائن ان کریں';
@@ -1281,6 +1291,9 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'AI چیٹ بوٹس';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'سوشل میڈیا';
@@ -5487,35 +5500,169 @@ class AppLocalizationsUr extends AppLocalizations {
   String get alertBodyYouTubeFlagged => 'ایک نشان زد YouTube ویڈیو دیکھی گئی۔';
 
   @override
-  String get screenTimeOpenDesc => 'حدود، اضافی وقت اور آج کا استعمال';
+  String get phoneWhatsAppIntro =>
+      'ہم اس نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔';
 
   @override
-  String stLeftToday(String left) {
-    return 'آج $left باقی';
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔';
   }
 
   @override
-  String stOverLimit(String over) {
-    return 'آج کی حد سے $over زیادہ';
+  String phoneResendIn(int seconds) {
+    return '$seconds سیکنڈ میں نیا کوڈ بھیجیں';
   }
 
   @override
-  String stUsedOf(String used, String limit) {
-    return '$limit میں سے $used استعمال ہوا';
+  String get phoneWhatsAppFallback => 'کوڈ نہیں ملا؟ بعد میں دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappLoginTitle => 'WhatsApp سے کوڈ درج کریں';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'ہم نے $masked پر ختم ہونے والے فون پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔';
   }
 
   @override
-  String stUsedToday(String used) {
-    return 'آج $used استعمال ہوا';
+  String get whatsappSectionTitle => 'WhatsApp کوڈز';
+
+  @override
+  String get whatsappSectionBody =>
+      'WhatsApp پر 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے تصدیقی ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ طلب کرے گا۔';
+
+  @override
+  String get whatsappStatusOn => 'WhatsApp کوڈز آن ہیں';
+
+  @override
+  String get whatsappStatusOff => 'WhatsApp کوڈز بند ہیں';
+
+  @override
+  String get whatsappTurnOnButton => 'WhatsApp کوڈز آن کریں';
+
+  @override
+  String get whatsappTurnOffButton => 'WhatsApp کوڈز بند کریں';
+
+  @override
+  String get whatsappErrCountry =>
+      'اس ملک کے نمبروں کے لیے WhatsApp کوڈز ابھی دستیاب نہیں ہیں۔';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'ہم ابھی WhatsApp کوڈز نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrDisabled => 'WhatsApp کوڈز فی الحال بند ہیں۔';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'اس نمبر پر WhatsApp کوڈ نہیں بھیجا جا سکا۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'یہ کوڈ درست نہیں ہے۔ WhatsApp چیک کریں اور دوبارہ کوشش کریں۔';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'OSRA اپ ڈیٹ';
+
+  @override
+  String get alertTitleUpdateDeclined => 'OSRA اپ ڈیٹ انسٹال نہیں ہوئی';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA پرانے ورژن پر ہے';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName نے OSRA اپ ڈیٹ انسٹال نہیں کی۔ انسٹال ہونے تک فون پرانے ورژن پر رہے گا۔';
   }
 
   @override
-  String get stNoLimitSet => 'کوئی روزانہ حد مقرر نہیں ہے';
+  String alertBodyUpdateOverdue(String childName) {
+    return '$childName کا فون OSRA کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔';
+  }
 
   @override
-  String stHoursMinutes(String hours, String minutes) {
-    return '$hours $minutes';
+  String get playProtectPairingCardTitle => 'اگر Google Play Protect پوچھے';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return '$childName کے فون پر اپ ڈیٹ کے لیے ایک ٹیپ درکار ہے';
   }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ بہر حال انسٹال کریں پر ٹیپ کریں۔';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'فون پر: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'تیار: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect اپ ڈیٹ اسکین کرتا ہے';
+
+  @override
+  String get playProtectStepInstallAnyway => 'بہر حال انسٹال کریں پر ٹیپ کریں';
+
+  @override
+  String get playProtectStepDone => 'اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے';
+
+  @override
+  String get playProtectAnimScan => 'Play Protect اسکین';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'بہر حال انسٹال کریں';
+
+  @override
+  String get playProtectAnimDone => 'اپ ڈیٹ مکمل';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'فون منقطع ہو گیا';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return '$childName کا فون منقطع ہو گیا ہے۔ دوبارہ منسلک ہونے تک لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (دوسرا نسخہ)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'روزانہ کا معمول';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'منتخب کریں کہ $child کے لیے کیا لاگو ہوتا ہے۔ آپ اسے کسی بھی وقت تبدیل کر سکتے ہیں۔';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'روزانہ اسکرین ٹائم';
+
+  @override
+  String get setupRoutineSkip => 'ابھی کے لیے چھوڑیں';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return '$child کا معمول سیٹ کریں';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'ابھی تک اسکرین ٹائم کی حد، سونے کا وقت یا اسکول کے اوقات مقرر نہیں ہیں۔';
+
+  @override
+  String get setupRoutineCardAction => 'سیٹ کریں';
 
   @override
   String get stAddTimeHeader => 'وقت شامل کریں · صرف آج کے لیے';
@@ -5524,30 +5671,26 @@ class AppLocalizationsUr extends AppLocalizations {
   String get stEveryWeekHeader => 'ہر ہفتے';
 
   @override
-  String get stSchoolDays => 'اسکول کے دن';
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
 
   @override
-  String get stSchoolDaysRange => 'پیر تا جمعہ';
+  String get stIphoneNotYet =>
+      'ابھی iPhone پر دستیاب نہیں: استعمال شدہ وقت اور روزانہ حدود صرف Android فونز پر کام کرتی ہیں۔';
 
   @override
-  String get stWeekend => 'ویک اینڈ';
-
-  @override
-  String get stWeekendRange => 'ہفتہ اور اتوار';
-
-  @override
-  String get stNoLimit => 'کوئی حد نہیں';
-
-  @override
-  String get stSameAsSchoolDays => 'اسکول کے دنوں جیسا';
-
-  @override
-  String get stWeekendNeedsSchool => 'پہلے اسکول کے دنوں کی حد مقرر کریں';
+  String stLeftToday(String left) {
+    return 'آج $left باقی';
+  }
 
   @override
   String stLess(String label) {
     return '$label کے لیے وقت کم کریں';
   }
+
+  @override
+  String get stLoadFailed => 'اسکرین ٹائم لوڈ نہیں ہو سکا۔';
 
   @override
   String stMore(String label) {
@@ -5572,25 +5715,60 @@ class AppLocalizationsUr extends AppLocalizations {
   String get stNeverCountedNone => 'ابھی کوئی ایپ ہمیشہ اجازت یافتہ نہیں ہے';
 
   @override
-  String get stView => 'دیکھیں';
+  String get stNoLimit => 'کوئی حد نہیں';
 
   @override
-  String get stWhereTimeWent => 'آج کا وقت کہاں گزرا';
+  String get stNoLimitSet => 'کوئی روزانہ حد مقرر نہیں ہے';
 
   @override
   String get stNoUseYet => 'آج ابھی تک کسی ایپ کا استعمال رپورٹ نہیں ہوا';
+
+  @override
+  String stOverLimit(String over) {
+    return 'آج کی حد سے $over زیادہ';
+  }
+
+  @override
+  String get stSameAsSchoolDays => 'اسکول کے دنوں جیسا';
+
+  @override
+  String get stSaveFailed => 'حد محفوظ نہیں ہو سکی۔';
 
   @override
   String get stSaved =>
       'محفوظ ہو گیا۔ فون اگلی بار رابطہ کرنے پر یہ حد لاگو کر لے گا۔';
 
   @override
-  String get stSaveFailed => 'حد محفوظ نہیں ہو سکی۔';
+  String get stSchoolDays => 'اسکول کے دن';
 
   @override
-  String get stLoadFailed => 'اسکرین ٹائم لوڈ نہیں ہو سکا۔';
+  String get stSchoolDaysRange => 'پیر تا جمعہ';
 
   @override
-  String get stIphoneNotYet =>
-      'ابھی iPhone پر دستیاب نہیں: استعمال شدہ وقت اور روزانہ حدود صرف Android فونز پر کام کرتی ہیں۔';
+  String stUsedOf(String used, String limit) {
+    return '$limit میں سے $used استعمال ہوا';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'آج $used استعمال ہوا';
+  }
+
+  @override
+  String get stView => 'دیکھیں';
+
+  @override
+  String get stWeekend => 'ویک اینڈ';
+
+  @override
+  String get stWeekendNeedsSchool => 'پہلے اسکول کے دنوں کی حد مقرر کریں';
+
+  @override
+  String get stWeekendRange => 'ہفتہ اور اتوار';
+
+  @override
+  String get stWhereTimeWent => 'آج کا وقت کہاں گزرا';
+
+  @override
+  String get screenTimeOpenDesc => 'حدود، اضافی وقت اور آج کا استعمال';
 }

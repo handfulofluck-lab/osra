@@ -48,8 +48,11 @@
   "invalidServer": "درست سرور درج کریں، مثلاً http://192.168.1.5:3000",
   "emailLabel": "ای میل",
   "passwordLabel": "پاس ورڈ",
-  "mfaCodeLabel": "توثیقی کوڈ",
-  "mfaCodeHelper": "صرف اس صورت میں جب آپ کے اکاؤنٹ پر دو مرحلہ توثیق آن ہو۔",
+  "mfaLoginStepTitle": "اپنا 6 ہندسوں کا کوڈ درج کریں",
+  "mfaLoginStepBody": "اس اکاؤنٹ پر دو مرحلہ توثیق آن ہے۔ اپنی توثیق کار ایپ کھولیں اور OSRA کے لیے دکھایا گیا کوڈ درج کریں۔",
+  "mfaLoginVerify": "تصدیق کریں",
+  "mfaLoginBack": "کوئی دوسرا اکاؤنٹ استعمال کریں",
+  "mfaLoginCodeWrong": "یہ کوڈ قبول نہیں کیا گیا۔ اپنی ایپ کا تازہ ترین کوڈ درج کریں۔",
   "signIn": "سائن ان کریں",
   "createAccount": "اکاؤنٹ بنائیں",
   "consentRequired": "اکاؤنٹ بنانے کے لیے براہِ کرم اس باکس پر نشان لگائیں۔",
@@ -361,6 +364,7 @@
   "categoryProxiesVpn": "پراکسیز اور VPN",
   "categoryWarez": "پائریسی",
   "categoryAiChatbots": "AI چیٹ بوٹس",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "سوشل میڈیا",
   "categoryChat": "چیٹ",
   "allowedDomainsLabel": "اجازت یافتہ ڈومینز (کوما سے الگ)",
@@ -1478,32 +1482,124 @@
   "alertBodyGeofenceExit": "آپ کا بچہ {label} سے نکل گیا۔",
   "alertBodySocialConcern": "{app} میں حفاظتی تشویش کی نشاندہی ہوئی۔",
   "alertBodyYouTubeFlagged": "ایک نشان زد YouTube ویڈیو دیکھی گئی۔",
-  "screenTimeOpenDesc": "حدود، اضافی وقت اور آج کا استعمال",
-  "stLeftToday": "آج {left} باقی",
-  "stOverLimit": "آج کی حد سے {over} زیادہ",
-  "stUsedOf": "{limit} میں سے {used} استعمال ہوا",
-  "stUsedToday": "آج {used} استعمال ہوا",
-  "stNoLimitSet": "کوئی روزانہ حد مقرر نہیں ہے",
-  "stHoursMinutes": "{hours} {minutes}",
+  "phoneWhatsAppIntro": "ہم اس نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجیں گے۔",
+  "phoneWhatsAppCodeSent": "ہم نے {masked} پر ختم ہونے والے نمبر پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔",
+  "phoneResendIn": "{seconds} سیکنڈ میں نیا کوڈ بھیجیں",
+  "phoneWhatsAppFallback": "کوڈ نہیں ملا؟ بعد میں دوبارہ کوشش کریں۔",
+  "whatsappLoginTitle": "WhatsApp سے کوڈ درج کریں",
+  "whatsappLoginBody": "ہم نے {masked} پر ختم ہونے والے فون پر WhatsApp کے ذریعے 6 ہندسوں کا کوڈ بھیجا ہے۔ یہ 5 منٹ میں ختم ہو جائے گا۔",
+  "whatsappSectionTitle": "WhatsApp کوڈز",
+  "whatsappSectionBody": "WhatsApp پر 6 ہندسوں کا سائن ان کوڈ حاصل کریں۔ اگر آپ نے تصدیقی ایپ بھی سیٹ اپ کی ہے تو OSRA اس کا کوڈ طلب کرے گا۔",
+  "whatsappStatusOn": "WhatsApp کوڈز آن ہیں",
+  "whatsappStatusOff": "WhatsApp کوڈز بند ہیں",
+  "whatsappTurnOnButton": "WhatsApp کوڈز آن کریں",
+  "whatsappTurnOffButton": "WhatsApp کوڈز بند کریں",
+  "whatsappErrCountry": "اس ملک کے نمبروں کے لیے WhatsApp کوڈز ابھی دستیاب نہیں ہیں۔",
+  "whatsappErrUnavailable": "ہم ابھی WhatsApp کوڈز نہیں بھیج سکتے۔ چند منٹ بعد دوبارہ کوشش کریں۔",
+  "whatsappErrDisabled": "WhatsApp کوڈز فی الحال بند ہیں۔",
+  "whatsappErrDeliveryFailed": "اس نمبر پر WhatsApp کوڈ نہیں بھیجا جا سکا۔ نمبر چیک کریں اور دوبارہ کوشش کریں۔",
+  "whatsappErrWrongCode": "یہ کوڈ درست نہیں ہے۔ WhatsApp چیک کریں اور دوبارہ کوشش کریں۔",
+  "alertCategoryUpdateDeclined": "OSRA اپ ڈیٹ",
+  "alertTitleUpdateDeclined": "OSRA اپ ڈیٹ انسٹال نہیں ہوئی",
+  "alertTitleUpdateOverdue": "OSRA پرانے ورژن پر ہے",
+  "alertBodyUpdateDeclined": "{childName} نے OSRA اپ ڈیٹ انسٹال نہیں کی۔ انسٹال ہونے تک فون پرانے ورژن پر رہے گا۔",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "{childName} کا فون OSRA کے پرانے ورژن پر ہے۔ اس دوران موجودہ ورژن تحفظ جاری رکھتا ہے۔",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "اگر Google Play Protect پوچھے",
+  "playProtectPairingCardBody": "Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ انسٹال یا اپ ڈیٹ کے دوران بہر حال انسٹال کریں پر ٹیپ کریں۔",
+  "playProtectUpdateWaitingTitle": "{childName} کے فون پر اپ ڈیٹ کے لیے ایک ٹیپ درکار ہے",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google، Play Store سے باہر انسٹال کی جانے والی ایپس کی جانچ کرتا ہے۔ OSRA محفوظ ہے؛ بہر حال انسٹال کریں پر ٹیپ کریں۔",
+  "playProtectCurrentVersion": "فون پر: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "تیار: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect اپ ڈیٹ اسکین کرتا ہے",
+  "playProtectStepInstallAnyway": "بہر حال انسٹال کریں پر ٹیپ کریں",
+  "playProtectStepDone": "اپ ڈیٹ خودکار طور پر مکمل ہو جاتی ہے",
+  "playProtectAnimScan": "Play Protect اسکین",
+  "playProtectAnimInstallAnyway": "بہر حال انسٹال کریں",
+  "playProtectAnimDone": "اپ ڈیٹ مکمل",
+  "alertTitleUnpairedByParentPin": "فون منقطع ہو گیا",
+  "alertBodyUnpairedByParentPin": "{childName} کا فون منقطع ہو گیا ہے۔ دوبارہ منسلک ہونے تک لاک، رنگ اور الرٹس اس تک نہیں پہنچیں گے۔",
+  "socialAppSecondCopy": "{app} (دوسرا نسخہ)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineTitle": "روزانہ کا معمول",
+  "setupRoutineBody": "منتخب کریں کہ {child} کے لیے کیا لاگو ہوتا ہے۔ آپ اسے کسی بھی وقت تبدیل کر سکتے ہیں۔",
+  "setupRoutineDailyLimit": "روزانہ اسکرین ٹائم",
+  "setupRoutineSkip": "ابھی کے لیے چھوڑیں",
+  "setupRoutineCardTitle": "{child} کا معمول سیٹ کریں",
+  "setupRoutineCardBody": "ابھی تک اسکرین ٹائم کی حد، سونے کا وقت یا اسکول کے اوقات مقرر نہیں ہیں۔",
+  "setupRoutineCardAction": "سیٹ کریں",
   "stAddTimeHeader": "وقت شامل کریں · صرف آج کے لیے",
   "stEveryWeekHeader": "ہر ہفتے",
-  "stSchoolDays": "اسکول کے دن",
-  "stSchoolDaysRange": "پیر تا جمعہ",
-  "stWeekend": "ویک اینڈ",
-  "stWeekendRange": "ہفتہ اور اتوار",
-  "stNoLimit": "کوئی حد نہیں",
-  "stSameAsSchoolDays": "اسکول کے دنوں جیسا",
-  "stWeekendNeedsSchool": "پہلے اسکول کے دنوں کی حد مقرر کریں",
+  "stHoursMinutes": "{hours} {minutes}",
+  "stIphoneNotYet": "ابھی iPhone پر دستیاب نہیں: استعمال شدہ وقت اور روزانہ حدود صرف Android فونز پر کام کرتی ہیں۔",
+  "stLeftToday": "آج {left} باقی",
   "stLess": "{label} کے لیے وقت کم کریں",
+  "stLoadFailed": "اسکرین ٹائم لوڈ نہیں ہو سکا۔",
   "stMore": "{label} کے لیے وقت بڑھائیں",
   "stNeverCounted": "ہمیشہ اجازت یافتہ",
   "stNeverCountedCount": "{count, plural, =1{1 ایپ ہمیشہ اجازت یافتہ ہے} other{{count} ایپس ہمیشہ اجازت یافتہ ہیں}}",
   "stNeverCountedNone": "ابھی کوئی ایپ ہمیشہ اجازت یافتہ نہیں ہے",
-  "stView": "دیکھیں",
-  "stWhereTimeWent": "آج کا وقت کہاں گزرا",
+  "stNoLimit": "کوئی حد نہیں",
+  "stNoLimitSet": "کوئی روزانہ حد مقرر نہیں ہے",
   "stNoUseYet": "آج ابھی تک کسی ایپ کا استعمال رپورٹ نہیں ہوا",
-  "stSaved": "محفوظ ہو گیا۔ فون اگلی بار رابطہ کرنے پر یہ حد لاگو کر لے گا۔",
+  "stOverLimit": "آج کی حد سے {over} زیادہ",
+  "stSameAsSchoolDays": "اسکول کے دنوں جیسا",
   "stSaveFailed": "حد محفوظ نہیں ہو سکی۔",
-  "stLoadFailed": "اسکرین ٹائم لوڈ نہیں ہو سکا۔",
-  "stIphoneNotYet": "ابھی iPhone پر دستیاب نہیں: استعمال شدہ وقت اور روزانہ حدود صرف Android فونز پر کام کرتی ہیں۔"
+  "stSaved": "محفوظ ہو گیا۔ فون اگلی بار رابطہ کرنے پر یہ حد لاگو کر لے گا۔",
+  "stSchoolDays": "اسکول کے دن",
+  "stSchoolDaysRange": "پیر تا جمعہ",
+  "stUsedOf": "{limit} میں سے {used} استعمال ہوا",
+  "stUsedToday": "آج {used} استعمال ہوا",
+  "stView": "دیکھیں",
+  "stWeekend": "ویک اینڈ",
+  "stWeekendNeedsSchool": "پہلے اسکول کے دنوں کی حد مقرر کریں",
+  "stWeekendRange": "ہفتہ اور اتوار",
+  "stWhereTimeWent": "آج کا وقت کہاں گزرا",
+  "screenTimeOpenDesc": "حدود، اضافی وقت اور آج کا استعمال"
 }

@@ -175,11 +175,21 @@ class AppLocalizationsId extends AppLocalizations {
   String get passwordLabel => 'Kata sandi';
 
   @override
-  String get mfaCodeLabel => 'Kode autentikator';
+  String get mfaLoginStepTitle => 'Masukkan kode 6 digit Anda';
 
   @override
-  String get mfaCodeHelper =>
-      'Hanya jika verifikasi dua langkah aktif di akun Anda.';
+  String get mfaLoginStepBody =>
+      'Verifikasi dua langkah aktif di akun ini. Buka aplikasi autentikator Anda dan masukkan kode yang ditampilkan untuk OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Verifikasi';
+
+  @override
+  String get mfaLoginBack => 'Gunakan akun lain';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Kode tersebut tidak diterima. Masukkan kode terbaru dari aplikasi Anda.';
 
   @override
   String get signIn => 'Masuk';
@@ -1281,6 +1291,9 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Chatbot AI';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Media sosial';
@@ -5478,36 +5491,169 @@ class AppLocalizationsId extends AppLocalizations {
       'Video YouTube yang ditandai telah ditonton.';
 
   @override
-  String get screenTimeOpenDesc =>
-      'Batas, waktu tambahan, dan penggunaan hari ini';
+  String get phoneWhatsAppIntro =>
+      'Kami akan mengirim kode 6 digit ke nomor ini melalui WhatsApp.';
 
   @override
-  String stLeftToday(String left) {
-    return 'Tersisa $left hari ini';
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked.';
   }
 
   @override
-  String stOverLimit(String over) {
-    return 'Melebihi batas hari ini sebesar $over';
+  String phoneResendIn(int seconds) {
+    return 'Kirim kode baru dalam $seconds dtk';
   }
 
   @override
-  String stUsedOf(String used, String limit) {
-    return '$used terpakai dari $limit';
+  String get phoneWhatsAppFallback => 'Tidak menerima kode? Coba lagi nanti.';
+
+  @override
+  String get whatsappLoginTitle => 'Masukkan kode dari WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran $masked. Kode kedaluwarsa dalam 5 menit.';
   }
 
   @override
-  String stUsedToday(String used) {
-    return '$used terpakai hari ini';
+  String get whatsappSectionTitle => 'Kode WhatsApp';
+
+  @override
+  String get whatsappSectionBody =>
+      'Dapatkan kode masuk 6 digit melalui WhatsApp. Jika Anda juga menyiapkan aplikasi autentikator, OSRA akan meminta kodenya.';
+
+  @override
+  String get whatsappStatusOn => 'Kode WhatsApp aktif';
+
+  @override
+  String get whatsappStatusOff => 'Kode WhatsApp nonaktif';
+
+  @override
+  String get whatsappTurnOnButton => 'Aktifkan kode WhatsApp';
+
+  @override
+  String get whatsappTurnOffButton => 'Nonaktifkan kode WhatsApp';
+
+  @override
+  String get whatsappErrCountry =>
+      'Kode WhatsApp belum tersedia untuk nomor di negara tersebut.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Kami tidak dapat mengirim kode WhatsApp saat ini. Coba lagi dalam beberapa menit.';
+
+  @override
+  String get whatsappErrDisabled => 'Kode WhatsApp sedang dinonaktifkan.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Kami tidak dapat mengirim kode WhatsApp ke nomor tersebut. Periksa nomornya lalu coba lagi.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Kode tidak benar. Periksa WhatsApp Anda lalu coba lagi.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'Pembaruan OSRA';
+
+  @override
+  String get alertTitleUpdateDeclined => 'Pembaruan OSRA tidak dipasang';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA masih versi lama';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName tidak memasang pembaruan OSRA. Ponselnya tetap di versi lama sampai pembaruan dipasang.';
   }
 
   @override
-  String get stNoLimitSet => 'Belum ada batas harian';
+  String alertBodyUpdateOverdue(String childName) {
+    return 'Ponsel $childName menggunakan OSRA versi lama. Versi lama tetap melindungi sementara ini.';
+  }
 
   @override
-  String stHoursMinutes(String hours, String minutes) {
-    return '$hours $minutes';
+  String get playProtectPairingCardTitle => 'Jika Google Play Protect muncul';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\" saat instalasi atau pembaruan.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'Pembaruan perlu satu ketukan di ponsel $childName';
   }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\".';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Di ponsel: #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Siap: #$version';
+  }
+
+  @override
+  String get playProtectStepScan => 'Google Play Protect memindai pembaruan';
+
+  @override
+  String get playProtectStepInstallAnyway => 'Ketuk \"Tetap instal\"';
+
+  @override
+  String get playProtectStepDone => 'Pembaruan selesai secara otomatis';
+
+  @override
+  String get playProtectAnimScan => 'Pemindaian Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Tetap instal';
+
+  @override
+  String get playProtectAnimDone => 'Diperbarui';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Ponsel terputus';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Ponsel $childName telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (salinan kedua)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Rutinitas harian';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Pilih yang berlaku untuk $child. Anda dapat mengubahnya kapan saja.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Durasi layar harian';
+
+  @override
+  String get setupRoutineSkip => 'Lewati dulu';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Atur rutinitas $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Belum ada batas durasi layar, waktu tidur, atau jam sekolah.';
+
+  @override
+  String get setupRoutineCardAction => 'Atur';
 
   @override
   String get stAddTimeHeader => 'Tambah waktu · hari ini saja';
@@ -5516,30 +5662,26 @@ class AppLocalizationsId extends AppLocalizations {
   String get stEveryWeekHeader => 'Setiap minggu';
 
   @override
-  String get stSchoolDays => 'Hari sekolah';
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
 
   @override
-  String get stSchoolDaysRange => 'Senin sampai Jumat';
+  String get stIphoneNotYet =>
+      'Belum tersedia di iPhone: waktu terpakai dan batas harian hanya berlaku di ponsel Android.';
 
   @override
-  String get stWeekend => 'Akhir pekan';
-
-  @override
-  String get stWeekendRange => 'Sabtu dan Minggu';
-
-  @override
-  String get stNoLimit => 'Tanpa batas';
-
-  @override
-  String get stSameAsSchoolDays => 'Sama dengan hari sekolah';
-
-  @override
-  String get stWeekendNeedsSchool => 'Atur batas hari sekolah terlebih dahulu';
+  String stLeftToday(String left) {
+    return 'Tersisa $left hari ini';
+  }
 
   @override
   String stLess(String label) {
     return 'Kurangi waktu untuk $label';
   }
+
+  @override
+  String get stLoadFailed => 'Tidak dapat memuat durasi layar.';
 
   @override
   String stMore(String label) {
@@ -5564,26 +5706,62 @@ class AppLocalizationsId extends AppLocalizations {
   String get stNeverCountedNone => 'Belum ada aplikasi yang selalu diizinkan';
 
   @override
-  String get stView => 'Lihat';
+  String get stNoLimit => 'Tanpa batas';
 
   @override
-  String get stWhereTimeWent => 'Penggunaan waktu hari ini';
+  String get stNoLimitSet => 'Belum ada batas harian';
 
   @override
   String get stNoUseYet =>
       'Belum ada penggunaan aplikasi yang dilaporkan hari ini';
 
   @override
-  String get stSaved =>
-      'Tersimpan. Ponsel akan menerapkannya saat melapor berikutnya.';
+  String stOverLimit(String over) {
+    return 'Melebihi batas hari ini sebesar $over';
+  }
+
+  @override
+  String get stSameAsSchoolDays => 'Sama dengan hari sekolah';
 
   @override
   String get stSaveFailed => 'Tidak dapat menyimpan batas.';
 
   @override
-  String get stLoadFailed => 'Tidak dapat memuat durasi layar.';
+  String get stSaved =>
+      'Tersimpan. Ponsel akan menerapkannya saat melapor berikutnya.';
 
   @override
-  String get stIphoneNotYet =>
-      'Belum tersedia di iPhone: waktu terpakai dan batas harian hanya berlaku di ponsel Android.';
+  String get stSchoolDays => 'Hari sekolah';
+
+  @override
+  String get stSchoolDaysRange => 'Senin sampai Jumat';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return '$used terpakai dari $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return '$used terpakai hari ini';
+  }
+
+  @override
+  String get stView => 'Lihat';
+
+  @override
+  String get stWeekend => 'Akhir pekan';
+
+  @override
+  String get stWeekendNeedsSchool => 'Atur batas hari sekolah terlebih dahulu';
+
+  @override
+  String get stWeekendRange => 'Sabtu dan Minggu';
+
+  @override
+  String get stWhereTimeWent => 'Penggunaan waktu hari ini';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Batas, waktu tambahan, dan penggunaan hari ini';
 }

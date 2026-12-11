@@ -55,8 +55,11 @@
   "invalidServer": "أدخل عنوان خادم صالحًا، مثل http://192.168.1.5:3000",
   "emailLabel": "البريد الإلكتروني",
   "passwordLabel": "كلمة المرور",
-  "mfaCodeLabel": "رمز تطبيق المصادقة",
-  "mfaCodeHelper": "مطلوب فقط إذا كان التحقق بخطوتين مفعّلًا في حسابك.",
+  "mfaLoginStepTitle": "أدخل الرمز المكوّن من 6 أرقام",
+  "mfaLoginStepBody": "التحقق بخطوتين مفعّل في هذا الحساب. افتح تطبيق المصادقة وأدخل الرمز المعروض بجانب OSRA.",
+  "mfaLoginVerify": "تحقّق",
+  "mfaLoginBack": "استخدام حساب آخر",
+  "mfaLoginCodeWrong": "لم يُقبل هذا الرمز. أدخل أحدث رمز يعرضه تطبيق المصادقة.",
   "signIn": "تسجيل الدخول",
   "createAccount": "إنشاء حساب",
   "consentRequired": "لإنشاء حساب، يُرجى وضع علامة في هذه الخانة.",
@@ -378,6 +381,7 @@
   "categoryProxiesVpn": "الوكلاء وشبكات VPN",
   "categoryWarez": "القرصنة",
   "categoryAiChatbots": "روبوتات الدردشة بالذكاء الاصطناعي",
+  "categoryLgbt": "مجتمع الميم",
   "categorySocialMedia": "وسائل التواصل الاجتماعي",
   "categoryChat": "الدردشة",
   "allowedDomainsLabel": "النطاقات المسموح بها (مفصولة بفواصل)",
@@ -1980,44 +1984,125 @@
   "alertBodyGeofenceExit": "غادر طفلك {label}.",
   "alertBodySocialConcern": "تم رصد تنبيه أمان في {app}.",
   "alertBodyYouTubeFlagged": "تمت مشاهدة فيديو مقلق على يوتيوب.",
-  "screenTimeOpenDesc": "الحدود والوقت الإضافي واستخدام اليوم",
-  "stLeftToday": "المتبقي اليوم: {left}",
-  "@stLeftToday": {
+  "phoneWhatsAppIntro": "سنرسل رمزًا من 6 أرقام إلى هذا الرقم عبر واتساب.",
+  "phoneWhatsAppCodeSent": "أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الرقم المنتهي بـ {masked}.",
+  "phoneResendIn": "إرسال رمز جديد خلال {seconds} ث",
+  "phoneWhatsAppFallback": "لم يصلك الرمز؟ حاول مرة أخرى لاحقًا.",
+  "whatsappLoginTitle": "أدخِل الرمز من واتساب",
+  "whatsappLoginBody": "أرسلنا رمزًا من 6 أرقام عبر واتساب إلى الهاتف المنتهي بـ {masked}. ينتهي خلال 5 دقائق.",
+  "whatsappSectionTitle": "رموز واتساب",
+  "whatsappSectionBody": "احصل على رمز تسجيل دخول من 6 أرقام عبر واتساب. إذا أعددتَ تطبيق مصادقة أيضًا، يطلب أسرة رمزه بدلًا من ذلك.",
+  "whatsappStatusOn": "رموز واتساب مفعّلة",
+  "whatsappStatusOff": "رموز واتساب متوقفة",
+  "whatsappTurnOnButton": "تفعيل رموز واتساب",
+  "whatsappTurnOffButton": "إيقاف رموز واتساب",
+  "whatsappErrCountry": "رموز واتساب غير متاحة للأرقام في هذا البلد بعد.",
+  "whatsappErrUnavailable": "تعذّر إرسال رموز واتساب الآن. حاول مرة أخرى خلال دقائق.",
+  "whatsappErrDisabled": "رموز واتساب متوقفة حاليًا.",
+  "whatsappErrDeliveryFailed": "تعذّر إرسال رمز واتساب إلى هذا الرقم. تحقّق منه وحاول مرة أخرى.",
+  "whatsappErrWrongCode": "هذا الرمز غير صحيح. تحقّق من واتساب وحاول مرة أخرى.",
+  "alertCategoryUpdateDeclined": "تحديث أسرة",
+  "alertTitleUpdateDeclined": "لم يُثبَّت تحديث أسرة",
+  "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من أسرة",
+  "alertBodyUpdateDeclined": "لم يثبّت {childName} تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
-      "left": {
+      "childName": {
         "type": "String"
       }
     }
   },
-  "stOverLimit": "الزيادة على حد اليوم: {over}",
-  "@stOverLimit": {
+  "alertBodyUpdateOverdue": "هاتف {childName} يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
-      "over": {
+      "childName": {
         "type": "String"
       }
     }
   },
-  "stUsedOf": "المستخدم: {used} · الحد: {limit}",
-  "@stUsedOf": {
+  "playProtectPairingCardTitle": "إذا ظهر تنبيه Google Play Protect",
+  "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.",
+  "playProtectUpdateWaitingTitle": "يحتاج تحديث إلى ضغطة واحدة على هاتف {childName}",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
     "placeholders": {
-      "used": {
-        "type": "String"
-      },
-      "limit": {
+      "childName": {
         "type": "String"
       }
     }
   },
-  "stUsedToday": "المستخدم اليوم: {used}",
-  "@stUsedToday": {
+  "playProtectUpdateGuideBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال».",
+  "playProtectCurrentVersion": "على الهاتف: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
     "placeholders": {
-      "used": {
+      "version": {
         "type": "String"
       }
     }
   },
-  "stNoLimitSet": "لم يُضبط حد يومي",
+  "playProtectReadyVersion": "جاهز: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "يفحص Google Play Protect التحديث",
+  "playProtectStepInstallAnyway": "اضغط «التثبيت على أي حال»",
+  "playProtectStepDone": "يكتمل التحديث تلقائيًا",
+  "playProtectAnimScan": "فحص Play Protect",
+  "playProtectAnimInstallAnyway": "التثبيت على أي حال",
+  "playProtectAnimDone": "تم التحديث",
+  "alertTitleUnpairedByParentPin": "تم فصل الهاتف",
+  "alertBodyUnpairedByParentPin": "تم فصل هاتف {childName}. لن يعمل القفل أو الرنين أو التنبيهات عليه حتى تعيد إقرانه.",
+  "socialAppSecondCopy": "{app} (النسخة الثانية)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineTitle": "الروتين اليومي",
+  "setupRoutineBody": "اختر ما ينطبق على {child}. يمكنك تغيير ذلك في أي وقت.",
+  "setupRoutineDailyLimit": "وقت الشاشة اليومي",
+  "setupRoutineSkip": "التخطي حاليًا",
+  "setupRoutineCardTitle": "إعداد روتين {child}",
+  "setupRoutineCardBody": "لم يُحدَّد بعد حد لوقت الشاشة ولا وقت للنوم ولا ساعات مدرسية.",
+  "setupRoutineCardAction": "إعداد",
+  "stAddTimeHeader": "إضافة وقت · لليوم فقط",
+  "stEveryWeekHeader": "كل أسبوع",
   "stHoursMinutes": "{hours} و{minutes}",
+  "stIphoneNotYet": "غير متاح بعد على آيفون: الوقت المستخدم والحدود اليومية تعمل على هواتف أندرويد فقط.",
+  "stLeftToday": "المتبقي اليوم: {left}",
+  "stLess": "تقليل حد {label}",
+  "stLoadFailed": "تعذّر تحميل وقت الشاشة.",
+  "stMore": "زيادة حد {label}",
+  "stNeverCounted": "تطبيقات لا يُحتسب وقتها",
+  "stNeverCountedCount": "{count, plural, =1{تطبيق واحد مسموح دائمًا} =2{تطبيقان مسموحان دائمًا} few{{count} تطبيقات مسموحة دائمًا} many{{count} تطبيقًا مسموحًا دائمًا} other{{count} تطبيق مسموح دائمًا}}",
+  "stNeverCountedNone": "لا توجد تطبيقات مسموحة دائمًا بعد",
+  "stNoLimit": "بلا حد",
+  "stNoLimitSet": "لم يُضبط حد يومي",
+  "stNoUseYet": "لم يُبلَّغ عن استخدام أي تطبيق اليوم بعد",
+  "stOverLimit": "الزيادة على حد اليوم: {over}",
+  "stSameAsSchoolDays": "مثل أيام الدراسة",
+  "stSaveFailed": "تعذّر حفظ الحد.",
+  "stSaved": "تم الحفظ. يطبّقه الهاتف عند اتصاله التالي.",
+  "stSchoolDays": "أيام الدراسة",
+  "stSchoolDaysRange": "من الاثنين إلى الجمعة",
+  "stUsedOf": "المستخدم: {used} · الحد: {limit}",
+  "stUsedToday": "المستخدم اليوم: {used}",
+  "stView": "عرض",
+  "stWeekend": "عطلة نهاية الأسبوع",
+  "stWeekendNeedsSchool": "اضبط حد أيام الدراسة أولًا",
+  "stWeekendRange": "السبت والأحد",
+  "stWhereTimeWent": "توزيع وقت اليوم",
   "@stHoursMinutes": {
     "placeholders": {
       "hours": {
@@ -2028,16 +2113,13 @@
       }
     }
   },
-  "stAddTimeHeader": "إضافة وقت · لليوم فقط",
-  "stEveryWeekHeader": "كل أسبوع",
-  "stSchoolDays": "أيام الدراسة",
-  "stSchoolDaysRange": "من الاثنين إلى الجمعة",
-  "stWeekend": "عطلة نهاية الأسبوع",
-  "stWeekendRange": "السبت والأحد",
-  "stNoLimit": "بلا حد",
-  "stSameAsSchoolDays": "مثل أيام الدراسة",
-  "stWeekendNeedsSchool": "اضبط حد أيام الدراسة أولًا",
-  "stLess": "تقليل حد {label}",
+  "@stLeftToday": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
   "@stLess": {
     "placeholders": {
       "label": {
@@ -2045,7 +2127,6 @@
       }
     }
   },
-  "stMore": "زيادة حد {label}",
   "@stMore": {
     "placeholders": {
       "label": {
@@ -2053,8 +2134,6 @@
       }
     }
   },
-  "stNeverCounted": "تطبيقات لا يُحتسب وقتها",
-  "stNeverCountedCount": "{count, plural, =1{تطبيق واحد مسموح دائمًا} =2{تطبيقان مسموحان دائمًا} few{{count} تطبيقات مسموحة دائمًا} many{{count} تطبيقًا مسموحًا دائمًا} other{{count} تطبيق مسموح دائمًا}}",
   "@stNeverCountedCount": {
     "placeholders": {
       "count": {
@@ -2062,12 +2141,29 @@
       }
     }
   },
-  "stNeverCountedNone": "لا توجد تطبيقات مسموحة دائمًا بعد",
-  "stView": "عرض",
-  "stWhereTimeWent": "توزيع وقت اليوم",
-  "stNoUseYet": "لم يُبلَّغ عن استخدام أي تطبيق اليوم بعد",
-  "stSaved": "تم الحفظ. يطبّقه الهاتف عند اتصاله التالي.",
-  "stSaveFailed": "تعذّر حفظ الحد.",
-  "stLoadFailed": "تعذّر تحميل وقت الشاشة.",
-  "stIphoneNotYet": "غير متاح بعد على آيفون: الوقت المستخدم والحدود اليومية تعمل على هواتف أندرويد فقط."
+  "@stOverLimit": {
+    "placeholders": {
+      "over": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedOf": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedToday": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "screenTimeOpenDesc": "الحدود والوقت الإضافي واستخدام اليوم"
 }

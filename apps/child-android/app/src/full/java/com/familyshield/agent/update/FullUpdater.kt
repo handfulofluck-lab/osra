@@ -70,10 +70,13 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
                 if (staged.size != manifest.size || !staged.hash.equals(manifest.sha256, ignoreCase = true)) {
                     return UpdateRefusal.BAD_HASH
                 }
-                val result = Intent(context, ResultReceiver::class.java).setAction(RESULT_ACTION)
+                val result = Intent(context, ResultReceiver::class.java)
+                    .setAction(RESULT_ACTION)
+                    .putExtra(EXTRA_TARGET_VERSION, manifest.versionCode)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val callback = PendingIntent.getBroadcast(context, sessionId, result, flags)
+                FullUpdateState(context).clearConfirmationPrompted()
                 session.commit(callback.intentSender)
                 committed = true
             }
@@ -132,14 +135,40 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
     class ResultReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != RESULT_ACTION) return
-            when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+            val state = FullUpdateState(context)
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            val targetVersion = intent.getLongExtra(EXTRA_TARGET_VERSION, state.pendingVersion())
+            val confirmationShown = state.wasConfirmationPrompted(sessionId, targetVersion)
+            val classification = FullUpdateResultPolicy.classify(status, confirmationShown = confirmationShown)
+            when (classification.outcome) {
+                FullUpdateResultPolicy.Outcome.NEEDS_CONFIRMATION -> {
                     val confirmation = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                         ?: return
-                    FullUpdateNotice.show(context, confirmation, R.string.full_update_install)
+                    state.markConfirmationPrompted(sessionId, targetVersion)
+                    // #1646: always route through the short Play Protect walkthrough right before
+                    // the system installer opens (every update that needs a tap, not only the first).
+                    val guide = PlayProtectUpdateGuideActivity.createIntent(context, confirmation, targetVersion)
+                    FullUpdateNotice.show(context, guide, R.string.full_update_install)
                 }
-                PackageInstaller.STATUS_SUCCESS -> FullUpdateNotice.cancel(context)
-                else -> Log.w(TAG, "update_install_failed")
+                FullUpdateResultPolicy.Outcome.INSTALLED -> {
+                    FullUpdateNotice.cancel(context)
+                    state.clearConfirmationPrompted()
+                    state.clearPending(targetVersion)
+                }
+                FullUpdateResultPolicy.Outcome.DECLINED -> {
+                    state.clearConfirmationPrompted()
+                    Log.w(TAG, "update_install_declined")
+                    UpdateDeclinedNotifier.reportDeclined(
+                        context = context,
+                        targetVersion = targetVersion,
+                        reason = classification.reason ?: FullUpdateResultPolicy.REASON_ABORTED,
+                    )
+                }
+                FullUpdateResultPolicy.Outcome.SYSTEM_FAILURE -> {
+                    state.clearConfirmationPrompted()
+                    Log.w(TAG, "update_install_failed")
+                }
             }
         }
     }
@@ -147,6 +176,7 @@ internal class FullUpdater(private val context: Context, private val policy: Ful
     companion object {
         private const val TAG = "FullUpdater"
         private const val RESULT_ACTION = "com.osratech.child.full.UPDATE_SESSION_RESULT"
+        internal const val EXTRA_TARGET_VERSION = "com.osratech.child.full.EXTRA_TARGET_VERSION"
 
         private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
     }

@@ -48,8 +48,11 @@
   "invalidServer": "Masukkan server yang valid, mis. http://192.168.1.5:3000",
   "emailLabel": "Email",
   "passwordLabel": "Kata sandi",
-  "mfaCodeLabel": "Kode autentikator",
-  "mfaCodeHelper": "Hanya jika verifikasi dua langkah aktif di akun Anda.",
+  "mfaLoginStepTitle": "Masukkan kode 6 digit Anda",
+  "mfaLoginStepBody": "Verifikasi dua langkah aktif di akun ini. Buka aplikasi autentikator Anda dan masukkan kode yang ditampilkan untuk OSRA.",
+  "mfaLoginVerify": "Verifikasi",
+  "mfaLoginBack": "Gunakan akun lain",
+  "mfaLoginCodeWrong": "Kode tersebut tidak diterima. Masukkan kode terbaru dari aplikasi Anda.",
   "signIn": "Masuk",
   "createAccount": "Buat akun",
   "consentRequired": "Untuk membuat akun, centang kotak ini.",
@@ -361,6 +364,7 @@
   "categoryProxiesVpn": "Proksi & VPN",
   "categoryWarez": "Pembajakan",
   "categoryAiChatbots": "Chatbot AI",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Media sosial",
   "categoryChat": "Obrolan",
   "allowedDomainsLabel": "Domain yang diizinkan (pisahkan dengan koma)",
@@ -1429,32 +1433,124 @@
   "alertBodyGeofenceExit": "Anak Anda meninggalkan {label}.",
   "alertBodySocialConcern": "Masalah keamanan terdeteksi di {app}.",
   "alertBodyYouTubeFlagged": "Video YouTube yang ditandai telah ditonton.",
-  "screenTimeOpenDesc": "Batas, waktu tambahan, dan penggunaan hari ini",
-  "stLeftToday": "Tersisa {left} hari ini",
-  "stOverLimit": "Melebihi batas hari ini sebesar {over}",
-  "stUsedOf": "{used} terpakai dari {limit}",
-  "stUsedToday": "{used} terpakai hari ini",
-  "stNoLimitSet": "Belum ada batas harian",
-  "stHoursMinutes": "{hours} {minutes}",
+  "phoneWhatsAppIntro": "Kami akan mengirim kode 6 digit ke nomor ini melalui WhatsApp.",
+  "phoneWhatsAppCodeSent": "Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran {masked}.",
+  "phoneResendIn": "Kirim kode baru dalam {seconds} dtk",
+  "phoneWhatsAppFallback": "Tidak menerima kode? Coba lagi nanti.",
+  "whatsappLoginTitle": "Masukkan kode dari WhatsApp",
+  "whatsappLoginBody": "Kami mengirim kode 6 digit melalui WhatsApp ke nomor berakhiran {masked}. Kode kedaluwarsa dalam 5 menit.",
+  "whatsappSectionTitle": "Kode WhatsApp",
+  "whatsappSectionBody": "Dapatkan kode masuk 6 digit melalui WhatsApp. Jika Anda juga menyiapkan aplikasi autentikator, OSRA akan meminta kodenya.",
+  "whatsappStatusOn": "Kode WhatsApp aktif",
+  "whatsappStatusOff": "Kode WhatsApp nonaktif",
+  "whatsappTurnOnButton": "Aktifkan kode WhatsApp",
+  "whatsappTurnOffButton": "Nonaktifkan kode WhatsApp",
+  "whatsappErrCountry": "Kode WhatsApp belum tersedia untuk nomor di negara tersebut.",
+  "whatsappErrUnavailable": "Kami tidak dapat mengirim kode WhatsApp saat ini. Coba lagi dalam beberapa menit.",
+  "whatsappErrDisabled": "Kode WhatsApp sedang dinonaktifkan.",
+  "whatsappErrDeliveryFailed": "Kami tidak dapat mengirim kode WhatsApp ke nomor tersebut. Periksa nomornya lalu coba lagi.",
+  "whatsappErrWrongCode": "Kode tidak benar. Periksa WhatsApp Anda lalu coba lagi.",
+  "alertCategoryUpdateDeclined": "Pembaruan OSRA",
+  "alertTitleUpdateDeclined": "Pembaruan OSRA tidak dipasang",
+  "alertTitleUpdateOverdue": "OSRA masih versi lama",
+  "alertBodyUpdateDeclined": "{childName} tidak memasang pembaruan OSRA. Ponselnya tetap di versi lama sampai pembaruan dipasang.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertBodyUpdateOverdue": "Ponsel {childName} menggunakan OSRA versi lama. Versi lama tetap melindungi sementara ini.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectPairingCardTitle": "Jika Google Play Protect muncul",
+  "playProtectPairingCardBody": "Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\" saat instalasi atau pembaruan.",
+  "playProtectUpdateWaitingTitle": "Pembaruan perlu satu ketukan di ponsel {childName}",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google memeriksa aplikasi yang dipasang di luar Play Store. OSRA aman; ketuk \"Tetap instal\".",
+  "playProtectCurrentVersion": "Di ponsel: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Siap: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect memindai pembaruan",
+  "playProtectStepInstallAnyway": "Ketuk \"Tetap instal\"",
+  "playProtectStepDone": "Pembaruan selesai secara otomatis",
+  "playProtectAnimScan": "Pemindaian Play Protect",
+  "playProtectAnimInstallAnyway": "Tetap instal",
+  "playProtectAnimDone": "Diperbarui",
+  "alertTitleUnpairedByParentPin": "Ponsel terputus",
+  "alertBodyUnpairedByParentPin": "Ponsel {childName} telah diputus. Kunci, Dering, dan peringatan tidak akan sampai hingga Anda menghubungkannya lagi.",
+  "socialAppSecondCopy": "{app} (salinan kedua)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineTitle": "Rutinitas harian",
+  "setupRoutineBody": "Pilih yang berlaku untuk {child}. Anda dapat mengubahnya kapan saja.",
+  "setupRoutineDailyLimit": "Durasi layar harian",
+  "setupRoutineSkip": "Lewati dulu",
+  "setupRoutineCardTitle": "Atur rutinitas {child}",
+  "setupRoutineCardBody": "Belum ada batas durasi layar, waktu tidur, atau jam sekolah.",
+  "setupRoutineCardAction": "Atur",
   "stAddTimeHeader": "Tambah waktu · hari ini saja",
   "stEveryWeekHeader": "Setiap minggu",
-  "stSchoolDays": "Hari sekolah",
-  "stSchoolDaysRange": "Senin sampai Jumat",
-  "stWeekend": "Akhir pekan",
-  "stWeekendRange": "Sabtu dan Minggu",
-  "stNoLimit": "Tanpa batas",
-  "stSameAsSchoolDays": "Sama dengan hari sekolah",
-  "stWeekendNeedsSchool": "Atur batas hari sekolah terlebih dahulu",
+  "stHoursMinutes": "{hours} {minutes}",
+  "stIphoneNotYet": "Belum tersedia di iPhone: waktu terpakai dan batas harian hanya berlaku di ponsel Android.",
+  "stLeftToday": "Tersisa {left} hari ini",
   "stLess": "Kurangi waktu untuk {label}",
+  "stLoadFailed": "Tidak dapat memuat durasi layar.",
   "stMore": "Tambah waktu untuk {label}",
   "stNeverCounted": "Selalu diizinkan",
   "stNeverCountedCount": "{count, plural, =1{1 aplikasi selalu diizinkan} other{{count} aplikasi selalu diizinkan}}",
   "stNeverCountedNone": "Belum ada aplikasi yang selalu diizinkan",
-  "stView": "Lihat",
-  "stWhereTimeWent": "Penggunaan waktu hari ini",
+  "stNoLimit": "Tanpa batas",
+  "stNoLimitSet": "Belum ada batas harian",
   "stNoUseYet": "Belum ada penggunaan aplikasi yang dilaporkan hari ini",
-  "stSaved": "Tersimpan. Ponsel akan menerapkannya saat melapor berikutnya.",
+  "stOverLimit": "Melebihi batas hari ini sebesar {over}",
+  "stSameAsSchoolDays": "Sama dengan hari sekolah",
   "stSaveFailed": "Tidak dapat menyimpan batas.",
-  "stLoadFailed": "Tidak dapat memuat durasi layar.",
-  "stIphoneNotYet": "Belum tersedia di iPhone: waktu terpakai dan batas harian hanya berlaku di ponsel Android."
+  "stSaved": "Tersimpan. Ponsel akan menerapkannya saat melapor berikutnya.",
+  "stSchoolDays": "Hari sekolah",
+  "stSchoolDaysRange": "Senin sampai Jumat",
+  "stUsedOf": "{used} terpakai dari {limit}",
+  "stUsedToday": "{used} terpakai hari ini",
+  "stView": "Lihat",
+  "stWeekend": "Akhir pekan",
+  "stWeekendNeedsSchool": "Atur batas hari sekolah terlebih dahulu",
+  "stWeekendRange": "Sabtu dan Minggu",
+  "stWhereTimeWent": "Penggunaan waktu hari ini",
+  "screenTimeOpenDesc": "Batas, waktu tambahan, dan penggunaan hari ini"
 }

@@ -175,11 +175,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get passwordLabel => 'Mot de passe';
 
   @override
-  String get mfaCodeLabel => 'Code d’authentification';
+  String get mfaLoginStepTitle => 'Saisissez votre code à 6 chiffres';
 
   @override
-  String get mfaCodeHelper =>
-      'Seulement si la vérification en deux étapes est activée pour votre compte.';
+  String get mfaLoginStepBody =>
+      'La vérification en deux étapes est activée pour ce compte. Ouvrez votre application d’authentification et saisissez le code affiché pour OSRA.';
+
+  @override
+  String get mfaLoginVerify => 'Vérifier';
+
+  @override
+  String get mfaLoginBack => 'Utiliser un autre compte';
+
+  @override
+  String get mfaLoginCodeWrong =>
+      'Ce code n’a pas été accepté. Saisissez le code le plus récent de votre application.';
 
   @override
   String get signIn => 'Se connecter';
@@ -1293,6 +1303,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get categoryAiChatbots => 'Chatbots IA';
+
+  @override
+  String get categoryLgbt => 'LGBT';
 
   @override
   String get categorySocialMedia => 'Réseaux sociaux';
@@ -5524,36 +5537,173 @@ class AppLocalizationsFr extends AppLocalizations {
       'Une vidéo YouTube signalée a été regardée.';
 
   @override
-  String get screenTimeOpenDesc =>
-      'Limites, temps supplémentaire et utilisation du jour';
+  String get phoneWhatsAppIntro =>
+      'Nous enverrons un code à 6 chiffres à ce numéro sur WhatsApp.';
 
   @override
-  String stLeftToday(String left) {
-    return 'Il reste $left aujourd’hui';
+  String phoneWhatsAppCodeSent(String masked) {
+    return 'Nous avons envoyé un code à 6 chiffres sur WhatsApp au numéro se terminant par $masked.';
   }
 
   @override
-  String stOverLimit(String over) {
-    return '$over au-delà de la limite du jour';
+  String phoneResendIn(int seconds) {
+    return 'Envoyer un nouveau code dans $seconds s';
   }
 
   @override
-  String stUsedOf(String used, String limit) {
-    return 'Temps utilisé : $used sur $limit';
+  String get phoneWhatsAppFallback =>
+      'Vous ne le recevez pas ? Réessayez plus tard.';
+
+  @override
+  String get whatsappLoginTitle => 'Saisissez le code reçu sur WhatsApp';
+
+  @override
+  String whatsappLoginBody(String masked) {
+    return 'Nous avons envoyé un code à 6 chiffres sur WhatsApp au numéro se terminant par $masked. Il expire dans 5 minutes.';
   }
 
   @override
-  String stUsedToday(String used) {
-    return 'Temps utilisé aujourd’hui : $used';
+  String get whatsappSectionTitle => 'Codes WhatsApp';
+
+  @override
+  String get whatsappSectionBody =>
+      'Recevez un code de connexion à 6 chiffres sur WhatsApp. Si vous utilisez aussi une application d\'authentification, OSRA vous demande son code à la place.';
+
+  @override
+  String get whatsappStatusOn => 'Les codes WhatsApp sont activés';
+
+  @override
+  String get whatsappStatusOff => 'Les codes WhatsApp sont désactivés';
+
+  @override
+  String get whatsappTurnOnButton => 'Activer les codes WhatsApp';
+
+  @override
+  String get whatsappTurnOffButton => 'Désactiver les codes WhatsApp';
+
+  @override
+  String get whatsappErrCountry =>
+      'Les codes WhatsApp ne sont pas encore disponibles pour les numéros de ce pays.';
+
+  @override
+  String get whatsappErrUnavailable =>
+      'Impossible d\'envoyer des codes WhatsApp pour le moment. Réessayez dans quelques minutes.';
+
+  @override
+  String get whatsappErrDisabled =>
+      'Les codes WhatsApp sont désactivés pour le moment.';
+
+  @override
+  String get whatsappErrDeliveryFailed =>
+      'Impossible d\'envoyer un code WhatsApp à ce numéro. Vérifiez-le et réessayez.';
+
+  @override
+  String get whatsappErrWrongCode =>
+      'Ce code est incorrect. Vérifiez WhatsApp et réessayez.';
+
+  @override
+  String get alertCategoryUpdateDeclined => 'Mise à jour OSRA';
+
+  @override
+  String get alertTitleUpdateDeclined => 'Mise à jour OSRA non installée';
+
+  @override
+  String get alertTitleUpdateOverdue => 'OSRA utilise une ancienne version';
+
+  @override
+  String alertBodyUpdateDeclined(String childName) {
+    return '$childName n’a pas installé la mise à jour d’OSRA. Son téléphone reste sur l’ancienne version jusqu’à son installation.';
   }
 
   @override
-  String get stNoLimitSet => 'Aucune limite quotidienne définie';
+  String alertBodyUpdateOverdue(String childName) {
+    return 'Le téléphone de $childName utilise une ancienne version d’OSRA. La protection reste active entre-temps.';
+  }
 
   @override
-  String stHoursMinutes(String hours, String minutes) {
-    return '$hours $minutes';
+  String get playProtectPairingCardTitle => 'Si Google Play Protect s’affiche';
+
+  @override
+  String get playProtectPairingCardBody =>
+      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même » lors de l’installation ou des mises à jour.';
+
+  @override
+  String playProtectUpdateWaitingTitle(String childName) {
+    return 'Une mise à jour est à confirmer sur le téléphone de $childName';
   }
+
+  @override
+  String get playProtectUpdateGuideBody =>
+      'Google vérifie les applications installées hors du Play Store. OSRA est sûr ; appuyez sur « Installer quand même ».';
+
+  @override
+  String playProtectCurrentVersion(String version) {
+    return 'Installée : #$version';
+  }
+
+  @override
+  String playProtectReadyVersion(String version) {
+    return 'Prête : #$version';
+  }
+
+  @override
+  String get playProtectStepScan =>
+      'Google Play Protect analyse la mise à jour';
+
+  @override
+  String get playProtectStepInstallAnyway =>
+      'Appuyez sur « Installer quand même »';
+
+  @override
+  String get playProtectStepDone => 'La mise à jour se termine automatiquement';
+
+  @override
+  String get playProtectAnimScan => 'Analyse Play Protect';
+
+  @override
+  String get playProtectAnimInstallAnyway => 'Installer quand même';
+
+  @override
+  String get playProtectAnimDone => 'Mis à jour';
+
+  @override
+  String get alertTitleUnpairedByParentPin => 'Téléphone déconnecté';
+
+  @override
+  String alertBodyUnpairedByParentPin(String childName) {
+    return 'Le téléphone de $childName a été déconnecté. Le verrouillage, la sonnerie et les alertes ne l’atteindront plus tant que vous ne l’aurez pas reconnecté.';
+  }
+
+  @override
+  String socialAppSecondCopy(String app) {
+    return '$app (deuxième copie)';
+  }
+
+  @override
+  String get setupRoutineTitle => 'Routine quotidienne';
+
+  @override
+  String setupRoutineBody(String child) {
+    return 'Choisissez ce qui s’applique à $child. Vous pourrez modifier ces réglages à tout moment.';
+  }
+
+  @override
+  String get setupRoutineDailyLimit => 'Temps d’écran quotidien';
+
+  @override
+  String get setupRoutineSkip => 'Passer pour le moment';
+
+  @override
+  String setupRoutineCardTitle(String child) {
+    return 'Configurer la routine de $child';
+  }
+
+  @override
+  String get setupRoutineCardBody =>
+      'Aucune limite de temps d’écran, d’heure du coucher ni d’heures d’école pour l’instant.';
+
+  @override
+  String get setupRoutineCardAction => 'Configurer';
 
   @override
   String get stAddTimeHeader => 'Ajouter du temps · aujourd’hui uniquement';
@@ -5562,31 +5712,26 @@ class AppLocalizationsFr extends AppLocalizations {
   String get stEveryWeekHeader => 'Chaque semaine';
 
   @override
-  String get stSchoolDays => 'Jours d’école';
+  String stHoursMinutes(String hours, String minutes) {
+    return '$hours $minutes';
+  }
 
   @override
-  String get stSchoolDaysRange => 'Du lundi au vendredi';
+  String get stIphoneNotYet =>
+      'Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.';
 
   @override
-  String get stWeekend => 'Week-end';
-
-  @override
-  String get stWeekendRange => 'Samedi et dimanche';
-
-  @override
-  String get stNoLimit => 'Aucune limite';
-
-  @override
-  String get stSameAsSchoolDays => 'Identique aux jours d’école';
-
-  @override
-  String get stWeekendNeedsSchool =>
-      'Définissez d’abord une limite pour les jours d’école';
+  String stLeftToday(String left) {
+    return 'Il reste $left aujourd’hui';
+  }
 
   @override
   String stLess(String label) {
     return 'Moins de temps ($label)';
   }
+
+  @override
+  String get stLoadFailed => 'Impossible de charger le temps d’écran.';
 
   @override
   String stMore(String label) {
@@ -5612,26 +5757,63 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucune application n’est toujours autorisée pour le moment';
 
   @override
-  String get stView => 'Afficher';
+  String get stNoLimit => 'Aucune limite';
 
   @override
-  String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
+  String get stNoLimitSet => 'Aucune limite quotidienne définie';
 
   @override
   String get stNoUseYet =>
       'Aucune utilisation d’application signalée aujourd’hui';
 
   @override
-  String get stSaved =>
-      'Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.';
+  String stOverLimit(String over) {
+    return '$over au-delà de la limite du jour';
+  }
+
+  @override
+  String get stSameAsSchoolDays => 'Identique aux jours d’école';
 
   @override
   String get stSaveFailed => 'Impossible d’enregistrer la limite.';
 
   @override
-  String get stLoadFailed => 'Impossible de charger le temps d’écran.';
+  String get stSaved =>
+      'Enregistré. Le téléphone appliquera ce réglage dès sa prochaine connexion.';
 
   @override
-  String get stIphoneNotYet =>
-      'Pas encore disponible sur iPhone : le temps utilisé et les limites quotidiennes fonctionnent uniquement sur les téléphones Android.';
+  String get stSchoolDays => 'Jours d’école';
+
+  @override
+  String get stSchoolDaysRange => 'Du lundi au vendredi';
+
+  @override
+  String stUsedOf(String used, String limit) {
+    return 'Temps utilisé : $used sur $limit';
+  }
+
+  @override
+  String stUsedToday(String used) {
+    return 'Temps utilisé aujourd’hui : $used';
+  }
+
+  @override
+  String get stView => 'Afficher';
+
+  @override
+  String get stWeekend => 'Week-end';
+
+  @override
+  String get stWeekendNeedsSchool =>
+      'Définissez d’abord une limite pour les jours d’école';
+
+  @override
+  String get stWeekendRange => 'Samedi et dimanche';
+
+  @override
+  String get stWhereTimeWent => 'Répartition du temps aujourd’hui';
+
+  @override
+  String get screenTimeOpenDesc =>
+      'Limites, temps supplémentaire et utilisation du jour';
 }

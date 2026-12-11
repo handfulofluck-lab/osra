@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyJwt from "@fastify/jwt";
-import { DEFAULT_BLOCKED_CATEGORIES } from "@familyshield/shared-types";
+import { DEFAULT_BLOCKED_CATEGORIES, OPTIONAL_BLOCK_CATEGORIES } from "@familyshield/shared-types";
 import { blocklistRoutes } from "../src/routes/blocklists.js";
 import { rulesRoutes } from "../src/routes/rules.js";
 import { familyRoutes } from "../src/routes/family.js";
@@ -44,23 +44,33 @@ describe("blocklist pack (Feature #1)", () => {
     await app.close();
   });
 
-  it("serves the pack to a parent token with all 13 default categories and non-empty domains", async () => {
+  it("serves the pack to a parent token with the 13 default and the optional categories and non-empty domains", async () => {
     const app = await buildApp();
     const res = await app.inject({ method: "GET", url: "/v1/blocklists", headers: authHeader(app) });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.version).toBe(1);
+    expect(body.version).toBe(2);
     expect(typeof body.updatedAt).toBe("string");
-    expect(body.categories).toHaveLength(DEFAULT_BLOCKED_CATEGORIES.length);
+    const expected = [...DEFAULT_BLOCKED_CATEGORIES, ...OPTIONAL_BLOCK_CATEGORIES];
+    expect(body.categories).toHaveLength(expected.length);
     const names = body.categories.map((c: { category: string }) => c.category).sort();
-    expect(names).toEqual([...DEFAULT_BLOCKED_CATEGORIES].sort());
+    expect(names).toEqual([...expected].sort());
+    // An optional category is never switched on for a new child.
+    for (const c of OPTIONAL_BLOCK_CATEGORIES) expect(DEFAULT_BLOCKED_CATEGORIES as readonly string[]).not.toContain(c);
     for (const entry of body.categories) {
       expect(Array.isArray(entry.domains)).toBe(true);
       expect(entry.domains.length).toBeGreaterThan(0);
       expect(Array.isArray(entry.appsAndroid)).toBe(true);
       expect(Array.isArray(entry.appsWindows)).toBe(true);
       expect(entry.domains.every((d: string) => d === d.toLowerCase())).toBe(true);
+      // Flip4, 11 Dec: a `paths` entry is a lower-case `host/path` with a real path; a bare host belongs in `domains`.
+      for (const p of (entry.paths ?? []) as string[]) {
+        expect(p).toBe(p.toLowerCase());
+        expect(p).toMatch(/^[a-z0-9.-]+\.[a-z]{2,}\/[^\s?#]+$/);
+      }
     }
+    const lgbt = body.categories.find((c: { category: string }) => c.category === "lgbt");
+    expect(lgbt.paths).toContain("reddit.com/r/lgbt");
     await app.close();
   });
 
@@ -90,7 +100,7 @@ describe("blocklist pack (Feature #1)", () => {
     const app = await buildApp();
     const res = await app.inject({ method: "GET", url: "/v1/blocklists", headers: deviceHeader(app) });
     expect(res.statusCode).toBe(200);
-    expect(res.json().categories).toHaveLength(DEFAULT_BLOCKED_CATEGORIES.length);
+    expect(res.json().categories).toHaveLength(DEFAULT_BLOCKED_CATEGORIES.length + OPTIONAL_BLOCK_CATEGORIES.length);
     await app.close();
   });
 

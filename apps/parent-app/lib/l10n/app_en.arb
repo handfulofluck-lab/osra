@@ -69,8 +69,11 @@
   "invalidServer": "Enter a valid server, e.g. http://192.168.1.5:3000",
   "emailLabel": "Email",
   "passwordLabel": "Password",
-  "mfaCodeLabel": "Authenticator code",
-  "mfaCodeHelper": "Only if two-step verification is on for your account.",
+  "mfaLoginStepTitle": "Enter your 6-digit code",
+  "mfaLoginStepBody": "Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.",
+  "mfaLoginVerify": "Verify",
+  "mfaLoginBack": "Use a different account",
+  "mfaLoginCodeWrong": "That code didn't work. Enter the newest code from your app.",
   "signIn": "Sign in",
   "createAccount": "Create account",
   "consentRequired": "To create an account, please tick this box.",
@@ -765,6 +768,7 @@
   "categoryProxiesVpn": "Proxies & VPN",
   "categoryWarez": "Piracy",
   "categoryAiChatbots": "AI chatbots",
+  "categoryLgbt": "LGBT",
   "categorySocialMedia": "Social media",
   "categoryChat": "Chat",
   "allowedDomainsLabel": "Allowed domains (comma-separated)",
@@ -3694,44 +3698,170 @@
     }
   },
   "alertBodyYouTubeFlagged": "A flagged YouTube video was watched.",
-  "screenTimeOpenDesc": "Limits, extra time and today's use",
-  "stLeftToday": "{left} left today",
-  "@stLeftToday": {
+  "phoneWhatsAppIntro": "We'll send a 6-digit code to this number on WhatsApp.",
+  "phoneWhatsAppCodeSent": "We sent a 6-digit code on WhatsApp to the number ending in {masked}.",
+  "@phoneWhatsAppCodeSent": {
     "placeholders": {
-      "left": {
+      "masked": {
         "type": "String"
       }
     }
   },
-  "stOverLimit": "{over} over today's limit",
-  "@stOverLimit": {
+  "phoneResendIn": "Send a new code in {seconds}s",
+  "@phoneResendIn": {
     "placeholders": {
-      "over": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneWhatsAppFallback": "Can't get it? Try again later.",
+  "whatsappLoginTitle": "Enter the code from WhatsApp",
+  "whatsappLoginBody": "We sent a 6-digit code on WhatsApp to the phone ending in {masked}. It expires in 5 minutes.",
+  "@whatsappLoginBody": {
+    "placeholders": {
+      "masked": {
         "type": "String"
       }
     }
   },
-  "stUsedOf": "{used} used of {limit}",
-  "@stUsedOf": {
+  "whatsappSectionTitle": "WhatsApp codes",
+  "whatsappSectionBody": "Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.",
+  "whatsappStatusOn": "WhatsApp codes are on",
+  "whatsappStatusOff": "WhatsApp codes are off",
+  "whatsappTurnOnButton": "Turn on WhatsApp codes",
+  "whatsappTurnOffButton": "Turn off WhatsApp codes",
+  "whatsappErrCountry": "WhatsApp codes aren't available for numbers in that country yet.",
+  "whatsappErrUnavailable": "We can't send WhatsApp codes right now. Try again in a few minutes.",
+  "whatsappErrDisabled": "WhatsApp codes are switched off for now.",
+  "whatsappErrDeliveryFailed": "We couldn't send a WhatsApp code to that number. Check it and try again.",
+  "whatsappErrWrongCode": "That code isn't right. Check WhatsApp and try again.",
+  "alertCategoryUpdateDeclined": "OSRA update",
+  "alertTitleUpdateDeclined": "OSRA update not installed",
+  "alertTitleUpdateOverdue": "OSRA is on an old version",
+  "alertBodyUpdateDeclined": "{childName} didn't install the OSRA update. Their phone stays on the old version until it's installed.",
+  "@alertBodyUpdateDeclined": {
+    "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
-      "used": {
-        "type": "String"
-      },
-      "limit": {
+      "childName": {
         "type": "String"
       }
     }
   },
-  "stUsedToday": "{used} used today",
-  "@stUsedToday": {
+  "alertBodyUpdateOverdue": "{childName}'s phone is on an old OSRA version. The old version keeps protecting meanwhile.",
+  "@alertBodyUpdateOverdue": {
+    "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
-      "used": {
+      "childName": {
         "type": "String"
       }
     }
   },
-  "stNoLimitSet": "No daily limit is set",
+  "playProtectPairingCardTitle": "If Google Play Protect asks",
+  "playProtectPairingCardBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.",
+  "playProtectUpdateWaitingTitle": "An update needs one tap on {childName}'s phone",
+  "@playProtectUpdateWaitingTitle": {
+    "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectUpdateGuideBody": "Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.",
+  "playProtectCurrentVersion": "On phone: #{version}",
+  "@playProtectCurrentVersion": {
+    "description": "Installed build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectReadyVersion": "Ready: #{version}",
+  "@playProtectReadyVersion": {
+    "description": "Ready-to-install build badge on the update-waiting card (#1646).",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "playProtectStepScan": "Google Play Protect scans the update",
+  "playProtectStepInstallAnyway": "Tap Install anyway",
+  "playProtectStepDone": "Update finishes automatically",
+  "playProtectAnimScan": "Play Protect scan",
+  "playProtectAnimInstallAnyway": "Install anyway",
+  "playProtectAnimDone": "Updated",
+  "alertTitleUnpairedByParentPin": "Phone disconnected",
+  "alertBodyUnpairedByParentPin": "{childName}'s phone was disconnected. Lock, Ring and alerts won't reach it until you connect it again.",
+  "@alertBodyUnpairedByParentPin": {
+    "description": "Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).",
+    "placeholders": {
+      "childName": {
+        "type": "String"
+      }
+    }
+  },
+  "socialAppSecondCopy": "{app} (second copy)",
+  "@socialAppSecondCopy": {
+    "description": "App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineTitle": "Daily routine",
+  "setupRoutineBody": "Choose what applies to {child}. You can change these any time.",
+  "@setupRoutineBody": {
+    "description": "#1290 setup routine step; child is the child's display name, isolated by the caller.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineDailyLimit": "Daily screen time",
+  "setupRoutineSkip": "Skip for now",
+  "setupRoutineCardTitle": "Set up {child}'s routine",
+  "@setupRoutineCardTitle": {
+    "description": "#1290 setup routine step; child is the child's display name, isolated by the caller.",
+    "placeholders": {
+      "child": {
+        "type": "String"
+      }
+    }
+  },
+  "setupRoutineCardBody": "No screen time limit, bedtime or school hours yet.",
+  "setupRoutineCardAction": "Set up",
+  "stAddTimeHeader": "Add time · today only",
+  "stEveryWeekHeader": "Every week",
   "stHoursMinutes": "{hours} {minutes}",
+  "stIphoneNotYet": "Not yet available on iPhone: time used and daily limits work on Android phones only.",
+  "stLeftToday": "{left} left today",
+  "stLess": "Less time on {label}",
+  "stLoadFailed": "Couldn't load screen time.",
+  "stMore": "More time on {label}",
+  "stNeverCounted": "Never counted",
+  "stNeverCountedCount": "{count, plural, =1{1 app is always allowed} other{{count} apps are always allowed}}",
+  "stNeverCountedNone": "No apps are always allowed yet",
+  "stNoLimit": "No limit",
+  "stNoLimitSet": "No daily limit is set",
+  "stNoUseYet": "No app use reported yet today",
+  "stOverLimit": "{over} over today's limit",
+  "stSameAsSchoolDays": "Same as school days",
+  "stSaveFailed": "Couldn't save the limit.",
+  "stSaved": "Saved. The phone picks it up when it next checks in.",
+  "stSchoolDays": "School days",
+  "stSchoolDaysRange": "Monday to Friday",
+  "stUsedOf": "{used} used of {limit}",
+  "stUsedToday": "{used} used today",
+  "stView": "View",
+  "stWeekend": "Weekend",
+  "stWeekendNeedsSchool": "Set a school-day limit first",
+  "stWeekendRange": "Saturday and Sunday",
+  "stWhereTimeWent": "Where today's time went",
   "@stHoursMinutes": {
     "placeholders": {
       "hours": {
@@ -3742,16 +3872,13 @@
       }
     }
   },
-  "stAddTimeHeader": "Add time · today only",
-  "stEveryWeekHeader": "Every week",
-  "stSchoolDays": "School days",
-  "stSchoolDaysRange": "Monday to Friday",
-  "stWeekend": "Weekend",
-  "stWeekendRange": "Saturday and Sunday",
-  "stNoLimit": "No limit",
-  "stSameAsSchoolDays": "Same as school days",
-  "stWeekendNeedsSchool": "Set a school-day limit first",
-  "stLess": "Less time on {label}",
+  "@stLeftToday": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      }
+    }
+  },
   "@stLess": {
     "placeholders": {
       "label": {
@@ -3759,7 +3886,6 @@
       }
     }
   },
-  "stMore": "More time on {label}",
   "@stMore": {
     "placeholders": {
       "label": {
@@ -3767,8 +3893,6 @@
       }
     }
   },
-  "stNeverCounted": "Never counted",
-  "stNeverCountedCount": "{count, plural, =1{1 app is always allowed} other{{count} apps are always allowed}}",
   "@stNeverCountedCount": {
     "placeholders": {
       "count": {
@@ -3776,12 +3900,29 @@
       }
     }
   },
-  "stNeverCountedNone": "No apps are always allowed yet",
-  "stView": "View",
-  "stWhereTimeWent": "Where today's time went",
-  "stNoUseYet": "No app use reported yet today",
-  "stSaved": "Saved. The phone picks it up when it next checks in.",
-  "stSaveFailed": "Couldn't save the limit.",
-  "stLoadFailed": "Couldn't load screen time.",
-  "stIphoneNotYet": "Not yet available on iPhone: time used and daily limits work on Android phones only."
+  "@stOverLimit": {
+    "placeholders": {
+      "over": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedOf": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "@stUsedToday": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      }
+    }
+  },
+  "screenTimeOpenDesc": "Limits, extra time and today's use"
 }

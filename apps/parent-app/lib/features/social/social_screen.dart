@@ -116,13 +116,22 @@ IconData socialAppIcon(String appKey) => switch (appKey) {
       _ => Icons.apps,
     };
 
-String socialAppLabel(String appKey, [AppLocalizations? l10n]) {
-  for (final a in kSocialApps) {
-    if (a.appKey == appKey) return a.label;
-  }
-  return appKey.isEmpty
+String socialAppLabel(
+  String appKey, [
+  AppLocalizations? l10n,
+  bool secondCopy = false,
+]) {
+  String base = appKey.isEmpty
       ? (l10n?.unknownApp ?? 'Unknown app')
       : appKey[0].toUpperCase() + appKey.substring(1);
+  for (final a in kSocialApps) {
+    if (a.appKey == appKey) {
+      base = a.label;
+      break;
+    }
+  }
+  if (!secondCopy) return base;
+  return l10n?.socialAppSecondCopy(base) ?? '$base (second copy)';
 }
 
 /// #1305 item 4: the engine of a search row (`search:youtube` → `youtube`), or null for a message row.
@@ -372,10 +381,16 @@ class _MonitoringTogglesSectionState
     final l10n = context.l10n;
     _applyLoaded(ruleSet);
     final installed = installedSocialAppsByKey(report);
-    final present = sortedSocialApps(
-        kSocialApps.where((app) => installed.containsKey(app.appKey)));
-    final absent = sortedSocialApps(
-        kSocialApps.where((app) => !installed.containsKey(app.appKey)));
+    // Flip4, 11 Dec: a phone that has not sent its app list yet (a fresh pairing does not until its next upload)
+    // is "not known", not "nothing installed". Splitting on an empty report put all 14 monitored apps under
+    // "not on the phone", so until a list arrives every app stays in the main list with a line that says why.
+    final inventoryPending = report.reportedAt == null && report.apps.isEmpty;
+    final present = sortedSocialApps(kSocialApps.where(
+        (app) => inventoryPending || installed.containsKey(app.appKey)));
+    final absent = inventoryPending
+        ? const <SocialAppInfo>[]
+        : sortedSocialApps(
+            kSocialApps.where((app) => !installed.containsKey(app.appKey)));
     final family = ref.watch(familyProvider).valueOrNull;
     final devices = family?.devicesFor(widget.childId) ?? const <Device>[];
     final child = family?.children.where((c) => c.id == widget.childId).firstOrNull;
@@ -414,6 +429,15 @@ class _MonitoringTogglesSectionState
             ),
           ),
         if (!iphoneOnly) ...[
+          if (inventoryPending)
+            Padding(
+              key: const ValueKey('socialInventoryPending'),
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Text(
+                '${l10n.installedAppsEmpty}. ${l10n.installedAppsEmptyHint}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           for (final app in present)
             uxP17
                 ? _appTile(app, installed[app.appKey], scanState: scanState)

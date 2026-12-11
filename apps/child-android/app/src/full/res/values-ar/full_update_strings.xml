@@ -2,4 +2,14 @@
     <string name="full_update_channel">تحديثات تطبيق أسرة</string>
     <string name="full_update_install">يحتاج تطبيق أسرة إلى تحديث. اضغط لتثبيته.</string>
     <string name="full_update_permission">يحتاج تطبيق أسرة إلى إذن لتثبيت تحديثاته. اضغط لفتح الإعدادات.</string>
+    <string name="full_update_guide_title">تحديث تطبيق أسرة</string>
+    <string name="full_update_guide_body">يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» في الشاشة التالية.</string>
+    <string name="full_update_guide_step_scan">يفحص Google Play Protect التحديث</string>
+    <string name="full_update_guide_step_install_anyway">اضغط «التثبيت على أي حال»</string>
+    <string name="full_update_guide_step_done">يكتمل التحديث تلقائيًا</string>
+    <string name="full_update_guide_anim_scan_title">فحص Play Protect</string>
+    <string name="full_update_guide_anim_tap_button">التثبيت على أي حال</string>
+    <string name="full_update_guide_anim_done_title">تم التحديث</string>
+    <string name="full_update_guide_continue">المتابعة للتثبيت</string>
+    <string name="full_update_guide_not_now">ليس الآن</string>
 </resources>

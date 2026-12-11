@@ -114,6 +114,8 @@
     <string name="c05_cat_proxies_vpn">Proksi &amp; VPN</string>
     <string name="c05_cat_warez">Pembajakan</string>
     <string name="c05_cat_ai_chatbots">Chatbot AI</string>
+    <string name="c05_cat_lgbt">LGBT</string>
+    <string name="site_page_blocked">Halaman ini diblokir oleh orang tuamu.</string>
     <string name="c05_cat_social_media">Media sosial</string>
     <string name="c05_cat_chat">Obrolan</string>
     <string name="c05_grant_accessibility_title">Aksesibilitas</string>
@@ -230,6 +232,7 @@
     <string name="pin_gate_reason_remove">Menghapus perlindungan membutuhkan PIN orang tuamu.</string>
     <string name="pin_gate_reason_ring">Menghentikan dering membutuhkan PIN orang tuamu.</string>
     <string name="pin_gate_reason_settings">Mengubah pengaturan ini membutuhkan PIN orang tuamu.\nOrang tuamu telah diberi tahu.</string>
+    <string name="pin_gate_reason_parent_settings">Membuka pengaturan orang tua membutuhkan PIN orang tuamu.</string>
     <string name="ring_title">🔔 Orang tuamu membunyikan ponsel ini</string>
     <string name="ring_body">Dering akan terus berbunyi sampai orang tua menghentikannya.</string>
     <string name="ring_stop">Hentikan dering (PIN orang tua)</string>
@@ -423,6 +426,8 @@
     <string name="onboarding_grant_updates_button">Buka pengaturan</string>
     <string name="c01_parent_settings">Pengaturan orang tua</string>
     <string name="c01_parent_settings_subtitle">Pasangkan ulang atau hapus perlindungan (PIN orang tua)</string>
+    <string name="c01_finish_setup_title">Selesaikan penyiapan</string>
+    <string name="c01_finish_setup_subtitle">Tinggal langkah terakhir — minta orang tuamu (PIN orang tua)</string>
     <string name="pin_gate_settings_unlocked_hint">Untuk menghapus OSRA, buka OSRA, lalu Pengaturan orang tua, lalu Hapus perlindungan.</string>
     <string name="location_off_block_pill">Lokasi nonaktif</string>
     <string name="location_off_block_title">Aktifkan Lokasi kembali</string>
@@ -475,4 +480,11 @@
     <string name="lock_emergency_note">Panggilan darurat tetap berfungsi.</string>
     <string name="adults_join_two">%1$s dan %2$s</string>
     <string name="adults_join_three">%1$s, %2$s, dan %3$s</string>
+    <string name="repair_confirm_title">Putuskan dan pasangkan ulang?</string>
+    <string name="repair_confirm_body">Ponsel ini tidak akan lagi terlindungi atau dapat dikontrol (Kunci, Dering, dan peringatan) sampai Anda menghubungkannya kembali.</string>
+    <string name="repair_confirm_proceed">Putuskan &amp; pasangkan ulang</string>
+    <string name="repair_confirm_cancel">Batal</string>
+    <!-- #1636: child-phone notice when Android stops exempting OSRA from battery limits (Bureau text, #1636 7577493035). -->
+    <string name="battery_drop_notice_title">Pengaturan baterai berubah</string>
+    <string name="battery_drop_notice_body">Ponsel Anda berhenti mengizinkan OSRA berjalan di latar belakang. Ketuk untuk mengatur baterai ke \"Tidak ada pembatasan\" lagi.</string>
 </resources>

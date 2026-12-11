@@ -396,17 +396,35 @@ abstract class AppLocalizations {
   /// **'Password'**
   String get passwordLabel;
 
-  /// No description provided for @mfaCodeLabel.
+  /// No description provided for @mfaLoginStepTitle.
   ///
   /// In en, this message translates to:
-  /// **'Authenticator code'**
-  String get mfaCodeLabel;
+  /// **'Enter your 6-digit code'**
+  String get mfaLoginStepTitle;
 
-  /// No description provided for @mfaCodeHelper.
+  /// No description provided for @mfaLoginStepBody.
   ///
   /// In en, this message translates to:
-  /// **'Only if two-step verification is on for your account.'**
-  String get mfaCodeHelper;
+  /// **'Two-step verification is on for this account. Open your authenticator app and enter the code it shows for OSRA.'**
+  String get mfaLoginStepBody;
+
+  /// No description provided for @mfaLoginVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get mfaLoginVerify;
+
+  /// No description provided for @mfaLoginBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a different account'**
+  String get mfaLoginBack;
+
+  /// No description provided for @mfaLoginCodeWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'That code didn\'t work. Enter the newest code from your app.'**
+  String get mfaLoginCodeWrong;
 
   /// No description provided for @signIn.
   ///
@@ -2273,6 +2291,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AI chatbots'**
   String get categoryAiChatbots;
+
+  /// No description provided for @categoryLgbt.
+  ///
+  /// In en, this message translates to:
+  /// **'LGBT'**
+  String get categoryLgbt;
 
   /// No description provided for @categorySocialMedia.
   ///
@@ -8684,47 +8708,269 @@ abstract class AppLocalizations {
   /// **'A flagged YouTube video was watched.'**
   String get alertBodyYouTubeFlagged;
 
-  /// No description provided for @screenTimeOpenDesc.
+  /// No description provided for @phoneWhatsAppIntro.
   ///
   /// In en, this message translates to:
-  /// **'Limits, extra time and today\'s use'**
-  String get screenTimeOpenDesc;
+  /// **'We\'ll send a 6-digit code to this number on WhatsApp.'**
+  String get phoneWhatsAppIntro;
 
-  /// No description provided for @stLeftToday.
+  /// No description provided for @phoneWhatsAppCodeSent.
   ///
   /// In en, this message translates to:
-  /// **'{left} left today'**
-  String stLeftToday(String left);
+  /// **'We sent a 6-digit code on WhatsApp to the number ending in {masked}.'**
+  String phoneWhatsAppCodeSent(String masked);
 
-  /// No description provided for @stOverLimit.
+  /// No description provided for @phoneResendIn.
   ///
   /// In en, this message translates to:
-  /// **'{over} over today\'s limit'**
-  String stOverLimit(String over);
+  /// **'Send a new code in {seconds}s'**
+  String phoneResendIn(int seconds);
 
-  /// No description provided for @stUsedOf.
+  /// No description provided for @phoneWhatsAppFallback.
   ///
   /// In en, this message translates to:
-  /// **'{used} used of {limit}'**
-  String stUsedOf(String used, String limit);
+  /// **'Can\'t get it? Try again later.'**
+  String get phoneWhatsAppFallback;
 
-  /// No description provided for @stUsedToday.
+  /// No description provided for @whatsappLoginTitle.
   ///
   /// In en, this message translates to:
-  /// **'{used} used today'**
-  String stUsedToday(String used);
+  /// **'Enter the code from WhatsApp'**
+  String get whatsappLoginTitle;
 
-  /// No description provided for @stNoLimitSet.
+  /// No description provided for @whatsappLoginBody.
   ///
   /// In en, this message translates to:
-  /// **'No daily limit is set'**
-  String get stNoLimitSet;
+  /// **'We sent a 6-digit code on WhatsApp to the phone ending in {masked}. It expires in 5 minutes.'**
+  String whatsappLoginBody(String masked);
 
-  /// No description provided for @stHoursMinutes.
+  /// No description provided for @whatsappSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'{hours} {minutes}'**
-  String stHoursMinutes(String hours, String minutes);
+  /// **'WhatsApp codes'**
+  String get whatsappSectionTitle;
+
+  /// No description provided for @whatsappSectionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Get a 6-digit sign-in code on WhatsApp. If you also set up an authenticator app, OSRA asks for its code instead.'**
+  String get whatsappSectionBody;
+
+  /// No description provided for @whatsappStatusOn.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes are on'**
+  String get whatsappStatusOn;
+
+  /// No description provided for @whatsappStatusOff.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes are off'**
+  String get whatsappStatusOff;
+
+  /// No description provided for @whatsappTurnOnButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on WhatsApp codes'**
+  String get whatsappTurnOnButton;
+
+  /// No description provided for @whatsappTurnOffButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off WhatsApp codes'**
+  String get whatsappTurnOffButton;
+
+  /// No description provided for @whatsappErrCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes aren\'t available for numbers in that country yet.'**
+  String get whatsappErrCountry;
+
+  /// No description provided for @whatsappErrUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t send WhatsApp codes right now. Try again in a few minutes.'**
+  String get whatsappErrUnavailable;
+
+  /// No description provided for @whatsappErrDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp codes are switched off for now.'**
+  String get whatsappErrDisabled;
+
+  /// No description provided for @whatsappErrDeliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send a WhatsApp code to that number. Check it and try again.'**
+  String get whatsappErrDeliveryFailed;
+
+  /// No description provided for @whatsappErrWrongCode.
+  ///
+  /// In en, this message translates to:
+  /// **'That code isn\'t right. Check WhatsApp and try again.'**
+  String get whatsappErrWrongCode;
+
+  /// No description provided for @alertCategoryUpdateDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA update'**
+  String get alertCategoryUpdateDeclined;
+
+  /// No description provided for @alertTitleUpdateDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA update not installed'**
+  String get alertTitleUpdateDeclined;
+
+  /// No description provided for @alertTitleUpdateOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'OSRA is on an old version'**
+  String get alertTitleUpdateOverdue;
+
+  /// Immediate alert body when a child declines or cancels a Child Full update (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName} didn\'t install the OSRA update. Their phone stays on the old version until it\'s installed.'**
+  String alertBodyUpdateDeclined(String childName);
+
+  /// 24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone is on an old OSRA version. The old version keeps protecting meanwhile.'**
+  String alertBodyUpdateOverdue(String childName);
+
+  /// No description provided for @playProtectPairingCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If Google Play Protect asks'**
+  String get playProtectPairingCardTitle;
+
+  /// No description provided for @playProtectPairingCardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway during install or updates.'**
+  String get playProtectPairingCardBody;
+
+  /// Card title when a Child Full update needs one tap on the child phone (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'An update needs one tap on {childName}\'s phone'**
+  String playProtectUpdateWaitingTitle(String childName);
+
+  /// No description provided for @playProtectUpdateGuideBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Google checks apps installed outside the Play Store. OSRA is safe; tap Install anyway.'**
+  String get playProtectUpdateGuideBody;
+
+  /// Installed build badge on the update-waiting card (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'On phone: #{version}'**
+  String playProtectCurrentVersion(String version);
+
+  /// Ready-to-install build badge on the update-waiting card (#1646).
+  ///
+  /// In en, this message translates to:
+  /// **'Ready: #{version}'**
+  String playProtectReadyVersion(String version);
+
+  /// No description provided for @playProtectStepScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Play Protect scans the update'**
+  String get playProtectStepScan;
+
+  /// No description provided for @playProtectStepInstallAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Install anyway'**
+  String get playProtectStepInstallAnyway;
+
+  /// No description provided for @playProtectStepDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Update finishes automatically'**
+  String get playProtectStepDone;
+
+  /// No description provided for @playProtectAnimScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Protect scan'**
+  String get playProtectAnimScan;
+
+  /// No description provided for @playProtectAnimInstallAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Install anyway'**
+  String get playProtectAnimInstallAnyway;
+
+  /// No description provided for @playProtectAnimDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated'**
+  String get playProtectAnimDone;
+
+  /// No description provided for @alertTitleUnpairedByParentPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone disconnected'**
+  String get alertTitleUnpairedByParentPin;
+
+  /// Immediate parent alert body when the child phone clears pairing via the parent PIN (#1647 Part 2).
+  ///
+  /// In en, this message translates to:
+  /// **'{childName}\'s phone was disconnected. Lock, Ring and alerts won\'t reach it until you connect it again.'**
+  String alertBodyUnpairedByParentPin(String childName);
+
+  /// App label when a social alert came from a Dual Messenger / Dual Apps clone profile (#1642).
+  ///
+  /// In en, this message translates to:
+  /// **'{app} (second copy)'**
+  String socialAppSecondCopy(String app);
+
+  /// No description provided for @setupRoutineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily routine'**
+  String get setupRoutineTitle;
+
+  /// #1290 setup routine step; child is the child's display name, isolated by the caller.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what applies to {child}. You can change these any time.'**
+  String setupRoutineBody(String child);
+
+  /// No description provided for @setupRoutineDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily screen time'**
+  String get setupRoutineDailyLimit;
+
+  /// No description provided for @setupRoutineSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip for now'**
+  String get setupRoutineSkip;
+
+  /// #1290 setup routine step; child is the child's display name, isolated by the caller.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up {child}\'s routine'**
+  String setupRoutineCardTitle(String child);
+
+  /// No description provided for @setupRoutineCardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No screen time limit, bedtime or school hours yet.'**
+  String get setupRoutineCardBody;
+
+  /// No description provided for @setupRoutineCardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get setupRoutineCardAction;
 
   /// No description provided for @stAddTimeHeader.
   ///
@@ -8738,53 +8984,35 @@ abstract class AppLocalizations {
   /// **'Every week'**
   String get stEveryWeekHeader;
 
-  /// No description provided for @stSchoolDays.
+  /// No description provided for @stHoursMinutes.
   ///
   /// In en, this message translates to:
-  /// **'School days'**
-  String get stSchoolDays;
+  /// **'{hours} {minutes}'**
+  String stHoursMinutes(String hours, String minutes);
 
-  /// No description provided for @stSchoolDaysRange.
+  /// No description provided for @stIphoneNotYet.
   ///
   /// In en, this message translates to:
-  /// **'Monday to Friday'**
-  String get stSchoolDaysRange;
+  /// **'Not yet available on iPhone: time used and daily limits work on Android phones only.'**
+  String get stIphoneNotYet;
 
-  /// No description provided for @stWeekend.
+  /// No description provided for @stLeftToday.
   ///
   /// In en, this message translates to:
-  /// **'Weekend'**
-  String get stWeekend;
-
-  /// No description provided for @stWeekendRange.
-  ///
-  /// In en, this message translates to:
-  /// **'Saturday and Sunday'**
-  String get stWeekendRange;
-
-  /// No description provided for @stNoLimit.
-  ///
-  /// In en, this message translates to:
-  /// **'No limit'**
-  String get stNoLimit;
-
-  /// No description provided for @stSameAsSchoolDays.
-  ///
-  /// In en, this message translates to:
-  /// **'Same as school days'**
-  String get stSameAsSchoolDays;
-
-  /// No description provided for @stWeekendNeedsSchool.
-  ///
-  /// In en, this message translates to:
-  /// **'Set a school-day limit first'**
-  String get stWeekendNeedsSchool;
+  /// **'{left} left today'**
+  String stLeftToday(String left);
 
   /// No description provided for @stLess.
   ///
   /// In en, this message translates to:
   /// **'Less time on {label}'**
   String stLess(String label);
+
+  /// No description provided for @stLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load screen time.'**
+  String get stLoadFailed;
 
   /// No description provided for @stMore.
   ///
@@ -8810,17 +9038,17 @@ abstract class AppLocalizations {
   /// **'No apps are always allowed yet'**
   String get stNeverCountedNone;
 
-  /// No description provided for @stView.
+  /// No description provided for @stNoLimit.
   ///
   /// In en, this message translates to:
-  /// **'View'**
-  String get stView;
+  /// **'No limit'**
+  String get stNoLimit;
 
-  /// No description provided for @stWhereTimeWent.
+  /// No description provided for @stNoLimitSet.
   ///
   /// In en, this message translates to:
-  /// **'Where today\'s time went'**
-  String get stWhereTimeWent;
+  /// **'No daily limit is set'**
+  String get stNoLimitSet;
 
   /// No description provided for @stNoUseYet.
   ///
@@ -8828,11 +9056,17 @@ abstract class AppLocalizations {
   /// **'No app use reported yet today'**
   String get stNoUseYet;
 
-  /// No description provided for @stSaved.
+  /// No description provided for @stOverLimit.
   ///
   /// In en, this message translates to:
-  /// **'Saved. The phone picks it up when it next checks in.'**
-  String get stSaved;
+  /// **'{over} over today\'s limit'**
+  String stOverLimit(String over);
+
+  /// No description provided for @stSameAsSchoolDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as school days'**
+  String get stSameAsSchoolDays;
 
   /// No description provided for @stSaveFailed.
   ///
@@ -8840,17 +9074,71 @@ abstract class AppLocalizations {
   /// **'Couldn\'t save the limit.'**
   String get stSaveFailed;
 
-  /// No description provided for @stLoadFailed.
+  /// No description provided for @stSaved.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t load screen time.'**
-  String get stLoadFailed;
+  /// **'Saved. The phone picks it up when it next checks in.'**
+  String get stSaved;
 
-  /// No description provided for @stIphoneNotYet.
+  /// No description provided for @stSchoolDays.
   ///
   /// In en, this message translates to:
-  /// **'Not yet available on iPhone: time used and daily limits work on Android phones only.'**
-  String get stIphoneNotYet;
+  /// **'School days'**
+  String get stSchoolDays;
+
+  /// No description provided for @stSchoolDaysRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Monday to Friday'**
+  String get stSchoolDaysRange;
+
+  /// No description provided for @stUsedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used of {limit}'**
+  String stUsedOf(String used, String limit);
+
+  /// No description provided for @stUsedToday.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used today'**
+  String stUsedToday(String used);
+
+  /// No description provided for @stView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get stView;
+
+  /// No description provided for @stWeekend.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend'**
+  String get stWeekend;
+
+  /// No description provided for @stWeekendNeedsSchool.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a school-day limit first'**
+  String get stWeekendNeedsSchool;
+
+  /// No description provided for @stWeekendRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Saturday and Sunday'**
+  String get stWeekendRange;
+
+  /// No description provided for @stWhereTimeWent.
+  ///
+  /// In en, this message translates to:
+  /// **'Where today\'s time went'**
+  String get stWhereTimeWent;
+
+  /// No description provided for @screenTimeOpenDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits, extra time and today\'s use'**
+  String get screenTimeOpenDesc;
 }
 
 class _AppLocalizationsDelegate

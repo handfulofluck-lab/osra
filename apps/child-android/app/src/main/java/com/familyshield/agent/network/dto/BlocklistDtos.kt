@@ -14,6 +14,8 @@ data class BlocklistPackDto(
 data class BlocklistCategoryDto(
     val category: String = "",
     val domains: List<String> = emptyList(),
+    /** Flip4, 11 Dec: `host/path` prefixes matched on the browser address bar ([com.familyshield.agent.vpn.UrlCategoryPolicy]). */
+    val paths: List<String> = emptyList(),
     val appsAndroid: List<String> = emptyList(),
     val appsWindows: List<String> = emptyList(),
 )
