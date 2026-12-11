@@ -1477,5 +1477,22 @@
   "alertBodyGeofenceEnter": "Çocuğunuz {label} konumuna girdi.",
   "alertBodyGeofenceExit": "Çocuğunuz {label} konumundan ayrıldı.",
   "alertBodySocialConcern": "{app} içinde bir güvenlik endişesi algılandı.",
-  "alertBodyYouTubeFlagged": "İşaretlenmiş bir YouTube videosu izlendi."
+  "alertBodyYouTubeFlagged": "İşaretlenmiş bir YouTube videosu izlendi.",
+  "phoneWhatsAppIntro": "Bu numaraya WhatsApp üzerinden 6 haneli bir kod göndereceğiz.",
+  "phoneWhatsAppCodeSent": "{masked} ile biten numaraya WhatsApp üzerinden 6 haneli bir kod gönderdik.",
+  "phoneResendIn": "{seconds} sn içinde yeni kod gönder",
+  "phoneWhatsAppFallback": "Kodu alamıyor musunuz? Daha sonra tekrar deneyin.",
+  "whatsappLoginTitle": "WhatsApp ile gelen kodu girin",
+  "whatsappLoginBody": "{masked} ile biten telefona WhatsApp üzerinden 6 haneli bir kod gönderdik. Kod 5 dakika içinde geçerliliğini yitirir.",
+  "whatsappSectionTitle": "WhatsApp kodları",
+  "whatsappSectionBody": "WhatsApp üzerinden 6 haneli giriş kodu alın. Ayrıca bir doğrulayıcı uygulaması kurduysanız OSRA onun kodunu ister.",
+  "whatsappStatusOn": "WhatsApp kodları açık",
+  "whatsappStatusOff": "WhatsApp kodları kapalı",
+  "whatsappTurnOnButton": "WhatsApp kodlarını aç",
+  "whatsappTurnOffButton": "WhatsApp kodlarını kapat",
+  "whatsappErrCountry": "WhatsApp kodları bu ülkedeki numaralar için henüz kullanılamıyor.",
+  "whatsappErrUnavailable": "Şu anda WhatsApp kodu gönderemiyoruz. Birkaç dakika sonra tekrar deneyin.",
+  "whatsappErrDisabled": "WhatsApp kodları şimdilik kapalı.",
+  "whatsappErrDeliveryFailed": "Bu numaraya WhatsApp kodu gönderilemedi. Kontrol edip tekrar deneyin.",
+  "whatsappErrWrongCode": "Bu kod doğru değil. WhatsApp'ı kontrol edip tekrar deneyin."
 }
