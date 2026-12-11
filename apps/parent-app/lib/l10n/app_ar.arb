@@ -1980,10 +1980,10 @@
   "alertBodyGeofenceExit": "غادر طفلك {label}.",
   "alertBodySocialConcern": "تم رصد تنبيه أمان في {app}.",
   "alertBodyYouTubeFlagged": "تمت مشاهدة فيديو مقلق على يوتيوب.",
-  "alertCategoryUpdateDeclined": "تحديث OSRA",
-  "alertTitleUpdateDeclined": "لم يُثبَّت تحديث OSRA",
-  "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من OSRA",
-  "alertBodyUpdateDeclined": "لم يثبّت {childName} تحديث OSRA. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.",
+  "alertCategoryUpdateDeclined": "تحديث أسرة",
+  "alertTitleUpdateDeclined": "لم يُثبَّت تحديث أسرة",
+  "alertTitleUpdateOverdue": "هاتف الطفل على إصدار قديم من أسرة",
+  "alertBodyUpdateDeclined": "لم يثبّت {childName} تحديث أسرة. يبقى هاتفه على الإصدار القديم حتى يتم تثبيته.",
   "@alertBodyUpdateDeclined": {
     "description": "Immediate alert body when a child declines or cancels a Child Full update (#1646).",
     "placeholders": {
@@ -1992,7 +1992,7 @@
       }
     }
   },
-  "alertBodyUpdateOverdue": "هاتف {childName} يعمل بإصدار قديم من OSRA. يستمر الإصدار الحالي في الحماية في الأثناء.",
+  "alertBodyUpdateOverdue": "هاتف {childName} يعمل بإصدار قديم من أسرة، ويظل يحميه إلى حين التحديث.",
   "@alertBodyUpdateOverdue": {
     "description": "24-hour old-version backstop alert body when a Child Full update is still waiting (#1646).",
     "placeholders": {
@@ -2002,7 +2002,7 @@
     }
   },
   "playProtectPairingCardTitle": "إذا ظهر تنبيه Google Play Protect",
-  "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق OSRA آمن؛ اضغط على التثبيت على أي حال أثناء التثبيت أو التحديث.",
+  "playProtectPairingCardBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال» أثناء التثبيت أو التحديث.",
   "playProtectUpdateWaitingTitle": "يحتاج تحديث إلى ضغطة واحدة على هاتف {childName}",
   "@playProtectUpdateWaitingTitle": {
     "description": "Card title when a Child Full update needs one tap on the child phone (#1646).",
@@ -2012,7 +2012,7 @@
       }
     }
   },
-  "playProtectUpdateGuideBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق OSRA آمن؛ اضغط على التثبيت على أي حال.",
+  "playProtectUpdateGuideBody": "يفحص Google التطبيقات المثبّتة من خارج متجر Play. تطبيق أسرة آمن؛ اضغط «التثبيت على أي حال».",
   "playProtectCurrentVersion": "على الهاتف: #{version}",
   "@playProtectCurrentVersion": {
     "description": "Installed build badge on the update-waiting card (#1646).",
@@ -2032,7 +2032,7 @@
     }
   },
   "playProtectStepScan": "يفحص Google Play Protect التحديث",
-  "playProtectStepInstallAnyway": "اضغط على التثبيت على أي حال",
+  "playProtectStepInstallAnyway": "اضغط «التثبيت على أي حال»",
   "playProtectStepDone": "يكتمل التحديث تلقائيًا",
   "playProtectAnimScan": "فحص Play Protect",
   "playProtectAnimInstallAnyway": "التثبيت على أي حال",
