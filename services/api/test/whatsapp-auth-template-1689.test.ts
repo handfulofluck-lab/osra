@@ -28,9 +28,8 @@ import { LINK_CHALLENGE_TTL_MS, LOGIN_CHALLENGE_TTL_MS } from "../src/lib/phoneM
  *             the shipped Parent ARB `copyCode` label breaks the button-label & ARB-sync tests.
  */
 
-const REPO_ROOT = resolve(import.meta.dirname, "../../..");
-const TEMPLATES_DIR = resolve(REPO_ROOT, "infra/whatsapp/templates");
-const PARENT_L10N_DIR = resolve(REPO_ROOT, "apps/parent-app/lib/l10n");
+const TEMPLATES_DIR = resolve(import.meta.dirname, "../../../infra/whatsapp/templates");
+const PARENT_L10N_DIR = resolve(import.meta.dirname, "../../../apps/parent-app/lib/l10n");
 const LAUNCH_LOCALES = ["en", "ar", "fr", "id", "ms", "tr", "ur"] as const;
 const META_COPY_CODE_TEXT_MAX_LEN = 25;
 
